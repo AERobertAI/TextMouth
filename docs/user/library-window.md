@@ -4,10 +4,14 @@
 Part of [TextMouth's documentation](../../README.md).
 
 ## On the iPhone
-<!-- id: library-window-iphone; keys: iPhone, iOS, Library screen, Actions rotor, Edit Mode, Folder Settings, parity; src: TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift; status: incomplete; issues: FR87, FR88 -->
+<!-- id: library-window-iphone; keys: iPhone, iOS, Library screen, Actions rotor, Edit Mode, Folder Settings, parity; src: TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Phone/PhoneReadingListOptions.swift, TextMouth/Platform/iOS/Views/Library/PhoneReadingListOptionsSheet.swift; status: incomplete; issues: FR87 -->
 
 - The iPhone's Library lists folders and books by the view you choose, and each row's commands are on VoiceOver's Actions rotor and in its context menu, one row at a time.
-- Not built for the iPhone yet: Edit Mode, the Folder Settings sheet, the Reading List's options above the list, and Go Forward.
+- At the Reading List, the row after Library view is Reading List Options, whose value is the choice of When a book ends, as in "Reading List Options, Play the book below".
+  It opens a sheet with the list's three choices in the Mac's words (see The options above the list, below): When a book ends, as three rows with the one in force read as selected, then the switches Skip finished books and Remove books when finished.
+  Each choice is saved as you make it, the sheet stays until Done, and VoiceOver's focus returns to Reading List Options.
+  The choice to keep the list's books downloaded is in Settings (see [Syncing on the iPhone](syncing-on-iphone.md)).
+- Not built for the iPhone yet: Edit Mode, the Folder Settings sheet, and Go Forward.
 
 ## Choosing a view
 <!-- id: choosing-view; keys: View pop-up, Library view, view picker, categories, categoryPickerLabel; src: TextMouth/Models/LibraryViewPickerWording.swift, TextMouth/ViewModels/LibraryViewModel+Views.swift, TextMouth/Views/Library/LibraryView.swift -->
@@ -151,9 +155,10 @@ A book that leaves the library leaves the list too, one taken out with Remove fr
 ### Importing at the Reading List
 <!-- id: importing-at-reading-list; keys: import to reading list, duplicate, Replace, Library Root, ZIP; src: TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Models/ReadingListWording.swift -->
 
-At the Reading List, Open Book…, Import Folder…, and New from Text…, whether chosen in the Add to Library sheet or from their menus, put their books in the folder the window showed last, as anywhere else, and add them to the end of the reading list.
+At the Reading List, Open Book…, Import Folder…, New from Text… and Add from URL… add their books to the end of the reading list, whether chosen in the Add to Library sheet or, on the Mac, from their menus.
+The Mac puts the books in the folder the window showed last, as anywhere else, and the iPhone puts them in Library Root.
 VoiceOver says where the books themselves went, as in "Added to reading list: Moby-Dick.
-The book is in Essays/Sea.", calling the top of the library Library Root, as the folder pickers do, and says it after the import's own words, not over them.
+The book is in Essays/Sea.", calling the top folder Library Root, and says it after the import's own words, not over them.
 A ZIP archive's books join together, a duplicate joins once you keep both, and a book opened from Finder never joins.
 Replace on a duplicate gives the new copy the old one's place on the reading list, wherever you import it; at the Reading List, the new copy of a book that wasn't on the list joins its end, and VoiceOver says so.
 

@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import PDFKit
+import TextMouthBase
 
 // MARK: - Recognized Lines
 
@@ -16,7 +17,10 @@ package struct PDFRecognizedLine: Equatable, Sendable {
 }
 
 /// Why OCR could not read part of a page.
-package enum PDFTextRecognitionError: Error, Equatable, Sendable {
+///
+/// It prints its own case (`SelfDescribingCase`), so a test that throws one shows the reason: the Parsers library
+/// holds no reflection metadata, and XCTest printed `PDFTextRecognitionError(rawValue: <an address>)` (Q63).
+package enum PDFTextRecognitionError: Error, Equatable, Sendable, SelfDescribingCase {
     /// OCR cannot run in this process at all, so no other page should try.
     case unavailable(String)
     /// OCR could not read this region; other regions may still be read.
@@ -27,6 +31,17 @@ package enum PDFTextRecognitionError: Error, Equatable, Sendable {
         switch self {
         case .unavailable(let reason), .failed(let reason):
             return reason
+        }
+    }
+
+    /// The text Swift's reflection printed for the case: its name, then the reason as `String(reflecting:)` writes
+    /// a string, quoted. For a log or a test's failure, never for a reader.
+    package var description: String {
+        switch self {
+        case .unavailable(let reason):
+            return "unavailable(\(String(reflecting: reason)))"  // l10n: no (log text)
+        case .failed(let reason):
+            return "failed(\(String(reflecting: reason)))"  // l10n: no (log text)
         }
     }
 }

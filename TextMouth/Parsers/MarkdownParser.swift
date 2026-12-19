@@ -2,8 +2,17 @@ import Foundation
 
 package enum MarkdownDocParser {
 
-    package static func parse(markdown: String, title: String = "Untitled") throws -> DocumentContent { // l10n: no (stored id: the placeholder title a book is saved with, question 9)
-        let chapter = try parseChapter(markdown: markdown, title: title)
+    /// `markdown` as a book of one chapter titled `title`.
+    /// - Parameter usesTableCommas: Whether a table's cells are read with a
+    ///   comma and a space between them (B26), as a content.md that begins
+    ///   with the table marker reads them; false reads one space, as every
+    ///   book read before B26 does.
+    package static func parse(
+        markdown: String,
+        title: String = "Untitled", // l10n: no (stored id: the placeholder title a book is saved with, question 9)
+        usesTableCommas: Bool = false
+    ) throws -> DocumentContent {
+        let chapter = try parseChapter(markdown: markdown, title: title, usesTableCommas: usesTableCommas)
         return DocumentContent(
             title: chapter.title,
             author: AuthorPlaceholder.unknownAuthor,
@@ -34,7 +43,8 @@ package enum MarkdownDocParser {
     package static func parseChapter(
         markdown: String,
         title: String = "Untitled", // l10n: no (stored id: the placeholder title a book is saved with, question 9)
-        includeNavigationHeadings: Bool = false
+        includeNavigationHeadings: Bool = false,
+        usesTableCommas: Bool = false
     ) throws -> Chapter {
         // The limits in force are task-local, which a thread of its own does not
         // inherit, so they are read here and handed on.
@@ -44,7 +54,8 @@ package enum MarkdownDocParser {
         }
         return try MarkupGuard.onLargeStack {
             try readChapter(
-                markdown: markdown, title: title, includeNavigationHeadings: includeNavigationHeadings, limits: limits
+                markdown: markdown, title: title, includeNavigationHeadings: includeNavigationHeadings,
+                usesTableCommas: usesTableCommas, limits: limits
             ).chapter
         }
     }
@@ -61,7 +72,8 @@ package enum MarkdownDocParser {
     package static func parseChapterWithStructure(
         markdown: String,
         title: String = "Untitled", // l10n: no (stored id: the placeholder title a book is saved with, question 9)
-        includeNavigationHeadings: Bool = false
+        includeNavigationHeadings: Bool = false,
+        usesTableCommas: Bool = false
     ) throws -> (chapter: Chapter, structure: MarkdownStructure) {
         let limits = MarkupGuard.limits
         guard !MarkdownNesting.isDeeper(markdown, than: limits.deepestNesting) else {
@@ -70,7 +82,8 @@ package enum MarkdownDocParser {
         return try MarkupGuard.onLargeStack {
             let recorder = MarkdownStructureRecorder()
             let read = try readChapter(
-                markdown: markdown, title: title, includeNavigationHeadings: includeNavigationHeadings, limits: limits,
+                markdown: markdown, title: title, includeNavigationHeadings: includeNavigationHeadings,
+                usesTableCommas: usesTableCommas, limits: limits,
                 observer: recorder
             )
             let structure = recorder.structure(
@@ -94,13 +107,15 @@ package enum MarkdownDocParser {
         markdown: String,
         title: String,
         includeNavigationHeadings: Bool,
+        usesTableCommas: Bool,
         limits: MarkupGuard.Limits,
         observer: (any MarkdownWalkObserver)? = nil
     ) throws -> (chapter: Chapter, trimmedPrefixLength: Int) {
         // Capture headings while emitting their text. Searching for their
         // labels afterwards can bind a heading to an earlier body paragraph.
         var textExtractor = PlainTextExtractor(
-            includeNavigationHeadings: includeNavigationHeadings, limits: limits, observer: observer
+            includeNavigationHeadings: includeNavigationHeadings,
+            usesTableCommas: usesTableCommas, limits: limits, observer: observer
         )
         MarkdownTree.read(markdown) { document in textExtractor.visit(document) }
         // A tree deeper than the limit was not walked past it: the text read is partial, so refuse it.
@@ -199,6 +214,10 @@ private struct PlainTextExtractor {
     /// Its first words are kept apart from the words before them in its row
     /// (`append(_:)`), so an empty cell writes nothing, not even a space.
     private var cellBoundaryIsPending = false
+    /// A marked cache separates cells even when a word spans several inline runs.
+    private let usesTableCommas: Bool
+    /// Whether an earlier cell of this row wrote any text.
+    private var rowHasText = false
     /// Whether the rest of a marker-led HTML block (ST05) is being visited.
     /// A container in that rest (a block quote or a list item) can hold
     /// another marker-led block, and a crafted line such as
@@ -225,8 +244,9 @@ private struct PlainTextExtractor {
 
     /// Only generated cache/EPUB Markdown opts into navigation annotations
     /// and page markers (PG01).
-    init(includeNavigationHeadings: Bool, limits: MarkupGuard.Limits, observer: (any MarkdownWalkObserver)? = nil) {
+    init(includeNavigationHeadings: Bool, usesTableCommas: Bool, limits: MarkupGuard.Limits, observer: (any MarkdownWalkObserver)? = nil) {
         self.includeNavigationHeadings = includeNavigationHeadings
+        self.usesTableCommas = usesTableCommas
         self.limits = limits
         self.observer = observer
     }
@@ -333,10 +353,14 @@ private struct PlainTextExtractor {
     /// what it holds, and notes where those words stand (`pictures`). An
     /// image with no alternative text reads as nothing and is not noted.
     private mutating func readImage(_ image: MarkdownNode) {
-        let startByte = bytes.count
-        let start = utf16Length
+        // The first word of this picture may also flush the pending
+        // separator. It belongs to the row, outside the description and
+        // the digest that tells whether the description has been edited.
+        let followsCell = usesTableCommas && cellBoundaryIsPending && rowHasText
+        let startByte = bytes.count + (followsCell ? Self.cellSeparator.count : 0)
+        let start = utf16Length + (followsCell ? SheetBookWriter.cellSeparator.utf16.count : 0)
         descend(into: image)
-        guard utf16Length > start else { return }
+        guard utf16Length > start, bytes.count > startByte else { return }
         pictures.append((start, utf16Length, String(decoding: bytes[startByte...], as: UTF8.self), nil))
     }
 
@@ -360,8 +384,8 @@ private struct PlainTextExtractor {
     // MARK: Writing
 
     /// Append text to the reading. A table cell's first words are kept apart
-    /// from the words of its row before them by one space, unless whitespace
-    /// on either side already keeps them apart.
+    /// from earlier cells by the separator the cache was written with.
+    /// A trailing empty cell must never put a comma before the row break.
     ///
     /// - Parameter isBookText: Whether `text` is a run of the book's own
     ///   text (a text's or a code's characters, or the space or line feed a
@@ -370,9 +394,21 @@ private struct PlainTextExtractor {
     ///   which belongs to no element.
     private mutating func append(_ text: UnsafeRawBufferPointer, isBookText: Bool = false) {
         if cellBoundaryIsPending, !text.isEmpty {
+            // Whitespace before a cell's first word is no word of the cell:
+            // with commas it is left out, so a cell holding only a no-break
+            // space adds no second comma, as in an HTML book's table (B26,
+            // `TableRowMarkdown`).
+            if usesTableCommas, isBookText, !Self.holdsWords(text) {
+                return
+            }
             cellBoundaryIsPending = false
-            if runsOn(into: text) {
-                write(Self.space)
+            if usesTableCommas {
+                if isBookText {
+                    if rowHasText { Self.cellSeparator.withUnsafeBytes { write($0) } }
+                    rowHasText = true
+                }
+            } else if runsOn(into: text) {
+                write(" ")
             }
         }
         let start = utf16Length
@@ -388,8 +424,18 @@ private struct PlainTextExtractor {
         text.withUTF8Buffer { append(UnsafeRawBufferPointer($0), isBookText: isBookText) }
     }
 
-    /// The space that keeps two cells' words apart.
-    private static let space: StaticString = " "
+    /// Encode the shared separator once for the byte walk.
+    private static let cellSeparator = Array(SheetBookWriter.cellSeparator.utf8)
+
+    /// Whether the UTF-8 `text` holds a scalar that is not whitespace
+    /// (Unicode White_Space): any ASCII byte but a space or a control
+    /// whitespace says so at once; other text is decoded.
+    private static func holdsWords(_ text: UnsafeRawBufferPointer) -> Bool {
+        if text.contains(where: { $0 < 0x80 && !(0x09...0x0D).contains($0) && $0 != 0x20 }) {
+            return true
+        }
+        return String(decoding: text, as: UTF8.self).unicodeScalars.contains { !$0.properties.isWhitespace }
+    }
 
     /// Writes `text` with no regard to a cell's boundary.
     private mutating func write(_ text: StaticString) {
@@ -462,8 +508,8 @@ private struct PlainTextExtractor {
     /// A table reads as an HTML table does (`HTMLReadingText`, TODO T03): a
     /// block of its own, apart from the text before and after it, in which
     /// each row, the header row included, is a paragraph of its cells'
-    /// words with one space between cells. Speech pauses after each row, as
-    /// after any paragraph, and reads the cells of a row as distinct words.
+    /// words with commas in marked books and spaces in older ones. Speech
+    /// pauses after each row, as after any paragraph.
     ///
     /// cmark's table holds its rows, the header row first. The tree this walk
     /// read before held a head and a body under the table, and the rows under
@@ -501,6 +547,7 @@ private struct PlainTextExtractor {
     private mutating func readRow(_ row: MarkdownNode) {
         separateBlock()
         cellBoundaryIsPending = false
+        rowHasText = false
         descend(into: row)
     }
 

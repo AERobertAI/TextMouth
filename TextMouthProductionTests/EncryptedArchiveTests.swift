@@ -5,9 +5,9 @@ import ZIPFoundation
 @testable import TextMouthParsers
 
 /// A ZIP archive with a password is refused in words that say so, never
-/// imported empty or short (B27). ZIPFoundation 0.9.20 returns no entry for an
-/// encrypted one and ends its listing there, so these tests make the archives
-/// themselves, with the encrypted flag set on chosen members.
+/// imported empty or short (B27). ZIPFoundation (0.9.21, as 0.9.20) returns no
+/// entry for an encrypted one and ends its listing there, so these tests make
+/// the archives themselves, with the encrypted flag set on chosen members.
 final class EncryptedArchiveTests: XCTestCase {
 
     /// The folder this test's files are made in, in the temporary directory.

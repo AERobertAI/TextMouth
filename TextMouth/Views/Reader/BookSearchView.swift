@@ -12,18 +12,29 @@ import TextMouthSearch
 /// the two lines its results give themselves.
 extension BookSearchWording {
     /// Said instead of opening Search in Book for an audiobook whose
-    /// transcript does not exist yet.
-    static func noTranscript(bookTitle: String) -> String {
+    /// transcript does not exist yet, naming the command that makes one; the
+    /// iPhone's words say where its command is, in the reader's Book Actions
+    /// (DR27).
+    /// - Parameters:
+    ///   - bookTitle: The book's title.
+    ///   - isPhone: Whether the words are the iPhone's; a test passes either,
+    ///     so both are pinned on the Mac.
+    static func noTranscript(bookTitle: String, isPhone: Bool = ThisDevice.isPhone) -> String {
+        if isPhone {
+            // Translators: Said on the iPhone instead of opening Search in Book for an audiobook that has no transcript yet. %@ is the book's title. Transcribe Audio is the name of a command in Book Actions, a button of the iPhone's reader: keep both names the same as the command's and the button's.
+            return InterfaceText.line("bookSearch.noTranscriptPhone", "\(bookTitle) has no transcript to search. Transcribe it first, with Transcribe Audio in Book Actions.")
+        }
         // Translators: Said instead of opening Search in Book for an audiobook that has no transcript yet. %@ is the book's title. Transcribe Audio is the name of a command in the Book menu.
-        InterfaceText.line("bookSearch.noTranscript", "\(bookTitle) has no transcript to search. Transcribe it first, with Transcribe Audio.")
+        return InterfaceText.line("bookSearch.noTranscript", "\(bookTitle) has no transcript to search. Transcribe it first, with Transcribe Audio.")
     }
 
     /// Said instead of opening Search in Book for a loaded audiobook with no
     /// transcript text to search, and why, never naming a command the book
     /// does not offer:
-    /// - Without a transcript, `noTranscript(bookTitle:)` names Transcribe
-    ///   Audio, which a book in a package of its own (`canTranscribe`) offers;
-    ///   a book that is not in one offers no command, and none is named.
+    /// - Without a transcript, `noTranscript(bookTitle:isPhone:)` names
+    ///   Transcribe Audio, which a book in a package of its own
+    ///   (`canTranscribe`) offers on the Mac and the iPhone alike; a book that
+    ///   is not in one offers no command, and none is named.
     /// - With a transcript whose text is not shown, the reason is said in the
     ///   words that say it elsewhere: the cloud's (`TranscriptionWording`),
     ///   the stale transcript's and the held edit's (`BookTextEditWording`).
@@ -39,19 +50,18 @@ extension BookSearchWording {
     ///   - hasTranscript: Whether the book has a transcript, as the library's
     ///     rows and the Book menu know it (`TranscribedBooks`).
     ///   - withheld: Why its text is not shown, when the reader knows.
-    ///   - offersTranscription: Whether the app can transcribe at all. The
-    ///     iPhone app cannot, so it passes false, and no sentence tells the
-    ///     listener to transcribe or transcribe again.
+    ///   - isPhone: Whether the words are the iPhone's, which say where its
+    ///     Transcribe Audio is (`noTranscript(bookTitle:isPhone:)`).
     static func noTextToSearch(
         bookTitle: String,
         canTranscribe: Bool,
         hasTranscript: Bool,
         withheld: TranscriptTextWithheld?,
-        offersTranscription: Bool = true
+        isPhone: Bool = ThisDevice.isPhone
     ) -> String {
         guard hasTranscript else {
-            return canTranscribe && offersTranscription
-                ? noTranscript(bookTitle: bookTitle)
+            return canTranscribe
+                ? noTranscript(bookTitle: bookTitle, isPhone: isPhone)
                 // Translators: Said instead of opening Search in Book for an audiobook that has no transcript, where TextMouth cannot make one. %@ is the book's title.
                 : InterfaceText.line("bookSearch.value", "\(bookTitle) has no transcript to search.")
         }
@@ -74,7 +84,7 @@ extension BookSearchWording {
         case .audioChanged?:
             // Translators: Said instead of opening Search in Book when the book's audio changed after its transcript was made. %1$@ is the book's title and %2$@ is the reason, a whole sentence that ends with its own full stop.
             let because = InterfaceText.line("bookSearch.because.audioChanged", "\(bookTitle) has no transcript text to search now, because \(BookTextEditWording.transcriptStaleReason)")
-            return offersTranscription ? SentenceWording.joined([because, transcribeAgainAdvice]) : because
+            return SentenceWording.joined([because, transcribeAgainAdvice])
         case .editHeld(let refusal, let keptCopy)?:
             let why = BookTextEditWording.heldReason(refusal, forAudiobook: true)
             return SentenceWording.joined([
@@ -85,8 +95,8 @@ extension BookSearchWording {
         }
     }
 
-    /// The advice that follows a stale transcript's reason, where the app
-    /// can transcribe.
+    /// The advice that follows a stale transcript's reason: Retranscribe
+    /// Audio… makes the transcript again, on the Mac and the iPhone alike.
     private static var transcribeAgainAdvice: String {
         // Translators: Advice after the reason a book's transcript cannot be searched because its audio changed: make the transcript again.
         InterfaceText.line("bookSearch.transcribeAgainAdvice", "Transcribe it again, then search the new transcript.")
@@ -237,7 +247,7 @@ extension BookSearchWording {
     /// A row's label when the match is placed by its position in the book as
     /// a percentage: "<context>, at 50.0 percent of book".
     static func percentLabel(_ context: String, percent: Double) -> String {
-        let number = percent.formatted(.number.precision(.fractionLength(1)).locale(InterfaceLanguage.current.locale))
+        let number = percent.interfaceTenths()
         // Translators: VoiceOver label of a search result placed by percentage. %1$@ is the match with its context and place, and %2$@ is the percentage through the book with one decimal digit, such as 12.5.
         return InterfaceText.line("bookSearch.percentLabel", "\(context), at \(number) percent of book")
     }

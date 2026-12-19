@@ -30,8 +30,10 @@ from pathlib import Path
 # Importing this module must leave no __pycache__ folder in the repository.
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import app_log_lines  # noqa: E402
 import ios_ui_tests  # noqa: E402
 import mac_size  # noqa: E402
+import test_tries  # noqa: E402
 import merge_ios_shards  # noqa: E402
 
 EXECUTED = re.compile(r"Executed (\d+) tests?, with (?:(\d+) tests? skipped and )?(\d+) failures?"
@@ -39,13 +41,17 @@ EXECUTED = re.compile(r"Executed (\d+) tests?, with (?:(\d+) tests? skipped and 
 
 
 def is_kept(line):
-    """Whether a summary line is a failed test (which names where, with " at "), a compile error, a
-    crash, or a test that passed on a later try (RETRIED, kept so that it stays visible). A closing
-    "FAILED in 41 seconds" or "FAILED: reason" line is not: the merge writes its own."""
+    """Whether a summary line is a failed test (with or without a location), a compile error, a
+    crash, a test that failed a try and then passed or skipped (RETRIED, kept so that it stays visible), or a shard's word that
+    its run was a deliberate iteration run (ITERATIONS, test_tries.py). A closing "FAILED in 41 seconds" or
+    "FAILED: reason" line is not: the merge writes its own."""
     if line.startswith("FAILED "):
-        return " at " in line
-    return line.startswith(("ERROR ", "CRASH", "RETRIED "))
+        return test_tries.FAILED_TEST.fullmatch(line) is not None
+    return line.startswith(("ERROR ", "CRASH", *NOT_FAILURES))
 
+
+# The kept lines that are no failure, each listed apart from the failures and never counted among them.
+NOT_FAILURES = ("RETRIED ", "ITERATIONS ")
 
 # The count of entries a shard's summary.md says the runner left out of it.
 LEFT_OUT = re.compile(r"Left out on the runner: (\d+)")
@@ -53,13 +59,6 @@ LEFT_OUT = re.compile(r"Left out on the runner: (\d+)")
 # the middle of a line, so a result can follow a time stamp ("2026-11-11 05Test Case '-[...]' passed"), and 3 to 10 of a
 # shard's 3,000 results were lost to an anchored pattern (the review of ci/ios-ui-tests, finding 10). The name is the key.
 TEST_CASE = re.compile(r"Test Case '(-\[[^'\]]*\])' (passed|failed|skipped) \(")
-# One of the app's own log lines, from its time stamp ("2026-12-05 08:45:43.275496+0000 TextMouth[41832:374875] ") to
-# its end of line, holding no test result. Such a line can also land inside a result and split it: train 1205-0306's
-# run.log:74061 read "...' pass<log line>" with "ed (0.003 seconds)." on the next line, and at run.log:41958 three log
-# lines split a test's name, so 2 of its 15,868 results were lost. Cutting these lines out joins each result again. A
-# log line that holds "Test Case '" is kept, since TEST_CASE finds a result that follows the log's text on its line.
-APP_LOG_LINE = re.compile(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+[+-]\d{4} [^\[\n]+\[\d+:[0-9a-fx]+\] "
-                          r"(?:(?!Test Case ')[^\n])*\n")
 
 
 def case_counts(log):
@@ -67,8 +66,18 @@ def case_counts(log):
     The log is the count to trust: after the test host restarts, xcodebuild's closing Executed line counts
     only the last launch (a shard that restarted 29 times said it ran 539 tests when its log held 562 results,
     and another said 967 of 2,882), and every retry of a test counts again there. Each test counts once, by its
-    name, with its last result, read once the app's log lines that can split a result are cut out (APP_LOG_LINE)."""
-    results = dict(TEST_CASE.findall(APP_LOG_LINE.sub("", log)))
+    name, with its last result, read once the lines the app's log lines cut in two are put back together
+    (app_log_lines.rejoin: train 1205-0306's run.log:74061 read "...' pass<log line>" with "ed (0.003 seconds)." on the
+    next line, and 2 of its 15,868 results were lost before).
+
+    A run that retries or repeats its tests is counted by the try reader (test_tries.py), as testkit.py counts the
+    shard's own summary, so that the two agree: a last try whose result line was lost after its assertion failed is a
+    failure there and here (TL71). So is a log in which a timeout may have replaced a result."""
+    cleaned = app_log_lines.rejoin(log)
+    found = test_tries.outcomes(cleaned)
+    if test_tries.has_retries(cleaned) or test_tries.is_iteration_run(found) or test_tries.TIMED_OUT.search(cleaned):
+        return test_tries.counts(found)
+    results = dict(TEST_CASE.findall(cleaned))
     if not results:
         return None
     outcomes = list(results.values())
@@ -148,8 +157,9 @@ def merge_ios_ui(ios_dir, out_dir):
     """Passes the iPhone tests' summary (the unit tests' and the interface tests') on into `out_dir` (merge_ios copies
     the files), and returns the lines summary.md shows for it: the verdict with the Executed line and the count of each
     bundle, then each failed test, then each test that passed on a second try (TL49's SpringBoard crash; listed, as the
-    Mac's retries are, so that it stays visible). With no summary in `ios_dir` (the step was cut off), writes one that
-    says NOT RUN. The iPhone tests never decide whether the Mac tests passed: their verdict is shown beside it."""
+    Mac's retries are, so that it stays visible), then the ITERATIONS line of a run that ran every test several times.
+    With no summary in `ios_dir` (the step was cut off), writes one that says NOT RUN. The iPhone tests never decide
+    whether the Mac tests passed: their verdict is shown beside it."""
     ios_dir, out_dir = Path(ios_dir), Path(out_dir)
     path = ios_dir / "ios-ui-summary.txt"
     if not path.exists():
@@ -163,11 +173,13 @@ def merge_ios_ui(ios_dir, out_dir):
     executed = ios_ui_tests.executed_with_counts(lines)
     failures = [line for line in lines if line.startswith("FAILED ")]
     retried = [line for line in lines if line.startswith("RETRIED ")]
+    iterations = [line for line in lines if line.startswith("ITERATIONS ")]
     reasons = [line for line in lines if line.startswith("Reason: ")]
     shown = f"- {verdict}" + (f"; {executed[0].lower()}{executed[1:]}" if executed else "")
     return [shown, *[f"- {reason}" for reason in reasons],
             f"- iOS UI test failures: {len(failures)}", *[f"  - {line}" for line in failures[:IOS_UI_FAILURES_NAMED]],
-            f"- iOS UI tests passed on a later try: {len(retried)}", *[f"  - {line}" for line in retried]]
+            f"- iOS UI tests passed on a later try: {len(retried)}", *[f"  - {line}" for line in retried],
+            *[f"- iOS UI tests: {line}" for line in iterations]]
 
 
 def join_sizes(size_dir, out_dir, request, iphone_built):
@@ -232,11 +244,13 @@ def merge(shards_dir, out_dir, expected, ios_dir=None, ios_expected=1, size_dir=
         logs.append(f"===== shard {number} of {expected} =====\n{shard['log']}\n")
     # Tests that passed on a later try are listed apart: they are no failure, but must stay visible.
     retried = [line for line in lines if line.startswith("RETRIED ")]
-    lines = [line for line in lines if not line.startswith("RETRIED ")]
+    # A deliberate iteration run has no retries; each shard's ITERATIONS line says so, with its shard's own counts.
+    iterations = [line for line in lines if line.startswith("ITERATIONS ")]
+    lines = [line for line in lines if not line.startswith(NOT_FAILURES)]
     passed = not problems and failures == 0
     executed = (f"Executed {tests} tests, with {skipped} tests skipped and {failures} failures "
                 f"(0 unexpected) in {seconds:.3f} ({seconds:.3f}) seconds")
-    summary = [f"{executed}", f"shards: {expected}", *lines, *retried]
+    summary = [f"{executed}", f"shards: {expected}", *lines, *retried, *iterations]
     summary += [f"FAILED: {problem}" for problem in problems]
     summary += ["PASSED" if passed else "FAILED"]
     (out_dir / "run-summary.txt").write_text("\n".join(summary) + "\n", encoding="utf-8")
@@ -263,7 +277,7 @@ def merge(shards_dir, out_dir, expected, ios_dir=None, ios_expected=1, size_dir=
                    f"- Shards: {expected}", f"- Left out on the runner: {left_out} tests or classes (Scripts/agents/runner-skips.conf)",
                    *ios_line, f"- Failures and errors: {len(lines)}", *[f"  - {l}" for l in lines[:40]],
                    f"- Passed on a later try: {len(retried)}", *[f"  - {l}" for l in retried[:40]],
-                   *[f"- Problem: {p}" for p in problems]]) + "\n", encoding="utf-8")
+                   *[f"- {l}" for l in iterations], *[f"- Problem: {p}" for p in problems]]) + "\n", encoding="utf-8")
     return passed
 
 

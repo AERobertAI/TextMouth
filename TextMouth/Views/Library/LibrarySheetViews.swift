@@ -241,23 +241,15 @@ struct LibraryBookInfoSheet: View {
     /// reader's copy, which takes every change the library makes; this does
     /// not.
     @State private var opened: Book.MetadataValues
-    /// The Text Encoding pop-up of a text book from the listener's own file
-    /// (encodingchoice): what its file is read in, and the re-read in
-    /// another encoding. Made for every book the sheet shows, cheaply, and
-    /// shown only for one that offers the choice.
-    @StateObject private var encoding: TextEncodingChoiceModel
-    /// The Braille File Characters pop-up of a BRF or BRL braille book
-    /// (braillecodes): the code its file is read with, and the re-read with
-    /// another. Made for every book the sheet shows, cheaply, and shown only
-    /// for one that offers the choice. A book offers the encoding's pop-up or
-    /// this one and the Braille Code pop-up, never the encoding's and one of
-    /// the braille pop-ups.
-    @StateObject private var fileCode: BrailleFileCodeChoiceModel
-    /// The Braille Code pop-up of a braille book (FMT21): the table its text
-    /// is translated to print by, and the re-read with another. Made for
-    /// every book the sheet shows, cheaply (the tables are listed when the
-    /// sheet loads), and shown only for one that offers the choice.
-    @StateObject private var brailleCode: BrailleCodeChoiceModel
+    /// The sheet's re-read rows, one model for the Mac's sheet and the
+    /// iPhone's (`BookInfoRereadModel`): the Braille Code pop-up of a braille
+    /// book (FMT21), the Braille File Characters pop-up of a BRF or BRL book
+    /// (braillecodes), and the Text Encoding pop-up of a text book from the
+    /// listener's own file (encodingchoice). Made for every book the sheet
+    /// shows, cheaply, and each pop-up shown only for a book that offers its
+    /// choice. A book offers the encoding's pop-up or the braille ones, never
+    /// the encoding's and one of the braille pop-ups.
+    @StateObject private var reread: BookInfoRereadModel
     /// Whether the web rows are reading the book again or reloading it
     /// (`BookWebRows`, FR67), which keeps the sheet open as a re-read does.
     @State private var webRowsAreBusy = false
@@ -273,9 +265,7 @@ struct LibraryBookInfoSheet: View {
         self._title = State(initialValue: book.title)
         self._author = State(initialValue: book.author)
         self._opened = State(initialValue: Self.values(title: book.title, author: book.author))
-        self._encoding = StateObject(wrappedValue: TextEncodingChoiceModel(book: book, library: libraryViewModel))
-        self._fileCode = StateObject(wrappedValue: BrailleFileCodeChoiceModel(book: book, library: libraryViewModel))
-        self._brailleCode = StateObject(wrappedValue: BrailleCodeChoiceModel(book: book, library: libraryViewModel))
+        self._reread = StateObject(wrappedValue: BookInfoRereadModel(book: book, library: libraryViewModel))
     }
 
     /// Whether the book offers a re-read pop-up: the Text Encoding pop-up,
@@ -285,20 +275,15 @@ struct LibraryBookInfoSheet: View {
             || BookWebRows.hasRows(for: book)
     }
 
-    /// The message the sheet's one line for a refusal shows: that of the
-    /// re-read pop-up used last, if it left one (`RereadFailureOrder`).
-    private var rereadFailureMessage: String? {
-        RereadFailureOrder.latest(among: [
-            (encoding.failureMessage, encoding.failureStamp),
-            (fileCode.failureMessage, fileCode.failureStamp),
-            (brailleCode.failureMessage, brailleCode.failureStamp),
-        ])
+    /// The Braille Code pop-up's model, for the notes and the button under it.
+    private var brailleCode: BrailleCodeChoiceModel {
+        reread.brailleCode
     }
 
     /// Whether the book is being read again from any pop-up, which shows
     /// the work indicator and keeps the sheet open until it ends.
     private var isReadingAgain: Bool {
-        encoding.isWorking || fileCode.isWorking || brailleCode.isWorking || webRowsAreBusy
+        reread.isReadingAgain || webRowsAreBusy
     }
 
     var body: some View {
@@ -369,14 +354,14 @@ struct LibraryBookInfoSheet: View {
                 // VoiceOver reads "North American Braille ASCII, Braille File
                 // Characters, pop-up button".
                 if book.offersBrailleFileCodeChoice {
-                    BookRereadPopUp(model: fileCode, label: BrailleFileCodeWording.bookInfoLabel, hint: BrailleFileCodeWording.popUpHint)
+                    BookRereadPopUp(model: reread.fileCode, label: BrailleFileCodeWording.bookInfoLabel, hint: BrailleFileCodeWording.popUpHint)
                 }
                 // A text book from the listener's own file names the encoding
                 // its file is read in, and offers another (FMT16,
                 // encodingchoice): VoiceOver reads "Windows-1251 (Cyrillic),
                 // guessed, Text Encoding, pop-up button".
                 if book.offersTextEncodingChoice {
-                    BookRereadPopUp(model: encoding, label: TextEncodingWording.bookInfoLabel, hint: TextEncodingWording.popUpHint)
+                    BookRereadPopUp(model: reread.encoding, label: TextEncodingWording.bookInfoLabel, hint: TextEncodingWording.popUpHint)
                 }
                 // An HTML book's Reading pop-up, and the web address and
                 // Reload from Web of a book added from one (FR67).
@@ -404,7 +389,7 @@ struct LibraryBookInfoSheet: View {
             // pop-up that was used last has a message to show, its own: a
             // new choice or re-read in either braille pop-up clears the
             // other's older one.
-            OperationFailureNotice(message: rereadFailureMessage)
+            OperationFailureNotice(message: reread.failureMessage)
             // The web rows show their own work beside themselves.
             if isReadingAgain, !webRowsAreBusy {
                 SheetWorkIndicator(label: TextEncodingWording.workingLabel)
@@ -450,20 +435,9 @@ struct LibraryBookInfoSheet: View {
         )
         .navigationTitle(LibrarySheetWording.infoTitle(book.title))
         .task {
-            // What the file is read in, worked out off the main actor, so the
-            // sheet never waits on a large file; and the braille file
-            // characters the book's record keeps, which stand over a row
-            // that lags behind a re-read; and the braille tables this Mac
-            // offers, whose headers take a moment to read.
-            if book.offersTextEncodingChoice {
-                await encoding.load()
-            }
-            if book.offersBrailleFileCodeChoice {
-                await fileCode.load()
-            }
-            if book.offersBrailleTableChoice {
-                await brailleCode.load()
-            }
+            // What each pop-up shown needs, read off the main actor, so the
+            // sheet never waits on a large file (`BookInfoRereadModel.load()`).
+            await reread.load()
         }
     }
 
@@ -529,12 +503,24 @@ struct BookRereadPopUp<Model: BookRereadChoosing>: View {
         .accessibilityHint(hint)
         .disabled(!model.isEnabled)
         // The confirmation asked before the book is read again with the
-        // choice: its title names the book and the choice ("Read “Ledger”
-        // again as Shift JIS (Japanese)?"), its message says what changes
-        // (an edit of the text kept, and Edit Text stopping, included), Read
-        // Again (Return) reads it again, and Cancel (Escape) leaves
-        // everything, the pop-up included, as it was.
-        .alert(
+        // choice, the one both apps show (`rereadConfirmation(of:)`).
+        .rereadConfirmation(of: model)
+    }
+}
+
+extension View {
+    /// The confirmation asked before a book is read again with a choice of
+    /// one of Book Information's re-read rows, on the Mac and the iPhone
+    /// alike: an alert while `model` holds a choice not yet confirmed
+    /// (`BookRereadChoosing.pending`). Its title names the book and the
+    /// choice ("Read “Ledger” again as Shift JIS (Japanese)?"), its message
+    /// says what changes (an edit of the text kept, and Edit Text stopping,
+    /// included), Read Again (Return) reads it again, and Cancel (Escape)
+    /// leaves everything, the row included, as it was. Each row carries its
+    /// own, so no view carries two alerts.
+    @MainActor
+    func rereadConfirmation<Model: BookRereadChoosing>(of model: Model) -> some View {
+        alert(
             model.pending.map { model.confirmTitle(for: $0.option) } ?? "",
             isPresented: Binding(get: { model.pending != nil }, set: { if !$0 { model.cancel() } }),
             presenting: model.pending

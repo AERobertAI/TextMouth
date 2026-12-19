@@ -189,6 +189,19 @@ enum BrailleCodeWording {
         InterfaceText.line("brailleCode.keptGuess", "“\(bookTitle)” keeps \(codeName).")
     }
 
+    // MARK: A Mac's Own Table on the iPhone (FR33)
+
+    /// What the iPhone's Book Information says under the Braille Code row of
+    /// a book a Mac read with one of its own braille tables, VoiceOver's,
+    /// which the iPhone has none of: why the row's code is not among the
+    /// choices, and that another can be chosen. Plain, so that VoiceOver and
+    /// a braille display read it as it is. The row itself names the table
+    /// (`BrailleTableCatalog.description(ofUnreadStored:hasMacTables:)`).
+    static var macOwnTableNote: String {
+        // Translators: Text under the Braille Code row of the iPhone's Book Information, for a braille book that a Mac read with a braille table only a Mac has. Plain and short, so VoiceOver and a braille display read it as it is.
+        InterfaceText.line("brailleCode.macOwnTableNote", "A Mac read this book with one of its own braille tables, which TextMouth on iPhone doesn't have. To read it again here, choose another braille code.")
+    }
+
     // MARK: The Pop-up
 
     /// The pop-up's hint, which VoiceOver says after its label and value.

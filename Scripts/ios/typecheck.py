@@ -39,7 +39,9 @@ drift apart); errors in those files are reported under their repository paths.
 Once the tree has the Mac's host-free test bundle, TextMouthModuleTests (TL43),
 its folder is a test target too, on the modules alone, built after the hosted one,
 with the hosted support files project.yml lists for it by path.
-It compiles the tests and the app, but links no test bundle and runs nothing.
+It compiles the tests and the app, links each test bundle, and runs nothing. Each build's log is read on its own (TL52):
+a build that fails to link, or that does not finish, fails the run, and the summary names the build, with its first
+undefined symbols or its last lines.
 On iOS, `--tests` also compiles the iPhone's interface-test bundle,
 TextMouthiOSUITests (XCUITest code that drives the app from outside, so it needs
 XCTest and nothing of the app), in a second build of the same package: a compile
@@ -68,10 +70,13 @@ Exit status: 0 when the build succeeded, 1 when it found errors, 2 for a
 problem setting it up, 3 when the lock stayed busy for the whole wait or the Mac stayed short of
 free disk (under 10 GB) or memory (level under 34) for it, 4 when the build was stopped to protect
 the Mac (memory level under 10 or free disk under 5 GB while it ran; see resource_guard.py).
-When the disk is short it prints which of its own work folders under build/typecheck could be
-removed (never results/); it removes nothing itself.
+While it holds the lock and waits for free disk it removes its own work folders under build/typecheck
+that no run is using (the other platform's first, then its own, the ones it is about to use last; never
+results/), one at a time and only until the disk is enough, and says on stderr what it removed and how much
+that freed (TL67). When the disk stays short it also prints which folders are left.
 """
 import argparse
+import contextlib
 import datetime
 import json
 import os
@@ -91,6 +96,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "agents"))
 import heavy_lock  # noqa: E402  (imported by path, after sys.path is set)
 import resource_guard  # noqa: E402
+import runner_module_cache  # noqa: E402  (the same Clang diagnostics and cache folders as the GitHub builds)
 import ios_ui_tests  # noqa: E402  (the iPhone test classes, and what a unit test may not name)
 import project_sources  # noqa: E402  (the one reader of a target's sources in project.yml, TL61)
 import repo_paths  # noqa: E402
@@ -138,6 +144,10 @@ IOS_TEST_TARGET = "TextMouthiOSTests"
 SHARED_TESTS_FOLDER = f"{IOS_TEST_TARGET}/_SharedWithTheMac"
 # The iPhone app's interface-test target (XCUITest): its own folder, built with the unit target by `--tests` on iOS.
 IOS_UI_TEST_TARGET = "TextMouthiOSUITests"
+# The folders whose warnings the summary counts, by their repository paths: the app's, and each test bundle's own, the
+# host-free one's too, since make check fails on any Swift warning in the tests (TL56). The vendored code's are hidden.
+WARNED_FOLDERS = tuple(f"{folder}/" for folder in ("TextMouth", TEST_TARGET, MODULE_TEST_TARGET, IOS_TEST_TARGET,
+                                                   IOS_UI_TEST_TARGET, LISTED_TESTS_ORIGIN))
 
 # Each package: its identity in Package.resolved, its checkout's folder name,
 # and the folder name the probe gives it. (swift-cmark is no package since December 6, 2026:
@@ -160,8 +170,150 @@ def without_terminal_escapes(text):
     return TERMINAL_ESCAPE.sub("", text)
 
 
+# A diagnostic in the form Xcode 27.2's SwiftPM (its Swift Build system) writes for what it finds itself, before any compile:
+# the kind first, then the file, line and column, then the message ("error: /x/A.swift:3:8 unable to resolve module
+# dependency: 'AppKit'", an import no target of the build provides).
+BUILD_SYSTEM_DIAGNOSTIC = re.compile(r"^(error|warning): (/\S+\.(?:swift|c|h|m)):(\d+):(\d+) (.*)$", re.MULTILINE)
+
+
+def readable_log(text):
+    """`text` without terminal escapes, and with each diagnostic of the build system's form written as the compiler writes
+    one, so that DIAGNOSTIC reads both: an import that no target provides counts as an error in its file."""
+    return BUILD_SYSTEM_DIAGNOSTIC.sub(r"\2:\3:\4: \1: \5", without_terminal_escapes(text))
+
+
+# The line a build that finished ends with: "Build complete!" (on Xcode 27.2's SwiftPM, whose Swift Build system builds
+# and links each `--target` too, every build's), or "Build of target: 'X' complete!" (a target, on SwiftPM's older
+# native build system). A build that failed ends "error: Build failed" instead.
+FINISHED_BUILD = re.compile(r"Build complete!|Build of target: '[^']*' complete!")
 # The linker's own failures, which name no source line.
 LINK_FAILURE = re.compile(r"(^ld: |Undefined symbols|linker command failed|error: link command failed)")
+# One undefined symbol in the linker's list ("Undefined symbols for architecture arm64:"), as it names the symbol and its first user.
+UNDEFINED_SYMBOL = re.compile(r'^\s+"(.+)", referenced from:')
+# How many undefined symbols, and how many of the linker's own lines, the summary shows for each build that failed to link,
+# and how many of its last lines for each build that stopped with no error recognized, each cut to LAST_LINE_CHARACTERS:
+# Swift Build follows a failed step with the step's whole command, one line of thousands of characters.
+SYMBOLS_SHOWN = 5
+LINK_LINES_SHOWN = 10
+LAST_LINES_SHOWN = 30
+LAST_LINE_CHARACTERS = 300
+# The line main() writes above each build's log, so that the summary can say which build a failure belongs to (TL52).
+BUILD_MARK = "typecheck: the log of the build of "
+BUILD_MARKED = re.compile("^" + re.escape(BUILD_MARK) + "(.+)$")
+# What a log without marks (one build, or a caller that wrote none) calls its one build.
+UNNAMED_BUILD = "the build"
+
+
+def build_name(command):
+    """The name shared by a build's log mark and its retry notice."""
+    return command[command.index("--target") + 1] if "--target" in command else "the app's package"
+
+
+def marked_log(command, log):
+    """The text of one `swift build` under a mark naming what it built."""
+    return f"{BUILD_MARK}{build_name(command)}\n{log}"
+
+
+def build_errors(lines):
+    """Error lines, including '<unknown>:0: error:' and Clang's 'fatal error:' that have no Swift source location."""
+    for line in lines:
+        if "error:" not in line:
+            continue
+        line = line.strip()
+        # Swift Build repeats that the step and build failed. Neither line diagnoses a second problem.
+        if line == "error: Build failed" or (line.startswith("error: ") and
+                                             " failed with a nonzero exit code. Command line:" in line):
+            continue
+        if re.search(r"\berror:", line):
+            yield line
+
+
+def first_cache_error(lines):
+    """The first cache diagnostic for the summary and its short reason for the retry notice, if any."""
+    for line in build_errors(lines):
+        if failure := runner_module_cache.cache_failure(line):
+            return line, failure
+    return None, None
+
+
+def cache_retry_reason(log):
+    """Name the first module cache error in a failed build, even alongside other diagnostics (TL84)."""
+    text = without_terminal_escapes(log)
+    if FINISHED_BUILD.search(text):
+        return None
+    # A stale module can hide a newly declared function. Only the retry can tell which errors remain.
+    _, reason = first_cache_error(text.splitlines())
+    return reason
+
+
+def split_builds(log_text):
+    """The log of a run as [(the build's name, its text)], one for each mark main() wrote; a log with no mark is one build."""
+    builds = []
+    for line in log_text.splitlines():
+        if marked := BUILD_MARKED.match(line):
+            builds.append((marked.group(1), []))
+        else:
+            if not builds:
+                builds.append((UNNAMED_BUILD, []))
+            builds[-1][1].append(line)
+    return [(name, "\n".join(lines)) for name, lines in builds] or [(UNNAMED_BUILD, "")]
+
+
+class BuildLink:
+    """How one build of the log ended, and how its linker did: `finished` says the build printed its line of success
+    (FINISHED_BUILD), and `state` is "failed" (the linker's lines are in the log), "not reached" (a compile or cache error stopped
+    the build first), "ok" (the build finished and the log has no linker error), or "unknown" (it did not finish, and no
+    error in its log is one this script recognizes: two files of one name in a target, a crash of the compiler)."""
+
+    def __init__(self, name, text, builds=1):
+        """`text` is the log of the build `name`; `builds` is how many builds it holds, each of which must have finished
+        (more than one only in a log written without marks, which summarize reads as one text)."""
+        self.name = name
+        self.text = text
+        lines = text.splitlines()
+        self.link_lines = [line for line in lines if LINK_FAILURE.search(line)]
+        self.symbols = [match.group(1) for line in lines if (match := UNDEFINED_SYMBOL.match(line))]
+        compile_error = any((match := DIAGNOSTIC.match(line)) and match.group(4) == "error" for line in lines)
+        self.finished = len(FINISHED_BUILD.findall(text)) >= builds
+        # A cache error may name no source file at all. Keep its full diagnostic even far above the log's last lines.
+        self.cache_error, _ = first_cache_error(lines)
+        self.state = ("failed" if self.link_lines else "not reached" if compile_error or self.cache_error
+                      else "ok" if self.finished else "unknown")
+
+    def describe(self):
+        """One line for the summary's list of builds."""
+        if self.state == "failed":
+            count = len(self.symbols)
+            return f"link FAILED ({count} undefined symbol{'s' if count != 1 else ''})" if count else "link FAILED"
+        return {"not reached": "link not reached (a compile error stopped the build first)",
+                "ok": "no linker error",
+                "unknown": "did not finish, and no error in its log was recognized (its last lines are below)"}[self.state]
+
+    def failure_lines(self):
+        """The summary's lines about a build that failed to link: its first undefined symbols, then the linker's own lines."""
+        lines = [f"### {self.name}", ""]
+        if self.symbols:
+            lines += [f"The first {min(len(self.symbols), SYMBOLS_SHOWN)} of {len(self.symbols)} undefined symbols:", "",
+                      *[f"- `{symbol}`" for symbol in self.symbols[:SYMBOLS_SHOWN]], ""]
+        return lines + [f"    {line}" for line in self.link_lines[:LINK_LINES_SHOWN]] + [""]
+
+    def last_lines(self):
+        """The summary's lines about a build that stopped with no error recognized: the last lines of its own log, which
+        say why (another build's lines would not), each cut short with "…" where it is longer than LAST_LINE_CHARACTERS."""
+        tail = [line if len(line) <= LAST_LINE_CHARACTERS else f"{line[:LAST_LINE_CHARACTERS]} …"
+                for line in self.text.splitlines()[-LAST_LINES_SHOWN:]]
+        return [f"### {self.name}", "", *[f"    {line}" for line in tail], ""]
+
+
+def link_overview(links):
+    """The summary's Link line for the builds' `BuildLink`s: the worst state, with the builds in it."""
+    for state, say in (("failed", "FAILED in"), ("not reached", "not reached in"), ("unknown", "unknown in")):
+        names = [link.name for link in links if link.state == state]
+        if names:
+            return f"{say} {', '.join(names)}"
+    return "ok" if len(links) == 1 else f"ok in {', '.join(link.name for link in links)}"
+
+
 # A quoted name inside a message, folded to 'X' to group messages by kind.
 QUOTED = re.compile(r"'[^']*'")
 # Where a tests census lists the test files that import AppKit (inside the copy, beside the target's folder).
@@ -541,6 +693,14 @@ int tmff_open_regular_file(const char *path) {
     return -1;
 }
 
+int tmff_mpeg4_audio(int descriptor, tmff_stop_check check, void *context, int *convert) {
+    (void)descriptor;
+    (void)check;
+    (void)context;
+    (void)convert;
+    return TMFF_EXIT_USAGE;
+}
+
 tmff_session *tmff_session_open(int descriptor, const char *demuxer, tmff_session_mode mode, int *status) {
     return tmff_session_open_checked(descriptor, demuxer, mode, NULL, NULL, status);
 }
@@ -772,17 +932,20 @@ MAC_WARNINGS_FAIL = ("Any Swift warning fails make check and the build train (TL
 
 def summarize(log_text, src, header, out, tests=False, origins=None, builds=1, platform="ios"):
     """Writes errors.txt and summary.md into `out` from the build's log, and
-    returns (summary text, error count, link failed, build succeeded). `origins`
+    returns (summary text, error count, link failed, build succeeded: every build finished, with no compile error and no
+    link failure). A log whose builds are marked (marked_log) is read build by build: each must have finished in its own
+    text, and the summary says which of them failed to link or stopped. `origins`
     maps a listed test file's place in the copy (inside the test target's folder)
     to its repository path, which the diagnostics are shown under. `builds` is how many builds the log holds (one per test
     target): each must have finished for the run to succeed. `platform` is the check's ("ios" or "macos"): a Mac check
     that lists a warning says MAC_WARNINGS_FAIL above it."""
     origins = origins or {}
-    log_text = without_terminal_escapes(log_text)
+    log_text = readable_log(log_text)
     errors, warnings, package_problems = set(), set(), 0
     for line in log_text.splitlines():
         match = DIAGNOSTIC.match(line)
-        if not match:
+        # A stale module can also have a source location. Report it with its build, outside the app's error counts.
+        if not match or (match.group(4) == "error" and runner_module_cache.cache_failure(line)):
             continue
         path = Path(match.group(1))
         try:
@@ -796,17 +959,22 @@ def summarize(log_text, src, header, out, tests=False, origins=None, builds=1, p
             relative = origins[relative]
         elif relative.startswith(LISTED_TESTS_FOLDER + "/"):
             relative = f"{LISTED_TESTS_ORIGIN}/{relative[len(LISTED_TESTS_FOLDER) + 1:]}"
-        if not relative.startswith(("TextMouth/", TEST_TARGET + "/", IOS_TEST_TARGET + "/", IOS_UI_TEST_TARGET + "/", LISTED_TESTS_ORIGIN + "/")):
+        if not relative.startswith(WARNED_FOLDERS):
             # The vendored C code builds with its warnings hidden; only its
             # errors would matter, and they count as the app's.
             if match.group(4) == "warning":
                 continue
         entry = (relative, int(match.group(2)), int(match.group(3)), match.group(5))
         (errors if match.group(4) == "error" else warnings).add(entry)
-    link_lines = [l for l in log_text.splitlines() if LINK_FAILURE.search(l)]
-    # "Build complete!" ends a whole-package build; a build of one target (--tests) ends "Build of target: 'X' complete!".
-    finished = "Build complete!" in log_text or len(re.findall(r"Build of target: '[^']*' complete!", log_text)) >= builds
-    succeeded = bool(finished) and not errors
+    named = split_builds(log_text)
+    # A log without marks is one text for all of its `builds`, which must then hold a line of success for each of them.
+    links = [BuildLink(name, text, builds if len(named) == 1 else 1) for name, text in named]
+    link_failed = any(link.state == "failed" for link in links)
+    # Each build must have finished on its own (TL52): on Xcode 27.2's SwiftPM every build ends "Build complete!", so one
+    # build's line says nothing of another's, and a build that stopped on an error not recognized here (two files of
+    # one name in a target) would otherwise pass beside one that finished. A build that failed to link has not succeeded,
+    # whatever else its log says.
+    succeeded = all(link.finished and not link.cache_error for link in links) and not errors and not link_failed
     ordered = sorted(errors)
     per_file = {}
     for entry in ordered:
@@ -824,22 +992,28 @@ def summarize(log_text, src, header, out, tests=False, origins=None, builds=1, p
              f"- Errors in the app{' and its tests' if tests else ''}: **{len(ordered)}** in **{len(per_file)}** files",
              f"- Warnings in the app{' and its tests' if tests else ''}: {len(warnings)}",
              f"- Errors inside the Swift packages: {package_problems}",
-             f"- Link: {'not attempted (the tests are compiled, not linked)' if tests else 'failed' if link_lines and not ordered else 'not reached' if ordered else 'ok' if succeeded else 'unknown'}",
+             f"- Link: {link_overview(links)}",
              ""]
-    if link_lines and not ordered:
-        lines += ["## Linker", "", *[f"    {l}" for l in link_lines[:20]], ""]
+    # One line for each build the run made (the hosted bundle and the host-free one on the Mac, the iPhone's two bundles).
+    lines += ["## Builds", "", *[f"- {link.name}: {link.describe()}" for link in links], ""]
+    for link in links:
+        if link.cache_error:
+            lines += [f"### Module cache error in {link.name}", "", f"    {link.cache_error}", ""]
+    if link_failed:
+        lines += ["## Linker", "", *[line for link in links if link.state == "failed" for line in link.failure_lines()]]
     if per_file:
         lines += ["## Errors by file", "", *[f"- {f}: {n}" for f, n in sorted(per_file.items(), key=lambda i: (-i[1], i[0]))], ""]
         lines += ["## Kinds of error", "", *[f"- {n}: {k}" for k, n in sorted(kinds.items(), key=lambda i: -i[1])[:25]], ""]
     if warnings:
         gates = [MAC_WARNINGS_FAIL, ""] if platform == "macos" else []
         lines += ["## Warnings", "", *gates, *[f"- {f}:{l}: {m}" for f, l, c, m in sorted(warnings)[:40]], ""]
-    if not succeeded and not ordered and not link_lines:
-        tail = log_text.splitlines()[-30:]
-        lines += ["## The build's last lines (no error was recognized)", "", *[f"    {l}" for l in tail], ""]
+    # Each build that stopped with no error recognized shows its own last lines, which say why it failed the run.
+    if unrecognized := [link for link in links if link.state == "unknown"]:
+        lines += ["## The last lines of each build that did not finish (no error was recognized)", "",
+                  *[line for link in unrecognized for line in link.last_lines()]]
     summary = "\n".join(lines)
     (out / "summary.md").write_text(summary + "\n")
-    return summary, len(ordered), bool(link_lines), succeeded
+    return summary, len(ordered), link_failed, succeeded
 
 
 # The most builds a tests census makes: each leaves out the files that did not compile in the one before, until a build is clean.
@@ -859,7 +1033,11 @@ def errors_by_test_file(log_text, src, target):
     messages in order and without repeats; and how many errors there are in other files (the app's own, which make a
     census meaningless). A listed file is named by its copied name, in the folder of the files listed by path."""
     found, elsewhere = {}, 0
-    for line in without_terminal_escapes(log_text).splitlines():
+    for line in build_errors(readable_log(log_text).splitlines()):
+        # A missing or stale module is no reason to exclude a test file and start another census round.
+        if runner_module_cache.cache_failure(line):
+            elsewhere += 1
+            continue
         match = DIAGNOSTIC.match(line)
         if not match or match.group(4) != "error":
             continue
@@ -1050,7 +1228,7 @@ def run_census(build, src, say, out=None, unavailable=None):
         if elsewhere or not found:
             # Errors in the app itself make the counts meaningless; no error at all means the build is clean (or stopped
             # for a reason the log shows).
-            ok = not elsewhere and bool(re.search(r"Build of target: '[^']*' complete!|Build complete!", log_text))
+            ok = not elsewhere and bool(FINISHED_BUILD.search(log_text))
             break
         for name, messages in found.items():
             skipped[name] = {"round": number, "messages": messages[:MESSAGES_KEPT]}
@@ -1068,24 +1246,129 @@ def build_once(command, cwd):
     # The log goes to a file, not a pipe, since the guard polls instead of reading.
     with tempfile.TemporaryFile("w+") as log:
         _status, reason = resource_guard.run_guarded(
-            command, say=lambda text: print(f"typecheck: {text}", file=sys.stderr), cwd=cwd, stdout=log,
+            command, say=say_error, cwd=cwd, stdout=log,
             stderr=subprocess.STDOUT, text=True, env={**os.environ, "SWIFTCI_USE_LOCAL_DEPS": "1"})
         log.seek(0)
         return log.read(), reason
 
 
+def say_error(text):
+    """Prints `text` as this script's own line on stderr (what a person waiting for it reads)."""
+    print(f"typecheck: {text}", file=sys.stderr, flush=True)
+
+
+# The names of this script's work folders, matched whole: the platform alone (the strict check, the census, and every mode's
+# packages), or with the mode that has a folder of its own: "-tests", "-tests-census", or "-strings" (the folders the
+# --emit-strings mode of November 18, 2026 left, d800e9a02). Anything else under build/typecheck (results/ above all, or a
+# person's "ios-backup") is not the script's to remove.
+WORK_FOLDER = re.compile(r"(ios|macos)(-tests|-tests-census|-strings)?")
+# The file a run keeps in each work folder it uses, while it uses it: {"pid": the run's process ID}.
+IN_USE = ".in-use"
+# A work folder is renamed to this prefix, its name, and the remover's process ID before it is deleted, so that a removal cut
+# short (the run killed as it frees disk) leaves nothing under the folder's own name: a later run would take what is left for
+# a warm folder, and its copy of a package is trusted by its git revision alone (prepare_packages). A folder left with this
+# prefix goes first the next time the disk is short.
+REMOVING = ".removing-"
+
+
+@contextlib.contextmanager
+def in_use(folders):
+    """Marks each of `folders` as used by this process for the `with` block (see IN_USE), so that a
+    holder waiting for disk (free_work_folders) leaves it alone. A mark whose process has ended
+    protects nothing, so a killed run never keeps a folder for good."""
+    marks = [folder / IN_USE for folder in dict.fromkeys(folders)]
+    for mark in marks:
+        mark.parent.mkdir(parents=True, exist_ok=True)
+        mark.write_text(json.dumps({"pid": os.getpid()}))
+    try:
+        yield
+    finally:
+        for mark in marks:
+            mark.unlink(missing_ok=True)
+
+
+def folder_in_use(folder):
+    """Whether a running process has marked `folder` as in use (see in_use)."""
+    try:
+        return heavy_lock.process_runs(json.loads((folder / IN_USE).read_text())["pid"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return False  # No mark, or one that cannot be read: nobody is using it.
+
+
+def tree_bytes(folder):
+    """The bytes `folder` takes on disk (its files' allocated blocks; links are not followed)."""
+    total = 0
+    for here, _folders, names in os.walk(folder):
+        for name in names:
+            try:
+                total += os.lstat(os.path.join(here, name)).st_blocks * 512
+            except OSError:
+                pass  # Gone since it was listed.
+    return total
+
+
+def remove_whole(folder):
+    """Deletes `folder`, first renamed beside itself (one atomic step) to REMOVING, its name, and this process's ID unless it
+    has that prefix already, so that no run ever finds part of it under its own name. Raises OSError when a step fails."""
+    if not folder.name.startswith(REMOVING):
+        folder = folder.rename(folder.with_name(f"{REMOVING}{folder.name}-{os.getpid()}"))
+    shutil.rmtree(folder)
+
+
+def work_folders(work_root):
+    """This script's work folders directly under `work_root`, in no order: those its modes name (WORK_FOLDER) and what a
+    removal cut short left (REMOVING). Never results/, a file, or a link (a link named like a work folder may reach
+    anything); an empty list when `work_root` cannot be read. What free_work_folders may remove and disk_advice names."""
+    try:
+        return [p for p in work_root.iterdir() if p.is_dir() and not p.is_symlink()
+                and (WORK_FOLDER.fullmatch(p.name) or p.name.startswith(REMOVING))]
+    except OSError:
+        return []
+
+
+def free_work_folders(platform, enough, say, work_root=None, needed=()):
+    """Removes this script's work folders that no run is using, until `enough()` says the disk is
+    enough; returns the folders removed, as (name, bytes freed) pairs (empty when nothing was removed).
+
+    TL67: on December 12, 2026 a type-check holding the heavy-work lock waited 23 minutes for free
+    disk inside the lock, and nothing frees disk while it waits. No other run uses a folder now (each
+    touches its folders only after the lock and the disk wait; in_use marks the one that does without
+    the lock), so they can go: what a removal cut short left first (REMOVING), then the other platform's,
+    then `platform`'s own, and last the folders named in `needed` (those the caller is about to use, which it
+    would then build again from nothing), a folder at a time, stopping as soon as the disk is enough. Only
+    those folders directly under `work_root` are removed (remove_whole): never results/, never a file or a
+    link. `say` is told what was removed and how much that freed."""
+    folders = work_folders(WORK_ROOT if work_root is None else work_root)
+    # What a removal cut short left goes first; a work folder is named for its platform ("ios", "macos-tests"), and the
+    # other platform's go next; the caller's own `needed` folders go last.
+    folders.sort(key=lambda p: (not p.name.startswith(REMOVING), p.name in needed, p.name.split("-")[0] == platform, p.name))
+    removed = []
+    for folder in folders:
+        if enough():
+            break
+        if folder_in_use(folder):
+            continue
+        size = tree_bytes(folder)
+        try:
+            remove_whole(folder)
+        except OSError as error:
+            say(f"could not remove its work folder {folder.name}: {error}")
+            continue
+        removed.append((folder.name, size))
+        say(f"the disk is short while it holds the lock: removed its unused work folder {folder.name} "
+            f"({size / resource_guard.GIB:.1f} GB freed)")
+    return removed
+
+
 def disk_advice(work_root=None, now=None):
     """What to tell a person whose disk is short: the work folders of this script that could be
-    removed (everything under build/typecheck except results/), or None when the disk is fine.
-    It only names them; it removes nothing."""
+    removed (work_folders: never results/, nor a folder of the person's own), or None when the disk
+    is fine. It only names them; it removes nothing."""
     work_root = WORK_ROOT if work_root is None else work_root
     now = resource_guard.readings() if now is None else now
     if not any("disk" in line for line in resource_guard.shortfalls(now, resource_guard.start_limits())):
         return None
-    try:
-        folders = sorted(p.name for p in work_root.iterdir() if p.is_dir() and p.name != "results")
-    except OSError:
-        folders = []
+    folders = sorted(p.name for p in work_folders(work_root))
     if not folders:
         return "the disk is short, and typecheck has no work folders of its own to remove"
     return (f"the disk is short; typecheck's own work folders in {work_root} can be removed to free room "
@@ -1160,9 +1443,13 @@ def main(argv):
             f"since {owner.get('since', '?') if owner else '?'}; "
             f"{heavy_lock.describe_wait(owner) if owner else 'next in line'}")
 
+    def make_room(enough):
+        """Frees disk while this run holds the lock and waits for it (TL67): the folders this run uses go last."""
+        return bool(free_work_folders(args.platform, enough, say_error, needed={work.name, pkgs.parent.name}))
+
     taken = True
     if not args.no_lock:
-        taken = heavy_lock.acquire(f"typecheck {args.agent} {args.platform}", args.wait * 60, waiting)
+        taken = heavy_lock.acquire(f"typecheck {args.agent} {args.platform}", args.wait * 60, waiting, make_room=make_room)
         if not taken:
             why = heavy_lock.REFUSAL or f"the heavy-work lock stayed busy for {args.wait:g} minutes"
             print(f"typecheck: {why}; try again later", file=sys.stderr)
@@ -1172,7 +1459,10 @@ def main(argv):
     if args.no_lock and (advice := disk_advice()):
         # A caller holding the lock itself (the train) skipped the start guard, so look here.
         print(f"typecheck: {advice}", file=sys.stderr)
+    # The folders this run uses are marked from here, so that a holder waiting for disk never removes them.
+    marks = contextlib.ExitStack()
     try:
+        marks.enter_context(in_use((work, pkgs.parent)))
         say(f"{args.platform} {mode} check of {commit} from {repo}")
         prepare_packages(pkgs, pins, say)
         src = work / "src"
@@ -1182,21 +1472,25 @@ def main(argv):
         if modules:
             say(f"modules: {', '.join(module.name for module in modules)}")
         sdk = run(["xcrun", "--sdk", "iphoneos" if args.platform == "ios" else "macosx", "--show-sdk-path"]).stdout.strip()
-        command = ["swift", "build", "--sdk", sdk, "-j", str(args.jobs), "--scratch-path", str(work / "spm")]
+        scratch = work / "spm"
+        command = ["swift", "build", "--sdk", sdk, "-j", str(args.jobs), "--scratch-path", str(scratch)]
         if args.platform == "ios":
             command += ["--triple", f"arm64-apple-ios{args.ios_target}"]
         # One build command for each test target (see test_targets), or the one plain build.
         commands = [command]
         if tests:
-            # Only a test target's module (and the app it needs) is built: SwiftPM's last step for
-            # --build-tests (which cannot be combined with --target), the synthesized test-runner module, stops on "unexpected input file:
-            # .../plugins/testing" with this Xcode's toolchain after every file has compiled, so
-            # nothing is linked. The iPhone's two bundles are two builds, one after the other, so that an error in the
-            # first does not hide the second's.
+            # Each test target is a `swift build --target` of its own, never --build-tests, which cannot be combined with
+            # --target and whose synthesized test-runner module stopped on "unexpected input file: .../plugins/testing"
+            # with the toolchain of November 9, 2026. On Xcode 27.2's SwiftPM (its Swift Build system) a target's build
+            # compiles it and the app it needs and links its test bundle (the "<target>-product" step), so a bundle that
+            # does not link fails its build (TL52). The iPhone's two bundles are two builds, one after the other, so that
+            # an error in the first does not hide the second's.
             # A census adds --disable-index-store: indexing fails with one whole-module job ("index output filenames do not
             # match input source files").
             extra = ["--disable-index-store"] if tests == "census" else []
             commands = [command + ["--target", name, *extra] for name in test_targets(test_kind(tests), src)]
+
+        retries = []
 
         def build(skipped=()):
             """Writes the package (without the `skipped` test files), builds each target, and returns the logs' text, joined."""
@@ -1204,10 +1498,19 @@ def main(argv):
             say("building (about two minutes for the app alone)")
             logs = []
             for one in commands:
-                log, reason = build_once(one, src)
-                logs.append(log)
-                if reason:
-                    raise BuildStopped(reason)
+                # The shared scratch folder can hold a module built from another ref's header.
+                # Retry just this target under the same lock. Only its final log counts, including in a census.
+                for attempt in range(2):
+                    log, reason = build_once(one, src)
+                    if reason:
+                        raise BuildStopped(reason)
+                    if attempt or not (failure := cache_retry_reason(log)):
+                        break
+                    note = f"Retried {build_name(one)} once after a module cache failure ({failure})."
+                    say(note)
+                    retries.append(note)
+                    runner_module_cache.empty_module_caches(scratch, say_error, swiftpm=True)
+                logs.append(marked_log(one, log))
             return "\n".join(logs)
 
         out.mkdir(parents=True, exist_ok=True)
@@ -1224,6 +1527,8 @@ def main(argv):
         (out / "build.log").write_text(log_text)
         header = (f"# {args.platform} {mode} check of {commit} ({args.agent}, {stamp})"
                   + (f"\n\nThe census read {rewritten} AppKit imports as UIKit." if args.census else ""))
+        if retries:
+            header += "\n\n" + "\n".join(f"- {note}" for note in retries)
         origins = {}
         if tests:
             origins = {f"{listed_folder}/{Path(path).name}": path
@@ -1234,6 +1539,7 @@ def main(argv):
         # The reason was already printed; the partial build is not summarized.
         return resource_guard.STOPPED_EXIT_CODE
     finally:
+        marks.close()
         if taken and not args.no_lock:
             heavy_lock.release()
     print(summary)

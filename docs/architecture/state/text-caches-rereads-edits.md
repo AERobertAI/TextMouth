@@ -1,5 +1,5 @@
 # Kept texts, re-reads, and edited text
-<!-- id: text-caches-rereads-edits; keys: kept text, re-read, edit, search text; src:  -->
+<!-- id: text-caches-rereads-edits; keys: kept text, re-read, edit; src:  -->
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
@@ -16,45 +16,6 @@ The layout is ReadingTextCache.formatVersion, 3 since each chapter's pictures (P
   The key is the record's content.md digest, its ContentFileIdentity of size, modification time, inode, and status-change time, and the book title, together with the producer (BookContentIndex.currentVersion and the build identity) and the layout.
   The chapters must pass alignmentFailure(with:countingWords: false).
   Otherwise the book is parsed; a damaged or mismatched file is logged as READING_TEXT_CACHE_REJECTED and removed. content.md is read only for a digest or a parse.
-
-## Search Library's search texts
-<!-- id: search-library-search-texts; keys: full-text search, find in library, search index, warm-up, searchable text, disk cache; src: TextMouth/Search/LibrarySearchText.swift, TextMouth/Search/LibrarySearchEngine.swift, TextMouth/Search/LibrarySearchPreparer.swift, TextMouth/Models/CloudStorageContract.swift, TextMouth/Base/BuildIdentity.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouthProductionTests/LibrarySearchTextStoreTests.swift, TextMouthProductionTests/LibrarySearchPreparerTests.swift, TextMouthProductionTests/LibrarySearchEngineTests.swift -->
-
-Search Library's search texts (libsearch): this Mac's copy of each book's reading text, laid out to be searched; the design, with its measurements, is research/LIBRARY-SEARCH-RESEARCH-2026-11-13.md (in the repository's root).
-- Owner: LibrarySearchTextStore (Search/LibrarySearchText.swift), a struct over MachineLocalPaths.librarySearchText, ~/Library/Caches/com.textmouth.TextMouth/Search Text, one file named `<book ID>.searchtext` for each book with a content.md.
-  A file is the prefix "TMLS", the layout (LibrarySearchTextStore.formatVersion, 1), and the header's length, a JSON header (the producer, the LibrarySearchTextKey, each chapter's title, UTF-8 and UTF-16 lengths, and headings), then the chapters' UTF-8 texts one after another.
-  It is not in the data directory, so a cloud library never uploads it, a move never copies it, and the File Size sort never counts it.
-  Under hosted tests the folder is in the test sandbox.
-- What it is made from: the reader's own parse of content.md, never the raw file (MarkdownCacheService.parseMultiChapterMarkdown, which splits the chapters and takes each one's plain text).
-  That is because the reader shows neither the Markdown marks nor our own markers, and an offset into content.md is not an offset into the reader's text.
-- Who may write it: LibrarySearchPreparing (Search/LibrarySearchEngine.swift), whose lookUp(_:fileAccess:) answers for a book from the store (a look for the cloud, a stat, a header read) and whose prepare(...) parses and stores one.
-  It stores through store(_:for:key:), which writes a partial file, synchronizes it to the disk, and renames it into place.
-  Two callers: a search (LibrarySearchEngine.search, from LibrarySearchModel) for a book it finds missing or unusable, in parallel with DispatchQueue.concurrentPerform and never in Swift's concurrency pool, and the background preparer (below).
-  A book whose package or content.md is only in the cloud is counted and not read (MaintenanceFileAccess.isInCloud, reads with dataless files left in the cloud), so nothing is downloaded.
-  A parse is let in only while the content.md being parsed adds up to at most 32 MB for a search on the Mac, 16 MB for a search on the iPhone and for the preparer (LibrarySearchPreparingGate), a larger book alone, since parsing holds 5 to 22 times the text; a gate wait checks for cancel every 20 ms.
-- When a file is used (open(bookID:key:)): only for exactly its key, which is the content.md's ContentFileIdentity (size, modification and status-change times, inode, taken before the read) and the book's title, and its producer.
-  The producer is LibrarySearchTextStore.currentProducer: the layout, BookContentIndex.currentVersion, BuildIdentity.current.cacheProducer (the version, build number, commit, and date, as ReadingTextCache keys on), and parserFingerprint, a digest of the parser's reading of a fixed sample.
-  Each new installation therefore reads nothing an earlier one stored (the content index's version was never raised for a parser change, and ST05 changed how a line led by a marker reads); the sample stays for development builds, which carry no commit or date.
-  A file for another key, layout, or producer is removed.
-  When it opens, every length in the header is checked against the file (none below zero, no UTF-16 length above its UTF-8 length, headings within their chapters, the lengths adding up to the file's size exactly): a file that fails is removed and the book made again, never read past its end.
-- Room: a file is kept only while the volume keeps ArchiveLimits.standard.freeSpaceReserve (1 GB) free after it (LibrarySearchTextSpace, which asks for the free space at most every 5 seconds, counting purgeable space as imports do).
-  Otherwise a search works from its parse and keeps nothing, and the preparer ends before a parse it could not keep.
-  LibrarySearchTextStore.removeFiles(notFor:now:partialFileAge:) sweeps the files of books no longer in the library, of another data directory's books, and the partial files a quit or a crash left more than 10 minutes ago.
-  A finished search and a finished pass each sweep.
-- The preparer: LibrarySearchPreparer (Search/LibrarySearchPreparer.swift) walks LibrarySearchModel.searchableBooks(in:) (every book of the library's own with a package, feed items left out, in title order), two lanes at a time (laneCount).
-  It runs at background priority, which it enforces, so a pass started from the main thread never runs at it.
-  It never reads a book in the cloud, ends before a parse the disk has no room for, ends in Low Power Mode, pauses for every search (pause(), resume()), and logs one LIBRARY_SEARCH_PREPARATION line when a pass ends, with counts only (see [Logs](logs.md)).
-  LibrarySearchPreparation (never in a process hosting tests: preparesInThisProcess) is its coordinator.
-  On the iPhone it prepares only while the Search Library screen shows (onlyWhileSearchShows): no pass starts at launch, one starts as the screen opens, and searchWindowClosed() stops it.
-  LibraryViewModel.startupMaintenanceDidEnd() (after the passes that rebuild books' texts; see [Launch](../launch.md)) calls libraryIsReady(books:moves:), whose first call counts and starts a pass.
-  A data-directory move (dataDirectoryMove) stops the pass and starts a fresh one when it ends.
-  A power-state change stops it or restarts it; searchWindowOpened() raises its priority and starts a pass if none runs; searchWindowClosed() lowers it.
-- How others observe it: nothing reads a search text but the engine.
-  The Search Library window's status says "Preparing 120 of 737 books…" while a search must prepare books on its way (LibrarySearchWording.preparing(_:of:)), which the background pass makes rare.
-  Cost, measured on the user's library (737 books, 676.3 MB, read only, under the heavy-work lock): 650.2 MB in 737 files.
-  Preparing every book from an empty store took 8.2 s as the first search (50.6 s of processor time, a 527 MB footprint) and 50.5 s as the background pass (200 MB).
-  A pass over the unchanged library 0.44 to 0.55 s.
-- Tests: LibrarySearchTextStoreTests, LibrarySearchPreparerTests (which holds the preparer's and the coordinator's), and LibrarySearchEngineTests, in the reader-text area of Scripts/test/areas.conf (`python3 Scripts/test/run-area.py reader-text`).
 
 ## Reading a book again in another encoding
 <!-- id: reading-book-again-another-encoding; keys: change encoding, re-extract, wrong characters, TextRereads, re-read; src: TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Platform/macOS/Services/BookTextEditor.swift, TextMouth/Services/DuplicateReplacement.swift, TextMouth/Services/TranscriptInstallation.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/Views/Settings/StorageSettingsView.swift -->
@@ -142,7 +103,7 @@ Reading a book again in another encoding (encodingchoice): the one-book form of 
   - Replace Existing (replacementRefusal(of:), asked last, since a re-read ends by itself in a moment, as DuplicateReplacement.Refusal.readingAgain, whose sentence is said as it is).
 
 ### A quit while a re-read runs
-<!-- id: quit-while-re-read-runs; keys: shut down, Command Q, shutdown, delay quit; src: TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouth/App/QuitHold.swift -->
+<!-- id: quit-while-re-read-runs; keys: shut down, Command Q, shutdown, delay quit, background task, beginHold; src: TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouth/App/QuitHold.swift, TextMouth/Phone/PhoneAppModel.swift, TextMouth/Services/RereadJournal.swift, TextMouth/Services/TranscriptInstallation.swift -->
 
 - A quit (0.4.4): TextRereads.quitWork is a QuitHold.Work (kind "text re-reads") that a quit waits for, until every re-read has written its text and its record, for 10 seconds at most (TextRereads.longestQuitWait).
   The whole quit is in [Launch](../launch.md).
@@ -150,6 +111,16 @@ Reading a book again in another encoding (encodingchoice): the one-book form of 
     It says "TextMouth is finishing up before it quits: reading a book's text again in another encoding.
     It will quit as soon as that is done." in a panel and through VoiceOver, or "reading the text of 3 books again in another encoding" when several run.
   - A second Command-Q or the Dock's Quit meanwhile is cancelled too and says the same words again, so it no longer quits at once and cuts the re-read off.
+- The iPhone has no quit to wait in: TextRereads.beginHold takes one hold, a background task (PhoneAppModel sets it to PhoneLifeCycle.beginHold), from the first book being read again until none is.
+  A background task ends after a time iOS chooses, and iOS may then end the app.
+- A stop between content.md's write and the record's: RereadJournal keeps content.md and contentIndex.json as they were, bytes and times, in MachineLocalPaths.rereadJournals.
+  It is there from before the re-read replaces content.md until the record is written or everything is put back.
+  LibraryViewModel.settleStoppedRereads(access:) runs first in updateContentCachesAndStatistics, before any pass or reader looks at a book's text.
+  For each journal a stop left (RereadJournal.leftovers, never one of a re-read under way), recover(_:access:) asks the record: when its fingerprint of content.md is that of the content.md there, the book is whole and only the journal goes.
+  Otherwise both files are put back (PackageFileBeforeInstall.putBackWhateverIsThere), and the copies of the old text kept for the places since the journal began go with them (PlaceSnapshot), so no place is moved to a text that is gone.
+  A journal stays when the text or the record is only in the cloud, and when its book is not in the library that opened.
+  One REREAD_JOURNAL line in the storage log names the title.
+  A book whose two files can't be kept so is not read again (TextEncodingWording.failedRefusal).
 
 ## Edited text
 <!-- id: edited-text; keys: external editor, hand edit, kept copy, text editor, word processor, backup copy, Edit With; src: TextMouth/Services/BookTextEditing.swift, TextMouth/Platform/macOS/Services/BookTextEditor.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/Services/TranscriptEdit.swift, TextMouth/Services/TranscriptEditAlignment.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/LibraryIndexQuarantine.swift, TextMouth/Services/SavedFile+App.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/ViewModels/LibraryViewModel+TextEdits.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryBookUpdates.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+EditedText.swift, TextMouth/ViewModels/ReaderViewModel+LibraryUpdates.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/App/MenuCommands.swift, TextMouth/Models/Book.swift, TextMouth/Services/TranscriptTextLoader.swift, TextMouth/Services/TranscriptStore.swift, TextMouth/Services/TranscriptTextBuilder.swift, TextMouth/Models/PlaceRelocator.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Models/BookInfo.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/Services/FileEventWatcher.swift -->
@@ -237,3 +208,18 @@ The user edits it in an editor of their own (Edit Text in Default Editor and Edi
   Each is heard only while TextMouth is active, or as soon as it becomes so.
   An edit saved while TextMouth isn't running has no session: a text book's is taken by the next launch's batch, or kept beside content.md by whatever rebuilds the text first, as a reader that opens the book before the batch reaches it does.
   A transcribed audiobook's edit is rebuilt over once TranscriptTextLoader has kept it beside content.md (see [Transcripts](package-records-places-and-files.md)).
+
+### The iPhone's editor
+<!-- id: edited-text-iphone-editor; keys: PhoneFileEditorHub, PhoneEditCheckResults, Edit Text…, Edit Manifest…, put back, FR84; src: TextMouth/Phone/PhoneFileEditor.swift, TextMouth/Phone/PhoneBookTextEditing.swift, TextMouth/Phone/PhoneBookManifestEditing.swift, TextMouth/Platform/iOS/Services/BookTextEditor+iOS.swift -->
+
+The iPhone edits content.md, manifest.json, and interface_text.json in one screen (FR84).
+- Owner: `PhoneFileEditorHub.shared` holds the one `PhoneFileEditorModel` on screen; a `PhoneFileEditorDocument` gives its text, save, and close.
+- The sessions are the Mac's: `PhoneBookTextEditing` begins one from `LibraryViewModel.textEditBaseline(of:access:)`, and `PhoneBookManifestEditing` one from `BookManifestFile.prepare`.
+  Save writes the file as a person's editor would and has the session check it, so the take, the commit, and the refreshes are the code above.
+- A save waits for its own check: `PhoneEditCheckResults` queues a marker behind it on the sessions' queue and the main queue, then reads what the report recorded.
+- A refused save stays in the file while the editor is open.
+  As the editor closes, the bytes last taken are written back, only while the file still holds the refused bytes (by digest), so a rebuild's text is kept.
+- A session `pauseEditing(of:)` ended begins again at the next Save; a replaced book refuses it with `BookTextEditWording.stoppedBookReplaced`.
+- The iPhone's `BookManifestEditor.handle(_:for:in:)` gives the library an edit found outside the editor, as the Mac's does (FR18).
+- `PhoneFileEditorDrafts` keeps unsaved changes in `MachineLocalPaths.editorDrafts`, never synced; a save taken or Discard removes them, and a failed write logs `EDITOR_DRAFT_NOT_KEPT`.
+- `PhoneFileEditorLimits` holds the largest text and the text system, which `PhoneFileEditorMemoryTests` measures.

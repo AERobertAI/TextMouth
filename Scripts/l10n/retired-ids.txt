@@ -1,4 +1,10 @@
 # IDs that were once used and must never be given again, one per line (a retired ID is never reused for another string); blank lines and lines starting with # are skipped.
+feed.unsubscribed.articles
+feed.unsubscribed.episodes
+feed.unsubscribed.items
+feed.unsubscribed.stay
+feed.unsubscribed.stays
+speechService.pitchLabel.normal
 phoneSync.otherDeviceName
 phoneSync.announce.stoppedKeeping
 encryptedArchive.namesMore
@@ -26,4 +32,6 @@ bookSettings.resetLabel
 bookSettings.resetLabel.global
 bookSettings.resetHint
 audioEditor.chaptersNotReadBack
+phoneImport.onlyOnTheMacNote
 phoneImport.convertedAudioRefusal
+phoneImport.wordSixOrNinetyFiveRefusal

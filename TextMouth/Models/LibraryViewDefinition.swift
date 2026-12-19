@@ -327,6 +327,19 @@ struct LibraryViewDefinition: Equatable, Identifiable, Sendable {
         }
     }
 
+    /// Whether a book added to the library while this view is shown also
+    /// joins the end of the reading list: at the Reading List, and nowhere
+    /// else (FR09, FU64). The one rule of both apps: the Mac's Library
+    /// window and the iPhone's Library screen ask it of the view they show
+    /// when Add to Library, New from Text…, or Add from URL… makes a book,
+    /// and pass the answer on as `addingToReadingList`. It covers every way
+    /// of adding books at once, so the ways cannot drift apart. A book the
+    /// import refuses or skips as a duplicate joins nothing, whatever this
+    /// says (`LibraryViewModel.addImportedBooksToReadingList`).
+    var addsImportedBooksToReadingList: Bool {
+        kind == .readingList
+    }
+
     /// Whether TextMouth made the view.
     var isBuiltIn: Bool {
         id.isBuiltIn

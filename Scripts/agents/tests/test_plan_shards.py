@@ -19,6 +19,30 @@ import shard  # noqa: E402
 class PlanShardsTests(unittest.TestCase):
     """The two output lines for a request file."""
 
+    @classmethod
+    def setUpClass(cls):
+        """Parses the real Swift files once for the class: every plan, and the runner's checks of each job's share, read
+        them through unit_counts and test_counts, so those two stand in for the parse from then on. Each reading gets its
+        own copy, as each real parse makes a new one, so what one test does to the counts it read reaches no other."""
+        cls.units = ios_ui_tests.unit_counts()
+        cls.interface = ios_ui_tests.test_counts()
+
+        def copies_of(counts):
+            """A stand-in for a parse that found `counts`: a new copy of them at each call, whatever the arguments."""
+            return mock.Mock(side_effect=lambda *args, **kwargs: dict(counts))
+
+        sources = mock.patch.multiple(ios_ui_tests, unit_counts=copies_of(cls.units), test_counts=copies_of(cls.interface))
+        sources.start()
+        cls.addClassCleanup(sources.stop)
+
+    def test_each_reading_of_the_counts_is_its_own_copy_so_no_test_changes_what_another_reads(self):
+        # A class taken out of one reading is still in the next, as with a real parse.
+        for reader in ("unit_counts", "test_counts"):
+            with self.subTest(reader=reader):
+                read = getattr(ios_ui_tests, reader)
+                name, count = read().popitem()
+                self.assertEqual(read().get(name), count, "a change to one reading reached the next")
+
     def plan(self, request):
         """Runs main() on a request file holding `request`; returns (status, the lines it printed)."""
         with tempfile.TemporaryDirectory() as folder:
@@ -94,7 +118,17 @@ class PlanShardsTests(unittest.TestCase):
         self.assertEqual(self.output({"cold": "yes"})["cold"], "false", "only a real true makes it cold")
 
     def test_a_full_suite_asks_for_several_iphone_jobs_and_a_request_without_iphone_tests_for_one(self):
-        full = self.output({"areas": ["all"], "full": True, "shards": 4})
+        # Check the plan estimates every class found in the real files, including the Mac tests the iPhone shares.
+        ios_ui_tests.unit_counts.reset_mock()
+        ios_ui_tests.test_counts.reset_mock()
+        # A separate scan (for example of just the shared classes) would bypass the two bundle counts.
+        with mock.patch.object(ios_ui_tests, "_counts_of", side_effect=AssertionError("unexpected Swift scan")), \
+                mock.patch.object(ios_ui_tests, "estimated_seconds", wraps=ios_ui_tests.estimated_seconds) as estimate:
+            full = self.output({"areas": ["all"], "full": True, "shards": 4})
+        ios_ui_tests.unit_counts.assert_called_once()
+        ios_ui_tests.test_counts.assert_called_once()
+        self.assertIn(self.UNIT_CLASS, self.units)
+        self.assertEqual(estimate.call_args.args[0], sorted(self.units) + sorted(self.interface))
         self.assertGreater(int(full["ios_shards"]), 1, "the interface tests are the longest path of a full suite")
         self.assertEqual(json.loads(full["ios_matrix"]), {"shard": list(range(1, int(full["ios_shards"]) + 1))})
         self.assertEqual(self.output({"classes": ["ChatterTests"]})["ios_shards"], "1")
@@ -123,55 +157,49 @@ class PlanShardsTests(unittest.TestCase):
                         {"shards": 1, "ios_shards": 99}, {"shards": 2, "ios_shards": 99}):
             with self.subTest(request=request):
                 out = self.output(request)
-                self.assertLessEqual(self.macos_jobs(out), plan_shards.MACOS_JOBS_AT_ONCE)
+                # B70: a planned count for interface tests may pass the 5 (their jobs past it queue, see
+                # ios_ui_tests.MAX_SHARDS_INTERFACE); the Mac keeps its one shard and the count asked for stays within it.
+                if plan_shards.asks_interface_tests(request) and "ios_shards" not in request and out["ios"] == "true":
+                    self.assertLessEqual(int(out["ios_shards"]), ios_ui_tests.MAX_SHARDS_INTERFACE)
+                else:
+                    self.assertLessEqual(self.macos_jobs(out), plan_shards.MACOS_JOBS_AT_ONCE)
                 self.assertGreaterEqual(int(out["shards"]), 1)
-
-    @contextlib.contextmanager
-    def no_iphone_tests_read(self):
-        """Plans without reading the tree's iPhone tests, as if it had none, which spares each plan about 3 seconds. Only for
-        requests that ask for no iPhone test (no areas, no "full", no iPhone class), whose plan is the same either way."""
-        with mock.patch.object(ios_ui_tests, "wanted", lambda request: []), \
-                mock.patch.object(ios_ui_tests, "ui_classes", lambda: []):
-            yield
 
     def test_the_size_job_runs_when_either_size_is_asked_and_the_iphones_only_beside_an_iphone_build(self):
         sizes = lambda request: tuple(self.output(request)[key] for key in ("ios_size", "mac_size", "size"))  # noqa: E731
-        with self.no_iphone_tests_read():
-            self.assertEqual(sizes({}), ("false", "false", "false"))
-            self.assertEqual(sizes({"ios_size": True}), ("true", "false", "true"))
-            self.assertEqual(sizes({"mac_size": True}), ("false", "true", "true"))
-            self.assertEqual(sizes({"ios_size": True, "mac_size": True}), ("true", "true", "true"))
-            # The join adds the iPhone's lines to the iPhone build's summary, which a request without the iPhone build lacks.
-            self.assertEqual(sizes({"ios_size": True, "ios": False}), ("false", "false", "false"))
-            self.assertEqual(sizes({"ios_size": True, "mac_size": True, "ios": False}), ("false", "true", "true"))
-            for odd in ("yes", 1, None, [True]):
-                with self.subTest(odd=odd):
-                    self.assertEqual(sizes({"ios_size": odd, "mac_size": odd}), ("false", "false", "false"),
-                                     "only a real true asks")
+        self.assertEqual(sizes({}), ("false", "false", "false"))
+        self.assertEqual(sizes({"ios_size": True}), ("true", "false", "true"))
+        self.assertEqual(sizes({"mac_size": True}), ("false", "true", "true"))
+        self.assertEqual(sizes({"ios_size": True, "mac_size": True}), ("true", "true", "true"))
+        # The join adds the iPhone's lines to the iPhone build's summary, which a request without the iPhone build lacks.
+        self.assertEqual(sizes({"ios_size": True, "ios": False}), ("false", "false", "false"))
+        self.assertEqual(sizes({"ios_size": True, "mac_size": True, "ios": False}), ("false", "true", "true"))
+        for odd in ("yes", 1, None, [True]):
+            with self.subTest(odd=odd):
+                self.assertEqual(sizes({"ios_size": odd, "mac_size": odd}), ("false", "false", "false"),
+                                 "only a real true asks")
 
     def test_the_size_job_takes_one_of_the_five_macos_jobs_from_the_mac_shards(self):
         # The request, and the (Mac shards, iPhone jobs) planned beside the size job.
         no_iphone_tests = {"classes": ["ChatterTests"]}
-        with self.no_iphone_tests_read():
-            for request, expected in (({**no_iphone_tests, "shards": 4, "mac_size": True}, ("3", "1")),
-                                      ({**no_iphone_tests, "shards": 4, "ios_size": True}, ("3", "1")),
-                                      ({"shards": 4, "ios": False, "mac_size": True}, ("4", "1")),
-                                      ({"shards": 2, "ios_shards": 99, "mac_size": True}, ("1", "3"))):
-                with self.subTest(request=request):
-                    out = self.output(request)
-                    self.assertEqual((out["shards"], out["ios_shards"]), expected)
-                    self.assertLessEqual(self.macos_jobs(out), plan_shards.MACOS_JOBS_AT_ONCE)
+        for request, expected in (({**no_iphone_tests, "shards": 4, "mac_size": True}, ("3", "1")),
+                                  ({**no_iphone_tests, "shards": 4, "ios_size": True}, ("3", "1")),
+                                  ({"shards": 4, "ios": False, "mac_size": True}, ("4", "1")),
+                                  ({"shards": 2, "ios_shards": 99, "mac_size": True}, ("1", "3"))):
+            with self.subTest(request=request):
+                out = self.output(request)
+                self.assertEqual((out["shards"], out["ios_shards"]), expected)
+                self.assertLessEqual(self.macos_jobs(out), plan_shards.MACOS_JOBS_AT_ONCE)
 
     def test_beside_a_size_job_one_mac_shard_leaves_no_room_for_a_fourth_iphone_job(self):
         # Without interface tests to fit, the fourth iPhone job was only for room, which the size job now takes.
-        with self.no_iphone_tests_read():
-            self.assertEqual(self.output({"shards": 1, "ios_shards": 99})["ios_shards"],
-                             str(ios_ui_tests.MAX_SHARDS_WITH_ROOM))
-            for size in ("ios_size", "mac_size"):
-                with self.subTest(size=size):
-                    out = self.output({"shards": 1, "ios_shards": 99, size: True})
-                    self.assertEqual((out["shards"], out["ios_shards"]), ("1", str(ios_ui_tests.MAX_SHARDS)))
-                    self.assertEqual(self.macos_jobs(out), plan_shards.MACOS_JOBS_AT_ONCE)
+        self.assertEqual(self.output({"shards": 1, "ios_shards": 99})["ios_shards"],
+                         str(ios_ui_tests.MAX_SHARDS_WITH_ROOM))
+        for size in ("ios_size", "mac_size"):
+            with self.subTest(size=size):
+                out = self.output({"shards": 1, "ios_shards": 99, size: True})
+                self.assertEqual((out["shards"], out["ios_shards"]), ("1", str(ios_ui_tests.MAX_SHARDS)))
+                self.assertEqual(self.macos_jobs(out), plan_shards.MACOS_JOBS_AT_ONCE)
         self.assertFalse(plan_shards.has_room(1, size=True))
         self.assertTrue(plan_shards.has_room(1))
 
@@ -184,8 +212,10 @@ class PlanShardsTests(unittest.TestCase):
             with self.subTest(size=size):
                 out = self.output({**self.FULL_SUITE, size: True})
                 self.assertEqual((out["shards"], out["ios_shards"], out["size"]), ("1", alone, "true"))
-                self.assertEqual(alone, str(ios_ui_tests.MAX_SHARDS_WITH_ROOM))
-                self.assertEqual(self.macos_jobs(out), plan_shards.MACOS_JOBS_AT_ONCE + 1)
+                # B70: the full suite's measured interface times take 7 jobs, so the macOS jobs pass 6 and the jobs past the
+                # 5 at once queue for a free slot.
+                self.assertGreater(int(alone), ios_ui_tests.MAX_SHARDS_WITH_ROOM)
+                self.assertGreater(self.macos_jobs(out), plan_shards.MACOS_JOBS_AT_ONCE)
         # Asked for 3 iPhone jobs, the size job's slot comes out of the Mac's shards: 1, 3, and the size job make 5.
         out = self.output({**self.FULL_SUITE, "ios_shards": 3, "ios_size": True})
         self.assertEqual((out["shards"], out["ios_shards"]), ("1", "3"))
@@ -207,7 +237,9 @@ class PlanShardsTests(unittest.TestCase):
     def test_one_mac_shard_leaves_room_for_four_iphone_jobs(self):
         # 4,280 seconds of tests are 6 jobs at the plain target, so the most decides.
         full = {"full": True, "shards": 1}
-        self.assertEqual(self.planned_ios_jobs(full, 4280), ios_ui_tests.MAX_SHARDS_WITH_ROOM)
+        # B70: a request with interface tests may pass the room, up to MAX_SHARDS_INTERFACE; one without keeps to it.
+        # 6,000 seconds are 10 jobs at the room's target, past that most (9).
+        self.assertEqual(self.planned_ios_jobs(full, 6000), ios_ui_tests.MAX_SHARDS_INTERFACE)
         self.assertEqual(self.planned_ios_jobs({"classes": [self.UNIT_CLASS], "shards": 2}, 4280), ios_ui_tests.MAX_SHARDS,
                          "two Mac shards leave 3 to a request without interface tests")
         out = self.output({**full, "ios_shards": 99})
@@ -232,10 +264,10 @@ class PlanShardsTests(unittest.TestCase):
     def test_a_request_with_interface_tests_is_split_as_finely_as_with_room_whatever_the_mac_wants(self):
         # The interface tests begin only after the simulator's first minutes (run-ios-ui-tests.py's SETTLE_MINUTES), so each
         # job's share must fit in what its step leaves after them: a full suite takes 4 iPhone jobs and the Mac 1 shard.
-        self.assertEqual(self.planned_ios_jobs(self.FULL_SUITE, 3757), ios_ui_tests.MAX_SHARDS_WITH_ROOM)
+        self.assertEqual(self.planned_ios_jobs(self.FULL_SUITE, 3757), 7)
         with self.counting_ios_as(3757):
             out = self.output(self.FULL_SUITE)
-        self.assertEqual((out["shards"], out["ios_shards"]), ("1", "4"))
+        self.assertEqual((out["shards"], out["ios_shards"]), ("1", "7"))
         # 1,300 seconds of interface tests beside three Mac shards: 3 jobs at the finer target, not 2 at the plain one.
         self.assertEqual(self.planned_ios_jobs({"classes": ["ReaderUITests"], "shards": 3}, 1300), 3)
         self.assertTrue(plan_shards.asks_interface_tests(self.FULL_SUITE))
@@ -246,8 +278,10 @@ class PlanShardsTests(unittest.TestCase):
     # 1201-0850 and 1201-0948.
     BOOT_MINUTES = 2
     # The minutes each interface run must have to spare past its need: train 1201-0948's first job, on a runner the simulator
-    # kept busy, ran its interface tests about 1.35 times as slowly as the train before.
-    SPARE_MINUTES = 5
+    # kept busy, ran its interface tests about 1.35 times as slowly as the train before. 10 since B70: the step's limit was
+    # raised to 67 minutes for it, from class times measured in trains 1213-0129 to 1213-0535 (run 49099092713's four steps
+    # took 44 to 54 minutes of 55).
+    SPARE_MINUTES = 10
 
     def test_every_iphone_job_of_a_full_suite_leaves_its_interface_run_minutes_to_spare_after_the_wait(self):
         # The tree's own recorded times (ios-class-times.json) and the runner's own figures: what the step leaves after the
@@ -268,6 +302,26 @@ class PlanShardsTests(unittest.TestCase):
                 self.assertGreaterEqual(room - need, self.SPARE_MINUTES,
                                         "the full suite's iPhone jobs no longer fit their step after the wait: split them "
                                         "finer or give the step more time")
+
+    def test_no_single_interface_class_by_its_measured_time_overfills_a_job(self):
+        # B70: ScreenOrderUITests was recorded at 194 s and took about 800, so a job planned with it overran its step. A job
+        # holds whole classes, so the slowest one alone, by its recorded time with the runner's margin and start-up, must
+        # leave SPARE_MINUTES of what the step leaves after the wait; a class recorded too slow for that fails here, and the
+        # total's test above says whether all of them fit in their jobs.
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("run_ios_ui_tests_for_slowest", Path(plan_shards.__file__).with_name(
+            "run-ios-ui-tests.py"))
+        runner = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(runner)
+        room = runner.STEP_BUDGET_MINUTES - runner.KILL_GRACE_SECONDS / 60 - self.BOOT_MINUTES - runner.SETTLE_MINUTES
+        times = ios_ui_tests.load_times()
+        slowest = max(ios_ui_tests.ui_classes(), key=lambda name: times.get(name, 0))
+        need = runner.interface_need_seconds([slowest]) / 60
+        self.assertGreaterEqual(room - need, self.SPARE_MINUTES, f"{slowest}'s recorded time alone overfills a job")
+        # And every interface class has a measured time at all, since a class missing from the file counts as one second.
+        for name in ios_ui_tests.ui_classes():
+            with self.subTest(name=name):
+                self.assertIn(name, times, "an interface class has no measured time in ios-class-times.json")
 
     def test_a_request_with_no_iphone_tests_is_one_job_whatever_the_room(self):
         self.assertEqual(self.output({"classes": ["ChatterTests"], "shards": 1})["ios_shards"], "1")

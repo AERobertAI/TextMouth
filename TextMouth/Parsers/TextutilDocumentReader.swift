@@ -236,9 +236,9 @@ package enum TextutilDocumentReader {
         }
 
         #if os(iOS)
-        // iOS has no textutil: a Word document TextMouth's own reader leaves
-        // to it is a Word 6 or Word 95 one, refused in the phone's words.
-        if format == .doc { throw PhoneImportRefusal.wordSixOrNinetyFive }
+        // iOS has no textutil: a compound-file Word document TextMouth's own
+        // reader leaves to it (older than Word 6) is refused in the phone's words.
+        if format == .doc { throw PhoneImportRefusal.wordOlderThanSix }
         #endif
 
         return try withWorkingFolder(for: url) { folder in

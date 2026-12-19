@@ -79,7 +79,7 @@ package enum KF8Book {
         let layout = try KF8Layout(database: database, headers: headers, textLength: text.count)
         let contents = readContents(of: layout, headers: headers, database: database)
         // The byte of the text each printed page begins at, once its document is joined.
-        let pagePlaces = try printPages.map { try layout.textPositions(ofJoined: $0.pages.map(\.position)) } ?? []
+        let pagePlaces = try printPages.map { try layout.textPositions(ofJoined: $0.pages.map(\.position), in: text) } ?? []
 
         // A document that a contents entry names as a whole takes the
         // entry's label as its title; the first such entry names it.
@@ -92,7 +92,6 @@ package enum KF8Book {
                 places.insert(destination.position)
             }
         }
-        places.formUnion(pagePlaces.compactMap { $0 })
         // The entries that name a place inside a document are headings
         // there. Each place gets one anchor, and an anchor is named for the
         // place it is written at: all the places inside one tag (which an
@@ -109,12 +108,15 @@ package enum KF8Book {
                 headingTargets[id] = MarkdownHeadingAnnotation(level: min(destination.depth + 1, 6), text: destination.label)
             }
         }
-        let anchors = Set(positionOfPlace.values).sortedStably().map {
+        // Page places already took account of tags in the joined document.
+        // Moving them again in storage order could put them in another fragment.
+        let positions = Set(positionOfPlace.values).union(pagePlaces.compactMap { $0 })
+        let anchors = positions.sortedStably().map {
             KF8Layout.Anchor(position: $0, id: MOBIMarkup.anchorID(forOffset: $0))
         }
         // Each printed page at the anchor of its place; without a page file, the page-break elements are the pages.
         let pages = printPages?.pageTargets(anchorIDs: pagePlaces.map { place in
-            place.flatMap { positionOfPlace[$0] }.map(MOBIMarkup.anchorID(forOffset:))
+            place.map(MOBIMarkup.anchorID(forOffset:))
         }) ?? HTMLPageTargets()
         // The last document may be a contents page a converter added (see `isGeneratedContents`).
         let contentsPageCandidate = generatedContentsCandidate(of: layout, headers: headers, database: database)
@@ -133,13 +135,16 @@ package enum KF8Book {
         for (index, part) in layout.parts.enumerated() {
             // A very large book is cancelled between its documents.
             try checkCancellation()
-            let joined = try layout.markup(of: part, in: text, anchors: anchors)
+            // Inspect the original links. An inserted anchor's closing tag
+            // would end a contents link before the rest of its label.
             if index == contentsPageCandidate,
-               isGeneratedContents(joined, labels: contents.labels, encoding: headers.encoding) {
+               isGeneratedContents(try layout.markup(of: part, in: text, anchors: []),
+                                   labels: contents.labels, encoding: headers.encoding) {
                 // Left out, so the piece after it is not the section the piece before it opened.
                 previousOpensThisSection = false
                 continue
             }
+            let joined = try layout.markup(of: part, in: text, anchors: anchors)
             let markup = rewritingTags(in: joined, layout: layout, text: text, inlinedFlows: &inlinedFlows)
             // Whether a piece with words came before this one: a chapter for this piece to go on with.
             let hasChapterBefore = anyWords
@@ -402,6 +407,7 @@ package enum KF8Book {
     private static let paragraphClosing = Array("</p".utf8) // l10n: no (markup)
     private static let titleOpening = Array("<title".utf8) // l10n: no (markup)
     private static let titleClosing = Array("</title".utf8) // l10n: no (markup)
+    private static let xmlDeclarationOpening = Array("<?xml".utf8) // l10n: no (markup)
     private static let hrefName = Array("href".utf8) // l10n: no (markup)
     private static let srcName = Array("src".utf8) // l10n: no (markup)
     private static let typeName = Array("type".utf8) // l10n: no (markup)
@@ -660,16 +666,35 @@ package enum KF8Book {
         return found
     }
 
-    /// Where the words of a document begin: after its `<body>` tag, else after its head, else at the start.
-    private static func bodyStart(of markup: [UInt8]) -> Int {
+    /// Where the words of a document begin: after its `<body>` tag, else after its head, else after its XML
+    /// declaration (which must stay first, or the HTML parser reads the document), else at its start. Only
+    /// the first `limit` bytes are looked through: the chapter rules look at a document's opening alone, and
+    /// `bodyRange(of:)` looks through all of it, for a page after a long head.
+    private static func bodyStart(of markup: [UInt8], within limit: Int = 16_384) -> Int {
         var body: Int?
         var headEnd: Int?
-        MOBIMarkup.forEachTag(in: markup, within: 0..<min(markup.count, 16_384)) { tag in
-            guard body == nil, let name = tagName(markup, tag) else { return }
+        var declarationEnd: Int?
+        MOBIMarkup.forEachTag(in: markup, within: 0..<min(markup.count, limit)) { tag in
+            guard body == nil else { return }
+            if declarationEnd == nil, markup[tag].starts(with: xmlDeclarationOpening) { declarationEnd = tag.upperBound }
+            guard let name = tagName(markup, tag) else { return }
             if name == "body" { body = tag.upperBound }
             if name == "/head" { headEnd = tag.upperBound }
         }
-        return body ?? headEnd ?? 0
+        return body ?? headEnd ?? declarationEnd ?? 0
+    }
+
+    /// Where the words of a whole document lie: from `bodyStart(of:within:)`, looked for through all of it,
+    /// to the start of its last `</body>` tag, or to its end when it has none. What comes after `</body>` is
+    /// outside the body for the XML parser that reads a document with an XML declaration, so the converter,
+    /// which reads the body, never meets it.
+    package static func bodyRange(of markup: [UInt8]) -> Range<Int> {
+        let start = bodyStart(of: markup, within: markup.count)
+        var end = markup.count
+        MOBIMarkup.forEachTag(in: markup, within: start..<markup.count) { tag in
+            if tagName(markup, tag) == "/body" { end = tag.lowerBound }
+        }
+        return start..<max(start, end)
     }
 
     /// Whether `bytes` hold a letter or digit.
@@ -678,17 +703,24 @@ package enum KF8Book {
     }
 
     /// Whether a document ends in the middle of a paragraph that calibre cut: its last text ends
-    /// with a space inside a `</p>`, with only tags after.
+    /// with a space inside a `</p>`, with only tags after. The anchors the reader wrote right
+    /// before the `</p>` are not the book's: a page inside that tag takes the tag's start (B73),
+    /// and the paragraph is still cut.
     private static func endsMidParagraph(_ markup: [UInt8]) -> Bool {
         let tailStart = max(0, markup.count - 600)
         let closing = paragraphClosing
         guard let end = (tailStart..<markup.count).last(where: { index in
             markup[index] == UInt8(ascii: "<") && markup[index...].prefix(closing.count).elementsEqual(closing, by: { lower($0) == $1 })
         }), end > tailStart else { return false }
-        // The text before it ends with a space (or a no-break space).
-        let before = markup[end - 1]
+        // Where the book's text before it ends, before any anchors the reader wrote there.
+        var textEnd = end
+        while let anchor = MOBIMarkup.placeAnchorStart(endingAt: textEnd, in: markup), anchor > tailStart {
+            textEnd = anchor
+        }
+        // That text ends with a space (or a no-break space).
+        let before = markup[textEnd - 1]
         let space = before == 0x20 || before == 0x0A || before == 0x09 || before == 0x0D
-            || (end >= 2 && markup[end - 2] == 0xC2 && before == 0xA0)
+            || (textEnd >= 2 && markup[textEnd - 2] == 0xC2 && before == 0xA0)
         guard space else { return false }
         // Only tags and white space follow.
         var inTag = false

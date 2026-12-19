@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - What Can Be Wrong with the Bytes
 
@@ -7,7 +8,7 @@ import Foundation
 /// input: every length in it is checked before a byte is read, and what is
 /// wrong is thrown, never trapped on. `IWorkDocumentReader` turns each into
 /// the sentence a listener is told.
-package enum IWorkDamage: Error, Equatable {
+package enum IWorkDamage: Error, Equatable, SelfDescribingCase {
     /// The bytes end before what they announce, or announce what cannot be.
     case malformed
     /// The document holds more than the reader takes (`IWorkLimits`).
@@ -334,5 +335,19 @@ package struct IWorkMessage {
     /// The identifiers the repeated reference field `number` names, in order.
     package func references(_ number: Int) -> [UInt64] {
         messages(number).compactMap { $0.integer(1) }
+    }
+}
+
+// MARK: - The Error's Own Text
+
+/// The text Swift's reflection printed for each case, which the libraries' own build no longer holds the metadata for
+/// (`SelfDescribingCase`): a case's name, with the values of one that has any in parentheses. It is what a log line
+/// and a test's failure print (Q63), never what a reader is told.
+extension IWorkDamage {
+    package var description: String {
+        switch self {
+        case .malformed: return "malformed"  // l10n: no (log text)
+        case .tooLarge: return "tooLarge"  // l10n: no (log text)
+        }
     }
 }

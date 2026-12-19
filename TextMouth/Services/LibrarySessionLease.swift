@@ -217,6 +217,11 @@ final class LibrarySessionLease {
     /// TextMouth quits, but at most `removalWait`: a write of the file that
     /// waits on the network holds the removal back, and the file left then
     /// ages out.
+    ///
+    /// The removal runs at the waiting thread's quality of service, not the
+    /// queue's utility (B39): GCD then raises the queue's work ahead of it,
+    /// a write still under way, to that QoS until the removal has run, so the
+    /// main thread never waits on lower-priority work.
     func end() {
         pause()
         endedSessions += 1
@@ -225,7 +230,8 @@ final class LibrarySessionLease {
         guard !roots.isEmpty else { return }
         let macID = macID
         let removed = DispatchSemaphore(value: 0)
-        diskQueue.async {
+        let waiter = DispatchQoS(qosClass: SyncFolderIO.callerQoS(), relativePriority: 0)
+        diskQueue.async(qos: waiter, flags: .enforceQoS) {
             for root in roots {
                 Self.removeFile(of: macID, in: root)
             }

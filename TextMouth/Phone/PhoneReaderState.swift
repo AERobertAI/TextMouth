@@ -5,9 +5,11 @@ import TextMouthParsers
 /// VoiceOver's order and the layout's (the spec, under "VoiceOver's order";
 /// `screen`), then those under Book Actions (`bookActionItems`, FR51). The
 /// screen's controls never appear or vanish while a book is open: only their
-/// words change. Two exceptions, each the listener's own doing: the Sleep
-/// Timer under Play, there while a timer runs (FR51), and Book content, gone
-/// while Show text as says Hidden (FR78).
+/// words change. Three exceptions, each the listener's own doing: the Sleep
+/// Timer under Play, there while a timer runs (FR51); Book content, gone
+/// while Show text as says Hidden (FR78); and Previous in Reading List and
+/// Next in Reading List, there for a book opened from the Reading List
+/// (FR88), where the Mac's Navigate menu dims them for any other book.
 enum PhoneReaderControl: CaseIterable, Hashable, Sendable {
     /// The book's text, how a braille reader reads the book.
     case bookContent
@@ -52,6 +54,18 @@ enum PhoneReaderControl: CaseIterable, Hashable, Sendable {
     /// make room for it, and VoiceOver stays on it while the text above it
     /// changes or goes.
     case showTextAs
+    /// Previous in Folder (FR88): moves to the previous item of the book's
+    /// folder or feed, in place, as the Mac's command does.
+    case previousInFolder
+    /// Next in Folder (FR88): moves to the next item of the book's folder or
+    /// feed, in place.
+    case nextInFolder
+    /// Previous in Reading List (FR88): moves to the book above this one in
+    /// the Reading List; on the screen only for a book read from the list.
+    case previousInReadingList
+    /// Next in Reading List (FR88): moves to the book below this one in the
+    /// Reading List; on the screen only for a book read from the list.
+    case nextInReadingList
 
     /// Play's row, left to right and in VoiceOver's order: Skip backward
     /// just before Play and Skip forward just after it (FR54, the user's
@@ -64,18 +78,39 @@ enum PhoneReaderControl: CaseIterable, Hashable, Sendable {
     /// Next Heading are gone for everyone, since Play adjusted by the heading
     /// unit makes their moves (FR54). Book Actions ends the last row, in place
     /// of Search in Book, Sleep Timer, Voice, Book Info, and Export this book,
-    /// which it gathers (FR51, FR54). Show text as has the fourth row to
-    /// itself (FR78), after them all.
-    static let gridRows: [[PhoneReaderControl]] = [
-        [.whereAmI, .navigationUnit, .speed],
-        [.addBookmark, .bookmarks, .headings],
-        [.goTo, .returnToPlace, .bookActions],
-        [.showTextAs],
-    ]
+    /// which it gathers (FR51, FR54).
+    ///
+    /// The moves to another book come next (FR88), Previous before Next as
+    /// Skip backward stands before Skip forward: Previous in Folder and Next
+    /// in Folder in a row of their own for every book, and, for a book read
+    /// from the Reading List (`readFromReadingList`), Previous in Reading
+    /// List and Next in Reading List in the row after it. Each row holds one
+    /// pair, so the folder's buttons never change place or name, whichever
+    /// way the book was opened. Show text as has the last row to itself
+    /// (FR78), after them all.
+    static func gridRows(readFromReadingList: Bool = false) -> [[PhoneReaderControl]] {
+        [
+            [.whereAmI, .navigationUnit, .speed],
+            [.addBookmark, .bookmarks, .headings],
+            [.goTo, .returnToPlace, .bookActions],
+            folderMoves,
+        ]
+            + (readFromReadingList ? [readingListMoves] : [])
+            + [[.showTextAs]]
+    }
+
+    /// Previous in Folder and Next in Folder, in their row's order.
+    static let folderMoves: [PhoneReaderControl] = [.previousInFolder, .nextInFolder]
+
+    /// Previous in Reading List and Next in Reading List, in their row's
+    /// order.
+    static let readingListMoves: [PhoneReaderControl] = [.previousInReadingList, .nextInReadingList]
 
     /// The controls of the grid under Play, row by row: Where Am I? to Show
     /// text as.
-    static let grid: [PhoneReaderControl] = gridRows.flatMap { $0 }
+    static func grid(readFromReadingList: Bool = false) -> [PhoneReaderControl] {
+        gridRows(readFromReadingList: readFromReadingList).flatMap { $0 }
+    }
 
     /// The reader's controls on the screen, in VoiceOver's order: Book
     /// content, Play's row, the Sleep Timer while a timer runs, and the grid.
@@ -83,9 +118,14 @@ enum PhoneReaderControl: CaseIterable, Hashable, Sendable {
     /// with no timer it lives under Book Actions, and while one runs it shows
     /// under Play too, its value the time left. And Book content is left out
     /// while the text is hidden (`textHidden`: Show text as says Hidden,
-    /// FR78), the listener's own choice, made on a button that stays.
-    static func screen(timerRuns: Bool, textHidden: Bool = false) -> [PhoneReaderControl] {
-        (textHidden ? [] : [.bookContent]) + playRow + (timerRuns ? [.sleepTimer] : []) + grid
+    /// FR78), the listener's own choice, made on a button that stays. The
+    /// Reading List's two moves are there for a book read from the list
+    /// (`readFromReadingList`, FR88).
+    static func screen(
+        timerRuns: Bool, textHidden: Bool = false, readFromReadingList: Bool = false
+    ) -> [PhoneReaderControl] {
+        (textHidden ? [] : [.bookContent]) + playRow + (timerRuns ? [.sleepTimer] : [])
+            + grid(readFromReadingList: readFromReadingList)
     }
 
     /// Whether the control is one of the two skips, Skip backward and Skip
@@ -107,9 +147,9 @@ enum PhoneReaderControl: CaseIterable, Hashable, Sendable {
     /// The reader's controls VoiceOver reaches, in its order: the screen's,
     /// less those it passes over while it runs.
     static func voiceOverOrder(
-        timerRuns: Bool, voiceOverRuns: Bool, hidingSkips: Bool, textHidden: Bool = false
+        timerRuns: Bool, voiceOverRuns: Bool, hidingSkips: Bool, textHidden: Bool = false, readFromReadingList: Bool = false
     ) -> [PhoneReaderControl] {
-        screen(timerRuns: timerRuns, textHidden: textHidden)
+        screen(timerRuns: timerRuns, textHidden: textHidden, readFromReadingList: readFromReadingList)
             .filter { !(voiceOverRuns && $0.isHiddenFromVoiceOver(hidingSkips: hidingSkips)) }
     }
 
@@ -127,9 +167,24 @@ enum PhoneReaderControl: CaseIterable, Hashable, Sendable {
     /// it is not. Only the Sleep Timer under Play comes and goes (FR52): a
     /// timer turned off in its sheet, or one that ran out under VoiceOver's
     /// focus, would otherwise leave focus on a control that is gone, and
-    /// VoiceOver would drop it at the top of the screen.
+    /// VoiceOver would drop it at the top of the screen. (The Reading List's
+    /// moves open no sheet, so focus never returns to one.)
     static func focusTarget(returningTo control: PhoneReaderControl, timerRuns: Bool) -> PhoneReaderControl {
         screen(timerRuns: timerRuns).contains(control) ? control : .play
+    }
+
+    /// The move to another book the control makes (FR88): through the folder
+    /// or the Reading List, down for Next and up for Previous, as the Mac's
+    /// four commands go (`ReaderViewModel.goThroughFolder(_:)`,
+    /// `goThroughReadingList(_:)`); nil for every other control.
+    var bookMove: PhoneBookMove? {
+        switch self {
+        case .previousInFolder: return PhoneBookMove(route: .folder, direction: .up)
+        case .nextInFolder: return PhoneBookMove(route: .folder, direction: .down)
+        case .previousInReadingList: return PhoneBookMove(route: .readingList, direction: .up)
+        case .nextInReadingList: return PhoneBookMove(route: .readingList, direction: .down)
+        default: return nil
+        }
     }
 
     /// The kind `PhoneFocusRegistry` knows the control by, for focus on
@@ -156,6 +211,10 @@ enum PhoneReaderControl: CaseIterable, Hashable, Sendable {
         case .skipBackward: return .skipBackward
         case .skipForward: return .skipForward
         case .showTextAs: return .showTextAs
+        case .previousInFolder: return .previousInFolder
+        case .nextInFolder: return .nextInFolder
+        case .previousInReadingList: return .previousInReadingList
+        case .nextInReadingList: return .nextInReadingList
         }
     }
 
@@ -189,6 +248,27 @@ enum PhoneReaderControl: CaseIterable, Hashable, Sendable {
     }
 }
 
+/// A move from the reader's book to another (FR88): one of the Mac's four
+/// commands, Next and Previous in Folder and in Reading List, as a plain
+/// value, so the Mac's test host checks which button makes which move.
+struct PhoneBookMove: Equatable, Hashable, Sendable {
+    /// What the move goes through: the book's folder or feed, or the
+    /// Reading List.
+    let route: BookMoveRoute
+    /// Down for Next, up for Previous.
+    let direction: ReadingList.Direction
+
+    /// The move's name, the Mac's command's own: "Next in Folder".
+    var title: String {
+        switch (route, direction) {
+        case (.folder, .down): return ShortcutAction.nextInFolder.title
+        case (.folder, .up): return ShortcutAction.previousInFolder.title
+        case (.readingList, .down): return ShortcutAction.nextInReadingList.title
+        case (.readingList, .up): return ShortcutAction.previousInReadingList.title
+        }
+    }
+}
+
 /// A command of the reader's Book Actions menu that opens none of the reader's
 /// sheets, offered after the menu's own items (`PhoneReaderControl
 /// .bookActionItems`) and only for a book it applies to. A plain type, so the
@@ -202,6 +282,18 @@ enum PhoneBookActionCommand: Hashable, Sendable, CaseIterable {
     /// Edit Audio… (FR61): closes the reader and opens its audiobook in the
     /// audio editor, as the command of the book's Library row does.
     case editAudio
+    /// Transcribe Audio… (DR27): opens the Transcribe Audio sheet for an
+    /// audiobook with no transcript, as the Mac's Book menu does.
+    case transcribe
+    /// Retranscribe Audio…: the same sheet for an audiobook with a
+    /// transcript, under the name that says the transcript is replaced.
+    case retranscribe
+    /// Attach Transcript…: asks for a WebVTT or SubRip file in the Files
+    /// app's picker to make the audiobook's transcript.
+    case attachTranscript
+    /// Delete Transcript…: asks, then deletes a transcribed audiobook's
+    /// transcript.
+    case deleteTranscript
     /// Describe Pictures…: describes the book's pictures that have no
     /// description, with no sheet.
     case describePictures
@@ -214,6 +306,10 @@ enum PhoneBookActionCommand: Hashable, Sendable, CaseIterable {
         switch self {
         case .goToSpokenPassage: return ShortcutAction.goToSpokenPassage.title
         case .editAudio: return AudioEditorWording.editAudioCommand
+        case .transcribe: return TranscriptionWording.transcribeCommandTitle
+        case .retranscribe: return TranscriptionWording.retranscribeCommandTitle
+        case .attachTranscript: return TranscriptionWording.attachCommandTitle
+        case .deleteTranscript: return TranscriptionWording.deleteCommandTitle
         case .describePictures: return PictureWording.describeCommand
         case .reloadFromWeb: return ShortcutAction.reloadFromWeb.title
         }
@@ -225,10 +321,19 @@ enum PhoneBookActionCommand: Hashable, Sendable, CaseIterable {
     /// an audiobook in a package of its own that is no feed's episode, and
     /// Describe Pictures… for the books the Mac's Book menu offers it for
     /// (`LibraryViewModel.canDescribePictures(of:)`).
-    func isOffered(for book: Book) -> Bool {
+    ///
+    /// The transcript commands are for the audiobooks the Mac's Book menu
+    /// offers them for (`LibraryAudioCommand.isTranscribable(_:)`), a feed's
+    /// episode included: Transcribe Audio… while the book has no transcript,
+    /// as `isTranscribed` says (`TranscribedBooks`), and Retranscribe Audio…
+    /// and Delete Transcript… once it has; Attach Transcript… either way.
+    func isOffered(for book: Book, isTranscribed: Bool = false) -> Bool {
         switch self {
         case .goToSpokenPassage: return !book.format.isAudio
         case .editAudio: return LibraryAudioCommand.isAudioEditable(book)
+        case .transcribe: return LibraryAudioCommand.isTranscribable(book) && !isTranscribed
+        case .retranscribe, .deleteTranscript: return LibraryAudioCommand.isTranscribable(book) && isTranscribed
+        case .attachTranscript: return LibraryAudioCommand.isTranscribable(book)
         case .describePictures: return LibraryViewModel.canDescribePictures(of: book)
         case .reloadFromWeb: return book.offersWebReload
         }
@@ -236,11 +341,25 @@ enum PhoneBookActionCommand: Hashable, Sendable, CaseIterable {
 
     /// The commands the menu offers for `book`, in its order: for a text
     /// book, Go to Spoken Passage first (FR78); Edit Audio… right after
-    /// Export this book, as on the Library row, then Describe Pictures….
-    /// No book has both of those: one is for audiobooks, the other for
-    /// books with pictures.
-    static func commands(for book: Book) -> [PhoneBookActionCommand] {
-        allCases.filter { $0.isOffered(for: book) }
+    /// Export this book, as on the Library row, then the transcript
+    /// commands in the Mac's Book menu's order (Transcribe Audio… or
+    /// Retranscribe Audio…, Attach Transcript…, Delete Transcript…), then
+    /// Describe Pictures…. No book has both kinds: one is for audiobooks, the
+    /// other for books with pictures.
+    static func commands(for book: Book, isTranscribed: Bool = false) -> [PhoneBookActionCommand] {
+        allCases.filter { $0.isOffered(for: book, isTranscribed: isTranscribed) }
+    }
+
+    /// The Mac's audio command this command runs for `book`
+    /// (`LibraryAudioCommand`), or nil for a command that is none of them.
+    func audioCommand(for book: Book) -> LibraryAudioCommand? {
+        switch self {
+        case .editAudio: return .editAudio(book)
+        case .transcribe: return .transcribe([book])
+        case .retranscribe: return .retranscribe(book)
+        case .deleteTranscript: return .deleteTranscript(book)
+        case .goToSpokenPassage, .attachTranscript, .describePictures, .reloadFromWeb: return nil
+        }
     }
 }
 
@@ -321,4 +440,12 @@ struct PhoneReaderState: Equatable {
     /// value: the choice in force for a text book, and Plain text for an
     /// audiobook, whose text is always plain.
     var textShownAs: BookContentMode = .plain
+    /// Where the book stands in the Reading List while it is read from it
+    /// (FR88), which Previous in Reading List and Next in Reading List say
+    /// as their value; nil for a book not read from the list.
+    var readingListPlace: ReadingListPlace?
+    /// Whether the book's Book Info only shows (FU62): the book is an
+    /// episode or article in its feed (`Book.hasReadOnlyBookInfo`), which
+    /// Book Info's hint says, as the Mac's reader button's label does.
+    var hasReadOnlyBookInfo: Bool = false
 }

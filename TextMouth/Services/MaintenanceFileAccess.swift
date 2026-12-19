@@ -148,7 +148,17 @@ struct MaintenanceFileAccess: Sendable {
         if !Self.isItem(source, inside: package), let file = itemInCloud(source) {
             return file
         }
-        return firstItemInCloud(inside: package, includingEntriesNamed: FileImportService.isPackageContentName)
+        // A Kindle page file can't be the book, but extraction reads it. If it
+        // is away, rebuilding now would replace the cached text without pages.
+        // Compare names here since KindlePageFile.companion skips dataless files.
+        let pageName = book.format == .mobi
+            ? CompanionFiles.caseFolded(source.deletingPathExtension().appendingPathExtension(KindlePageFile.fileExtension).lastPathComponent)
+            : nil
+        return firstItemInCloud(inside: package) { name in
+            if FileImportService.isPackageContentName(name) { return true }
+            guard let pageName else { return false }
+            return CompanionFiles.caseFolded(name) == pageName
+        }
     }
 
     /// Throws the refusal of the first of `book`'s files that a pass reading

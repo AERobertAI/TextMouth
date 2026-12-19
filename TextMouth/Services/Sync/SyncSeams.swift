@@ -206,9 +206,10 @@ enum SyncActivity {
     /// listener's own work: Download Now, or the reader's download view. Throws why it could not.
     func loadWebBookForSync(_ id: UUID) async throws
     /// Brings a book this device holds to a shared value another device chose for it (FU25): a text
-    /// encoding, a braille table, braille file characters, or an HTML book's reading
-    /// (`BookSharedValues.all`). A book never read here takes the value for its first reading; one read
-    /// here is read again with it, its places moving with the text, when it is free and its file is here.
+    /// encoding, a braille table, braille file characters, an HTML book's reading, or how a book's
+    /// tables are read (`BookSharedValues.all`). A book never read here takes the value for its first
+    /// reading; one read here is read again with it, its places moving with the text, when it is free
+    /// and its file is here.
     func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome
     /// Reconciles each text book's edit with the edit that travels in its package (FU26,
     /// `EditedTextTravel`), before the backup looks at the books: an edit made here is written to

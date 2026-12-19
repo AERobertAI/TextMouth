@@ -97,7 +97,7 @@ package enum SlideBookWriter {
     // MARK: Words
 
     /// What parts the cells of a table's row, as a spreadsheet's are parted.
-    package static let cellSeparator = ", "
+    package static let cellSeparator = SheetBookWriter.cellSeparator
 
     /// Adds `words`, a paragraph of a table's cell, to `cell`, the words of
     /// the cell so far, a space apart; nothing when no cell is open. The

@@ -1,6 +1,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthParsers
 
 /// A damaged DAISY file must never turn silently into a shorter book (TODO T04).
@@ -122,6 +123,19 @@ final class DAISYMalformedXMLTests: XCTestCase {
             "part2.smil": part2SMIL,
             "text.html": contentHTML
         ]
+        return files.merging(changes) { _, change in change }
+    }
+
+    /// A complete DAISY 3 talking book: package, navigation map, SMIL files
+    /// and audio; each entry of `changes` adds a file or replaces the
+    /// standard one at that path.
+    private static func daisy3AudioPackage(_ changes: [String: String] = [:]) -> [String: String] {
+        let files = audioFiles.merging([
+            "package.opf": opf,
+            "book.ncx": ncx,
+            "part1.smil": part1SMIL,
+            "part2.smil": part2SMIL
+        ]) { _, structure in structure }
         return files.merging(changes) { _, change in change }
     }
 
@@ -330,6 +344,289 @@ final class DAISYMalformedXMLTests: XCTestCase {
         XCTAssertEqual(try provider.readFile(at: "ncc.html"), Data(Self.ncc.utf8), "a file beside it")
     }
 
+    /// `readFileIfPresent(at:)` returns nil only when the provider reports a
+    /// missing file; any other error (such as compressed data that cannot be
+    /// decoded) is rethrown so callers never mistake archive damage for an
+    /// absent member.
+    func testReadFileIfPresentReturnsNilOnlyForMissingFileAndRethrowsDamage() throws {
+        let zip = try makeTemporaryZip(
+            prefix: "TextMouthDAISYTest",
+            entries: Self.daisy202Package().mapValues { Data($0.utf8) },
+            compressionMethod: .deflate
+        )
+        defer { try? FileManager.default.removeItem(at: zip) }
+        try damageData(of: "text.html", in: zip)
+        let provider = ArchiveFileProvider(archive: try Archive(url: zip, accessMode: .read))
+
+        XCTAssertEqual(try provider.readFileIfPresent(at: "ncc.html"), Data(Self.ncc.utf8), "an intact file reads")
+        XCTAssertNil(try provider.readFileIfPresent(at: "absent.html"), "a missing archive entry returns nil")
+        let reason = malformedXMLReason(naming: "text.html") {
+            try provider.readFileIfPresent(at: "text.html")
+        }
+        XCTAssertEqual(reason, "its compressed data could not be decoded")
+
+        let folder = try Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let directoryProvider = DirectoryFileProvider(baseURL: folder)
+        XCTAssertNil(try directoryProvider.readFileIfPresent(at: "absent.html"), "a missing folder file returns nil")
+    }
+
+    /// A DAISY 2.02 text book whose content HTML cannot be inflated is refused
+    /// with the damaged-book sentence naming that file, both at extraction and
+    /// at import, rather than falling back to its NCC headings (B71).
+    func testDAISY202BookWithTextFileThatWillNotInflateIsRefusedNotImportedAsHeadings() throws {
+        let zip = try makeTemporaryZip(
+            prefix: "TextMouthDAISYTest",
+            entries: Self.daisy202Package().mapValues { Data($0.utf8) },
+            compressionMethod: .deflate
+        )
+        defer { try? FileManager.default.removeItem(at: zip) }
+        try damageData(of: "text.html", in: zip)
+
+        try assertDAISY202ArchiveRefusedAsDamaged(
+            at: zip,
+            naming: "text.html",
+            reason: "its compressed data could not be decoded",
+            "text.html that will not inflate"
+        )
+    }
+
+    /// A DAISY 2.02 book whose SMIL file cannot be inflated is refused with
+    /// the damaged-book sentence naming that SMIL file — whether one or every
+    /// SMIL file is damaged, and in audio conversion too — rather than losing
+    /// its references, copying partial audio, or importing only NCC headings (B71).
+    func testDAISY202BookWithSMILFileThatWillNotInflateIsRefusedNotImportedAsHeadings() throws {
+        for (label, damagedMembers) in [
+            ("one SMIL file that will not inflate", ["part1.smil"]),
+            ("all SMIL files unable to inflate", ["part1.smil", "part2.smil"])
+        ] {
+            let zip = try makeTemporaryZip(
+                prefix: "TextMouthDAISYTest",
+                entries: Self.daisy202Package().mapValues { Data($0.utf8) },
+                compressionMethod: .deflate
+            )
+            defer { try? FileManager.default.removeItem(at: zip) }
+            for member in damagedMembers {
+                try damageData(of: member, in: zip)
+            }
+            try assertDAISY202ArchiveRefusedAsDamaged(
+                at: zip,
+                naming: "part1.smil",
+                reason: "its compressed data could not be decoded",
+                label
+            )
+        }
+
+        // Audio conversion also refuses an uninflatable SMIL file before copying any audio.
+        try assertAudioConversionRefusesUninflatable(
+            "part2.smil", in: Self.daisy202Package(Self.audioFiles), version: .daisy202
+        )
+    }
+
+    /// A DAISY 3 talking book whose SMIL file cannot be inflated is refused
+    /// the same way, naming that file before any audio is copied. Both
+    /// versions' audio converters read their SMIL files through one helper,
+    /// so B71's refusal reaches DAISY 3 too, where such a file used to be
+    /// passed over and its sections' audio left out of the book unannounced.
+    func testDAISY3AudioImportWithSMILFileThatWillNotInflateIsRefused() throws {
+        try assertAudioConversionRefusesUninflatable("part2.smil", in: Self.daisy3AudioPackage(), version: .daisy3)
+    }
+
+    /// A DAISY 2.02 book whose text file is simply absent still falls back to
+    /// its NCC headings at extraction and import, and a book missing one SMIL
+    /// file still reads the intact one (B71).
+    func testDAISY202BookWithMissingTextOrSMILFileStillFallsBackAndImports() throws {
+        var withoutText = Self.daisy202Package()
+        withoutText["text.html"] = nil
+        let missingTextZip = try makeTemporaryDAISYZip(entries: withoutText)
+        defer { try? FileManager.default.removeItem(at: missingTextZip) }
+
+        // The NCC's headings alone, in order; how many blank lines the
+        // fallback leaves between them is no part of what is tested here.
+        let fallback = try DAISYParser.extractMarkdown(from: missingTextZip)
+        XCTAssertEqual(
+            fallback.split(separator: "\n").map(String.init),
+            ["# Leadline Readings", "# Breakwater Survey"],
+            fallback
+        )
+
+        let sandbox = try LibraryIndexSandbox.capture()
+        let folderPath = "DAISY Missing Fallback \(UUID().uuidString.prefix(8))"
+        let folderURL = TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true)
+        defer {
+            sandbox.restore()
+            try? FileManager.default.removeItem(at: folderURL)
+        }
+        let imported = try FileImportService.importFileWithReport(from: missingTextZip, toFolder: folderPath)
+        let loaded = try BookContentAnalysisService.load(book: imported.book).content
+        XCTAssertEqual(loaded.chapters.flatMap(\.headings).map(\.text), ["Leadline Readings", "Breakwater Survey"])
+
+        var withoutFirstSMIL = Self.daisy202Package()
+        withoutFirstSMIL["part1.smil"] = nil
+        let missingSMILZip = try makeTemporaryDAISYZip(entries: withoutFirstSMIL)
+        defer { try? FileManager.default.removeItem(at: missingSMILZip) }
+        let partialMarkdown = try DAISYParser.extractMarkdown(from: missingSMILZip)
+        let partialSpoken = try Self.spokenText(of: partialMarkdown)
+        XCTAssertTrue(partialSpoken.contains("The second sounding struck gravel near the breakwater."), partialMarkdown)
+        XCTAssertFalse(partialSpoken.contains("The first sounding came up at nine fathoms."), partialMarkdown)
+    }
+
+    /// In a book kept as loose files, a link that leads to a folder names a
+    /// missing file, passed over as a missing SMIL file is, and never a file
+    /// that could not be opened, which refuses the whole book once such
+    /// errors are no longer swallowed (B71). A heading with no link, and a
+    /// page whose link is a fragment alone, both lead to the book's own
+    /// folder; the text and the audio still read in full.
+    func testALinkToAFolderInABookOfLooseFilesIsAMissingFile() throws {
+        // A heading with no link, then a page whose link is "#p1", before the second heading.
+        let secondHeading = "<h1 id=\"h2\">"
+        let ncc = Self.ncc.replacingOccurrences(
+            of: secondHeading,
+            with: "<h1 id=\"h0\">Soundings Log</h1>\n<span class=\"page-normal\" id=\"pg1\"><a href=\"#p1\">1</a></span>\n"
+                + secondHeading
+        )
+        XCTAssertNotEqual(ncc, Self.ncc, "the fixture's second heading is not where this test looks")
+        let folder = try Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for (path, contents) in Self.daisy202Package(Self.audioFiles.merging(["ncc.html": ncc]) { _, new in new }) {
+            try Data(contents.utf8).write(to: folder.appendingPathComponent(path))
+        }
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("notes"), withIntermediateDirectories: false)
+
+        // The book's own folder, and a folder inside it, are no file.
+        let provider = DirectoryFileProvider(baseURL: folder)
+        XCTAssertNil(try provider.readFileIfPresent(at: ""), "the book's own folder")
+        XCTAssertNil(try provider.readFileIfPresent(at: "notes"), "a folder inside the book")
+
+        let spoken = try Self.spokenText(of: DAISYParser.extractMarkdown(from: folder))
+        XCTAssertTrue(spoken.contains("The first sounding came up at nine fathoms."), spoken)
+        XCTAssertTrue(spoken.contains("The second sounding struck gravel near the breakwater."), spoken)
+
+        // The heading with no link has no audio, so it makes no section.
+        let audioDirectory = try Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: audioDirectory) }
+        let manifest = try DAISYAudioConverter.convertToAudioBook(from: provider, version: .daisy202, toDirectory: audioDirectory)
+        XCTAssertEqual(manifest.segments?.map(\.title), ["Leadline Readings", "Breakwater Survey"])
+    }
+
+    /// A DAISY 2.02 book whose text or SMIL file declares 2^63 bytes (either
+    /// uncompressed or compressed) is refused with the damaged-book sentence
+    /// naming that file and never imported as NCC headings. Runs only on
+    /// GitHub because an unguarded read of a 2^63-byte size traps ZIPFoundation.
+    func testDAISY202BookWithMemberDeclaring2ToThe63BytesIsRefusedNeverImportedAsHeadings() throws {
+        try TestMachine.skipUnlessGitHubRunner("A ZIP64 size of 2^63 bytes can trap ZIPFoundation if unguarded")
+        for member in ["text.html", "part1.smil"] {
+            let uncompressedZip = try makeTemporaryZip(
+                prefix: "TextMouthDAISYTest",
+                entries: Self.daisy202Package().mapValues { Data($0.utf8) },
+                compressionMethod: .deflate
+            )
+            defer { try? FileManager.default.removeItem(at: uncompressedZip) }
+            try setRecordedZIP64Values(sizes: [member: 1 << 63], in: uncompressedZip)
+            let limitReason = ArchiveEntryOverflow.pastLimit(path: member, limit: ArchiveEntryLimits.standard.text).reason
+            try assertDAISY202ArchiveRefusedAsDamaged(
+                at: uncompressedZip,
+                naming: member,
+                reason: limitReason,
+                "\(member) declaring 2^63 uncompressed bytes"
+            )
+
+            let compressedZip = try makeTemporaryZip(
+                prefix: "TextMouthDAISYTest",
+                entries: Self.daisy202Package().mapValues { Data($0.utf8) },
+                compressionMethod: .deflate
+            )
+            defer { try? FileManager.default.removeItem(at: compressedZip) }
+            try setRecordedZIP64Values(compressed: [member: 1 << 63], in: compressedZip)
+            try assertDAISY202ArchiveRefusedAsDamaged(
+                at: compressedZip,
+                naming: member,
+                reason: "its compressed data could not be decoded",
+                "\(member) declaring 2^63 compressed bytes"
+            )
+        }
+    }
+
+    /// Checks that the DAISY 2.02 archive at `zip` is refused as damaged,
+    /// naming `member` with `expectedReason`, both by `DAISYParser.extractMarkdown`
+    /// and by `FileImportService.importFileWithReport`, leaving nothing in
+    /// the library folder rather than importing the book as NCC headings.
+    private func assertDAISY202ArchiveRefusedAsDamaged(
+        at zip: URL,
+        naming member: String,
+        reason expectedReason: String,
+        _ label: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        let expectedDamage = DAISYParserError.malformedXML(file: member, reason: expectedReason).localizedDescription
+        let extractReason = malformedXMLReason(naming: member, file: file, line: line) {
+            try DAISYParser.extractMarkdown(from: zip)
+        }
+        XCTAssertEqual(extractReason, expectedReason, "extractMarkdown (\(label))", file: file, line: line)
+
+        let sandbox = try LibraryIndexSandbox.capture()
+        let folderPath = "DAISY Damaged \(UUID().uuidString.prefix(8))"
+        let folderURL = TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true)
+        defer {
+            sandbox.restore()
+            try? FileManager.default.removeItem(at: folderURL)
+        }
+
+        XCTAssertThrowsError(
+            try FileImportService.importFileWithReport(from: zip, toFolder: folderPath),
+            "importFileWithReport must refuse \(label)",
+            file: file,
+            line: line
+        ) { error in
+            let failure = error as? ImportFailure
+            XCTAssertEqual(failure?.step, .readingText, "step (\(label))", file: file, line: line)
+            XCTAssertEqual(
+                error.localizedDescription,
+                "Could not import “\(zip.lastPathComponent)”. Reading its text failed: \(expectedDamage)",
+                "sentence (\(label))",
+                file: file,
+                line: line
+            )
+        }
+        let entries = (try? FileManager.default.contentsOfDirectory(atPath: folderURL.path)) ?? []
+        XCTAssertEqual(entries, [], "refused import must leave nothing in the library (\(label))", file: file, line: line)
+    }
+
+    /// Checks that converting the audio of a `version` book holding `files`,
+    /// zipped with the compressed data of `damagedMember` spoiled, is refused
+    /// with the damaged-book sentence naming that member before any audio is
+    /// copied, rather than passing the file over and leaving its sections'
+    /// audio out of the book (B71).
+    private func assertAudioConversionRefusesUninflatable(
+        _ damagedMember: String,
+        in files: [String: String],
+        version: DAISYVersion,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        let zip = try makeTemporaryZip(
+            prefix: "TextMouthDAISYTest",
+            entries: files.mapValues { Data($0.utf8) },
+            compressionMethod: .deflate
+        )
+        let audioDirectory = try Self.makeTemporaryDirectory()
+        defer {
+            try? FileManager.default.removeItem(at: zip)
+            try? FileManager.default.removeItem(at: audioDirectory)
+        }
+        try damageData(of: damagedMember, in: zip)
+        let provider = ArchiveFileProvider(archive: try Archive(url: zip, accessMode: .read))
+        let reason = malformedXMLReason(naming: damagedMember, file: file, line: line) {
+            try DAISYAudioConverter.convertToAudioBook(from: provider, version: version, toDirectory: audioDirectory)
+        }
+        XCTAssertEqual(reason, "its compressed data could not be decoded", file: file, line: line)
+        XCTAssertEqual(
+            try FileManager.default.contentsOfDirectory(atPath: audioDirectory.path), [],
+            "audio copied before the refusal", file: file, line: line
+        )
+    }
+
     /// What `withinBounds` makes of each thing that can go wrong while a file
     /// is read or copied: a failed write (a full disk) is the error it was and
     /// never called damage in the book; an error of ZIPFoundation's is the
@@ -482,12 +779,9 @@ final class DAISYMalformedXMLTests: XCTestCase {
 
     /// DAISY 3 audio import stops on a damaged SMIL file before copying.
     func testDAISY3AudioImportWithTruncatedSMILReportsTheSynchronizationFile() throws {
-        let package = InMemoryDAISYPackage(Self.audioFiles.merging([
-            "package.opf": Self.opf,
-            "book.ncx": Self.ncx,
-            "part1.smil": Self.part1SMIL,
+        let package = InMemoryDAISYPackage(Self.daisy3AudioPackage([
             "part2.smil": Self.truncated(Self.part2SMIL, before: "</seq>")
-        ]) { _, override in override })
+        ]))
         let audioDirectory = try Self.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: audioDirectory) }
 

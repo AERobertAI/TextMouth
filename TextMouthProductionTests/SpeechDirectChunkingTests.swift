@@ -749,7 +749,7 @@ final class SpeechDirectChunkingTests: XCTestCase {
 
         let after = speech._directSynthesizerForTesting
         XCTAssertFalse(before === after, "the synthesizer was not replaced")
-        XCTAssertTrue(after.delegate === speech, "the fresh synthesizer reports to speech")
+        XCTAssertTrue(speech._reportsToSpeechForTesting(after), "the fresh synthesizer reports to speech")
         XCTAssertEqual(recorder.utterances.count, 3, "the chunk is handed over again")
         XCTAssertEqual(
             try handedOver(2, by: recorder).speechString,
@@ -1192,7 +1192,7 @@ final class SpeechDirectChunkingTests: XCTestCase {
         }
         XCTAssertFalse(speech.isActive)
         XCTAssertFalse(speech._directSynthesizerForTesting === refusing, "the synthesizer that refused the retry is kept")
-        XCTAssertTrue(speech._directSynthesizerForTesting.delegate === speech)
+        XCTAssertTrue(speech._reportsToSpeechForTesting(speech._directSynthesizerForTesting))
 
         speech.speak(Self.longText, fromCharOffset: 20_000)
         XCTAssertTrue(speech.isSpeaking)
@@ -1200,7 +1200,7 @@ final class SpeechDirectChunkingTests: XCTestCase {
         let afterTheEnd = try synthesizer(2, by: recorder)
         XCTAssertFalse(afterTheEnd === refusing, "Play went to the synthesizer that refused, which never speaks again")
         XCTAssertFalse(afterTheEnd === first)
-        XCTAssertTrue(afterTheEnd.delegate === speech, "the synthesizer Play went to reports to speech")
+        XCTAssertTrue(speech._reportsToSpeechForTesting(afterTheEnd), "the synthesizer Play went to reports to speech")
         report(cancel: try handedOver(2, by: recorder), to: speech)
         XCTAssertEqual(recorder.utterances.count, 4, "a new speech may be retried once again")
         XCTAssertTrue(speech.isSpeaking)
@@ -1718,7 +1718,7 @@ final class SpeechDirectChunkingTests: XCTestCase {
         XCTAssertEqual(recorder.utterances.count, 2, "the utterance that never started was not spoken again")
         XCTAssertEqual(try handedOver(1, by: recorder).speechString, stalled.speechString, "it was not spoken again from its start")
         XCTAssertFalse(try synthesizer(1, by: recorder) === stalling, "it was spoken again on the synthesizer that never started it")
-        XCTAssertTrue(speech._directSynthesizerForTesting.delegate === speech)
+        XCTAssertTrue(speech._reportsToSpeechForTesting(speech._directSynthesizerForTesting))
         XCTAssertTrue(speech.isSpeaking)
         XCTAssertFalse(speech.isPaused)
         XCTAssertEqual(finishes, 0)

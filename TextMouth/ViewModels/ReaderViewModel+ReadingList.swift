@@ -234,7 +234,7 @@ extension ReaderViewModel {
     func openFromReadingList(_ bookID: UUID) {
         readingListRequests.request(for: bookID)
         showNextBook(bookID, under: readingListMoveWindowChoice) {
-            notificationCenter.post(name: .openBookWindow, object: bookID)
+            postOpenOfBookMovedTo(bookID)
         }
         // This reader has moved on from its finished book.
         releaseFinishedBookOnReadingList()

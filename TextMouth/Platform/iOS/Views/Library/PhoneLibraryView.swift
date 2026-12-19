@@ -10,6 +10,8 @@ enum PhoneLibraryFocus: Hashable, Sendable {
     case continueRow
     /// The Library view row.
     case libraryView
+    /// The Reading List Options row, at the Reading List (FR88).
+    case readingListOptions
     /// Settings, in the bottom bar.
     case settings
     /// New Folder, in the bottom bar.
@@ -20,6 +22,10 @@ enum PhoneLibraryFocus: Hashable, Sendable {
     case exportCard
     /// The Stop button of the export card, which goes when its export ends.
     case exportCardStop
+    /// The title of the transcription card at the top of the list (DR27).
+    case transcriptionCard
+    /// The Cancel button of the transcription card, which goes when its transcription ends.
+    case transcriptionCardStop
 }
 
 /// One iPhone Library screen (the iPhone interface spec, "The Library"): the
@@ -37,6 +43,9 @@ enum PhoneLibraryFocus: Hashable, Sendable {
 /// from plain types (`PhoneLibraryRows`, `PhoneRowWording`, `PhoneLibraryOffer`,
 /// `PhoneLibraryChoices`), which the Mac's test host tests. It observes those
 /// rows, never the library, so nothing is redrawn as a book plays.
+///
+/// At the Reading List alone, Reading List Options comes directly after
+/// Library view in VoiceOver's order (FR88).
 ///
 /// Nothing here has run on iOS. Unverified until a first run, and on the
 /// hand-check list: that VoiceOver's order runs through the list to the
@@ -132,6 +141,9 @@ struct PhoneLibraryView: View {
                 // An export that goes on with its sheet closed (FR31, phase 2): the sheet's title, how far it has
                 // come, and Stop; then what it did, and Close. It shows nothing while no export has its card.
                 PhoneExportProgressCard(focus: $focus)
+                // A transcription that goes on with its sheet closed (DR27): its title, how far it has come, and Cancel;
+                // then how it ended, and Close. It shows nothing while no transcription has its card.
+                PhoneTranscriptionProgressCard(focus: $focus)
                 // The feed downloads under way, as the Mac's section shows them (FR53): its title, Cancel, how many are done and
                 // how far the one under way has come, in one element for VoiceOver. It shows nothing while none runs, and
                 // observes only the downloads' progress, so a download redraws it and nothing else of the list.
@@ -155,6 +167,11 @@ struct PhoneLibraryView: View {
                     }
                     if !isFolderScreen && !showsEmptyLibrary {
                         libraryViewRow
+                    }
+                    // The Reading List's own options, where the Mac shows
+                    // them: above the list, after the choice of view (FR88).
+                    if PhoneReadingListOptions.areOffered(at: rows.location) {
+                        readingListOptionsRow
                     }
                 }
                 ForEach(rows.sections) { section in
@@ -210,6 +227,10 @@ struct PhoneLibraryView: View {
         .onChange(of: rows.rowIDs) { _, now in
             feedRowsChanged(to: now)
         }
+        // Move to Library…'s sheet is the root's: once it has closed, focus follows the row it moved, which changed under it.
+        .onReceive(PhoneFeedsHub.shared.moveToLibrarySheetClosings) { moved in
+            moveToLibrarySheetClosed(moved: moved)
+        }
         .navigationTitle(PhoneRowWording.screenTitle(for: rows.location))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -227,9 +248,24 @@ struct PhoneLibraryView: View {
         }
         // The export card appearing, ending, and being closed moves VoiceOver's focus.
         .onReceive(PhoneExportSession.shared.cardEvents) { exportCardChanged($0) }
+        // The transcription card's Cancel going, and the card being closed, move VoiceOver's focus by the same rule.
+        .onReceive(PhoneTranscriptionHub.shared.cardEvents) { event in
+            cardChanged(event, card: .transcriptionCard, focusWasOnStop: focus == .transcriptionCardStop)
+        }
+        // A transcription sheet or question closing returns VoiceOver's focus to the row of its book, where this screen
+        // lists it.
+        .onReceive(PhoneTranscriptionHub.shared.closedBooks) { closing in
+            guard closing.origin == .library, rows.rowIDs.contains(.book(closing.bookID)) else { return }
+            requestFocus(.row(.book(closing.bookID)))
+        }
         // The audio editor closing returns VoiceOver's focus to the row of the book it edited, where this screen lists it.
         .onReceive(PhoneAudioEditorHub.shared.closedBooks) { bookID in
             if rows.rowIDs.contains(.book(bookID)) { requestFocus(.row(.book(bookID))) }
+        }
+        // The editor that a row's Edit Text… or Edit Manifest… opened returns focus to that row as it closes (FR84).
+        .onReceive(PhoneFileEditorHub.shared.closed) { closing in
+            guard let bookID = closing.libraryRowBookID, rows.rowIDs.contains(.book(bookID)) else { return }
+            requestFocus(.row(.book(bookID)))
         }
         .sheet(item: $sheet, onDismiss: { sheetClosed() }) { shown in
             sheetView(shown)
@@ -292,29 +328,78 @@ struct PhoneLibraryView: View {
         .id(PhoneLibraryFocus.libraryView)
     }
 
+    /// The Reading List Options row (FR88): its label, its value what a
+    /// book opened from the list does when it ends, opening the sheet of the
+    /// list's three choices. One element, drawn as the Library view row is.
+    private var readingListOptionsRow: some View {
+        let value = PhoneReadingListOptions.value(for: library.readingList)
+        return Button {
+            open(.readingListOptions, from: .readingListOptions)
+        } label: {
+            // The system's label colors, not the button's tint, as the
+            // Library view row has them.
+            LabeledContent {
+                Text(value)
+                    .phoneSecondaryText()
+            } label: {
+                Text(PhoneReadingListOptions.title)
+                    .fontWeight(.semibold)
+                    .phonePrimaryText()
+            }
+        }
+        .accessibilityLabel(PhoneReadingListOptions.title)
+        .accessibilityValue(value)
+        .accessibilityHint(PhoneReadingListOptions.hint)
+        .accessibilityFocused($focus, equals: .readingListOptions)
+        .id(PhoneLibraryFocus.readingListOptions)
+    }
+
     /// The view of `row`, by its kind.
     @ViewBuilder
     private func rowView(_ row: PhoneRowValue) -> some View {
         switch row.id {
         case .book(let bookID):
-            PhoneBookRow(value: row, open: { openBook(bookID) }, perform: { perform($0, onBook: bookID, titled: row) })
+            PhoneBookRow(value: row, open: { openBook(bookID) }, perform: performing(on: row) { perform($0, onBook: bookID, titled: row) })
                 .equatable()
         case .folder(let folderID):
-            PhoneFolderRow(value: row, open: { openFolder(folderID) }, perform: { perform($0, onFolder: folderID, titled: row) })
+            PhoneFolderRow(
+                value: row, open: { openFolder(folderID) }, perform: performing(on: row) { perform($0, onFolder: folderID, titled: row) }
+            )
                 .equatable()
         case .note:
             PhoneNoteRow(value: row)
         case .feed(let feedID):
-            PhoneFeedRow(value: row, open: { openFeed(feedID) }, perform: { perform($0, onFeed: feedID) })
+            PhoneFeedRow(value: row, open: { openFeed(feedID) }, perform: performing(on: row) { perform($0, onFeed: feedID) })
                 .equatable()
         case .feedItem(let feedID, let itemID):
             PhoneFeedItemRow(
                 value: row,
                 // The item's default action opens it, downloading it first when it is not here (FR53).
                 open: { perform(.feedItem(.open), onItem: itemID, of: feedID, from: row.id) },
-                perform: { perform($0, onItem: itemID, of: feedID, from: row.id) }
+                perform: performing(on: row) { perform($0, onItem: itemID, of: feedID, from: row.id) }
             )
             .equatable()
+        }
+    }
+
+    /// What runs a command of `row`: Speak Info and Speak Full Info, which
+    /// every row offers after its own commands (FR86), say the row's
+    /// information as the library holds it now, in the Mac's words
+    /// (`PhoneSpeakInfo`), and move nothing; any other command is the row's
+    /// own, and goes to `own`.
+    private func performing(
+        on row: PhoneRowValue,
+        _ own: @escaping (PhoneLibraryOffer.Action) -> Void
+    ) -> (PhoneLibraryOffer.Action) -> Void {
+        { action in
+            switch action {
+            case .spokenInfo(let detail):
+                PhoneSpeakInfo.shared.press(detail, onRow: row, in: library, settings: model.settings)
+            case .spokenInfoFromMenu(let detail):
+                PhoneSpeakInfo.shared.press(detail, onRow: row, in: library, settings: model.settings, afterMenu: true)
+            default:
+                own(action)
+            }
         }
     }
 
@@ -387,9 +472,9 @@ struct PhoneLibraryView: View {
         .accessibilityHint(PhoneRowWording.sortHint)
         .accessibilityFocused($focus, equals: .sort)
         Button {
-            // Slice 3's sheet, importing into the folder this screen shows,
-            // as on the Mac; "" at the top and in any other view.
-            PhoneImportCopier.shared.showAddToLibrary(inFolder: rows.location.folderPath)
+            // Only a folder screen has a folder path. The Reading List
+            // imports at Library Root and adds the books to the list (FU64).
+            PhoneImportCopier.shared.showAddToLibrary(at: rows.location)
         } label: {
             // The Mac's own Label, its plus and its title (`LibraryView`).
             Label(AddToLibraryWording.buttonTitle, systemImage: "plus")
@@ -428,6 +513,9 @@ struct PhoneLibraryView: View {
                 selected: PhoneLibraryChoices.currentSortChoice(at: rows.location, sort: sort),
                 onChoose: { chooseSort($0) }
             )
+        case .readingListOptions:
+            // Each choice is saved as it is made; Done closes the sheet.
+            PhoneReadingListOptionsSheet(library: library)
         case .bookInfo(let bookID):
             // It says "Metadata updated" itself, once the save is done.
             if let book = library.bookByID(bookID) {
@@ -540,10 +628,12 @@ struct PhoneLibraryView: View {
 
     /// Opens the book `bookID` in the session, without stopping the one that
     /// plays, and pushes the reader's screen. Back returns focus to its row.
+    /// At the Reading List the book is read from the list, as on the Mac
+    /// (`PhoneSession.open(_:shownAt:readingListRequests:)`, FR88).
     private func openBook(_ bookID: UUID) {
         guard let book = library.bookByID(bookID) else { return }
         leaveRow(.book(bookID))
-        guard model.session.open(book) != nil else { return }
+        guard model.session.open(book, shownAt: rows.location) != nil else { return }
         model.showReader()
     }
 
@@ -615,9 +705,16 @@ struct PhoneLibraryView: View {
     private func exportCardChanged(_ event: PhoneExportSession.CardEvent) {
         // Only a sheet of this screen leaves its dismissal to say; one over the reader, or none, leaves nothing to say.
         if event == .appeared, sheetOpener != nil { exportCardAppeared = true }
-        switch PhoneExportCardFocus.target(for: event, focusWasOnStop: focus == .exportCardStop) {
+        cardChanged(event, card: .exportCard, focusWasOnStop: focus == .exportCardStop)
+    }
+
+    /// Moves VoiceOver's focus for `event` of a card at the top of the list, the export's or the transcription's, whose
+    /// title is `card`, as `PhoneExportCardFocus` decides: to the title when focus was on the button that has gone, to the
+    /// Library's first row once the card is closed, and nowhere otherwise.
+    private func cardChanged(_ event: PhoneExportSession.CardEvent, card: PhoneLibraryFocus, focusWasOnStop: Bool) {
+        switch PhoneExportCardFocus.target(for: event, focusWasOnStop: focusWasOnStop) {
         case .card?:
-            requestFocus(.exportCard)
+            requestFocus(card)
         case .firstRow?:
             if let first = rows.rowIDs.first { requestFocus(.row(first)) }
         case nil:
@@ -662,20 +759,18 @@ struct PhoneLibraryView: View {
 
     /// Runs a feed item's command from its own row or its downloaded book's,
     /// `row`. A command that takes the row away or gives it another identity
-    /// (Delete Download makes a book's row the item's; Delete Episode… takes
-    /// it out of the list) first asks that focus follow it to the row in its
-    /// place (`feedRowsChanged(to:)`).
+    /// (Delete Download and Move to Library… make a book's row the item's;
+    /// Delete Episode… takes it out of the list) first asks that focus follow
+    /// it to the row in its place (`feedRowsChanged(to:)`).
     private func perform(_ action: PhoneLibraryOffer.Action, onItem itemID: String, of feedID: UUID, from row: PhoneRowID) {
         guard case .feedItem(let command) = action else { return }
-        // Any other command forgets a request a cancelled question, or a refused deletion, left behind.
-        feedFocus = command == .deleteDownload || command == .deleteItem
-            ? PhoneFeedFocusRequest(
-                row: row,
-                successor: command == .deleteDownload ? .feedItem(feedID: feedID, itemID: itemID) : nil,
-                oldRows: rows.rowIDs
-            )
-            : nil
+        // Any other command forgets a request a cancelled question or sheet, or a refused deletion, left behind.
+        feedFocus = PhoneFeedFocusRequest.following(command, feedID: feedID, itemID: itemID, from: row, among: rows.rowIDs)
         PhoneFeedsHub.shared.perform(command, feedID: feedID, itemID: itemID, in: library)
+        // A command that opened no sheet (nothing was left to move, which the runner says) has none to wait for.
+        if feedFocus?.awaitsSheet == true, !PhoneFeedsHub.shared.isMovingToLibrary {
+            feedFocus = nil
+        }
         rows.rebuild()
     }
 
@@ -683,15 +778,24 @@ struct PhoneLibraryView: View {
     /// the place of the one the command took away: the row that took its
     /// identity, else the one after it, or before it. A row still there
     /// leaves focus where VoiceOver has it (the command was cancelled, or
-    /// changed only the row's words).
+    /// changed only the row's words), and so does a command whose sheet has
+    /// yet to close (`PhoneFeedFocusRequest.resolution(in:)`).
     private func feedRowsChanged(to now: [PhoneRowID]) {
-        guard let request = feedFocus, !now.contains(request.row) else { return }
+        guard case .focus(let target) = feedFocus?.resolution(in: now) else { return }
         feedFocus = nil
-        let target = request.successor.flatMap { now.contains($0) ? $0 : nil }
-            ?? PhoneListFocus.fallback(forGone: request.row, oldRows: request.oldRows, newRows: now, otherwise: nil)
         if let target {
             requestFocus(.row(target))
         }
+    }
+
+    /// Once Move to Library…'s sheet has closed: a move that was made lets focus follow its row, which the list, read
+    /// again, now shows as the feed's item "In Library"; a cancelled one forgets the request. Only the screen whose
+    /// row asked holds a request that waits for the sheet, so the other Library screens under it do nothing.
+    private func moveToLibrarySheetClosed(moved: Bool) {
+        guard let request = feedFocus, request.awaitsSheet else { return }
+        feedFocus = request.afterSheetClosed(moved: moved)
+        rows.rebuild()
+        feedRowsChanged(to: rows.rowIDs)
     }
 
     // MARK: - Searching
@@ -782,6 +886,15 @@ struct PhoneLibraryView: View {
             // The editor's screen covers everything, presented by the root (`PhoneAudioEditorHub`); focus returns to
             // this row as it closes.
             AudioEditorLauncher.edit(book, in: library, from: nil)
+        case .edit(let command):
+            // The editor's screen covers everything, presented by the root (`PhoneFileEditorHub`); focus returns to this row as it closes.
+            Task { await PhoneFileEditorHub.shared.perform(command, on: book, in: library, from: .library) }
+        case .transcribe, .retranscribe, .deleteTranscript:
+            // The Mac's own commands, whose sheet and questions the root shows (`PhoneTranscriptionHub`); focus returns
+            // to this row as they close (DR27).
+            if let command = PhoneLibraryOffer.audioCommand(for: action, book: book) {
+                PhoneTranscriptionHub.shared.perform(command, in: library, from: .library)
+            }
         case .reloadFromWeb:
             // As the Mac's menus run it: VoiceOver hears that the address is asked, then what came of it (FR69).
             Task {
@@ -800,7 +913,8 @@ struct PhoneLibraryView: View {
             // The commands of the feed item the book was downloaded from (FR53).
             guard let link = book.feedLink else { return }
             perform(action, onItem: link.itemID, of: link.feedID, from: .book(bookID))
-        case .renameFolder, .moveFolder, .deleteFolder, .exportFolder, .feed:
+        case .renameFolder, .moveFolder, .deleteFolder, .exportFolder, .feed, .spokenInfo, .spokenInfoFromMenu:
+            // A folder's and a feed's commands, and the two every row shares (`performing(on:_:)`).
             break
         }
     }

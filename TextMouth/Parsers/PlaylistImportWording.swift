@@ -58,28 +58,45 @@ package enum PlaylistImportWording {
         InterfaceText.line("playlistImport.declaresEntities", "The playlist “\(fileName)” uses XML entities of its own, which TextMouth does not read.")
     }
 
-    /// Whether this build has the Text settings tab where a lexicon is
-    /// imported: the Mac does, the iPhone does not.
-    package static let hasLexiconImport: Bool = {
-        #if os(macOS)
-        return true
-        #else
-        return false
-        #endif
-    }()
+    /// Where a pronunciation lexicon is imported, which the refusal of one
+    /// added as a book names (DR32).
+    package enum LexiconImportPlace: Sendable {
+        /// The Mac: the Text tab of Settings.
+        case macTextTab
+        /// The iPhone: the Text row of Settings, and the screen it opens.
+        case phoneTextRow
 
-    /// The refusal of a .pls file that is a pronunciation lexicon. With
-    /// `advising` (the Mac) it gives the way to use it, naming the button as
-    /// the Text settings tab does (`PronunciationLexiconWording.importButton`)
-    /// (FMT08); without it (the iPhone, which has no such tab) it ends at
-    /// "not a playlist."
-    package static func pronunciationLexicon(fileName: String, advising: Bool = hasLexiconImport) -> String {
+        /// The place in this build.
+        package static let current: LexiconImportPlace = {
+            #if os(macOS)
+            return .macTextTab
+            #else
+            return .phoneTextRow
+            #endif
+        }()
+    }
+
+    /// The refusal of a .pls file that is a pronunciation lexicon, then the
+    /// way to use it, naming the button as the Text settings do
+    /// (`PronunciationLexiconWording.importButton`) and where it is in
+    /// `place`: the Mac's Text tab (FMT08), or the iPhone's Text row (DR32).
+    package static func pronunciationLexicon(fileName: String, importedIn place: LexiconImportPlace = .current) -> String {
         // Translators: Refusal of a .pls file that is a pronunciation lexicon, not a playlist. %@ is the file's name.
         let refusal = InterfaceText.line("playlistImport.pronunciationLexicon.notPlaylist", "“\(fileName)” is a pronunciation lexicon, not a playlist.")
-        guard advising else { return refusal }
-        // Translators: Advice after the refusal of a pronunciation lexicon on the Mac. %@ is the title of the import button on the Text tab of Settings, which is another string of the app.
-        let advice = InterfaceText.line("playlistImport.pronunciationLexicon.settings", "To use it, choose \(PronunciationLexiconWording.importButton) on the Text tab in Settings.")
-        return SentenceWording.joined([refusal, advice])
+        return SentenceWording.joined([refusal, lexiconAdvice(importedIn: place)])
+    }
+
+    /// How to use a pronunciation lexicon in `place`.
+    private static func lexiconAdvice(importedIn place: LexiconImportPlace) -> String {
+        let button = PronunciationLexiconWording.importButton
+        switch place {
+        case .macTextTab:
+            // Translators: Advice after the refusal of a pronunciation lexicon on the Mac. %@ is the title of the import button on the Text tab of Settings, which is another string of the app.
+            return InterfaceText.line("playlistImport.pronunciationLexicon.settings", "To use it, choose \(button) on the Text tab in Settings.")
+        case .phoneTextRow:
+            // Translators: Advice after the refusal of a pronunciation lexicon on the iPhone. %@ is the title of the import button, which is another string of the app. Text is the name of the row in iPhone Settings that opens the screen with that button: use this language's name of the Text tab of Settings.
+            return InterfaceText.line("playlistImport.pronunciationLexicon.phone", "To use it, choose \(button) in Settings, under Text.")
+        }
     }
 
     /// The refusal of a playlist that lists only web addresses.

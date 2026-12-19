@@ -149,19 +149,73 @@ extension Archive {
     }
 }
 
+// MARK: - Listings That End Early
+
+/// Holds ZIPFoundation's listing of an archive to the archive's own count of
+/// its entries, before anything rewrites the archive from that listing (B65).
+///
+/// The listing (`for entry in archive`) ends at the first entry ZIPFoundation
+/// cannot read, and says nothing of those after it: an entry whose local
+/// header is not where the central directory puts it, or lies past what a
+/// file can hold (ZIPFoundation 0.9.20 trapped on an offset of 2^63 or more,
+/// and 0.9.21 ends the listing there), or one that is encrypted. A reader
+/// meets the entries after it as missing. A rewrite loses them for good:
+/// `Archive.remove`, which Edit Book Info's save into an EPUB ends in, copies
+/// only the entries listed and writes a directory of only those, so the
+/// saved file would hold nothing from that entry on.
+package enum ArchiveListing {
+
+    /// The words that complete "The file “…” in this book is damaged or
+    /// incomplete: …" for the first entry a listing leaves out.
+    package static let leftOutReason = "the archive records it, but it could not be read" // l10n: no (a parser's damage reason)
+
+    /// Refuses `archive`, opened from the ZIP archive at `url`, unless its
+    /// listing holds every entry the file's end record says the archive
+    /// holds (`ZipCentralDirectory.declaredEntryCount`). It lists the
+    /// archive once and reads its end record; the central directory is read
+    /// only to name the entry a short listing leaves out.
+    /// - Parameter damage: The caller's own error for a damaged file of its
+    ///   format, given the path of the first entry the listing leaves out,
+    ///   as TextMouth's own reading of the central directory names it, and
+    ///   `leftOutReason`.
+    /// - Throws: What `damage` makes, or `FileImportError.unreadableArchive`
+    ///   when no end record can be read, or when the entry cannot be named
+    ///   because the central directory itself does not hold together.
+    package static func refuseShortListing(
+        of archive: Archive,
+        inFileAt url: URL,
+        damage: (_ file: String, _ reason: String) -> Error
+    ) throws {
+        var listed = 0
+        for _ in archive { listed += 1 }
+        guard let declared = ZipCentralDirectory.declaredEntryCount(ofFileAt: url) else {
+            throw FileImportError.unreadableArchive
+        }
+        guard UInt64(listed) < declared else { return }
+        // The listing stops at the entry it could not read, which is the
+        // central directory's record in that place.
+        guard let records = ZipCentralDirectory.records(ofFileAt: url), listed < records.count else {
+            throw FileImportError.unreadableArchive
+        }
+        throw damage(records[listed].name, leftOutReason)
+    }
+}
+
 // MARK: - Sizes ZIPFoundation Cannot Read
 
 extension Entry {
     /// Whether a size the archive records for the entry is past what an
     /// `Int64` holds, which only a crafted ZIP64 entry can be (B61).
-    /// ZIPFoundation 0.9.20 turns the recorded size into an `Int64` to read
+    /// ZIPFoundation 0.9.20 turned the recorded size into an `Int64` to read
     /// an entry (`Archive.readCompressed`, `readUncompressed`), behind a
-    /// guard, `size <= .max`, that compares with `UInt64.max` and so never
-    /// refuses: such an entry would trap it. So no entry that answers true is
-    /// handed to `Archive.extract` (`ArchiveEntryReader`, `KFXPackage`).
-    /// An entry with a data descriptor can show other sizes here than the
-    /// ones its central directory gives ZIPFoundation; ZIPFoundation 0.9.21
-    /// guards those itself.
+    /// guard, `size <= .max`, that compared with `UInt64.max` and so never
+    /// refused: such an entry trapped it. ZIPFoundation 0.9.21 (B65) refuses
+    /// it with `Archive.ArchiveError.invalidEntrySize` instead, and both
+    /// sizes are the central directory's, which it reads by. No entry that
+    /// answers true is handed to `Archive.extract` all the same
+    /// (`ArchiveEntryReader`, `KFXPackage`): the guard here throws the same
+    /// error before ZIPFoundation is asked, and refuses an uncompressed size
+    /// past an `Int64` too, which ZIPFoundation's reads leave alone.
     package var recordsSizePastInt64: Bool {
         let largest = UInt64(Int64.max)
         return compressedSize > largest || uncompressedSize > largest
@@ -273,8 +327,8 @@ package enum ArchiveEntryReader {
     /// passing on the chunk that takes the entry past `maximumBytes`.
     /// - Throws: also `Archive.ArchiveError.invalidEntrySize`, before any
     ///   byte is read, for an entry that records a size past what an `Int64`
-    ///   holds (`Entry.recordsSizePastInt64`): the error ZIPFoundation's own
-    ///   guard means to throw, which each caller meets as it meets any entry
+    ///   holds (`Entry.recordsSizePastInt64`): the error ZIPFoundation 0.9.21's
+    ///   own guard throws, which each caller meets as it meets any entry
     ///   ZIPFoundation cannot read.
     private static func stream(
         _ entry: Entry,

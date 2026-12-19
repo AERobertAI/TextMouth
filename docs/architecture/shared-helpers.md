@@ -168,34 +168,40 @@ OffMainWork (Services/StorageDestinationAssessment.swift): runs blocking work, s
 ## Archive extraction, budget, and reader
 <!-- id: archive-extraction-budget-reader; keys: zip bomb, entry limit, size budget, central directory, unzip; src: TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Services/ArchiveExtraction.swift -->
 
-ArchiveExtractor, ArchiveBudget, ArchiveEntryReader, and IndexedArchive (Services/ArchiveExtraction.swift, Archives/ArchiveBudget.swift and ArchiveEntryReader.swift): bounded, cancellable ZIP extraction, the one way to read an archive entry, and the one way to find many entries.
+`ArchiveExtractor` and `ArchiveBudget` bound ZIP extraction and check for cancellation.
+`ArchiveEntryReader` reads one entry and `IndexedArchive` finds many.
+ZIPFoundation 0.9.21 checks where links resolve, including through earlier links.
 
 ## PackageGuard
-<!-- id: packageguard; keys: FU44, PackageLimits, PackageGuardRefusal, zip bomb, entry count, declared size, ArchiveEntryOverflow, contentHash; status: incomplete; issues: B65, FU48; src: TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/KFXPackage.swift, TextMouth/Archives/ZipDecryptor.swift, TextMouth/Base/ClampedArithmetic.swift, TextMouthProductionTests/PackageGuardTests.swift, TextMouthProductionTests/ZIP64SizeTests.swift -->
+<!-- id: packageguard; keys: FU44, PackageLimits, PackageGuardRefusal, zip bomb, entry count, declared size, ArchiveEntryOverflow, contentHash; status: incomplete; issues: B76, FU48; src: TextMouth/Archives/ZipCentralDirectory.swift, TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/KFXPackage.swift, TextMouth/Archives/ZipDecryptor.swift, TextMouth/Base/ClampedArithmetic.swift, TextMouthProductionTests/PackageGuardTests.swift, TextMouthProductionTests/ZIP64SizeTests.swift -->
 
-PackageGuard (Archives/PackageGuard.swift): the one check of a book's ZIP package before anything is read from it (FU44), for a book that is opened and read from the archive and never unpacked to disk.
-- `PackageGuard.admit(_:limits:)` walks the central directory and refuses, with a `PackageGuardRefusal`, the first entry past 20,000 entries or past 2,000,000,000 bytes declared in all (`PackageLimits.standard`, the archive limit's own 2 GB, `ArchiveLimits.otherArchiveExpansion`, taken from it).
-  The figures are the library's largest, a 2,204-entry EPUB that unpacks to 103 MB, times at least nine.
-  It inflates nothing, and a test binds smaller limits with `PackageLimits.$current`.
-- It is called by `EPUBParser.openArchive(at:)`, so an EPUB and an eBraille book share one copy, and by `PublicationFolder.contentHash(ofPackedFileAt:)`, the checksum of a packed folder, which now throws.
-- It admits by what the entries declare, so each reader holds every file it reads to the size its entry records (`ArchiveEntryReader.read(_:in:limit:holdingToDeclaredSize:)`, which throws `ArchiveEntryOverflow`): the EPUB reader's texts and pictures, the eBraille reader, and the checksum.
-  Without that a file could declare 10 bytes and inflate to 64 MB, and 200 of them would pass; the readers' limit alone is 64 MB a file.
-  The DAISY reader's `ArchiveFileProvider` does the same within a budget, or when `holdingToDeclaredSizes` says so (the eBraille package's does).
-- Its two refusals, `PackageGuardWording`, name no format and each end "Get a fresh copy of the book, then import it again.", translated into every language; the debug log's words are English.
-- A ZIP64 entry may record a size of 2^63 bytes or more, past what an `Int64` holds, and TextMouth's own reads of one do not trap (B61):
-  - the DAISY provider's `byteCount(of:)` counts it as `Int64.max` (`Int64(clamping:)`), past every limit;
-  - `totalByteCount(of:)` adds sizes with `clampedPlus` (Base/ClampedArithmetic.swift), so the BARD and eBraille readers' sums stop at `Int64.max`;
-  - ZIPFoundation 0.9.20 turns such a size into an `Int64` behind a guard that never refuses (`size <= .max` compares with `UInt64.max`).
-    So `ArchiveEntryReader` refuses an entry that records one before reading it (`Entry.recordsSizePastInt64`), with ZIPFoundation's own `invalidEntrySize`, which each reader meets as any entry it cannot read.
-    `KFXPackage` does not look into such an entry;
-  - `ZipDecryptor.admit` adds each entry's offset, 30-byte header, and compressed size with `clampedPlus`, and an end that reaches 2^64 is damage.
-- Left:
-  - DAISY and BARD ZIPs have no such guard;
-  - ZIPFoundation 0.9.20 still traps on crafted records that 0.9.21 guards (B65):
-    - listing an entry whose offset (with a data descriptor, its offset and compressed size together) reaches 2^63;
-    - reading a data-descriptor entry whose central directory alone records a size of 2^63 or more;
-    - `Archive.remove`, which saving a book's details into its EPUB calls, on an entry that records a size of nearly 2^63 or more;
-  - an unpacked folder book meets the guard only after it is packed (FU48).
+`PackageGuard` checks a ZIP book read in place (FU44).
+- `PackageGuard.admit(_:limits:)` walks the directory without inflating entries.
+  It throws `PackageGuardRefusal` past 20,000 entries or 2,000,000,000 declared bytes (`PackageLimits.standard`, whose 2 GB is taken from `ArchiveLimits.otherArchiveExpansion`, the limit of an archive of books without audio).
+  Tests lower the limits with `PackageLimits.$current`.
+- `EPUBParser.openArchive(at:)` checks EPUB and eBraille, and `PublicationFolder.contentHash(ofPackedFileAt:)` checks a packed folder.
+- A file claiming 10 bytes could inflate to the reader's 64 MB limit.
+  For EPUB texts and pictures, eBraille and the checksum, `ArchiveEntryReader.read(_:in:limit:holdingToDeclaredSize:)` throws `ArchiveEntryOverflow` past the declared size.
+  DAISY's `ArchiveFileProvider` does the same within a budget or with `holdingToDeclaredSizes`.
+- Both `PackageGuardWording` refusals end "Get a fresh copy of the book, then import it again." in the interface language, with English in the debug log.
+- For ZIP64 sizes past `Int64` (B61), DAISY's `byteCount(of:)` clamps at `Int64.max`.
+  BARD and eBraille's `totalByteCount(of:)` sums with `clampedPlus`.
+  ZIPFoundation 0.9.21 refuses a compressed size past that limit with `invalidEntrySize`.
+  `ArchiveEntryReader` checks first and throws the same error for either size (`Entry.recordsSizePastInt64`).
+  `KFXPackage` skips the entry.
+  `ZipDecryptor.admit` adds the offset, 30-byte header and compressed size with `clampedPlus` and refuses an end at or past 2^64.
+- ZIPFoundation stops listing at the first unreadable entry.
+  Since `Archive.remove` keeps only listed entries, `EPUBParser.writeMetadata` refuses a short listing first (see [EPUBPackageEditor](shared-helpers-parsers.md#epubpackageeditor)).
+  An import may miss the rest of a damaged ZIP.
+- DAISY and BARD ZIPs lack the package guard, and unpacked folders meet it only after packing (FU48).
+
+## FileNameLength
+<!-- id: file-name-length; keys: APFS, HFS+, combining marks, UTF-16, package names; src: TextMouth/Services/FileNameLength.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Services/Web/WebFetcher.swift, TextMouthProductionTests/FileNameLengthTests.swift, TextMouthProductionTests/TMBNameTests.swift, TextMouthProductionTests/WebContentTypeTests.swift -->
+
+`TextMouthPaths.tmbName` and `WebFetcher.fileName` use `FileNameLength` to keep the whole name within 255 UTF-8 bytes as written and 255 UTF-16 units as Foundation passes it to the file system.
+Foundation decomposes as HFS+ did, leaving U+2000–U+2FFF, U+F900–U+FAFF and U+2F800–U+2FAFF whole.
+`fileNamePrefix(within:)` cuts at whole characters.
+`droppingMarksAFileNameRefuses()` keeps at most 31 consecutive combining marks, counted after full decomposition as on APFS.
 
 ## ImportScratchSpace
 <!-- id: importscratchspace; keys: temporary folder, staging, import temp, caches; src: TextMouth/Services/ImportScratchSpace.swift -->
@@ -308,6 +314,7 @@ MachineLocalPaths (Base/MachineLocalPaths.swift): this Mac's own folders, which 
 - archive extraction;
 - the takes being recorded (MachineLocalPaths.recordings, in Services/RecordingTake.swift);
 - the feeds' downloads waiting to be imported (MachineLocalPaths.feedDownloads, in Services/Feeds/FeedStore.swift);
+- the Reread Journals (MachineLocalPaths.rereadJournals): a book's files kept until a re-read's record is written;
 - and, in its Caches folder:
   - the kept reading text;
   - the feeds' fetch details and resume data;

@@ -28,6 +28,12 @@ enum TextRereadChoice: Hashable, Sendable {
     /// An HTML book's or a web archive's page read in this reading: reader
     /// mode's article alone, or the whole page (`HTMLReading`, FR67).
     case htmlReading(HTMLReading)
+    /// A book's file read with its tables read this way (`TableReading`,
+    /// B26): the reading another of the listener's devices gave the book,
+    /// when Redo Text Extraction read its tables with commas there. No
+    /// choice of Book Information's: only a sync asks for it
+    /// (`BookSharedValues.tableReading`).
+    case tableReading(TableReading)
     /// A book added from a web address read again from this file, the
     /// changed copy its address now gives, which first takes the place of
     /// the book's own file (FR69): a reload of a book a reader has open,
@@ -48,6 +54,9 @@ enum TextRereadChoice: Hashable, Sendable {
     /// through the text file decoder; the braille choices fit as they are offered.
     func fits(_ book: Book) -> Bool {
         if case .textEncoding = self { return book.format.usesTextFileDecoder && !book.isFeedItem }
+        // Any book with a text cache may hold a table. A protected book keeps no text to rewrite (FR41):
+        // its re-read refuses, as every re-read of one does, without a look at its file here.
+        if case .tableReading = self { return !book.format.isAudio && !book.isFeedItem }
         return isOffered(to: book)
     }
 
@@ -62,6 +71,8 @@ enum TextRereadChoice: Hashable, Sendable {
         case .brailleTable: return book.offersBrailleTableChoice
         case .brailleFileCodeAndTable: return book.offersBrailleFileCodeChoice && book.offersBrailleTableChoice
         case .htmlReading: return book.offersHTMLReadingChoice
+        // Book Information offers no choice of how tables are read.
+        case .tableReading: return false
         case .reloadedFile: return book.offersWebReload && book.reloadsInPlace
         }
     }
@@ -74,6 +85,7 @@ enum TextRereadChoice: Hashable, Sendable {
         case .brailleFileCode, .brailleFileCodeAndTable: return LibraryViewModel.brailleFileCodeChangedLogTag
         case .brailleTable: return LibraryViewModel.brailleTableChangedLogTag
         case .htmlReading: return LibraryViewModel.htmlReadingChangedLogTag
+        case .tableReading: return LibraryViewModel.tableReadingChangedLogTag
         case .reloadedFile: return LibraryViewModel.webReloadedLogTag
         }
     }
@@ -99,6 +111,9 @@ enum TextRereadWork: Equatable, Sendable {
     /// An HTML book read again in another reading (Book Information's
     /// Reading pop-up), or a book reloaded from its web address (FR67).
     case webPage
+    /// A book read again with the table reading another device gave it
+    /// (B26, `TextRereadChoice.tableReading`).
+    case tableReading
     /// A text book taking the text a person edited on another of their
     /// devices (FU26, `LibraryViewModel.syncReconcileEditedTexts`), or
     /// writing its own edit to travel.
@@ -111,6 +126,7 @@ enum TextRereadWork: Equatable, Sendable {
         case .brailleFileCode: self = .brailleFileCode
         case .brailleTable, .brailleFileCodeAndTable: self = .brailleCode
         case .htmlReading, .reloadedFile: self = .webPage
+        case .tableReading: self = .tableReading
         }
     }
 
@@ -123,6 +139,8 @@ enum TextRereadWork: Equatable, Sendable {
         case .brailleCode: return BrailleCodeWording.readingAgainRefusal(bookTitle: bookTitle)
         case .replacement: return DuplicateCopyWording.replacingRefusal(bookTitle: bookTitle)
         case .webPage: return HTMLReadingWording.readingAgainRefusal(bookTitle: bookTitle)
+        // The web page's sentence names no reading ("is reading “…” again"), so it says this too.
+        case .tableReading: return HTMLReadingWording.readingAgainRefusal(bookTitle: bookTitle)
         case .travelingEdit: return SyncWording.takingEditedTextRefusal(bookTitle: bookTitle)
         }
     }
@@ -373,6 +391,12 @@ extension LibraryViewModel {
                 return .refused(TextEncodingWording.editNotKeptRefusal(bookTitle: book.title))
             } catch is CommitDropped {
                 return .refused(TextEncodingWording.failedRefusal(bookTitle: book.title, reason: nil))
+            } catch is RereadJournal.NotBegun {
+                // What the book holds could not be kept through a stop, so nothing was replaced.
+                return .refused(TextEncodingWording.failedRefusal(bookTitle: book.title, reason: nil))
+            } catch is RereadJournal.Stopped {
+                // A test's stop, worded as any failure: the test reads the files, not this.
+                return .refused(TextEncodingWording.failedRefusal(bookTitle: book.title, reason: nil))
             } catch {
                 return .refused(TextEncodingWording.failedRefusal(bookTitle: book.title, reason: error.localizedDescription))
             }
@@ -393,6 +417,12 @@ extension LibraryViewModel {
     /// before bookInfo.json failed (`BookInfo.saveRecord(to:)` writes the
     /// index first), so the package keeps a text and an index that match
     /// (review of October 25, item 4).
+    ///
+    /// A stop, where nothing more runs (iOS ending the app once it left the
+    /// screen, a power cut), is covered by a journal of both files as they
+    /// were, on disk from before content.md is replaced until the record is
+    /// written (`RereadJournal`): the next launch puts the book back as it
+    /// was unless its record holds the new reading (FR33's review).
     /// - Throws: why the book was not read again; `CommitDropped` when the
     ///   record took nothing (`LibraryPersistenceService.saveContentAnalysis`).
     private nonisolated static func rereadFiles(
@@ -433,6 +463,9 @@ extension LibraryViewModel {
             // Nothing to check beforehand: a page in which reader mode finds
             // no article is read whole, and Book Information says so.
             updated.htmlReading = reading
+        case .tableReading(let reading):
+            // Nothing to check beforehand: a file with no table reads as it did.
+            updated.tableReading = reading
         case .reloadedFile:
             // The reload already weighed the copy against the book (`weigh`).
             break
@@ -451,6 +484,24 @@ extension LibraryViewModel {
         let cacheURL = MarkdownCacheService.cacheURL(for: book)
         let textBefore = PackageFileBeforeInstall(cacheURL)
         let indexBefore = PackageFileBeforeInstall(TextMouthPaths.contentIndexPath(in: book.tmbDirectory))
+        // Both are kept on disk too, from now until the record holds the new
+        // reading or everything is put back, so a stop in between (iOS
+        // ending the app, a power cut) leaves a book the next launch puts
+        // back as it was (`RereadJournal`), never new text beside the old
+        // record. A book whose files can't be kept so is not read again.
+        let journal: RereadJournal
+        do {
+            journal = try RereadJournal.begin(for: book, text: textBefore, index: indexBefore)
+        } catch {
+            reloaded?.putBack()
+            throw error
+        }
+        // The journal ends on every way out of this function. Only a test's
+        // stop leaves it, as an ended app would (`RereadJournal.Stopped`).
+        var journalStays = false
+        defer {
+            if !journalStays { journal.finish() }
+        }
         let generated: MarkdownCacheService.GeneratedCache
         do {
             guard let made = try MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(
@@ -465,6 +516,10 @@ extension LibraryViewModel {
             throw error
         }
         let textWritten = generated.content.contentIndex.textCacheFingerprint?.cache.stamp ?? FileStamp(of: cacheURL)
+        if RereadJournal.stops(at: .textWritten) {
+            journalStays = true
+            throw RereadJournal.Stopped()
+        }
         do {
             // What the record takes as decided, with the analysis: the
             // encoding and who decided it, or the braille file characters.
@@ -502,7 +557,7 @@ extension LibraryViewModel {
                 decidedCode = nil
                 decidedTable = nil
                 decidedReading = reading
-            case .reloadedFile:
+            case .tableReading, .reloadedFile:
                 decidedEncoding = nil
                 decidedCode = nil
                 decidedTable = nil
@@ -519,8 +574,16 @@ extension LibraryViewModel {
                 textEncoding: decidedEncoding,
                 brailleFileCode: decidedCode,
                 brailleTable: decidedTable,
-                htmlReading: decidedReading
+                htmlReading: decidedReading,
+                // How the new text's tables are read (B26): the reading
+                // chosen, or the one the read wrote, which the generation
+                // recorded on the book (`generateReportedCacheAnalyzeAndStamp`).
+                tableReading: updated.tableReading
             ) else { throw CommitDropped() }
+            if RereadJournal.stops(at: .committed) {
+                journalStays = true
+                throw RereadJournal.Stopped()
+            }
             // Which readers have the book open is asked now, at the commit,
             // as the batch asks it (`updateTextCache`): a reader opened while
             // the book was read is given the new text too, so its checkpoints
@@ -555,12 +618,15 @@ extension LibraryViewModel {
                 reading = "\(code.name), \(BrailleTableCatalog.description(ofTableID: table.id))"
             case .htmlReading(let chosen):
                 reading = HTMLReadingWording.name(of: chosen)
-            case .reloadedFile:
+            case .tableReading, .reloadedFile:
                 reading = nil
             }
             // The commit stands: the file the reload replaced goes.
             reloaded?.finish()
             return .readAgain(update, reading: reading, keptCopy: lastKept)
+        } catch let stopped as RereadJournal.Stopped {
+            // A test's stop: nothing is put back, as when the app is ended.
+            throw stopped
         } catch {
             // The places' copy of the old text stays with the places, for
             // the launch's place recovery, which moves nothing to the same
@@ -698,6 +764,8 @@ extension LibraryViewModel {
             ]
         case .htmlReading(let reading):
             return ["\(htmlReadingChangedLogTag): \(title): read again as \(reading.rawValue)" + keptCopyClause(keptCopy)]
+        case .tableReading(let reading):
+            return ["\(tableReadingChangedLogTag): \(title): read again with its tables' \(reading.rawValue)" + keptCopyClause(keptCopy)]
         case .reloadedFile:
             return ["\(webReloadedLogTag): \(title): the changed copy took its file's place, in an open reader" + keptCopyClause(keptCopy)] // l10n: no (debug log text)
         }
@@ -753,6 +821,11 @@ extension LibraryViewModel {
     /// `HTML_READING_CHANGED: Ledger: read again as article`.
     nonisolated static let htmlReadingChangedLogTag = "HTML_READING_CHANGED"
 
+    /// The tag that begins the log line of a book read again with the table
+    /// reading another device gave it (B26), as
+    /// `TABLE_READING_CHANGED: Ledger: read again with its tables' commas`.
+    nonisolated static let tableReadingChangedLogTag = "TABLE_READING_CHANGED"
+
     /// What a re-read's log line ends with: where text TextMouth did not
     /// write was kept, by the copy's name, as "; its earlier text was kept as
     /// content.md.edited-20261024T120000Z", or nothing when none was.
@@ -792,10 +865,27 @@ final class TextRereads {
     /// a second for a long book, and past this TextMouth quits anyway.
     static let longestQuitWait: Duration = .seconds(10)
 
+    /// The name of the hold that keeps the iPhone app running while a book
+    /// is read again.
+    nonisolated static let holdName = "Reading a book again" // l10n: no (a background task's name, in the system's diagnostics only)
+
+    /// Begins work the system must let finish should the app leave the
+    /// screen, and returns what ends it (`PhoneLifeCycle.beginHold`): the
+    /// iPhone's form of the Mac's wait at Quit (`quitWork()`), since iOS may
+    /// suspend an app that leaves the screen and then end it without a word.
+    /// A re-read holds the app from its first book to its last, so leaving
+    /// TextMouth mid-read lets the book's text and its record both be
+    /// written. With nothing installed, as on the Mac, it holds nothing.
+    var beginHold: @MainActor (_ name: String) -> (@MainActor () -> Void) = { _ in {} }
+
+    /// What ends the hold of the re-reads under way, or nil when none runs.
+    private var endHold: (@MainActor () -> Void)?
+
     /// The books being read again.
     var bookIDs: Set<UUID> = [] {
         didSet {
             begun &+= bookIDs.subtracting(oldValue).count
+            holdWhileReadingAgain()
             // The work of a book that is no longer being read again is forgotten.
             if works.keys.contains(where: { !bookIDs.contains($0) }) {
                 works = works.filter { bookIDs.contains($0.key) }
@@ -856,6 +946,17 @@ final class TextRereads {
                 return InterfaceText.line("textRereads.quitWork", "reading the text of \(number: count) books again in another encoding")
             }
         )
+    }
+
+    /// Keeps one hold (`beginHold`) from the first book being read again
+    /// until none is, however many are read at once.
+    private func holdWhileReadingAgain() {
+        if bookIDs.isEmpty {
+            endHold?()
+            endHold = nil
+        } else if endHold == nil {
+            endHold = beginHold(Self.holdName)
+        }
     }
 
     /// Lets each waiter whose book is no longer being read again go on.

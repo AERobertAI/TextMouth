@@ -1,0 +1,124 @@
+import UIKit
+import XCTest
+@testable import TextMouth
+
+/// A reader sheet posts one announcement. Only the finish of those exact
+/// words or the wait limit should start the book while VoiceOver runs (B50).
+@MainActor
+final class PhoneSheetFarewellTests: XCTestCase {
+    /// Each test sends finish notices only to its own waiting farewells.
+    private let center = NotificationCenter()
+
+    /// Collect the actual announcement synchronously without posting to VoiceOver.
+    /// Check its words independently of the app's joining rule.
+    private func say(
+        _ words: [String],
+        expecting expected: String?,
+        voiceOverRunning: Bool = true,
+        atMost limit: TimeInterval = PhoneSleepTimerModel.longestWaitBeforePlaying,
+        thenRun start: @escaping @MainActor () -> Void
+    ) {
+        let previous = PhoneAnnouncer.schedule
+        PhoneAnnouncer.schedule = { _, work in work() }
+        defer { PhoneAnnouncer.schedule = previous }
+        let said = VoiceOverAnnouncer.collectingAnnouncements {
+            PhoneSheetFarewell.say(
+                words, thenRun: start, voiceOverRunning: voiceOverRunning,
+                atMost: limit, notificationCenter: center
+            )
+        }
+        let announcements = expected.map { [VoiceOverAnnouncement(message: $0, priority: .low)] } ?? []
+        XCTAssertEqual(said, announcements, "Farewell for \(words)")
+    }
+
+    /// Send both fields of UIKit's finish notice, including when speech was cut off.
+    private func postFinished(_ words: String, successful: Bool = true) {
+        center.post(
+            name: UIAccessibility.announcementDidFinishNotification,
+            object: nil,
+            userInfo: [
+                UIAccessibility.announcementStringValueUserInfoKey: words,
+                UIAccessibility.announcementWasSuccessfulUserInfoKey: successful
+            ]
+        )
+    }
+
+    /// Trimming, stops and the single separating space belong to the posted
+    /// words. Neither a fragment nor a duplicate should start the book.
+    func testTwoSentenceFarewellStartsBookWhenJoinedWordsFinishNotAtLimit() {
+        let expected = "Timer set for 15 minutes. Sleep timer cancelled."
+        var starts = 0
+        say(["  Timer set for 15 minutes\n", "Sleep timer cancelled."], expecting: expected) { starts += 1 }
+        XCTAssertEqual(starts, 0, "Started before the farewell ended")
+        postFinished("Sleep timer cancelled.")
+        XCTAssertEqual(starts, 0, "Started on the last sentence alone")
+        postFinished(expected)
+        XCTAssertEqual(starts, 1, "Missed the joined announcement")
+        postFinished(expected)
+        XCTAssertEqual(starts, 1, "Started again on a duplicate notice")
+    }
+
+    /// A single nonempty message keeps its punctuation. Neither removed
+    /// whitespace nor a trailing empty message belongs to the wait.
+    func testOneSentenceFarewellStartsBookWhenItsWordsFinish() {
+        let expected = "Timer set for 15 minutes"
+        let padded = "  \(expected)  "
+        for (input, other) in [([expected], "Something else."), ([padded], padded), ([expected, ""], "")] {
+            var starts = 0
+            say(input, expecting: expected) { starts += 1 }
+            XCTAssertEqual(starts, 0, "Started before \(input) finished")
+            postFinished(other)
+            XCTAssertEqual(starts, 0, "Started on unrelated words for \(input)")
+            postFinished(expected)
+            XCTAssertEqual(starts, 1, "Missed the single announcement for \(input)")
+        }
+    }
+
+    /// Without a report for the whole farewell, even a report for its final
+    /// sentence leaves the timer responsible for starting the book once.
+    func testFarewellWhoseWordsNeverFinishStartsBookAtTheLimit() async {
+        let last = "Previous timer replaced."
+        let expected = "Timer set for 15 minutes. Previous timer replaced."
+        let limit: TimeInterval = 0.2
+        var starts = 0
+        let started = expectation(description: "the book started at the wait limit")
+        started.assertForOverFulfill = false
+        let began = ContinuousClock.now
+        say(["Timer set for 15 minutes", last], expecting: expected, atMost: limit) {
+            starts += 1
+            XCTAssertFalse(Task.isCancelled, "The timer cancelled the task starting the book")
+            XCTAssertGreaterThanOrEqual(ContinuousClock.now - began, .seconds(limit), "Started before the limit")
+            started.fulfill()
+        }
+        XCTAssertEqual(starts, 0, "Started without a finish notice or a timeout")
+        postFinished(last)
+        XCTAssertEqual(starts, 0, "The last sentence ended the wait early")
+        await fulfillment(of: [started], timeout: 10)
+        XCTAssertEqual(starts, 1, "Expected one start at the wait limit")
+        postFinished(expected)
+        XCTAssertEqual(starts, 1, "A late finish notice started the book again")
+    }
+
+    /// Empty input and an all-blank list both skip the announcement and wait.
+    func testBlankFarewellStartsBookAtOnceWithoutWaiting() {
+        for input in [[], ["", "   "]] {
+            var starts = 0
+            say(input, expecting: nil) { starts += 1 }
+            XCTAssertEqual(starts, 1, "Waited for unposted words in \(input)")
+        }
+    }
+
+    /// The same farewell needs no wait with VoiceOver off. With it on, a
+    /// matching interruption ends the wait even though speech did not finish.
+    func testFarewellStartsBookAtOnceWhenVoiceOverIsOff() {
+        let input = ["Timer set for 15 minutes", "Previous timer replaced."]
+        let expected = "Timer set for 15 minutes. Previous timer replaced."
+        for running in [false, true] {
+            var starts = 0
+            say(input, expecting: expected, voiceOverRunning: running) { starts += 1 }
+            XCTAssertEqual(starts, running ? 0 : 1, "Wrong initial count with VoiceOver running = \(running)")
+            postFinished(expected, successful: false)
+            XCTAssertEqual(starts, 1, "Wrong count after interruption with VoiceOver running = \(running)")
+        }
+    }
+}

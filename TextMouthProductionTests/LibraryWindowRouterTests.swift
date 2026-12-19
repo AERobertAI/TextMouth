@@ -310,6 +310,17 @@ final class LibraryWindowRouterTests: XCTestCase {
             )),
             .goToLibrary
         )
+        // Next in Folder's open names the book it moved from, for the
+        // iPhone's session alone (FR88): the router reads the book to open
+        // and nothing else, so the Mac routes it as any open.
+        XCTAssertEqual(
+            GlobalAction(notification: Notification(
+                name: .openBookWindow,
+                object: book,
+                userInfo: [Notification.ContinueToNextBookKey.previousBookID: UUID()]
+            )),
+            .openBookWindow(book)
+        )
         XCTAssertNil(GlobalAction(notification: Notification(name: .openBookWindow)))
         XCTAssertNil(GlobalAction(notification: Notification(name: .openBookWindow, object: "not a book")))
         XCTAssertNil(GlobalAction(notification: Notification(name: .continueToNextBook)))

@@ -21,6 +21,8 @@ final class PhoneReaderModelTests: XCTestCase {
     private var plays = 0
     /// The preferences the last model made reads, sandboxed.
     private var preferences: UserDefaults?
+    /// What the model's Speak Info said, oldest first (FR86).
+    private var infoSaid: [String] = []
 
     // MARK: - Moving While Paused
 
@@ -342,6 +344,52 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(posted.map(\.message), ["Returned to previous position"])
     }
 
+    // MARK: - Moves to Another Book (FR88)
+
+    /// Next in Folder and Previous in Folder with no book that way say why
+    /// nothing moved, a moment later and once each, and the book stays open.
+    /// (A move that finds a book is `PhoneListeningFlowTests`', whose readers
+    /// ask on a notification center of their own.)
+    func testAFolderMoveWithNoBookThatWaySaysWhy() {
+        let (model, reader) = makeModel()
+
+        for direction in [ReadingList.Direction.down, .up] {
+            model.go(PhoneBookMove(route: .folder, direction: direction))
+        }
+
+        XCTAssertEqual(posted.map(\.message), ["No more books in folder.", "No more books in folder."])
+        XCTAssertEqual(delays, [PhoneAnnouncer.delay, PhoneAnnouncer.delay])
+        XCTAssertFalse(reader.hasClosed)
+        XCTAssertEqual(engagements, 0, "A move that went nowhere counted the book as opened")
+    }
+
+    /// The Reading List's moves on a book that is not read from the list say
+    /// the Mac's words for it, as a key given to the command says them on
+    /// the Mac; the screen shows their buttons only for a book read from the
+    /// list.
+    func testAReadingListMoveOnABookNotReadFromTheListSaysSo() {
+        let (model, reader) = makeModel()
+        XCTAssertFalse(reader.isOpenedFromReadingList)
+
+        model.go(PhoneBookMove(route: .readingList, direction: .down))
+
+        XCTAssertEqual(posted.map(\.message), ["This book was not opened from the reading list."])
+        XCTAssertEqual(delays, [PhoneAnnouncer.delay])
+    }
+
+    /// A move to another book forgets what the last paused move said, which
+    /// was said of the book being left, so Play's value never holds it over
+    /// the next book.
+    func testAMoveToAnotherBookForgetsPlaysValue() {
+        let (model, _) = makeModel()
+        model.moveOnScreen(forward: true, source: .adjustingPlay)
+        XCTAssertNotEqual(model.description(of: .play)?.value, "")
+
+        model.go(PhoneBookMove(route: .folder, direction: .down))
+
+        XCTAssertEqual(model.description(of: .play)?.value, "")
+    }
+
     // MARK: - Show Text As and Go to Spoken Passage
 
     /// Show text as shows the text the next of the three ways at each press,
@@ -484,6 +532,25 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(model.state?.bookmarkCount, 1)
     }
 
+    /// The state says whether the book's Book Info only shows (FU62): not for
+    /// a book of the listener's own, and for the same reader once its book is
+    /// an episode or article in its feed, which the reader's Book Info hint
+    /// follows.
+    func testTheStateSaysWhetherBookInfoIsReadOnly() throws {
+        let (model, reader) = makeModel()
+        XCTAssertEqual(model.state?.hasReadOnlyBookInfo, false)
+
+        reader.book.feedLink = FeedBookLink(feedID: UUID(), itemID: "guid:368")
+        model.invalidate()
+        XCTAssertEqual(model.state?.hasReadOnlyBookInfo, true)
+        let state = try XCTUnwrap(model.state)
+        XCTAssertEqual(PhoneReaderControls.description(of: .bookInfo, in: state).hint, "Show book information")
+
+        reader.book.feedLink = nil
+        model.invalidate()
+        XCTAssertEqual(model.state?.hasReadOnlyBookInfo, false)
+    }
+
     /// The state reads the real cursor and the book: a paused text book at
     /// its first heading, with no timer.
     func testTheStateReadsTheReader() throws {
@@ -571,36 +638,47 @@ final class PhoneReaderModelTests: XCTestCase {
     }
 
     /// An audiobook with no transcript text doesn't open the sheet, and says
-    /// why without telling anyone to transcribe: the phone has no Transcribe
-    /// Audio, and an imported audiobook is in a package of its own, which on
-    /// the Mac makes the command available and the words name it.
-    func testSearchInBookForAnUntranscribedAudiobookSaysWhyWithoutTranscribing() {
+    /// why and how to make one: an imported audiobook is in a package of its
+    /// own, so the phone's Book Actions offer Transcribe Audio… for it (DR27),
+    /// and the words say where that is, even in this test on the Mac.
+    func testSearchInBookForAnUntranscribedAudiobookSaysToTranscribeItInBookActions() {
         let (model, reader) = makeModel(format: .audio, packaged: true)
-        XCTAssertTrue(LibraryAudioCommand.isTranscribable(reader.book), "The test's book isn't one the Mac could transcribe")
+        XCTAssertTrue(LibraryAudioCommand.isTranscribable(reader.book), "The test's book isn't one the phone could transcribe")
+        XCTAssertTrue(PhoneBookActionCommand.commands(for: reader.book).contains(.transcribe), "Book Actions don't offer Transcribe Audio…")
 
         XCTAssertFalse(model.openSearch())
 
-        XCTAssertEqual(posted.map(\.message), ["Weather Notes has no transcript to search."])
-        XCTAssertFalse(posted.contains { $0.message.contains("ranscribe") }, "The phone told the listener to transcribe")
+        XCTAssertEqual(
+            posted.map(\.message),
+            ["Weather Notes has no transcript to search. Transcribe it first, with Transcribe Audio in Book Actions."]
+        )
     }
 
-    /// The Mac's words for the same book name the command, so the phone's
-    /// differ on purpose; and a stale transcript's tell no one to transcribe
-    /// again where nothing can.
-    func testTheMacsSearchWordsStillNameTranscribingAndThePhonesDoNot() {
-        XCTAssertEqual(
-            BookSearchWording.noTextToSearch(bookTitle: "Weather Notes", canTranscribe: true, hasTranscript: false, withheld: nil),
-            "Weather Notes has no transcript to search. Transcribe it first, with Transcribe Audio."
-        )
-        let stale = { (offers: Bool) in
+    /// The Mac's words for a book with no transcript name the command, and
+    /// the phone's say where its command is; a book that can't be
+    /// transcribed is told of none; and a stale transcript is to be made
+    /// again on either, since both now can (DR27).
+    func testTheMacsAndThePhonesSearchWordsEachNameTranscribing() {
+        let none = { (isPhone: Bool, canTranscribe: Bool) in
             BookSearchWording.noTextToSearch(
-                bookTitle: "Weather Notes", canTranscribe: true, hasTranscript: true,
-                withheld: .audioChanged, offersTranscription: offers
+                bookTitle: "Weather Notes", canTranscribe: canTranscribe, hasTranscript: false, withheld: nil, isPhone: isPhone
             )
         }
-        XCTAssertTrue(stale(true).hasSuffix("Transcribe it again, then search the new transcript."), stale(true))
-        XCTAssertFalse(stale(false).contains("ranscribe it"), stale(false))
-        XCTAssertTrue(stale(false).hasPrefix("Weather Notes has no transcript text to search now, because "), stale(false))
+        XCTAssertEqual(none(false, true), "Weather Notes has no transcript to search. Transcribe it first, with Transcribe Audio.")
+        XCTAssertEqual(
+            none(true, true),
+            "Weather Notes has no transcript to search. Transcribe it first, with Transcribe Audio in Book Actions."
+        )
+        XCTAssertEqual(none(false, false), "Weather Notes has no transcript to search.")
+        XCTAssertEqual(none(true, false), "Weather Notes has no transcript to search.")
+
+        for isPhone in [false, true] {
+            let stale = BookSearchWording.noTextToSearch(
+                bookTitle: "Weather Notes", canTranscribe: true, hasTranscript: true, withheld: .audioChanged, isPhone: isPhone
+            )
+            XCTAssertTrue(stale.hasPrefix("Weather Notes has no transcript text to search now, because "), stale)
+            XCTAssertTrue(stale.hasSuffix("Transcribe it again, then search the new transcript."), stale)
+        }
     }
 
     /// With no book open, the button does nothing and says nothing.
@@ -638,7 +716,91 @@ final class PhoneReaderModelTests: XCTestCase {
             },
             noteEngaged: { [weak self] in self?.engagements += 1 }
         )
+        // VoiceOver counts as on, a speaker's start: a summary is said
+        // through this, and the app's own voice is never reached.
+        model.infoSpeaker = PhoneSpeakInfo(say: { [weak self] in self?.infoSaid.append($0) })
         return (model, reader)
+    }
+
+    // MARK: - Speak Info and Speak Full Info (FR86)
+
+    /// The moment the reader's summaries are worded as of.
+    private static let infoMoment = Date(timeIntervalSince1970: 1_800_000_000)
+
+    /// What the Mac's reader says for `reader`'s book (`ReaderViewModel
+    /// .speakInfo(_:now:)`'s words), less the two notes only the Mac has.
+    private func macInfoWords(_ detail: SummaryDetail, of reader: ReaderViewModel) -> String {
+        let subject = PhoneSpeakInfo.onPhone(reader.infoSubject(detail, now: Self.infoMoment))
+        return LibraryInfoSpeaker.text(for: subject, detail: detail, now: Self.infoMoment)
+    }
+
+    /// Speak Info says the book's brief summary, in the words the Mac's
+    /// reader says, once, and nothing else is posted; the place stays.
+    func testSpeakInfoSaysTheMacsBriefSummaryOnce() {
+        let (model, reader) = makeModel()
+
+        let said = model.speakInfo(.brief, now: Self.infoMoment)
+
+        XCTAssertEqual(said, macInfoWords(.brief, of: reader))
+        XCTAssertEqual(infoSaid, [macInfoWords(.brief, of: reader)])
+        XCTAssertTrue(said?.hasPrefix("Weather Notes. Plain Text. Not in a folder. ") == true, said ?? "nothing")
+        XCTAssertEqual(posted, [], "the summary is said by Speak Info's speaker alone")
+        XCTAssertEqual(reader.currentChapterIndex, 0)
+        XCTAssertEqual(reader.currentCharacterOffset, 0)
+        XCTAssertEqual(engagements, 0, "hearing about a book is not reading it")
+        XCTAssertEqual(playPresses + plays, 0)
+    }
+
+    /// Speak Full Info says the full summary, which begins with the brief
+    /// one and adds when the book was added; on the iPhone it never says
+    /// "Open in a reader window", which the Mac's reader says of itself.
+    func testSpeakFullInfoSaysTheFullSummaryWithoutTheMacsWindowNote() throws {
+        let (model, reader) = makeModel()
+        reader.libraryViewModel.openBookIDs.insert(reader.book.id)
+        let onMac = LibraryInfoSpeaker.text(for: reader.infoSubject(.full, now: Self.infoMoment), detail: .full, now: Self.infoMoment)
+        XCTAssertTrue(onMac.contains(LibraryInfoWording.openInWindowNote), onMac)
+
+        let said = try XCTUnwrap(model.speakInfo(.full, now: Self.infoMoment))
+
+        XCTAssertEqual(said, macInfoWords(.full, of: reader))
+        XCTAssertEqual(infoSaid, [said])
+        XCTAssertTrue(said.hasPrefix(String(macInfoWords(.brief, of: reader).dropLast())), said)
+        XCTAssertTrue(said.contains(" Added "), said)
+        XCTAssertFalse(said.contains(LibraryInfoWording.openInWindowNote), said)
+    }
+
+    /// An item of the Book Actions menu, which closes as it is pressed, says
+    /// its summary the way a menu's press does, after the wait for
+    /// VoiceOver's focus to return to the button; the same press from the
+    /// rotor does not wait that long.
+    func testTheMenusPressWaitsAndTheRotorsDoesNot() {
+        let (model, reader) = makeModel()
+        var afterMenu: [String] = []
+        var direct: [String] = []
+        model.infoSpeaker = PhoneSpeakInfo(say: { direct.append($0) }, sayAfterMenu: { afterMenu.append($0) })
+
+        model.speakInfo(.brief, now: Self.infoMoment, afterMenu: true)
+        model.speakInfo(.brief, now: Self.infoMoment)
+
+        XCTAssertEqual(afterMenu, [macInfoWords(.brief, of: reader)])
+        XCTAssertEqual(direct, [macInfoWords(.brief, of: reader)])
+    }
+
+    /// Book Actions' two actions on the Actions rotor reach the same words:
+    /// the brief summary, then the full one, each said once.
+    func testBookActionsActionsSayTheSummaries() {
+        let (model, reader) = makeModel()
+        let actions = model.description(of: .bookActions)?.actions ?? []
+        XCTAssertEqual(actions, [.spokenInfo(.brief), .spokenInfo(.full)])
+
+        actions.forEach(model.perform)
+
+        XCTAssertEqual(infoSaid.count, 2)
+        XCTAssertEqual(infoSaid.first, LibraryInfoSpeaker.text(
+            for: PhoneSpeakInfo.onPhone(reader.infoSubject(.brief)), detail: .brief, now: Date()
+        ))
+        XCTAssertTrue(infoSaid.last?.contains(" Added ") == true, infoSaid.last ?? "nothing")
+        XCTAssertEqual(posted, [])
     }
 
     /// A jump from the Headings, Bookmarks, or Go To sheet engages the book.

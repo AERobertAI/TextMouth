@@ -103,17 +103,21 @@ enum ReaderTimeWording {
         InterfaceText.line("readerTime.percentFieldLabel", "Percent through the book")
     }
 
-    /// What Go to Percent's field takes, as its hint says.
+    /// What Go to Percent's field takes, as its hint says. Its example is
+    /// written as the field writes a percent ("47.5" in the United States,
+    /// "47,5" in France, "47.5" in Mexico), so the hint never shows a decimal
+    /// mark the field refuses.
     static var percentFieldHint: String {
-        // Translators: Hint of the Go to Percent field: what the user may type. 47.5 is an example number; write it as the language writes numbers.
-        InterfaceText.line("readerTime.percentFieldHint", "Type a percent from 0 to 100, such as 47.5.")
+        let example = 47.5.interfaceTenths()
+        // Translators: Hint of the Go to Percent field: what the user may type. %@ is an example percent, such as 47.5, already written with the decimal mark of the person's region.
+        return InterfaceText.line("readerTime.percentFieldHint", "Type a percent from 0 to 100, such as \(example).")
     }
 
     /// What Go to Percent announces once it has jumped: "Jumped to 47.5
     /// percent."
     static func jumped(toPercent percent: Double) -> String {
-        // One decimal place, written as the region writes numbers.
-        let shown = percent.formatted(.number.precision(.fractionLength(1)).locale(InterfaceLanguage.current.locale))
+        // Say the percent as the field writes it, including its decimal mark.
+        let shown = percent.interfaceTenths()
         // Translators: Announcement after Go to Percent jumped. %@ is the percent reached with one decimal place, such as 47.5.
         return InterfaceText.line("readerTime.jumped", "Jumped to \(shown) percent.")
     }

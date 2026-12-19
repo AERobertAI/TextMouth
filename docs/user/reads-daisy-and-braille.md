@@ -8,6 +8,9 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 <!-- id: daisy-books; keys: DAISY 2.02, DAISY 3, ncc.html, OPF, SMIL, clock value, reading order; src: TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/DAISYParser+SMILParser.swift, TextMouth/Parsers/DAISYParser+OPFParser.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift -->
 
 - TextMouth reads DAISY books, versions 2.02 and 3: a book's folder, its navigation or package file (ncc.html or a .opf file), or a ZIP holding the book.
+- If TextMouth can't unpack a text or SMIL file it needs for the words or audio, it refuses the book and names the file, as in "The file “text.html” in this book is damaged or incomplete: its compressed data could not be decoded.
+  Get a fresh copy of the book, then import it again."
+  A missing file or a link that leads to no file is skipped, except a DAISY 3 book's text file, without which the book is refused.
 - A DTBook file on its own (.xml) imports as a book too, and so does a NIMAS package, which is a DTBook with its package file.
 - A DAISY 3 book that holds several DTBook files is read in one order every time (since version 0.4.7): the package's reading order, else the order its SMIL files point at the files, else the order the package lists them.
   A file that none of these places comes last.
@@ -25,7 +28,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   - Any other XML is refused by name.
 
 ## Braille files
-<!-- id: braille-files-read; keys: BRF, BRL, PEF, liblouis, Braille tab, table changed, Book Information; src: TextMouth/Parsers/BrailleBookReader.swift, TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouth/Services/BrailleTranslator.swift; status: incomplete; issues: FR33, FMT40 -->
+<!-- id: braille-files-read; keys: BRF, BRL, PEF, liblouis, Braille tab, table changed, Book Information; src: TextMouth/Parsers/BrailleBookReader.swift, TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouth/Services/BrailleTranslator.swift; status: incomplete; issues: FMT40 -->
 
 - TextMouth reads BRF files (.brf), BRL files (.brl), and PEF files (.pef), and BARD braille books of several BRF volumes (see BARD braille books, below).
 - It translates them to print with liblouis, using the braille code chosen in the Braille tab of Settings (see [Settings](settings-braille.md)), and the print becomes a text book like any other, so it reopens, searches, and keeps its place, bookmarks, and skipped headings.
@@ -43,7 +46,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - Book Info and Speak Info name the code, and Book Information's Braille Code pop-up reads one book again with another braille code (see [The Library window](book-information.md)).
 - The iPhone reads BRF, BRL, and PEF books too, with liblouis inside the app, since an iPhone app can start no helper program.
   It reads with the table chosen in the Braille section of its Settings (see The iPhone's Braille section, in [Settings](settings-braille.md)), which offers the tables the app carries for many languages.
-  It has no Braille Code pop-up in Book Information yet.
+  Its Book Information has the Braille Code and Braille File Characters rows, which read one book again with another choice (see [Book Information](book-information.md#on-the-iphone)).
   A book from a Mac, sent in a TextMouth package or in a shared library, whose stored table is one of the Mac's own, is read with the iPhone's table of the same file name when the iPhone has one.
   When it has none, the iPhone refuses the book with "“NAME” needs “ru.tbl”, one of a Mac's own braille tables, which TextMouth on iPhone doesn't have.
   Add it on your Mac, then send the book here."

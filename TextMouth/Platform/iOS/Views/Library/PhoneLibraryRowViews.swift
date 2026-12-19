@@ -26,7 +26,7 @@ struct PhoneBookRow: View, Equatable {
         // The Mac's label replaces the lines read together, title first.
         .accessibilityLabel(value.label)
         .accessibilityHint(BookRow.accessibilityHint(isEditMode: false, isEditSelected: false))
-        .phoneRowCommands(value.commands, perform: perform)
+        .phoneRowCommands(value.offeredCommands, perform: perform)
     }
 
     /// Rows compare by their value alone.
@@ -56,7 +56,7 @@ struct PhoneFolderRow: View, Equatable {
         }
         .accessibilityLabel(value.label)
         .accessibilityHint(FolderRow.accessibilityHint)
-        .phoneRowCommands(value.commands, perform: perform)
+        .phoneRowCommands(value.offeredCommands, perform: perform)
     }
 
     /// Rows compare by their value alone.
@@ -87,7 +87,7 @@ struct PhoneFeedRow: View, Equatable {
         }
         .accessibilityLabel(value.label)
         .accessibilityHint(value.hint ?? FeedWording.feedRowHint)
-        .phoneRowCommands(value.commands, perform: perform)
+        .phoneRowCommands(value.offeredCommands, perform: perform)
     }
 
     /// Rows compare by their value alone.
@@ -113,7 +113,7 @@ struct PhoneFeedItemRow: View, Equatable {
         }
         .accessibilityLabel(value.label)
         .accessibilityHint(value.hint ?? "")
-        .phoneRowCommands(value.commands, perform: perform)
+        .phoneRowCommands(value.offeredCommands, perform: perform)
     }
 
     /// Rows compare by their value alone.
@@ -240,7 +240,7 @@ extension View {
             .contextMenu {
                 ForEach(commands) { command in
                     Button(command.title, role: command.isDestructive ? .destructive : nil) {
-                        perform(command.action)
+                        perform(command.action.inMenu)
                     }
                 }
             }

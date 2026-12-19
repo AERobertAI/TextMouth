@@ -88,7 +88,11 @@ enum PhoneReaderControls {
             return PhoneControlDescription(
                 label: PhoneReaderWording.bookActions,
                 hint: PhoneReaderWording.bookActionsHint,
-                traits: .button
+                traits: .button,
+                // Speak Info and Speak Full Info, which end its menu, are
+                // also its actions (FR86): picked on the Actions rotor, they
+                // say the book's information with no menu to open.
+                actions: PhoneSpeakInfo.details.map(PhoneControlAction.spokenInfo)
             )
         case .sleepTimer:
             return PhoneControlDescription(
@@ -107,9 +111,11 @@ enum PhoneReaderControls {
         case .bookInfo:
             return PhoneControlDescription(
                 label: PhoneLibraryVocabulary.bookInfo,
-                // The phone's library holds no feed items, so a book's
-                // information is always its own to read.
-                hint: FeedItemBookInfoWording.readerButtonLabel(readOnly: true),
+                // As the Mac's reader button says it: "Show book information"
+                // for an episode or article in its feed, whose Book Info only
+                // shows (FU62), and "Edit book metadata" for a book the
+                // listener can edit.
+                hint: FeedItemBookInfoWording.readerButtonLabel(readOnly: state.hasReadOnlyBookInfo),
                 traits: .button
             )
         case .export:
@@ -134,7 +140,28 @@ enum PhoneReaderControls {
                 hint: BookContentWording.showTextAsHint,
                 traits: .button
             )
+        case .previousInFolder, .nextInFolder, .previousInReadingList, .nextInReadingList:
+            return bookMove(control, in: state)
         }
+    }
+
+    // MARK: - Moves to Another Book
+
+    /// The words of a move to another book (FR88): the Mac's command's own
+    /// name, "Next in Folder", a button. The Reading List's two say where
+    /// the book stands in the list as their value, "Reading list, book 3 of
+    /// 12", the line the Mac's window shows under its title, read when
+    /// VoiceOver asks. None has a hint, as the Mac's menu items have none:
+    /// the name says what it does. And none starts a media session, so
+    /// VoiceOver is free to say which book the move went to.
+    private static func bookMove(_ control: PhoneReaderControl, in state: PhoneReaderState) -> PhoneControlDescription {
+        let move = control.bookMove
+        let place = move?.route == .readingList ? state.readingListPlace : nil
+        return PhoneControlDescription(
+            label: move?.title ?? "",
+            value: place.map(ReadingListReaderWording.place) ?? "",
+            traits: .button
+        )
     }
 
     // MARK: - Play

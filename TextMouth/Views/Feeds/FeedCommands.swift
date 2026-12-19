@@ -848,23 +848,31 @@ extension FeedWording {
     /// episodes; its downloaded episode stays. The places and bookmarks kept
     /// for 3 removed downloads were deleted."
     static func unsubscribed(title: String, outcome: FeedUnsubscribeOutcome, keptParts: KeptParts = [], noun: ItemNoun) -> String {
-        // The downloads that stay, as a clause after a semicolon, or nothing.
-        var downloads = ""
+        let stoppedChecking = noun.choose(
+            // Translators: First clause after Unsubscribe for an episode feed. %@ is its title. The app adds the punctuation.
+            episode: InterfaceText.line("feed.unsubscribed.stoppedEpisodes", "Unsubscribed from \(title): TextMouth no longer checks it for new episodes"),
+            // Translators: First clause after Unsubscribe for an article feed. %@ is its title. The app adds the punctuation.
+            article: InterfaceText.line("feed.unsubscribed.stoppedArticles", "Unsubscribed from \(title): TextMouth no longer checks it for new articles"),
+            // Translators: First clause after Unsubscribe for a mixed feed. %@ is its title. The app adds the punctuation.
+            item: InterfaceText.line("feed.unsubscribed.stoppedItems", "Unsubscribed from \(title): TextMouth no longer checks it for new items"))
+
+        // The two clauses join through a line of their own, so each language puts its own separator between them: a
+        // no-break space before the semicolon in French, a full stop in Japanese and Korean (B23).
+        let announcement: String
         if outcome.downloadCount > 0 {
             let phrase = downloadsPhrase(outcome.downloadCount, noun)
-            downloads = outcome.downloadCount == 1
-                // Translators: A clause that ends the announcement of Unsubscribe: the one download the feed kept stays. %@ is the download, such as "its downloaded episode". Starts with a semicolon.
-                ? InterfaceText.line("feed.unsubscribed.stays", "; \(phrase) stays")
-                // Translators: A clause that ends the announcement of Unsubscribe: the feed's downloads stay. %@ is the downloads, such as "its 5 downloaded episodes". Starts with a semicolon.
-                : InterfaceText.line("feed.unsubscribed.stay", "; \(phrase) stay")
+            let stays = outcome.downloadCount == 1
+                // Translators: Second clause after Unsubscribe. %@ is the one download, such as "its downloaded episode". The app adds the punctuation.
+                ? InterfaceText.line("feed.unsubscribed.downloadStays", "\(phrase) stays")
+                // Translators: Second clause after Unsubscribe. %@ names the downloads, such as "its 5 downloaded episodes". The app adds the punctuation.
+                : InterfaceText.line("feed.unsubscribed.downloadsStay", "\(phrase) stay")
+            // Translators: After Unsubscribe, %1$@ says checking stopped and %2$@ names the downloads that stay. Supply the separator between them, including any spaces.
+            announcement = InterfaceText.line("feed.unsubscribed.withDownloads", "\(stoppedChecking); \(stays)")
+        } else {
+            announcement = stoppedChecking
         }
-        let stopped = noun.choose(
-            // Translators: What VoiceOver says once Unsubscribe is done, for a feed of episodes. The first %@ is the feed's title; the second is a clause about the downloads that stay, which may be empty.
-            episode: InterfaceText.line("feed.unsubscribed.episodes", "Unsubscribed from \(title): TextMouth no longer checks it for new episodes\(downloads)."),
-            // Translators: What VoiceOver says once Unsubscribe is done, for a feed of articles. The first %@ is the feed's title; the second is a clause about the downloads that stay, which may be empty.
-            article: InterfaceText.line("feed.unsubscribed.articles", "Unsubscribed from \(title): TextMouth no longer checks it for new articles\(downloads)."),
-            // Translators: What VoiceOver says once Unsubscribe is done, for a feed of episodes and articles. The first %@ is the feed's title; the second is a clause about the downloads that stay, which may be empty.
-            item: InterfaceText.line("feed.unsubscribed.items", "Unsubscribed from \(title): TextMouth no longer checks it for new items\(downloads)."))
+        // Translators: %@ is the Unsubscribe announcement, with or without the clause about downloads. End it as a sentence.
+        let stopped = InterfaceText.line("common.valuePeriod", "\(announcement).")
         guard outcome.deletedKeptCount > 0 else { return stopped }
         let count = outcome.deletedKeptCount
         let list = CountWording.list(keptParts.nouns(several: count > 1))
@@ -970,17 +978,15 @@ extension FeedWording {
     /// downloads: they go to the Trash, where you can recover them until the
     /// Trash is emptied. Its folder “Podcasts/Finish It!” goes too when
     /// nothing else is in it. To keep an episode, choose Move to Library… on
-    /// its row first." On an iPhone (`isPhone`) the last sentence is said
-    /// only once the phone offers Move to Library… (`phoneOffersMoveToLibrary`),
-    /// so it never names a command the phone's rows lack.
+    /// its row first." The iPhone's rows offer Move to Library… too (FR53,
+    /// phase F4), so both apps end with that sentence.
     static func deleteFeedMessage(
         downloads: Int,
         kept: Int,
         keptParts: KeptParts,
         noun: ItemNoun,
         folderPath: String?,
-        mode: RemovalMode,
-        isPhone: Bool = ThisDevice.isPhone
+        mode: RemovalMode
     ) -> String {
         var sentences = [noun.choose(
             // Translators: The first sentence of the confirmation before Delete Feed, for a feed of episodes.
@@ -1006,8 +1012,8 @@ extension FeedWording {
             // Translators: A sentence of the confirmation before Delete Feed: the feed's library folder is deleted too when it holds nothing else. %@ is the folder's path.
             sentences.append(InterfaceText.line("feed.folderGoesToo", "Its folder “\(folderPath)” goes too when nothing else is in it."))
         }
-        // The way to keep a download, where the rows offer it.
-        if downloads > 0, !isPhone || phoneOffersMoveToLibrary {
+        // The way to keep a download, which its row offers.
+        if downloads > 0 {
             let moveName = title(of: .moveToLibrary, isArticle: false)
             sentences.append(noun.choose(
                 // Translators: The last sentence of the confirmation before Delete Feed, for a feed of episodes. %@ is the name of the Move to Library command.
@@ -1018,19 +1024,6 @@ extension FeedWording {
                 item: InterfaceText.line("feed.keepItemChoose", "To keep an item, choose \(moveName) on its row first.")))
         }
         return SentenceWording.joined(sentences)
-    }
-
-    /// Whether the iPhone's feed rows offer Move to Library…, which phase F1's
-    /// rows leave out: the iPhone's own answer in its build. The Mac's build
-    /// never reaches the iPhone's types (the boundary `IOSBranchTests` keeps),
-    /// so it answers for the phone of this phase, which a test of the Mac's
-    /// host checks against the iPhone's rows.
-    private static var phoneOffersMoveToLibrary: Bool {
-        #if os(iOS)
-        PhoneFeedRows.offers(.moveToLibrary)
-        #else
-        false
-        #endif
     }
 
     /// The sentence of Delete Feed's confirmation that says what it deletes,

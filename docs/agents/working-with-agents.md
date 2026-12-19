@@ -91,7 +91,7 @@ An agent finds, checks, and lints doc sections with the doc-library skill (`.cla
 <!-- id: making-each-train-count; keys: hourly train, wasted train, request, wait time; src: Scripts/agents/build-train.py -->
 
 **Making each train count.**
-A train leaves once an hour, and heavy jobs run one after the other, so a train that is missed, or spent on a mistake a careful reading would have caught, costs an hour.
+The default loop runs hourly and local heavy jobs take turns, so missing a train or spending one on an avoidable error can cost an hour.
 So an agent:
 
 ### Review before asking
@@ -178,8 +178,11 @@ The train does not run the iOS census on this Mac: the run builds the iPhone app
 Your result lists "iOS errors in files your branch changes" from that build, with the errors themselves (a failed iPhone build is information; it does not change the train's verdict on the tests).
 When the run was asked for the iPhone tests, they are a part of the train's verdict, as "FAILED (iPhone tests)" or "FAILED (Mac suite and iPhone tests)".
 The board post says "yours: 0 Mac failures, 1 iPhone failure, 0 compile errors" for a run with iPhone tests, counting the iPhone failures in the classes you asked for.
-A train leaves 5 minutes after the first waiting request, and a push waits for any run already on `TestBuild`, so a train's run is never cut off by another sender's.
-If the push or the run fails, the board says "the run on GitHub failed, so your request waits for the next train": the request is already back in the queue, so the agent does not ask again.
+With `--soon 5`, a train is due 5 minutes after the first waiting request.
+Each sender waits for earlier runs on `TestBuild` under [the push lock](../developer/testing-github.md#what-runs-where).
+If the board says "the run on GitHub failed, so your request waits for the next train", your request is back in the queue.
+If it says `<branch> LEFT OUT` for compile errors, the result lists the errors and the path to the build log.
+Fix the errors and request again.
 A remote train's tests skip the entries of `Scripts/agents/runner-skips.conf` (the audio engine's, the Ogg decoders', and Vision's tests among them; the other audio tests run), and your result has a "Not run on GitHub, no verdict: X (reason)" line for each one you asked for.
 They have no verdict, so say so in your report and ask the orchestrator to run them in a local train.
 A timing failure on the runner that passes on the Mac is flaky there; do not raise the test's limit.
@@ -196,6 +199,7 @@ A simulator run, or a deliberate break proven on a scratch copy, takes the same 
 <!-- id: tests-board-build-train; keys: unittest, discover, board tests, train tests; src: Scripts/agents/run_locked.py, Scripts/agents/run_suite.py, Scripts/agents/copy_phases.py, Scripts/agents/regenerate-project.py, .claude/skills/agent-bbs/tests/test_bbs.py, Scripts/agents/tests/test_build_train.py, Scripts/agents/tests/test_heavy_lock.py, Scripts/agents/tests/test_run_locked.py, Scripts/agents/tests/test_copy_phases.py, Scripts/agents/tests/test_regenerate_project.py, Scripts/agents/tests/test_run_suite_remote.py -->
 
 The board's tests run with `python3 -m unittest discover -s .claude/skills/agent-bbs/tests`, and those of the build train, the heavy-work lock, `run_locked.py`, `run_suite.py`, `copy_phases.py`, and `regenerate-project.py` with `python3 -I -B -m unittest discover -s Scripts/agents/tests`.
+Run the whole folder by hand because `make check-selftest` selects only `test_*_paths.py` there, and import `heavy_lock_case` in [lock tests](../developer/heavy-work-lock.md#testing-the-heavy-work-lock) so the guard defaults to off even for a single file.
 The issue tracker's run with `python3 -I -B -m unittest discover -s .claude/skills/issue-library/tests`, which `make check-selftest` runs.
 
 ## No path of one Mac in a tracked file

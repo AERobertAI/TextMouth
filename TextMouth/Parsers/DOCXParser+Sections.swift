@@ -139,11 +139,8 @@ package struct DOCXSections: Equatable {
         do {
             try parser.parseDocument()
         } catch let cancelled as ImportCancelled {
-            // The guard's scan of the part stopped for Cancel.
+            // The guard or the parse stopped for Cancel.
             throw cancelled
-        } catch where parser.wasCancelled {
-            // The parse was stopped for Cancel, which made it fail.
-            throw ImportCancelled()
         } catch {
             // Damage: the sections read before it stand.
         }

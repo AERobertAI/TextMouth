@@ -272,6 +272,35 @@ final class BookTextEditSessions: Sendable {
         self.boundary = boundary
     }
 
+    // MARK: Which Books
+
+    /// Whether `book`'s text can be edited, given whether it is
+    /// `isTranscribed`: a text book's text, and any transcribed audiobook's
+    /// transcript text, an episode's in its feed included (the user's request
+    /// of October 23, 2026). Its content.md is its transcript's text, and its
+    /// transcript takes the edit (`TranscriptStore.takeEdit`). Never a feed
+    /// article's text, which belongs to its feed (FR11, question 4). An
+    /// episode's edit is kept in its transcript, which stays in the
+    /// episode's package when its download is deleted (`FeedItemPackage`),
+    /// and goes only with Delete Episode, Delete Feed, or Delete Transcript.
+    /// The Mac's Edit Text commands and the iPhone's Edit Text… are offered by
+    /// this one rule.
+    static func canEditText(of book: Book, isTranscribed: Bool) -> Bool {
+        // Edit Text writes the text out as a plain file beside the book, so it is
+        // off for a book with a password (FR41) until the password is removed.
+        !book.tmbDirectoryName.isEmpty && !book.isPasswordProtected && (book.format.isAudio ? isTranscribed : !book.isFeedItem)
+    }
+
+    /// Whether `book` has text to edit now: a text book always, an
+    /// audiobook once its package holds a transcript, looked for off the
+    /// main thread without reading it.
+    static func hasText(_ book: Book) async -> Bool {
+        guard book.format.isAudio else { return true }
+        guard !book.tmbDirectoryName.isEmpty else { return false }
+        let transcript = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
+        return await OffMainWork.run { FileManager.default.fileExists(atPath: transcript.path) }
+    }
+
     // MARK: Beginning and Ending
 
     /// Starts, or starts again, the session of the book `bookID`. A session

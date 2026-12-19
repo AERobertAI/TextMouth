@@ -595,7 +595,11 @@ extension LibraryViewModel {
         }
     }
 
-    /// Bring every book's row and text up to date, each pass on a
+    /// Bring every book's row and text up to date. Before anything else, on
+    /// the calling thread, each re-read from Book Information that a stop
+    /// left half-way has its book put back as it was, unless its record
+    /// already holds the new reading (`settleStoppedRereads(access:)`,
+    /// `RereadJournal`). Then each pass on a
     /// background queue: first, once for each library, the titles and
     /// authors edited by hand before FR17 kept in their books' manifests,
     /// queued at once on the manifest sessions' queue, so it comes before
@@ -619,6 +623,9 @@ extension LibraryViewModel {
         access: MaintenanceFileAccess = .live,
         then completion: (@MainActor @Sendable () -> Void)? = nil
     ) {
+        // A re-read a stop left half-way is settled first, here and now,
+        // before any pass or reader looks at its book's text (FR33's review).
+        settleStoppedRereads(access: access)
         keepHandEditedTitlesInManifestsOnce(access: access)
         // Ogg audio is converted to AAC beside the other passes, a book at a
         // time, since a large book takes minutes (B06).
@@ -834,7 +841,7 @@ extension LibraryViewModel {
         let booksToExtract = library.books.filter { book in
             !book.format.isAudio && !book.tmbDirectoryName.isEmpty
         }
-        rebuildTextCaches(books: booksToExtract, force: true, access: access) { skippedInCloud, heldByEdits in
+        rebuildTextCaches(books: booksToExtract, force: true, adoptingTableCommas: true, access: access) { skippedInCloud, heldByEdits in
             completion?(Self.textReextractionOutcome(skippedInCloud: skippedInCloud, heldByEdits: heldByEdits))
         }
         return true
@@ -920,9 +927,12 @@ extension LibraryViewModel {
     /// left as it is and counted. `completion` is told, on the main actor
     /// once every book is done and every summary has reached the library,
     /// how many books the batch left in the cloud, and how many over edits.
+    /// Only Storage's Redo sets adoptingTableCommas. A rewrite after
+    /// describing pictures also forces extraction but keeps the old rule.
     private func rebuildTextCaches(
         books: [Book],
         force: Bool,
+        adoptingTableCommas: Bool = false,
         access: MaintenanceFileAccess,
         completion: (@MainActor @Sendable (_ skippedInCloud: Int, _ heldByEdits: Int) -> Void)? = nil
     ) {
@@ -963,7 +973,8 @@ extension LibraryViewModel {
         TextCacheUpdateQueue.run(books: Self.openBooksFirst(books, open: openBookIDsNow), update: { book in
             let update = autoreleasepool {
                 Self.updateTextCache(
-                    of: book, force: force, reading: files, access: access, skips: skips, held: held, pages: pages,
+                    of: book, force: force, adoptingTableCommas: adoptingTableCommas,
+                    reading: files, access: access, skips: skips, held: held, pages: pages,
                     isOpenInReader: isOpenInReader
                 )
             }
@@ -1046,6 +1057,7 @@ extension LibraryViewModel {
     nonisolated private static func updateTextCache(
         of book: Book,
         force: Bool,
+        adoptingTableCommas: Bool,
         reading files: MaintainedFiles,
         access: MaintenanceFileAccess,
         skips: CloudSkips,
@@ -1055,11 +1067,18 @@ extension LibraryViewModel {
     ) -> TextCacheUpdate {
         // Only a book chosen for its pages counts toward their summary.
         let pages = PageReaderVersions.isDueForPages(book) ? pages : nil
+        // A book whose tables Redo Text Extraction reads with commas (B26)
+        // has its places moved by its old text alone (`keptPlaceSnapshot`):
+        // with places to move, its content.md must be on this Mac too, or the
+        // book waits as one whose own file is in the cloud waits, rather than
+        // take the new text under places left at the old text's numbers.
+        let needed = adoptingTableCommas && book.holdsPlacesToMove ? files.union(.textCache) : files
         do {
-            try access.requireOnThisMac(book, reading: files)
+            try access.requireOnThisMac(book, reading: needed)
             return try access.read(book.bookFileURL) {
                 try committedTextCache(
-                    of: book, force: force, reading: files, access: access, pages: pages, isOpenInReader: isOpenInReader
+                    of: book, force: force, adoptingTableCommas: adoptingTableCommas,
+                    reading: needed, access: access, pages: pages, isOpenInReader: isOpenInReader
                 )
             }
         } catch where DatalessFiles.isDownloadRefusal(error) {
@@ -1095,6 +1114,7 @@ extension LibraryViewModel {
     nonisolated private static func committedTextCache(
         of book: Book,
         force: Bool,
+        adoptingTableCommas: Bool,
         reading files: MaintainedFiles,
         access: MaintenanceFileAccess,
         pages: PageUpgradeTally?,
@@ -1186,7 +1206,7 @@ extension LibraryViewModel {
         // Redo Text Extraction reads the book's file over an edit too (B12);
         // no automatic pass does.
         guard let generated = try MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(
-            for: &updatedBook, replacingEditedText: force
+            for: &updatedBook, replacingEditedText: force, adoptingTableCommas: adoptingTableCommas
         ) else {
             return .summaryOnly(nil)
         }
@@ -1204,7 +1224,10 @@ extension LibraryViewModel {
                 cacheFormatVersion: currentVersion,
                 movedPlaces: generated.movedPlaces,
                 // The content.md just written has its format's pages (PG09).
-                pageReaderVersion: .some(generated.pageReaderVersion)
+                pageReaderVersion: .some(generated.pageReaderVersion),
+                // How it read its tables (B26), which Redo Text Extraction
+                // decides for every book whose text holds one.
+                tableReading: generated.tableReading
             ) else { return .summaryOnly(nil) }
             if let replacedTextCopy {
                 // The text read over is beside the new one, under this name.

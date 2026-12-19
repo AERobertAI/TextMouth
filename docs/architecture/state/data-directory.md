@@ -190,6 +190,7 @@ The session lease: this Mac's note, in a library another Mac can open, that it h
   One on the startup disk gets none.
   Its disk work, writing and refreshing the file, reading the other Macs' files, and removing stale ones, runs on its own serial queue (diskQueue) with dataless files left in the cloud, so a Sessions folder that hasn't synced never stalls the main thread.
   Its refresh() is awaited, and ending the lease at quit waits at most two seconds (removalWait) for the file's removal.
+  The disk queue runs removal at the waiting thread's priority with `.enforceQoS`, raising any preceding refresh to that priority until removal finishes.
 - Who may write it: the library model begins the lease when the library starts, and again after Try Again, writing the file and refreshing it every minute, and pauses it when the library is lost; AppDelegate ends it at quit, removing the file.
   A refresh removes leases untouched for 30 days, and the file a move left in the old data directory.
 - How others observe it: each Mac's refresh reads the other files with dataless files left in the cloud, judging one only in the cloud by its modification date.
@@ -241,7 +242,7 @@ This Mac's own folders.
     - Working Copies, Import Staging, Archive Extraction, Recordings (MachineLocalPaths.recordings), and Feed Downloads (MachineLocalPaths.feedDownloads),
     - beside two files, Kept Books.json (MachineLocalPaths.keptBooks) and Move Leftovers.json (MachineLocalPaths.moveLeftovers),
   - and, in ~/Library/Caches/com.textmouth.TextMouth:
-    - Reading Text (MachineLocalPaths.readingTextCache) and Search Text (MachineLocalPaths.librarySearchText, Search Library's texts; see [Text caches](text-caches-rereads-edits.md)),
+    - Reading Text (MachineLocalPaths.readingTextCache) and Search Text (MachineLocalPaths.librarySearchText, Search Library's texts; see [Search Library](search-library.md)),
     - Feeds (MachineLocalPaths.feedCaches), and BrailleTables (MachineLocalPaths.brailleTables: the tables unpacked from the pack, see [Braille table pack](braille-table-pack.md#the-unpacker)),
     - Formatted Documents (MachineLocalPaths.formattedDocumentMaps),
     - and Audio Edits (AudioEditScratch.root) and Audio Editor Clips (AudioEditCaches.clipsRoot), which macOS may empty.

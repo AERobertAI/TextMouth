@@ -92,14 +92,19 @@ extension LibraryViewModel {
     ///   - warning: What the new book is missing, told with the question
     ///     when one is needed.
     ///   - request: What the book's import was asked to do.
+    ///   - finishedWords: What VoiceOver hears as the import ends, held by
+    ///     `ImportProgress.endHoldingAnnouncement(_:chapterNaming:)`: said
+    ///     once the book is in the library, now, or when the question's
+    ///     answer keeps the copy; never when the copy is discarded (B69).
     /// - Returns: Whether the book was added now; false when its question
-    ///   was queued instead.
+    ///   was queued instead or the library already held the same row.
     @discardableResult
     func addBookCheckingDuplicate(
         _ book: Book,
         originalURL: URL? = nil,
         warning: String? = nil,
-        request: ImportRequest = ImportRequest()
+        request: ImportRequest = ImportRequest(),
+        finishedWords: String? = nil
     ) -> Bool {
         if let existing = duplicateMatch(for: book) {
             let duplicate = ImportDecision.DuplicateBook(
@@ -107,7 +112,8 @@ extension LibraryViewModel {
                 existing: existing,
                 originalURL: originalURL,
                 warning: warning,
-                transcriptOutcome: DuplicateReplacement.transcriptOutcome(replacing: existing, with: book)
+                transcriptOutcome: DuplicateReplacement.transcriptOutcome(replacing: existing, with: book),
+                finishedWords: finishedWords
             )
             // Before the question is queued: a quit or a crash before its
             // answer then leaves a package the next launch discards, rather
@@ -116,7 +122,10 @@ extension LibraryViewModel {
             ask(ImportDecision(kind: .duplicate(duplicate), request: request))
             return false
         }
-        library.addBook(book)
+        guard library.addBook(book) else { return false }
+        if let finishedWords {
+            ImportProgress.announceEnd(finishedWords)
+        }
         return true
     }
 
@@ -146,9 +155,10 @@ extension LibraryViewModel {
     /// The question "After Importing a Book" raises about `url`, the original
     /// file of the book `bookID` (nil for a ZIP archive's books) just added
     /// to the library, carrying `request`. Nil when there is no file, when
+    /// `request` is for a working copy TextMouth made itself (B43), when
     /// the preference keeps it, or when it deletes it now, which this does.
     func originalFileQuestion(for url: URL?, of bookID: UUID?, request: ImportRequest) -> ImportDecision? {
-        guard let url else { return nil }
+        guard let url, request.appliesAfterImportingBehavior else { return nil }
         switch configService.config.importDeleteBehavior {
         case .keepOriginal:
             return nil
@@ -446,6 +456,12 @@ extension LibraryViewModel {
         of decision: ImportDecision,
         offeringTranscription: Bool = true
     ) {
+        // The import's end is said now that the book is in the library
+        // (B69), after what the answer said first, which it waits for
+        // rather than cuts off.
+        if let finishedWords = duplicate.finishedWords {
+            ImportProgress.announceHeldEnd(finishedWords)
+        }
         addImportedBooksToReadingList([book], request: decision.request)
         finishAddedBook(
             book,

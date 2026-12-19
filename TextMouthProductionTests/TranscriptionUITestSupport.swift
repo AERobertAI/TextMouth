@@ -144,31 +144,40 @@ extension XCTestCase {
 
     /// A transcription center whose engine follows `script`, each file's
     /// sentences by the file's name, saying each after `pause`, or refusing
-    /// with `refusal`: it never reaches the system's recognizer. It records
+    /// with `refusal`: it never reaches the system's recognizer. Given a
+    /// `gate`, each file stops after its first sentence until the test opens
+    /// it (`TranscriptionGate`). It records
     /// transcribed books in `transcribedBooks`, a store of the test's own
     /// unless given, never the app's, and ends a replaced transcript's Edit
     /// Text session with `pauseTextEdit` (which pauses none unless given)
     /// and begins it again with `resumeTextEdit` if the install fails
-    /// (`install` replaces the center's, which saves into the book).
+    /// (`install` replaces the center's, which saves into the book). It shows
+    /// the progress at most once every `progressGap`, the app's quarter of a
+    /// second unless given: a test whose transcription waits at a gate needs
+    /// `.zero` to see its first sentence's progress, which comes within that
+    /// quarter of a second of the file's start.
     @MainActor
     func makeScriptedCenter(
         script: [String: [TranscriptSentence]],
         pause: Duration = .zero,
+        gate: TranscriptionGate? = nil,
         refusal: TranscriptionError? = nil,
         transcribedBooks: TranscribedBooks = TranscribedBooks(),
         install: (@Sendable (Transcript, Book) throws -> TranscriptInstallation)? = nil,
         pauseTextEdit: @escaping @MainActor (Book) async -> Bool = { _ in false },
-        resumeTextEdit: @escaping @MainActor (Book) async -> Void = { _ in }
+        resumeTextEdit: @escaping @MainActor (Book) async -> Void = { _ in },
+        progressGap: Duration = TranscriptionJobCenter.progressInterval
     ) -> TranscriptionJobCenter {
         TranscriptionJobCenter(
             service: TranscriptionService(
-                engine: ScriptedTranscriptionEngine(sentences: script, pause: pause, refusal: refusal),
+                engine: ScriptedTranscriptionEngine(sentences: script, pause: pause, gate: gate, refusal: refusal),
                 languagesToTry: { ["en-US"] }
             ),
             install: install ?? { try TranscriptStore.install($0, for: $1) },
             transcribedBooks: transcribedBooks,
             pauseTextEdit: pauseTextEdit,
-            resumeTextEdit: resumeTextEdit
+            resumeTextEdit: resumeTextEdit,
+            progressGap: progressGap
         )
     }
 

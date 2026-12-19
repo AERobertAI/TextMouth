@@ -52,12 +52,13 @@ Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-fe
   - It leaves out the keys `LSMinimumSystemVersion` and `NSAppleEventsUsageDescription`, which are macOS's.
     The Mac's own list names `.azw3` (FMT48), so the Kindle type is the Mac's.
   - It adds the keys that only iOS has (`IOS_ONLY_KEYS` in the script):
-    - `UIBackgroundModes` with the one mode `audio`, without which every book stops as the screen locks;
-    - `BGTaskSchedulerPermittedIdentifiers`, a wildcard for the export task ([Exports on the iPhone](state/exports-iphone.md));
+    - `UIBackgroundModes`: `audio`, without which every book stops as the screen locks, and `fetch`, for the feeds' refresh;
+    - `BGTaskSchedulerPermittedIdentifiers`, a wildcard for the export task ([Exports on the iPhone](state/exports-iphone.md)) and the feeds' refresh task's name;
     - and `UIApplicationSceneManifest` with `UIApplicationSupportsMultipleScenes` false, so the app has one scene at a time, an iPad included, since one reading session cannot serve two windows.
 
     The scene's delegate is named in code, by `TextMouthAppDelegate`, so the manifest names no configuration.
     The script stops, rather than hide a mistake, if the Mac's plist ever holds one of those two keys.
+  - It adds the WebVTT and SubRip types Attach Transcript…'s picker needs (`IOS_ONLY_DECLARATIONS`, DR27; the script says why).
   - project.yml leaves out `INFOPLIST_KEY_UIApplicationSceneManifest_Generation`, because Xcode's generated manifest would allow several scenes.
     The iOS plist holds no key that an `INFOPLIST_KEY_` setting in project.yml also sets (`INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace` and `INFOPLIST_KEY_UILaunchScreen_Generation`), since Apple does not say which would win.
     The app's display name, "TextMouth", comes from this plist, which takes it from the Mac's.
@@ -126,7 +127,7 @@ Each of the four closures is a one-line default or argument made into a closure 
   - `feature(_:)` takes an English phrase that completes "… is not available on iPhone yet", for the two callers that have not converted (`EPUBParser` and the library's migration).
 - The stand-ins phase 1 inherits, by what they stand in for:
   - Helper programs: WatchedProcess throws `IOSUnavailable` from `run`, `runCapturingOutput`, and `runStreaming` and has no memory reading; OrphanedConversionSweep does nothing.
-    The only document reading that needs textutil, and so a helper, is a compound-file Word document older than Word 6, which iOS refuses (`PhoneImportRefusal.wordSixOrNinetyFive`, DR36).
+    The only document reading that needs textutil, and so a helper, is a compound-file Word document older than Word 6, which iOS refuses (`PhoneImportRefusal.wordOlderThanSix`, DR36).
     Every other document format reads on iOS through TextMouth's own shared readers, with no AppKit and no process: rich text and RTFD, Word 6 to Word 2003, Word, OpenDocument text, Word 2003 XML, MOBI, and KFX (see [Imports](state/imports.md)).
   - Editing in another app: PackageFileEditing's workspace opener throws, and BookTextEditor and BookManifestEditor start no session (`canEditText` is false).
   - Windows and keys:
@@ -186,8 +187,8 @@ So phase 0 added a portable tree that has the part of the interface those reader
   A scan test confirms every XPath string in them is one the comparison makes, and that at least 4 remain (the package, NCX, and page list no longer use XPath).
   The trees agree except where `knownDifferences` lists a difference, 16 in all, each with its reason and an evidence fragment the reported difference must contain; a listed difference that goes away fails the test.
   Some differences are accepted and hidden on purpose: attribute order within an element, `*` selecting a processing instruction in Foundation, the DTD node and XML declaration not being nodes, and the depth bound.
-- `EPUBParser.updateOPFMetadata`, which writes a book's details into its EPUB, is wrapped in `#if os(macOS)`: its output must match what Foundation's pretty printer writes, and the portable tree does not write.
-  On iOS it throws `IOSUnavailable` for "Saving a book's details into its EPUB file".
+- The portable tree does not write, so the Mac's `EPUBParser.updateOPFMetadata`, which has Foundation's pretty printer write a book's details into its package document, is inside `#if os(macOS)`.
+  The iPhone writes them with [EPUBPackageEditor](shared-helpers-parsers.md#epubpackageeditor), which edits the document's own bytes.
 
 ## Where the iPhone differs
 <!-- id: where-iphone-differs; keys: fenced tests, shared tests, simulator, Core Foundation, XMLParser, Licenses folder, LAME licence; src: project.yml, TextMouthProductionTests/TextEncodingCatalogTests.swift, TextMouthProductionTests/EPUBStructureFailureTests.swift, TextMouthProductionTests/BundledLicenseTests.swift, TextMouthProductionTests/ImportRefusalTestSupport.swift; status: incomplete; issues: QN01, FU39 -->

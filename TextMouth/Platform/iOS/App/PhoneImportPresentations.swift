@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// What the import slice presents over every screen: the Add to Library sheet,
-/// when the Library asks for it (`PhoneImportCopier.showAddToLibrary(inFolder:)`),
+/// when the Library asks for it (`PhoneImportCopier.showAddToLibrary(at:)`),
 /// the import question waiting, which can't be swiped away, and the question
 /// of a protected or large archive being imported. The progress
 /// card isn't here: it sits at the top of the Library's list
@@ -30,20 +30,27 @@ struct PhoneImportPresentations: ViewModifier {
                 copier.presentQuestionAgain()
                 PhoneFeedsHub.shared.showRequestedAddFeed(in: model.library)
                 PhoneAddFromURLHub.shared.showRequested(in: model.library)
+                PhoneNewFromTextHub.shared.showRequested()
                 RecordingWindowController.shared.showRequested()
             }) { request in
-                PhoneAddToLibrarySheet(folderPath: request.folderPath, copier: copier)
+                PhoneAddToLibrarySheet(request: request, copier: copier)
             }
-            .sheet(item: questionBinding) { question in
+            // An offer to transcribe accepted in the question's sheet opens the Transcribe Audio sheet once this one
+            // has gone, and no other question waits (DR27).
+            .sheet(item: questionBinding, onDismiss: {
+                PhoneTranscriptionHub.shared.showAcceptedOffer(in: model.library, questionWaiting: copier.question != nil)
+            }, content: { question in
                 PhoneImportQuestionSheet(question: question) { answer in
                     await copier.answer(question, with: answer)
                 }
-            }
+            })
             // A protected or large archive's question, which its import
             // waits on (FR65, FR66), in the panel the Mac shows.
             .importPasswordSheet(for: model.library)
             // The Add from URL sheet, when the Add to Library sheet's row chose it (FR67).
             .modifier(PhoneAddFromURLPresentation())
+            // The New Book from Text screen, when the Add to Library sheet's row chose it (FR85).
+            .modifier(PhoneNewFromTextPresentation(library: model.library))
             .onAppear {
                 copier.rootAppeared()
             }

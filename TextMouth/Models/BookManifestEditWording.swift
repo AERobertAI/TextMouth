@@ -30,16 +30,39 @@ enum BookManifestEditWording {
         InterfaceText.line("bookManifestEdit.explanationTitle", "Edit the Manifest of \(bookTitle)?")
     }
 
-    /// What the explanation says will happen: five whole sentences, joined
-    /// the way the language joins sentences.
+    /// What the Mac's explanation says will happen: five whole sentences,
+    /// joined the way the language joins sentences.
     static var explanation: String {
-        SentenceWording.joined([
+        explanation(
             // Translators: First sentence of the Edit Manifest explanation. manifest.json is a file name and stays as written.
-            InterfaceText.line("bookManifestEdit.explanation.editor", "TextMouth opens the book's manifest.json in your text editor."),
+            opening: InterfaceText.line("bookManifestEdit.explanation.editor", "TextMouth opens the book's manifest.json in your text editor."),
+            // Translators: Third sentence of the Edit Manifest explanation. TextEdit is the Mac's text editor; Smart Quotes, Edit and Substitutions are its menu names, so use the words macOS shows for them.
+            editorAdvice: [InterfaceText.line("bookManifestEdit.explanation.quotation", "Type straight quotation marks: in TextEdit, turn off Smart Quotes under Edit, Substitutions.")]
+        )
+    }
+
+    /// What the iPhone's editor says above the manifest the first time Edit
+    /// Manifest… is used there (FR84): the Mac's explanation, but for its
+    /// first sentence, since the manifest opens inside TextMouth, and
+    /// without the advice about TextEdit, since TextMouth's own editor
+    /// types straight quotation marks.
+    static var explanationInApp: String {
+        explanation(
+            // Translators: First sentence of the Edit Manifest explanation on the iPhone, shown above the manifest in TextMouth's own editor. manifest.json is a file name and stays as written.
+            opening: InterfaceText.line("bookManifestEdit.explanation.inApp", "This is the book's manifest.json."),
+            editorAdvice: []
+        )
+    }
+
+    /// An explanation that begins with `opening`, the sentence that says
+    /// where the manifest opens, gives `editorAdvice` about the editor it
+    /// opens in after what the manifest lists, and ends as both apps end.
+    private static func explanation(opening: String, editorAdvice: [String]) -> String {
+        SentenceWording.joined([
+            opening,
             // Translators: Second sentence of the Edit Manifest explanation: what the manifest lists and what the user can change in it.
             InterfaceText.line("bookManifestEdit.explanation.headings", "It lists the book's tracks in play order, each with its heading's title. You can reorder, retitle, and group them under headings of your own, and set the pauses between them."),
-            // Translators: Third sentence of the Edit Manifest explanation. TextEdit is the Mac's text editor; Smart Quotes, Edit and Substitutions are its menu names, so use the words macOS shows for them.
-            InterfaceText.line("bookManifestEdit.explanation.quotation", "Type straight quotation marks: in TextEdit, turn off Smart Quotes under Edit, Substitutions."),
+        ] + editorAdvice + [
             // Translators: Fourth sentence of the Edit Manifest explanation: what happens when the user saves the manifest.
             InterfaceText.line("bookManifestEdit.explanation.rearranges", "When you save, TextMouth checks the manifest and rearranges the book, keeping your place in its track."),
             // Translators: Last sentence of the Edit Manifest explanation: it is shown only the first time.

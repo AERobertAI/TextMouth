@@ -7,11 +7,12 @@ import Foundation
 /// field.
 ///
 /// On iOS the Mac's presenter never shows a question, so without this sheet
-/// a duplicate would wait for ever. Two kinds are never shown, and are
+/// a duplicate would wait for ever. One kind is never shown, and is
 /// answered at once instead (`automaticAnswer(for:)`): the question whether
 /// to delete an original file, since every original the shared import sees
 /// on the phone is a scratch copy the app made, which the spec says is never
-/// asked about; and the offer to transcribe, which the phone can't do yet.
+/// asked about. The offer to transcribe an audiobook just imported is shown,
+/// with the Mac's Transcribe and Not Now (DR27).
 struct PhoneImportQuestion: Equatable, Identifiable {
     /// One choice in the list.
     struct Choice: Equatable, Identifiable {
@@ -24,6 +25,7 @@ struct PhoneImportQuestion: Equatable, Identifiable {
             case replaceExisting
             case cancel
             case createFolder
+            case transcribe
         }
 
         /// The Mac's title, which is the button's label, and its hint.
@@ -42,6 +44,7 @@ struct PhoneImportQuestion: Equatable, Identifiable {
             case .replaceExisting: return .replaceExisting
             case .cancel: return .cancel
             case .createFolder: return .createFolder(named: folderName)
+            case .transcribe: return .transcribe
             }
         }
     }
@@ -91,19 +94,34 @@ struct PhoneImportQuestion: Equatable, Identifiable {
             ]
             suggestedFolderName = batch.suggestedFolderName
             duplicateTitle = nil
-        case .originalFile, .transcriptionOffer:
+        case .transcriptionOffer:
+            // "Transcribe", then "Not Now": the Mac's row, the default first.
+            choices = [
+                // The Mac's title, with the iPhone's hint, since the Mac's names the Mac.
+                Choice(
+                    words: ImportDecisionChoiceWording(
+                        title: TranscriptionWording.offerTranscribeTitle,
+                        hint: PhoneTranscriptionWording.offerTranscribeHint
+                    ),
+                    action: .transcribe
+                ),
+                Choice(words: .notNow, action: .cancel),
+            ]
+            suggestedFolderName = nil
+            duplicateTitle = nil
+        case .originalFile:
             return nil
         }
     }
 
     /// The answer the phone gives at once to a question of `kind`, which it
     /// never shows: Keep for an original file, which is the app's own
-    /// scratch copy, swept once the import is over; Not Now for an offer to
-    /// transcribe. Nil for the questions the sheet asks.
+    /// scratch copy, swept once the import is over. Nil for the questions the
+    /// sheet asks, the offer to transcribe among them (DR27).
     static func automaticAnswer(for kind: ImportDecision.Kind) -> ImportDecisionAnswer? {
         switch kind {
-        case .originalFile, .transcriptionOffer: return .cancel
-        case .duplicate, .zipFolder: return nil
+        case .originalFile: return .cancel
+        case .duplicate, .zipFolder, .transcriptionOffer: return nil
         }
     }
 

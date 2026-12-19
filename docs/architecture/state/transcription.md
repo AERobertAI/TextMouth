@@ -32,7 +32,7 @@ The import hears the first seconds of a talking book's chapters to name them (FM
 
 - `ChapterNameTranscriber` is what hears: `installedLocale(forLanguage:)`, `sentences(inFileAt:from:lasting:locale:)`, and `timeLimit`.
   `SystemChapterNameTranscriber` is the system's, on the Mac and the iPhone (D4), since iOS 26 has the same SpeechAnalyzer and SpeechTranscriber; the tests give a scripted one that never loads a model.
-  The iPhone has no Transcribe Audio; it downloads a model only from Settings, Transcription (FU54), so it names only with a model downloaded there or already on the phone.
+  The iPhone downloads a model only when Download is pressed, in Settings, Transcription (FU54) or its Transcribe Audio sheet (DR27), so it names only with a model downloaded there or already on the phone.
   `installedLocale` asks `TranscriptionAvailability.modelStatus(for:)` and answers only for `.installed`: it downloads and reserves nothing, so an import never downloads a model.
 - `SpeechAnalyzerEngine.transcribe(locale:fileName:progress:feeding:)` is the one analyzer path.
   `transcribe(fileAt:...)` and the stretch both call it, so the retry after reserving a locale (`assetLocaleNotAllocated`) and the mapping of errors are shared; only what feeds the analyzer differs.
@@ -77,9 +77,9 @@ The Transcribe Audio sheet, and each window's transcription dialogs.
   - the book's transcript as transcript.json holds it (existing, with when the listener last edited it and last cleaned it up; or unreadableExisting, .inCloud or .laterVersion for one a later TextMouth wrote);
   - whether the book's text, content.md, is only in iCloud (isTextInCloud, asked of TranscriptionSheetServices.isTextInCloud, one lstat that reads nothing); and
   - another book being transcribed.
-  The flag hasTranscript, true for any kind of existing transcript, decides the names Retranscribe Audio… and Retranscribe.
-  The flag isBookInCloud joins a transcript only in iCloud to a text only in iCloud: either makes canTranscribe false, before any audio is transcribed, and focusTarget Cancel.
-  TranscriptionSheetServices is everything the sheet asks of the system and the app, which tests replace.
+    The flag hasTranscript, true for any kind of existing transcript, decides the names Retranscribe Audio… and Retranscribe.
+    The flag isBookInCloud joins a transcript only in iCloud to a text only in iCloud: either makes canTranscribe false, before any audio is transcribed, and focusTarget Cancel.
+    TranscriptionSheetServices is everything the sheet asks of the system and the app, which tests replace.
 
 ### The commands that open the sheets
 <!-- id: transcribe-audio-sheet-commands; keys: Transcribe Audio, Retranscribe Audio, Clean Up Transcript, Delete Transcript, LibraryAudioCommand, TranscriptionRequest; src: TextMouth/Models/LibraryAudioCommand.swift, TextMouth/Views/Transcription/TranscriptionPresentation.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/App/MenuCommands.swift, TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorLauncher.swift, TextMouth/Services/TranscriptionModelInstaller.swift, TextMouth/Phone/PhoneSpeechModelDownload.swift, TextMouth/Platform/iOS/Views/Settings/PhoneTranscriptionSettingsSection.swift, TextMouthProductionTests/PhoneSpeechModelDownloadTests.swift, TextMouth/Services/TranscriptDeletion.swift, TextMouth/Views/Transcription/TranscriptCleanupCommands.swift -->
@@ -89,19 +89,19 @@ The Transcribe Audio sheet, and each window's transcription dialogs.
   - Edit Audio… first, for one audiobook in a package of its own alone, never a feed's episode (LibraryAudioCommand.isAudioEditable(_:), which AudioEditorLauncher asks too);
   - then, for one transcribed audiobook alone, Retranscribe Audio… (LibraryAudioCommand.retranscribe, which opens the sheet as transcribe does for one book), Clean Up Transcript (Experimental)…, and Delete Transcript…, a feed's episode included, since a transcript is the listener's own work; or else
   - Transcribe Audio… when one of the books it acts on is an audiobook in a package of its own, which several books get even with a transcribed one among them.
-  TranscriptionPresenter.perform(_:library:window:) hands Edit Audio… to AudioEditorLauncher ([The editor window](audio-edits.md)).
-  The reader enables the Book menu's Clean Up for every transcribed audiobook (canCleanUpBookTranscript).
-  The Book menu's Transcribe Audio… is named Retranscribe Audio… by TranscriptionWording.transcribeCommandTitle(hasTranscript:) while canDeleteBookTranscript says the key reader's book has a transcript.
-  It and Clean Up Transcript (Experimental)… and Delete Transcript… post transcribeBookAudio, cleanUpBookTranscript, and deleteBookTranscript to the reader that takes them.
-  An offer accepted after an import opens the sheet too ([Import questions](imports.md)).
-  TranscriptionRequest refuses several books, or a book that isn't an audiobook, with a sentence.
-  A model downloads only when Download is pressed, through TranscriptionModelInstalling (SystemTranscriptionModelInstaller, the asset inventory's installation request on macOS 26 and iOS 26), and closing the sheet stops a download.
-  The sheet and the iPhone's Settings both run it through TranscriptionModelDownload, one download at a time, which hands each share to the main actor and says once how it ended (TranscriptionModelDownloadEnding).
-  The iPhone's Settings run it from PhoneTranscriptionSettingsSection through PhoneSpeechModelDownload.shared (in TextMouth/Phone/, so the Mac's tests run it).
-  It is the app's, not the view's: Settings' list makes a row again as it scrolls back into view, and Back closes the screen, so a download outlives both, and the language shown again keeps it.
-  It reads the chosen language's model state with TranscriptionAvailability.modelStatus and words it with TranscriptionWording, but for PhoneSettingsWording.speechModelDownloaded, since the iPhone has no book to transcribe.
-  Choosing another language stops a download, and VoiceOver hears it was cancelled; Cancel Download is offered only for a download of TextMouth's own (offersCancel).
-  Its tests, PhoneSpeechModelDownloadTests, give it a scripted installer and a scripted system, so nothing downloads.
+    TranscriptionPresenter.perform(_:library:window:) hands Edit Audio… to AudioEditorLauncher ([The editor window](audio-edits.md)).
+    The reader enables the Book menu's Clean Up for every transcribed audiobook (canCleanUpBookTranscript).
+    The Book menu's Transcribe Audio… is named Retranscribe Audio… by TranscriptionWording.transcribeCommandTitle(hasTranscript:) while canDeleteBookTranscript says the key reader's book has a transcript.
+    It and Clean Up Transcript (Experimental)… and Delete Transcript… post transcribeBookAudio, cleanUpBookTranscript, and deleteBookTranscript to the reader that takes them.
+    An offer accepted after an import opens the sheet too ([Import questions](imports.md)).
+    TranscriptionRequest refuses several books, or a book that isn't an audiobook, with a sentence.
+    A model downloads only when Download is pressed, through TranscriptionModelInstalling (SystemTranscriptionModelInstaller, the asset inventory's installation request on macOS 26 and iOS 26), and closing the sheet stops a download.
+    The sheet and the iPhone's Settings both run it through TranscriptionModelDownload, one download at a time, which hands each share to the main actor and says once how it ended (TranscriptionModelDownloadEnding).
+    The iPhone's Settings run it from PhoneTranscriptionSettingsSection through PhoneSpeechModelDownload.shared (in TextMouth/Phone/, so the Mac's tests run it).
+    It is the app's, not the view's: Settings' list makes a row again as it scrolls back into view, and Back closes the screen, so a download outlives both, and the language shown again keeps it.
+    It reads the chosen language's model state with TranscriptionAvailability.modelStatus and words it with TranscriptionWording, but for PhoneSettingsWording.speechModelDownloaded, since Settings has no book to transcribe.
+    Choosing another language stops a download, and VoiceOver hears it was cancelled; Cancel Download is offered only for a download of TextMouth's own (offersCancel).
+    Its tests, PhoneSpeechModelDownloadTests, give it a scripted installer and a scripted system, so nothing downloads.
 
 ### How others observe the Transcribe Audio sheet
 <!-- id: transcribe-audio-sheet-observers; keys: focusTarget, noticeLines, TranscriptionWording, deletion, Edit Text session; src: TextMouth/Views/Transcription/TranscriptionSheet.swift, TextMouth/Models/TranscriptionWording.swift, TextMouth/ViewModels/TranscriptionSheetModel.swift, TextMouth/Services/TranscriptDeletion.swift, TextMouth/Platform/macOS/Services/BookTextEditor.swift, TextMouth/ViewModels/LibraryBookUpdates.swift -->
@@ -114,6 +114,35 @@ The Transcribe Audio sheet, and each window's transcription dialogs.
   It begins the session again if the deletion fails (resumeEditing(of:)).
   Then it records the book as untranscribed and tells its readers (LibraryBookUpdates.transcriptReplaced, with no text).
   While the book is being transcribed, a notice says to cancel first.
+## Transcription on the iPhone
+<!-- id: transcription-on-iphone; keys: PhoneTranscriptionHub, BGContinuedProcessingTask, continued task, card, closedBooks, PhoneTranscriptionAlert, DR27; src: TextMouth/Phone/PhoneTranscriptionHub.swift, TextMouth/Phone/PhoneTranscriptionWording.swift, TextMouth/Platform/iOS/App/PhoneTranscriptionPresentations.swift, TextMouth/Platform/iOS/Views/Transcription/PhoneTranscribeSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneTranscriptionProgressCard.swift, TextMouth/Phone/PhoneExportSession.swift, TextMouth/Platform/iOS/Services/PhoneExportBackgroundTask.swift, TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Phone/PhoneReaderState.swift, TextMouth/Phone/PhoneImportQuestion.swift, TextMouthProductionTests/PhoneTranscriptionHubTests.swift, TextMouthProductionTests/PhoneTranscriptionCommandTests.swift -->
+
+The iPhone's transcription (DR27): the Mac's presenter, center, service, and store, with one hub for the phone's one window.
+
+- Owner: `PhoneTranscriptionHub.shared`, on the main actor, in `TextMouth/Phone`, so the Mac's tests run it.
+  It holds one `TranscriptionPresenter`, whose services say their words through `PhoneAnnouncer`.
+  `PhoneTranscriptionPresentations`, a modifier of the root view, shows the presenter's sheet (`PhoneTranscribeSheet`, over `TranscriptionSheetModel`) and one alert for the Mac's three.
+  Attach Transcript…'s Files picker hangs on the reader, whose Book Actions alone offer it, on an element of its own (`PhoneTranscriptAttachPicker`), as Settings hangs Sync's: SwiftUI is not known to keep two of the system's file dialogs working in one view hierarchy.
+  `FilePickerUITests` opens and closes each picker in one run of the app.
+  The alert is `PhoneTranscriptionAlert`: the notice first, then the deletion's question, then the replacement's.
+- Who may write it: a Library row's action and the reader's Book Actions, through `perform(_:in:from:)` and `chooseTranscriptFile(for:from:)`.
+  `PhoneLibraryOffer.bookCommands` offers `LibraryAudioCommand.commands(for:isTranscribed:)` less Clean Up; `PhoneBookActionCommand` offers Transcribe or Retranscribe, Attach, and Delete in the Mac's Book menu's order.
+  An offer accepted after an import (`PhoneImportQuestion`, whose Transcribe answers `.transcribe`) is kept until the question's sheet has closed and no other question waits (`showAcceptedOffer(in:questionWaiting:)`).
+- **The continued task.**
+  The hub hears `TranscriptionJobCenter.current` as it is set, inside the press of Transcribe, and asks `PhoneExportTasking` for the system's task there, since iOS wants a person's action.
+  The task's identifier is the export's (`PhoneExportBackgroundTask.identifierPrefix`), so the Info.plist's one permitted wildcard covers it.
+  Each progress the center shows goes to the task through `PhoneExportTaskMirror.NeverBackwards`; the end finishes it, a success only for a saved transcript.
+  With no task (refused, or none on the device) the transcription runs under the life cycle's hold alone.
+- **iOS ending the task** (its expiry, or Cancel in the Live Activity) calls `stopBySystem(_:)`, which cancels the center's transcription.
+  `TranscriptionService.transcribe` returns the whole transcript and writes nothing before, so there is no part to resume from: the end is worded by `PhoneTranscriptionWording.stoppedBySystem`.
+- **The card** (`PhoneTranscriptionCard`, drawn by `PhoneTranscriptionProgressCard` in every Library screen) shows a transcription whose sheet is not showing it, then its end.
+  An end gets a card when a card showed it, when iOS stopped it, or when the app was not active; a failure the open sheet shows gets none.
+  Its events are the export card's (`PhoneExportSession.CardEvent`), so `PhoneExportCardFocus` moves focus for both.
+- How others observe it: `closedBooks` names the book and the screen its command came from (`PhoneTranscriptionClosing.Origin`), and only that screen returns VoiceOver's focus, to the row or to Book Actions.
+  `PhoneLibraryRows` rebuilds when `TranscribedBooks` changes, and the hub looks for transcripts when the number of books changes and when the app becomes active.
+  `TranscriptionJobCenter.announcesMilestones` is false on the iPhone (`PhoneTranscriptionWiring`), so only the start and the end are said.
+- An interface test's launch can script a missing speech model (`PhoneLaunchRequest.speechModelVariable`, debug builds only).
+
 ## Which audiobooks are transcribed
 <!-- id: which-audiobooks-are-transcribed; keys: Transcribed badge, row note, library row, transcript.json; src: TextMouth/ViewModels/TranscribedBooks.swift, TextMouth/Views/Transcription/TranscriptionPresentation.swift, TextMouth/Views/Library/LibrarySubviews.swift, TextMouth/Views/Library/BookCloudNote.swift, TextMouth/Platform/macOS/Services/BookTextEditor.swift, TextMouth/Platform/iOS/Services/BookTextEditor+iOS.swift, TextMouth/ViewModels/TranscriptionJobCenter.swift, TextMouth/Models/LibraryAudioCommand.swift -->
 
@@ -137,12 +166,12 @@ A transcript's cleanup (FR05, experimental): the Clean Up sheet, and what it wou
   - the rules in use and where they came from (TranscriptCleanupRuleFile.Lookup: transcript cleanup rules, below);
   - what they would change (TranscriptCleanup.Preview: the transcript as read, the transcript cleaned, each rule's corrections with up to three examples, and how many sentences changed); and
   - whether Undo Cleanup is offered: the transcript records a cleanup and transcript.json.before-cleanup is there, by a look that never downloads.
-  TranscriptCleanup applies the rules in order to each sentence.
-  A whole-word rule matches whole words, in any case and with any apostrophe, keeping the punctuation around them and a possessive after them.
-  Any other rule matches inside words too, the replacement taking the case of what it replaces.
-  It reads and writes nothing.
-  A sentence a rule would leave with no text keeps its text, and none of its corrections is counted or listed, since the install would refuse a sentence with no text after Apply was offered.
-  TranscriptCleanupServices is everything the sheet asks of the app, which tests replace.
+    TranscriptCleanup applies the rules in order to each sentence.
+    A whole-word rule matches whole words, in any case and with any apostrophe, keeping the punctuation around them and a possessive after them.
+    Any other rule matches inside words too, the replacement taking the case of what it replaces.
+    It reads and writes nothing.
+    A sentence a rule would leave with no text keeps its text, and none of its corrections is counted or listed, since the install would refuse a sentence with no text after Apply was offered.
+    TranscriptCleanupServices is everything the sheet asks of the app, which tests replace.
 - Who may write it: TranscriptionPresenter.cleanUp(_:library:window:), for a row's command or the Book menu's, opens one sheet at a time in a window, for any transcribed audiobook, a feed's episode included.
   The model reads the rules and the transcript off the main thread as the sheet opens (load(), on the book as the library holds it then, since a sheet left open while the book moved would look where it used to be).
   It reads them again whenever TextMouth becomes active (refresh()), as after the user edits the rules, VoiceOver hearing the sheet's lines again when anything changed.

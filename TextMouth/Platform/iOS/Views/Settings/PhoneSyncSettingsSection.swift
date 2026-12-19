@@ -20,6 +20,9 @@ struct PhoneSyncSettingsSection: View {
     @StateObject private var steps = PhoneSyncSettingsController()
     /// This iPhone's own choice of books to keep, and the days a book may stay unopened (FR45).
     @ObservedObject private var space = SyncSpaceSettings.shared
+    /// The books this iPhone keeps, whose choice to keep the reading list's books the Keep switch shows (FU08); the
+    /// switch is drawn again when the choice changes.
+    @ObservedObject private var kept = KeptBooks.shared
     /// What the folder picker now showing is for.
     @State private var pick: PhoneSyncPick = .setUp
     /// Whether the folder picker is up.
@@ -75,11 +78,36 @@ struct PhoneSyncSettingsSection: View {
         if center.status.isOn {
             SyncSpaceControls(settings: space)
         }
+        // The reading list's Keep switch, the Mac's choice above its Reading List (FU08): after the device's other choices
+        // of which books it keeps, so nothing above it moves when it comes with sync.
+        if PhoneKeepReadingListBooks.isShown(syncIsOn: center.status.isOn) {
+            keepReadingListBooksSwitch
+        }
         ForEach(PhoneSyncSettingsModel.controls(isOn: center.status.isOn)) { control in
             PhoneActionButton(title: control.title) { press(control) }
                 .disabled(steps.isWorking || (control == .syncNow && center.status.isSyncing))
                 .accessibilityHint(control.hint)
         }
+    }
+
+    /// The switch that keeps the reading list's books downloaded on this iPhone (FU08): one element, whose label names
+    /// the list and the iPhone, whose value is the switch's own, and whose hint says that each device chooses for itself
+    /// and that turning it off removes nothing. The choice is the Mac's (`KeptBooks.keepsReadingListBooks`), saved by the
+    /// library's own setter; while it is on, the list's books download after each sync (`PhoneKeepReadingListBooks`).
+    private var keepReadingListBooksSwitch: some View {
+        // The app's one library: the section is made with no arguments, as Settings makes it.
+        let library = TextMouthAppDelegate.model.library
+        let label = ReadingListWording.keepBooksLabel(isPhone: true)
+        return Toggle(isOn: Binding(
+            get: { kept.keepsReadingListBooks },
+            set: { PhoneKeepReadingListBooks.set($0, in: library) }
+        )) {
+            // The label takes the height its words need at any text size (`phoneWholeWords`).
+            Text(label)
+                .phoneWholeWords()
+        }
+        .accessibilityLabel(label)
+        .accessibilityHint(ReadingListWording.keepBooksHint(isPhone: true))
     }
 
     /// The status line, then who was last heard from and the books' backup; while a step runs, the words for the wait.

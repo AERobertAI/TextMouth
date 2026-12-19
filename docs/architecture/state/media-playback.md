@@ -68,6 +68,7 @@ The engine's calls into the audio hardware run on a queue of its own, and a call
 ### How speech is observed
 <!-- id: how-speech-observed; keys: word highlight, cursor, stall, refusal, recovery, sleep fade; src: TextMouth/Services/SpeechService.swift, TextMouth/Services/AudioEngineService.swift, TextMouth/Models/SpeechRefusalReport.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel+VoiceAndSpeed.swift, TextMouth/ViewModels/ReaderViewModel+WhereAmI.swift, TextMouth/Services/SpeechMarkupGuard.swift -->
 
+- Speech's delegate, `SynthesizerKeeper`, forwards reports on the main thread.
 - How others observe it: the reader sets onWordSpoken, which moves its cursor through the offset map, and, for each play, onUtteranceFinished ([The playback generation](reader-playback.md)), and mirrors whether speech is playing or paused and its speed.
   The position timer, every 0.1 s on the main run loop with SpeechService.positionTimerTolerance, 20 ms, publishes the engine's offset in its own turn through publishRenderedPosition(_:generation:).
   It sets currentWordRange and calls onWordSpoken with the word at the offset, which wordStarting(at:in:) reads on the main thread, only when the offset differs from the last one published (lastPublishedPositionOffset).
@@ -146,6 +147,8 @@ Audiobook playback, and its failures.
   DAISYAudioConverter (Parsers/DAISYParser+Audio.swift) gathers every clip a heading plays, up to the next heading and across files, when the book is imported, and the content index records and validates every clip.
   The service's setFileAfterCurrent(_:) names the file that plays after the loaded one, so that at the loaded file's end the player rolls straight on into it rather than starting a new player.
   The name is forgotten on any load, clip end, stop, or failure, and never queued during a clip chain.
+  A file named with under 0.1 s of real time left in the loaded file is not queued but played by the next chapter's own load on a new player, and one named before that length is known waits for it (`AudioFollowingFilePolicy`, B67).
+  AVFoundation's queue lost a file inserted 7 ms before an item's end, a race Apple documents nothing for; the 0.1 s is a guess, and the policy's comment has the measurements.
   The reader names the next chapter's file as each chapter's audio starts, and again as this reader's sleep timer is set or cancelled (nameFileAfterCurrentChapter()), in a multi-file audiobook only, whose chapters are whole files, and only while its own chapter's file plays.
   It names none where playback may have to stop or wait at the chapter's end (fileAfterCurrentChapter):
   - at the last chapter,

@@ -74,6 +74,8 @@ A remote train keeps its run when the Mac loses GitHub (a closed lid on battery 
   Once GitHub shows the run, the train writes its ID, commit, merged tree, and whole request to `pending-run.json` in its folder (`build/orchestrator/train/`), and empties the record when the results are in hand.
   The next train that sends the same tree and the same request collects that run's results instead of pushing again, at most 3 times.
   A record is ignored when its run was cancelled or is gone, and the result says the results are those of an earlier train's run.
+  If a retry loses its connection after recording the run, requests left out for compile errors stay archived.
+  The next train can collect the retry's results if the tree and the request for the remaining branches still match.
 - `run_suite.py --remote` has no record file, so a suite pushes again.
 - A train that loses GitHub while it finds the run it pushed leaves no record: the next train waits for that run, then pushes again, which costs one run.
 - **A job GitHub gave no runner is re-run once** (`rerun_lost_jobs`), by `gh run rerun --failed`, for trains and suites alike.
@@ -133,13 +135,16 @@ Run only some tests: `python3 Scripts/test/run-area.py feeds bookmarks`, or `mak
   The whole suite, `all`, took about 16 minutes of test time when it was last measured.
 
 ## Check the lines a branch adds
-<!-- id: check-lines-branch-adds; keys: lint-tests, lint-a11y, lint-ogg, LINT_BASE, linter, static check, Vorbis, Apple reader; src: Scripts/test/trap-lint.py, Scripts/test/test-diff.py, Scripts/test/a11y-lint.py, Scripts/test/ogg-lint.py, Scripts/test/difflint.py, Makefile, TextMouth/Services/ImportAudioConverter.swift -->
+<!-- id: check-lines-branch-adds; keys: lint-tests, lint-a11y, lint-ogg, ui-loop-lint, LINT_BASE, linter, Vorbis, Apple reader; src: Scripts/test/trap-lint.py, Scripts/test/ui-loop-lint.py, Scripts/test/test-diff.py, Scripts/test/a11y-lint.py, Scripts/test/ogg-lint.py, Scripts/test/difflint.py, Makefile, TextMouth/Services/ImportAudioConverter.swift -->
 
 Check the lines a branch adds, without building, in seconds.
 They compare against `main`; `LINT_BASE=REF` on the `make` line compares against another branch point.
 
 - `make lint-tests` runs
-  - `trap-lint.py`, which flags test lines that can crash the test host (a `try!`, a force unwrap, a literal subscript, a `.wait()`), play sound, record, or touch the real library, and
+  - `trap-lint.py`, which flags test lines that can crash the test host (a `try!`, a force unwrap, a literal subscript, a `.wait()`), play sound, record, or touch the real library.
+  - `ui-loop-lint.py`, which flags a line the branch adds to the interface tests (`TextMouthiOSUITests`) that searches with `for _ in … where`, a loop that goes on querying the app after its condition holds.
+    Use `TextMouthUITestCase.repeatUntil` instead ([Scrolling to a run of rows](testing-iphone.md#scrolling-to-a-run-of-rows)).
+    It reports its findings, and takes `lint-ok`, `--all`, `--counts` and `--rule`, as `trap-lint.py` does (below).
   - `test-diff.py`, which lists what the branch did to tests that already existed: removed, renamed, or moved a test, removed or changed an assertion, added a skip or an expected failure, raised a timeout, commented out test code, or changed a fixture.
 - The `real-speech` rule of `trap-lint.py` is an error for a line that makes a real `SpeechService`, or a reader or iPhone session that makes one.
   It passes when the function holding the line silences speech or keeps the test to GitHub (`silenceDirectSpeechForTesting()`, `silenceSpeechForTesting()`, `TestMachine.skipUnlessGitHubRunner`), or when nothing in the file asks anything to speak.
@@ -153,6 +158,8 @@ They compare against `main`; `LINT_BASE=REF` on the `make` line compares against
 - `make lint-ogg` runs `ogg-lint.py`, which flags new calls that open audio with an Apple reader (`AVURLAsset`, `AVAssetReader`, `AVAudioFile`, an `AVPlayer`, or `AudioFileOpenURL`).
   Each must refuse every format the import converts first (`ImportAudioConverter.isNeverDecodedInApp`; see [Reading a source's audio facts](../architecture/state/imports-audio.md#reading-a-sources-audio-facts)), and a new call of `isOgg(` is flagged too, since a guard of that name refuses Ogg alone.
   The lint's own selftest runs with the others in `make check-selftest`.
+- `make lint-error-text` runs `error-text-lint.py`, which fails when a library error type writes no text of its own, beyond the types in `Scripts/test/error-text-baseline.json`.
+  A test that throws such a type prints `TypeName(rawValue: N)`, not its case and reason; `ERROR_TEXT_ARGS=--list` lists the types still without text.
 - `trap-lint.py`, `a11y-lint.py`, and `ogg-lint.py` report each finding as an error, which fails the run, or as one to review, which a person judges and which fails the run only with `--strict`; `test-diff.py` fails only with `--strict`, when it has any finding.
   A line already reviewed ends with `// lint-ok: <the reason>`, and the linters pass it; a `lint-ok` with no reason is not accepted.
   On those three linters, `--all` audits every line of the tree instead and exits 0, `--counts` with it prints only the counts, and `--rule NAME` shows one rule's hits.

@@ -30,6 +30,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - Pictures among other files in a ZIP of books, in an audiobook's tracks, or in a DAISY archive are not books, and a ZIP holding only pictures imports nothing: rename it to .cbz to read it as a comic.
 - Pictures and comic book archives need TextMouth 0.5.0 or later: an earlier TextMouth opens a library holding one without that book.
 - A picture or comic book archive of several pages counts them as it reads their text, as in "reading its text: 3 of 12 pages", and Cancel stops it before the next page.
+  Cancel Import also stops it before the first page (see [Cancel and speaking the overlay](import-progress-and-errors.md#cancel-and-speaking-the-overlay)).
 - A picture or archive with no text is refused with "No text was found in this picture." or "No text was found in the one picture of this comic book archive.", and one of several pages says "No text was found on any of the 3 pages of this picture."
 - When some pages can't be read, the alert says so, as in "Text recognition could not read 1 of 12 pages: page 3 (its picture could not be decoded)."
 - A picture that is too large is refused as in "This picture is 12,000 by 12,000 pixels, larger than the 100 megapixels TextMouth reads in one picture."
@@ -47,6 +48,7 @@ TextMouth reads RAR archives (.rar) and .cbr comics, made by RAR 1.5 to 5.
   RAR 7 archives use RAR 5's format, but none has been tested yet.
 - A .rar is imported as a ZIP of the same files is: each book in it is added, and the Library window's alert says what was found.
   A .cbr is read as a .cbz is, a chapter for each page.
+- If you quit while TextMouth still has a temporary ZIP for a RAR, 7z or tar archive or comic, it removes that copy the next time you open the app.
 - An archive in several volumes (.part1.rar, .part2.rar, or .rar with .r00, .r01) opens from its first volume when the others sit beside it in one folder.
   When one is missing, TextMouth tells you to keep the parts in one folder and import the first.
 - An archive with a password, on its files or on its names too, is added locked and asks for its password when opened, as a protected ZIP does.

@@ -3,9 +3,9 @@ import XCTest
 
 /// `Book` holds its fields in one shared box, copied when a shared one is
 /// written (audit C13). These tests pin what a plain struct promises and the
-/// box must keep: copies behave as values, equality and hashing read the
-/// fields, the stored JSON is exactly the fields', and a write to a book
-/// nobody shares never copies its box.
+/// box must keep: copies behave as values, equality reads the fields and
+/// hashing the id alone (R07), the stored JSON is exactly the fields', and a
+/// write to a book nobody shares never copies its box.
 final class BookBoxTests: XCTestCase {
     // MARK: - Fixtures
 
@@ -50,6 +50,37 @@ final class BookBoxTests: XCTestCase {
         XCTAssertEqual(first, second)
         XCTAssertEqual(first.hashValue, second.hashValue)
         XCTAssertEqual(Set([first, second]).count, 1)
+    }
+
+    /// Hashing reads the id alone (R07), which `==` compares among its
+    /// fields: two books with one id and different fields hash alike, stay
+    /// unequal, and a `Set` keeps both.
+    func testBooksWithOneIDAndDifferentFieldsHashAlikeButStayApart() {
+        let base = Self.makeBook()
+        var other = Self.makeBook()
+        other.title = "Another Title"
+        other.bookmarks.removeAll()
+        other.brailleTableOrigin = nil
+
+        XCTAssertEqual(base.hashValue, other.hashValue, "the hash reads the id alone")
+        XCTAssertNotEqual(base, other, "equality still reads every field")
+        XCTAssertEqual(Set([base, other]).count, 2, "colliding hashes must not merge unequal books")
+    }
+
+    /// A book's hash does not move when a field changes, so the original
+    /// still finds itself in a set after a copy is edited, and the edited
+    /// copy, being unequal, is not mistaken for it.
+    func testABookFindsItselfInASetAfterAFieldChanges() {
+        let original = Self.makeBook()
+        let library: Set<Book> = [original]
+        var edited = original
+        edited.lastOpened = Self.added
+        edited.totalWordCount = 1
+
+        XCTAssertEqual(edited.hashValue, original.hashValue)
+        XCTAssertTrue(library.contains(original))
+        XCTAssertFalse(library.contains(edited), "an edited book is not the one the set holds")
+        XCTAssertEqual(library.union([edited]).count, 2)
     }
 
     /// A difference in any one field, the braille table's origin among them,
@@ -212,6 +243,7 @@ final class BookBoxTests: XCTestCase {
             ("textEncoding", { $0.textEncoding = $1.textEncoding }),
             ("textEncodingSource", { $0.textEncodingSource = $1.textEncodingSource }),
             ("htmlReading", { $0.htmlReading = $1.htmlReading }),
+            ("tableReading", { $0.tableReading = $1.tableReading }),
             ("webSource", { $0.webSource = $1.webSource }),
             // The keys a later TextMouth added to the row (V04).
             ("unknownKeys", { $0.unknownKeys = $1.unknownKeys }),

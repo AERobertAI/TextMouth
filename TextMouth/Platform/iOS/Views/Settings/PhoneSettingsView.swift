@@ -25,6 +25,9 @@ struct PhoneSettingsView: View {
     private let pauseBookForPreview: PhoneSettingsVoicePreview.PauseBook?
     /// Asks whether the audio session may be active, before a preview speaks.
     private let audioMayStart: PhoneSettingsVoicePreview.AudioMayStart?
+    /// The library whose feeds the Feeds section's commands work on (FR53, phase F4): Refresh All Feeds Now, Import
+    /// OPML…, and Export OPML…. Nil where Settings is shown with no library, which leaves the commands out.
+    private let library: LibraryViewModel?
 
     /// The row whose sheet is open.
     @State private var openRow: PhoneSettingsRow?
@@ -66,6 +69,9 @@ struct PhoneSettingsView: View {
     @State private var isExportingInterfaceText = false
     /// Whether the alert saying the interface text could not be exported is up.
     @State private var exportFailed = false
+    /// Why iOS runs no feed refresh in the background, as the Feeds section says it, or nil for nothing: read again at each
+    /// moment it may change (`PhoneFeedBackgroundRefresh.refusalNoteChanges`), so the words never outlast what they say.
+    @State private var backgroundRefreshNote = PhoneFeedBackgroundRefresh.refusalNote
 
     /// - Parameters:
     ///   - settings: The app's settings model.
@@ -77,17 +83,47 @@ struct PhoneSettingsView: View {
     ///   - audioMayStart: Asks, before a preview speaks, whether the app's
     ///     audio session may be active, as a reader's Play does. With none,
     ///     the preview asks nothing.
+    ///   - library: The library whose feeds the Feeds section's commands
+    ///     work on. With none, the section has no commands.
     init(
         settings: SettingsViewModel,
         removal: RemovalPreferencesModel = .shared,
         pauseBookForPreview: PhoneSettingsVoicePreview.PauseBook? = nil,
-        audioMayStart: PhoneSettingsVoicePreview.AudioMayStart? = nil
+        audioMayStart: PhoneSettingsVoicePreview.AudioMayStart? = nil,
+        library: LibraryViewModel? = nil
     ) {
         _settings = ObservedObject(wrappedValue: settings)
         _removal = ObservedObject(wrappedValue: removal)
         self.pauseBookForPreview = pauseBookForPreview
         self.audioMayStart = audioMayStart
+        self.library = library
     }
+
+    #if DEBUG
+    /// Only the sandboxed language picker tests start partway through this long form.
+    private static let testingLanguagePicker: Bool = {
+        let environment = ProcessInfo.processInfo.environment
+        return PhoneLaunchRequest.runsInSandbox(environment) && environment["TEXTMOUTH_UI_LANGUAGE_PICKER"] == "1" // l10n: no (test launch flag)
+    }()
+
+    /// Read the direction inside the form. A layout override on the form would leave Back on
+    /// the correct side, even while its rows went the wrong way. Keep the spoken heading intact.
+    private struct HeadingDirection: ViewModifier {
+        let section: PhoneSettingsSection
+        @Environment(\.layoutDirection) private var direction
+
+        /// Expose only the two headings the picker test reads, through their test identifiers.
+        func body(content: Content) -> some View {
+            if PhoneSettingsView.testingLanguagePicker && (section == .times || section == .about) {
+                let side = direction == .rightToLeft ? "rtl" : "ltr" // l10n: no (test identifier)
+                let heading = section == .times ? "times" : "about" // l10n: no (test identifier)
+                content.accessibilityIdentifier("\(heading)-\(side)") // l10n: no (test identifier)
+            } else {
+                content
+            }
+        }
+    }
+    #endif
 
     var body: some View {
         // See `changeCount`.
@@ -103,9 +139,21 @@ struct PhoneSettingsView: View {
                         Text(section.title)
                             .phoneSecondaryText()
                             .accessibilityAddTraits(.isHeader)
+                            #if DEBUG
+                            .modifier(HeadingDirection(section: section))
+                            #endif
                     }
                 }
             }
+            #if DEBUG
+            // Save the six or seven initial swipes on the runner. Only position the list on entry.
+            // The test still opens the row, chooses a language and returns to the row itself.
+            .onAppear {
+                if Self.testingLanguagePicker {
+                    proxy.scrollTo(PhoneSettingsRow.interfaceLanguage, anchor: .top)
+                }
+            }
+            #endif
             // A row may not have been made by the list when focus is asked
             // for, so the shared helper scrolls it into being first (the
             // engineering review's F12), then asks after VoiceOver has landed.
@@ -124,6 +172,7 @@ struct PhoneSettingsView: View {
         // A preview speaking as the screen goes stops, and the book it paused
         // resumes, rather than staying paused for a preview nobody hears out.
         .onDisappear { preview?.stop() }
+        .onReceive(PhoneFeedBackgroundRefresh.refusalNoteChanges) { _ in backgroundRefreshNote = PhoneFeedBackgroundRefresh.refusalNote }
         .sheet(item: $openRow, onDismiss: returnFocusToLastOpenedRow) { row in
             sheet(for: row)
         }
@@ -184,6 +233,9 @@ struct PhoneSettingsView: View {
             )
         case .punctuationPauses:
             stepperRow(.punctuationPauseLevel, value: noted($settings.punctuationPauseLevel))
+        case .text:
+            // Its own view, as Sync is: the row that pushes the text rules, and the focus that comes back to it (DR32).
+            PhoneTextSettingsSection()
         case .endOfBook:
             choiceRow(.endOfBook, value: settings.endOfBookBehavior.title)
             // Left where VoiceOver and braille can read it, as on the Mac: the
@@ -205,6 +257,8 @@ struct PhoneSettingsView: View {
         case .pictures:
             // Its own view, the Mac's: the pop-up, the instructions field, and its reset.
             PictureSettingsRows(settings: settings)
+        case .feeds:
+            feedRows
         case .reading:
             switchRow(.moveVoiceOverToSpokenParagraph, isOn: noted($settings.movesVoiceOverToSpokenParagraph))
             switchRow(.highlightEachWord, isOn: noted($settings.highlightsEachWord))
@@ -230,6 +284,8 @@ struct PhoneSettingsView: View {
         case .transcription:
             // Its own view, as Sync is: the language list, the model's state, and the download are its own, and so is the focus they return.
             PhoneTranscriptionSettingsSection(settings: settings)
+            // The Mac's switch, after the language and its model: off until the person turns it on (DR27).
+            switchRow(.offerTranscriptionAfterImport, isOn: noted(offersTranscriptionAfterImport))
         case .removalBehavior:
             switchRow(.confirmBeforeRemoving, isOn: confirmsBeforeRemoving)
         case .statistics:
@@ -251,8 +307,9 @@ struct PhoneSettingsView: View {
 
     /// A row opening a sheet of choices, saying the current one as its value.
     /// A row with nothing to open stays in its place, dimmed, with no hint,
-    /// since the hint would say to do what can't be done.
-    private func choiceRow(_ row: PhoneSettingsRow, value: String, isEnabled: Bool = true) -> some View {
+    /// since the hint would say to do what can't be done. `hint` takes the
+    /// place of the row's own for a row whose hint follows its value.
+    private func choiceRow(_ row: PhoneSettingsRow, value: String, hint: String? = nil, isEnabled: Bool = true) -> some View {
         Button {
             open(row)
         } label: {
@@ -261,7 +318,7 @@ struct PhoneSettingsView: View {
         .disabled(!isEnabled)
         .accessibilityLabel(row.label)
         .accessibilityValue(value)
-        .accessibilityHint(isEnabled ? row.hint ?? "" : "")
+        .accessibilityHint(isEnabled ? hint ?? row.hint ?? "" : "")
         .accessibilityFocused($focusedRow, equals: row)
         .id(row)
     }
@@ -275,43 +332,25 @@ struct PhoneSettingsView: View {
             Slider(value: value, in: adjustment.range, step: adjustment.step) {
                 Text(adjustment.label)
             }
-            .modifier(SteppedAdjustment(adjustment: adjustment, value: value, isEnabled: true))
+            .modifier(PhoneSteppedAdjustment(adjustment: adjustment, value: value, isEnabled: true))
             caption(adjustment.hint)
         }
     }
 
     /// A stepper, showing its label and value, with its caption below for the
-    /// eye. VoiceOver hears each of those once, from the stepper itself.
+    /// eye. VoiceOver hears each of those once, from the stepper itself
+    /// (`PhoneStepperRow`, which Feed Info draws its numbers with too).
     private func stepperRow(
         _ adjustment: PhoneSettingsAdjustment,
         value: Binding<Double>,
         isEnabled: Bool = true
     ) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Stepper(value: value, in: adjustment.range, step: adjustment.step) {
-                PhoneValueRow(name: adjustment.label, value: adjustment.words(value.wrappedValue))
-            }
-            .modifier(SteppedAdjustment(adjustment: adjustment, value: value, isEnabled: isEnabled))
-            caption(adjustment.hint)
-        }
-        .disabled(!isEnabled)
+        PhoneStepperRow(adjustment: adjustment, value: value, isEnabled: isEnabled)
     }
 
-    /// A switch, with its hint below it for the eye where the Mac shows one.
+    /// A switch, with its hint below it for the eye where the Mac shows one (`PhoneSwitchRow`).
     private func switchRow(_ item: PhoneSettingsSwitch, isOn: Binding<Bool>, isEnabled: Bool = true) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            // The label takes the height its words need at any text size, and a little more (`phoneWholeWords`).
-            Toggle(isOn: isOn) {
-                Text(item.title)
-                    .phoneWholeWords()
-            }
-            .accessibilityLabel(item.label)
-                .accessibilityHint(item.hint ?? "")
-            if item.showsHintAsCaption, let hint = item.hint {
-                caption(hint)
-            }
-        }
-        .disabled(!isEnabled)
+        PhoneSwitchRow(item: item, isOn: isOn, isEnabled: isEnabled)
     }
 
     /// Words in the small type of the Mac's captions that VoiceOver and braille read where they stand (a caption that is not a
@@ -325,6 +364,83 @@ struct PhoneSettingsView: View {
     /// rule).
     private func caption(_ words: String) -> some View {
         readableCaption(words).accessibilityHidden(true)
+    }
+
+    // MARK: - Feeds (FR53, phases F2 and F3)
+
+    /// The Feeds section's rows, the Mac's Feeds tab in the phone's controls and the Mac's words, in VoiceOver's order:
+    /// refreshing at launch; the hours between refreshes and their off switch; what every feed lists and downloads, and
+    /// how many of the newest; the days before a played download is deleted and their off switch; and the iPhone's own
+    /// Download on cellular. Each is one element that says its name, its value, and what it does.
+    @ViewBuilder
+    private var feedRows: some View {
+        let policy = settings.feedSettings.itemPolicy
+        switchRow(.refreshFeedsAtLaunch, isOn: noted(settings.feedSetting(\.refreshAtLaunch)))
+        thresholdRows(
+            .feedRefreshInterval,
+            off: .refreshFeedsOnlyWhenAsked,
+            rule: SettingsPolicy.feedRefreshIntervalHours,
+            value: noted(settings.feedSetting(\.refreshIntervalHours))
+        )
+        // iOS runs no refresh in the background while Background App Refresh is off for TextMouth, or Low Power Mode is
+        // on: said in words VoiceOver and braille read where they stand, since nothing else would say why feeds stay stale.
+        if let backgroundRefreshNote {
+            readableCaption(backgroundRefreshNote)
+        }
+        choiceRow(
+            .feedItemPolicy,
+            value: FeedWording.itemPolicyTitle(policy, noun: nil),
+            hint: FeedWording.itemPolicyHint(policy.choice, count: policy.newestCount, noun: nil)
+        )
+        // Dimmed under "downloads by hand", which counts none, as on the Mac; the number is kept for the next choice.
+        stepperRow(.feedNewestCount, value: feedNewestCount, isEnabled: policy.usesNewestCount)
+        // When a change takes effect, which nothing else says: left where VoiceOver and braille read it, as on the Mac.
+        readableCaption(FeedWording.itemPolicyQuietNote)
+        thresholdRows(
+            .feedDeleteDownloadsDays,
+            off: .neverDeletePlayedDownloads,
+            rule: SettingsPolicy.feedDeleteDownloadsDaysAfterPlayed,
+            value: noted(settings.feedSetting(\.deleteDownloadsDaysAfterPlayed))
+        )
+        // The Mac's note under these settings, which names the two a feed may have of its own, in its Feed Info: true on
+        // the iPhone since phase F4 gave its Feed Info the feed's settings.
+        readableCaption(FeedSettingsWording.perFeedNote)
+        switchRow(.downloadFeedsOnCellular, isOn: downloadsFeedsOnCellular)
+        // The commands on every feed, last (FR53, phase F4): Refresh All Feeds Now, Import OPML…, and Export OPML…, which
+        // the Mac has in its Library menu. Their file pickers, the Import sheet, and the focus they return are their own.
+        if let library {
+            PhoneFeedCommandRows(library: library)
+        }
+    }
+
+    /// A feed number setting with an off value, as the phone draws the Mac's (`FeedThresholdControl`): the stepper for
+    /// the number, dimmed while the setting is off, then the switch for its off value, which remembers the number it
+    /// turned off, and restores it (`PhoneThresholdRows`, which Feed Info draws a feed's own number with too).
+    private func thresholdRows(
+        _ adjustment: PhoneSettingsAdjustment,
+        off offSwitch: PhoneSettingsSwitch,
+        rule: ThresholdSettingRule,
+        value: Binding<Int>
+    ) -> some View {
+        PhoneThresholdRows(adjustment: adjustment, offSwitch: offSwitch, rule: rule, value: value)
+    }
+
+    /// "How many of the newest", as the stepper's number: the policy validates what is set, so it never leaves its range.
+    private var feedNewestCount: Binding<Double> {
+        let count = noted(settings.feedSetting(\.itemPolicy.newestCount))
+        return Binding(
+            get: { Double(count.wrappedValue) },
+            set: { count.wrappedValue = Int($0.rounded()) }
+        )
+    }
+
+    /// Download on cellular (FR53, phase F3), as kept in `PhoneDefaults`: read as each episode's download begins, and
+    /// followed by the downloads under way (`FeedBackgroundTransfers.watchCellularChoice(_:in:)`).
+    private var downloadsFeedsOnCellular: Binding<Bool> {
+        phonePreference(
+            get: { PhoneDefaults.downloadsFeedsOnCellular(in: $0) },
+            set: PhoneDefaults.setDownloadsFeedsOnCellular(_:in:)
+        )
     }
 
     /// Pushes the Mac's statistics, which have no title of their own, since on
@@ -364,6 +480,8 @@ struct PhoneSettingsView: View {
         ForEach(Array(summary.details.enumerated()), id: \.offset) { _, sentence in
             readableCaption(sentence)
         }
+        // Edit Interface Text…, the Mac's button, before its Export: it opens the person's lines in the editor (FR84).
+        PhoneEditInterfaceTextButton()
         let row = PhoneSettingsRow.exportInterfaceText
         PhoneActionButton(title: row.title, action: exportInterfaceText)
             .accessibilityHint(row.hint ?? "")
@@ -476,6 +594,16 @@ struct PhoneSettingsView: View {
                 selected: settings.brailleFileCode
             ) { id in
                 settings.brailleFileCode = id
+                noteChange()
+            }
+        case .feedItemPolicy:
+            let policy = settings.feedSettings.itemPolicy
+            PhoneChoiceSheet(
+                title: row.title,
+                choices: PhoneSettingsModel.feedItemPolicyChoices(newestCount: policy.newestCount),
+                selected: policy.choice
+            ) { choice in
+                settings.feedSetting(\.itemPolicy.choice).wrappedValue = choice
                 noteChange()
             }
         case .shareLogs:
@@ -655,6 +783,15 @@ struct PhoneSettingsView: View {
         )
     }
 
+    /// "Offer to transcribe after importing an audiobook", through the settings model's own value, which the
+    /// imports read and config.json follows (DR27).
+    private var offersTranscriptionAfterImport: Binding<Bool> {
+        Binding(
+            get: { settings.offerTranscriptionAfterImport },
+            set: { settings.offerTranscriptionAfterImport = $0 }
+        )
+    }
+
     /// "Confirm before removing a book", through the model the Mac's toggle
     /// uses, which publishes its own changes.
     private var confirmsBeforeRemoving: Binding<Bool> {
@@ -687,46 +824,5 @@ struct PhoneSettingsView: View {
                 returnFocus(to: .shareLogs)
             }
         )
-    }
-}
-
-/// Makes a slider or a stepper one adjustable element for VoiceOver, saying
-/// its label, its value with its unit, and its caption as its hint, whose flick
-/// up or down moves one step of the Mac's.
-///
-/// Apple doesn't document how VoiceOver sees either control, or how far a flick
-/// moves a slider; flicks commonly move a slider 10 percent (REPORTED, AppleVis,
-/// in the spec's research). Hiding what's inside and giving one explicit action
-/// leaves nothing to chance: Apple's `AccessibilityChildBehavior.ignore` hides
-/// the children, and `accessibilityAdjustableAction` adds the adjustable trait,
-/// since SwiftUI's `AccessibilityTraits` has no way to name it in this SDK.
-/// The action sets the value before it returns, since a value set later can be
-/// read stale (REPORTED, in the same research).
-private struct SteppedAdjustment: ViewModifier {
-    /// The setting's words and steps.
-    let adjustment: PhoneSettingsAdjustment
-    /// The setting's value.
-    let value: Binding<Double>
-    /// False while the setting does nothing: dimmed, it doesn't move, even by
-    /// an action that `.disabled` isn't documented to stop.
-    let isEnabled: Bool
-
-    func body(content: Content) -> some View {
-        content
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(adjustment.label)
-            .accessibilityValue(adjustment.words(value.wrappedValue))
-            .accessibilityHint(adjustment.hint)
-            .accessibilityAdjustableAction { direction in
-                guard isEnabled else { return }
-                switch direction {
-                case .increment:
-                    value.wrappedValue = adjustment.value(after: value.wrappedValue, going: .up)
-                case .decrement:
-                    value.wrappedValue = adjustment.value(after: value.wrappedValue, going: .down)
-                @unknown default:
-                    break
-                }
-            }
     }
 }

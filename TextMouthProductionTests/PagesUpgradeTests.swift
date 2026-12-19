@@ -39,8 +39,8 @@ final class PagesUpgradeTests: XCTestCase {
     /// with its table styles and document defaults, and its symbols by font,
     /// since) and Word 2003 XML (.wordml, read by its own reader since FMT53,
     /// with hidden row marks and symbols by font since) at 1.3.0, OpenDocument
-    /// text (.odt) at 1.1.0, Kindle books (.mobi, .azw3) at 1.1.0 (soft hyphens left out of MOBI 6
-    /// books too, and the KF8 chapter rule), DAISY at 1.0.1 (empty pages numbered through all of a book's files), braille at 1.2.0 (page numbers read where each layout puts them, B25; before it running heads, Roman change lines, Chapter rows that run into text, and stray long lines), and the rest at 1.0.0.
+    /// text (.odt) at 1.1.0, Kindle books (.mobi, .azw3) at 1.1.1 (page files preserve words, B73),
+    /// DAISY at 1.0.1 (empty pages numbered through all of a book's files), braille at 1.2.0 (page numbers read where each layout puts them, B25; before it running heads, Roman change lines, Chapter rows that run into text, and stray long lines), and the rest at 1.0.0.
     private static func expectedVersion(of format: BookFormat) -> String {
         switch format {
         case .epub: return "1.0.3"
@@ -48,7 +48,8 @@ final class PagesUpgradeTests: XCTestCase {
         case .txt: return "1.0.1"
         case .rtf, .rtfd: return "1.2.0"
         case .doc, .docx, .wordml: return "1.3.0"
-        case .odt, .mobi: return "1.1.0"
+        case .odt: return "1.1.0"
+        case .mobi: return "1.1.1"
         case .braille: return "1.2.0"
         case .daisy: return "1.0.1"
         default: return "1.0.0"

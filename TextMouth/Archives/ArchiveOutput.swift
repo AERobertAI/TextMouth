@@ -47,6 +47,15 @@ package struct FileArchiveOutput: ArchiveOutput {
         handle = try FileHandle(forWritingTo: url)
     }
 
+    /// Creates a temporary stand-in exclusively and locks it until the
+    /// writer and the cache both release the handle. A launch sweep must
+    /// never find an unlocked file between creation and the first write.
+    init(creatingLockedFileAt url: URL) throws {
+        let descriptor = open(url.path, O_WRONLY | O_CREAT | O_EXCL | O_EXLOCK | O_NONBLOCK | O_CLOEXEC, 0o600)
+        guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+    }
+
     package mutating func append(_ bytes: ArraySlice<UInt8>) throws {
         try append(Data(bytes))
     }

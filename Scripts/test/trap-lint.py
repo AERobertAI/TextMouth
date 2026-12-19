@@ -118,6 +118,16 @@ SPEECH_STARTS = re.compile(
     r"restartPlaybackAtCursor|playUnlessUnderWay|claimAutoplayRequest|continueWaitingPlay|"
     r"startPlayHeldByWhereAmI|usePreRenderedEngine)\s*\(|\.resume\s*\(\s*\)")
 
+# Where Am I?, which a reader model speaks through a synthesizer of its own,
+# not its speech service's (FU38), and what silences that synthesizer: the
+# reader's `silenceSpeechForTesting()`, a recorder in its place, or the test
+# kept to GitHub's runners. Silencing only the service's direct speech
+# (`silenceDirectSpeechForTesting()`, `_directUtteranceRecorderForTesting`)
+# leaves Where Am I? heard.
+WHERE_AM_I_STARTS = re.compile(r"\.whereAmI\s*\(")
+WHERE_AM_I_SILENCED = re.compile(
+    r"\bsilenceSpeechForTesting\s*\(|\b_whereAmIUtteranceRecorderForTesting\s*=(?!=)|\bskipUnlessGitHubRunner\s*\(")
+
 # A line that declares a function, an initializer, or a deinitializer.
 FUNCTION_DECLARATION = re.compile(r"\bfunc\s+\w+|\binit\b\??\s*[(<]|\bdeinit\b")
 
@@ -219,6 +229,18 @@ def app_model_from_parts(lines, index):
         for owner in owners)
 
 
+def where_am_i_silent(lines, index):
+    """Whether no Where Am I? can be heard from a reader made on line `index`:
+    the file never presses it (`WHERE_AM_I_STARTS`), or a function holding
+    the line silences its synthesizer (`WHERE_AM_I_SILENCED`). A line that
+    makes only bare speech services makes no reader, and so no Where Am I?
+    either."""
+    owners = list(re.finditer(REAL_SPEECH_OWNER, lines[index]))
+    if owners and all(owner.group(0).startswith("SpeechService") for owner in owners):
+        return True
+    return not WHERE_AM_I_STARTS.search("\n".join(lines)) or functions_mention(lines, index, WHERE_AM_I_SILENCED)
+
+
 def speech_owner_silent(lines, index):
     """A real SpeechService made on line `index` is excused when it cannot be
     heard:
@@ -235,6 +257,9 @@ def speech_owner_silent(lines, index):
       fileprivate helper. A helper other files can call hands its reader or
       service to tests that may play it, so it silences it itself.
 
+    Either of the last two holds for a reader only while its Where Am I?
+    cannot be heard either (`where_am_i_silent`).
+
     Made in a stored property, outside every function, the whole file is the
     scope and the property's own line says whether it is private."""
     owner = re.search(REAL_SPEECH_OWNER, lines[index])
@@ -245,6 +270,8 @@ def speech_owner_silent(lines, index):
         return True
     if app_model_from_parts(lines, index):
         return True
+    if not where_am_i_silent(lines, index):
+        return False
     if functions_mention(lines, index, SPEECH_SILENCED):
         return True
     functions = enclosing_functions(lines, index)
@@ -311,6 +338,64 @@ def sound_effects_silent(lines, index):
         if owner.group(0).startswith("PhoneAppModel") and arguments.strip():
             continue
         if read_and_dropped(lines, index, owner.start()):
+            continue
+        return kept_to_github(lines, index)
+    return True
+
+
+# ---------------------------------------------------------------------------
+# Real synthesizers: Where Am I, Speak Info, and the voice previews speak
+# through none a test can hear (FU38)
+# ---------------------------------------------------------------------------
+
+# What speaks through a real system synthesizer outside a SpeechService (FU41
+# left these to FU38): the `StoppableSynthesizer` that Where Am I, Speak Info,
+# and the voice previews speak through, made with its default factory; Speak
+# Info's speaker (`LibraryInfoSpeaker`), and the iPhone's (`PhoneSpeakInfo`),
+# which makes one; and the iPhone's Preview Voice (`PhoneSettingsVoicePreview`).
+# A recorder that plays nothing (`InfoSynthesizerRecorder(`) is not matched.
+REAL_SYNTHESIZER = (
+    r"(?<![\w.])(?:StoppableSynthesizer|LibraryInfoSpeaker|PhoneSpeakInfo|PhoneSettingsVoicePreview)\s*\("
+)
+
+# The arguments that hand such a maker what it speaks into in place of a real
+# synthesizer: a factory of the test's synthesizers, a synthesizer, or a
+# speaker, whose own line this rule checks.
+TEST_SYNTHESIZERS = re.compile(r"\b(?:makingSystemSynthesizersWith|makingSynthesizersWith|synthesizer|speaker)\s*:")
+
+# A real system synthesizer named among those arguments, as in a factory of
+# `{ AVSpeechSynthesizer() }`, which a test's own synthesizers are not.
+SYSTEM_SYNTHESIZER = re.compile(r"(?<![\w.])AVSpeechSynthesizer\s*\(")
+
+# VoiceOver turned off for the iPhone's Speak Info (`voiceOverRuns =`). By
+# default it takes VoiceOver to run, and says a summary as an announcement,
+# which a test host records, never through the synthesizer.
+VOICEOVER_TURNED_OFF = re.compile(r"\bvoiceOverRuns\s*=(?!=)")
+
+
+def synthesizer_silent(lines, index):
+    """A real synthesizer's maker on line `index` is excused when nothing it
+    makes can be heard, each maker on the line by itself:
+
+    - one handed what it speaks into (`TEST_SYNTHESIZERS`), unless that names
+      a real system synthesizer (`SYSTEM_SYNTHESIZER`): a speaker handed on
+      is matched on its own, on this line or its own;
+    - one only read for a property and dropped (`read_and_dropped`);
+    - the iPhone's Speak Info in a file that never turns VoiceOver off for
+      it (`VOICEOVER_TURNED_OFF`): it says its summaries as announcements;
+      or
+    - the test that makes it is kept to GitHub's runners (`kept_to_github`).
+
+    No other file-wide excuse, as the sound effects rule has none: a speaker
+    handed to a view speaks for a button a test presses, which no call in the
+    file names."""
+    for owner in re.finditer(REAL_SYNTHESIZER, lines[index]):
+        arguments = call_arguments(lines, index, owner.start()) or ""
+        if TEST_SYNTHESIZERS.search(arguments) and not SYSTEM_SYNTHESIZER.search(arguments):
+            continue
+        if read_and_dropped(lines, index, owner.start()):
+            continue
+        if owner.group(0).startswith("PhoneSpeakInfo") and not VOICEOVER_TURNED_OFF.search("\n".join(lines)):
             continue
         return kept_to_github(lines, index)
     return True
@@ -446,8 +531,8 @@ RULES = [
     # is lost, so only silence keeps such a test quiet.
     Rule("real-speech", ERROR, REAL_SPEECH_OWNER,
          "this makes a real SpeechService, which speaks aloud; silence it in this function "
-         "(speech.silenceDirectSpeechForTesting(), reader.silenceSpeechForTesting()) or keep the test to "
-         "GitHub (try TestMachine.skipUnlessGitHubRunner(_:))",
+         "(speech.silenceDirectSpeechForTesting(), reader.silenceSpeechForTesting(), which silences Where Am I? "
+         "too) or keep the test to GitHub (try TestMachine.skipUnlessGitHubRunner(_:))",
          unless=speech_owner_silent),
     # FU41: sound effects are on by default, and a service made without a
     # player of its own plays them through the system's player.
@@ -456,6 +541,13 @@ RULES = [
          "service a player that plays nothing (player: SilentSoundEffectPlayer()), make the "
          "iPhone's model from parts, or keep the test to GitHub (try TestMachine.skipUnlessGitHubRunner(_:))",
          unless=sound_effects_silent),
+    # FU38: Where Am I, Speak Info, and the voice previews speak through a
+    # system synthesizer of their own, which reads its text aloud.
+    Rule("real-synthesizer", ERROR, REAL_SYNTHESIZER,
+         "this makes a real system synthesizer (Where Am I, Speak Info, Preview Voice), which speaks aloud; "
+         "hand it synthesizers that play nothing (makingSystemSynthesizersWith:, makingSynthesizersWith:, "
+         "synthesizer:, speaker:) or keep the test to GitHub (try TestMachine.skipUnlessGitHubRunner(_:))",
+         unless=synthesizer_silent),
     # FU41: the probe heard the alert sound for a key no view took, and make
     # check for a hosted view's dismiss().
     Rule("real-alert-sound", ERROR, PLAIN_WINDOW,
@@ -607,6 +699,49 @@ SELFTEST_CASES = [
      "    func testB() {\n        sounds.play(.play)\n    }\n}",
      "final class T: XCTestCase {\n    let sounds = SoundEffectService()\n"
      "    override func setUpWithError() throws {\n        try TestMachine.skipUnlessGitHubRunner(why)\n    }\n}"),
+    # FU38: a reader's Where Am I? speaks through a synthesizer of its own,
+    # which silencing only the speech service's direct speech leaves heard;
+    # the reader's silenceSpeechForTesting() silences both.
+    ("real-speech",
+     "func testA() {\n    let reader = ReaderViewModel(book: b)\n"
+     "    reader.speechService.silenceDirectSpeechForTesting()\n    reader.whereAmI()\n}",
+     "func testA() {\n    let reader = ReaderViewModel(book: b)\n    reader.silenceSpeechForTesting()\n"
+     "    reader.whereAmI()\n}"),
+    # Where Am I? pressed counts as asking to speak; a recorder in its
+    # synthesizer's place hears it, as does nothing a bare service makes.
+    ("real-speech",
+     "func testA() {\n    let reader = ReaderViewModel(book: b)\n    reader.whereAmI(.full)\n}",
+     "func testA() {\n    let reader = ReaderViewModel(book: b)\n"
+     "    reader._whereAmIUtteranceRecorderForTesting = { said.append($0) }\n    reader.whereAmI()\n}\n"
+     "func testB() {\n    let speech = SpeechService()\n    speech.silenceDirectSpeechForTesting()\n}"),
+    # FU38: Where Am I, Speak Info, and the voice previews speak through a
+    # stoppable synthesizer made bare; one given the test's own synthesizers,
+    # or kept to GitHub, is heard by no one.
+    ("real-synthesizer",
+     "func testSpeaks() {\n    let s = StoppableSynthesizer()\n    s.speak(u)\n}",
+     "func testSpeaks() {\n    let s = StoppableSynthesizer(makingSystemSynthesizersWith: systems.make)\n"
+     "    s.speak(u)\n}"),
+    ("real-synthesizer",
+     "func testHeard() {\n    let s = StoppableSynthesizer()\n    s.speak(u)\n}",
+     "func testHeard() throws {\n    try TestMachine.skipUnlessGitHubRunner(why)\n    let s = StoppableSynthesizer()\n"
+     "    s.speak(u)\n}"),
+    # Speak Info's speakers, the one handed on matched on its own; and the
+    # iPhone's Preview Voice, its factory given across lines.
+    ("real-synthesizer", "let speaker = LibraryInfoSpeaker()",
+     "let speaker = LibraryInfoSpeaker(synthesizer: recorder)"),
+    ("real-synthesizer", "let info = PhoneSpeakInfo(say: { _ in }, speaker: LibraryInfoSpeaker())",
+     "let info = PhoneSpeakInfo(say: { _ in }, speaker: LibraryInfoSpeaker(synthesizer: recorder))"),
+    ("real-synthesizer", "let preview = PhoneSettingsVoicePreview(\n    pauseBook: { nil }\n)",
+     "let preview = PhoneSettingsVoicePreview(\n    pauseBook: { nil },\n"
+     "    makingSynthesizersWith: { recorders.make() }\n)"),
+    # A factory of real synthesizers is no test's own; a speaker read for a
+    # property and dropped speaks nothing.
+    ("real-synthesizer", "let s = StoppableSynthesizer(makingSystemSynthesizersWith: { AVSpeechSynthesizer() })",
+     "XCTAssertFalse(LibraryInfoSpeaker().isSpeaking)"),
+    # The iPhone's Speak Info speaks through its synthesizer only with
+    # VoiceOver turned off; by default it says its summary through VoiceOver.
+    ("real-synthesizer", "let info = PhoneSpeakInfo()\ninfo.voiceOverRuns = { false }",
+     "let said = PhoneSpeakInfo().press(.brief, onRow: row, in: model, settings: s)"),
     # The alert sound: a plain window in a file that sends keys sounds for a
     # key no view takes; a silent test window does not.
     ("real-alert-sound",

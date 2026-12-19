@@ -4,11 +4,13 @@
 Part of [TextMouth's documentation](../../README.md).
 
 ## The Library folder and its packages
-<!-- id: library-folder-packages; keys: .tmb, package, book folder, library folders; src: TextMouth/Services/TextMouthPaths.swift, TextMouth/Services/FileImportService+Packages.swift -->
+<!-- id: library-folder-packages; keys: .tmb, package, book folder, library folders; src: TextMouth/Services/FileNameLength.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Services/FileImportService+Packages.swift -->
 
 Library: your books.
 The iPhone keeps its books in the same packages, in its own data folder (see [Where TextMouth keeps your library](where-your-library-lives.md)).
 Its folders are the library's folders, and each book is a package: a folder named after the book's title, author, date added, and identifier, ending in .tmb.
+In the folder name, TextMouth shortens a long title or author to fit and keeps at most 31 accents on one letter.
+The title and author you read in the Library stay as they are.
 A package holds:
 
 ## The book's own file
@@ -30,6 +32,7 @@ Nothing in TextMouth opens these files; Export copies them out (see [Exporting b
 bookInfo.json: the book's record, with its metadata (for an EPUB, its publisher, publication date, ISBN, language, identifier, and EPUB version, read at import or, for a book imported before TextMouth kept them, the first time a reader opens it;
 
 - for a braille book, the braille table it is read with, such as en-ueb-g2.ctb, or "mac:" and the file name of one of this Mac's tables, such as mac:fr-bfu-g2.ctb, with the liblouis version of this Mac's tables, such as 3.34.0, when it is one of them, all of which its row in library.json holds too),
+- how to read tables, `tableReading` set to "commas" for the new reading, also kept in the library row and removedFromLibrary.json, and kept by an older TextMouth that doesn't know it,
 - which of its metadata fields you edited by hand, reading position, bookmarks, and per-book settings, written within half a second of each change, and every 30 seconds while the book plays.
 
 It can rebuild a book's library entry if library.json is lost.
@@ -86,8 +89,10 @@ Earlier versions of TextMouth kept the index inside bookInfo.json: TextMouth mov
 <!-- id: library-content-md-text-cache; keys: text cache, Markdown, rebuild, Redo Text Extraction; src: TextMouth/Services/MarkdownCacheService.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
 
 content.md: the text cache, the book's text as Markdown, so a text book opens without parsing its source again.
+For the new table reading it begins with `<!-- TextMouth: table commas -->` and a blank line.
 TextMouth rebuilds it when the source file changes or when a newer version of TextMouth reads that format better, but these automatic rebuilds keep text you changed with Edit Text.
 Redo Text Extraction, a button in the Storage tab of Settings, rebuilds it on request for every text book (see [Editing a book's text](editing-book-text.md) for what it does to that text).
+If TextMouth needs to move your places and content.md is only in the cloud, it skips that book until the file is on this Mac and you run the command again.
 A choice in a book's Text Encoding pop-up in Book Information rebuilds it for that book alone, in the encoding chosen (see [The Library window](book-information.md)).
 
 ### Pages and page markers
@@ -139,7 +144,7 @@ Each is kept or replaced by the same rules, so your place follows its words and 
 <!-- id: new-books-edit-text-transcribed; keys: new book, your own editor, transcript text; src: TextMouth/Services/BookTextEditing.swift, TextMouth/Platform/macOS/Services/BookTextEditor.swift, TextMouth/Services/TranscriptTextLoader.swift -->
 
 A book you add, or whose text is rebuilt for another reason, gains its pages as its text is read.
-Edit Text opens it in your own editor, and TextMouth takes what you save while it's open (see [Editing a book's text](editing-book-text.md)).
+Edit Text opens it in your own editor on the Mac, and in TextMouth's own editor on the iPhone, and TextMouth takes what you save while it's open (see [Editing a book's text](editing-book-text.md)).
 A transcribed audiobook's content.md holds its transcript's text instead (see transcript.json, below).
 
 ### Braille, plain text, EPUB, and HTML books read again
@@ -159,6 +164,15 @@ A book's places follow its words in every case.
 <!-- id: daisy-books-read-again; keys: DTBook, DAISY 3, page entries; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift -->
 
 The first launch of version 0.4.7 reads every DAISY book again, once, in the way just described: only a DAISY 3 book of several DTBook files, with a page that holds no words, ends with another text (see [What TextMouth reads](reads-pages-and-limits.md)).
+
+### Kindle books read again
+<!-- id: kindle-books-read-again; keys: MOBI, KF8, .apnx, AZW3, Kindle pages; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Parsers/MOBIParser.swift -->
+
+When you first open version 0.6.9 on the Mac or the iPhone, TextMouth reads your .mobi, .prc, .azw and .azw3 books again once, even those without a page file.
+This corrects [where Kindle pages begin](reads-pages-and-limits.md#pages-in-mobi-books).
+A book whose text you changed with Edit Text keeps that text, and its pages stay where they were.
+TextMouth waits for books stored only in the cloud to be on the device.
+A KFX book (.kfx, .kfx-zip or .azw8) keeps its own page list and isn't read again for this change.
 
 ## content.md.edited- copies of text
 <!-- id: content-md-edited-copies-text; keys: kept copy, backup of text, edited text, Edit Text; src: TextMouth/Services/BookTextEditing.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/Services/TextMouthPaths.swift -->

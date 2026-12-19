@@ -1,0 +1,157 @@
+import XCTest
+
+/// The iPhone's listening flow as a person reaches it (FR88): the Reading
+/// List's options, a book opened from the Reading List, and the reader's
+/// buttons that move to another book, Previous in Folder, Next in Folder,
+/// Previous in Reading List, and Next in Reading List.
+///
+/// Every tap here is silent. Nothing presses Play, so a move only opens its
+/// book, and with one book in the library no move finds a book to go to:
+/// what a move does between books is tested on the Mac's test host
+/// (`PhoneListeningFlowTests`), which has a library of several.
+final class ListeningFlowUITests: TextMouthUITestCase {
+
+    /// The book's row in a Library list begins with these words.
+    private static let rowStart = "\(TextMouthUITestCase.bookTitle), by \(TextMouthUITestCase.bookAuthor)"
+
+    /// The four buttons that move to another book, in the reader's order for
+    /// a book read from the Reading List.
+    private static let moves = ["Previous in Folder", "Next in Folder", "Previous in Reading List", "Next in Reading List"]
+
+    // MARK: - The Reading List's Options
+
+    /// The Reading List's options, reached as a person reaches them: Library
+    /// view, Reading List, then the Reading List Options row, which is
+    /// directly after Library view, is offered in no other view, and says as
+    /// its value what a book opened from the list does when it ends. Its
+    /// sheet reads its title, Done, the heading "When a book ends" with its
+    /// three choices, the one in force selected, then the two switches, and
+    /// passes the audit. Choosing Stop marks it selected and stays on the
+    /// sheet, and after Done the row's value says Stop. Every tap is silent:
+    /// nothing plays, and nothing is typed.
+    func testTheReadingListOptionsSheetHasItsOrder() throws {
+        let app = try launchIntoTheReader()
+        tap(app.navigationBars.buttons.element(boundBy: 0), until: app.buttons["Library view"], in: app, what: "Back")
+        let options = app.buttons["Reading List Options"]
+        XCTAssertFalse(options.exists, "Reading List Options is offered outside the Reading List:\n\(app.debugDescription)")
+
+        showTheReadingList(in: app)
+        XCTAssertEqual(options.value as? String, "Play the book below", "The row does not say the choice a list starts with")
+        assertOrder(["Library view", "Reading List Options"], in: try elementsInOrder(of: app))
+
+        let title = "Reading List Options"
+        tap(options, until: app.navigationBars[title], in: app, what: "Reading List Options")
+        XCTAssertTrue(app.buttons["Done"].appears(within: Self.patience), "The sheet has no Done:\n\(app.debugDescription)")
+        assertOrder(
+            [
+                title, "Done",
+                "When a book ends", "Play the book below", "Play the book above", "Stop",
+                "Skip finished books", "Remove books when finished",
+            ],
+            in: try elementsOfSheet(titled: title, in: app)
+        )
+        XCTAssertTrue(app.buttons["Play the book below"].isSelected, "The choice in force isn't marked selected")
+        XCTAssertEqual(app.switches["Skip finished books"].value as? String, "1", "Skip finished books does not start on")
+        XCTAssertEqual(app.switches["Remove books when finished"].value as? String, "0", "Remove books when finished does not start off")
+        keepScreenshot(of: app, named: "Reading List Options sheet")
+        // The first header under the bar is the audit's known false positive (`Accepted.firstHeader`).
+        try audit(
+            app, screen: "Reading List Options sheet", informing: .dynamicType,
+            accepting: [.navigationTitle(title), .barItem("Done"), .firstHeader("When a book ends")]
+        )
+
+        // A choice is made where it stands: the sheet stays, and the row says it after Done.
+        let stop = app.buttons["Stop"]
+        stop.tap()
+        // The mark follows the tap a moment later, so it is waited for, with a limit.
+        let marked = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: stop)
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [marked], timeout: Self.patience), .completed,
+            "Stop isn't marked selected after it was chosen:\n\(app.debugDescription)"
+        )
+        XCTAssertFalse(app.buttons["Play the book below"].isSelected, "Two choices are selected")
+        // The row beneath the sheet is there before Done is pressed, so Done is tapped once outright and the sheet's going waited for.
+        app.buttons["Done"].tap()
+        XCTAssertTrue(app.navigationBars[title].waitForNonExistence(timeout: Self.patience), "Done never closed the sheet")
+        XCTAssertEqual(options.value as? String, "Stop", "The row does not say the choice made")
+    }
+
+    // MARK: - A Book Opened from the Reading List
+
+    /// A book put on the Reading List by its row's command and opened from
+    /// the Reading List is read from the list: its screen is titled "Reading
+    /// List:" with the book's title, and Previous in Reading List and Next
+    /// in Reading List follow the folder's two buttons, after Book Actions
+    /// and before Show text as, each saying where the book stands in the
+    /// list as its value. With one book in the list and the folder, each of
+    /// the four finds no book to go to: the book stays, and so does every
+    /// button, where VoiceOver's focus would be.
+    func testABookOpenedFromTheReadingListShowsTheListsMoves() throws {
+        let app = try launchIntoTheReader()
+        tap(app.navigationBars.buttons.element(boundBy: 0), until: app.buttons["Library view"], in: app, what: "Back")
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", Self.rowStart)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "No row for the book:\n\(app.debugDescription)")
+
+        // Held down, the row offers its commands, and Add to Reading List is one of them.
+        row.press(forDuration: 1.5)
+        let add = app.buttons["Add to Reading List"]
+        XCTAssertTrue(add.waitForExistence(timeout: Self.patience), "The row's menu has no Add to Reading List:\n\(app.debugDescription)")
+        add.tap()
+        XCTAssertTrue(add.waitForNonExistence(timeout: Self.patience), "The row's menu never closed:\n\(app.debugDescription)")
+
+        showTheReadingList(in: app)
+        let listed = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", Self.rowStart)).firstMatch
+        let title = app.navigationBars["Reading List: \(Self.bookTitle)"]
+        tap(listed, until: title, in: app, what: "the book's row at the Reading List")
+
+        let elements = try elementsInOrder(of: app)
+        assertOrder(["Book Actions"] + Self.moves + ["Show text as"], in: elements)
+        for move in Self.moves.suffix(2) {
+            XCTAssertEqual(
+                elements.first { $0.label == move }?.value, "Reading list, book 1 of 1",
+                "\(move) does not say where the book stands in the list: \(Self.describe(elements))"
+            )
+        }
+        keepScreenshot(of: app, named: "Reader, a book read from the Reading List")
+
+        // No move has a book to go to: each leaves the book and the buttons as they are.
+        for move in Self.moves {
+            let button = app.buttons[move]
+            XCTAssertTrue(button.appears(within: Self.patience), "No \(move):\n\(app.debugDescription)")
+            button.tap()
+            XCTAssertTrue(title.exists, "\(move) left the only book:\n\(app.debugDescription)")
+            XCTAssertTrue(button.exists, "\(move) is gone after it was pressed:\n\(app.debugDescription)")
+        }
+        assertOrder(["Book Actions"] + Self.moves + ["Show text as"], in: try elementsInOrder(of: app))
+    }
+
+    /// At the largest text size the reader's buttons stand one to a row, and
+    /// Previous in Folder and Next in Folder are still there, each one
+    /// element of its own, after Book Actions and before Show text as.
+    func testTheFoldersMovesHoldAtTheLargestText() throws {
+        let app = try launchIntoTheReader(textSize: Self.largestText)
+        let elements = try elementsInOrder(of: app)
+        assertOrder(["Book Actions", "Previous in Folder", "Next in Folder", "Show text as"], in: elements)
+        for move in Self.moves.prefix(2) {
+            // A button is read twice by XCUITest, as the button and as the text of its label, so the buttons alone are counted.
+            let found = elements.filter { $0.label == move && $0.type == .button }
+            XCTAssertEqual(found.count, 1, "\(move) is not one button: \(Self.describe(elements))")
+        }
+        // One to a row: Next in Folder starts below Previous in Folder.
+        let previous = try XCTUnwrap(elements.first { $0.label == "Previous in Folder" && $0.type == .button })
+        let next = try XCTUnwrap(elements.first { $0.label == "Next in Folder" && $0.type == .button })
+        XCTAssertGreaterThanOrEqual(next.frame.minY, previous.frame.maxY, "The two share a row at the largest text size")
+    }
+
+    // MARK: - Support
+
+    /// Shows the Reading List from a Library screen: Library view, then its
+    /// Reading List choice, until the Reading List Options row is there.
+    private func showTheReadingList(in app: XCUIApplication) {
+        tap(app.buttons["Library view"], until: app.buttons["Reading List"], in: app, what: "Library view")
+        tap(app.buttons["Reading List"], until: app.buttons["Reading List Options"], in: app, what: "the Reading List choice")
+        // The Library view sheet is still leaving when the row beneath it is found, and a snapshot taken then reads the sheet's choices
+        // instead of the screen: the sheet is waited out first, by its All Items choice, which no other screen has as a button.
+        XCTAssertTrue(app.buttons["All Items"].waitForNonExistence(timeout: Self.patience), "The Library view sheet never closed:\n\(app.debugDescription)")
+    }
+}

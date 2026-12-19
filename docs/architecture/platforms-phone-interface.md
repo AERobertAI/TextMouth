@@ -134,8 +134,11 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - They name a color outright and not a hierarchical style, because inside a button the hierarchical styles take the button's tint.
 
 ### PhoneActionButton and PhoneValueRow
-<!-- id: phone-action-button-value-row; keys: LabeledContent, ButtonRole, accessibility text size, VStack, stacking; src: TextMouth/Platform/iOS/Views/PhoneTextStyle.swift, TextMouthiOSTests/PhoneValueRowTests.swift -->
+<!-- id: phone-action-button-value-row; keys: LabeledContent, ButtonRole, accessibility text size, VStack, stacking; src: TextMouth/Phone/PhoneBookInfoKind.swift, TextMouth/Platform/iOS/Views/Library/PhoneFeedItemBookInfo.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift, TextMouth/Platform/iOS/Views/PhoneTextStyle.swift, TextMouthiOSTests/PhoneValueRowTests.swift -->
 
+- `PhoneBookInfoSheet` asks `PhoneBookInfoKind` which sheet to show.
+  A feed item's `PhoneFeedItemBookInfo` uses one `PhoneValueRow` per detail, with the spoken value when it differs from the displayed one.
+  Other books open `PhoneEditableBookInfoSheet`.
 - `PhoneActionButton` is a `Button` whose plain words take `phonePrimaryText()`.
   Use it in place of `Button(title, action:)`.
   VoiceOver reads the same label.
@@ -208,7 +211,7 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 ## Search in Book
 <!-- id: search-book; keys: reader controls, control grid, VoiceOver order, openSearch, gridRows; src: TextMouth/Phone/PhoneReaderState.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneBookSearch.swift, TextMouth/Phone/PhoneLaunchRequest.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouthProductionTests/PhoneReaderControlsTests.swift -->
 
-- The reader's eleventh control, `PhoneReaderControl.searchInBook` (the ninth of the 14 in `PhoneReaderControl.grid`), comes after Headings and before Go To in VoiceOver's order.
+- `PhoneReaderControl.searchInBook` is the first item of Book Actions (`PhoneReaderControl.bookActionItems`), not a control of the grid.
   Its label is "Search in Book", the Mac's command (`ShortcutAction.searchInBook.title`), and its hint is "Opens a search of the book's text."
   (`PhoneBookSearchVocabulary`).
   It opens `PhoneReaderSheet.search`.
@@ -216,15 +219,8 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - While the book loads, it says "Loading TITLE" with medium priority and opens nothing.
   - For an audiobook with no transcript text, it says why, in the Mac's words (`ReaderViewModel.announceNoTextToSearch`), and opens nothing.
   - For a text book that failed to load, it says nothing: that screen shows the failure in place of the controls.
-- The grid has five rows (`PhoneReaderControl.gridRows`), and `grid` is their concatenation, so VoiceOver's order is the same however the rows break:
-  - Where Am I?, Navigation unit, Speed;
-  - Previous Heading, Next Heading, Add bookmark;
-  - Bookmarks, Headings, Search in Book;
-  - Go To, Return, Book Actions;
-  - Skip backward, Skip forward.
-- A plain three to a row would split the skips, so each pair stays together and the two skips are the last row, as in the spec.
-  - `testTheGridRowsKeepOrderAndPairs` pins the order, at most three to a row, the three groups, and the last row.
-    It does not pin the exact rows.
+- The grid's rows are listed under Moves to another book, in [The iPhone reader's controls](platforms-phone-reader.md).
+  `testTheGridRowsKeepOrderAndPairs` pins their order, at most three to a row, Add bookmark, Bookmarks, and Headings together, each pair of moves in a row of its own, and Show text as last.
 
 ### The search sheet and its typing pause
 <!-- id: search-sheet-typing-pause; keys: debounce, typing pause, Braille Screen Input, BookSearchModel, status line, regular expression; src: TextMouth/Platform/iOS/Views/Reader/PhoneSearchSheet.swift, TextMouth/Phone/PhoneBookSearch.swift, TextMouth/ViewModels/BookSearchModel.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Search/BookSearchWording.swift, TextMouth/Search/BookSearchEngine.swift, TextMouthProductionTests/PhoneBookSearchTests.swift, TextMouthProductionTests/BookSearchModelTests.swift -->
@@ -251,7 +247,7 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
     The status line holds the same words for anyone who flicks to it.
 
 ### Going to a result, and the phone's words
-<!-- id: going-result-phone-words; keys: transcript jump, Return place, farewell, noTextToSearch, offersTranscription, isTranscribable; src: TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Search/BookSearchWording.swift, TextMouth/Platform/iOS/Views/Reader/PhoneSearchSheet.swift, TextMouthProductionTests/PhoneReaderModelTests.swift -->
+<!-- id: going-result-phone-words; keys: transcript jump, Return place, farewell, noTextToSearch, offersTranscription, isTranscribable; src: TextMouthiOSTests/PhoneSheetFarewellTests.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Search/BookSearchWording.swift, TextMouth/Platform/iOS/Views/Reader/PhoneSearchSheet.swift, TextMouthProductionTests/PhoneReaderModelTests.swift -->
 
 - A result goes to its place with `ReaderViewModel.goToSearchResult(chapterIndex:characterOffset:inTranscript:)`, which the Mac's sheet now calls too, so one place decides the move.
   A transcript's result moves the audio to the start of the sentence holding the match, and any other book's moves the place to the match.
@@ -261,8 +257,11 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
     (`BookSearchWording.movedTo(time:location:)`), and a text book's jump says nothing beyond what the reader says, as on the Mac.
     It plays on from the result if Auto-play after navigation is on.
   - Back to Book, and the sheet disappearing any other way, stop a search still running (`cancelSearch()`), so nothing is said for a sheet that is gone.
+- `PhoneSheetFarewell.say(_:thenRun:)` joins a sheet's sentences into one announcement and waits for VoiceOver's finish of those exact words.
+  The book it is asked to start, after the Sleep Timer or a Magic Tap, starts at that finish or at an interruption, or after `PhoneSleepTimerModel.longestWaitBeforePlaying` (four seconds), whichever comes first.
+  Without VoiceOver, or with nothing to say, it starts at once.
 - `offersTranscription` is a parameter of `BookSearchWording.noTextToSearch` and `ReaderViewModel.announceNoTextToSearch`, true by default.
-  The phone cannot transcribe, so `openSearch()` passes false.
+  The Mac's words name its Book menu, which the phone has not (its Transcribe Audio… is in Book Actions), so `openSearch()` passes false.
   - An audiobook with no transcript hears "TITLE has no transcript to search." and not the Mac's "Transcribe it first, with Transcribe Audio."
   - A stale transcript hears its reason without "Transcribe it again, then search the new transcript."
   - Two tests in `PhoneReaderModelTests` pin it: a packaged audiobook that `isTranscribable` must not mention "ranscribe" on the phone, and the Mac's words must still name the command.
@@ -296,6 +295,7 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - `PhoneSessionTests` pin four cases: the book behind, the book on screen, the only book, and a book not open.
   - The on-screen case also checks which reader Now Playing follows, but with only two readers it passes with or without the hand-over, so it does not prove it.
     A third reader would.
+- How the session shows the next book in place, and which books Back leaves open, is under The session's move to another book in place, in [The iPhone reader's controls](platforms-phone-reader.md).
 - The tests are in [Testing the iPhone app](../developer/testing-iphone.md).
 
 ## The Export sheet
@@ -336,7 +336,6 @@ Export on the iPhone (FR31, phase 1) is the shared `BookExportModel` under a she
   [The audit and its accepted findings](../developer/testing-iphone-audit.md) lists the audit findings that are still open.
 - Phase 1 left these places empty or approximate, and the first run has not settled them:
   - the Shortcuts recorder, hardware keys, and menus, which compile but are untested on iOS;
-  - a writer for the EPUB metadata, which needs a serializer and a decision on whether to match Foundation's output;
   - the window passed through shared code, which is nil on iOS, since `PlatformApplication` names no key or main window.
 - The iOS app has a bundle identifier of its own, `com.textmouth.TextMouth.iOS`, so the question phase 0 left open is settled.
 - Everything that sounds or needs VoiceOver can be checked only on a phone, with the spec's hand-check list.
@@ -352,7 +351,7 @@ Export on the iPhone (FR31, phase 1) is the shared `BookExportModel` under a she
   - No audio is refused for its format: the iPhone converts in the app what only FFmpeg reads (FMT54), what the Mac hands to afconvert (FMT55, see [The audio the Mac hands to afconvert](state/imports-audio-ffmpeg.md#the-audio-the-mac-hands-to-afconvert)), and what TextMouth's own readers decode.
     `refuseConversion` throws only `FFmpegAudioConverter.Failure.copyProtected`, the Mac's own sentence, for a copy-protected file, under the conversion's step, before any file is converted.
   - `.undecodedSound` for a file of a format the Mac hands to afconvert whose codec FFmpeg does not decode, thrown by `FFmpegAudioConverter.convert`: the sentence every undecoded sound has, then the next step, naming the track.
-  - `.wordSixOrNinetyFive` for the format that needs textutil.
+  - `.wordOlderThanSix` for the format that needs textutil.
   - `.macBrailleTable` for a braille book that needs one of a Mac's own tables that the iPhone's pack has no table of the same file name for, thrown by BrailleBookReader.markdown before anything is read.
     The iPhone reads other braille books itself, a Mac's `mac:<file>` with the pack's table of that name (see [The translator on the iPhone](state/imports-braille-tables.md#the-translator-on-the-iphone)).
 - A folder, ZIP, or playlist leaves out a file named like one only FFmpeg reads whose bytes are of none, with the Mac's notice (`FFmpegImportWording.tracksLeftOutNotice`), and refuses what is left that needs converting.

@@ -284,6 +284,8 @@ final class LogContentPolicyTests: XCTestCase {
         // file fetched from a web address for its import, or not; and a book reloaded from its web
         // address, or kept as it was (FR67).
         "HTML_READING_CHANGED", "WEB_ADDED", "WEB_ADD_FAILED", "WEB_RELOADED", "WEB_RELOAD_KEPT",
+        // A book read again with the table reading another device gave it (B26).
+        "TABLE_READING_CHANGED",
         // The data directory: a move and what it waits for (TODO S04); a library found again, lost,
         // or back, a switch to another library, the library's identity and session lease, and the
         // files read once it is back (FR02).
@@ -361,6 +363,11 @@ final class LogContentPolicyTests: XCTestCase {
         // directory, or its emptied library folder.
         "FEED_DELETED", "FEED_DELETE_PUT_OFF", "FEED_DELETE_STOPPED", "FEED_DELETE_REFUSED",
         "FEED_DELETE_FOLDER_LEFT", "FEED_DELETE_FOLDER_KEPT",
+        // The iPhone's feeds in the background (FR53, phases F2 and F3): the system giving the app time to
+        // refresh, or refusing the task's handler; and the downloads from before a launch asked for again,
+        // by their count alone; and the transfers started over under Download on cellular's choice, by
+        // their count alone, and resume data not used for that choice.
+        "FEED_BACKGROUND_REFRESH", "FEED_TRANSFERS_FOUND", "FEED_TRANSFERS_FOLLOW_CELLULAR", "FEED_TRANSFER_STARTS_OVER",
         // The logs themselves (the user's decision of October 3): lines changing place between the
         // data directory's Logs folder and this Mac's, and a log started over because it could not
         // be renamed to its older generation.
@@ -387,6 +394,12 @@ final class LogContentPolicyTests: XCTestCase {
         // Faults a pitch tap met while rendering (FR81), each a bug, logged once as the tap goes: the
         // counts of failed fetches and renders and of pulls unlike their calls, never a file.
         "AUDIO_PITCH_FAULTS",
+        // An EPUB's encryption list that could not be read, which so declares nothing (B28): why, in the
+        // damage's or refusal's English sentence, which names the list by its path inside the book.
+        "EPUB_ENCRYPTION_LIST_IGNORED",
+        // A temporary ZIP standing in for a RAR, 7z or tar archive that a launch left behind, removed at the
+        // next (B46): TextMouth's own name for the file and its size, never the archive's.
+        "ARCHIVE_STAND_IN_REMOVED",
         // Every other tag the debug log's events begin with.
         "ARCHIVE_EXTRACTION_LEFT", "ARCHIVE_EXTRACTION_REMOVED",
         "AUDIO_PLAYBACK_FAILED", "BOOK_FINISHED", "BUILD_IDENTITY", "CACHE_STALE", "CONFIG_FILE", "DAISY_INCOMPLETE_CONTENT",
@@ -483,6 +496,10 @@ final class LogContentPolicyTests: XCTestCase {
         // A start of the live utterance while speech showed itself paused, its pause lost: the synthesizer
         // stopped, and the place kept for Play (B53).
         "DIRECT_PAUSED_START_STOPPED",
+        // A start on a synthesizer its owner let go of (Where Am I?, Speak Info, a voice preview, or speech freed),
+        // stopped by its SynthesizerKeeper (FU38): the text's length and the milliseconds since the stop, never its
+        // words; the runs of StoppableSynthesizerSpeechTests on GitHub show it.
+        "LET_GO_START_STOPPED",
         // The formatted Book content (FR78): keyboard focus, and so VoiceOver's cursor, reaching a block (its number,
         // never its text; the hand tests read these lines), a page whose text is not its map's length (counts), the
         // content rules, a load, or a call of the script that failed (a system error's words), and a page whose web
@@ -497,6 +514,9 @@ final class LogContentPolicyTests: XCTestCase {
         // How a chapter's own document lined up with its reading text (FR78's phase 5), or why the chapter is shown
         // as TextMouth writes it: the chapter's number, counts of words, and one fixed word.
         "FORMATTED_ALIGNMENT",
+        // An unsaved edit of the iPhone's editor that could not be kept on the device (FR84): which draft, by its
+        // file's name (a kind and a book's ID), and a system error's words; never the text.
+        "EDITOR_DRAFT_NOT_KEPT",
     ]
 
     /// Each tag still begins a string literal in the app's code, so none was

@@ -100,10 +100,10 @@ final class PhoneAudioSession {
         nowPlaying.activateRemoteCommandsIfNeeded()
 
         audio.reopenBookAfterMediaServicesReset = { [weak session] in
-            // The book going on behind is the one heard, when there is one.
-            guard let session, let book = (session.listeningReader ?? session.reader)?.book else { return }
-            session.closeReader()
-            guard let reopened = session.open(book) else { return }
+            // The book going on behind is the one heard, when there is one;
+            // one read from the Reading List is read from it again (FR88).
+            guard let session, let reopened = session.reopenBookHeard() else { return }
+            let book = reopened.book
             // Shown paused at once, so the app stays the Now Playing app, as
             // the engineer's review (F1) asks of every pause.
             reopened.nowPlayingService.updateNowPlayingInfo(title: book.title, author: book.author, isPlaying: false)

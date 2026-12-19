@@ -147,7 +147,8 @@ final class TextAnchorCaptureLaunchTests: FeedItemIndexTestCase {
         let held = HeldFileAccess()
         let ended = expectation(description: "The pass ended")
         model?.captureMissingTextAnchors(access: held.access) { _ in ended.fulfill() }
-        XCTAssertTrue(held.waitUntilHeld(), "the pass never reached the book's text")
+        let reached = await eventually(timeout: 10) { held.isHeld }
+        XCTAssertTrue(reached, "the pass never reached the book's text")
 
         model = nil
         let released = eventually(within: 5) { watched == nil }

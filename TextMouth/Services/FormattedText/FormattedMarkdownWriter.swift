@@ -23,9 +23,10 @@ import TextMouthParsers
 ///   quotation hold blocks, and are none themselves. So the spoken
 ///   paragraph, Go to Spoken Passage, and Play from VoiceOver's place land
 ///   on the same words as in a chapter written without its structure.
-/// - A table's row reads as its cells' words with a space between them,
-///   which the walk writes: the space stands between two blocks, as the
-///   blank lines between paragraphs do.
+/// - A table's row reads as its cells' words with a comma and a space
+///   between them (B26), or one space in a book whose tables are read as
+///   before, which the walk writes: the separator stands between two
+///   blocks, as the blank lines between paragraphs do, so no cell shows it.
 /// - A paragraph that is one picture is a `figure`, and a paragraph that a
 ///   heading of the chapter names (a contents entry's place) is a heading,
 ///   as in `FormattedChapterWriter`.

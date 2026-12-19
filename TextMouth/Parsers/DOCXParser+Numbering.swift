@@ -289,9 +289,11 @@ package class DOCXNumberingParser: DOCXSAXParser {
         return numbering
     }
 
+    /// Count even elements this part ignores so a long part hears Cancel.
     package func parser(_ parser: XMLParser, didStartElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?,
                 attributes: [String: String] = [:]) {
+        if stopIfCancelled(parser) { return }
         let localName = ParserUtilities.stripNamespacePrefix(elementName)
 
         switch localName {

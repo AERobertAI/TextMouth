@@ -511,6 +511,20 @@ final class TranscriptPairingTests: XCTestCase {
         XCTAssertEqual(FileImportError.unsupportedFormat("xyz").errorDescription, "Unsupported file format: .xyz")
     }
 
+    /// The advice says where Attach Transcript… is on each device: the Mac's
+    /// Book menu, or the iPhone reader's Book Actions (DR27), whose import
+    /// refuses a transcript chosen alone just as the Mac's does.
+    func testATranscriptFileRefusedAsABookNamesWhereAttachTranscriptIsOnEachDevice() {
+        let lead = "A .srt file is a transcript, not a book. To use it, import its audio, open the book, and choose Attach Transcript… "
+        XCTAssertEqual(FileImportError.transcriptAdvice(forExtension: "srt", isPhone: false), lead + "from the Book menu.")
+        XCTAssertEqual(FileImportError.transcriptAdvice(forExtension: "srt", isPhone: true), lead + "in Book Actions.")
+        XCTAssertEqual(
+            FileImportError.transcriptAdvice(forExtension: "srt"),
+            FileImportError.transcriptAdvice(forExtension: "srt", isPhone: false),
+            "the Mac's test host gave the iPhone's advice"
+        )
+    }
+
     // MARK: - The Notice's Words
 
     /// One file set aside is named with why, the reason as its error words

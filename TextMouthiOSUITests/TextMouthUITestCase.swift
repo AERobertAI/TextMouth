@@ -180,7 +180,7 @@ class TextMouthUITestCase: XCTestCase {
         let button = app.buttons["Show text as"]
         XCTAssertTrue(button.appears(within: Self.patience), "No Show text as on the reader:\n\(app.debugDescription)")
         addTeardownBlock { @MainActor in
-            for _ in 0..<3 where button.exists && (button.value as? String) != "Plain text" {
+            Self.repeatUntil(!(button.exists && (button.value as? String) != "Plain text"), atMost: 3) {
                 button.tap()
                 _ = Self.waitForChange(of: button)
             }
@@ -206,6 +206,35 @@ class TextMouthUITestCase: XCTestCase {
         let before = button.value as? String ?? ""
         let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", before), object: button)
         return XCTWaiter().wait(for: [changed], timeout: 5) == .completed
+    }
+
+    // MARK: - Searching Until Something Shows (Q64)
+
+    /// Does `step` until `holds`, at most `turns` times, and returns whether `holds` held at the end. `holds` is asked
+    /// before each step and once after the last, and never again once it has held. Use it for every search that swipes,
+    /// scrolls or taps until an element shows, and never `for _ in 0..<n where !holds() { step() }`: that loop skips its
+    /// body once `holds()` is true but still asks `holds()` on every turn left, and in an interface test each ask is a
+    /// query of the app (0.2 to 1.5 seconds on GitHub's simulator). Gate B1b's Arabic language test spent about 100 of its
+    /// seconds on such asks, past its 5 minutes (Q64). `holds` is an autoclosure, so the call reads like the loop's `where`.
+    /// `static`, so a teardown block can use it without holding the test case.
+    @discardableResult
+    static func repeatUntil(_ holds: @autoclosure () -> Bool, atMost turns: Int, step: () throws -> Void) rethrows -> Bool {
+        try repeatUntilOrStopped(holds(), atMost: turns) {
+            try step()
+            return true
+        }
+    }
+
+    /// `repeatUntil`, for a step that can find it has nothing left to do: it returns false, before acting, to give up at
+    /// once (the sheet it was swiping is gone), and the search then returns false without asking `holds` again.
+    @discardableResult
+    static func repeatUntilOrStopped(_ holds: @autoclosure () -> Bool, atMost turns: Int, step: () throws -> Bool) rethrows -> Bool {
+        for _ in 0..<turns {
+            if holds() { return true }
+            // The step's turn is not spent when it says to stop: nothing it could do would change `holds`.
+            if try !step() { return false }
+        }
+        return holds()
     }
 
     // MARK: - Playing and Typing
@@ -252,21 +281,30 @@ class TextMouthUITestCase: XCTestCase {
         )
     }
 
-    /// Types `text` into the text field labeled `label`, as a person does: the
-    /// field is tapped to hold the keyboard if it does not hold it yet, then
-    /// the keys are pressed. A second call finds the keyboard up and does not
-    /// tap again, which could move the insertion point (at large text sizes
-    /// the tap lands inside the text). Skips the test where sound isn't
-    /// allowed (the keyboard clicks).
-    func type(_ text: String, intoFieldLabeled label: String, in app: XCUIApplication) throws {
+    /// Types `text` into `field`, any element that takes the keyboard (a text
+    /// field, a text area, or the editor's text view), `name` being what a failure calls
+    /// it, as a person does: the field is tapped to hold the keyboard if it
+    /// does not hold it yet, then the keys are pressed. A second call finds
+    /// the keyboard up and does not tap again, which could move the insertion
+    /// point (at large text sizes the tap lands inside the text). Skips the
+    /// test where sound isn't allowed (the keyboard clicks).
+    func type(_ text: String, into field: XCUIElement, named name: String, in app: XCUIApplication) throws {
         try requireSound("Typing")
-        let field = app.textFields[label]
-        XCTAssertTrue(field.appears(within: Self.patience), "No field labeled \"\(label)\":\n\(app.debugDescription)")
+        XCTAssertTrue(field.appears(within: Self.patience), "No \(name):\n\(app.debugDescription)")
         if !app.keyboards.firstMatch.exists {
             field.tap()
         }
         dismissKeyboardIntroduction(in: app)
         field.typeText(text)
+    }
+
+    /// Types `text` into the text field labeled `label`
+    /// (`type(_:into:named:in:)`). With `isTextArea`, the field is a text
+    /// area of several lines (New Book from Text's), which XCUITest lists
+    /// among the text views.
+    func type(_ text: String, intoFieldLabeled label: String, isTextArea: Bool = false, in app: XCUIApplication) throws {
+        let field = isTextArea ? app.textViews[label] : app.textFields[label]
+        try type(text, into: field, named: "field labeled \"\(label)\"", in: app)
     }
 
     /// How long a switch is held when it is pressed: a quarter of a second, about a finger's tap, where XCUITest's own
@@ -381,14 +419,14 @@ class TextMouthUITestCase: XCTestCase {
     func scrollToTheRun(from first: XCUIElement, through last: XCUIElement, in app: XCUIApplication) throws {
         /// Whether `element` is on the screen and can be touched.
         func showing(_ element: XCUIElement) -> Bool { element.exists && element.isHittable }
-        for _ in 0..<20 where !showing(first) {
+        try Self.repeatUntil(showing(first), atMost: 20) {
             app.swipeUp()
             try waitUntilStill(app)
         }
         // From 70% of the screen's height to 45%: the press before the drag keeps it from flinging the list on.
         let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.70))
         let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
-        for _ in 0..<10 where !showing(last) {
+        try Self.repeatUntil(showing(last), atMost: 10) {
             from.press(forDuration: 0.1, thenDragTo: to)
             try waitUntilStill(app)
         }
@@ -446,6 +484,24 @@ class TextMouthUITestCase: XCTestCase {
             stack.append(contentsOf: snapshot.children.reversed())
         }
         return found
+    }
+
+    /// Every element of a screen longer than the display: the screen as it
+    /// stands, then scrolled a page at a time (a swipe up, which is silent)
+    /// until a page adds nothing new, at most `limit` times. Each new element
+    /// joins at the end, so the whole is in the order the screen was met.
+    func elementsScrolling(in app: XCUIApplication, limit: Int = 15) throws -> [Element] {
+        var all = try elementsInOrder(of: app)
+        // What has been met, by kind and label (a scrolled screen shows the
+        // same row twice at the edges).
+        var met = Set(all.map { "\($0.type.rawValue)|\($0.label)" })
+        for _ in 0..<limit {
+            app.swipeUp()
+            let fresh = try elementsInOrder(of: app).filter { met.insert("\($0.type.rawValue)|\($0.label)").inserted }
+            if fresh.isEmpty { break }
+            all.append(contentsOf: fresh)
+        }
+        return all
     }
 
     /// The elements as one line: each one's label, with its identifier where
@@ -624,21 +680,6 @@ class TextMouthUITestCase: XCTestCase {
             labelIsPrefix: true
         )
 
-        /// The Add to Library sheet's note on what only the Mac has (FR53), a
-        /// plain `Text` in the footnote style in its section's footer, which
-        /// wraps to two lines: flagged "partially unsupported" at the default
-        /// size as the Library's summary is (train 1127-1548), for a cause not
-        /// known, while `LargeTextUITests` passes the same sheet at the
-        /// largest size. Matched by the note's whole words, the Dynamic Type
-        /// kind, and Apple's exact short description, so a fixed font (which
-        /// reads "unsupported", and `PhoneFontPolicyTests` refuses in the
-        /// source) still fails, and so does any other finding on it.
-        static let onlyOnTheMacNote = Accepted(
-            type: .dynamicType, label: "Transcribing audio is only on the Mac for now.",
-            why: "the Add to Library sheet's note: a plain footnote Text that grows and wraps, flagged as the Library's summary is",
-            description: "Dynamic Type font sizes are partially unsupported"
-        )
-
         /// The Add to Library sheet's Add Feed… row and its summary (FR53), flagged "partially unsupported" in train
         /// 1127-2052 as the sheet's note below them is, for a cause not known: plain `Text` in the system styles that grows
         /// and wraps. Matched by each one's words, the Dynamic Type kind, and Apple's exact short description.
@@ -659,6 +700,21 @@ class TextMouthUITestCase: XCTestCase {
         /// The summary line of the New Recording… row, as `newRecordingRow`.
         static let newRecordingSummary = Accepted(
             type: .dynamicType, label: "Records from a microphone into a new audiobook.",
+            why: "a row's summary in the Add to Library sheet, flagged as the Add Feed… row's is",
+            description: "Dynamic Type font sizes are partially unsupported"
+        )
+
+        /// The Add to Library sheet's New from Text… row (FR85), the same plain `Text` as the New Recording… row after
+        /// it, accepted as that one is should the audit flag it the same way.
+        static let newFromTextRow = Accepted(
+            type: .dynamicType, label: "New from Text…",
+            why: "a row of the Add to Library sheet, flagged as the Add Feed… row and the note under it are",
+            description: "Dynamic Type font sizes are partially unsupported"
+        )
+
+        /// The summary line of the New from Text… row, as `newFromTextRow`.
+        static let newFromTextSummary = Accepted(
+            type: .dynamicType, label: "Makes a book from text you paste or type.",
             why: "a row's summary in the Add to Library sheet, flagged as the Add Feed… row's is",
             description: "Dynamic Type font sizes are partially unsupported"
         )

@@ -43,11 +43,24 @@ A take leaves once its book, with the original the original audio policy keeps, 
 A take cut off by a crash or a forced quit, or whose save failed after its window closed, stays here, still readable, and the New Recording window lists it under Recovered recordings until it is saved or discarded (see [Recording from a microphone](recording.md)).
 A punch-in's take, recorded in the audio editor, leaves once its edit holds it, or when it is discarded.
 
+### Editor Drafts
+<!-- id: this-mac-editor-drafts; keys: Editor Drafts, unsaved changes, iPhone editor, draft; src: TextMouth/Phone/PhoneFileEditorDrafts.swift, TextMouth/Base/MachineLocalPaths.swift -->
+
+Editor Drafts (on the iPhone): the changes you made in the editor and have not saved, one file for each text, manifest, or interface text, with a small file beside it that says which text the changes were made to.
+A save, or Discard, removes them, and they never sync, so nothing unsaved reaches another device (see [The editor on the iPhone](reader-on-iphone.md#the-editor)).
+
 ### Feed Downloads
 <!-- id: feed-downloads; keys: interrupted download, episodes, podcast download; src: TextMouth/Services/Feeds/FeedDownloadManager.swift -->
 
 Feed Downloads: episodes downloaded and not yet imported, for a moment each.
 Whatever an interrupted download left here is removed at the next launch.
+
+### Reread Journals
+<!-- id: reread-journals; keys: re-read, text encoding, braille code, interrupted, power cut; src: TextMouth/Services/RereadJournal.swift, TextMouth/Base/MachineLocalPaths.swift -->
+
+Reread Journals: a book's text, as it was, kept from just before Book Information reads the book again (in another text encoding or braille code) until the new reading is saved.
+If the system ended TextMouth or the power failed in between, the next launch puts the book back as it was, with its text, place, and bookmarks.
+A folder is there only while a re-read runs or after one was cut off.
 
 ### Kept Books.json
 <!-- id: kept-books-json; keys: Keep on This Mac, Download Now, cloud, local choice; src: TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/KeptBooks.swift -->

@@ -1,7 +1,6 @@
 import SwiftUI
 import TextMouthBase
 import TextMouthParsers
-import UniformTypeIdentifiers
 #if os(macOS)
 import AppKit
 #endif
@@ -149,7 +148,7 @@ struct SubstitutionsSettingsView: View {
     /// panel, then adds its entries as rules and tells what happened.
     private func chooseLexiconToImport() {
         let panel = NSOpenPanel()
-        panel.allowedContentTypes = Self.lexiconFileTypes
+        panel.allowedContentTypes = LexiconFileActions.fileTypes
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.message = PronunciationLexiconWording.importPanelMessage
@@ -164,26 +163,17 @@ struct SubstitutionsSettingsView: View {
     /// a lexicon can hold, it says so without asking for a file.
     private func chooseLexiconDestination() {
         guard service.exportedLexicon().written > 0 else {
-            lexiconOutcome = LexiconFileOutcome(
-                title: PronunciationLexiconWording.exportFailedTitle,
-                message: PronunciationLexiconWording.nothingToExport
-            )
+            lexiconOutcome = LexiconFileActions.nothingToExport
             return
         }
         let panel = NSSavePanel()
-        panel.allowedContentTypes = Self.lexiconFileTypes.prefix(1).map { $0 }
+        panel.allowedContentTypes = LexiconFileActions.fileTypes.prefix(1).map { $0 }
         panel.nameFieldStringValue = PronunciationLexiconWording.exportFileName
         panel.message = PronunciationLexiconWording.exportPanelMessage
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
             lexiconOutcome = LexiconFileActions.exportLexicon(from: service, to: url)
         }
-    }
-
-    /// The file types of a pronunciation lexicon: its own extension first,
-    /// then any XML file, as lexicons are often saved as .xml.
-    private static var lexiconFileTypes: [UTType] {
-        [UTType(filenameExtension: "pls"), .xml].compactMap { $0 }
     }
     #endif
 
@@ -540,7 +530,7 @@ struct SubstitutionRuleRow: View {
 
 extension SubstitutionRule {
     /// The rule's name without surrounding white space; empty when unnamed.
-    fileprivate var trimmedName: String {
+    var trimmedName: String {
         name.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
@@ -562,14 +552,58 @@ extension SubstitutionRule {
     /// "Mr., Pattern: \bMr\., Replace with: Mister, Regular expression".
     /// It leaves out whether the rule is enabled; its checkbox says that.
     var accessibilitySummary: String {
-        var parts: [String] = []
-        if !trimmedName.isEmpty { parts.append(trimmedName) }
-        parts.append(SubstitutionsWording.patternPart(pattern))
-        parts.append(replacement.isEmpty ? SubstitutionsWording.skipPart : SubstitutionsWording.replacePart(replacement))
+        SentenceWording.commaJoined((trimmedName.isEmpty ? [] : [trimmedName]) + summaryDetails)
+    }
+
+    /// The summary's parts after the name: the pattern, the replacement or
+    /// that the rule skips, and each matching option in force. The iPhone's
+    /// row shows them under the name, in the words VoiceOver reads.
+    var summaryDetails: [String] {
+        var parts = [
+            SubstitutionsWording.patternPart(pattern),
+            replacement.isEmpty ? SubstitutionsWording.skipPart : SubstitutionsWording.replacePart(replacement),
+        ]
         if isRegex { parts.append(SubstitutionsWording.regexPart) }
         if caseSensitive { parts.append(SubstitutionsWording.casePart) }
         if isWholeWordEffective { parts.append(SubstitutionsWording.wholeWordPart) }
-        return SentenceWording.commaJoined(parts)
+        return parts
+    }
+}
+
+// MARK: - The editor's checks
+
+extension SubstitutionRule {
+    /// What is wrong with the pattern, in words for the editor to show and
+    /// VoiceOver to read: a regular expression that does not compile, with
+    /// the system's reason. Nil for plain text, for an empty pattern (which
+    /// `canBeSaved` refuses without a message, as the field says nothing
+    /// yet), and for an expression that compiles.
+    var patternError: String? {
+        guard isRegex, !pattern.isEmpty else { return nil }
+        var options: NSRegularExpression.Options = []
+        if !caseSensitive { options.insert(.caseInsensitive) }
+        do {
+            _ = try NSRegularExpression(pattern: pattern, options: options)
+            return nil
+        } catch {
+            return SubstitutionsWording.invalidRegex(error.localizedDescription)
+        }
+    }
+
+    /// Whether the editor's Add or Save button takes the rule: it has a
+    /// pattern, and the pattern is not a broken regular expression.
+    var canBeSaved: Bool {
+        !pattern.isEmpty && patternError == nil
+    }
+
+    /// Whether the editor offers "Match whole word only": only for a plain
+    /// (non-regex) pattern without white space. In a regular expression the
+    /// person writes \b where they want it, and a phrase of several words
+    /// has no single word boundary. The stored value is kept across edits,
+    /// so switching the regular expression off, or removing the space,
+    /// brings it back.
+    var offersWholeWord: Bool {
+        !isRegex && !pattern.contains(where: { $0.isWhitespace })
     }
 }
 
@@ -625,7 +659,7 @@ struct SubstitutionRuleEditorView: View {
                 // a single word boundary doesn't apply. The stored value
                 // on the rule is preserved across edits so that toggling
                 // regex off (or removing the space) brings it back.
-                if !rule.isRegex && !rule.pattern.contains(where: { $0.isWhitespace }) {
+                if rule.offersWholeWord {
                     Toggle(SubstitutionsWording.wholeWordTitle, isOn: $rule.wholeWord)
                         .accessibilityLabel(SubstitutionsWording.wholeWordTitle)
                         .accessibilityHint(SubstitutionsWording.wholeWordHint)
@@ -657,7 +691,7 @@ struct SubstitutionRuleEditorView: View {
                     onSave(rule)
                 }
                 .keyboardShortcut(.return, modifiers: [])
-                .disabled(rule.pattern.isEmpty || patternError != nil)
+                .disabled(!rule.canBeSaved)
             }
         }
         .padding()
@@ -666,16 +700,10 @@ struct SubstitutionRuleEditorView: View {
         .onAppear { validatePattern() }
     }
 
+    /// Shows what is wrong with the pattern as it now stands, if anything
+    /// (`SubstitutionRule.patternError`).
     private func validatePattern() {
-        patternError = nil
-        guard rule.isRegex, !rule.pattern.isEmpty else { return }
-        var options: NSRegularExpression.Options = []
-        if !rule.caseSensitive { options.insert(.caseInsensitive) }
-        do {
-            _ = try NSRegularExpression(pattern: rule.pattern, options: options)
-        } catch {
-            patternError = SubstitutionsWording.invalidRegex(error.localizedDescription)
-        }
+        patternError = rule.patternError
     }
 
     private func runTest() {
@@ -881,6 +909,16 @@ enum SubstitutionsWording {
     static var wordTag: String {
         // Translators: A small tag in a substitution rule's row: the rule matches whole words only. In lower case.
         InterfaceText.line("substitutions.wordTag", "word")
+    }
+    /// Whether a rule is on, as the iPhone's row says it: its value for
+    /// VoiceOver, and the word shown beside the rule.
+    static func stateValue(isOn: Bool) -> String {
+        guard isOn else {
+            // Translators: Value of a substitution rule's row on the iPhone, and the word shown beside the rule: the rule is turned off.
+            return InterfaceText.line("common.off", "Off")
+        }
+        // Translators: Value of a substitution rule's row on the iPhone, and the word shown beside the rule: the rule is turned on.
+        return InterfaceText.line("common.on", "On")
     }
     /// What a rule is called when it has neither a name nor a pattern.
     static var untitledRule: String {

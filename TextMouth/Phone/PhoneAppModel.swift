@@ -86,6 +86,13 @@ final class PhoneAppModel: ObservableObject {
         session.beginHold = { [weak lifeCycle] name in
             lifeCycle?.beginHold(name) ?? {}
         }
+        // A book being read again (Book Info's Text Encoding, Braille Code,
+        // Braille File Characters, and Reading rows, and a choice another
+        // device made) is held the same way, so leaving TextMouth mid-read
+        // lets it finish (`TextRereads.beginHold`).
+        library.textRereads.beginHold = { [weak lifeCycle] name in
+            lifeCycle?.beginHold(name) ?? {}
+        }
         // Files from other apps go to the library once it has started. The
         // import slice replaces this with its holding and its copying: a file
         // opened in place is security-scoped, and must be copied in its scope.

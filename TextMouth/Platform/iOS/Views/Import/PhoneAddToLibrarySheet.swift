@@ -5,14 +5,18 @@ import UniformTypeIdentifiers
 /// for the phone over the Mac's words: its title, a Cancel button, then
 /// "Open Book…", "Import Folder…", "New Recording…", "Add Feed…", and "Add
 /// from URL…" (FR67), in the
-/// Mac's order and each with the Mac's summary as its hint, and last a note
-/// naming what only the Mac has for now (FR53). Focus lands on Open Book.
+/// Mac's order and each with the Mac's summary as its hint. Focus lands on
+/// Open Book. (The note that named what only the Mac had went with DR27, when
+/// the iPhone got Transcribe Audio….)
 ///
 /// Add Feed… closes the sheet and then opens the Add Feed sheet, as the Mac's
 /// does, since a sheet the choice opens would be refused while this one is
 /// still closing (`PhoneFeedsHub.requestAddFeed(parentPath:)`). New
 /// Recording… opens the New Recording screen the same way
-/// (`RecordingWindowController.requestNewRecording(inFolder:)`).
+/// (`RecordingWindowController.requestNewRecording(inFolder:)`). "New from
+/// Text…" (FR85), third as on the Mac, between Import Folder… and New
+/// Recording…, opens the New Book from Text screen the same way
+/// (`PhoneNewFromTextHub.request(folderPath:addsToReadingList:)`).
 ///
 /// One `fileImporter` serves both rows, set by which row was chosen: books,
 /// several at once, or one folder. Two on one view are reported not to work.
@@ -41,8 +45,10 @@ struct PhoneAddToLibrarySheet: View {
         var allowsMultipleSelection: Bool { self == .books }
     }
 
-    /// The library folder the books go in: the one the Library shows.
-    let folderPath: String
+    /// Where the books go: the folder the Library shows, and the reading list
+    /// too when it shows the Reading List (FU64). Every way this sheet adds a
+    /// book, the picker, New from Text…, and Add from URL…, takes both from it.
+    let request: PhoneAddToLibraryRequest
     /// The copier the picked files go to.
     let copier: PhoneImportCopier
 
@@ -62,11 +68,10 @@ struct PhoneAddToLibrarySheet: View {
                     row(for: .openBook, mode: .books)
                         .accessibilityFocused($isOpenBookFocused)
                     row(for: .importFolder, mode: .folder)
+                    newFromTextRow
                     newRecordingRow
                     addFeedRow
                     addFromURLRow
-                } footer: {
-                    onlyOnTheMacNote
                 }
             }
             .navigationTitle(AddToLibraryWording.sheetTitle)
@@ -101,11 +106,20 @@ struct PhoneAddToLibrarySheet: View {
         }
     }
 
+    /// New from Text…: the sheet closes, and the New Book from Text screen opens in its place once it has (FR85), its
+    /// book going in the folder the Library showed.
+    private var newFromTextRow: some View {
+        row(for: .newFromText) {
+            PhoneNewFromTextHub.shared.request(folderPath: request.folderPath, addsToReadingList: request.addsToReadingList)
+            dismiss()
+        }
+    }
+
     /// New Recording…: the sheet closes, and the New Recording screen opens in its place once it has (FR53, phase R1),
     /// saving into the folder the Library showed unless the listener picks another.
     private var newRecordingRow: some View {
         row(for: .newRecording) {
-            RecordingWindowController.shared.requestNewRecording(inFolder: folderPath)
+            RecordingWindowController.shared.requestNewRecording(inFolder: request.folderPath)
             dismiss()
         }
     }
@@ -113,7 +127,7 @@ struct PhoneAddToLibrarySheet: View {
     /// Add Feed…: the sheet closes, and the Add Feed sheet opens in its place once it has (FR53).
     private var addFeedRow: some View {
         row(for: .addFeed) {
-            PhoneFeedsHub.shared.requestAddFeed(parentPath: folderPath)
+            PhoneFeedsHub.shared.requestAddFeed(parentPath: request.folderPath)
             dismiss()
         }
     }
@@ -122,7 +136,7 @@ struct PhoneAddToLibrarySheet: View {
     /// going in the folder the Library showed.
     private var addFromURLRow: some View {
         row(for: .addFromURL) {
-            PhoneAddFromURLHub.shared.request(folderPath: folderPath)
+            PhoneAddFromURLHub.shared.request(folderPath: request.folderPath, addsToReadingList: request.addsToReadingList)
             dismiss()
         }
     }
@@ -142,22 +156,12 @@ struct PhoneAddToLibrarySheet: View {
         .accessibilityHint(summary)
     }
 
-    /// The note under the rows (FR53): it says which of the Mac's features
-    /// the phone has not yet. Plain static text after the rows in VoiceOver's order,
-    /// drawn in the phone's full-contrast secondary color, since a footer's
-    /// default gray fails the accessibility audit.
-    private var onlyOnTheMacNote: some View {
-        Text(PhoneImportWording.onlyOnTheMacNote)
-            .font(.footnote)
-            .phoneSecondaryText()
-    }
-
     /// Takes what the picker returned: the sheet closes, then the files go
     /// to the copier. A failure of the picker itself says nothing more than
     /// the system did, and the sheet stays.
     private func picked(_ result: Result<[URL], Error>) {
         guard case .success(let urls) = result, !urls.isEmpty else { return }
         dismiss()
-        copier.addPicked(urls, toFolder: folderPath)
+        copier.addPicked(urls, for: request)
     }
 }

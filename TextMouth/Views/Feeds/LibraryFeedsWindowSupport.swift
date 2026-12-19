@@ -44,6 +44,12 @@ final class LibraryFeedsPresenter: ObservableObject {
     @Published var opmlImport: OPMLImportModel?
     /// What Move to Library…'s sheet moves while it shows (FR11, branch D).
     @Published var moveToLibrary: MoveToLibraryRequest?
+    /// The file Import OPML… waits for while the iPhone's file importer
+    /// shows (FR53, phase F4); the Mac's Open panel needs none.
+    @Published var opmlFileRequest: OPMLFileRequest?
+    /// The subscriptions Export OPML… hands the iPhone's file exporter
+    /// while it shows (FR53, phase F4); the Mac's Save panel needs none.
+    @Published var opmlExportRequest: OPMLExport?
 
     /// Speaks what a command did, from the window it was chosen in: through
     /// VoiceOver, unless a test listens instead.

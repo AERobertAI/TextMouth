@@ -4,6 +4,237 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
+## 0.6.9 (December 19, 2026)
+
+### Transcribing an audiobook on the iPhone
+- Choose Transcribe Audio… in the actions of an audiobook's Library row or in the reader's Book Actions.
+  Once the book has a transcript, both offer Retranscribe Audio… and Delete Transcript….
+- If you already have a .vtt or .srt file, choose Attach Transcript… in Book Actions and pick the file in Files.
+- Close leaves the transcription running, with its progress and Cancel at the top of the Library.
+  It can go on with the iPhone locked, with progress and Cancel in a Live Activity.
+  If iOS stops it, no part of the new transcript is saved.
+- In Settings under Transcription, choose the language and, if you want TextMouth to ask, turn on "Offer to transcribe after importing an audiobook".
+- Clean Up Transcript (Experimental)… stays on the Mac because its rules are a file you edit in another app on the Mac, and that file doesn't sync.
+  A transcript you clean up on the Mac reads the same on the iPhone.
+- See [Transcribing on the iPhone](transcribing.md#on-the-iphone) and [Transcription in the iPhone's Settings](transcribing.md#transcription-in-the-iphones-settings).
+
+### Hearing the cells in a table
+- On the Mac and the iPhone, new books and new feed articles have a comma between cells in a row, so you can tell the cells apart in speech and braille.
+  Empty cells add nothing.
+- Books already in your library read their tables as before.
+  To change them, choose Redo Text Extraction… under Library Maintenance in the Mac's Storage settings.
+  It reads every text book again and moves your places with their words.
+  A book synced with the Mac changes on the iPhone too, but a feed article doesn't.
+- Update TextMouth on every device.
+  An older version reads a new Markdown or Word book's tables with spaces.
+- See [Tables](reads-pages-and-limits.md#tables) and [Redo Text Extraction](settings-storage.md#redo-text-extraction).
+
+### Text rules on the iPhone
+- In Settings, the Text row after Punctuation Pauses says how many rules you have and how many are on.
+  It opens a screen that starts with Enable text substitutions and the button VoiceOver calls "Add a new substitution rule".
+- Import Rules… and Export Rules… come next, and open Files.
+  VoiceOver calls them "Import rules from a pronunciation lexicon file" and "Export rules as a pronunciation lexicon file".
+  As on the Mac, only plain text rules that are on go into the file.
+- Reset to Defaults follows; VoiceOver calls it "Reset all rules to factory defaults", and it asks before replacing your rules.
+- Under Rules, double tap a rule to edit it, or use its actions: Disable or Enable, Move Up, Move Down and Delete.
+  Under Repeated Symbols, choose how the voice reads a run of the same symbol.
+- If you add a .pls lexicon as a book, the iPhone's refusal now says to choose Import Rules… in Settings, under Text.
+- See [Text rules on the iPhone](settings.md#text-rules-on-the-iphone).
+
+### Checking feeds and downloading episodes on the iPhone
+- Episodes keep downloading with the screen locked or another app in front.
+  TextMouth can also check feeds in the background.
+  In Settings under Feeds, "Refresh feeds every" sets the shortest wait in hours, and iOS decides when to check.
+- Under Feeds you also choose what to list and download and when to delete played downloads.
+  Download on cellular is off at first and applies only to episodes you ask for.
+  Episodes TextMouth downloads on its own still wait for a network without data limits.
+- The section ends with Refresh All Feeds Now, Import OPML… and Export OPML….
+  The last two read and save lists of subscriptions in Files.
+- For one feed, choose Feed Info… on its Library row.
+  The row VoiceOver calls "Folder the feed's downloads go to" changes where its episodes and articles are listed, even those already downloaded.
+  Under This Feed's Settings, you can give that feed its own download and deletion rules.
+- To keep a downloaded episode or article even if you delete its feed, choose Move to Library… on its row and choose a folder.
+- See [Checking feeds in the background](feeds-on-iphone.md#checking-feeds-in-the-background), [Settings for feeds](feeds-on-iphone.md#settings-for-feeds) and [Importing and exporting subscriptions](feeds-on-iphone.md#importing-and-exporting-subscriptions).
+  See also [Feed Info](feeds-on-iphone.md#feed-info-and-show-description) and [Move to Library](feeds-on-iphone.md#move-to-library).
+
+### Book Information for episodes and articles on the iPhone
+- While an episode or article belongs to its feed, Book Info shows the details from the feed, as on the Mac.
+  To edit them, choose Move to Library… on the downloaded item's row first.
+- In the reader, choose Book Info in Book Actions for the same read-only details.
+- See [Book Information for a feed's episode or article](feeds-on-iphone.md#book-information-for-a-feeds-episode-or-article).
+
+### Feed details with VoiceOver on macOS 27
+- On the Mac, VoiceOver now recognizes each detail in Feed Info, a feed item's Book Information and Folder Settings, and the web address in Show Description, as text.
+  It reads each one's name and value once.
+- The iPhone already reads each detail of Feed Info and of a feed item's Book Information, and Show Description's web address, as one line.
+- See [Feed Info](feed-commands.md#feed-info) and [Show Description](feed-commands.md#show-description).
+
+### Listening from the Reading List on the iPhone
+- Open a book from its row in the Reading List and the list decides what plays when it ends.
+  Opening a book from Continue or another Library view doesn't start it on the list.
+- In the Reading List, choose Reading List Options just after Library view.
+  Under "When a book ends", choose Play the book below, Play the book above, or Stop.
+  The switches Skip finished books and Remove books when finished follow.
+- The reader has Previous in Folder and Next in Folder for every book.
+  A book opened from the list also has Previous in Reading List and Next in Reading List.
+  If the book you leave was playing, the next one plays on the same screen.
+- With sync on, look in Settings under Sync for "Keep the reading list's books on this iPhone".
+  Turning it off removes no download.
+- See [Reading List Options on the iPhone](library-window.md#on-the-iphone), [Moving to another book](reader-on-iphone.md#moving-to-another-book) and [Saving space on the iPhone](syncing-on-iphone.md#saving-space-on-the-iphone).
+
+### Adding books at the Reading List
+- On the iPhone, books you add with Open Book…, Import Folder…, New from Text… or Add from URL… while viewing the Reading List join its end.
+  VoiceOver names the folder, Library Root.
+- On the Mac, Add from URL… now adds books to the list too, in the last folder that window showed.
+- See [Importing at the Reading List](library-window.md#importing-at-the-reading-list).
+
+### Stopping a voice just as it starts
+- On the Mac and the iPhone, Where Am I? stops even if you stop it just before the voice begins.
+  So does Speak Info in the Mac's Library, and on the iPhone while VoiceOver is off.
+  With VoiceOver on, the iPhone's Speak Info is a VoiceOver announcement, which TextMouth can't stop.
+  Closing a book as it starts speaking stops the voice too.
+- On the Mac, a second Preview Voice replaces the first at once, even before the first begins.
+- On the iPhone, leaving Settings or the book's Voice sheet stops a preview even as it begins.
+- See [Playback events in the debug log](library-logs.md#playback-events-in-the-debug-log).
+
+### Speak Info and Speak Full Info on the iPhone
+- On a book, folder, feed, episode or article in the Library, swipe up or down to Speak Info for a short summary or Speak Full Info for the details, then double tap.
+- In the reader, use the same actions on the Book Actions button, or choose either command at the end of its menu.
+- VoiceOver says the summary after it finishes speaking, and the book plays on.
+  With VoiceOver off, TextMouth pauses the book while its own voice says the summary.
+- See [Speak Info on the iPhone](library-typing-and-speak-info.md#speak-info-on-the-iphone).
+
+### Making and editing books on the iPhone
+- New from Text…, the third choice in Add to Library, opens New Book from Text with VoiceOver on Title.
+  Type in the field VoiceOver calls "Text content" or use Paste from Clipboard, then press Add to Library.
+- To edit a book's text or an audiobook's transcript, choose Edit Text… on its Library row or in the reader's Book Actions.
+  For an audiobook made from a folder of tracks, Edit Manifest… is there too.
+- To change TextMouth's own words, choose Edit Interface Text… in Settings under Interface Language.
+- All three Edit commands open TextMouth's own editor, which takes files up to 8 MB.
+  If Save fails, VoiceOver says why and the text stays open for you to correct.
+  If iOS closes TextMouth in the background, open the same text again to pick up your draft.
+- Open in Editor, Reload from Editor, Edit Text With… and Edit Manifest With… stay on the Mac because the iPhone app can't open its files in another editor and read your changes back.
+- See [New from Text](adding-books.md#new-from-text), [The editor on the iPhone](reader-on-iphone.md#the-editor) and [Your own words for the interface](settings.md#your-own-words-for-the-interface).
+
+### Reading a book again in another encoding or braille code
+- On the iPhone, open Book Info on the book's Library row or in Book Actions.
+  If the letters came out wrong in a plain text, Markdown, HTML, CSV or TSV file, choose Text Encoding.
+- For a braille book, choose Braille Code.
+  A BRF or BRL book also has Braille File Characters.
+  If a Mac used a braille table the iPhone lacks, the row names it and you can choose another.
+- Each row opens a list with the current choice selected.
+  Choose another, then Read Again to confirm.
+- On both the Mac and the iPhone, if TextMouth closes before it saves the new reading, the next launch restores the old text with your place and bookmarks.
+- See [Reading a book again on the iPhone](book-information.md#the-rows-that-read-a-book-again-on-the-iphone).
+
+### Saving book details in an EPUB
+- On the iPhone, an EPUB's Book Info ends with the switch "Also write to the library's copy of the EPUB file".
+  The switch is off each time you open Book Info.
+  Turn it on and Save writes the title, author, publisher and publication date into that copy too.
+  If the file is only in the cloud, download it first.
+- On both the Mac and the iPhone you can add a missing author, publisher or date even if the EPUB uses an unusual prefix for those fields.
+  Both apps refuse to rewrite a damaged EPUB that lists one of its files as taking up more space in the EPUB than the whole book.
+- See [Book Information on the iPhone](book-information.md#on-the-iphone) and [A book package that is too large](import-progress-and-errors.md#a-book-package-that-is-too-large).
+
+### Decimal marks and French punctuation
+- In the Mac reader's status row, choose the time left for Go to Time or the percent for Go to Percent.
+  Both take your region's decimal mark or a point.
+  In Germany, for example, type 47,5 or 47.5.
+  A percent sign can come first or last in Go to Percent.
+  The percent hint, pitch slider and pitch announcement use the same decimal mark.
+- On the iPhone, the same rules apply in the reader's Go To sheet, and pitch uses the same mark in Settings' Default pitch, the reader's Voice sheet and Export.
+- On the Mac and the iPhone, after Unsubscribe, the sentence about downloads that stay uses the punctuation of your interface language, including the space before a French semicolon.
+- See [Go to Percent and Go to Time](reader-windows.md#go-to-percent-and-go-to-time), [Go To on the iPhone](reader-on-iphone.md#go-tos-value) and [A feed's commands](feed-commands.md#a-feeds-commands).
+
+### Where Kindle pages begin
+- On the Mac and the iPhone, a Kindle page file (.apnx) no longer splits words or makes TextMouth read a hidden title or a generated table of contents.
+  A page where calibre cut a paragraph leaves it whole.
+- The first time you open 0.6.9, TextMouth reads your .mobi, .prc, .azw and .azw3 books again.
+  A book whose text you changed with Edit Text keeps that text, and its pages stay where they were.
+  Books in the cloud wait until they're on the device.
+- On the Mac, a Kindle book imported with its page file can be added back after Remove from Library Only, with its printed pages, where TextMouth refused it before.
+  The iPhone has no Remove from Library Only: removing a book there deletes it.
+- On both, a Kindle book that an older version backed up with its page file now downloads from the sync folder as the book, with its pages.
+- See [Pages in MOBI books](reads-pages-and-limits.md#pages-in-mobi-books) and [Kindle books read again](book-packages.md#kindle-books-read-again).
+
+### When a duplicate finishes importing
+- When you import a duplicate on the Mac or the iPhone, VoiceOver waits to say "Finished importing" until you keep the new copy with Keep Both or Replace Existing.
+  Cancel discards the new copy and brings no such announcement.
+- On the Mac, imports lasting ten seconds or more get this announcement, and the iPhone announces even short imports.
+  On both, it comes after any message about where TextMouth kept your earlier text or about a transcript it didn't use.
+- See [A book that is already in the library](duplicate-books.md#a-book-that-is-already-in-the-library).
+
+### Cancelling a comic book or Word import
+- On both the Mac and the iPhone, Cancel Import, on the import's progress overlay, stops a comic book archive or a Word document (.docx, .docm, .dotx or .dotm) even while TextMouth reads the list of files or the book's details.
+  The cancelled book stays out of the library and brings no failure alert.
+- See [Cancelling an import](import-progress-and-errors.md#cancel-and-speaking-the-overlay) and [Pictures of pages and comic book archives](reads-text-files.md#pictures-of-pages-and-comic-book-archives).
+
+### Files added from a web address
+- On the Mac, an archive you add with Add from URL… is now exempt from After Importing a Book in Storage settings.
+  TextMouth skips the question about deleting the original.
+  The iPhone already keeps your originals.
+- For a file over 2 GB, both apps now call it a file rather than a page, as in "The file at example.com is larger than TextMouth reads."
+  If space runs out and the site gave no size, the message leaves the size out.
+- See [Add from URL](adding-books.md#add-from-url) and [The original file after an import](adding-books.md#the-original-file-after-an-import).
+
+### Long file names
+- On the Mac and the iPhone, TextMouth shortens book folder names and the names of files you add with Add from URL… to fit the disk's limits.
+  This helps with long Chinese, Japanese and Korean names and letters with many accents.
+  The whole name fits in 255 bytes, and a letter keeps at most 31 accents.
+- See [How TextMouth names book folders](book-packages.md#the-library-folder-and-its-packages).
+
+### Damaged DAISY books
+- On the Mac and the iPhone, when TextMouth can't unpack a text or SMIL file it needs for the words or audio, it refuses the book and names the file.
+  A missing file is still skipped, except a DAISY 3 book's text file, without which the book is refused.
+- See [DAISY books](reads-daisy-and-braille.md#daisy-books).
+
+### Word documents older than Word 6
+- The iPhone now says when a document is older than Word 6 and asks you to add it on your Mac, then send the book to the iPhone.
+  Both apps read Word 6 and Word 95 documents.
+  On the iPhone, a Word 1 or Word 2 document is refused as one TextMouth can't read.
+- See [Documents on iOS](import-progress-and-errors.md#documents-on-ios).
+
+### Copy-protected EPUB chapters
+- On the Mac and the iPhone, if TextMouth detects a copy-protected chapter during import, it refuses the whole book with "This EPUB book is copy-protected, and TextMouth can't read copy-protected books."
+  EPUBs that scramble only their fonts still import.
+- See [Ebooks](formats-list.md#ebooks) and [When an import fails](import-progress-and-errors.md#when-an-import-fails).
+
+### Comparing libraries and quitting on the Mac
+- In Storage settings, Compare Libraries now requests each cloud-only file right away, even while TextMouth is busy.
+  If a file hasn't arrived after 30 seconds, it's listed under Files not read.
+- When you quit, TextMouth raises the priority of any work holding up removal of this Mac's session file.
+  The iPhone's library needs no session file, since only TextMouth there uses it.
+- The iPhone has no Compare Libraries, because its library is kept inside the app, so there can be no second copy to compare it with.
+- See [Compare Libraries](where-your-library-lives.md#compare-libraries).
+
+### Temporary copies of archives
+- On the Mac and the iPhone, the next launch removes temporary ZIPs left behind if TextMouth quit soon after opening a RAR, 7z or tar archive or comic.
+- See [RAR archives](reads-text-files.md#rar-archives).
+
+### Damaged ZIP files and EPUBs
+- On the Mac and the iPhone, a ZIP that puts a file's start impossibly far into the archive no longer crashes an import.
+  On the Mac, neither does saving Book Information into an EPUB whose ZIP gives a file an impossibly large size or start, and the iPhone's new save has the same check.
+- When Book Information's Save also writes to the library's copy of an EPUB, and TextMouth can't list every file in it, nothing changes and the message names the first missing file when it can.
+  Before, the Mac's saved copy could lose that file and everything after it.
+- Both apps refuse a ZIP archive holding a link that leads outside it through another link: "The archive holds a link to a file outside it, which is never extracted."
+- See [Checks on ZIP files and EPUBs](import-progress-and-errors.md#a-book-package-that-is-too-large).
+
+### More audiobooks on the iPhone
+- When you add an M4A, M4B, MP4 or MOV file with Opus, AC-3 or Vorbis sound, the iPhone converts it to AAC first, as the Mac does.
+  Books already in the library stay as they are.
+- See [Converted audio on the iPhone](reads-audiobooks.md#converted-audio-on-the-iphone) and [Audiobooks and other sound](formats-list.md#audiobooks-and-other-sound).
+
+### Starting a book with the iPhone Sleep Timer
+- In the reader's Book Actions, set the Sleep Timer.
+  If the timer starts the book, playback waits for VoiceOver to finish the announcement, up to four seconds.
+  You no longer wait out the four seconds just because the announcement has several sentences.
+- See [Book Actions and the Sleep Timer](reader-on-iphone.md#book-actions-and-the-sleep-timer).
+
+### Playing the next file in an audiobook
+- On the Mac and the iPhone, if you start playing near the end of one file, the book goes on to the next file instead of stopping between them.
+  You may hear a short pause before the next file starts.
+- See [How audiobook chapters follow one another](speed-and-memory.md#audiobooks).
+
 ## 0.6.8 (December 14, 2026)
 
 ### Formatted text: a book's own pages

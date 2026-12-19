@@ -29,12 +29,26 @@ enum BookTextEditWording {
         InterfaceText.line("bookTextEdit.explanationTitle", "Edit the Text of \(bookTitle)?")
     }
 
-    /// What the explanation says will happen: five whole sentences, joined
-    /// the way the language joins sentences.
+    /// What the Mac's explanation says will happen: five whole sentences,
+    /// joined the way the language joins sentences.
     static var explanation: String {
+        // Translators: First sentence of the Edit Text explanation. Markdown is the name of a text format.
+        explanation(opening: InterfaceText.line("bookTextEdit.explanation.markdown", "TextMouth opens the book's text in your text editor, as a Markdown file."))
+    }
+
+    /// What the iPhone's editor says above the text the first time Edit
+    /// Text… is used there (FR84): the Mac's explanation, but for its first
+    /// sentence, since the text opens inside TextMouth.
+    static var explanationInApp: String {
+        // Translators: First sentence of the Edit Text explanation on the iPhone, shown above the text in TextMouth's own editor. Markdown is the name of a text format.
+        explanation(opening: InterfaceText.line("bookTextEdit.explanation.inApp", "This is the book's text, as Markdown."))
+    }
+
+    /// An explanation that begins with `opening`, the sentence that says
+    /// where the text opens, and goes on with what both apps say.
+    private static func explanation(opening: String) -> String {
         SentenceWording.joined([
-            // Translators: First sentence of the Edit Text explanation. Markdown is the name of a text format.
-            InterfaceText.line("bookTextEdit.explanation.markdown", "TextMouth opens the book's text in your text editor, as a Markdown file."),
+            opening,
             // Translators: Second sentence of the Edit Text explanation. "<!-- chapter:" is the literal text that begins a chapter line in the file; it stays exactly as written.
             InterfaceText.line("bookTextEdit.explanation.beginning", "Each line beginning with <!-- chapter: starts a chapter; keep those lines."),
             // Translators: Third sentence of the Edit Text explanation. "<!-- page: … -->" is the literal text of a page marker in the file; it stays exactly as written.

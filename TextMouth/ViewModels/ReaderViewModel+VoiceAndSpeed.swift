@@ -48,8 +48,7 @@ extension ReaderViewModel {
         speechService.setPitchRealtime(newPitch)
         book.localPitch = speechService.pitchMultiplier
         saveLocalVoiceSettings()
-        let formatted = String(format: "%.1f", speechService.pitchMultiplier)
-        announceToVoiceOver(VoiceAndSpeedWording.pitchAnnouncement(formatted))
+        announceToVoiceOver(VoiceAndSpeedWording.pitchAnnouncement(speechService.pitchMultiplier))
     }
 
     /// Set voice for this book only. The next chapter, if already rendered
@@ -405,11 +404,14 @@ enum VoiceAndSpeedWording {
         InterfaceText.line("common.countWordsPerMinute", "\(number: wordsPerMinute) words per minute")
     }
 
-    /// Said after the pitch changes: "Pitch 1.2". `pitch` is the multiplier
-    /// with one decimal.
-    static func pitchAnnouncement(_ pitch: String) -> String {
+    /// Said after the pitch changes: "Pitch 1.2", the multiplier `pitch` to
+    /// one decimal place as the interface locale writes it ("Tonhöhe 1,2" in
+    /// Germany), as the pitch slider's own value writes it
+    /// (`SpeechService.pitchLabel`).
+    static func pitchAnnouncement(_ pitch: Double) -> String {
+        let multiplier = pitch.interfaceTenths()
         // Translators: Announcement of the voice's new pitch after it changed. %@ is the pitch multiplier with one decimal, such as 1.2.
-        InterfaceText.line("voiceAndSpeed.pitchAnnouncement", "Pitch \(pitch)")
+        return InterfaceText.line("voiceAndSpeed.pitchAnnouncement", "Pitch \(multiplier)")
     }
 
     /// Said after a voice is chosen for the book alone.

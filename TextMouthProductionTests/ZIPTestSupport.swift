@@ -98,6 +98,36 @@ func setRecordedChecksum(of member: String, in url: URL, to checksum: UInt32) th
     try rewriteRecordedField(at: (central: 16, local: 14), of: member, in: url, to: checksum)
 }
 
+/// The two headers a ZIP archive keeps for each member, as the ZIP format
+/// lays them out: the local file header just before the member's data, and
+/// the member's record in the central directory.
+enum ZIPHeaderKind {
+    case local
+    case central
+
+    /// The header's signature: "PK\3\4" for a local file header, "PK\1\2"
+    /// for a central directory record.
+    var signature: [UInt8] { self == .local ? [0x50, 0x4B, 0x03, 0x04] : [0x50, 0x4B, 0x01, 0x02] }
+    /// Where the header keeps the 16-bit length of its name.
+    var nameLengthField: Int { self == .local ? 26 : 28 }
+    /// Where the header's name starts, just past its fixed fields.
+    var nameStart: Int { self == .local ? 30 : 46 }
+}
+
+/// Where each `kind` header that names `member` starts in the ZIP `bytes`,
+/// in the order they come; found as they are asked for, so a caller that
+/// wants only the first stops there.
+private func headerStarts(of kind: ZIPHeaderKind, naming member: String, in bytes: [UInt8]) -> LazyFilterSequence<Range<Int>> {
+    let name = Array(member.utf8)
+    let signature = kind.signature
+    return (0..<max(0, bytes.count - kind.nameStart)).lazy.filter { start in
+        guard bytes[start..<start + 4].elementsEqual(signature) else { return false }
+        let length = Int(bytes[start + kind.nameLengthField]) | Int(bytes[start + kind.nameLengthField + 1]) << 8
+        let nameEnd = start + kind.nameStart + length
+        return nameEnd <= bytes.count && bytes[(start + kind.nameStart)..<nameEnd].elementsEqual(name)
+    }
+}
+
 /// Rewrites the 32-bit little-endian field that sits `offsets.central`
 /// bytes into `member`'s central directory header and `offsets.local` bytes
 /// into its local header, in the ZIP archive at `url`, to `value`.
@@ -109,29 +139,23 @@ private func rewriteRecordedField(
     to value: UInt32
 ) throws {
     var bytes = [UInt8](try Data(contentsOf: url))
-    let name = Array(member.utf8)
-    // Each header: its signature, where its name's length is kept, where the
-    // name starts, and where the field is kept, as the ZIP format lays them out.
-    let headers: [(signature: [UInt8], nameLength: Int, nameStart: Int, field: Int)] = [
-        ([0x50, 0x4B, 0x01, 0x02], 28, 46, offsets.central),
-        ([0x50, 0x4B, 0x03, 0x04], 26, 30, offsets.local)
-    ]
-    var rewritten = 0
-    for header in headers {
-        for start in 0..<max(0, bytes.count - header.nameStart) where bytes[start..<start + 4].elementsEqual(header.signature) {
-            let length = Int(bytes[start + header.nameLength]) | Int(bytes[start + header.nameLength + 1]) << 8
-            let nameEnd = start + header.nameStart + length
-            guard nameEnd <= bytes.count, bytes[(start + header.nameStart)..<nameEnd].elementsEqual(name) else { continue }
-            for byte in 0..<4 {
-                bytes[start + header.field + byte] = UInt8(truncatingIfNeeded: value >> (8 * UInt32(byte)))
-            }
-            rewritten += 1
-        }
-    }
-    guard rewritten == 2 else {
+    // Where the field sits in each header that names the member.
+    var fields: [Int] = []
+    fields += headerStarts(of: .central, naming: member, in: bytes).map { $0 + offsets.central }
+    fields += headerStarts(of: .local, naming: member, in: bytes).map { $0 + offsets.local }
+    guard fields.count == 2 else {
         throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "No headers name \(member) in \(url.path)"])
     }
+    for field in fields {
+        bytes.replaceSubrange(field..<field + 4, with: littleEndian(UInt64(value), count: 4))
+    }
     try Data(bytes).write(to: url)
+}
+
+/// The `count` low bytes of `value`, least significant first, as a ZIP
+/// archive keeps its numbers.
+private func littleEndian(_ value: UInt64, count: Int = 8) -> [UInt8] {
+    (0..<count).map { UInt8(truncatingIfNeeded: value >> (8 * UInt64($0))) }
 }
 
 /// Overwrite the first bytes of `member`'s data in the ZIP at `url` with
@@ -146,27 +170,39 @@ func damageData(of member: String, in url: URL, byteCount: Int = 8) throws {
     try Data(bytes).write(to: url)
 }
 
+/// Overwrite the signature of `member`'s `kind` header in the ZIP at `url`
+/// with zeros, as a damaged copy can leave it. ZIPFoundation then cannot
+/// read the member, so its listing of the archive ends there and says
+/// nothing of the members after it (B65). A damaged local header leaves the
+/// member's record in the central directory whole; a damaged record leaves
+/// the central directory unreadable from there on.
+/// - Throws: when no `kind` header names `member`.
+func damageHeader(_ kind: ZIPHeaderKind, of member: String, in url: URL) throws {
+    var bytes = [UInt8](try Data(contentsOf: url))
+    guard let start = headerStarts(of: kind, naming: member, in: bytes).first else {
+        throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "No \(kind) header names \(member) in \(url.path)"])
+    }
+    bytes.replaceSubrange(start..<start + 4, with: [0, 0, 0, 0])
+    try Data(bytes).write(to: url)
+}
+
 /// Where `member`'s data starts in the ZIP `bytes`: just past its local
 /// file header, which is the signature "PK\3\4", 26 bytes of fields
 /// (the name's length at offset 26, the extra field's at 28), the name,
 /// and the extra field. ZIPFoundation keeps this offset internal.
 private func zipDataOffset(of member: String, in bytes: [UInt8]) -> Int? {
-    let signature: [UInt8] = [0x50, 0x4B, 0x03, 0x04]
-    let name = Array(member.utf8)
-    /// The little-endian 16-bit field at `offset` in the header at `header`.
-    func field(_ header: Int, _ offset: Int) -> Int {
+    let local = ZIPHeaderKind.local
+    guard let header = headerStarts(of: local, naming: member, in: bytes).first else { return nil }
+    /// The little-endian 16-bit field at `offset` in the header.
+    func field(_ offset: Int) -> Int {
         Int(bytes[header + offset]) | Int(bytes[header + offset + 1]) << 8
     }
-    for header in 0..<max(0, bytes.count - 30) where bytes[header..<header + 4].elementsEqual(signature) {
-        let nameStart = header + 30
-        let nameEnd = nameStart + field(header, 26)
-        guard nameEnd <= bytes.count, bytes[nameStart..<nameEnd].elementsEqual(name) else { continue }
-        return nameEnd + field(header, 28)
-    }
-    return nil
+    // The fixed fields, the name, then the extra field, whose length is
+    // kept just after the name's.
+    return header + local.nameStart + field(local.nameLengthField) + field(local.nameLengthField + 2)
 }
 
-/// Makes the ZIP archive at `url` declare ZIP64 sizes for its members, as a
+/// Makes the ZIP archive at `url` declare ZIP64 values for its members, as a
 /// crafted archive does: `sizes` gives the uncompressed size to declare for
 /// each member it names (by its path inside the archive), and `compressed`
 /// the compressed size; a member named in only one of them keeps its real
@@ -174,13 +210,25 @@ private func zipDataOffset(of member: String, in bytes: [UInt8]) -> Int? {
 /// are 0xFFFFFFFF and the figures follow in a ZIP64 extra field (the
 /// uncompressed size, then the compressed size, 8 bytes each), with the
 /// version needed to extract raised to 45, which marks the entry as ZIP64.
+/// `offsets` gives the offset of a member's local header the same way (the
+/// header's offset field is 0xFFFFFFFF and the figure ends the extra field),
+/// and a member may be named in all three. `dataDescriptors` names members
+/// whose central directory header also says a data descriptor follows their
+/// data (general purpose flag bit 3), which ZIPFoundation then looks for at
+/// the end of the data the sizes say, wherever that is.
 /// The data and the local headers are left alone, so the archive lies about
-/// its sizes. Sizes of 2^63 and more are what an `Int64` cannot hold, which
-/// a reader that converts one without care traps on.
+/// its sizes and offsets. Values of 2^63 and more are what an `Int64` cannot
+/// hold, which a reader that converts one without care traps on.
 /// - Throws: when the archive is not one `makeTemporaryZip` writes (no
 ///   comment, its central directory just before its end record).
-func setRecordedZIP64Sizes(_ sizes: [String: UInt64], compressed: [String: UInt64] = [:], in url: URL) throws {
-    let named = Set(sizes.keys).union(compressed.keys)
+func setRecordedZIP64Values(
+    sizes: [String: UInt64] = [:],
+    compressed: [String: UInt64] = [:],
+    offsets: [String: UInt64] = [:],
+    dataDescriptors: Set<String> = [],
+    in url: URL
+) throws {
+    let named = Set(sizes.keys).union(compressed.keys).union(offsets.keys).union(dataDescriptors)
     let bytes = [UInt8](try Data(contentsOf: url))
     /// An error that names what in the archive is not as the helper needs it.
     func unexpected(_ what: String) -> Error {
@@ -189,8 +237,6 @@ func setRecordedZIP64Sizes(_ sizes: [String: UInt64], compressed: [String: UInt6
     /// The little-endian 16-bit and 32-bit numbers at `offset` in `bytes`.
     func word16(_ offset: Int) -> Int { Int(bytes[offset]) | Int(bytes[offset + 1]) << 8 }
     func word32(_ offset: Int) -> Int { word16(offset) | word16(offset + 2) << 16 }
-    /// The 8 bytes of `value`, least significant first.
-    func littleEndian(_ value: UInt64) -> [UInt8] { (0..<8).map { UInt8(truncatingIfNeeded: value >> (8 * UInt64($0))) } }
 
     // The end record, 22 bytes with no comment, says where the directory is.
     let end = bytes.count - 22
@@ -208,15 +254,27 @@ func setRecordedZIP64Sizes(_ sizes: [String: UInt64], compressed: [String: UInt6
         var header = Array(bytes[position..<position + 46 + nameLength + extraLength + commentLength])
         let name = String(decoding: header[46..<46 + nameLength], as: UTF8.self)
         if named.contains(name) {
+            // The ZIP64 field's data, in the order the format gives: the sizes, then the offset.
+            var zip64Data: [UInt8] = []
             // The sizes to declare: those asked for, the real ones otherwise.
-            let size = sizes[name] ?? UInt64(word32(position + 24))
-            let compressedSize = compressed[name] ?? UInt64(word32(position + 20))
-            header[6] = 45 // the version needed to extract: ZIP64
-            for field in [20, 24] { header.replaceSubrange(field..<field + 4, with: [0xFF, 0xFF, 0xFF, 0xFF]) }
-            // The ZIP64 field: id 1, 16 bytes of data, after the extra fields there are.
-            let zip64: [UInt8] = [0x01, 0x00, 0x10, 0x00] + littleEndian(size) + littleEndian(compressedSize)
-            header.replaceSubrange(30..<32, with: [UInt8(truncatingIfNeeded: extraLength + zip64.count), UInt8(truncatingIfNeeded: (extraLength + zip64.count) >> 8)])
-            header.insert(contentsOf: zip64, at: 46 + nameLength + extraLength)
+            if sizes[name] != nil || compressed[name] != nil {
+                let size = sizes[name] ?? UInt64(word32(position + 24))
+                let compressedSize = compressed[name] ?? UInt64(word32(position + 20))
+                for field in [20, 24] { header.replaceSubrange(field..<field + 4, with: [0xFF, 0xFF, 0xFF, 0xFF]) }
+                zip64Data += littleEndian(size) + littleEndian(compressedSize)
+            }
+            if let offset = offsets[name] {
+                header.replaceSubrange(42..<46, with: [0xFF, 0xFF, 0xFF, 0xFF])
+                zip64Data += littleEndian(offset)
+            }
+            if dataDescriptors.contains(name) { header[8] |= 0x08 } // general purpose flag bit 3
+            if !zip64Data.isEmpty {
+                header[6] = 45 // the version needed to extract: ZIP64
+                // The ZIP64 field: id 1 and the size of its data, after the extra fields there are.
+                let zip64: [UInt8] = [0x01, 0x00, UInt8(zip64Data.count), 0x00] + zip64Data
+                header.replaceSubrange(30..<32, with: littleEndian(UInt64(extraLength + zip64.count), count: 2))
+                header.insert(contentsOf: zip64, at: 46 + nameLength + extraLength)
+            }
             raised += 1
         }
         directory += header
@@ -226,6 +284,47 @@ func setRecordedZIP64Sizes(_ sizes: [String: UInt64], compressed: [String: UInt6
 
     // The end record's size of the directory grows with the headers.
     var endRecord = Array(bytes[end...])
-    endRecord.replaceSubrange(12..<16, with: (0..<4).map { UInt8(truncatingIfNeeded: directory.count >> (8 * $0)) })
+    endRecord.replaceSubrange(12..<16, with: littleEndian(UInt64(directory.count), count: 4))
     try Data(Array(bytes[..<directoryStart]) + directory + endRecord).write(to: url)
+}
+
+/// Makes the end record of the ZIP archive at `url` state `size` as the
+/// size of its central directory, leaving the directory alone, as a damaged
+/// or crafted archive can. A size the end record's 32-bit field cannot hold
+/// goes in a ZIP64 end record and its locator, written just before the end
+/// record, whose own field then says 0xFFFFFFFF, as the format has it.
+/// - Throws: when the archive is not one `makeTemporaryZip` writes (no
+///   comment, no ZIP64 end record).
+func setRecordedDirectorySize(_ size: UInt64, in url: URL) throws {
+    let bytes = [UInt8](try Data(contentsOf: url))
+    // The end record, 22 bytes with no comment.
+    let end = bytes.count - 22
+    guard end >= 0, Array(bytes[end..<end + 4]) == [0x50, 0x4B, 0x05, 0x06] else {
+        throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "No end record in \(url.lastPathComponent)"])
+    }
+    var endRecord = Array(bytes[end...])
+    guard size >= 0xFFFF_FFFF else {
+        endRecord.replaceSubrange(12..<16, with: littleEndian(size, count: 4))
+        try Data(Array(bytes[..<end]) + endRecord).write(to: url)
+        return
+    }
+    /// The little-endian number of `count` bytes at `offset` in the end record.
+    func field(_ offset: Int, _ count: Int) -> UInt64 {
+        (0..<count).reduce(0) { $0 | UInt64(endRecord[offset + $1]) << (8 * UInt64($1)) }
+    }
+    let entries = field(10, 2)
+    // The ZIP64 end record: its signature, the size of the rest of it (44),
+    // the versions that made it and that reading it needs (4.5), this disk
+    // and the directory's (0), the entries on this disk and in all, the
+    // directory's size, and where the directory starts.
+    var record: [UInt8] = [0x50, 0x4B, 0x06, 0x06]
+    record += littleEndian(44) + littleEndian(45, count: 2) + littleEndian(45, count: 2)
+    record += littleEndian(0, count: 4) + littleEndian(0, count: 4)
+    record += littleEndian(entries) + littleEndian(entries) + littleEndian(size) + littleEndian(field(16, 4))
+    // Its locator: its signature, the disk the record is on, where the
+    // record starts (where the end record started), and the disks in all.
+    var locator: [UInt8] = [0x50, 0x4B, 0x06, 0x07]
+    locator += littleEndian(0, count: 4) + littleEndian(UInt64(end)) + littleEndian(1, count: 4)
+    endRecord.replaceSubrange(12..<16, with: [0xFF, 0xFF, 0xFF, 0xFF])
+    try Data(Array(bytes[..<end]) + record + locator + endRecord).write(to: url)
 }

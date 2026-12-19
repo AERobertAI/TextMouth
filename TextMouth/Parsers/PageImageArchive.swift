@@ -69,13 +69,16 @@ package struct PageImageArchive: PageImageBook {
     ///   `EncryptedArchiveError` when an entry is protected by a password,
     ///   `RARError` or `SevenZipError` for a comic kept in a RAR or 7z
     ///   archive that cannot be read, and `ImportCancelled` when the import
-    ///   running this is cancelled while the archive's entries are listed.
+    ///   is cancelled while opening or listing the archive or reading ComicInfo.
     package init(url: URL, maximumPages: Int = PageImageWording.maximumPages) throws {
         // A password-protected archive is refused in words that say so (B27).
         try UnlockedSources.refuseIfLocked(at: url)
         let archive: Archive
         do {
             archive = try UnlockedSources.openArchive(at: url)
+        } catch is ImportCancelled, is CancellationError {
+            // A decoder can stop before there is a ZIP to read.
+            throw ImportCancelled()
         } catch let refusal as any OwnArchiveError {
             // A comic kept in a RAR or 7z archive (.cbr, FMT58; .cb7, FMT60) says why it cannot be read.
             throw refusal
@@ -83,7 +86,7 @@ package struct PageImageArchive: PageImageBook {
             throw PageImageError.notAnArchive
         }
         let contents = try Self.contents(of: archive, maximumPages: maximumPages)
-        let comicInfo = contents.comicInfo.flatMap { Self.comicInfo(in: $0, of: archive) }
+        let comicInfo = try contents.comicInfo.flatMap { try Self.comicInfo(in: $0, of: archive) }
         let pages = contents.pictures.enumerated().compactMap { index, entry -> (entry: Entry, listing: PageImageComicInfo.Page?)? in
             let listing = comicInfo?.pages[index]
             return listing?.isDeleted == true ? nil : (entry, listing)
@@ -184,10 +187,10 @@ package struct PageImageArchive: PageImageBook {
     /// What `entry`, a ComicInfo.xml, says, or nil when it is too large or
     /// cannot be read: it is only a description, so a book never fails for
     /// it.
-    private static func comicInfo(in entry: Entry, of archive: Archive) -> PageImageComicInfo? {
+    private static func comicInfo(in entry: Entry, of archive: Archive) throws -> PageImageComicInfo? {
         guard let read = try? ArchiveEntryReader.read(entry, in: archive, limit: maximumComicInfoBytes),
               entry.checksum == 0 || read.checksum == entry.checksum else { return nil }
-        return PageImageComicInfo(data: read.data)
+        return try PageImageComicInfo(data: read.data)
     }
 
     // MARK: - The Book's Names
@@ -196,10 +199,16 @@ package struct PageImageArchive: PageImageBook {
     /// ComicInfo.xml (`PageImageComicInfo.bookTitle`, `.writer`), each nil
     /// when it names none; nil when the archive cannot be read. Reading a
     /// book's names never fails an import, so the import's own reading of
-    /// the pages says what is wrong.
-    package static func metadata(ofArchiveAt url: URL) -> (title: String?, author: String?)? {
-        guard let archive = try? PageImageArchive(url: url), let info = archive.comicInfo else { return nil }
-        return (info.bookTitle, info.writer)
+    /// the pages says what is wrong. Cancel alone ends the import here.
+    package static func metadata(ofArchiveAt url: URL) throws -> (title: String?, author: String?)? {
+        do {
+            guard let info = try PageImageArchive(url: url).comicInfo else { return nil }
+            return (info.bookTitle, info.writer)
+        } catch let cancelled as ImportCancelled {
+            throw cancelled
+        } catch {
+            return nil
+        }
     }
 }
 
@@ -269,9 +278,14 @@ package struct PageImageComicInfo: Equatable {
     /// What ComicInfo.xml's bytes `data` say; nil when they cannot be read
     /// safely or are not well formed, which the guard and the parser decide
     /// as for every XML part of a book (`PackageSAXParser`).
-    package init?(data: Data) {
+    /// Cancel during the guard or parse ends the import.
+    package init?(data: Data) throws {
         let parser = ComicInfoParser(data: data)
-        guard (try? parser.parseDocument()) != nil else { return nil }
+        do {
+            try parser.parseDocument()
+        } catch is ComicInfoUnreadable {
+            return nil
+        }
         self = parser.info
     }
 
@@ -328,10 +342,12 @@ private final class ComicInfoParser: PackageSAXParser {
         )
     }
 
+    /// Check for Cancel before reading each group of elements.
     func parser(
         _ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
         qualifiedName: String?, attributes attributeDict: [String: String]
     ) {
+        if stopIfCancelled(parser) { return }
         path.append(ParserUtilities.stripNamespacePrefix(elementName))
         text = ""
         // A picture's entry: <ComicInfo><Pages><Page Image="0" Type="…" Bookmark="…"/>.

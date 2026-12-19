@@ -10,6 +10,10 @@ How books are added is in [Adding books](adding-books.md).
 
 - When a book's content is already in the library, TextMouth asks whether to keep both, replace the existing book, or cancel.
   The iPhone asks too, in a sheet of its own, and Replace Existing works there as below.
+- VoiceOver waits to say "Finished importing" and how chapters were named until Keep Both or Replace Existing has kept the copy.
+  The Mac says "Finished importing" for imports of ten seconds or more, the iPhone even for a short one.
+  On both, any message about your earlier text or a transcript that wasn't used comes first.
+  Cancel discards the new copy, and VoiceOver says no "Finished importing".
 - A feed's episode or article holding the same file doesn't count.
 - The question says which file matches which book, as in "“Moby-Dick.epub” matches “Moby-Dick”, already in your library.
   Replace the existing copy, or keep both as separate books?", and then, after a blank line, what Replace Existing keeps of the existing copy and where its files go:
@@ -44,6 +48,7 @@ Which transcript an audiobook keeps (0.4.2), when both copies have one and the n
 - The question tells you which of the two will happen before you answer.
 - After the answer, when a file was not used, VoiceOver hears "“lecture.vtt” beside the audio wasn't attached: Replacing kept the existing copy's transcript.
   To use it, open the book and choose Attach Transcript… from the Book menu."
+  On the iPhone it ends "choose Attach Transcript… in Book Actions."
 - When each of several tracks brought a file, one sentence names them together and gives no Attach Transcript… advice, since that command takes one file for the whole book.
   "The transcript files beside the audio weren't attached: Replacing kept the existing copy's transcript."
 
@@ -199,7 +204,7 @@ Replace Existing makes the new copy the same book as the existing one, under the
 <!-- id: offer-transcribe-after-importing; keys: Offer to transcribe, Playback tab, No Thanks, Not Now; src: TextMouth/ViewModels/TranscriptionOffers.swift, TextMouth/Models/TranscriptionWording.swift -->
 
 - With Offer to transcribe after importing an audiobook on, in the Playback tab of Settings, TextMouth asks after each audiobook it imports, on a Mac that can transcribe, whether to transcribe it, after that import's other questions (see [Transcribing an audiobook](transcribing.md)).
-- The iPhone never asks, since it can't transcribe yet.
+- The iPhone asks too, once the switch is on in its Settings, Transcription.
 
 ## Questions about imports wait their turn
 <!-- id: questions-about-imports-wait-their; keys: queue of questions, ImportDecisionQueue, Return, Escape, Duplicate Book Found 2 of 5; src: TextMouth/Models/ImportDecisionQueue.swift, TextMouth/Models/ImportDecision.swift -->

@@ -7,12 +7,13 @@ The import overlay, every refusal's sentence, and the Book Imported alert are in
 The duplicate question, Replace Existing, and the questions that wait their turn are in [Duplicate books and Replace Existing](duplicate-books.md).
 
 ## The Add to Library sheet
-<!-- id: add-library-sheet; keys: plus button, toolbar, AddToLibraryChoice, ways to add, hints, Escape; src: TextMouth/Models/AddToLibraryWording.swift, TextMouth/Models/AddToLibraryChoice.swift, TextMouth/Views/Library/AddToLibrarySheet.swift; status: incomplete; issues: FR85 -->
+<!-- id: add-library-sheet; keys: plus button, toolbar, AddToLibraryChoice, ways to add, hints, Escape; src: TextMouth/Models/AddToLibraryWording.swift, TextMouth/Models/AddToLibraryChoice.swift, TextMouth/Views/Library/AddToLibrarySheet.swift; status: incomplete; issues: FU68 -->
 
-- Add to Library, the plus button in the Library window's toolbar, opens a sheet with every way to add to the library.
-- It takes the place of the toolbar's Import, New from Text, and Add Feed buttons, whose commands are all in the sheet.
+- Add to Library, the plus button in the Library toolbar, opens the sheet.
+- At the Reading List, books from Open Book…, Import Folder…, New from Text… and Add from URL… join its end, and a recording from New Recording… doesn't.
+  The Mac puts the books in the folder the window showed last, the iPhone in Library Root.
 - VoiceOver calls the button "Add to Library", and its hint is "Opens a sheet to open a book, import a folder, make a book from text, record audio, add a feed, or add from a web address".
-- When the window lists no books and has no Continue button, VoiceOver's focus starts on it, where it started on the Import button before.
+- In an empty window without Continue, VoiceOver starts on Add to Library.
 - The sheet has a heading, "Add to Library", a button for each way to add, and Cancel, which Escape presses.
   VoiceOver starts on the first button.
 - The buttons come in the order below, with what each does written under it, which VoiceOver speaks as the button's hint:
@@ -27,8 +28,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 - Cancel, or Escape, closes the sheet and does nothing.
 - A button is dimmed when you have set its action to work only in reader windows, which you can for Open Book…, New from Text…, and New Recording…, under Works in in the Shortcuts tab of Settings.
   Its hint then ends "Not available in this window."
-- On the iPhone, the Library's Add to Library button opens a sheet of Open Book…, Import Folder…, New Recording…, Add Feed…, and Add from URL…, which ends with "Transcribing audio is only on the Mac for now."
-  New from Text… is not built for the iPhone yet.
+- On the iPhone, the Library's Add to Library button opens a sheet of Open Book…, Import Folder…, New from Text…, New Recording…, Add Feed…, and Add from URL…
 
 ## Open Book… and Finder
 <!-- id: open-book-finder; keys: Open With, document types, Info.plist, LSHandlerRank, default app, Pentax raw; src: TextMouth/Resources/Info.plist, TextMouth/Services/FileImportService.swift, TextMouth/App/MenuCommands.swift -->
@@ -68,7 +68,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 - A package for a book the library lists opens that book, and a copy of the package, such as a Finder duplicate, or the old copy that Replace Existing left in the Trash and you put back, opens the listed book and never takes its place.
 
 ## New from Text…
-<!-- id: adding-new-from-text; keys: New Book from Text, TextInputView, paste, clipboard, editor, Shift-Command-T, Untitled; src: TextMouth/Views/Library/TextInputView.swift, TextMouth/Models/KeyboardShortcut.swift -->
+<!-- id: adding-new-from-text; keys: New Book from Text, TextInputView, paste, clipboard, editor, Shift-Command-T, Untitled; src: TextMouth/Views/Library/TextInputView.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Phone/PhoneNewFromText.swift, TextMouth/Platform/iOS/Views/Import/PhoneNewFromTextSheet.swift -->
 
 - File menu, New from Text… makes a book from text you type or paste.
 - Its key, Shift-Command-T, works in Library windows, and with no window open, when it opens New from Text… in a new Library window.
@@ -92,6 +92,16 @@ The duplicate question, Replace Existing, and the questions that wait their turn
     - If it was read as Windows-1252 only for want of a better guess and holds characters beyond ASCII: "The text was reloaded, but the editor's file does not say what encoding it is in, so some characters may be wrong.
       Check the text, or save the file in the editor as UTF-8 and choose Reload from Editor again."
     - That note stays only while the text is as it was reloaded.
+- On the iPhone, New from Text… is a row of the Add to Library sheet, and opens the New Book from Text screen.
+  - VoiceOver reads its title, Cancel, the Title field, where its focus starts, the Author field, Paste from Clipboard, the text area, and Add to Library.
+  - The text area takes typing, dictation, and the system's own Paste, and VoiceOver and braille read its text as its value.
+  - The first Paste from Clipboard may bring iOS's question whether TextMouth may paste.
+    No text on the clipboard brings the Mac's sentence above; a refusal (Don't Allow Paste, or Paste from Other Apps set to Deny) brings its own, which says what lets the paste through.
+  - Add to Library is dimmed, with the hint "Enter some text first.", until there is text.
+    It closes the screen and puts the book in the folder the Library showed, or in Library Root at the Reading List, and focus stays where it was in the Library.
+    VoiceOver then says "Finished importing" and the book's title.
+  - Text the library already holds brings the question any duplicate does, and "Finished importing" waits for Keep Both or Replace Existing (see [Duplicate books and Replace Existing](duplicate-books.md)).
+  - Open in Editor and Reload from Editor are only on the Mac: iOS lets an app open no file in another app's editor and read it back.
 
 ## New Recording…
 <!-- id: new-recording; keys: record, microphone, Option-Command-N, audiobook; src: TextMouth/Views/Recording/RecordingWording.swift, TextMouth/App/MenuCommands.swift -->
@@ -177,6 +187,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   A .vtt file is a transcript, not a book.
   To use it, import its audio, open the book, and choose Attach Transcript… from the Book menu."
   For a .srt file it says ".srt".
+  On the iPhone it ends "choose Attach Transcript… in Book Actions."
 - If the audio's own import is skipped, as a duplicate or a refused file is, a transcript chosen with it is dropped too, silently.
 
 ## A Kindle book chosen with its .apnx file
@@ -238,23 +249,23 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 ## Add from URL…
 <!-- id: add-from-url; keys: web address, URL, web page, reader mode, download, Reload from Web, FR67; src: TextMouth/Views/Library/AddFromURLSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/Services/Web/WebFetcher.swift; status: incomplete; issues: FR73 -->
 
-- Library menu, Add from URL…, or the Add from URL… button of the Add to Library sheet (above), adds a book or a web page from its web address.
-  It has no key until you give it one in the Shortcuts tab of Settings.
-  On the iPhone it is a row of the Add to Library sheet.
+- Choose Add from URL… in the Mac's Library menu or in Add to Library on either device.
+  You can assign a key in Shortcuts on the Mac.
 - The sheet has a Web address field, Add, and Cancel.
   Type or paste the address of a book, an audio file, or a web page.
+  Any format TextMouth reads from a file, it reads from an address too.
   An address with no http or https in front is read as https.
 - Once you pause typing, TextMouth warns about two kinds of address.
   For plain http it says "This address isn't private (http): others on the network can see what you fetch."
   For one on your home or office network it says "This address is on your own network.
   The system may ask for permission to reach it."
 - Add says "Checking the address…" while it fetches.
-  The sheet stays until the file has come, and closes when the import begins; the import then shows its progress and asks its questions as for any book.
-  A failure leaves the sheet and the address as they were, with a sentence that says why, which VoiceOver speaks.
-- TextMouth reads any format it reads from a file.
-  An address that gives a kind of file it can't read is refused: "TextMouth can't read the kind of file at that address."
-  A file may be up to 2 GB, and a web page up to 25 MB.
-  The disk must have room for the file.
+  The sheet closes when import begins, and the import shows its progress and asks its questions as for any book.
+  On failure it keeps the address and VoiceOver says why.
+- An unsupported file brings "TextMouth can't read the kind of file at that address."
+  Over 2 GB for a file or 25 MB for a page, the message is "The file at example.com is larger than TextMouth reads." or "The page at example.com is larger than TextMouth reads."
+  If space runs out, you hear "There isn't enough free storage for this file."
+  When the site gives the size, the message includes it, as in "There isn't enough free storage for this file (61 MB)."
 - A web page is read in reader mode, which keeps the article and leaves out the menus, sidebars, and comments, and the book is named by the page's title.
   See Web address and Reading in [Book Information](book-information.md#web-address-and-reading).
 - An address a book was already added from is fetched again, and the import asks what it asks of a duplicate file: Replace Existing, Keep Both, or neither.
@@ -332,10 +343,11 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 ## The original file after an import
 <!-- id: original-file-after-import; keys: After Importing a Book, Keep Original, Delete After Import, Ask Each Time, .rtfd, Show Package Contents; src: TextMouth/Models/OriginalFileDeletionWording.swift, TextMouth/Services/FileImportService.swift -->
 
-- Storage settings decide what happens to the original file after an import: keep it (the default), delete it, or ask each time.
-- A folder imported with Import Folder… is the exception, as described there, and so is an .rtfd, which is a folder too: it is never deleted or offered for deletion.
+- After Importing a Book in Storage settings can keep the original (the default), delete it or ask.
+- That setting skips TextMouth's own downloads from Add from URL…, including archives.
+- Import Folder… folders and .rtfd folders are always kept.
 - When After Importing a Book is set to Delete After Import or Ask Each Time, an alert titled "Book Imported" says "The original file was kept: it is a folder, and an import never deletes a folder.", and the book is added without opening, even if it came from Finder.
-- A file inside a book's package, a folder ending in .tmb, or inside TextMouth's data directory is never deleted or offered for deletion, whatever After Importing a Book says: such a file, opened with Show Package Contents and Open With, is a copy of part of a book that is still in the library.
+- TextMouth also keeps files opened inside a .tmb package or its own data directory, since they can be part of a book still in the library.
 - It is kept with nothing said, and the debug log notes it.
 
 ## A ZIP holding a DAISY book with audio

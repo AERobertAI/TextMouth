@@ -4,7 +4,7 @@
 Part of [TextMouth's documentation](../../README.md).
 
 ## The tabs
-<!-- id: tabs; keys: Preferences, tab bar, Voice tab, Feeds tab, slider value, scrolling tab, VoiceOver slider, iPhone sections; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Phone/PhoneSettingsModel.swift; status: incomplete; issues: DR32, FR53, FR87, FR91, FR92, FR93 -->
+<!-- id: tabs; keys: Preferences, tab bar, Voice tab, Feeds tab, slider value, scrolling tab, VoiceOver slider, iPhone sections; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Phone/PhoneSettingsModel.swift; status: incomplete; issues: FR87, FR91, FR92, FR93 -->
 
 Settings has these tabs.
 
@@ -12,8 +12,10 @@ Voice, Playback, Shortcuts, Text (substitution rules and repeated symbols), Brai
 Every tab but Text and Library scrolls when it is taller than the window, its groups in boxes, and Tab, and VoiceOver as it moves, bring each control into view; the Text tab's rule list and the Library tab's list of views scroll by themselves.
 A slider is labelled by its setting alone, as "Speed" or "Bluetooth disconnect delay", since VoiceOver names the kind of control itself, and the value shown beside a slider is read once, as the slider's value, with its unit.
 
-On the iPhone, Settings is one list of sections, each under a heading: Voice, Navigation, Rewind on Resume, Punctuation Pauses, End of Book, Audiobooks, Sleep Timer, Reading, Braille, Times, Pages, Pictures, Transcription, Removal Behavior, Statistics, Interface Language, About, and Sync.
-It has no Shortcuts, Text, Sounds, Library, or Feeds settings, and of the Storage tab's groups it has only Removal Behavior and Sync.
+On the iPhone, Settings is one list of sections, each under a heading that VoiceOver's Headings rotor moves by.
+They are Voice, Navigation, Rewind on Resume, Punctuation Pauses, Text, End of Book, Audiobooks, Sleep Timer, Reading, Braille, Times, Pages, Pictures, Transcription, Feeds, Removal Behavior, Statistics, Interface Language, About, and Sync.
+Its Feeds section is in [Settings for feeds](feeds-on-iphone.md#settings-for-feeds).
+It has no Shortcuts, Sounds, or Library settings, and of the Storage tab's groups it has only Removal Behavior and Sync.
 The Mac's sounds are files of macOS itself, outside the folders an iPhone app works in (see [Sound effects](reader-speech-problems.md#sound-effects)); the other missing settings are not built for the iPhone yet, as each tab's section or page says.
 
 Four tabs have pages of their own, and this page holds the rest:
@@ -65,7 +67,7 @@ A choice made in System Settings reaches TextMouth the next time it opens, and t
 The picker and System Settings do not change the language of the voice, which speaks a book in the voice's own language, the transcription language (see [Transcribing an audiobook](transcribing.md)), or the braille language (see the Braille tab).
 
 ## Your own words for the interface
-<!-- id: interface-own-lines; keys: interface_text.json, own lines, Edit Interface Text, Export Interface Text, change a word, ignored lines, Miscellaneous tab; src: TextMouth/Views/Settings/InterfaceLanguageSettingsSection.swift, TextMouth/Models/InterfaceTextOverridesWording.swift, TextMouth/Platform/macOS/Services/InterfaceTextEditing.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Services/InterfaceTextOverrides.swift -->
+<!-- id: interface-own-lines; keys: interface_text.json, own lines, Edit Interface Text, Export Interface Text, change a word, ignored lines, Miscellaneous tab; src: TextMouth/Views/Settings/InterfaceLanguageSettingsSection.swift, TextMouth/Models/InterfaceTextOverridesWording.swift, TextMouth/Platform/macOS/Services/InterfaceTextEditing.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Services/InterfaceTextOverrides.swift, TextMouth/Phone/PhoneInterfaceTextEditing.swift -->
 
 You can change any of TextMouth's words for the language you use, in a file named interface_text.json in the data folder (see [interface_text.json](data-directory-files.md#interface_textjson-your-own-interface-lines)).
 Your line wins over TextMouth's for that line, in that language, and TextMouth reads a change when you save the file, with no restart.
@@ -78,10 +80,15 @@ Under the Interface Language pop-up on the Mac, and under its row on the iPhone,
   They are in your file."
 - A problem with the whole file is one sentence, "Problem with your file of own lines." and its reason.
 Each is plain text, so VoiceOver and a braille display read it where it is.
-The Mac's group has two buttons, and the iPhone's has the second:
-- Edit Interface Text… fills the file with every line of the interface language as it reads now, when the file does not exist or has no lines for that language, and opens it in your editor.
-  A file that already has the language is opened as it is, and a file whose version TextMouth does not know is left alone, which VoiceOver says.
+The group has two buttons on both the Mac and the iPhone:
+- Edit Interface Text… fills the file with every line of the interface language as it reads now, when the file does not exist or has no lines for that language, and opens it.
+  A file that already has the language is opened as it is, and a file whose version TextMouth does not know is left alone, which VoiceOver says on the Mac and the editor says above the text on the iPhone.
   If the file cannot be made or opened, VoiceOver says so.
+  - The Mac opens it in your editor.
+  - The iPhone opens it in TextMouth's own editor (see [The editor on the iPhone](reader-on-iphone.md#the-editor)), under the title "Interface Text", since no other app reaches the iPhone's data folder.
+    Save checks the text first.
+    A text with a problem of the whole file is not saved: "Problem with your file of own lines." and its reason stand above the text, VoiceOver says them once, and the lines in use stay.
+    A text that passes is saved and read at once, and as the editor closes VoiceOver says "Your own lines in use:" and the number, then "Your own lines ignored:" and the number when any line is ignored.
 - Export Interface Text… saves every line of the interface language as it reads now, with your own lines marked, to a file you choose, named "interface_text-" and the language's code.
   The Mac asks where in a save panel and the iPhone in the system's file exporter.
   VoiceOver says "Exported the interface text to" and the file's name, or that it could not be exported, which the iPhone also shows as an alert.
@@ -182,8 +189,8 @@ A new default changes the Mac's Library at once, and the iPhone's list when you 
 <!-- id: settings-transcription; keys: transcriptionLocale, offerTranscriptionAfterImport, speech recognition, language, Transcribe Audio; src: TextMouth/Models/TranscriptionWording.swift, TextMouth/Views/Transcription/TranscriptionSettingsSection.swift, TextMouth/Platform/iOS/Views/Settings/PhoneTranscriptionSettingsSection.swift -->
 
 The Playback tab's Transcription group chooses the language audiobooks are transcribed in, and whether TextMouth offers to transcribe each audiobook it imports (see [Transcribing an audiobook](transcribing.md)).
-The iPhone's Transcription section chooses a language and downloads its speech model, which naming a talking book's chapters at import needs (see [Transcription in the iPhone's Settings](transcribing.md#transcription-in-the-iphones-settings)).
-It has no offer to transcribe, since the iPhone can't transcribe yet.
+The iPhone's Transcription section chooses the language and downloads its speech model, which naming a talking book's chapters at import needs too (see [Transcription in the iPhone's Settings](transcribing.md#transcription-in-the-iphones-settings)).
+Its last row is the same offer to transcribe each audiobook it imports.
 
 ## Repeated Symbols
 <!-- id: repeated-symbols; keys: repeatedSymbolStyle, repeatedSymbolThreshold, repeatedSymbolSet, asterisks, separator line, run of symbols; src: TextMouth/Views/Settings/RepeatedSymbolsSettingsView.swift, TextMouth/Services/RepeatedSymbolRule.swift -->
@@ -194,9 +201,10 @@ Say how many, the default, reads a run of 4 or more as a count, such as "7 aster
 The Symbols field lists the characters that can form runs; Reset to Default restores the standard list of ASCII symbols, bullets, dashes, the ellipsis, and box-drawing lines.
 Only speech changes: the text on screen and on a braille display keeps every symbol.
 A change applies from the next chapter spoken.
+On the iPhone the group is the last section of the Text screen (see Text rules on the iPhone, below).
 
 ## Import and export rules as a pronunciation lexicon
-<!-- id: lexicon-import-export; keys: Import Rules, Export Rules, pronunciation lexicon, PLS, W3C, grapheme, alias, phoneme; src: TextMouth/Views/Settings/SubstitutionsSettingsView.swift, TextMouth/Parsers/PronunciationLexicon.swift, TextMouth/Services/TextSubstitutionService+Lexicon.swift, TextMouth/Parsers/PronunciationLexiconWording.swift; status: incomplete; issues: DR32 -->
+<!-- id: lexicon-import-export; keys: Import Rules, Export Rules, pronunciation lexicon, PLS, W3C, grapheme, alias, phoneme; src: TextMouth/Views/Settings/SubstitutionsSettingsView.swift, TextMouth/Parsers/PronunciationLexicon.swift, TextMouth/Services/TextSubstitutionService+Lexicon.swift, TextMouth/Parsers/PronunciationLexiconWording.swift, TextMouth/Phone/PhoneTextRulesModel.swift, TextMouth/Parsers/PlaylistImportWording.swift -->
 
 The Text tab's Import Rules… reads a W3C pronunciation lexicon (a .pls file) and adds its spelling-to-words entries after your rules, as plain text rules that match a whole word and ignore case.
 Its hint says the entries go after your rules, and that entries giving only phonetic spellings are set aside.
@@ -207,9 +215,10 @@ A file that is not a lexicon, or is larger than 8 MB, ends in an alert titled "I
 Export Rules… saves your plain text rules that are on as a lexicon, named "Substitution Rules.pls" at first.
 Rules that use regular expressions, and rules that are off, are left out.
 Its alert, "Rules Exported", counts the rules written and the ones left out.
-When none can be written, it says "There are no rules to export.
-Only plain text rules that are on can be written in a lexicon."
-The iPhone app has no Text tab, so a .pls lexicon is refused there as "not a playlist" without the advice to import it.
+When none can be written, it says "No rules to export: only plain text rules that are on can be written in a lexicon." and asks for no file.
+On the iPhone the two buttons are on the Text screen and open the Files app, with the same alerts, counts, and limits.
+A .pls lexicon added as a book is refused on both: the Mac says "To use it, choose Import Rules… on the Text tab in Settings.", and the iPhone "To use it, choose Import Rules… in Settings, under Text."
+Text rules stay on each device, so a lexicon exported on one and imported on the other is how they move (see [Syncing your library](syncing-your-library.md)).
 
 ## Reset the text rules
 <!-- id: reset-text-rules; keys: substitutions, substitutions.json, regular expression, $1, Reset to Defaults, pronunciation rules; src: TextMouth/Views/Settings/SubstitutionsSettingsView.swift, TextMouth/Services/TextSubstitutionService.swift -->
@@ -217,6 +226,29 @@ The iPhone app has no Text tab, so a .pls lexicon is refused there as "not a pla
 The Text tab's Reset to Defaults asks first, naming how many rules it replaces, as in "The 15 rules in the list will be replaced by TextMouth's 16 default rules.
 Rules you added or changed will be lost."
 In a regular expression rule's replacement, $1, $2, and so on put back what each group of the pattern matched, as the replacement field's hint says, naming the dollar sign in words.
+The iPhone's Text screen asks the same question, and VoiceOver then says the new count, as in "15 rules (15 enabled)".
+
+## Text rules on the iPhone
+<!-- id: iphone-text-rules; keys: Text row, Text screen, Add Rule, Disable, Enable, Move Up, Move Down, Files app; src: TextMouth/Platform/iOS/Views/Settings/PhoneTextSettingsSection.swift, TextMouth/Platform/iOS/Views/Settings/PhoneTextRulesView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneTextRuleEditorView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneTextRepeatedSymbolsRows.swift, TextMouth/Phone/PhoneTextRulesModel.swift -->
+
+On the iPhone, Settings has a Text section after Punctuation Pauses, with one row.
+VoiceOver reads it as "Text, 15 rules (15 enabled), button", and it opens the Text screen, which holds what the Mac's Text tab holds, in its order and words.
+
+- "Enable text substitutions" is a switch, and Add Rule, Import Rules…, Export Rules…, and Reset to Defaults are buttons under it.
+- Under the heading Rules, each rule is one button.
+  VoiceOver reads the whole rule and then whether it is on, as in "Dr., Pattern: Dr., Replace with: Doctor, Whole word only, On", and a double tap opens its editor.
+  Its actions are Disable or Enable, Move Up, Move Down, and Delete, and VoiceOver says what each did, as in "Dr., Off" or "Dr. moved to position 2 of 15".
+  After Delete, VoiceOver goes to the rule after the deleted one, else the one before it, else Add Rule, and then says the delete.
+  A long press shows the same commands as a menu, and dragging a rule moves it too.
+- The editor is a sheet with the Mac editor's fields, switches, and Test button, and Test speaks its result.
+  Add, or Save, is dimmed while the pattern is empty or is a regular expression that cannot be read; the reason is written under the fields.
+  The pattern and the replacement are taken as typed: no capital is added and nothing is corrected.
+- After Add, VoiceOver says the new count once it is back on Add Rule; the new rule is the last in the list.
+- Under the heading Repeated Symbols, "Repeated symbol style" opens a list of the three styles, and "Collapse runs of at least" is a number field with a stepper beside it, as on the Mac.
+- Import Rules… refuses a file over 8 MB that is still in iCloud Drive without downloading it.
+
+VoiceOver's focus comes back to the button or rule you pressed when an editor, an alert, or the Files app closes.
+The screen has been tried only in the simulator, not yet on an iPhone.
 
 ## Reset sound effects
 <!-- id: reset-sound-effects; keys: soundEffectsEnabled, soundEffectsVolume, soundEffectAssignments, sound assignments, Reset to Defaults; src: TextMouth/Views/Settings/SoundEffectsSettingsView.swift -->

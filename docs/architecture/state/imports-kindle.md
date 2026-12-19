@@ -69,8 +69,10 @@ Kindle books (FMT42): DRM-free MOBI 6 books, read by TextMouth's own reader, the
 The format: BookFormat.mobi (raw value "mobi", displayName "Kindle Book (MOBI)", extensions mobi, prc, azw, and azw3) is written into library.json and bookInfo.json and never changed.
 A build from 0.2.1 on keeps a library that holds one and leaves that book out (UnreadableLibraryRow, V03); an older build cannot decode the index.
 Info.plist makes it a document type at Alternate rank and imports the type com.textmouth.mobi (public.data, with the MIME types application/x-mobipocket-ebook and application/vnd.amazon.ebook), which FileImportService.supportedTypes offers in Open Book.
-TextutilInputFormat has no case for it, so it never reaches textutil, and its page reader line is "1.1.0" (PageReaderVersions.current(for: .mobi)): "1.0.0" came with 0.4.2, for the KF8 reader below, and "1.1.0" with 0.4.3, for the chapter rules and the soft hyphens below.
-The first launch of each reads every .mobi book (.azw3, .azw, and .prc included) again once.
+TextutilInputFormat has no case for it, so it never reaches textutil.
+`PageReaderVersions.current(for: .mobi)` is "1.1.1" for the page file fixes below.
+The KF8 reader came with 0.4.2 at "1.0.0" and the chapter and soft hyphen rules with 0.4.3 at "1.1.0".
+Each change brings a launch re-read of MOBI books, including .azw3, .azw and .prc.
 Before 0.4.2 it had no page reader.
 
 ### Reading a MOBI 6 book
@@ -185,7 +187,7 @@ It is read by TextMouth's own code, written from the format's published descript
 13. The refusals are the MOBI ones: copyProtected, unsupportedCompression, damaged, notAKindleBook, and FileImportError.noTextToRead for a book whose documents hold no words.
 
 ### Page files (.apnx)
-<!-- id: kindle-page-files-apnx; keys: APNX, .apnx, KindlePageFile, page map, PAGE record, printed pages, CompanionFiles, sidecar; src: TextMouth/Parsers/KindlePageFile.swift, TextMouth/Parsers/KF8Layout.swift, TextMouth/Parsers/KF8Book.swift, TextMouth/Parsers/MOBIBook.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Base/CompanionFiles.swift, TextMouth/Services/FileImportService.swift, TextMouth/Phone/PhoneImportCopy.swift -->
+<!-- id: kindle-page-files-apnx; keys: APNX, .apnx, KindlePageFile, page map, PAGE record, printed pages, CompanionFiles, sidecar; src: TextMouth/Parsers/MOBIMarkup.swift, TextMouth/Base/StringUTF16Offsets.swift, TextMouth/Parsers/KindlePageFile.swift, TextMouth/Parsers/KF8Layout.swift, TextMouth/Parsers/KF8Book.swift, TextMouth/Parsers/MOBIBook.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Base/CompanionFiles.swift, TextMouth/Services/FileImportService.swift, TextMouth/Phone/PhoneImportCopy.swift; status: incomplete; issues: B81, B82, B91 -->
 
 KindlePageFile reads the .apnx file the Kindle keeps beside a book (DR13), from the MobileRead wiki's "APNX" page and the "APNX" page of docs.fileformat.com, and from no other reader's code.
 
@@ -195,11 +197,19 @@ KindlePageFile reads the .apnx file the Kindle keeps beside a book (DR13), from 
 - The content header's format says which text the positions count: MOBI_8 a KF8 book's assembled markup, MOBI_7 or none a MOBI 6 book's text.
   A file whose format does not match the half being read is passed over, so a hybrid read by its KF8 half ignores a MOBI_7 file.
   Neither source names the field, and no real file has confirmed it.
-- KF8 positions count the documents with their fragments put back, as the wiki's PAGE record ("into assembled text") and the fragment table's own insert places do; KF8Layout.textPositions(ofJoined:) walks each part's pieces to the byte of the stored text.
-- Each page takes an anchor as the contents' places do (MOBIMarkup.anchors), and KindlePageFile.pageTargets(anchorIDs:) makes them the book's page list, so its page-break elements are not pages.
+- KF8 positions count bytes with the fragments put back.
+  `KF8Layout.textPositions(ofJoined:in:)` limits each position to the body of its joined document, then maps the anchor back to the stored bytes.
+  KF8 checks for generated contents before inserting anchors.
+  At a calibre cut the join ignores the anchors and puts page markers inside the joined paragraph.
+- For MOBI 6 and KF8, `MOBIMarkup.anchors` moves a page inside a tag to the tag's start and one in a word to the word's start, keeping characters and character references whole.
+  Each Chinese or Japanese character counts as a word and a Thai phrase between spaces counts as one.
+  The scan uses ASCII whitespace, so a page after `&nbsp;` can start a word early.
+  Go to Page uses `snappedWordStart`, which backs up to whitespace even in Chinese and Japanese.
+- `KindlePageFile.pageTargets(anchorIDs:)` keeps the first label at each anchor and uses the list in place of page-break elements.
   A file none of whose pages lands in the book leaves it as it reads without one.
 - Bounds: the file is read through SmallTextFile.data (a regular file, or a link to one, at most 4 MB), every offset and count is held to its length, positions may not go back, and a first page number lies in 0 to 1,000,000,000; any broken rule gives no pages, never a trap.
 - Import: FileImportService.stageContent keeps a page file that reads beside a MOBI book's copy in its package (KindlePageFile.keepCompanion, a link copied as its target), so Redo Text Extraction keeps the pages; MOBIParser reads it only when pages are written.
+  Take-back and adoption skip every top-level .apnx file in any case when choosing the book.
 - A page file chosen with its book is dropped from the list of items to import (`CompanionFiles.droppingCompanionsChosenWithTheirFiles`, shared with the transcript pairing), its path compared case-folded (`CompanionFiles.caseFolded`); one chosen alone is refused as an unsupported format.
 - The Mac looks beside a book chosen alone, which may make macOS ask once for Downloads, Documents, or Desktop; an import TextMouth makes itself reads from its own folders.
 - The iPhone's copier puts the first page file picked with a book in the book's scratch folder (`PhoneImportCopyPlan.copyPlaces`); a book picked alone can't reach its page file, since the picker grants only the files picked.

@@ -1,6 +1,10 @@
 # TextMouth Makefile
 # Build and package the app for testing
 
+# TL65: The user chose to list targets when no target is given. An empty
+# target name in a script must never start a local Release build.
+.DEFAULT_GOAL := help
+
 APP_NAME = TextMouth
 SCHEME = TextMouth
 PROJECT = TextMouth.xcodeproj
@@ -135,16 +139,16 @@ RESOLVE_PACKAGES = xcodebuild -resolvePackageDependencies \
 	-scheme $(SCHEME) \
 	-derivedDataPath "$(DERIVED_BUILD_DIR)"
 
-.PHONY: all clean build debug run install release full-build-note uninstall generate set-version bump-patch bump-minor resolve-packages update-packages test check release-goldens check-selftest issues-merge-driver test-area lint-tests lint-a11y lint-ogg lint-layers lint-docs lint-l10n check-ios-plist check-ios-licenses typecheck-ios typecheck-mac typecheck-tests typecheck-ios-tests typecheck-tests-census mac-projection perf-baselines open xcode help signing-identity ios-size install-ios
+.PHONY: all clean build debug run install release full-build-note uninstall generate set-version bump-patch bump-minor resolve-packages update-packages test check release-goldens check-selftest issues-merge-driver test-area lint-tests lint-a11y lint-ogg lint-layers lint-error-text lint-docs lint-l10n check-ios-plist check-ios-licenses typecheck-ios typecheck-mac typecheck-tests typecheck-ios-tests typecheck-tests-census mac-projection perf-baselines open xcode help signing-identity ios-size install-ios
 
-## Default: build the app
+## Build the app when all is requested explicitly
 all: build
 
 ## Show available targets
 help:
 	@echo "TextMouth Build System"
-	@echo "====================="
 	@echo ""
+	@echo "  make            - List the targets without building anything"
 	@echo "  make build      - Build the app (Release)"
 	@echo "  make debug      - Build the app (Debug)"
 	@echo "  make run        - Build and run the app"
@@ -158,10 +162,11 @@ help:
 	@echo "  make issues-merge-driver - Define, once, the merge driver .gitattributes names for Issues/*.md (in the repository's config)"
 	@echo "  make l10n-merge-driver - Define, once, the merge driver .gitattributes names for *.xcstrings (in the repository's config)"
 	@echo "  make test-area AREAS=\"feeds bookmarks\" - Run only the hosted tests of some areas, in one build, with a short result"
-	@echo "  make lint-tests - Check the test lines this branch adds for traps, and list what it did to existing tests"
+	@echo "  make lint-tests - Check the test lines this branch adds for traps and for interface-test loops that go on querying the app, and list what it did to existing tests"
 	@echo "  make lint-a11y  - Check the SwiftUI lines this branch adds for accessibility mistakes"
 	@echo "  make lint-ogg   - Check the app lines this branch adds for audio readers that must refuse Ogg first"
 	@echo "  make lint-layers - Check that no lower layer of TextMouth/ (Scripts/layers/layers.conf) names a higher layer's or the app's declarations beyond Scripts/layers/baseline.json (LAYERS_ARGS=--list prints them all)"
+	@echo "  make lint-error-text - Check that every error type of the libraries writes its own text, beyond Scripts/test/error-text-baseline.json, so a test that throws one prints its reason (ERROR_TEXT_ARGS=--list prints them all)"
 	@echo "  make lint-docs  - Check that no doc page has more rule violations than its baseline records (.claude/skills/doc-library/lint-baseline.json)"
 	@echo "  make lint-l10n  - Check that no Swift file has more unlocalized interface text than Scripts/l10n/scan-baseline.json records for it (a branch never edits the baseline: the merge lowers it)"
 	@echo "  make check-ios-plist - Fail if the iOS Info.plist is not what the Mac's gives (Scripts/ios/sync-info-plist.py --check)"
@@ -356,7 +361,8 @@ release-goldens:
 ## tests of the helper and the script that fix one, and the issue tracker's tests
 ## (.claude/skills/issue-library/tests), which work only in temporary folders,
 ## and the layering check's (Scripts/layers/check_layers.py), on fixtures in a
-## temporary folder of its own
+## temporary folder of its own, and the error-text check's
+## (Scripts/test/error-text-lint.py), the same way
 check-selftest:
 	@Scripts/check-selftest.sh
 	@Scripts/perf-baselines-selftest.sh
@@ -366,10 +372,12 @@ check-selftest:
 	@python3 -I -B Scripts/layers/check_layers.py --selftest
 	@python3 Scripts/test/difflint.py --selftest
 	@python3 Scripts/test/trap-lint.py --selftest
+	@python3 Scripts/test/ui-loop-lint.py --selftest
 	@python3 Scripts/test/a11y-lint.py --selftest
 	@python3 Scripts/test/test-diff.py --selftest
 	@python3 Scripts/test/test-logs.py --selftest
 	@python3 Scripts/test/ogg-lint.py --selftest
+	@python3 -I -B Scripts/test/error-text-lint.py --selftest
 	@python3 Scripts/test/make-corpus.py --selftest
 	@python3 -I -B Scripts/vendor/swiftsoup/test_make_vendor.py
 	@python3 -I -B Scripts/vendor/swiftcmark/test_make_vendor.py
@@ -435,10 +443,13 @@ test-area:
 
 ## Check the lines this branch added to the hosted tests (since LINT_BASE) for
 ## what can crash a test host, play sound aloud, record, or touch the real
-## library, then list what it did to tests that already existed: removed or
-## changed assertions, skips, raised timeouts. No building.
+## library, and the lines it added to the interface tests for a search loop that
+## goes on querying the app after it has succeeded (Q64), then list what it did
+## to tests that already existed: removed or changed assertions, skips, raised
+## timeouts. No building.
 lint-tests:
 	@python3 Scripts/test/trap-lint.py --base $(LINT_BASE)
+	@python3 Scripts/test/ui-loop-lint.py --base $(LINT_BASE)
 	@python3 Scripts/test/test-diff.py --base $(LINT_BASE)
 
 ## Check the SwiftUI lines this branch added (since LINT_BASE) for accessibility
@@ -464,6 +475,17 @@ lint-ogg:
 ## --update-baseline lowers the baseline (it never adds one).
 lint-layers:
 	@python3 -I -B Scripts/layers/check_layers.py $(LAYERS_ARGS)
+
+## Check that every error type of the libraries (the folders of
+## Scripts/layers/layers.conf) writes its own text (SelfDescribingCase,
+## CustomStringConvertible), beyond the types Scripts/test/error-text-baseline.json
+## lists: the libraries hold no reflection metadata, so an error without one
+## prints as `TypeName(rawValue: <an address>)` when a test throws it (Q63). It
+## says which listed types have gone. In a second, no building. ERROR_TEXT_ARGS
+## passes options: --list prints every type, and --update-baseline lowers the
+## baseline (it never adds one).
+lint-error-text:
+	@python3 -I -B Scripts/test/error-text-lint.py $(ERROR_TEXT_ARGS)
 
 ## Check the docs against docs/agents/writing-docs.md: no page may have more
 ## violations of a rule than .claude/skills/doc-library/lint-baseline.json

@@ -11,6 +11,8 @@ final class SyncSettingsUITests: TextMouthUITestCase {
     private static let setUp = "Set Up Sync…"
     /// The second.
     private static let join = "Join Sync Folder…"
+    /// The reading list's Keep switch, which the section shows only while sync is on (FU08).
+    private static let keepReadingList = "Keep the reading list's books on this iPhone"
 
     /// Opens Settings from the library and scrolls until both of the section's buttons show, Set Up Sync… through Join Sync
     /// Folder…, which wait at the end of the screen: a list stopped as soon as the first could be touched had not yet made
@@ -45,6 +47,10 @@ final class SyncSettingsUITests: TextMouthUITestCase {
             )
         }
         XCTAssertFalse(elements.contains { $0.label == "Sync Now" }, "Sync Now is offered before sync is set up")
+        XCTAssertFalse(
+            elements.contains { $0.label == Self.keepReadingList },
+            "The reading list's Keep switch shows before sync is set up:\n\(Self.describe(elements))"
+        )
         keepScreenshot(of: app, named: "Settings, Sync off")
     }
 
@@ -73,11 +79,20 @@ final class SyncSettingsUITests: TextMouthUITestCase {
         let stop = app.buttons["Stop Syncing…"]
         // Sync's two settings (Books on this device, and the days) now come before the buttons, which a list may not have
         // drawn yet: scroll until Sync Now is there.
-        for _ in 0..<20 where !syncNow.waitForExistence(timeout: 3) {
+        Self.repeatUntil(syncNow.waitForExistence(timeout: 3), atMost: 20) {
             app.swipeUp()
         }
         XCTAssertTrue(syncNow.appears(within: 60), "Sync Now never appeared:\n\(app.debugDescription)")
-        for _ in 0..<20 where !stop.waitForExistence(timeout: 3) {
+        // The reading list's Keep switch came with sync (FU08), directly before Sync Now, and is on, as the choice starts.
+        // A list makes its rows as they near the screen, so a switch just above it is scrolled back to.
+        let keep = app.switches[Self.keepReadingList]
+        if !keep.waitForExistence(timeout: 3) {
+            app.swipeDown()
+        }
+        XCTAssertTrue(keep.appears(within: Self.patience), "No Keep switch for the reading list with sync on:\n\(app.debugDescription)")
+        XCTAssertEqual(keep.value as? String, "1", "The reading list's books are not kept to begin with")
+        assertOrder([Self.keepReadingList, "Sync Now"], in: try elementsInOrder(of: app))
+        Self.repeatUntil(stop.waitForExistence(timeout: 3), atMost: 20) {
             app.swipeUp()
         }
         XCTAssertTrue(stop.appears(within: Self.patience), "Stop Syncing… never appeared:\n\(app.debugDescription)")

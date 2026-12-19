@@ -23,6 +23,11 @@ import Foundation
 /// (`CFNetworkDownload_<letters and digits>.tmp`), taken directly in the
 /// temporary folder, is ever removed: resume data that names nothing of the
 /// kind, or anything else, removes nothing but itself.
+///
+/// The iPhone's background session (FR53, phase F3) keeps its partial files
+/// where the app does not, so the download manager hands each resume data
+/// file it removes for good to its transport first, which lets the system
+/// remove that file (`FeedEpisodeTransport.releasePartialFile(ofResumeDataAt:)`).
 enum FeedPartialDownloads {
     /// What begins the name the system gives a download's partial file.
     static let partialFilePrefix = "CFNetworkDownload_"
@@ -83,13 +88,20 @@ enum FeedPartialDownloads {
         prefix: String = "",
         temporaryFolder: URL = FileManager.default.temporaryDirectory
     ) -> Int {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
-        var removed = 0
-        for name in names where name.hasPrefix(prefix) && name.hasSuffix(resumeDataSuffix) {
-            discard(resumeDataAt: folder.appendingPathComponent(name, isDirectory: false), temporaryFolder: temporaryFolder)
-            removed += 1
+        let files = resumeDataFiles(in: folder, prefix: prefix)
+        for file in files {
+            discard(resumeDataAt: file, temporaryFolder: temporaryFolder)
         }
-        return removed
+        return files.count
+    }
+
+    /// The resume data files in `folder` whose names begin with `prefix`
+    /// (every one for ""), as `discardAll(in:prefix:temporaryFolder:)` finds them.
+    static func resumeDataFiles(in folder: URL, prefix: String = "") -> [URL] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return names
+            .filter { $0.hasPrefix(prefix) && $0.hasSuffix(resumeDataSuffix) }
+            .map { folder.appendingPathComponent($0, isDirectory: false) }
     }
 
     /// Every string `plist` holds, at any depth: a dictionary's values, an

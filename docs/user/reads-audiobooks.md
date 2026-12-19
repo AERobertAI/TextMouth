@@ -30,7 +30,8 @@ What a pitch other than 1 costs (FU47):
   A DAISY clip that does not run on into the next within 5 milliseconds loses its last 93 milliseconds too.
 - TextMouth does not make up for this delay.
 - If the Mac has no unit to shift pitch with, or one that can't take the recording's format, the book plays at its own pitch and the debug log says AUDIO_PITCH_BYPASSED (see [The diagnostic logs](library-logs.md)), and AUDIO_PITCH_FAULTS when part of its audio could not be shifted.
-  If the player never calls the shifting, which has not happened in testing, the playback stops after about 8 to 10 seconds with "Playback stopped: the audio stopped responding.
+- When you change the pitch from 1 just as a file starts, TextMouth waits until it can play at the new pitch.
+  If the player says it is playing but its clock stops moving, TextMouth stops playback after about 8 to 10 seconds with "Playback stopped: the audio stopped responding.
   Press Play to try again; if it stops again, quit and reopen TextMouth."
 
 Not yet checked:
@@ -98,7 +99,7 @@ Not yet checked:
 - A file that is valid, but whose samples are 64-bit integers or another form no decoder reads, is refused with that form and what to convert it to, not as damaged (see [Adding books](import-progress-and-errors.md#audio-whose-samples-textmouth-cant-decode)).
 
 ### Converted audio on the iPhone
-<!-- id: converted-audio-on-iphone; keys: iPhone, Ogg, Opus, AC-3, AMR, CAF, Add it on your Mac, same book; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Parsers/AIFFMarkerReader.swift, TextMouth/Phone/PhoneImportWording.swift -->
+<!-- id: converted-audio-on-iphone; keys: iPhone, Ogg, Opus, AC-3, AMR, CAF, Add it on your Mac, same book; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Parsers/AIFFMarkerReader.swift, TextMouth/Phone/PhoneImportWording.swift; status: incomplete; issues: B88, FU69 -->
 
 - The iPhone converts every format above too, and each file becomes the same book as on the Mac: the same title and author, the same chapters, and an .m4a of the same kind.
 - An iPhone can start no separate program, so the converter built into the app does the work: the one that reads [the formats only ffmpeg reads](#formats-only-ffmpeg-reads).
@@ -114,7 +115,10 @@ Not yet checked:
   - Sound of more than two channels is mixed to stereo by TextMouth's own mix, not Apple's, so its loudness can differ from the Mac's.
     A file of more than two channels that does not say which is which is refused on the Mac, and on the iPhone is mixed as the usual layout for that many channels.
   - An AC-3, MP2, or AMR file does not state its length, so the iPhone estimates it before converting, and the AAC bit rate can be one step from the Mac's.
-- An .m4a, .mp4, or .mov file whose sound is AC-3, Opus, or another kind the Mac converts is not converted on the iPhone, which cannot yet tell what such a file holds.
+- When you add an .m4a, .m4b, .mp4 or .mov file, the iPhone checks its sound before reading the tags.
+  If any sound track holds Opus, AC-3 or Vorbis, TextMouth converts the file to AAC.
+  Other sound in these files, including E-AC-3, stays as it is on the iPhone.
+  This check leaves books already in the library alone.
 
 ## True Audio, WavPack, and Monkey's Audio
 <!-- id: true-audio-wavpack-monkeys-audio; keys: TTA, .tta, WavPack, .wv, .wvc, Monkey's Audio, .ape, hybrid; src: TextMouth/Services/OwnAudioConverter.swift, TextMouth/Parsers/OwnAudio/OwnAudioFormat.swift, TextMouth/Parsers/OwnAudio/OwnAudioSource.swift, TextMouth/Parsers/OwnAudio/OwnAudioTags.swift; status: incomplete; issues: DR31, B21 -->

@@ -139,39 +139,18 @@ final class BookTextEditor {
         }
     }
 
-    /// Whether `book`'s text is being read again in another encoding, which
-    /// Edit Text waits for, saying so (`LibraryViewModel.readingAgainRefusal(of:)`):
-    /// the re-read replaces the text a session would watch (review of
-    /// October 24, finding 3).
-    private func refusesWhileReadAgain(_ book: Book, in library: LibraryViewModel, from window: NSWindow?) -> Bool {
-        guard let refusal = library.readingAgainRefusal(of: book.id) else { return false }
-        files.announce(refusal, from: window)
-        return true
-    }
-
-    /// The baseline of `book`'s text as it is now (`BookTextEditSessions.baseline(of:access:)`),
-    /// read off the main actor once no re-read of the book in another
-    /// encoding is under way, which is said instead (`refusesWhileReadAgain`),
-    /// and read again when one began, and maybe ended, while it was read
-    /// (`TextRereads.begun`): a session begun from text a re-read then
-    /// replaced would take the new reading for the listener's edit (review
-    /// of October 25, item 2). Nil, with why announced, when the text can't
-    /// be read or is being read again.
+    /// The baseline of `book`'s text as it is now, read by the library once no
+    /// re-read of the book is under way (`LibraryViewModel.textEditBaseline(of:access:)`,
+    /// which the iPhone's editor reads too). Nil, with why announced, when
+    /// the text can't be read or is being read again.
     private func currentBaseline(of book: Book, in library: LibraryViewModel, from window: NSWindow?) async -> BookTextBaseline? {
-        let access = sessions.access
-        while !refusesWhileReadAgain(book, in: library, from: window) {
-            let begun = library.textRereads.begun
-            switch await OffMainWork.run({ BookTextEditSessions.baseline(of: book, access: access) }) {
-            case .failure(let failure):
-                files.announce(BookTextEditWording.cannotBegin(failure, bookTitle: book.title), from: window)
-                return nil
-            case .success(let baseline) where begun == library.textRereads.begun:
-                return baseline
-            case .success:
-                continue
-            }
+        switch await library.textEditBaseline(of: book, access: sessions.access) {
+        case .success(let baseline):
+            return baseline
+        case .failure(let refusal):
+            files.announce(refusal.message, from: window)
+            return nil
         }
-        return nil
     }
 
     /// Pauses `book`'s session before a change rewrites its transcript
@@ -219,30 +198,17 @@ final class BookTextEditor {
     }
 
     /// Whether `book`'s text can be edited here, given whether it is
-    /// `isTranscribed`: a text book's text, and any transcribed audiobook's
-    /// transcript text, an episode's in its feed included (the user's request
-    /// of October 23, 2026). Its content.md is its transcript's text, and its
-    /// transcript takes the edit (`TranscriptStore.takeEdit`). Never a feed
-    /// article's text, which belongs to its feed (FR11, question 4). An
-    /// episode's edit is kept in its transcript, which stays in the
-    /// episode's package when its download is deleted (`FeedItemPackage`),
-    /// and goes only with Delete Episode, Delete Feed, or Delete Transcript.
-    /// Edit Text… and Edit Text With… are not offered otherwise, in the
-    /// library's rows or the reader's Book menu.
+    /// `isTranscribed`: the rule both apps share
+    /// (`BookTextEditSessions.canEditText(of:isTranscribed:)`). Edit Text…
+    /// and Edit Text With… are not offered otherwise, in the library's rows
+    /// or the reader's Book menu.
     static func canEditText(of book: Book, isTranscribed: Bool) -> Bool {
-        // Edit Text writes the text out as a plain file beside the book, so it is
-        // off for a book with a password (FR41) until the password is removed.
-        !book.tmbDirectoryName.isEmpty && !book.isPasswordProtected && (book.format.isAudio ? isTranscribed : !book.isFeedItem)
+        BookTextEditSessions.canEditText(of: book, isTranscribed: isTranscribed)
     }
 
-    /// Whether `book` has text to edit now: a text book always, an
-    /// audiobook once its package holds a transcript, looked for off the
-    /// main thread without reading it.
+    /// Whether `book` has text to edit now (`BookTextEditSessions.hasText(_:)`).
     private static func hasText(_ book: Book) async -> Bool {
-        guard book.format.isAudio else { return true }
-        guard !book.tmbDirectoryName.isEmpty else { return false }
-        let transcript = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
-        return await OffMainWork.run { FileManager.default.fileExists(atPath: transcript.path) }
+        await BookTextEditSessions.hasText(book)
     }
 
     // MARK: Sessions

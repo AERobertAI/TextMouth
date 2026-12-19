@@ -18,12 +18,14 @@ struct StoreUpdateOutcome: Equatable, Sendable {
     /// backup then uploads the two together as the book's next version.
     var keptLocalChanges = false
 
-    /// Whether a text book's text must be read again after this update: its own file changed, or its picture
-    /// descriptions came or went, which its text is written with (`MarkdownCacheService`), as Describe
+    /// Whether a text book's text must be read again after this update: its own file changed, or the picture
+    /// descriptions or Kindle page file used to write its text changed (`MarkdownCacheService`), as Describe
     /// Pictures writes the text again where it ran. An audiobook's transcript text is written again from its
     /// transcript by `TranscriptTextLoader` once the transcript's file is not the one it was made from.
     func readsTextAgain(ofAudiobook isAudio: Bool) -> Bool {
-        !isAudio && (changedContent || changedPaths.contains(TextMouthPaths.pictureDescriptionsFileName))
+        !isAudio && (changedContent || changedPaths.contains { path in
+            path == TextMouthPaths.pictureDescriptionsFileName || PackageFileNames.isKindlePageFile(path)
+        })
     }
 }
 
@@ -231,7 +233,7 @@ extension StoreFetch {
         // about every one. Nothing is read, since reading a manifest can download it.
         if pointer.manifest == manifestName { return StoreUpdateOutcome(contentPath: nil) }
         let manifest = try await readManifest(named: manifestName, of: pointer.bookID)
-        var outcome = StoreUpdateOutcome(contentPath: manifest.files.filter { $0.role == "content" }.map(\.path).min())
+        var outcome = StoreUpdateOutcome(contentPath: manifest.contentPath)
         // A book none of whose files are here stays a placeholder, now of the new version: as
         // `SyncPlaceholder.makePackage` writes one, for a later fetch to fill.
         if !pointer.files.contains(where: \.onThisDevice) {

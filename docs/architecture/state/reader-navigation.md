@@ -80,7 +80,7 @@ Library search requests (libsearch): the move to a match that Search Library ope
   `focusReadsTheEnd`, `endsLeftToFocus` and `movedOffShowAll` keep it from saying an end twice or taking focus back to Show All.
 - The reader says a jump's words `ReaderViewModel.libraryJumpWordsDelay` after its claim: 0.6 seconds on the Mac, and on iOS 0.3 seconds after `PhoneFocusPolicy.layoutChangedDelay`, at low priority, so they follow VoiceOver's reading of the reader's screen.
   The 0.3 seconds is a guess until a phone is checked by hand.
-- `LibrarySearchPreparation` runs on iOS only while the screen shows (`onlyWhileSearchShows`), and a search's preparing budget there is 16 MB (see [Search Library's search texts](text-caches-rereads-edits.md)).
+- `LibrarySearchPreparation` runs on iOS only while the screen shows (`onlyWhileSearchShows`), and a search's preparing budget there is 16 MB (see [Search Library's search texts](search-library.md)).
 - Tests: `PhoneLibrarySearchTests` and `LibrarySearchModelTests` (both bundles), `PhoneAppModelTests`, `PhoneRouteTests`, `LibrarySearchPreparationTests`, `PhoneLibrarySearchMemoryTests` (iPhone, GitHub only), `PhoneTextFieldScalingTests`, and `LibrarySearchUITests`.
 
 ## What follows a finished book
@@ -212,7 +212,7 @@ Moving to another book on a command, and Next in Folder and Previous in Folder (
 <!-- id: moving-another-book-folder; keys: goThroughFolder, nextInFolder, previousInFolder, FolderNavigationWording, NextEpisodeCause; src: TextMouth/ViewModels/ReaderViewModel+FolderNavigation.swift, TextMouth/Models/FolderNavigationWording.swift, TextMouth/ViewModels/ReaderViewModel+BookMoves.swift -->
 
 ReaderViewModel.goThroughFolder(_:) serves ShortcutAction.nextInFolder and .previousInFolder.
-They are the notifications nextInFolder and previousInFolder, which every reader hears and the targeted one takes (isTargetedNotification).
+They are the notifications nextInFolder and previousInFolder, which every reader hears and the targeted one takes (onTargetedCommand, which asks acceptsCommand).
 They are in Navigation with no default keys, offered by the Navigate menu through the isReaderWindow scene value the reader's window publishes.
 The way looked is the way the end of this book would go on (EndOfBookRule.direction, down for a book's own choice, a Stop, and the global setting) for Next, and the opposite way for Previous.
 The item is LibraryViewModel.succession(after:going:skippingFinished:), the one search the end of a book asks, so a book read from the reading list goes through its own folder or feed.

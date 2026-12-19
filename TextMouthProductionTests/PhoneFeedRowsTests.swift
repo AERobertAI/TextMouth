@@ -57,23 +57,21 @@ final class PhoneFeedRowsTests: XCTestCase {
         XCTAssertEqual(FeedDownloadWait.network.reason, "it downloads once this Mac is on a network without data limits")
     }
 
-    /// Delete Feed…'s question on the iPhone never sends the listener to Move
-    /// to Library…, which the phone's rows don't offer yet; the Mac's still
-    /// ends with it (checkfeedsf1).
-    func testDeleteFeedsQuestionOnTheIPhoneNamesNoMoveToLibrary() {
-        /// The question's words for a feed with two downloads, on the iPhone or the Mac.
-        func message(isPhone: Bool) -> String {
-            FeedWording.deleteFeedMessage(
-                downloads: 2, kept: 0, keptParts: [], noun: .episode, folderPath: "Podcasts/Atlas",
-                mode: .deletePermanently, isPhone: isPhone
-            )
-        }
+    /// Delete Feed…'s question sends the listener to Move to Library… for a
+    /// download to keep, on the iPhone as on the Mac, since the phone's rows
+    /// offer it too (FR53, phase F4; checkfeedsf1 had it left out while they
+    /// did not). A feed with no download has nothing to keep, and says none.
+    func testDeleteFeedsQuestionNamesMoveToLibraryWhichThePhoneOffers() {
+        let message = FeedWording.deleteFeedMessage(
+            downloads: 2, kept: 0, keptParts: [], noun: .episode, folderPath: "Podcasts/Atlas", mode: .deletePermanently
+        )
         let move = FeedWording.title(of: .moveToLibrary, isArticle: false)
-        XCTAssertFalse(PhoneFeedRows.offers(.moveToLibrary), "the phone offers Move to Library…: say so in its question again")
-        XCTAssertFalse(message(isPhone: true).contains(move), message(isPhone: true))
-        XCTAssertTrue(message(isPhone: false).hasSuffix("To keep an episode, choose \(move) on its row first."), message(isPhone: false))
-        // The rest of the question is the Mac's, word for word.
-        XCTAssertTrue(message(isPhone: false).hasPrefix(message(isPhone: true)))
+        XCTAssertTrue(PhoneFeedRows.offers(.moveToLibrary), "the question names a command the phone's rows lack")
+        XCTAssertTrue(message.hasSuffix("To keep an episode, choose \(move) on its row first."), message)
+        let nothingToKeep = FeedWording.deleteFeedMessage(
+            downloads: 0, kept: 0, keptParts: [], noun: .episode, folderPath: "Podcasts/Atlas", mode: .deletePermanently
+        )
+        XCTAssertFalse(nothingToKeep.contains(move), nothingToKeep)
     }
 
     // MARK: - The Feeds Section
@@ -309,6 +307,50 @@ final class PhoneFeedRowsTests: XCTestCase {
         XCTAssertEqual(rows.sections.first?.rows.first?.commands.map(\.title).contains("Mark Unplayed"), true)
     }
 
+    // MARK: - A Download That Waits for Wi-Fi (FR53, phase F3)
+
+    /// On cellular data with Download on cellular off, the system holds an episode's download until Wi-Fi, and its row
+    /// says only "Downloading": so the listener's own download says as it begins that it waits, and why. Off cellular
+    /// data, or in the background, it says nothing more than it did.
+    func testADownloadHeldOffCellularSaysItWaitsForWiFi() async throws {
+        let world = try FeedTestWorld(self, label: "PhoneFeedRowsWiFi")
+        // The episode's file waits at a gate, so its download is still under way while the test asks.
+        let gate = WorkGate()
+        gate.arm()
+        addTeardownBlock { gate.release() }
+        var held = FeedMediaFixtures.file(try FeedMediaFixtures.silentAAC(), mimeType: "audio/mp4")
+        held.answerGate = gate
+        world.server.serve("/audio/1.m4a", held)
+        let feed = try await subscribe(world, title: "The Tactile Atlas", path: "/atlas.xml", items: [
+            FeedXML.Item(
+                guid: "ep-1", title: "First map", published: world.day(1),
+                enclosure: world.server.url("/audio/1.m4a").absoluteString, enclosureType: "audio/mp4"
+            ),
+        ])
+        let started = FeedEvent.downloadStarted(feedID: feed.id, itemID: "guid:ep-1")
+
+        world.center.download("guid:ep-1", of: feed.id)
+        await waitFor("the file's request reaches the server") { gate.wasReached }
+
+        XCTAssertEqual(
+            PhoneFeedAnnouncements.words(for: started, in: world.center, opening: [], isHeldOffCellular: true),
+            "First map waits for Wi-Fi: Download on cellular is off in Settings."
+        )
+        XCTAssertNil(PhoneFeedAnnouncements.words(for: started, in: world.center, opening: []), "said off cellular data")
+        XCTAssertNil(
+            PhoneFeedAnnouncements.words(for: started, in: world.center, opening: [], isInBackground: true, isHeldOffCellular: true),
+            "said in the background"
+        )
+        XCTAssertNil(
+            PhoneFeedAnnouncements.words(
+                for: .downloadStarted(feedID: feed.id, itemID: "guid:other"), in: world.center, opening: [], isHeldOffCellular: true
+            ),
+            "said of an item whose download is not the one under way"
+        )
+        gate.release()
+        _ = try await downloadedBook(world, feed: feed, item: "guid:ep-1")
+    }
+
     // MARK: - How a Download Ends
 
     /// A download the listener asked for says how it ended in its row's own words; one Open asked for, whose end is the
@@ -337,6 +379,28 @@ final class PhoneFeedRowsTests: XCTestCase {
         for quiet in [FeedEvent.downloadStarted(feedID: feed.id, itemID: "guid:ep-1"), .downloadCancelled(feedID: feed.id, itemID: "guid:ep-1"), .subscribed(feedID: feed.id)] {
             XCTAssertNil(PhoneFeedAnnouncements.words(for: quiet, in: world.center, opening: []), "\(quiet)")
         }
+        // In the background nothing is said (FR53, phases F2 and F3): a download that ends with the screen locked, or one
+        // a refresh the system started brought, says nothing aloud; its row says how it ended when it is next read.
+        for silent in [finished, failed, FeedEvent.itemPolicyApplied(global: true, feedIDs: [])] {
+            XCTAssertNil(
+                PhoneFeedAnnouncements.words(for: silent, in: world.center, opening: [], isInBackground: true),
+                "\(silent) was spoken in the background"
+            )
+        }
+        // On cellular data with Download on cellular off, nothing is said of a download that is not the listener's own
+        // download under way (FR53, phase F3): here none runs at all.
+        XCTAssertNil(PhoneFeedAnnouncements.words(
+            for: .downloadStarted(feedID: feed.id, itemID: "guid:ep-1"), in: world.center, opening: [], isHeldOffCellular: true
+        ))
+        XCTAssertEqual(
+            PhoneFeedAnnouncements.waitsForWiFi(title: "First map"),
+            "First map waits for Wi-Fi: Download on cellular is off in Settings."
+        )
+        // A change of "List and download" is said as it takes effect, as the note under the choice promises (FR53, phase F2).
+        XCTAssertEqual(
+            PhoneFeedAnnouncements.words(for: .itemPolicyApplied(global: true, feedIDs: []), in: world.center, opening: []),
+            FeedWording.itemPolicyApplied(global: world.center.settings.itemPolicy)
+        )
 
         world.center.store.updateItem("guid:ep-1", of: feed.id) { $0.downloadOrigin = .window }
         XCTAssertNil(PhoneFeedAnnouncements.words(for: finished, in: world.center, opening: []), "the rule's own download was announced")
@@ -367,14 +431,16 @@ final class PhoneFeedRowsTests: XCTestCase {
         XCTAssertNil(PhoneFeedRows.feedAction(.resubscribe, feedID: feed.id, in: world.center), "a subscribed feed offers no Resubscribe")
     }
 
-    /// The phone leaves out Show in Finder, which is the Mac's, and Move to
-    /// Library…, whose sheet it has yet to have, and keeps the rest in the Mac's order.
-    func testThePhoneOffersTheItemCommandsItHasASheetFor() {
+    /// The phone leaves out Show in Finder alone, which is the Mac's, and keeps
+    /// the rest in the Mac's order, Move to Library… among them (FR53, phase F4).
+    func testThePhoneOffersEveryItemCommandButShowInFinder() {
         let all: [FeedItemCommand] = [
             .open, .download, .cancelDownload, .deleteDownload, .markPlayed, .markUnplayed, .showDescription, .moveToLibrary, .showInFinder, .deleteItem,
         ]
-        XCTAssertEqual(all.filter(PhoneFeedRows.offers), [.open, .download, .cancelDownload, .deleteDownload, .markPlayed, .markUnplayed, .showDescription, .deleteItem])
+        XCTAssertEqual(all.filter(PhoneFeedRows.offers), all.filter { $0 != .showInFinder })
     }
+
+    // Where focus goes once a command has taken its row away is `PhoneFeedFocusTests`, which the iPhone's bundle runs too.
 
     // MARK: - Helpers
 

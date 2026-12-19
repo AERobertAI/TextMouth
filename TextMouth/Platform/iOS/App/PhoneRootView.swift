@@ -43,7 +43,9 @@ struct PhoneRootView: View {
                         PhoneSettingsView(
                             settings: model.settings,
                             pauseBookForPreview: { [session] in session.pauseBookForPreview() },
-                            audioMayStart: { PhoneAudioSession.shared.audioMayStart() }
+                            audioMayStart: { PhoneAudioSession.shared.audioMayStart() },
+                            // The Feeds section's commands work on this library's feeds (FR53, phase F4).
+                            library: model.library
                         )
                     }
                 }
@@ -53,6 +55,8 @@ struct PhoneRootView: View {
         .phoneFeedPresentations(model)
         .phoneRecordingPresentations(model)
         .phoneAudioEditorPresentations()
+        .phoneFileEditorPresentations()
+        .phoneTranscriptionPresentations(model)
         .phoneReopening(model)
         .task {
             model.startAfterFirstWindow()

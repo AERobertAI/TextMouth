@@ -384,9 +384,11 @@ final class PhoneSpeechModelDownloadTests: XCTestCase {
     func testTheSectionsWords() {
         XCTAssertEqual(PhoneSettingsSection.transcription.title, "Transcription")
         XCTAssertEqual(TranscriptionWording.languageLabel, "Transcription language")
+        // Both uses of the model: Transcribe Audio… (DR27) and the naming of chapters at import (FU54).
         XCTAssertEqual(
             PhoneSettingsWording.speechModelFooter,
-            "TextMouth names a talking book's numbered chapters from their audio, with the speech model for the book's language. "
+            "Transcribe Audio uses the speech model of the language chosen here. "
+                + "TextMouth names a talking book's numbered chapters from their audio, with the speech model for the book's language. "
                 + "Nothing downloads until you press Download."
         )
         XCTAssertEqual(
@@ -410,11 +412,11 @@ final class PhoneSpeechModelDownloadTests: XCTestCase {
         }
     }
 
-    /// The section sits after Pictures and before Removal Behavior, among the settings of what the book's audio and text become.
+    /// The section sits right after Pictures, among the settings of what the book's audio and text become. Feeds follows
+    /// it, which `PhoneFeedSettingsTests.testTheSectionIsFeedsAfterTranscription` checks.
     func testTheSectionComesAfterPictures() throws {
         let sections = PhoneSettingsSection.allCases
         let pictures = try XCTUnwrap(sections.firstIndex(of: .pictures))
-        XCTAssertEqual(sections[pictures + 1], .transcription)
-        XCTAssertEqual(sections[pictures + 2], .removalBehavior)
+        XCTAssertEqual(sections.dropFirst(pictures + 1).first, .transcription)
     }
 }

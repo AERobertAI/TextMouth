@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// One of the iPhone's five folder sheets, which the Library presents: New
-/// Folder, Rename Folder, Move Folder, Move to Folder, or Delete Folder with
-/// its Move Contents choice (the spec, "Folder sheets"). Each is a small
+/// One of the iPhone's folder sheets: the five the Library presents, New
+/// Folder, Rename Folder, Move Folder, Move to Folder, and Delete Folder with
+/// its Move Contents choice (the spec, "Folder sheets"), and Move to Library…,
+/// which the root presents for a feed's download (FR53, phase F4). Each is a small
 /// `Form` in a `NavigationStack`, rebuilt for the phone over the Mac's model
 /// calls and words, since the Mac's own sheets can't be shown on a phone.
 ///
@@ -65,6 +66,22 @@ struct PhoneFolderSheet: View {
         self.init(library: library, request: PhoneFolderSheetRequest(task: .moveBooks(books)), onFinish: onFinish)
     }
 
+    /// Move to Library… (FR53, phase F4), moving what `request` names, a feed's downloaded episodes and articles, into
+    /// a library folder as books of the library's own. What the move did is handed to `sayAfterClosing`, for the owner
+    /// to say from the sheet's closing, after it has sent focus to the moved row.
+    init(
+        library: LibraryViewModel,
+        movingToLibrary request: MoveToLibraryRequest,
+        sayAfterClosing: @escaping @MainActor (String) -> Void,
+        onFinish: @escaping @MainActor (PhoneFolderSheetResult) -> Void
+    ) {
+        // Made once for the sheet, as the other sheets' models are: `StateObject` takes it as a closure.
+        _model = StateObject(
+            wrappedValue: PhoneFolderSheetModel(task: .moveToLibrary(request), library: library, ownerSaysAfterClosing: sayAfterClosing)
+        )
+        self.onFinish = onFinish
+    }
+
     /// Delete Folder, for `folder`, which holds something.
     init(library: LibraryViewModel, deleting folder: BookFolder, onFinish: @escaping @MainActor (PhoneFolderSheetResult) -> Void) {
         self.init(library: library, request: PhoneFolderSheetRequest(task: .deleteFolder(folder)), onFinish: onFinish)
@@ -75,7 +92,8 @@ struct PhoneFolderSheet: View {
             if case .deleteFolder = model.task {
                 PhoneFolderDeleteQuestion(model: model, finish: finish)
             } else {
-                PhoneFolderSheetForm(model: model, title: model.title, explanation: nil, showsCancel: true, finish: finish)
+                // Move to Library… says what moving does first, as the Mac's sheet does under its heading.
+                PhoneFolderSheetForm(model: model, title: model.title, explanation: model.explanation, showsCancel: true, finish: finish)
             }
         }
     }

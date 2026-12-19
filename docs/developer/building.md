@@ -109,7 +109,7 @@ Run these from the repository root:
 - `make install-ios` builds the iPhone app signed and installs it on your own iPhone, with no Xcode window; the one-time steps are under [Installing on your own iPhone](building-ios.md#installing-on-your-own-iphone).
 - `make xcode` regenerates the project and opens it in Xcode.
 - `make clean` removes the build products.
-- `make help` lists these targets.
+- `make help`, or a plain `make` with no target, lists these targets and builds nothing; `make build` builds the app.
 
 ## The FFmpeg build
 <!-- id: ffmpeg-build; keys: FFmpeg, build.py, libtmffmpeg.a, Build FFmpeg, FFmpegLibrary, tmff-cc, configure, patches; src: Scripts/vendor/ffmpeg/build.py, Scripts/vendor/ffmpeg/test_build.py, Scripts/vendor/ffmpeg/patches/, project.yml, Scripts/check.sh, Scripts/ios/typecheck.py; status: incomplete; issues: FU01 -->
@@ -259,6 +259,7 @@ Run `make check` before merging.
 
 A warning XCTest reports while a test runs names the test (`-[Module.Class testMethod] :`), such as the Thread Performance Checker's warning that a thread waits on one of lower priority.
 It is no Swift warning: the hosted step counts those warnings by test class and doesn't fail on them.
+A test waits for its own thread at its priority (`startOnMainSizedStack`) or by asking (`eventually`), never on a semaphore a lower-priority thread signals (B39).
 The rule is one module's, `Scripts/agents/swift_warnings.py`, which the build train and the GitHub runner read their logs with too, and by which `Scripts/test/run-area.py` lists a run's warnings, failing nothing.
 
 It also reports the size of the Release app it built, build/TextMouth.app, the app `make install` copies, counted as Finder counts it (the sizes of its files, a megabyte being a million bytes), as in "build/TextMouth.app is 17.9 MB (17,888,466 bytes), within the 30 MB limit".
@@ -287,7 +288,8 @@ One machine could not finish the whole suite in the old job's 60-minute limit (r
 - the baseline-recording script;
 - the storage drill script's verdicts (see [Reusable test tools](testing-tools.md));
 - the version script (see Versions, above);
-- the Python tools in `Scripts/test` (see [Reusable test tools](testing-tools.md)), the l10n tools (`Scripts/l10n/tests`: the catalog, the scanner, the sync, the pack, the merge driver), and the pack tools (`Scripts/packs/tests`: the container's writer and the braille-table builder);
+- the Python tools in `Scripts/test` (see [Reusable test tools](testing-tools.md)) and the pack tools (`Scripts/packs/tests`: the container's writer and the braille-table builder);
+- the l10n tools (`Scripts/l10n/tests`: the catalog, the scanner, the sync, the pack, the merge driver, and the language waves in `wave.py`);
 - the vendored SwiftSoup's and swift-cmark's scripts, `Scripts/vendor/swiftsoup/test_make_vendor.py` and `Scripts/vendor/swiftcmark/test_make_vendor.py`, the FFmpeg build script's tests (`Scripts/vendor/ffmpeg/test_build.py`), and the iPhone size tool's (`app-size.py --selftest`);
 - the policy test that no tracked file holds a path of one Mac (see [Working with agents](../agents/working-with-agents.md)), and the issue tracker's tests (`.claude/skills/issue-library/tests`), which work only in temporary folders;
 - that `make build` builds without code coverage and with `-Osize` while `make debug` does not;

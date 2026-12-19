@@ -56,6 +56,8 @@ Details: [Kindle books](reads-kindle-books.md), and [Pages](reads-pages-and-limi
 - Kindle KFX (.kfx, .kfx-zip, .azw8): text, chapters, headings, pages, emphasis, lists, and tables; iPhone: yes; Tested with made samples.
 - Kindle Create package (.kpf): refused with its own sentence, since TextMouth can't read it yet; iPhone: no.
 - Copy-protected Kindle books, in any of the formats above, are refused and never read.
+- TextMouth refuses the whole EPUB if it detects copy protection on a chapter.
+  It still reads a book that scrambles only its fonts or protects only files outside the reading order.
 
 ## Office documents
 <!-- id: formats-list-office-documents; keys: Word, DOCX, DOC, RTF, RTFD, ODT, WordML, textutil; src: TextMouth/Parsers/DOCXParser.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/ODTDocumentReader.swift, TextMouth/Parsers/WordMLDocumentReader.swift, TextMouth/Parsers/TextutilDocumentReader.swift; status: incomplete; issues: DR36 -->
@@ -92,7 +94,7 @@ Details: [Slides, sheets, and iWork documents](reads-slides-and-sheets.md).
 - A document of these kinds saved with a password is added locked or refused, as the Word documents are.
 
 ## DAISY and braille books
-<!-- id: formats-list-daisy-braille; keys: DAISY, DTBook, NIMAS, BRF, BRL, PEF, braille; src: TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/XMLDocumentSniffer.swift, TextMouth/Parsers/BrailleBookReader.swift, TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Parsers/EBraillePackage.swift; status: incomplete; issues: FR33, FMT40 -->
+<!-- id: formats-list-daisy-braille; keys: DAISY, DTBook, NIMAS, BRF, BRL, PEF, braille; src: TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/XMLDocumentSniffer.swift, TextMouth/Parsers/BrailleBookReader.swift, TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Parsers/EBraillePackage.swift; status: incomplete; issues: FMT40 -->
 
 Details: [DAISY and braille books](reads-daisy-and-braille.md).
 
@@ -106,10 +108,11 @@ Details: [DAISY and braille books](reads-daisy-and-braille.md).
   Its braille display shows VoiceOver's braille of the print, not the book's own cells, which is planned.
   On the Mac its folder's package.opf or index.html, chosen with Open Book…, imports the whole folder; the iPhone refuses either and says to use Import Folder….
 - BARD braille book (a .bopf package with its BRF volumes, its folder, or its ZIP): one braille book, a heading for each volume, its title, author, and braille code from the package; iPhone: yes for the ZIP or the folder, not for a lone .bopf; Tested with real files.
-- The iPhone reads braille books with the table chosen in the Braille section of its Settings, and has no Braille Code pop-up yet, and a book that needs one of a Mac's own tables the iPhone lacks is refused there (see [DAISY and braille books](reads-daisy-and-braille.md)).
+- The iPhone reads braille books with the table chosen in the Braille section of its Settings, and its Book Information's Braille Code row reads one book again with another (see [The rows that read a book again](book-information.md#the-rows-that-read-a-book-again-on-the-iphone)).
+  A book that needs one of a Mac's own tables the iPhone lacks is refused there (see [DAISY and braille books](reads-daisy-and-braille.md)).
 
 ## Audiobooks and other sound
-<!-- id: formats-list-audio; keys: MP3, M4B, M4A, WAV, FLAC, Ogg, MP4, converted audio; src: TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Parsers/NeroChapterReader.swift, TextMouth/Parsers/FFmpegContainer.swift; status: incomplete; issues: Q13 -->
+<!-- id: formats-list-audio; keys: MP3, M4B, M4A, WAV, FLAC, Ogg, MP4, converted audio; src: TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Parsers/NeroChapterReader.swift, TextMouth/Parsers/FFmpegContainer.swift; status: incomplete; issues: FU69, Q13 -->
 
 Details: [Audiobooks](reads-audiobooks.md).
 Audio gets its title, author, and duration from its tags, and its chapters, where the file has them, as headings.
@@ -117,6 +120,7 @@ Audio gets its title, author, and duration from its tags, and its chapters, wher
 - MP3 (.mp3): chapters from ID3 chapter frames; iPhone: yes; Well tested.
 - M4B audiobook (.m4b): chapters from its chapter track or a Nero list; iPhone: yes; Well tested.
 - M4A (.m4a), AAC in MPEG-4: the same chapters; iPhone: yes; Tested with made samples.
+- In an M4A, M4B, MP4 or MOV file, the Mac converts any sound but AAC, Apple Lossless and MP3 when you add it, and the iPhone converts Opus, AC-3 and Vorbis to AAC.
 - WAV (.wav, with RF64 and BWF): sound only; iPhone: yes; Tested with made samples.
 - AIFF (.aiff, .aif) and FLAC (.flac): sound only; iPhone: yes; Tested with made samples.
 - AAC stream (.aac) and Apple Lossless (.alac): sound only; iPhone: yes; Basic.
@@ -138,7 +142,7 @@ Details: [Audiobooks](reads-audiobooks.md), [The audiobook manifest](audiobook-m
 
 - M3U and M3U8 playlist (.m3u, .m3u8): one audiobook of the files it lists, a heading for each, in its order; iPhone: yes; Tested with made samples.
 - PLS playlist (.pls) and XSPF playlist (.xspf): the same, PLS in the order of its file numbers and XSPF with the playlist's title naming the book; iPhone: yes; Tested with made samples.
-- A .pls that is a pronunciation lexicon is refused as a playlist; Import Rules… on the Text tab in Settings reads it (see [Settings](settings.md)).
+- A .pls that is a pronunciation lexicon is refused as a playlist; Import Rules… reads it, on the Text tab of the Mac's Settings and under Text in the iPhone's (see [Settings](settings.md#import-and-export-rules-as-a-pronunciation-lexicon)).
 - CUE sheet (.cue): the audio files it names as one book, a heading for each track; iPhone: not checked; Tested with made samples.
 - On the iPhone, a playlist or CUE sheet chosen alone is copied into a folder of its own before it is read, without the files it names; whether it finds them is not checked yet, and Import Folder… or a ZIP archive brings them along.
 - 7z archive (.7z) of books or audio tracks: each book added, or the tracks as one audiobook, as a ZIP or RAR archive of them is; a password is asked for once; a method such as Deflate64 or Brotli is refused by name; iPhone: yes; Tested with real files.
@@ -157,16 +161,16 @@ Details: [Audiobooks](reads-audiobooks.md), [The audiobook manifest](audiobook-m
 - TextMouth package (.tmb): a book TextMouth already describes, with its place and bookmarks; iPhone: yes; Tested with made samples.
 
 ## Transcripts and captions
-<!-- id: formats-list-transcripts; keys: WebVTT, SubRip, vtt, srt, podcast transcript, Attach Transcript, sidecar; src: TextMouth/Parsers/WebVTTReader.swift, TextMouth/Parsers/SubRipReader.swift, TextMouth/Parsers/PodcastTranscriptReader.swift, TextMouth/Parsers/PodcastChapters.swift, TextMouth/Services/TranscriptPairing.swift; status: incomplete; issues: DR24, DR25, DR27 -->
+<!-- id: formats-list-transcripts; keys: WebVTT, SubRip, vtt, srt, podcast transcript, Attach Transcript, sidecar; src: TextMouth/Parsers/WebVTTReader.swift, TextMouth/Parsers/SubRipReader.swift, TextMouth/Parsers/PodcastTranscriptReader.swift, TextMouth/Parsers/PodcastChapters.swift, TextMouth/Services/TranscriptPairing.swift; status: incomplete; issues: DR24, DR25 -->
 
-Transcripts are never books of their own: each attaches to an audiobook, from the Book menu or when it sits beside the audio at import (see [Transcribing an audiobook](transcribing.md)).
+Transcripts are never books of their own: each attaches to an audiobook, from the Book menu (Book Actions on the iPhone) or when it sits beside the audio at import (see [Transcribing an audiobook](transcribing.md)).
 A transcript file chosen without its audio is refused.
 
 - WebVTT (.vtt): timed text, with its speakers, and the first choice when a .srt sits beside it; iPhone: not checked; Tested with made samples.
 - SubRip (.srt): timed text; iPhone: not checked; Tested with made samples.
 - Podcasting 2.0 transcript (JSON), taken from a feed with its episode: timed text, a sentence at a time; iPhone: not checked; Tested with made samples.
 - Podcasting 2.0 chapters (JSON), taken from a feed with its episode: chapters as headings; iPhone: not checked; Tested with made samples.
-- TextMouth's own transcript (transcript.json), made by Transcribe Audio on macOS 26 and later: the iPhone has no Transcribe Audio; Tested with made samples.
+- TextMouth's own transcript (transcript.json), made by Transcribe Audio on macOS 26 and later and on the iPhone, by the same code; Tested with made samples.
 
 ## Feeds
 <!-- id: formats-list-feeds; keys: RSS, Atom, JSON Feed, OPML, podcast, subscription; src: TextMouth/Feeds/FeedParser.swift, TextMouth/Feeds/JSONFeedParser.swift, TextMouth/Feeds/FeedOPML.swift, TextMouth/Feeds/FeedDiscovery.swift -->
@@ -179,7 +183,7 @@ A feed's episode becomes an audiobook, and its article an HTML book, so each is 
 - RSS 1.0: the same; iPhone: not checked; Tested with made samples.
 - JSON Feed 1.0 and 1.1: the same; iPhone: not checked; Tested with made samples.
 - A web page that names its feed: TextMouth finds the feed from it; iPhone: not checked; Tested with made samples.
-- OPML (.opml), another feed reader's list of subscriptions: each feed subscribed; iPhone: not checked; Tested with made samples.
+- OPML (.opml), another feed reader's list of subscriptions: each feed subscribed; iPhone: yes, from Settings under Feeds, but its Files picker is not tested; Tested with made samples.
 - A feed that is not well formed is repaired where it can be, and refused with a reason where it can't.
 
 ## What Export writes
@@ -199,7 +203,7 @@ Details: [Exporting books](exporting-books.md), [braille](exporting-braille.md),
 
 Each refusal names the file and says what to do next (see [Adding books](import-progress-and-errors.md) for the sentences).
 
-- A transcript (.vtt, .srt) chosen without its audio: import the audio, open the book, and choose Attach Transcript from the Book menu.
+- A transcript (.vtt, .srt) chosen without its audio: import the audio, open the book, and choose Attach Transcript… from the Book menu, or in Book Actions on the iPhone.
 - Any other file whose extension is none of the above: "Unsupported file format", with the extension.
 - For WordPerfect, Compiled HTML Help, DjVu, XPS, and copy-protected audio, the refusal adds a sentence of advice (see [Adding books](import-progress-and-errors.md)).
   So does a Pages, Keynote, or Numbers file that cannot be read: an iWork '09 file without a PDF of its pages, a package kept as a folder, or a damaged file.

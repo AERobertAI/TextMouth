@@ -193,21 +193,17 @@ final class PLSAndXSPFPlaylistTests: XCTestCase {
     }
 
     /// The lexicon refusal advises on the Mac, naming the button as the
-    /// settings tab does, and stops after "not a playlist." where there is no
-    /// such tab (the iPhone).
-    func testTheLexiconRefusalAdvisesOnlyWhereTheTabIs() {
+    /// settings tab does. The iPhone's advice, which names its Text row
+    /// (DR32), is in `PhoneTextRulesModelTests`, which the iPhone runs too.
+    func testTheLexiconRefusalAdvisesWhereTheTabIs() {
         XCTAssertEqual(
-            PlaylistImportWording.pronunciationLexicon(fileName: "a.pls", advising: true),
+            PlaylistImportWording.pronunciationLexicon(fileName: "a.pls", importedIn: .macTextTab),
             "“a.pls” is a pronunciation lexicon, not a playlist. To use it, choose Import Rules… on the Text tab in Settings."
         )
-        XCTAssertEqual(
-            PlaylistImportWording.pronunciationLexicon(fileName: "a.pls", advising: false),
-            "“a.pls” is a pronunciation lexicon, not a playlist."
-        )
-        XCTAssertTrue(PlaylistImportWording.pronunciationLexicon(fileName: "a.pls", advising: true)
+        XCTAssertTrue(PlaylistImportWording.pronunciationLexicon(fileName: "a.pls", importedIn: .macTextTab)
             .contains(PronunciationLexiconWording.importButton))
         #if os(macOS)
-        XCTAssertTrue(PlaylistImportWording.hasLexiconImport)
+        XCTAssertEqual(PlaylistImportWording.LexiconImportPlace.current, .macTextTab)
         #endif
     }
 

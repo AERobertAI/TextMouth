@@ -20,7 +20,7 @@ A transcript is a book's text too:
 A feed is named by its host, never by its whole address, which can carry a private feed's token.
 
 ## textmouth_debug.log, the main log
-<!-- id: textmouth-debug-log-main-log; keys: log lines, events, troubleshooting, speech refusal, Where Am I; src: TextMouth/Base/DiagnosticLog.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Services/FileImportService.swift, TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Services/LibraryPersistenceService.swift -->
+<!-- id: textmouth-debug-log-main-log; keys: log lines, events, troubleshooting, speech refusal, Where Am I, EDITOR_DRAFT_NOT_KEPT; src: TextMouth/Base/DiagnosticLog.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Services/FileImportService.swift, TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Phone/PhoneFileEditorDrafts.swift -->
 
 textmouth_debug.log, the main log.
 - Its PLAYBACK_STOPPED_AFTER_REFUSAL line tells of a reader that stopped at a passage the speech engine refused,
@@ -35,11 +35,15 @@ textmouth_debug.log, the main log.
 Every ZIP import of several books ends with a ZIP_IMPORT_FINISHED line naming the archive, with the books imported, skipped as duplicates, failed, and imported without all their text, whether Cancel stopped it, and the files it passed over by kind, as in "notBooks=176 (wma 176)".
 Its MOVE_SHEET_SHOWN line tells of the Move to Folder or Move to Library sheet appearing, with how many places it lists and how many items it moves, as in "MOVE_SHEET_SHOWN: Move to Folder lists 5 place(s) for 2 item(s)", never a title or a path.
 Its LIBRARY_ROWS_KEPT line tells, when library.json is read, how many of its rows need a newer TextMouth and are kept as they are, and its ASYNC_TIME_LIMIT line of an audio read that passed its limit and was abandoned, naming no file or title.
+On the iPhone, its EDITOR_DRAFT_NOT_KEPT line tells of unsaved changes in the editor that could not be kept on the device, naming the draft's file by its kind and the book's identifier, with the system's reason, and never the text (see [The editor on the iPhone](reader-on-iphone.md#the-editor)).
 
 ## Playback events in the debug log
-<!-- id: playback-events-debug-log; keys: stalled player, memory guard, sound effects, pitch; src: TextMouth/Services/AudioPlaybackService.swift, TextMouth/Services/AudioPitchTap.swift, TextMouth/Services/PlaybackMemoryGuard.swift, TextMouth/Services/SoundEffectService.swift -->
+<!-- id: playback-events-debug-log; keys: stalled player, memory guard, sound effects, pitch; src: TextMouth/Services/StoppableSynthesizer.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/Services/AudioPitchTap.swift, TextMouth/Services/PlaybackMemoryGuard.swift, TextMouth/Services/SoundEffectService.swift -->
 
 The debug log names these playback events:
+- LET_GO_START_STOPPED means a voice began after you stopped Where Am I?, Speak Info or a preview, or closed a speaking book.
+  TextMouth tried to stop it again.
+  The line gives the text length and delay in milliseconds, omits the words and ends "synthesizer stopped" or "synthesizer said it stopped nothing".
 - AUDIO_PLAYBACK_STALLED, a player whose time stopped moving;
 - AUDIO_MEMORY_RUNAWAY, the memory guard stopping playback or quitting;
 - SOUND_EFFECT_STUCK, sounds dropped behind one that didn't start;
