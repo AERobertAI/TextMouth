@@ -81,8 +81,12 @@ Tests that act as a person does find what tests of the parts miss.
     One test fails when SwiftUI turns on UIKit's `adjustsFontForContentSizeCategory`, when [the text fields' accepted finding](testing-iphone-audit.md#the-text-fields-accepted-finding) can go.
   - `PhoneValueRowTests` (3 tests) measures `PhoneValueRow` at the 12 Dynamic Type sizes: stacked at the 5 accessibility sizes, side by side at the 7 others (see PhoneTextStyle in [The two apps and the platform folders](../architecture/platforms-phone-interface.md)).
     A third test checks that SwiftUI still has 5 and 7.
+
+### TextMouthiOSUITests
+<!-- id: ios-ui-tests-bundle; keys: XCUITest, UI tests, ImportEndUITests, ReaderUITests, LibraryUITests, VoiceOver probes; src: TextMouthiOSUITests/ListeningFlowUITests.swift, TextMouthiOSUITests/PhoneFolderSettingsVoiceOverUITests.swift, TextMouthiOSUITests/ReaderUITests.swift, TextMouthiOSUITests/LibraryUITests.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, TextMouthiOSUITests/LargeTextUITests.swift, TextMouthiOSUITests/SearchUITests.swift, TextMouthiOSUITests/PlaybackUITests.swift, TextMouthiOSUITests/ImportEndUITests.swift, TextMouthiOSUITests/TextMouthUITestCase.swift -->
+
 - `TextMouthiOSUITests` is an XCUITest bundle that drives the app from outside, in the simulator.
-  Of its 106 tests in 28 classes, 32 need permission to make sound for playback, typing or moving the audio editor's cursor, including four VoiceOver probes (see In the simulator, below).
+  Of its 114 tests in 30 classes, those that play, type, or move the audio editor's cursor need permission to make sound, and five classes turn VoiceOver on (see [VoiceOver tests on GitHub](testing-voiceover.md)).
   - Each test launches the app with a library of its own and, usually, a public-domain book sent to it: Alice's Adventures in Wonderland, Project Gutenberg #11, from `TestData/alice.epub` (see PhoneLaunchRequest in [The two apps and the platform folders](../architecture/platforms.md)).
   - `ReaderUITests` (7 tests): the reader's order, its first values, Book content as one element and the main area, Show text as's three ways (see [Tests of the formatted Book content](testing-formatted-text.md)), Book Actions' menu, 44-point controls, and its audit.
   - `LibraryUITests` (4 tests): the Library's words and order, empty and with a book, and the audit of each.
@@ -91,6 +95,9 @@ Tests that act as a person does find what tests of the parts miss.
   - `SearchUITests` (8 tests, 7 typed, see [SearchUITests](testing-iphone-audit.md#searchuitests)), and `LibrarySearchUITests` (4 tests, 3 typed): Search Library's button, its screen's order, a result opening its book and Back returning, Match Case, and the audit.
   - `PlaybackUITests` (7 tests): see [PlaybackUITests](testing-iphone-audit.md#playbackuitests).
   - `BrailleUITests` (1 test, DR34): a BRF sent to the app opens in the reader on its print, translated in the app, with nothing pressed or typed.
+  - `ListeningFlowUITests` checks Folder Settings at standard and maximum text sizes, Reading List Options and the reader's moves.
+    [Folder focus tests](testing-voiceover.md#folder-settings-and-feed-settings) check the return from Done under VoiceOver.
+  - `ImportEndUITests` (4 tests, B85): an archive of two books and a damaged one shows its alert and then its question; the other three turn VoiceOver on (see [How an import ends, under VoiceOver](testing-voiceover.md#how-an-import-ends-under-voiceover)).
   - What iOS shows for a button in `.cancellationAction` is in `PhoneSheetButton.swift` and in [The two apps and the platform folders](../architecture/platforms-phone-interface.md).
   - They read what VoiceOver would be given: each element's label, value, and traits, in the order of the accessibility tree, as a depth-first walk of one snapshot.
   - No wait lasts longer than 60 seconds.
@@ -128,58 +135,7 @@ The reader's round 2 (FR54, FR55):
 - `PhoneReaderModelTests`: Reset Timer, Cancel Timer, the shake, and focus.
 - `SleepTimerServiceTests` (`endedByItselfAt`), and `PhoneSettingsDefaultsTests` and `PhoneSettingsModelTests` (the three rows).
 
-## Tests of New from Text…
-<!-- id: iphone-new-from-text-tests; keys: FR85, PhoneNewFromTextTests, PhoneNewFromTextImportTests, NewFromTextUITests, New Book from Text; src: TextMouthProductionTests/PhoneNewFromTextTests.swift, TextMouthProductionTests/PhoneNewFromTextImportTests.swift, TextMouthiOSUITests/NewFromTextUITests.swift -->
-
-New from Text… on the iPhone (FR85) is tested in three classes:
-- `PhoneNewFromTextTests` (13 tests, the Mac's host and `TextMouthiOSTests`): the screen's default Title and Author, the refusals in the Mac's words, a paste, the screen opening once, Cancel, Add to Library, and New from Text… third in the Add to Library sheet's list.
-  Two more check the Reading List's answer, which the screen keeps and every way the sheet adds a book carries.
-- `PhoneNewFromTextImportTests` (4 tests, the Mac's host only, since the index sandbox is the Mac's): the book made from the screen:
-  - has the typed title, author, and text, and is the same book the Mac's path makes;
-  - takes the Mac's names for a blank title and an untouched author; and
-  - brings the Mac's duplicate question for text the library holds.
-- `NewFromTextUITests` (3 tests, `TextMouthiOSUITests`): the sheet's choice and place, the screen's fields in the Mac's order with the audit, and typed text becoming a book in the Library.
-  The last types, so it runs only on GitHub's runner (see In the simulator, below).
-- `ScreenOrderUITests`'s audit of the Add to Library sheet accepts the findings the new row and its summary share with the other rows.
-
-## Tests of the Text screen
-<!-- id: iphone-text-screen-tests; keys: DR32, PhoneTextRulesUITests, PhoneTextRulesVoiceOverUITests, text rules, Reset to Defaults; src: TextMouthiOSUITests/PhoneTextRulesUITests.swift, TextMouthiOSUITests/PhoneTextRulesVoiceOverUITests.swift -->
-
-- `PhoneTextRulesUITests` (5 tests, `TextMouthiOSUITests`): the screen's audit and the Mac's order, a rule's editor left by Cancel unchanged, Reset to Defaults' question and its Cancel, a rule turned off from its menu with the counts following, and a rule added by typing.
-- `PhoneTextRulesVoiceOverUITests` (1 test) turns VoiceOver on, so it follows the probe's rules (see [What works on a runner](testing-voiceover.md#what-works-on-a-runner)): after Reset to Defaults, VoiceOver is back on its button and the new count is heard.
-
-## Tests of recording and the audio editor
-<!-- id: iphone-recording-editor-tests; keys: FR53, R1, E1, scrollToTheRun, writeSilentWAV, stand-in microphone, RecordingUITests, AudioEditorUITests; src: TextMouthProductionTests/AudioEngineRecordingBackendTests.swift, TextMouthProductionTests/RecordingSystemPauseTests.swift, TextMouthProductionTests/PhoneRecordingEventPolicyTests.swift, TextMouthProductionTests/PhoneAudioEditorTests.swift, TextMouthProductionTests/PhoneAudioEditorHubTests.swift, TextMouthiOSTests/PhoneRecordingTests.swift, TextMouthiOSUITests/RecordingUITests.swift, TextMouthiOSUITests/AudioEditorUITests.swift, TextMouthiOSUITests/TextMouthUITestCase.swift -->
-
-Recording and editing audio on the iPhone (FR53, see [Recording and the audio editor on the iPhone](../architecture/platforms-phone-recording-editing.md)):
-- What a take does is tested on the Mac's host with stand-ins for the microphone, which deliver buffers the test made.
-  `AudioEngineRecordingBackendTests` covers the backend and its writer and the free-space floor, `RecordingSystemPauseTests` calls, a lost microphone, and a media-services reset, and `RecordingMarkerTests` markers and chapters.
-  `PhoneRecordingEventPolicyTests`, `PhoneRecordingInputsTests`, and `PhoneRecordingSourceTests` cover the policy, the Microphone list, and the source.
-- `PhoneAudioEditorTests` (the step, VoiceOver's words, the rotors, the buttons) and `PhoneAudioEditorHubTests` (opening, the questions, closing, punch-ins the system interrupts) are the editor's, on the same host.
-- `PhoneRecordingTests` (`TextMouthiOSTests`) tests what only the iPhone compiles of the screen's opening and closing, counting the audio session's holds in place of touching it.
-- `RecordingUITests` reads the New Recording screen's order, labels, values, and audit, and `AudioEditorUITests` the editor's order, a cut, the question about unsaved edits, Go to Time, and an export into a folder the launch names.
-  Neither presses Record, Pause, Resume, Stop, Add Marker, or Punch In, so no microphone opens and iOS's permission question never appears; the editor's tests that move the cursor play half a second and run only where sound is allowed (`requireSound`).
-  `writeSilentWAV(named:seconds:)` makes the audiobook they edit, and removes it as the test ends.
-
-### Scrolling to a run of rows
-<!-- id: scroll-to-the-run; keys: scrollToTheRun, swipeThroughTheList, repeatUntil, lazy list, momentum, waitUntilStill, elementsInOrder, isHittable; src: TextMouthiOSUITests/LanguagePickerUITests.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/BrailleSettingsUITests.swift, TextMouthiOSUITests/SyncSettingsUITests.swift, TextMouthiOSUITests/LargeTextUITests.swift -->
-
-`LanguagePickerUITests` starts Settings at Interface Language in an opted-in Debug sandbox.
-It reads each language change in one accessibility snapshot and checks Arabic direction at Back and Times.
-`scrollToTheRun(from:through:in:)` scrolls a list until the rows from `first` through `last` are on the screen together, so that one snapshot (`elementsInOrder`) holds each row between them.
-A list makes its rows lazily, and one swipe that stops as soon as `first` can be touched can leave the rows under it unmade, since where a swipe's momentum ends moves with anything above that changes height.
-- It swipes up, at most twenty times, until `first` exists and is hittable, then drags a quarter of the screen at a time, at most ten times, from 70% of the height to 45% with a short press before it, so the list isn't flung on, until `last` can be touched too.
-- It waits for the screen to be still (`waitUntilStill`) after each move, and fails with the screen's tree when the run never shows whole, naming the two elements by their queries.
-- Use it before reading an order across rows in a long list (`BrailleSettingsUITests`, `SyncSettingsUITests`); a bare swipe up there can miss the rows between.
-
-To reach one row, `swipeThroughTheList(of:towardTheEnd:until:)` swipes until its condition holds or a swipe moves nothing (the list's end), at most twenty times, waiting for a still screen after each; it returns the count.
-A swipe moves nothing only when no labeled element's label or frame changed (`waitUntilStill` returns the still screen's), so a list still settling never ends it early.
-Never swipe a fixed number of times to a row: the rows above it, the text size, and where momentum ends all move it, so the sleep timer switch's row at the largest text (`LargeTextUITests`) takes 10 swipes in some runs and 11 in others.
-
-Every other search that swipes or taps until an element shows uses `repeatUntil(_:atMost:step:)` of `TextMouthUITestCase`, or `repeatUntilOrStopped` when its step can give up, as when the sheet it swipes is gone.
-Each asks its condition before each step and once after the last, never again once it holds, and returns whether it held.
-Never write `for _ in 0..<n where !found { swipe }`: it skips its body once `found` holds but still asks on every turn left, and each ask queries the app (0.2 to 1.5 seconds on GitHub's simulator).
-Gate B1b's Arabic language test spent about 100 seconds on such asks and ran past its 5 minutes (Q64); `make lint-tests` flags the loop.
+Tests of New from Text…, the Text screen, recording, and the audio editor are in [Shared iPhone tests](testing-iphone-shared.md#tests-of-new-from-text).
 
 ## In the simulator, sound tests run on GitHub only
 <!-- id: simulator-sound-tests-run-github; keys: UI sound, no audio on the Mac, keyboard clicks, GitHub runner, requireSound; src: TextMouthiOSUITests/TextMouthUITestCase.swift, Scripts/agents/run-ios-ui-tests.py, Scripts/agents/tests/test_run_ios_ui_tests.py, project.yml, .github/workflows/tests.yml, TestData/alice.epub -->

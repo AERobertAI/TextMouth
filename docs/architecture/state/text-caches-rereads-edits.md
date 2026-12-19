@@ -117,8 +117,11 @@ Reading a book again in another encoding (encodingchoice): the one-book form of 
   It is there from before the re-read replaces content.md until the record is written or everything is put back.
   LibraryViewModel.settleStoppedRereads(access:) runs first in updateContentCachesAndStatistics, before any pass or reader looks at a book's text.
   For each journal a stop left (RereadJournal.leftovers, never one of a re-read under way), recover(_:access:) asks the record: when its fingerprint of content.md is that of the content.md there, the book is whole and only the journal goes.
+  For a batch, recovery also leaves a later edit intact when the text on disk differs from `Record.batchDigest`.
   Otherwise both files are put back (PackageFileBeforeInstall.putBackWhateverIsThere), and the copies of the old text kept for the places since the journal began go with them (PlaceSnapshot), so no place is moved to a text that is gone.
   A journal stays when the text or the record is only in the cloud, and when its book is not in the library that opened.
+  A batch journals local text before replacing it and rolls back on a failed record save.
+  `RereadJournal.leftovers()` orders interrupted writes newest first so each recovery sees the text the next write replaced.
   One REREAD_JOURNAL line in the storage log names the title.
   A book whose two files can't be kept so is not read again (TextEncodingWording.failedRefusal).
 
@@ -172,10 +175,10 @@ The user edits it in an editor of their own (Edit Text in Default Editor and Edi
     For an audiobook the reader keeps the reason (ReaderViewModel.transcriptWithheld, TranscriptTextWithheld.editHeld(_:keptCopy:)), which Search in Book says (see [The reader](reader-navigation.md); BookTextEditWording.heldReason(_:forAudiobook:)).
   - MarkdownCacheService.writeCache, the one path every rebuild of a text book's content.md takes, calls permitTextRebuild(of:writing:) before it replaces the file.
     That keeps any other text it would replace (TEXT_EDIT_KEPT) and refuses over an edit not taken (TEXT_EDIT_HELD), so the cache batch and Redo Text Extraction skip that book.
-    Redo counts the books it left so (HeldTextEditTally), and Storage settings say how many (textReextractionOutcome(skippedInCloud:heldByEdits:)).
+    Redo counts the books it left so and those it couldn't read (`BookTally`), and Storage settings say how many (`textReextractionOutcome(skippedInCloud:heldByEdits:unread:)`, shortening spoken titles over 60 characters).
     BookTextEditSessions.textRebuilt(_:writing:fingerprint:) then makes the written text the session's baseline.
     TranscriptTextLoader.writeText calls it too, for the text of a transcript it writes again (its sessions argument: the app's for the loader's rebuild, none for an install, which pauses the session first), so TextMouth's own rewrite is never taken for the listener's edit.
-    For a book no session watches, it keeps the text content.md holds beside it before the rebuild (keepTextSavedWithoutSession(of:replacedBy:), TEXT_EDIT_KEPT).
+    For a book no session watches, it keeps the text content.md holds beside it before the rebuild (keepTextSavedWithoutSession(of:replacedBy:), TEXT_EDIT_KEPT), including when the source file was gone or refused.
     It does so when that isn't what the book's record says TextMouth last wrote or took there, and also when it is an edit taken (Book.editedText, B12-OCT), which only Redo Text Extraction replaces.
     It refuses the rebuild when no copy can be made.
   - A finished edit is kept by automatic re-reads (B12-OCT): BookTextEditSessions.holdsTakenEdit(_:access:) is true when the book records an edit taken (Book.editedText) and content.md still has exactly that edit's digest.
