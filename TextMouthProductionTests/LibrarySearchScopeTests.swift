@@ -21,9 +21,10 @@ final class LibrarySearchScopeTests: XCTestCase {
         return book
     }
 
-    /// A downloaded item of the feed `feedID`, titled `title`.
-    private func makeFeedItem(_ title: String, feedID: UUID) -> Book {
-        var item = makeBook(title)
+    /// An item of the feed `feedID`, titled `title`, downloaded (with a
+    /// package) unless `package` is false.
+    private func makeFeedItem(_ title: String, feedID: UUID, package: Bool = true) -> Book {
+        var item = makeBook(title, package: package)
         item.feedLink = FeedBookLink(feedID: feedID, itemID: "guid:\(title)")
         return item
     }
@@ -121,8 +122,7 @@ final class LibrarySearchScopeTests: XCTestCase {
     /// (no package) is not searched.
     func testIncludedFeedItemsNameTheirFeed() {
         let feedID = UUID()
-        var missing = makeFeedItem("Not Downloaded", feedID: feedID)
-        missing.tmbDirectoryName = ""
+        let missing = makeFeedItem("Not Downloaded", feedID: feedID, package: false)
         let library = Library(books: [makeBook("Oak"), makeFeedItem("Episode", feedID: feedID), missing])
         var request = LibrarySearchRequest(includesFeeds: true)
         request.feedTitles = [feedID: "Orchard Radio"]
@@ -195,6 +195,15 @@ private final class FakeLibrary {
             searchableIDs: { self.searchableIDs }
         )
     }
+}
+
+/// What a model announced, in order.
+@MainActor
+private final class SaidLog {
+    var lines: [String] = []
+
+    /// Made anywhere, as `OpenedBooks` is.
+    nonisolated init() {}
 }
 
 /// The books a model opened, in order.
@@ -282,16 +291,16 @@ final class LibrarySearchScopeModelTests: XCTestCase {
         let episode = makeSearchBook("Episode 12", feed: "Orchard Radio")
         let library = FakeLibrary(books: [])
         library.searchableIDs = [episode.id]
-        var said: [String] = []
-        let model = makeModel(library) { said.append($0) }
+        let said = SaidLog()
+        let model = makeModel(library) { said.lines.append($0) }
         model.open(makeRow(in: episode))
         XCTAssertEqual(opened.ids, [episode.id])
-        XCTAssertEqual(said, [])
+        XCTAssertEqual(said.lines, [])
 
         library.searchableIDs = []
         model.open(makeRow(in: episode))
         XCTAssertEqual(opened.ids, [episode.id], "A deleted feed's item was opened")
-        XCTAssertEqual(said, [LibrarySearchWording.bookGone(title: "Episode 12")])
+        XCTAssertEqual(said.lines, [LibrarySearchWording.bookGone(title: "Episode 12")])
     }
 
     private let trees = LibrarySearchPlace(kind: .folder(path: "Trees"), name: "Trees")
@@ -315,8 +324,8 @@ final class LibrarySearchScopeModelTests: XCTestCase {
     /// the status, which is announced, begins with the place's name.
     func testChoosingThePlaceSearchesItAndSaysItsName() async {
         let library = FakeLibrary(place: trees, books: [makeSearchBook("Oak")])
-        var said: [String] = []
-        let model = makeModel(library) { said.append($0) }
+        let said = SaidLog()
+        let model = makeModel(library) { said.lines.append($0) }
         model.query = "needle"
         await waitForSearch(model)
         model.scope = .shownPlace
@@ -326,7 +335,7 @@ final class LibrarySearchScopeModelTests: XCTestCase {
             "Trees", LibrarySearchWording.found(matches: 0, books: 0, isLowerBound: false)
         )
         XCTAssertEqual(model.status.text, expected)
-        XCTAssertEqual(said.last, expected)
+        XCTAssertEqual(said.lines.last, expected)
         XCTAssertTrue(expected.hasPrefix("In Trees: "), "Actual: \(expected)")
     }
 
@@ -364,13 +373,13 @@ final class LibrarySearchScopeModelTests: XCTestCase {
     /// announced.
     func testAnEmptyPlaceSaysItHoldsNoBookToSearch() async {
         let library = FakeLibrary(place: trees, books: [])
-        var said: [String] = []
-        let model = makeModel(library) { said.append($0) }
+        let said = SaidLog()
+        let model = makeModel(library) { said.lines.append($0) }
         model.scope = .shownPlace
         model.query = "needle"
         await waitForSearch(model)
         XCTAssertEqual(model.status.text, LibrarySearchWording.noBooksInPlace("Trees"))
-        XCTAssertEqual(said, [LibrarySearchWording.noBooksInPlace("Trees")])
+        XCTAssertEqual(said.lines, [LibrarySearchWording.noBooksInPlace("Trees")])
     }
 
     /// A search kept to a place sweeps nothing: the other books' search
