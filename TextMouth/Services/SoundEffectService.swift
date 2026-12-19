@@ -112,45 +112,46 @@ enum BundledSoundWording {
 
 // MARK: - Playing a Sound, Off the Main Thread
 
-/// A recording hold invalidates even requests already handed to the sound
-/// queue and stops any sound already playing. Never hold this lock across file
-/// I/O or a system call: a slow effect cannot delay the recorder. The phone
-/// session counts nested holds.
+/// Fence the effects queue before the phone changes audio ownership.
+/// The lock only protects bookkeeping. Never wait on audio under it (B07).
 final class SoundEffectAccess: Sendable {
     static let shared = SoundEffectAccess()
 
     private struct State {
         var held = false
+        var drains = 0
         var generation: UInt64 = 0
         var nextStopToken: UInt64 = 0
-        var stopHandlers: [UInt64: @Sendable () -> Void] = [:]
+        var stopHandlers: [UInt64: @Sendable () async -> Void] = [:]
     }
 
     private let state = OSAllocatedUnfairLock(initialState: State())
 
-    /// Called on the first hold and last release, including punch-in.
-    /// Starting a hold also stops any sound already playing.
+    /// Keep new requests out for the entire recording hold.
     func setHeld(_ held: Bool) {
-        let handlers: [@Sendable () -> Void] = state.withLock {
+        state.withLock {
             $0.held = held
-            if held {
-                $0.generation &+= 1
-                return Array($0.stopHandlers.values)
-            }
-            return []
+            if held { $0.generation &+= 1 }
         }
-        for stop in handlers { stop() }
     }
 
-    /// Stops any sound currently playing without blocking future requests,
-    /// such as before deactivating an idle iPhone audio session.
-    func stopSounding() {
-        let handlers = state.withLock { Array($0.stopHandlers.values) }
-        for stop in handlers { stop() }
+    /// Cancel pending starts synchronously. The returned task completes
+    /// only after every actor has stopped its players, including a start
+    /// that passed its final permission check just before this call.
+    func stopSounding() -> Task<Void, Never> {
+        let handlers = state.withLock {
+            $0.generation &+= 1
+            $0.drains += 1
+            return Array($0.stopHandlers.values)
+        }
+        return Task {
+            for stop in handlers { await stop() }
+            state.withLock { $0.drains -= 1 }
+        }
     }
 
-    /// Registers a callback invoked whenever active sound effects must stop.
-    func registerStopHandler(_ handler: @escaping @Sendable () -> Void) -> UInt64 {
+    /// The handler itself must await the player's stop.
+    func registerStopHandler(_ handler: @escaping @Sendable () async -> Void) -> UInt64 {
         state.withLock {
             $0.nextStopToken &+= 1
             let token = $0.nextStopToken
@@ -167,7 +168,7 @@ final class SoundEffectAccess: Sendable {
     /// Capture the current generation at request time and check it again
     /// immediately before playback. Nothing waits for a hold to end.
     func permission() -> (@Sendable () -> Bool)? {
-        let snapshot = state.withLock { ($0.held, $0.generation) }
+        let snapshot = state.withLock { ($0.held || $0.drains > 0, $0.generation) }
         guard !snapshot.0 else { return nil }
         return { [state] in state.withLock { $0.generation == snapshot.1 } }
     }
@@ -210,6 +211,7 @@ actor SystemSoundEffectPlayer: SoundEffectPlaying {
     /// `stopAll()` stops it.
     private var sounding: [AVAudioPlayer] = []
 
+    #if os(iOS)
     /// The access gate whose recording holds stop any active players.
     private let access: SoundEffectAccess
     /// Token for removing the stop handler when this player is deallocated.
@@ -219,8 +221,7 @@ actor SystemSoundEffectPlayer: SoundEffectPlaying {
     init(access: SoundEffectAccess = .shared) {
         self.access = access
         let token = access.registerStopHandler { [weak self] in
-            guard let self else { return }
-            Task { await self.stopAll() }
+            await self?.stopAll()
         }
         stopToken.withLock { $0 = token }
     }
@@ -230,6 +231,8 @@ actor SystemSoundEffectPlayer: SoundEffectPlaying {
             access.unregisterStopHandler(token)
         }
     }
+
+    #endif
 
     /// Retain each active player until its effect finishes, skipping silence
     /// or any request invalidated by a recording hold.

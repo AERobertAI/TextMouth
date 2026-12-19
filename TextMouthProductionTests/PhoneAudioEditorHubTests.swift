@@ -57,7 +57,10 @@ final class PhoneAudioEditorHubTests: XCTestCase {
             hub.audioEnded = { [weak self] in self?.audioEnds += 1 }
             hub.audioMayStart = { [weak self] in self?.audioMayStart ?? true }
             hub.announce = { [weak self] in self?.said.append($0) }
-            hub.beginRecordingHold = { [weak self] in self?.recordingHolds.append("begin") }
+            hub.beginRecordingHold = { [weak self] in
+                self?.recordingHolds.append("begin")
+                return nil
+            }
             hub.endRecordingHold = { [weak self] in self?.recordingHolds.append("end") }
             hub.beginHold = { [weak self] name in
                 self?.holds.append(name)

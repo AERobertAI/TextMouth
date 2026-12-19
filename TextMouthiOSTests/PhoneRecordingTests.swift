@@ -60,7 +60,10 @@ final class PhoneRecordingTests: XCTestCase {
     private func makeController(_ counts: HoldCounts) -> RecordingWindowController {
         let controller = RecordingWindowController()
         controller.pauseBooks = { counts.booksToPause }
-        controller.beginAudioHold = { counts.begun += 1 }
+        controller.beginAudioHold = {
+            counts.begun += 1
+            return nil
+        }
         controller.endAudioHold = { counts.ended += 1 }
         addTeardownBlock { @MainActor in
             controller.close()
@@ -70,6 +73,26 @@ final class PhoneRecordingTests: XCTestCase {
     }
 
     // MARK: - Opening
+
+    /// A pending effect stop must precede the screen and its microphone
+    /// list. A second show before completion must not take a second hold.
+    func testRecordingWaitsForTheSoundQueue() async throws {
+        let counts = HoldCounts()
+        let controller = makeController(counts)
+        controller.beginAudioHold = {
+            counts.begun += 1
+            return Task { await Task.yield() }
+        }
+        controller.show(library: library(folders: []))
+        controller.show()
+        XCTAssertNil(controller.screen)
+        XCTAssertEqual(counts.begun, 1)
+        let deadline = ContinuousClock.now + .seconds(5)
+        while controller.screen == nil && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertNotNil(controller.screen)
+    }
 
     /// New Recording… opens its screen once the Add to Library sheet has
     /// closed, saving into the folder the Library showed, with the phone's

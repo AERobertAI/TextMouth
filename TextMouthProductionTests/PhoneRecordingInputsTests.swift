@@ -144,15 +144,26 @@ final class PhoneRecordingInputsTests: XCTestCase {
     /// and never activate AVAudioSession themselves.
     func testEffectsRespectTheEntireRecordingHold() throws {
         let session = try source("Platform/iOS/Services/PhoneAudioSession.swift")
-        XCTAssertTrue(session.contains("SoundEffectAccess.shared.setHeld(true)\n        setRecordingCategory()"))
-        XCTAssertTrue(session.contains("guard recordingHolds == 0 else { return }\n        configure()\n        SoundEffectAccess.shared.setHeld(false)"))
-        XCTAssertTrue(session.contains("SoundEffectAccess.shared.stopSounding()"))
+        XCTAssertTrue(session.contains("SoundEffectAccess.shared.setHeld(true)"))
+        XCTAssertTrue(session.contains("SoundEffectAccess.shared.setHeld(false)"))
+        // Both ownership changes must join the stop before changing hardware.
+        for (method, operation) in [("func beginRecordingHold()", "setRecordingCategory()"),
+                                    ("func deactivateIfIdle()", "deactivate()")] {
+            let start = try XCTUnwrap(session.range(of: method))
+            let next = try XCTUnwrap(session.range(of: operation, range: start.upperBound..<session.endIndex))
+            let code = session[start.upperBound..<next.lowerBound]
+            XCTAssertTrue(code.contains("let stopped = SoundEffectAccess.shared.stopSounding()"))
+            XCTAssertTrue(code.contains("await stopped.value"))
+        }
+        let hub = try source("Phone/PhoneAudioEditorHub.swift")
+        let punch = try XCTUnwrap(hub.range(of: "await model.togglePunchIn()"))
+        XCTAssertTrue(hub[..<punch.lowerBound].contains("await ready?.value"))
         let service = try source("Services/SoundEffectService.swift")
         XCTAssertTrue(service.contains("guard let allowed = SoundEffectAccess.shared.permission()"))
         XCTAssertTrue(service.contains("guard allowed(), volume.isFinite, volume > 0 else { return }"))
         XCTAssertTrue(service.contains("guard allowed() else { return }"))
         XCTAssertTrue(service.contains("AVAudioPlayer(contentsOf: url)"))
-        XCTAssertTrue(service.contains("func stopAll()"))
+        XCTAssertTrue(service.contains("await self?.stopAll()"))
         XCTAssertFalse(service.contains("AudioServicesPlaySystemSound"))
         XCTAssertFalse(service.contains("temporaryDirectory"))
         XCTAssertFalse(service.contains("AVAudioSession"))
@@ -179,7 +190,7 @@ final class PhoneRecordingInputsTests: XCTestCase {
         // The controller pauses the books before it takes the hold, and gives the hold back as the screen closes.
         let controller = try source("Platform/iOS/Views/Recording/RecordingWindowController+iOS.swift")
         let pause = try XCTUnwrap(controller.range(of: "let pausedBooks = pauseBooks()"))
-        let hold = try XCTUnwrap(controller.range(of: "        beginAudioHold()\n"))
+        let hold = try XCTUnwrap(controller.range(of: "if let ready = beginAudioHold()"))
         XCTAssertLessThan(pause.lowerBound, hold.lowerBound, "the session's category would change under a book that plays")
         XCTAssertTrue(controller.contains("        endAudioHold()\n"))
     }

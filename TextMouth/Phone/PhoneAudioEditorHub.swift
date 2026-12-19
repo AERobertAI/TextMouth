@@ -188,7 +188,7 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
     /// (phase E3). On iOS only the record-and-play category lists a
     /// microphone, and the editor plays under the reader's category
     /// otherwise.
-    var beginRecordingHold: @MainActor () -> Void = {}
+    var beginRecordingHold: @MainActor () -> Task<Void, Never>? = { nil }
     /// Ends the hold for recording, so the editor plays as before.
     var endRecordingHold: @MainActor () -> Void = {}
 
@@ -422,14 +422,16 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
         guard action == .editorPunchIn, model.punchIn == nil, model.canPerform(action) else {
             return model.perform(action)
         }
+        // Do not let a second press bypass a hold still being prepared.
+        guard punchInsStarting == 0 else { return }
         pausePlayingBook()
-        if !holdsRecording {
-            holdsRecording = true
-            beginRecordingHold()
-        }
+        let ready = holdsRecording ? nil : beginRecordingHold()
+        holdsRecording = true
         punchInsStarting += 1
         Task {
-            await model.togglePunchIn()
+            await ready?.value
+            // The editor can close while an old cue is stopping.
+            if screen?.model === model { await model.togglePunchIn() }
             punchInsStarting -= 1
             // A change of hardware during the start may have stopped the
             // capture that has now begun.

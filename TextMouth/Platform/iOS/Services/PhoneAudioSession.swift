@@ -54,6 +54,10 @@ final class PhoneAudioSession {
     /// How many parts of the app hold the session for recording: the Record
     /// screen, from when it opens until it closes (`beginRecordingHold()`).
     private var recordingHolds = 0
+    /// Joined by a second hold while the first is still stopping effects.
+    private var recordingReady: Task<Void, Never>?
+    /// A Play or recording arriving during a drain cancels the old idle exit.
+    private var pendingExit: UUID?
     /// Whether the session is held for recording: its category is then the
     /// record-and-play one, no book may start, and nothing lets it go.
     var isHeldForRecording: Bool { recordingHolds > 0 }
@@ -226,6 +230,7 @@ final class PhoneAudioSession {
     /// - Returns: Whether the session is active. It never throws at its caller.
     @discardableResult
     func activateForPlayback() -> Bool {
+        pendingExit = nil
         if !isConfigured { configure() }
         let started = Date()
         do {
@@ -282,8 +287,22 @@ final class PhoneAudioSession {
             DiagnosticLog.trace(.playback, "audio session kept: a book plays or waits to")
             return
         }
+        guard pendingExit == nil else { return }
         nowPlaying.prepareReadersForSessionDeactivation()
-        SoundEffectAccess.shared.stopSounding()
+        let exit = UUID()
+        pendingExit = exit
+        let stopped = SoundEffectAccess.shared.stopSounding()
+        Task {
+            await stopped.value
+            guard pendingExit == exit else { return }
+            pendingExit = nil
+            guard !isHeldForRecording, !aBookPlaysOrWaits() else { return }
+            deactivate()
+        }
+    }
+
+    /// No running effect may outlive the session it uses.
+    private func deactivate() {
         do {
             try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
             DiagnosticLog.event(.playback, "AUDIO_SESSION_DEACTIVATED: other apps were told they may resume")
@@ -333,13 +352,20 @@ final class PhoneAudioSession {
     /// activates the session as a take starts. The caller pauses every book
     /// first, so the category never changes under one that plays, and ends
     /// the hold with `endRecordingHold()`.
-    func beginRecordingHold() {
+    /// Await the returned task before listing microphones or starting a take.
+    func beginRecordingHold() -> Task<Void, Never> {
         recordingHolds += 1
-        guard recordingHolds == 1 else { return }
-        // Invalidate pending effects before enabling input, even when
-        // setting the category fails and the user retries.
+        if let recordingReady { return recordingReady }
+        pendingExit = nil
         SoundEffectAccess.shared.setHeld(true)
-        setRecordingCategory()
+        let stopped = SoundEffectAccess.shared.stopSounding()
+        let ready = Task {
+            await stopped.value
+            guard isHeldForRecording else { return }
+            setRecordingCategory()
+        }
+        recordingReady = ready
+        return ready
     }
 
     /// Ends one hold for recording. With the last, the reader's category is
@@ -348,6 +374,7 @@ final class PhoneAudioSession {
         guard recordingHolds > 0 else { return }
         recordingHolds -= 1
         guard recordingHolds == 0 else { return }
+        recordingReady = nil
         configure()
         SoundEffectAccess.shared.setHeld(false)
     }

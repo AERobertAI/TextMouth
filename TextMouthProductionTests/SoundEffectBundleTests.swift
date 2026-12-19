@@ -75,29 +75,35 @@ final class SoundEffectBundleTests: XCTestCase {
         XCTAssertEqual(sounds.chosenSound(for: .skipForward), "tm-dip")
     }
 
-    /// Pending requests stay cancelled after a recording closes, and starting a
-    /// hold immediately invokes registered stop handlers so active sounds stop.
-    func testRecordingDropsPendingAndStopsActiveEffects() throws {
+    /// A stop includes the asynchronous part of each handler, not just
+    /// its submission. A hold stays closed after the stop has completed.
+    @MainActor
+    func testRecordingDropsPendingAndStopsActiveEffects() async throws {
         let access = SoundEffectAccess()
         let stopCount = OSAllocatedUnfairLock(initialState: 0)
-        let token = access.registerStopHandler { stopCount.withLock { $0 += 1 } }
+        let token = access.registerStopHandler {
+            await Task.yield()
+            stopCount.withLock { $0 += 1 }
+        }
         defer { access.unregisterStopHandler(token) }
-
         let pending = try XCTUnwrap(access.permission())
-        XCTAssertTrue(pending())
         access.setHeld(true)
-        XCTAssertEqual(stopCount.withLock { $0 }, 1)
+        let stopped = access.stopSounding()
         XCTAssertFalse(pending())
         XCTAssertNil(access.permission())
-        access.setHeld(false)
+        await stopped.value
         XCTAssertEqual(stopCount.withLock { $0 }, 1)
+        XCTAssertNil(access.permission())
+        access.setHeld(false)
         XCTAssertFalse(pending())
         let fresh = try XCTUnwrap(access.permission())
         XCTAssertTrue(fresh())
 
-        access.stopSounding()
+        let idle = access.stopSounding()
+        XCTAssertFalse(fresh(), "an idle exit must cancel queued starts too")
+        await idle.value
         XCTAssertEqual(stopCount.withLock { $0 }, 2)
-        XCTAssertTrue(fresh(), "stopSounding stops active effects without blocking future ones")
+        XCTAssertNotNil(access.permission())
     }
 
     /// Choosing a cue updates the same preferences the book reads. Only a
