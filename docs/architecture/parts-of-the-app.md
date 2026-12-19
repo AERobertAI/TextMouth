@@ -161,7 +161,7 @@ Every target builds in the Swift 6 language mode, set once in project.yml (TextM
 `make check` fails on any Swift warning and on a Release app larger than 40 MB, and warns above 30 MB.
 `make build` does not compile with code coverage, and the symbols are stripped into a dSYM that `make install` keeps for the last five installs.
 The mode adds runtime isolation checks to `@objc` methods of main-actor classes and to main-actor closures handed to Objective-C APIs; each of the app's checks runs on the main thread, and VoiceWarmUp's buffer callback relies on AVSpeechSynthesizer calling back on the thread that called write().
-SpeechService handles every callback of its direct synthesizer on the main queue, so its announcement of a text the speech engine refused, made only when no reader listens, asserts the main actor there (endDirectSpeechRefused(at:refusing:spanning:)).
+`SynthesizerKeeper` passes direct synthesizer callbacks to SpeechService on the main thread, so its announcement of a text the speech engine refused, made only when no reader listens, asserts the main actor there (endDirectSpeechRefused(at:refusing:spanning:)).
 A write of AVSpeechSynthesizer ends at SpeechWriteRelay's didFinish (TextMouth/Services/SpeechExport/SpeechBufferSynthesizer.swift), shared by the speech export and AudioEngineService.render, not at an empty buffer.
 On macOS 27 the synthesizer sends an empty buffer after each segment, about a sentence, and a render that stopped at the first kept one sentence of each chapter (B31).
 The relay, called on whatever thread the synthesizer uses, signals the semaphore the render queue waits on at didFinish, and at didCancel (a refused write delivers no audio) sets a flag in an OSAllocatedUnfairLock first.
@@ -169,7 +169,7 @@ A synthesizer that never says didFinish ends the write after 10 seconds without 
 A render the engine lets go of ends its wait at once, since stopSpeaking(at:) does not stop a write on macOS 27 and the render queue would hold the next render meanwhile.
 It is Sendable, as the SDK makes every synthesizer delegate (AVSpeechSynthesizerDelegate is NS_SWIFT_SENDABLE), and the compiler checks it, with no `@unchecked`.
 Speak Info's LibraryInfoSpeechDelegate ends an announcement at once when called on the main thread, and otherwise on the next turn of the main queue, and the reader's WhereAmIDelegateHelper hands each finish and cancel of an announcement to the main queue.
-UncheckedConcurrencyPolicyTests requires a comment naming a lock, queue, actor, or thread on the three lines above each `@unchecked Sendable` or `nonisolated(unsafe)` declaration and pins their counts (33 and 18).
+UncheckedConcurrencyPolicyTests requires a comment naming a lock, queue, actor, or thread on the three lines above each `@unchecked Sendable` or `nonisolated(unsafe)` declaration and pins their counts (35 and 19).
 One `@unchecked Sendable` is LinkedFFmpegSession, the iPhone's open FFmpeg session, whose pointer and descriptor only the FFmpeg engine's one thread uses, one call at a time.
 One `@unchecked Sendable` is ManifestOwedFields, the record of the title and author a manifest is owed, whose one stored property is a constant and UserDefaults is documented thread-safe.
 One `@unchecked Sendable` is AVSpeechEngineHardware, the speech engine's `AVAudioEngine`, whose engine is set, read, and changed only on the engine's queue.

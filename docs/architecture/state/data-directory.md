@@ -190,6 +190,7 @@ The session lease: this Mac's note, in a library another Mac can open, that it h
   One on the startup disk gets none.
   Its disk work, writing and refreshing the file, reading the other Macs' files, and removing stale ones, runs on its own serial queue (diskQueue) with dataless files left in the cloud, so a Sessions folder that hasn't synced never stalls the main thread.
   Its refresh() is awaited, and ending the lease at quit waits at most two seconds (removalWait) for the file's removal.
+  The disk queue runs removal at the waiting thread's priority with `.enforceQoS`, raising any preceding refresh to that priority until removal finishes.
 - Who may write it: the library model begins the lease when the library starts, and again after Try Again, writing the file and refreshing it every minute, and pauses it when the library is lost; AppDelegate ends it at quit, removing the file.
   A refresh removes leases untouched for 30 days, and the file a move left in the old data directory.
 - How others observe it: each Mac's refresh reads the other files with dataless files left in the cloud, judging one only in the cloud by its modification date.

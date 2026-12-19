@@ -69,14 +69,15 @@ Choosing the field shown again returns the sort unchanged (A11), so nothing is s
 A book's row in memory (audit C13): struct Book keeps its whole API, but its stored fields live in one private final class, Book.Storage.
 Every copy of a Book shares that box until one copy is written.
 Each setter and `_modify` calls makeUnique() first, which copies the box with Storage.copy() when isKnownUniquelyReferenced says it is shared.
-Copying the library's array of 1,500 books then copies 1,500 references rather than 1,500 sets of 51 fields, and the Release app is about 0.9 MB smaller.
+Copying an array of 1,500 books copies 1,500 references, leaving each book's 55 fields in its box and saving about 0.9 MB in the Release app.
 The value witness functions (copy, destroy) of Book and of every type that holds one, as LatestDurableState and LoadedContent do, now handle one reference instead of about 30 fields.
 Writing a field of a shared book copies its box once; nothing writes every book of a copy often (the launch refresh, renumbering and a folder rename write only the books they change).
 Storage is `@unchecked Sendable` because a shared box is never written (UncheckedConcurrencyPolicyTests pins it).
 
-- Book's Codable, `==` and hash(into:) are written out by hand, field by field, in declaration order.
+- Book's hand-written `Codable` and `==` use every field in order, including `id`.
+  `hash(into:)` uses only `id`.
   The encoder uses encodeIfPresent for exactly the optional fields, so library.json and each record are byte for byte what the synthesized versions wrote (OnDiskContractTests).
-- Adding a field to Book: add it to Storage with its default and to Storage.copy(), give Book an accessor (get, set and `_modify`, each calling makeUnique()), and add it to CodingKeys, init(from:), encode(to:), `==`, hash(into:), and the initializers.
+- Adding a field to Book: add it to Storage with its default and to Storage.copy(), give Book an accessor (get, set and `_modify`, each calling makeUnique()), and add it to CodingKeys, init(from:), encode(to:), `==`, and the initializers.
   BookBoxTests fails when a field is missing from `==` (testEqualityComparesEveryField, whose edit list testTheEditsNameEveryField pins to the fields) or from copy() (testCopyOnWriteKeepsEveryOtherField), and OnDiskContractTests fails when the contract does not name it.
   The tests read the fields through Book.reflectedFields (in BookBoxTests.swift), which looks inside the box.
 

@@ -4,14 +4,16 @@
 Part of [Media playback](media-playback.md).
 
 ## Utterances speech let go of
-<!-- id: speech-utterances-let-go; keys: B53, stale start, refused stop, paused start, stopRefused, handedUtterances, DIRECT_STALE_STOPPED, DIRECT_PAUSED_START_STOPPED; src: TextMouth/Services/SpeechService.swift, TextMouthProductionTests/SpeechDirectChunkingTests.swift, TextMouthProductionTests/CompletionGenerationTests.swift, TextMouthProductionTests/SpeechStopSameTurnProbeTests.swift; status: incomplete; issues: FU38 -->
+<!-- id: speech-utterances-let-go; keys: B53, stale start, refused stop, paused start, stopRefused, handedUtterances, DIRECT_STALE_STOPPED, DIRECT_PAUSED_START_STOPPED; src: TextMouth/Services/StoppableSynthesizer.swift, TextMouth/Services/SpeechService.swift, TextMouthProductionTests/SpeechDirectChunkingTests.swift, TextMouthProductionTests/CompletionGenerationTests.swift, TextMouthProductionTests/SpeechStopSameTurnProbeTests.swift; status: incomplete; issues: FU70 -->
 
 A stop or a pause sent to the synthesizer before it reports itself speaking returns false and does nothing (B53, measured on GitHub's runner, train 1207-0325).
 The synthesizer starts the utterance it was handed 4 to 11 ms later, speaks it to its end, and a text spoken after the stop waits behind it.
-A stop sent after the start returns true and holds.
+In that measurement, a stop sent after the start returned true and held.
 Every callback of the synthesizer was heard on the main thread.
 
-- Speech keeps each utterance it hands a synthesizer (`handedUtterances`) until the synthesizer reports its end.
+- Speech tracks the latest 64 utterances still awaiting an end report (`handedUtterances`).
+  Its delegate, `SynthesizerKeeper`, keeps a separate list without a limit.
+  If a synthesizer replaced after a stall never reports again, the keeper can retain it indefinitely (FU70).
   `stopDirectSynthesizer()` marks every one still held as let go of before it sends the stop, and marks them `stopRefused` when the synthesizer says it stopped nothing (`sendStop(to:)`).
 - A start heard for an utterance let go of is stopped (`stopLetGoUtterance(_:)`, DIRECT_STALE_STOPPED, with offset and length, never words):
   - at once, on a synthesizer speech has replaced, or on the current one when speech holds nothing on it (stopped, paused after a seek, or playing rendered audio);
@@ -26,7 +28,20 @@ Every callback of the synthesizer was heard on the main thread.
 - Each line ends with what the synthesizer did with the stop: "synthesizer stopped", or "synthesizer said it stopped nothing".
 
 The tests: `SpeechDirectChunkingTests` and `CompletionGenerationTests` through a recorder, with `_directStopRefusedForTesting` for what the stop answers, and `SpeechStopSameTurnProbeTests` with the real synthesizer, on GitHub only.
-Not covered (FU38):
-- the synthesizers of Where Am I, Speak Info, and the voice previews, which have the same refused stop;
-- a delegate freed while its synthesizer speaks: replaced synthesizers keep the service as their delegate, and `deinit` only calls `stop()`, which can crash the app as five probes did in teardown (unmeasured for the app);
-- under a main queue stalled for over 0.5 s, the tick could stop live speech that had started, and its first words would be heard twice with the place kept (a reading, not measured).
+A main queue stalled for over half a second could still let the tick stop live speech and repeat the first words without losing the place.
+This has not been measured.
+
+## Synthesizers outside speech
+<!-- id: synthesizers-outside-speech; keys: FU38, StoppableSynthesizer, SynthesizerKeeper, LET_GO_START_STOPPED; src: TextMouth/Services/StoppableSynthesizer.swift, TextMouth/Services/SpeechService.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift, TextMouth/ViewModels/ReaderViewModel+WhereAmI.swift, TextMouth/Phone/PhoneSettingsVoicePreview.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouthProductionTests/StoppableSynthesizerTests.swift, TextMouthProductionTests/StoppableSynthesizerSpeechTests.swift; status: incomplete; issues: FU70 -->
+
+Where Am I?, Speak Info and voice previews speak through a `StoppableSynthesizer`.
+A stop with an utterance pending sets the current system synthesizer aside and the next utterance uses a fresh one.
+If the old one starts anyway, its delegate, `SynthesizerKeeper`, sends another stop and logs LET_GO_START_STOPPED.
+If that stop is refused, the keeper makes no further attempt and the utterance can play to the end (FU70).
+The keeper forwards reports on the main thread.
+It holds each utterance until its finish, a later start, cancellation after an accepted stop or a system cancellation.
+When an owner goes away, the keeper retains itself and the synthesizer while it awaits reports.
+`SpeechService.deinit` calls `stop()` on the releasing thread before `letGoAsTheOwnerGoes()` arranges the remaining stops on the main thread.
+A finish racing an accepted stop can leave later utterances on the keeper's list with no more reports to clear them (FU70).
+A synthesizer with no pending utterance can also outlive its delegate.
+On the Mac, a voice preview can reuse a synthesizer the system cancelled, and closing Settings sends no explicit stop.

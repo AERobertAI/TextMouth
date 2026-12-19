@@ -34,6 +34,9 @@ A book's files are copied into `Books/<book id>/` as blobs named by their SHA-25
 - the manifest, named by the SHA-256 of its own bytes, lists every file with its path, digest, blob, size, and role (content, record, other), and is written only when the traveling files' digests differ from the existing one's (`StoreBackup.travels`, below);
 - the pointer lists every file before the first fetch, and marks one present only by its digest;
 - a package holding a symbolic link isn't backed up, and one with `cachedAudio` leaves that out.
+- Backup lists a top-level .apnx file with the role other, and fetch brings it with the book.
+  `StoreManifest.contentPath` skips them even when an older manifest calls them content.
+  `StoreUpdateOutcome.readsTextAgain(ofAudiobook:)` requests a new reading even when only the page file changed.
 
 Which books go when, in `SyncCenter.backUpBooks`:
 - text books first, then smaller first, ties by ID, so the order is the same every run;
@@ -89,6 +92,7 @@ The engine reaches the folder only through the `SyncFolderAccess` protocol (`wit
 `SyncFolderIO` is the work both platforms share, so the two never differ:
 - a staged write: the file is made whole under a hidden `.partial-<uuid>` name and moved in, so a crash never leaves a half file under a final name, and `moveItem` never goes over a file;
 - reads and copies through `NSFileCoordinator`, each call on a serial queue of its own at its caller's QoS (`runDetached`, `awaitDetached`), so a call stuck on iCloud Drive holds neither the engine nor a cooperative thread, and a busy process never starts one late (B39, B54);
+- Compare Libraries' fetches start the same way (`LibraryCopyReader`);
 - a call not begun at its limit (`coordinationLimit`, 30 seconds) is cancelled as `.folderBusy`, never `.notDownloaded`, and its body never runs once the caller has given up; a body already running gets one more limit (`CoordinatedCall`);
 - `waitUntilHere`: it asks iCloud Drive for one file once, answers `.offline` at once when the network is gone, and gives up as `.notDownloaded` after a limit counting only time with no bytes arriving, so a long file that is arriving is never cancelled;
 - the upload rule (`uploadState`): a folder with no sync flags reports nothing; where flags exist a missing upload flag means not yet; a quota error is `.failed(.outOfSpace)`; any other error is still uploading, never offline;

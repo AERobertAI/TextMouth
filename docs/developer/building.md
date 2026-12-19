@@ -259,6 +259,7 @@ Run `make check` before merging.
 
 A warning XCTest reports while a test runs names the test (`-[Module.Class testMethod] :`), such as the Thread Performance Checker's warning that a thread waits on one of lower priority.
 It is no Swift warning: the hosted step counts those warnings by test class and doesn't fail on them.
+A test waits for its own thread at its priority (`startOnMainSizedStack`) or by asking (`eventually`), never on a semaphore a lower-priority thread signals (B39).
 The rule is one module's, `Scripts/agents/swift_warnings.py`, which the build train and the GitHub runner read their logs with too, and by which `Scripts/test/run-area.py` lists a run's warnings, failing nothing.
 
 It also reports the size of the Release app it built, build/TextMouth.app, the app `make install` copies, counted as Finder counts it (the sizes of its files, a megabyte being a million bytes), as in "build/TextMouth.app is 17.9 MB (17,888,466 bytes), within the 30 MB limit".
