@@ -89,12 +89,13 @@ How books are added is in [Adding books](adding-books.md).
 - Give it a key in the Shortcuts tab of Settings, under Information, to use it in every window but an audio editor's, a reader's included (see Works in, under the Shortcuts tab).
 
 ## When an import fails
-<!-- id: when-import-fails; keys: Could not import, IMPORT_FAILED, step that failed, error alert, ImportFailure; src: TextMouth/Parsers/EPUBParser.swift, TextMouth/Services/ImportFailure.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
+<!-- id: when-import-fails; keys: Could not import, IMPORT_FAILED, step that failed, error alert, ImportFailure; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Services/ImportFailure.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
 
 - When an import fails, an alert names the file, the step that failed, and why, as in "Could not import “notes.md”.
   Reading its text failed: This file has no text to read."
 - If TextMouth detects a copy-protected chapter, it refuses the whole EPUB with "Reading its text failed: This EPUB book is copy-protected, and TextMouth can't read copy-protected books."
 - Nothing is added to the library and the original stays where it was, whatever your Storage settings.
+- TextMouth refuses a ZIP archive if a link leads outside it, even through another link.
 - A ZIP batch lists each failed file by name with the same reason after it, while the batch's other books import, and the debug log records the same words in an IMPORT_FAILED line.
 - The sentences for braille files are on [their own page](import-errors-braille.md).
 - These reasons have plain words of their own:
@@ -148,7 +149,6 @@ How books are added is in [Adding books](adding-books.md).
   A damaged ZIP may leave out the files after the damage.
 - If you turn on "Also write to the library's copy of the EPUB file" in Book Information, Save refuses to rewrite an EPUB whose list of files ends early or gives a file a size larger than the whole book.
   Nothing changes, and the message names the file when it can, as in "The file “OPS/notes.xhtml” in this book is damaged or incomplete: the archive records it, but it could not be read."
-- A ZIP link that leads outside its folder is refused even when it goes through another link.
 - Left (FU48): a book kept unpacked in a folder meets the check only after it is packed, which a folder cannot make larger.
 
 ### Documents TextMouth's own readers can't read
