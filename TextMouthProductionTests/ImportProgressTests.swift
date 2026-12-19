@@ -954,8 +954,10 @@ final class ImportProgressTests: XCTestCase {
         XCTAssertEqual(progress.state, ImportProgressState(), "the end clears the overlay")
     }
 
-    /// An import that ends within 10 seconds is never announced, neither its
-    /// quarters nor its end: its questions and alerts speak for it.
+    /// An import that ends within 10 seconds announces neither its quarters
+    /// nor, as it ends, its end: a question or an alert speaks for it, or the
+    /// library tells of it once no import is left
+    /// (ImportFinishedAfterDuplicateTests).
     func testAShortImportStaysQuiet() {
         let clock = CommandClock()
         let progress = ImportProgress(now: { clock.now })

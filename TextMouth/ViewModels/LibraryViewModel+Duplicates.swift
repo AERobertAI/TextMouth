@@ -93,9 +93,10 @@ extension LibraryViewModel {
     ///     when one is needed.
     ///   - request: What the book's import was asked to do.
     ///   - finishedWords: What VoiceOver hears as the import ends, held by
-    ///     `ImportProgress.endHoldingAnnouncement(_:chapterNaming:)`: said
-    ///     once the book is in the library, now, or when the question's
-    ///     answer keeps the copy; never when the copy is discarded (B69).
+    ///     `ImportProgress.endHoldingAnnouncement(_:chapterNaming:)`: told
+    ///     once the book is in the library (`tellEnd(_:isToldOtherwise:)`),
+    ///     now, or when the question's answer keeps the copy; never when the
+    ///     copy is discarded (B69).
     /// - Returns: Whether the book was added now; false when its question
     ///   was queued instead or the library already held the same row.
     @discardableResult
@@ -104,7 +105,7 @@ extension LibraryViewModel {
         originalURL: URL? = nil,
         warning: String? = nil,
         request: ImportRequest = ImportRequest(),
-        finishedWords: String? = nil
+        finishedWords: ImportEndWords? = nil
     ) -> Bool {
         if let existing = duplicateMatch(for: book) {
             let duplicate = ImportDecision.DuplicateBook(
@@ -113,7 +114,7 @@ extension LibraryViewModel {
                 originalURL: originalURL,
                 warning: warning,
                 transcriptOutcome: DuplicateReplacement.transcriptOutcome(replacing: existing, with: book),
-                finishedWords: finishedWords
+                finishedWords: finishedWords?.sentence
             )
             // Before the question is queued: a quit or a crash before its
             // answer then leaves a package the next launch discards, rather
@@ -123,9 +124,7 @@ extension LibraryViewModel {
             return false
         }
         guard library.addBook(book) else { return false }
-        if let finishedWords {
-            ImportProgress.announceEnd(finishedWords)
-        }
+        tellEnd(finishedWords, isToldOtherwise: warning != nil || request.opensAfterImport || request.addsToReadingList)
         return true
     }
 

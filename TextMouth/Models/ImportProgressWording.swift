@@ -299,9 +299,9 @@ enum ImportProgressWording {
         return InterfaceText.line("importProgress.quarter.withTimeLeft", "Importing “\(subject)”: \(progress), \(lowercasedFirst(timeLeft(secondsLeft))).")
     }
 
-    /// Announced as a ZIP batch that ran long ends: "Finished importing
-    /// “Library Export.zip”: 97 books imported, 2 skipped as duplicates,
-    /// 1 failed." Only the counts that are not 0 follow the books imported.
+    /// Announced once a ZIP batch has ended: "Finished importing “Library
+    /// Export.zip”: 97 books imported, 2 skipped as duplicates, 1 failed."
+    /// Only the counts that are not 0 follow the books imported.
     /// A batch that imported no book and in which nothing failed says what
     /// it found instead (`noNewBooks(in:alreadyInLibrary:)`). The library's
     /// alert names each file that failed.
@@ -319,7 +319,7 @@ enum ImportProgressWording {
             // Translators: Part of the announcement that a ZIP batch ended: how many books failed to import. %lld is the number of books.
             counts.append(InterfaceText.line("common.countFailed", "\(number: failed) failed"))
         }
-        // Translators: VoiceOver announcement as a ZIP batch that ran long ends. %1$@ is the archive's name and %2$@ the counts, such as "97 books imported, 2 skipped as duplicates, 1 failed".
+        // Translators: VoiceOver announcement once a ZIP batch has ended. %1$@ is the archive's name and %2$@ the counts, such as "97 books imported, 2 skipped as duplicates, 1 failed".
         return InterfaceText.line("importProgress.finished.zipBatch", "Finished importing “\(subject)”: \(counts.formatted(.list(type: .and, width: .narrow).locale(InterfaceLanguage.current.locale))).")
     }
 
@@ -515,10 +515,10 @@ enum ImportProgressWording {
         return CountWording.list(phrases)
     }
 
-    /// Announced as the import of one book that ran long ends: "Finished
-    /// importing “Moby Dick.epub”."
+    /// Announced once the import of one book has ended: "Finished importing
+    /// “Moby Dick.epub”."
     static func finished(book subject: String) -> String {
-        // Translators: VoiceOver announcement as the import of one book that ran long ends. %@ is the book's file name.
+        // Translators: VoiceOver announcement once the import of one book has ended. %@ is the book's file name.
         InterfaceText.line("importProgress.finished.oneBook", "Finished importing “\(subject)”.")
     }
 

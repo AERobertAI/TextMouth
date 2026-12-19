@@ -345446,7 +345446,7 @@
       }
     },
     "importProgress.finished.oneBook" : {
-      "comment" : "VoiceOver announcement as the import of one book that ran long ends. %@ is the book's file name.",
+      "comment" : "VoiceOver announcement once the import of one book has ended. %@ is the book's file name.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -345602,7 +345602,7 @@
       }
     },
     "importProgress.finished.zipBatch" : {
-      "comment" : "VoiceOver announcement as a ZIP batch that ran long ends. %1$@ is the archive's name and %2$@ the counts, such as \"97 books imported, 2 skipped as duplicates, 1 failed\".",
+      "comment" : "VoiceOver announcement once a ZIP batch has ended. %1$@ is the archive's name and %2$@ the counts, such as \"97 books imported, 2 skipped as duplicates, 1 failed\".",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {

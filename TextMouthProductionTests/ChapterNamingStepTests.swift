@@ -364,11 +364,8 @@ final class ChapterNamingProgressTests: XCTestCase {
     }
 
     /// VoiceOver hears one line as the import of a talking book whose
-    /// chapters were named ends: how many were named of how many were heard.
-    /// The Mac says it after the book's end when the import ran long, and
-    /// alone when it did not, since nothing else would say it; the iPhone
-    /// says the book's end however short its import was, and the naming's
-    /// line after it.
+    /// chapters were named ends, however short it was: that the book finished
+    /// importing, and how many chapters were named of how many were heard.
     func testTheEndOfTheNamingIsAnnouncedOnce() {
         let clock = CommandClock()
         let progress = ImportProgress(now: { clock.now })
@@ -387,26 +384,23 @@ final class ChapterNamingProgressTests: XCTestCase {
             progress.showBook("Harbor Soundings.zip")
             progress.end(.book, chapterNaming: ChapterNamingReport(named: 0, heard: 6, stopped: nil))
 
-            // An import that did not name chapters says what it always said.
+            // An import that did not name chapters says only its end, which
+            // the Mac leaves to be told once no import is left.
             progress.showBook("Harbor Soundings.zip")
             progress.end(.book)
         }
 
+        let end = "Finished importing “Harbor Soundings.zip”."
+        let named = [
+            "\(end) Named 15 of 17 chapters from the audio.",
+            "\(end) Named 15 of 17 chapters from the audio.",
+            "\(end) Named 1 of 1 chapter from the audio.",
+            "\(end) Named 0 of 6 chapters from the audio."
+        ]
         #if os(iOS)
-        XCTAssertEqual(said.map(\.message), [
-            "Finished importing “Harbor Soundings.zip”. Named 15 of 17 chapters from the audio.",
-            "Finished importing “Harbor Soundings.zip”. Named 15 of 17 chapters from the audio.",
-            "Finished importing “Harbor Soundings.zip”. Named 1 of 1 chapter from the audio.",
-            "Finished importing “Harbor Soundings.zip”. Named 0 of 6 chapters from the audio.",
-            "Finished importing “Harbor Soundings.zip”."
-        ])
+        XCTAssertEqual(said.map(\.message), named + [end])
         #else
-        XCTAssertEqual(said.map(\.message), [
-            "Named 15 of 17 chapters from the audio.",
-            "Finished importing “Harbor Soundings.zip”. Named 15 of 17 chapters from the audio.",
-            "Named 1 of 1 chapter from the audio.",
-            "Named 0 of 6 chapters from the audio."
-        ])
+        XCTAssertEqual(said.map(\.message), named)
         #endif
     }
 

@@ -145,7 +145,8 @@ final class PhoneImportBranchTests: XCTestCase {
     /// What an import says unasked waits for the speech under way: at low
     /// priority on iOS, where medium interrupts, and at medium on the Mac. A
     /// batch's quarters take it on both, on iOS only while no book plays, and
-    /// so does an import's end on iOS, one book's however short.
+    /// so does an import's end on iOS, which is said as it ends however short
+    /// the import was.
     func testAnImportSpeaksSoftlyOnThePhone() throws {
         let source = try Self.source("ViewModels/ImportProgress.swift")
         let phonePriority = try Self.iOSBranch(after: "/// How urgent what an import says unasked is", in: source)
@@ -156,11 +157,11 @@ final class PhoneImportBranchTests: XCTestCase {
         XCTAssertTrue(quarter.contains("priority: Self.unaskedPriority"))
         let end = try Self.iOSBranch(after: "static func announceEnd(_ words: String) {", in: source)
         XCTAssertTrue(end.contains("VoiceOverAnnouncer.announce(words, priority: unaskedPriority)"))
-        let oneBook = try Self.iOSBranch(after: "let isAwaited = ranLong || state.isCancelling", in: source)
-        XCTAssertTrue(oneBook.contains("let saysOneBook = true"))
+        let isAwaited = "let isAwaited = ranLong || state.isCancelling || chapterNaming != nil"
+        XCTAssertTrue(try Self.iOSBranch(after: isAwaited, in: source).contains("let isSaidAtOnce = true"))
         // The Mac's lines, in their #else branches.
         XCTAssertTrue(source.contains("    #else\n    static let unaskedPriority = NSAccessibilityPriorityLevel.medium\n    #endif"))
-        XCTAssertTrue(source.contains("        #else\n        let saysOneBook = isAwaited\n        #endif"))
+        XCTAssertTrue(source.contains("        #else\n        let isSaidAtOnce = isAwaited\n        #endif"))
     }
 
     /// The phone's alert for a failed import is titled Nothing Imported; the

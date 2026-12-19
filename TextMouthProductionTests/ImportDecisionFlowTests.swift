@@ -947,7 +947,8 @@ final class ImportDecisionFlowTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: replaced.tmbDirectory.appendingPathComponent(kept)), edited)
         XCTAssertEqual(
             recorder.announcements.map(\.message),
-            ["Replaced “Earlier Atlas of Tides”. Its earlier text was kept as \(kept), in the book's package."]
+            ["Replaced “Earlier Atlas of Tides”. Its earlier text was kept as \(kept), in the book's package. "
+                + "Finished importing “Atlas of Tides.txt”."]
         )
     }
 
@@ -1099,8 +1100,8 @@ final class ImportDecisionFlowTests: XCTestCase {
         let bestiaryCopy = try XCTUnwrap(scene.model.library.books.first { $0.title == "Bestiary of Knots" })
         XCTAssertEqual(scene.model.readingList.bookIDs, [bestiaryCopy.id, atlasCopy.id])
         XCTAssertEqual(
-            Self.readingListAnnouncements(recorder),
-            ["Added to reading list: Atlas of Tides. The book is in \(scene.folder.path)."]
+            recorder.announcements.map(\.message),
+            ["Imported 2 books. Added to reading list: Atlas of Tides. The book is in \(scene.folder.path)."]
         )
     }
 

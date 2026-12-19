@@ -256,9 +256,18 @@ struct ImportProgressState: Equatable {
     }
 }
 
-/// What imports have left to tell while a question of theirs is asked, said
-/// as one announcement once none is (`LibraryViewModel.tellWhatImportsLeft()`,
-/// B85).
+/// What VoiceOver hears as an import ends, for its caller to tell once the
+/// book is in the library (`LibraryViewModel.tellEnd(_:isToldOtherwise:)`).
+struct ImportEndWords: Equatable {
+    /// The sentence, such as "Finished importing “Dune.epub”."
+    let sentence: String
+    /// Whether it is said as the import ends, or else once no import is left.
+    let isSaidAtOnce: Bool
+}
+
+/// What imports have left to tell while a question of theirs is asked or, on
+/// the Mac, while short imports run, said as one announcement after that
+/// (`LibraryViewModel.tellWhatImportsLeft()`, B85).
 struct ImportWordsToTell {
     /// One sentence, and whether it says that an import finished.
     private struct Sentence {
@@ -311,10 +320,10 @@ struct ImportWordsToTell {
 /// VoiceOver hears an import that runs long without having to find the
 /// overlay (FR10): each quarter of a ZIP batch's books, once, and how the
 /// import ended; and, at once, that Cancel was pressed, and then that the
-/// import came in whole, when Cancel did not stop it. An import that ends
-/// within `announcedAfter` stays quiet, as before: its questions and alerts
-/// speak for it. A ZIP batch that found no new book, and in which nothing
-/// failed, has neither, so what it found is said however short it was.
+/// import came in whole, when Cancel did not stop it. The end of an import
+/// that ran shorter than `announcedAfter` is said at once only on the phone.
+/// The Mac tells the short ones together once none is left, so a hundred
+/// small files are one sentence (`LibraryViewModel.tellEnd`, B85).
 @MainActor
 final class ImportProgress: ObservableObject {
     /// How an import shown in the overlay ended, which its announcement says.
@@ -327,9 +336,9 @@ final class ImportProgress: ObservableObject {
         case failure
     }
 
-    /// How long an import must have run before VoiceOver hears its quarters
-    /// and its end unasked: one that ends sooner ends before the user could
-    /// wonder whether it is stuck.
+    /// How long an import must have run before VoiceOver hears its quarters,
+    /// and on the Mac its end as it ends: one that ends sooner ends before
+    /// the user could wonder whether it is stuck.
     static let announcedAfter: TimeInterval = 10
 
     /// What the overlay shows now.
@@ -464,27 +473,27 @@ final class ImportProgress: ObservableObject {
     }
 
     /// Ends the import shown, which ended as `ending`: VoiceOver hears how,
-    /// when the import ran long or Cancel did not stop it
-    /// (`endAnnouncement(for:chapterNaming:)`), and the overlay shows nothing
-    /// more. `chapterNaming`, for an import that named a talking book's
-    /// chapters from its audio (FMT63), adds how that went to the same
-    /// announcement, and is heard however short the import was.
+    /// when that is said as it ends (`endAnnouncement(for:chapterNaming:)`),
+    /// and the overlay shows nothing more. `chapterNaming`, for an import
+    /// that named a talking book's chapters from its audio (FMT63), adds how
+    /// that went to the same announcement, which is then said at once.
     func end(_ ending: Ending, chapterNaming: ChapterNamingReport? = nil) {
-        if let words = endHoldingAnnouncement(ending, chapterNaming: chapterNaming) {
-            Self.announceEnd(words)
+        if let end = endHoldingAnnouncement(ending, chapterNaming: chapterNaming), end.isSaidAtOnce {
+            Self.announceEnd(end.sentence)
         }
     }
 
     /// Ends the import shown as `end(_:chapterNaming:)` does, but says
-    /// nothing: the words VoiceOver would have heard are returned, for the
-    /// caller to say with `announceEnd(_:)` once they are true. A book whose
-    /// duplicate question is still to be answered has not finished
-    /// importing, and may never (B69): its words wait for the answer.
-    /// - Returns: The words, or nil when the import ends in silence.
-    func endHoldingAnnouncement(_ ending: Ending, chapterNaming: ChapterNamingReport? = nil) -> String? {
-        let words = endAnnouncement(for: ending, chapterNaming: chapterNaming)
+    /// nothing: the words are returned, for the caller to tell once they are
+    /// true. A book whose duplicate question is still to be answered has not
+    /// finished importing, and may never (B69): its words wait for the
+    /// answer.
+    /// - Returns: The words, or nil when an alert or a question says how the
+    ///   import ended.
+    func endHoldingAnnouncement(_ ending: Ending, chapterNaming: ChapterNamingReport? = nil) -> ImportEndWords? {
+        let end = endAnnouncement(for: ending, chapterNaming: chapterNaming)
         clear()
-        return words
+        return end
     }
 
     /// Says `words`, what an import's end announces (`end(_:chapterNaming:)`):
@@ -499,28 +508,27 @@ final class ImportProgress: ObservableObject {
     }
 
     /// What VoiceOver hears as the import shown ends as `ending`, or nil
-    /// when it hears nothing: the import was short, or named neither an
-    /// archive nor a book. A ZIP batch that found no new book, and in which
-    /// nothing failed, is not announced, however long it ran: the library's
-    /// alert says what it found, on screen and to VoiceOver
+    /// when something else tells of it, or it named neither an archive nor a
+    /// book. A ZIP batch that found no new book, and in which nothing failed,
+    /// is not announced, however long it ran: the library's alert says what
+    /// it found, on screen and to VoiceOver
     /// (`ImportProgressWording.nothingImported(from:result:)`), and an
     /// announcement too would say it twice. So does the alert of a batch
     /// that Cancel stopped, which says where, and a failure's after Cancel.
-    private func endAnnouncement(for ending: Ending, chapterNaming: ChapterNamingReport?) -> String? {
+    private func endAnnouncement(for ending: Ending, chapterNaming: ChapterNamingReport?) -> ImportEndWords? {
         guard let subject else { return nil }
         let ranLong = hasRunLong(at: now())
         // Once Cancel is pressed, the listener waits to hear what came of
         // it. An import that came in whole all the same, since Cancel came
         // too late for it or stopped only the naming of its chapters, says
-        // so however short it was: nothing else would (B85).
-        let isAwaited = ranLong || state.isCancelling
+        // so at once: nothing else would (B85).
+        let isAwaited = ranLong || state.isCancelling || chapterNaming != nil
         #if os(iOS)
-        // On the phone the end of an import that added one book, from a file
-        // or an archive, is said however short it was: focus stays where it
+        // On the phone every end is said as it comes: focus stays where it
         // was, and nothing else says the book is in.
-        let saysOneBook = true
+        let isSaidAtOnce = true
         #else
-        let saysOneBook = isAwaited
+        let isSaidAtOnce = isAwaited
         #endif
         switch ending {
         case .batch(let result):
@@ -528,20 +536,21 @@ final class ImportProgress: ObservableObject {
             // A short archive's several books are asked about, and what
             // failed in it or is missing from its book is in the alert.
             let isOneWholeBook = result.books.count == 1 && result.failureSummary == nil
-            guard isOneWholeBook ? saysOneBook : isAwaited else { return nil }
-            return ImportProgressWording.finished(
+            guard isAwaited || isOneWholeBook else { return nil }
+            let finished = ImportProgressWording.finished(
                 batch: subject,
                 imported: result.books.count,
                 skippedDuplicates: result.skippedDuplicates,
                 failed: result.failures.count
             )
+            return ImportEndWords(sentence: finished, isSaidAtOnce: isSaidAtOnce)
         case .book:
-            let finished = saysOneBook ? ImportProgressWording.finished(book: subject) : nil
             // The book's end, and how its chapters were named, as one line.
-            let sentences = [finished, chapterNaming.map(ImportProgressWording.chapterNaming)].compactMap { $0 }
-            return sentences.isEmpty ? nil : SentenceWording.joined(sentences)
+            let sentences = [ImportProgressWording.finished(book: subject), chapterNaming.map(ImportProgressWording.chapterNaming)]
+            return ImportEndWords(sentence: SentenceWording.joined(sentences.compactMap { $0 }), isSaidAtOnce: isSaidAtOnce)
         case .failure:
-            return ranLong && !state.isCancelling ? ImportProgressWording.failed(subject) : nil
+            guard ranLong, !state.isCancelling else { return nil }
+            return ImportEndWords(sentence: ImportProgressWording.failed(subject), isSaidAtOnce: true)
         }
     }
 

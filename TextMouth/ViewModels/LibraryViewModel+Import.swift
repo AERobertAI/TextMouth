@@ -453,8 +453,8 @@ extension LibraryViewModel {
     /// `openAfterImport` open it. A book that is missing chapters is
     /// announced through the library's alert instead of opened, so its
     /// reader window does not take focus from the warning. The package the
-    /// user chose is never deleted. VoiceOver hears the end of an import
-    /// that ran long, as for a file imported (FR10).
+    /// user chose is never deleted. VoiceOver hears the end of the import as
+    /// for a file imported (FR10).
     ///
     /// A package imported for a folder (`folderPath`, not the top level) is
     /// moved there first, as the packages move off the main actor, and the
@@ -473,7 +473,10 @@ extension LibraryViewModel {
             endRefusedPackageImport(imported)
             return
         }
-        importProgress.end(.book)
+        tellEnd(
+            importProgress.endHoldingAnnouncement(.book),
+            isToldOtherwise: openAfterImport || imported.warning != nil || request.addsToReadingList
+        )
         save()
         guard !folderPath.isEmpty else {
             finishPackageImport(imported, openAfterImport: openAfterImport, request: request)
@@ -626,7 +629,8 @@ extension LibraryViewModel {
 
     /// Takes the import queue's new count of imports queued or running:
     /// the import overlay shows while any is, says how many wait behind the
-    /// one it shows (FR10), and is cleared once none is.
+    /// one it shows (FR10), and is cleared once none is, when the Mac tells
+    /// of the short ones (B85).
     func importActivityChanged(to activeCount: Int) {
         // Assigned only when it changes, as `noteImportsQueued` publishes
         // only a change: each assignment publishes the library model, which
@@ -639,6 +643,7 @@ extension LibraryViewModel {
         importProgress.noteImportsQueued(activeCount)
         if activeCount == 0 {
             importProgress.clear()
+            tellWhatImportsLeft()
         }
     }
 
@@ -932,10 +937,10 @@ extension LibraryViewModel {
         request: ImportRequest = ImportRequest()
     ) {
         let book = imported.book
-        // VoiceOver hears the end of an import that ran long (FR10), and how
-        // the naming of a talking book's chapters went (FMT63), once the book
-        // is in the library: a duplicate's new copy is asked about and may
-        // be discarded, the old copy staying, so what it says waits for the
+        // VoiceOver hears the end of the import (FR10), and how the naming
+        // of a talking book's chapters went (FMT63), once the book is in the
+        // library: a duplicate's new copy is asked about and may be
+        // discarded, the old copy staying, so what it says waits for the
         // answer and is lost with a copy that is not kept (B60, B69).
         let finishedWords = importProgress.endHoldingAnnouncement(.book, chapterNaming: imported.chapterNaming)
         // Without an original to offer, a later duplicate answer cannot
@@ -1015,7 +1020,7 @@ extension LibraryViewModel {
             skippedDuplicates: result.skippedDuplicates + (result.books.count - acceptedBooks.count),
             nonBookFiles: result.nonBookFiles
         )
-        importProgress.end(.batch(progressResult))
+        tellEnd(importProgress.endHoldingAnnouncement(.batch(progressResult)), isToldOtherwise: request.addsToReadingList)
         if let failureSummary = result.failureSummary {
             // Never the bare "Error": the books that came in are in the
             // library, so the title says what the batch left out.
@@ -1099,9 +1104,9 @@ extension LibraryViewModel {
                 // Synchronously, as every import adds its book: before the
                 // import's storage work ends (TODO S04).
                 DispatchQueue.main.sync {
-                    // VoiceOver hears the end of an import that ran long
-                    // once the book is in the library, not before a
-                    // duplicate's question is answered (B69).
+                    // VoiceOver hears the end of the import once the book is
+                    // in the library, not before a duplicate's question is
+                    // answered (B69).
                     let finishedWords = self.importProgress.endHoldingAnnouncement(.book)
                     if self.addBookCheckingDuplicate(imported.book, request: request, finishedWords: finishedWords) {
                         self.save()

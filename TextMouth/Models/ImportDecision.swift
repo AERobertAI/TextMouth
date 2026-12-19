@@ -109,8 +109,7 @@ struct ImportDecision: Identifiable {
         /// What VoiceOver hears as the import ends, held until the new copy
         /// is really in the library (B69): said when Replace Existing or Keep
         /// Both keeps the copy, never when Cancel discards it, since an
-        /// import that added no book did not "finish importing" one.
-        /// Nil when the import was short or said nothing
+        /// import that added no book did not "finish importing" one
         /// (`ImportProgress.endHoldingAnnouncement(_:chapterNaming:)`).
         var finishedWords: String?
     }

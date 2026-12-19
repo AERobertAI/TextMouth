@@ -258,8 +258,9 @@ final class LibraryViewModel: ObservableObject {
     @Published var importDecisions = ImportDecisionQueue() {
         didSet { tellWhatImportsLeft() }
     }
-    /// What imports have left to tell until no question is being asked
-    /// (`tellWhatImportsLeft()`). The import and question code adds to it.
+    /// What imports have left to tell until none is running and no question
+    /// is being asked (`tellWhatImportsLeft()`). The import and question code
+    /// adds to it.
     var importWordsToTell = ImportWordsToTell()
 
     /// The question about protected books being added, while one waits for
@@ -700,10 +701,24 @@ final class LibraryViewModel: ObservableObject {
         importWordsToTell.add(note: sentence)
     }
 
+    /// Has VoiceOver hear `end`, the end of an import whose book has joined
+    /// the library: at once, or with the others left to tell once no import
+    /// is left. A short import's is left out when `isToldOtherwise`, as an
+    /// alert, the reader the book opens in, or the reading list's words tell
+    /// of it.
+    func tellEnd(_ end: ImportEndWords?, isToldOtherwise: Bool) {
+        guard let end else { return }
+        if end.isSaidAtOnce {
+            ImportProgress.announceEnd(end.sentence)
+        } else if !isToldOtherwise {
+            importWordsToTell.add(end: end.sentence)
+        }
+    }
+
     /// Says what imports have left to tell, in one announcement, so that no
-    /// part of it cuts off another: a moment after the last question's sheet
-    /// has closed. A question that arises in that moment holds the words
-    /// until it is answered too.
+    /// part of it cuts off another: a moment after the last question's sheet,
+    /// or the panel the files were chosen in, has closed. A question that
+    /// arises in that moment holds the words until it is answered too.
     func tellWhatImportsLeft() {
         guard importDecisions.isEmpty, !importWordsToTell.isEmpty else { return }
         VoiceOverAnnouncer.afterSheetCloses { [weak self] in

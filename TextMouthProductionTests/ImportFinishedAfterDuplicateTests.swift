@@ -127,12 +127,14 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(model.errorMessage, ImportProgressWording.noNewBooks(in: archive.lastPathComponent, alreadyInLibrary: 3))
     }
 
+    // MARK: - Short Imports
+
     /// An import that ends at once and adds one book says so on the iPhone,
     /// from an archive as from a file: focus stays where it was, and nothing
-    /// else says the book is in. A zipped book said nothing there (B85). On
-    /// the Mac a short import stays quiet (FR10). On both, an archive that
-    /// adds several books asks about a folder for them, and one with a file
-    /// that failed has its alert.
+    /// else says the book is in. A zipped book said nothing there (B85). The
+    /// Mac leaves it to be told once no import is left. On both, an archive
+    /// that adds several books asks about a folder for them, and one with a
+    /// file that failed has its alert.
     func testAShortImportOfOneBookSaysItsEndOnTheIPhone() {
         let progress = ImportProgress(now: { Date(timeIntervalSince1970: 0) })
         let books = ["One", "Two"].map { Book(title: $0, format: .txt, filePath: "/Users/reader/\($0).txt", md5Hash: $0) }
@@ -156,6 +158,69 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         #endif
         XCTAssertEqual(heard.map(\.words), expected)
     }
+
+    /// Files that import at once are each told of as they end on the iPhone.
+    /// The Mac said nothing at all of them, so nobody heard that a book had
+    /// come in (B85). It now says one sentence once no import is left, after
+    /// the speech under way: one book by its name, several as a count, since
+    /// a hundred files can be chosen at once.
+    func testShortImportsAreToldOnceNoneIsLeft() throws {
+        let model = modelWhoseImportsTakeNoTime()
+        model.observeImportActivity()
+        let folder = try makeSandboxDirectory("ShortImports")
+        let files = try ["Rosters", "Shifts", "Tide Tables"].map { name in
+            let file = folder.appendingPathComponent("\(name).txt")
+            try Data("Notes kept for \(name).".utf8).write(to: file)
+            return file
+        }
+
+        for chosen in [files.prefix(1), files.dropFirst()] {
+            model.importFiles(urls: Array(chosen), toFolder: folderPath)
+            waitForQueuedImports(in: model)
+            XCTAssertTrue(eventually(within: 10) { !model.isImporting }, "the imports never ended")
+            waitForWordsAfterAnswers()
+        }
+
+        #if os(iOS)
+        let expected = files.map { ImportProgressWording.finished(book: $0.lastPathComponent) }
+        #else
+        let expected = [ImportProgressWording.finished(book: "Rosters.txt"), "Imported 2 books."]
+        #endif
+        XCTAssertEqual(heard.map(\.words), expected)
+        XCTAssertTrue(heard.allSatisfy { Self.waitsForSpeechUnderWay($0.priority) }, "words cut off others: \(heard.map(\.priority))")
+        XCTAssertEqual(model.library.books.count, 3)
+    }
+
+    #if os(macOS)
+    /// The Mac does not tell of a short import whose book is told of anyway:
+    /// in the alert that says what is missing from it, by the reader it
+    /// opens in, or by the reading list's own words.
+    func testAShortImportToldOfOtherwiseIsNotToldOfAgain() {
+        let model = modelWhoseImportsTakeNoTime()
+        let opened = OpenedBooks(recordingFor: model)
+        let missing = ExtractionReport(
+            container: "this book", chapterCount: 2,
+            omissions: [ExtractionOmission(chapterNumber: 2, member: "Two.txt", reason: .missingMember)]
+        )
+
+        /// Whether the end of `name`'s import is left to tell.
+        func isLeftToTell(_ name: String, report: ExtractionReport? = nil, request: ImportRequest = ImportRequest()) -> Bool {
+            var imported = ImportedBook(book: Book(title: name, format: .txt, filePath: "/Users/reader/\(name).txt", md5Hash: name))
+            imported.report = report
+            model.importWordsToTell = ImportWordsToTell()
+            model.importProgress.showBook("\(name).txt")
+            model.completeSingleImportedBook(imported, originalURL: URL(fileURLWithPath: imported.book.filePath), request: request)
+            return !model.importWordsToTell.isEmpty
+        }
+
+        XCTAssertTrue(isLeftToTell("Rosters"))
+        XCTAssertFalse(isLeftToTell("Partial", report: missing), "the alert tells of it")
+        XCTAssertFalse(isLeftToTell("Opened", request: ImportRequest(opensAfterImport: true)), "its reader opens")
+        XCTAssertFalse(isLeftToTell("Listed", request: ImportRequest(addsToReadingList: true)), "the reading list's words tell of it")
+        XCTAssertEqual(model.library.books.count, 4)
+        XCTAssertEqual(opened.ids.count, 1)
+    }
+    #endif
 
     // MARK: - A Duplicate Skipped
 
@@ -384,7 +449,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         let progress = model.importProgress
         progress.showBook("Harbour Talks.zip")
 
-        let held = progress.endHoldingAnnouncement(.book)
+        let held = progress.endHoldingAnnouncement(.book)?.sentence
 
         XCTAssertEqual(held, ImportProgressWording.finished(book: "Harbour Talks.zip"))
         XCTAssertTrue(heard.isEmpty, "holding the words said them")
@@ -448,7 +513,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         progress.cancel()
         heard = []
 
-        XCTAssertEqual(progress.endHoldingAnnouncement(.book), ImportProgressWording.finished(book: "Harbour Talks.zip"))
+        XCTAssertEqual(progress.endHoldingAnnouncement(.book)?.sentence, ImportProgressWording.finished(book: "Harbour Talks.zip"))
         XCTAssertTrue(heard.isEmpty, "said before its question was answered: \(heard.map(\.words))")
     }
 
@@ -662,6 +727,16 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         #else
         return priority != .high
         #endif
+    }
+
+    /// An empty library, inert as `model` is, whose imports all end at the
+    /// moment they began, so none of them runs long.
+    private func modelWhoseImportsTakeNoTime() -> LibraryViewModel {
+        let model = LibraryViewModel(
+            initializeServices: false, importProgress: ImportProgress(now: { Date(timeIntervalSince1970: 0) })
+        )
+        model.library = Library()
+        return model
     }
 
     /// A clock that reads a minute later each time it is read.
