@@ -27,6 +27,38 @@ final class PhoneAppModelTests: XCTestCase {
         XCTAssertFalse(parts.config.config.moveToTrashInsteadOfDeleting, "A later launch kept the edit")
     }
 
+    /// iOS can start TextMouth before the iPhone is first unlocked after a restart, when no file can be read (B98). The
+    /// library then waits, taken for damaged by nothing, and opens as TextMouth comes to the screen, with no recovery
+    /// sheet and no words.
+    func testALibraryKeptShutAtLaunchOpensAsTheAppComesToTheScreen() throws {
+        let fixture = try LibraryFixture(test: self, label: "PhoneLockedLaunch")
+        let parts = try makeParts("PhoneLockedLaunch")
+        let index = fixture.root.appendingPathComponent("library.json")
+        /// Lets the library's identity and index be read, or keeps them shut.
+        func letThemBeRead(_ isOpen: Bool) {
+            for file in [LibraryIdentity.markerURL(in: fixture.root), index] {
+                chmod(file.path, isOpen ? 0o644 : 0o000)
+            }
+        }
+        letThemBeRead(false)
+        defer { letThemBeRead(true) }
+        let library = LibraryViewModel(dataDirectoryEnvironment: fixture.environment)
+        let model = PhoneAppModel(
+            library: library, settings: parts.world.settings, soundEffects: parts.sounds, session: parts.session, config: parts.config
+        )
+
+        model.lifeCycle.sceneWillEnterForeground()
+        XCTAssertFalse(library.hasStartedLibrary)
+        XCTAssertEqual(LibraryIndexQuarantine.existingCopies(of: index), [])
+
+        letThemBeRead(true)
+        let said = VoiceOverAnnouncer.collectingAnnouncements { model.lifeCycle.sceneWillEnterForeground() }
+        XCTAssertTrue(library.hasStartedLibrary)
+        XCTAssertNil(library.indexRecovery)
+        XCTAssertEqual(library.library.folders.map(\.fullPath), [LibraryFixture.folderName])
+        XCTAssertEqual(said, [])
+    }
+
     /// Showing the reader pushes its screen once; taking it off the path tells
     /// the session, which closes a book opened and never engaged with.
     func testThePathShowsAndLeavesTheReader() throws {

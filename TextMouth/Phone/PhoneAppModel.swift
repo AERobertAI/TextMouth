@@ -107,6 +107,11 @@ final class PhoneAppModel: ObservableObject {
             guard let library, library.hasStartedLibrary else { return }
             library.importAndOpenFiles(urls: urls, from: nil)
         }
+        // A library that iOS kept shut when it started TextMouth, before the
+        // iPhone's first unlock, opens before it first shows (B98).
+        lifeCycle.onWillEnterForeground { [weak library] in
+            library?.openLibraryIfItIsBack()
+        }
         // Leaving the screen: what reopens the book is kept, then everything
         // waiting is saved, since iOS gives a suspended app no last call. The
         // reader is not closed, nor its listening session ended: a book playing

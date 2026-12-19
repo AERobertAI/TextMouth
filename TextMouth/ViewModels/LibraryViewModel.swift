@@ -685,6 +685,10 @@ struct DataDirectoryEnvironment {
     /// it comes to this Mac; nil fetches nothing, and the library then waits
     /// for Try Again as before.
     var libraryFetch: LibraryFileFetch?
+    /// Whether the device is locked now. From an iPhone's restart until its
+    /// first unlock that keeps every file of the library shut; after that,
+    /// none, so the check also asks whether it can read one.
+    var isDeviceLocked: @MainActor () -> Bool
 
     /// An environment of a test's own, holding no session lease and fetching
     /// nothing unless it passes them.
@@ -692,12 +696,14 @@ struct DataDirectoryEnvironment {
         preferences: UserDefaults,
         volumeNotifications: NotificationCenter,
         sessionLease: LibrarySessionLease? = nil,
-        libraryFetch: LibraryFileFetch? = nil
+        libraryFetch: LibraryFileFetch? = nil,
+        isDeviceLocked: @escaping @MainActor () -> Bool = { false }
     ) {
         self.preferences = preferences
         self.volumeNotifications = volumeNotifications
         self.sessionLease = sessionLease
         self.libraryFetch = libraryFetch
+        self.isDeviceLocked = isDeviceLocked
     }
 
     /// The app's: this process's preferences, the shared workspace, and the
@@ -721,7 +727,8 @@ struct DataDirectoryEnvironment {
             preferences: TextMouthRuntime.current.preferences,
             volumeNotifications: .default,
             sessionLease: nil,
-            libraryFetch: nil
+            libraryFetch: nil,
+            isDeviceLocked: { !UIApplication.shared.isProtectedDataAvailable }
         )
         #endif
     }
@@ -752,6 +759,7 @@ extension LibraryViewModel {
         // The listener's choice to open this folder without its index (risk 5).
         check.opensWithoutItsIndex = libraryIndexWaitWaivedFor == root.standardizedFileURL.path
         check.opensWithoutItsIdentity = libraryIdentityWaitWaivedFor == root.standardizedFileURL.path
+        check.isDeviceLocked = dataDirectoryEnvironment.isDeviceLocked()
         let (outcome, pending) = check.runNamingPending(itemStatus: itemStatus)
         pendingLibraryFiles = pending
         switch outcome {
@@ -884,14 +892,24 @@ extension LibraryViewModel {
         return true
     }
 
+    /// Opens a library that was unavailable, if a check finds it now,
+    /// without a word either way. The iPhone asks as TextMouth comes to its
+    /// screen (`PhoneAppModel`): a library kept shut until the first unlock
+    /// is one the listener never knew to be missing (B98).
+    func openLibraryIfItIsBack() {
+        guard dataDirectoryUnavailability != nil, checkDataDirectory() else { return }
+        openLibraryAfterDataDirectoryReturned(isAnnounced: false)
+    }
+
     /// Opens the library once a check has found it (the check has already
     /// opened the gate and cleared the reason): the whole startup when it
     /// was unavailable at launch, or, after it was lost while TextMouth ran,
     /// a fresh read of library.json, then the lease again. Services that
     /// left their files unread are told to read them, and VoiceOver hears
-    /// that the library is available. Try Again and the fetch of the
-    /// library's files (LibraryViewModel+LibraryFetch) both end here.
-    func openLibraryAfterDataDirectoryReturned() {
+    /// that the library is available, unless `isAnnounced` is false. Try
+    /// Again and the fetch of the library's files
+    /// (LibraryViewModel+LibraryFetch) both end here.
+    func openLibraryAfterDataDirectoryReturned(isAnnounced: Bool = true) {
         if hasStartedLibrary {
             reloadLibraryAfterDataDirectoryReturned()
             dataDirectoryEnvironment.sessionLease?.begin()
@@ -901,6 +919,7 @@ extension LibraryViewModel {
         }
         announcedUnavailability = nil
         NotificationCenter.default.post(name: .dataDirectoryDidBecomeAvailable, object: nil)
+        guard isAnnounced else { return }
         VoiceOverAnnouncer.announce(LibraryViewModelWording.available, from: unavailabilityWindow)
     }
 
