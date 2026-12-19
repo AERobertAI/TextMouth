@@ -322,29 +322,30 @@ final class ImportDecisionFlowTests: XCTestCase {
         XCTAssertEqual(scene.opened.ids, [], "a book of the cancelled batch opened")
     }
 
-    /// An import of the stopped batch that was still waiting when the
-    /// overlay's Cancel was pressed, and that runs to its end because single
-    /// files are not stopped, never asks its question: its duplicate is
-    /// discarded at once.
+    /// An import under way as the overlay's Cancel is pressed, which runs to
+    /// its end because a text file's is not stopped partway, never asks its
+    /// question: its duplicate is discarded at once.
     func testAQuestionTheStoppedBatchRaisesLaterIsNeverAsked() throws {
         let scene = try makeScene()
-        let atlas = try existingBookAndCopy("Atlas of Tides", in: scene)
-        scene.model.library = Library(books: [atlas.existing])
+        let almanac = try existingBookAndCopy("Almanac of Moorings", in: scene)
+        scene.model.library = Library(books: [almanac.existing])
         useAfterImportingBehavior(.keepOriginal)
-        // The queue is held while the import waits and the batch is
-        // cancelled.
-        let gate = DispatchSemaphore(value: 0)
-        scene.model.importOperationQueue.enqueue { gate.wait() }
-        scene.model.importSingleFileAsync(from: atlas.copy, toFolder: scene.folder.path)
+        // Cancel is pressed as the import copies its file.
+        let model = scene.model
+        let queue = model.importOperationQueue
+        queue.stepObserver = { step, _ in
+            if step == .copying { DispatchQueue.main.sync { model.cancelImports() } }
+        }
+        addTeardownBlock { queue.stepObserver = nil }
 
-        scene.model.cancelImports()
-        gate.signal()
-        drainImports(of: scene.model)
+        model.importSingleFileAsync(from: almanac.copy, toFolder: scene.folder.path)
+        drainImports(of: model)
 
-        XCTAssertTrue(scene.model.importDecisions.isEmpty, "the stopped batch's question was asked")
-        XCTAssertEqual(scene.model.library.books.map(\.id), [atlas.existing.id])
+        XCTAssertEqual(debugLogLines(containing: "IMPORT_CANCELLED: \(almanac.copy.lastPathComponent)"), [], "Cancel stopped the import")
+        XCTAssertTrue(model.importDecisions.isEmpty, "the stopped batch's question was asked")
+        XCTAssertEqual(model.library.books.map(\.id), [almanac.existing.id])
         XCTAssertEqual(
-            try scene.folder.entries(), [atlas.existing.tmbDirectoryName],
+            try scene.folder.entries(), [almanac.existing.tmbDirectoryName],
             "the stopped batch's duplicate was left on disk"
         )
     }
@@ -936,6 +937,7 @@ final class ImportDecisionFlowTests: XCTestCase {
 
         let recorder = recordingAnnouncements {
             XCTAssertTrue(scene.model.answerCurrentImportDecision(.replaceExisting).succeeded)
+            waitForWordsAfterAnswers()
         }
 
         XCTAssertNil(scene.model.errorMessage)
@@ -946,7 +948,8 @@ final class ImportDecisionFlowTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: replaced.tmbDirectory.appendingPathComponent(kept)), edited)
         XCTAssertEqual(
             recorder.announcements.map(\.message),
-            ["Replaced “Earlier Atlas of Tides”. Its earlier text was kept as \(kept), in the book's package."]
+            ["Replaced “Earlier Atlas of Tides”. Its earlier text was kept as \(kept), in the book's package. "
+                + "Finished importing “Atlas of Tides.txt”."]
         )
     }
 
@@ -1050,8 +1053,10 @@ final class ImportDecisionFlowTests: XCTestCase {
     }
 
     /// A ZIP archive's books imported at the Reading List join it in the
-    /// order they reach the library, said together; the archive's own
-    /// question is still asked.
+    /// order they reach the library. They are told of together, once the
+    /// archive's own question is answered: said before it, the words were cut
+    /// off as its sheet came up (B85), and the folder they name is the one
+    /// the answer puts the books in.
     func testAnArchiveImportedAtTheReadingListJoinsItInOrder() throws {
         let scene = try makeScene()
         useAfterImportingBehavior(.keepOriginal)
@@ -1060,15 +1065,40 @@ final class ImportDecisionFlowTests: XCTestCase {
         let recorder = recordingAnnouncements {
             scene.model.importFiles(urls: [archive], toFolder: scene.folder.path, addingToReadingList: true)
             drainImports(of: scene.model)
+            XCTAssertEqual(waitingQuestions(of: scene.model), ["folder: Logbooks.zip"])
+            XCTAssertEqual(scene.model.readingList.bookIDs, scene.model.library.books.map(\.id))
+            waitForWordsAfterAnswers()
+            XCTAssertTrue(scene.model.answerCurrentImportDecision(.createFolder(named: "Logbooks")).succeeded)
+            waitForWordsAfterAnswers()
         }
 
         XCTAssertEqual(scene.model.library.books.count, 2)
         XCTAssertEqual(scene.model.readingList.bookIDs, scene.model.library.books.map(\.id))
-        XCTAssertEqual(
-            Self.readingListAnnouncements(recorder),
-            ["Added 2 books to the reading list. The books are in \(scene.folder.path)."]
+        let words = recorder.announcements.map(\.message)
+        XCTAssertEqual(words.count, 1, "\(words)")
+        XCTAssertTrue(
+            words.allSatisfy { $0.hasSuffix("Added 2 books to the reading list. The books are in \(scene.folder.path)/Logbooks.") },
+            "\(words)"
         )
-        XCTAssertEqual(waitingQuestions(of: scene.model), ["folder: Logbooks.zip"])
+    }
+
+    /// Cancel withdraws a folder question but leaves its books on the
+    /// reading list. The deferred sentence must still name their folder.
+    func testWithdrawnFolderQuestionStillTellsOfReadingListBooks() throws {
+        let scene = try makeScene()
+        useAfterImportingBehavior(.keepOriginal)
+        let archive = try writeArchive("Reports", titles: ["January", "February"], in: scene)
+        scene.model.importFiles(urls: [archive], toFolder: scene.folder.path, addingToReadingList: true)
+        drainImports(of: scene.model)
+        XCTAssertEqual(waitingQuestions(of: scene.model), ["folder: Reports.zip"])
+        let recorder = recordingAnnouncements {
+            scene.model.cancelImports()
+            waitForWordsAfterAnswers()
+        }
+        XCTAssertTrue(scene.model.importDecisions.isEmpty)
+        XCTAssertEqual(scene.model.readingList.bookIDs.count, 2)
+        let result = "Added 2 books to the reading list. The books are in \(scene.folder.path)."
+        XCTAssertEqual(recorder.announcements.filter { $0.message.contains(result) }.count, 1)
     }
 
     /// A duplicate imported at the Reading List joins it only once it is
@@ -1091,14 +1121,15 @@ final class ImportDecisionFlowTests: XCTestCase {
         let recorder = recordingAnnouncements {
             scene.model.answerCurrentImportDecision(.keepBoth)
             scene.model.answerCurrentImportDecision(.replaceExisting)
+            waitForWordsAfterAnswers()
         }
 
         let atlasCopy = try XCTUnwrap(scene.model.library.books.first { $0.title == "Atlas of Tides" })
         let bestiaryCopy = try XCTUnwrap(scene.model.library.books.first { $0.title == "Bestiary of Knots" })
         XCTAssertEqual(scene.model.readingList.bookIDs, [bestiaryCopy.id, atlasCopy.id])
         XCTAssertEqual(
-            Self.readingListAnnouncements(recorder),
-            ["Added to reading list: Atlas of Tides. The book is in \(scene.folder.path)."]
+            recorder.announcements.map(\.message),
+            ["Imported 2 books. Added to reading list: Atlas of Tides. The book is in \(scene.folder.path)."]
         )
     }
 

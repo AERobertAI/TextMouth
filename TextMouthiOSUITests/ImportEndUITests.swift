@@ -1,0 +1,180 @@
+import XCTest
+
+/// How an import that has several things to tell ends on the iPhone (B85): one after the other, none lost, since iOS
+/// shows one thing at a time over the screen.
+///
+/// The archives sent are made here, of words written for the tests. Nothing plays.
+///
+/// The tests named for VoiceOver turn it on, to hear what a listener hears as imports end. They follow the probe's rule
+/// to the letter (`VoiceOverProbeUITests`): each skips unless the probe's variable is 1, which only a run sent by hand
+/// with the probe's request key sets, on a GitHub runner; each leaves VoiceOver alone when it is on already, and turns
+/// it off in a teardown added before it is turned on. Every call is written on a line that begins `VOPROBE` and the
+/// test's place (`VoiceOverProbeRecord`), so the job's log keeps what VoiceOver said.
+final class ImportEndUITests: TextMouthUITestCase {
+    /// The archive every test sends.
+    private static let archiveName = "Harbour Shelf.tar"
+    /// The question an archive of several books ends in.
+    private static let folderQuestion = "Create Folder for Imported Books?"
+    /// The files of an archive that raises both the alert and the question: two books, and one that is damaged.
+    private static let booksAndADamagedOne = [
+        (name: "Tide Tables.txt", text: "High water at the bar, by the hour."),
+        (name: "Deck Notes.txt", text: "Coil the line and dry it before stowing."),
+        (name: "Broken Log.epub", text: "This is no EPUB."),
+    ]
+
+    /// An archive of two books and a damaged one raises the library's alert, which names the file that failed, and a
+    /// question about a folder for the books. The alert comes first. Once OK is pressed the question is asked, and its
+    /// answer closes it, with both books in the Library.
+    func testAnArchivesAlertAndItsQuestionAreBothShown() throws {
+        let app = try launch(sendingArchiveOf: Self.booksAndADamagedOne)
+        let alert = app.alerts["Some Files Not Imported"]
+        XCTAssertTrue(alert.appears(within: Self.patience), "No alert named the file that failed:\n\(app.debugDescription)")
+        let failure = alert.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Broken Log")).firstMatch
+        XCTAssertTrue(failure.exists, "The alert names no Broken Log:\n\(app.debugDescription)")
+        keepScreenshot(of: app, named: "An archive's alert")
+        alert.buttons["OK"].tap()
+
+        let question = app.navigationBars[Self.folderQuestion]
+        XCTAssertTrue(question.appears(within: Self.patience), "The question behind the alert was never asked:\n\(app.debugDescription)")
+        XCTAssertFalse(alert.exists, "The alert shows beside the question")
+        keepScreenshot(of: app, named: "An archive's question")
+        app.buttons["No Thanks"].tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "The answer never closed the question:\n\(app.debugDescription)")
+
+        for title in ["Tide Tables", "Deck Notes"] {
+            XCTAssertTrue(button(beginning: title, in: app).appears(within: Self.patience), "\(title) is not in the Library:\n\(app.debugDescription)")
+        }
+    }
+
+    // MARK: - Under VoiceOver
+
+    /// VoiceOver says that an archive of one book finished importing. The import ends while VoiceOver still lands on the
+    /// screen the app opened with, which cut off every word of it (B85), so it is said until VoiceOver has said it to
+    /// the end: the last thing VoiceOver says.
+    func testVoiceOverHearsThatAnArchiveFinished() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        let (service, record) = try voiceOver(place: "import-finished")
+        try turnOn(service, record: record)
+        let book = try XCTUnwrap(Self.booksAndADamagedOne.first)
+        _ = try launch(sendingArchiveOf: [book])
+
+        let heard = listen(service, record: record, after: "the archive was sent", for: 25)
+        XCTAssertTrue(
+            heard.last?.contains("Finished importing “\(Self.archiveName)”") == true,
+            "VoiceOver did not end with the archive's end:\n\(record.lines.joined(separator: "\n"))"
+        )
+    }
+
+    /// VoiceOver says what the alert says and, once OK is pressed, what the question asks.
+    func testVoiceOverHearsTheAlertAndThenTheQuestion() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        let (service, record) = try voiceOver(place: "import-alert")
+        try turnOn(service, record: record)
+        let app = try launch(sendingArchiveOf: Self.booksAndADamagedOne)
+        let alert = app.alerts["Some Files Not Imported"]
+        let question = app.navigationBars[Self.folderQuestion]
+
+        XCTAssertTrue(alert.appears(within: Self.patience), "No alert named the file that failed:\n\(app.debugDescription)")
+        let atTheAlert = listen(service, record: record, after: "the alert came up", for: 8)
+        try pressUnderVoiceOver(alert.buttons["OK"], called: "OK", until: { !alert.exists }, service: service, record: record)
+        XCTAssertTrue(question.appears(within: Self.patience), "The question behind the alert was never asked:\n\(app.debugDescription)")
+        let atTheQuestion = listen(service, record: record, after: "the question came up", for: 8)
+
+        let lines = record.lines.joined(separator: "\n")
+        XCTAssertTrue(atTheAlert.contains { $0.contains("Some Files Not Imported") }, "The alert was not heard:\n\(lines)")
+        XCTAssertTrue(atTheQuestion.contains { $0.contains("Create a new folder") }, "The question was not heard:\n\(lines)")
+    }
+
+    /// VoiceOver says that a second copy finished importing once Keep Both has closed the question about it. VoiceOver
+    /// lands on the Library after the sheet has closed, and cut the sentence off too, so it is said again (B85).
+    func testVoiceOverHearsTheEndAfterTheAnswer() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        let (service, record) = try voiceOver(place: "import-answered")
+        try requireSound("Typing a book's text")
+        // Typed before VoiceOver is on, since with it on a tap only moves VoiceOver.
+        let app = try launch(sendingTheBook: false)
+        let question = app.navigationBars["Duplicate Book Found"]
+        try addTypedBook(in: app)
+        // The screen titles a book it was given no title for by the time, "Paste 2026-12-19 02:10".
+        XCTAssertTrue(button(beginning: "Paste 20", in: app).appears(within: Self.patience), "The first copy never came in:\n\(app.debugDescription)")
+        try addTypedBook(in: app)
+        XCTAssertTrue(question.appears(within: Self.patience), "The second copy raised no question:\n\(app.debugDescription)")
+
+        try turnOn(service, record: record)
+        try pressUnderVoiceOver(app.buttons["Keep Both"], called: "Keep Both", until: { !question.exists }, service: service, record: record)
+        let heard = listen(service, record: record, after: "Keep Both", for: 15)
+        XCTAssertTrue(
+            heard.last?.contains("Finished importing") == true,
+            "VoiceOver did not end with the copy's end:\n\(record.lines.joined(separator: "\n"))"
+        )
+    }
+
+    /// VoiceOver's service and the record of what it says, under `place`, unless the run may not turn VoiceOver on.
+    @available(iOS 27.0, *)
+    private func voiceOver(place: String) throws -> (XCUIVoiceOverService, VoiceOverProbeRecord) {
+        try XCTSkipUnless(
+            ProcessInfo.processInfo.environment[VoiceOverProbeUITests.probeVariable] == "1", VoiceOverProbeUITests.skipReason
+        )
+        let service = XCUIDevice.shared.voiceOverService
+        try XCTSkipIf(service.isEnabled, VoiceOverProbeUITests.alreadyOnReason)
+        return (service, VoiceOverProbeRecord(place: place, budget: VoiceOverProbeUITests.budget))
+    }
+
+    /// Turns VoiceOver on until the test ends.
+    @available(iOS 27.0, *)
+    private func turnOn(_ service: XCUIVoiceOverService, record: VoiceOverProbeRecord) throws {
+        turnVoiceOverOffAtTheEnd(service, record: record)
+        guard record.action("enable", { try service.enable() }) else {
+            throw VoiceOverTestStopped(what: "VoiceOver did not start", lines: record.lines)
+        }
+    }
+
+    // MARK: - Helpers
+
+    /// Makes a book with New from Text…, opened from the Library: the same words each time, so a second is a copy.
+    private func addTypedBook(in app: XCUIApplication) throws {
+        let area = app.textViews["Text content"]
+        tap(app.buttons["Add to Library"], until: app.buttons["New from Text…"], in: app, what: "Add to Library")
+        tap(app.buttons["New from Text…"], until: area, in: app, what: "New from Text…")
+        try type("Low water came forty minutes late.", into: area, named: "text area", in: app)
+        app.buttons["newFromTextAdd"].tap()
+        XCTAssertTrue(area.waitForNonExistence(timeout: Self.patience), "The screen never closed:\n\(app.debugDescription)")
+    }
+
+    /// Launches the app, sending it an archive of `files`, as another app would.
+    private func launch(sendingArchiveOf files: [(name: String, text: String)]) throws -> XCUIApplication {
+        try launch(sendingBookAt: writeFileToSend(named: Self.archiveName, data: Self.tarArchive(of: files)))
+    }
+
+    /// A tar archive of `files`, each a text under its name: a block of 512 bytes that says what the file is, then its
+    /// words, filled up to the next block.
+    private static func tarArchive(of files: [(name: String, text: String)]) -> Data {
+        var archive = Data()
+        for file in files {
+            var header = [UInt8](repeating: 0, count: 512)
+            /// Writes `field` into the header at `offset`.
+            func put(_ field: String, at offset: Int) {
+                guard header.indices.contains(offset), field.utf8.count <= header.count - offset else {
+                    return XCTFail("The tar field does not fit in the header")
+                }
+                header.replaceSubrange(offset..<offset + field.utf8.count, with: field.utf8)
+            }
+            put(file.name, at: 0)
+            put("0000644", at: 100)
+            put(String(format: "%011lo", file.text.utf8.count), at: 124)
+            put("00000000000", at: 136)
+            put("0", at: 156)
+            put("ustar", at: 257)
+            put("00", at: 263)
+            // The checksum counts its own eight bytes as spaces, and ends in an empty byte.
+            put("        ", at: 148)
+            put(String(format: "%06lo", header.reduce(0) { $0 + Int($1) }), at: 148)
+            put("\0", at: 154)
+            archive += header
+            archive += Data(file.text.utf8)
+            archive += Data(count: (512 - file.text.utf8.count % 512) % 512)
+        }
+        // Two empty blocks end it.
+        return archive + Data(count: 1024)
+    }
+}

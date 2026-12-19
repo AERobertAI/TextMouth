@@ -103,7 +103,7 @@ final class BookFormatTests: XCTestCase {
     }
 
     func testDuplicateImportDoesNotDeleteOriginalBeforeUserDecision() throws {
-        let viewModel = LibraryViewModel()
+        let viewModel = LibraryViewModel(initializeServices: false)
         let existing = makeBook(hash: "same-content")
         let duplicate = makeBook(hash: "same-content")
         viewModel.library = Library(books: [existing])
@@ -130,7 +130,7 @@ final class BookFormatTests: XCTestCase {
     }
 
     func testAcceptedDuplicateProcessesOriginalDeletionPreference() throws {
-        let viewModel = LibraryViewModel()
+        let viewModel = LibraryViewModel(initializeServices: false)
         let existing = makeBook(hash: "same-content")
         let duplicate = makeBook(hash: "same-content")
         // The new copy's package is there, as an import publishes it before
