@@ -176,3 +176,65 @@ struct PhoneAudioEventPolicy: Equatable, Sendable {
         return bookCountsAsPlaying ? .pauseForLostRoute : .noteLostRoute
     }
 }
+
+/// Ownership of the phone's playback session. A paused book keeps its
+/// ordinary nonmixing session until an explicit exit or interruption.
+/// Cues and idle summaries may borrow it but may only open a mixing one.
+struct PhoneCuePolicy {
+    private(set) var bookActive = false
+    private var borrowers: Set<UUID> = []
+    private(set) var pendingExit: UUID?
+
+    /// A phone call can already be under way when the app launches, so
+    /// there may have been no interruption notification for it.
+    /// Activate once for overlapping idle cues and summaries. A failure
+    /// creates no borrower and a later request tries again. Borrowing the
+    /// book's session gives the cue no right to deactivate it.
+    mutating func begin(
+        _ id: UUID, recording: Bool, interrupted: Bool, inCall: Bool,
+        activateMix: () -> Bool
+    ) -> Bool {
+        guard !recording, !interrupted, !inCall, pendingExit == nil else { return false }
+        if bookActive { return true }
+        guard !borrowers.isEmpty || activateMix() else { return false }
+        borrowers.insert(id)
+        return true
+    }
+
+    /// Only the last live borrower gives back a mixing session.
+    mutating func ended(_ id: UUID) -> Bool {
+        borrowers.remove(id) != nil && borrowers.isEmpty && pendingExit == nil
+    }
+
+    /// Play takes over even midway through a cue. Its late completion
+    /// must not clear the book's new Now Playing ownership.
+    mutating func bookBegan() {
+        reset()
+        bookActive = true
+    }
+
+    /// Reserve an idle exit before awaiting the sound queue. Joining a
+    /// second exit is unnecessary, and a stale exit must not win a race.
+    mutating func beginExit() -> UUID? {
+        guard pendingExit == nil else { return nil }
+        let id = UUID()
+        pendingExit = id
+        return id
+    }
+
+    /// Recheck ownership and new requests after the asynchronous stop.
+    mutating func finishExit(_ id: UUID, bookWaiting: Bool) -> Bool {
+        guard pendingExit == id else { return false }
+        pendingExit = nil
+        guard !bookWaiting else { return false }
+        reset()
+        return true
+    }
+
+    /// Interruptions, media resets and recording invalidate old callbacks.
+    mutating func reset() {
+        borrowers.removeAll()
+        pendingExit = nil
+        bookActive = false
+    }
+}

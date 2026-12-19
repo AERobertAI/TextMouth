@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 #else
+import CallKit
 import UIKit
 #endif
 import AVFoundation
@@ -180,14 +181,14 @@ final class SoundEffectAccess: Sendable {
 /// waits for it.
 protocol SoundEffectPlaying: Actor {
     /// Play the sound in the file at `url` at `volume`, from 0 to 1.
-    func play(contentsOf url: URL, volume: Float, allowed: @Sendable () -> Bool)
+    func play(contentsOf url: URL, volume: Float, allowed: @Sendable () -> Bool) async
 }
 
 /// Plays sound effects through AVFoundation's `AVAudioPlayer` on both platforms,
 /// on a serial queue of its own: the actor's executor (B07).
 ///
 /// On iOS, playing through `AVAudioPlayer` uses the app's audio session
-/// (`.playback`, `.spokenAudio`) so cues follow media volume and AirPods or
+/// (mixing when idle) so cues follow media volume and AirPods or
 /// headphone routing and stay audible in Silent Mode, unlike iOS System Sound
 /// Services, and need no temporary files.
 /// On the Mac, `AVAudioPlayer` is used because nothing ties it to the main thread.
@@ -206,12 +207,12 @@ actor SystemSoundEffectPlayer: SoundEffectPlaying {
         queue.asUnownedSerialExecutor()
     }
 
-    /// The players still sounding. A player released while it plays falls
-    /// silent at once, so each is kept until a later play finds it done or
-    /// `stopAll()` stops it.
-    private var sounding: [AVAudioPlayer] = []
-
     #if os(iOS)
+    /// An effect holds its player until it ends or a recording stops it.
+    private var sounding: [UUID: AVAudioPlayer] = [:]
+    /// CallKit's initial call list may block. Read it only on this queue
+    /// and use only whether a call is present, never any call details.
+    private lazy var calls = CXCallObserver()
     /// The access gate whose recording holds stop any active players.
     private let access: SoundEffectAccess
     /// Token for removing the stop handler when this player is deallocated.
@@ -232,27 +233,54 @@ actor SystemSoundEffectPlayer: SoundEffectPlaying {
         }
     }
 
-    #endif
+    /// Reserve the correct session before constructing the player.
+    /// An actor hop can admit a recording, so recheck after the hop and
+    /// again after file loading. A failed start gives back its use too.
+    func play(contentsOf url: URL, volume: Float, allowed: @Sendable () -> Bool) async {
+        guard allowed(), volume.isFinite, volume > 0 else { return }
+        let id = UUID()
+        let inCall = calls.calls.contains { !$0.hasEnded }
+        guard await PhoneAudioSession.shared.beginCue(id, inCall: inCall, allowed: allowed) else { return }
+        guard allowed(), let player = try? AVAudioPlayer(contentsOf: url), allowed() else {
+            await PhoneAudioSession.shared.endCue(id)
+            return
+        }
+        player.volume = volume
+        guard player.play() else {
+            await PhoneAudioSession.shared.endCue(id)
+            return
+        }
+        sounding[id] = player
+        // Our short PCM files have known finite durations. Give the
+        // hardware a little headroom and bound the lifetime even if an
+        // interruption prevents a completion delegate from being called.
+        let lifetime = min(0.5, player.duration + 0.1)
+        Task {
+            try? await Task.sleep(for: .seconds(lifetime))
+            sounding.removeValue(forKey: id)?.stop()
+            await PhoneAudioSession.shared.endCue(id)
+        }
+    }
 
-    /// Retain each active player until its effect finishes, skipping silence
-    /// or any request invalidated by a recording hold.
+    /// Runs on the same serial executor as play. A caller awaiting this
+    /// has joined every earlier synchronous player start and stop.
+    private func stopAll() {
+        for player in sounding.values { player.stop() }
+        sounding.removeAll()
+    }
+    #else
+    /// Keep the Mac's player lifetime and audio session behavior unchanged.
+    private var sounding: [AVAudioPlayer] = []
+
+    /// Release completed players on the next play, as before B49.
     func play(contentsOf url: URL, volume: Float, allowed: @Sendable () -> Bool) {
         sounding.removeAll { !$0.isPlaying }
-        guard allowed(), volume.isFinite, volume > 0 else { return }
         guard let player = try? AVAudioPlayer(contentsOf: url) else { return }
-        guard allowed() else { return }
         player.volume = volume
         player.play()
         sounding.append(player)
     }
-
-    /// Immediately stops every active sound effect player.
-    func stopAll() {
-        for player in sounding {
-            player.stop()
-        }
-        sounding.removeAll()
-    }
+    #endif
 }
 
 /// Whether a sound effect's play is under way: handed to the sound queue,
