@@ -440,6 +440,31 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         XCTAssertFalse(world.hub.holdsRecording)
     }
 
+    /// A second press while the sound queue drains must not bypass the
+    /// wait. Closing in that interval must not start a take after teardown.
+    func testClosingDuringTheWaitForCuesCancelsPunchIn() async throws {
+        let harness = try await openRamp(seconds: 4)
+        let world = try World(for: self)
+        world.hub.present(harness.model)
+        world.hub.beginRecordingHold = { [weak world] in
+            world?.recordingHolds.append("begin")
+            return Task { @MainActor [weak world] in
+                await Task.yield()
+                world?.recordingHolds.append("stopped")
+            }
+        }
+        let pauses = world.pauses
+        world.hub.perform(.editorPunchIn)
+        world.hub.perform(.editorPunchIn)
+        XCTAssertEqual(world.pauses, pauses + 1)
+        world.hub.close()
+        XCTAssertEqual(world.recordingHolds, ["begin"])
+        let released = await eventually { !world.hub.holdsRecording }
+        XCTAssertTrue(released)
+        XCTAssertEqual(world.recordingHolds, ["begin", "stopped", "end"])
+        XCTAssertNil(harness.model.punchIn)
+    }
+
     /// A punch-in that never begins, its microphone refused, lets the hold
     /// go at once and says why; one abandoned as the editor closes lets it
     /// go too.
