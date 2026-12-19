@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Stamps and the clock (FR43): the order of changes on every device.
 final class SyncStampTests: XCTestCase {

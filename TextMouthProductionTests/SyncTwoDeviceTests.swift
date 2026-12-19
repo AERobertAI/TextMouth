@@ -191,7 +191,7 @@ final class SyncTwoDeviceTests: XCTestCase {
         let known = SyncTestFixtures.book(title: "Tide Tables", folderPath: talks.fullPath), other = SyncTestFixtures.book(title: "Harbor Signals")
         let back = SyncTestFixtures.book(title: "Fog Bells")
         var onMac = SyncTestFixtures.library(books: [known, other, back], folders: [talks])
-        onMac.readingList.bookIDs = [known.id, other.id]
+        onMac.readingList = ReadingList(bookIDs: [known.id, other.id])
         try await world.mac.engine.record(library: onMac)
         for book in onMac.books { try await world.mac.engine.recordContent(SyncTestFixtures.content(of: book), for: book.id) }
         _ = try await world.sync(world.mac.engine, holding: onMac)
@@ -208,7 +208,7 @@ final class SyncTwoDeviceTests: XCTestCase {
         onMac.books[0].folderPath = ""
         onMac.folders = []
         onMac.books.append(new)
-        onMac.readingList.bookIDs = [other.id, new.id, known.id]
+        onMac.readingList = ReadingList(bookIDs: [other.id, new.id, known.id])
         try await world.mac.engine.record(library: onMac)
         try await world.mac.engine.recordContent(SyncTestFixtures.content(of: new), for: new.id)
         _ = try await world.mac.engine.exchange(in: world.folder)
