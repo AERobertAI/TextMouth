@@ -131,3 +131,332 @@ final class SyncMergePropertyTests: XCTestCase {
         }
     }
 }
+
+// MARK: - Replaying library histories
+
+/// Devices use real local files, clocks, outboxes, projections, merge and
+/// folder planning. The transport delivers chosen register snapshots between
+/// launches instead of copying iCloud files. The host accepts every planned
+/// row without downloading packages, and keeps the library in memory.
+/// SyncTwoDeviceTests exercises file delivery and SyncLibraryHostTests
+/// exercises pending index writes, folder transitions and refusal to apply.
+private struct SyncHistory {
+    typealias F = SyncTestFixtures
+
+    /// Optional events are in time order. A replay can omit any subset.
+    enum Event: String, CaseIterable {
+        case thirdDevice, tiedAdds, removeBook, renameAndMove, quitWriting
+        case loseBaseline, rebuild, quitAfterRead, quitApplying
+    }
+
+    /// Separate short histories isolate incomplete deliveries and stale
+    /// package data without relying on a particular random draw.
+    enum Probe: String, CaseIterable {
+        case bookFirst, childFirst, foldFirst, foldAgain, stalePackage, staleTitle, futureList
+    }
+
+    /// Used only by the engine's documented interruption hook.
+    enum Quit: Error { case now }
+
+    /// A deterministic installation in this history's sandbox.
+    struct Device {
+        let files: SyncLocalFiles
+        let identity: SyncDeviceIdentity
+        var library: Library
+        var engine: SyncEngine
+
+        /// Device order and time must replay even when a seed shrinks.
+        init(_ number: Int, root: URL, library: Library, time: TimeInterval) throws {
+            let name = F.id(number).uuidString.lowercased()
+            files = SyncLocalFiles(root: root.appendingPathComponent(name))
+            identity = SyncDeviceIdentity(name: name, platform: "test", appVersion: "0.6.9", installID: name)
+            try files.saveDevice(SyncDeviceState(deviceID: name, incarnation: F.id(number), installID: name, lastSeq: 0))
+            self.library = library
+            engine = try SyncEngine(local: files, identity: identity, now: { Date(timeIntervalSince1970: time) })
+        }
+
+        /// Reopen after a simulated quit, with the clock at the next event.
+        mutating func reopen(_ time: TimeInterval) throws {
+            engine = try SyncEngine(local: files, identity: identity, now: { Date(timeIntervalSince1970: time) })
+        }
+
+        /// The same winning entries a snapshot would carry.
+        var entries: [SyncEntry] { Array(files.loadRegisters().entries.values) }
+
+        /// A quit between the outbox and baseline must survive outbox replay.
+        mutating func record(quit: Bool = false) async throws {
+            if quit { await engine.setStopAfter { if $0 == .outboxWrite { throw Quit.now } } }
+            do {
+                try await engine.record(library: library)
+            } catch Quit.now {
+                try reopen(401)
+                try await engine.record(library: library)
+            }
+        }
+
+        /// Deliver a snapshot, optionally quitting either side of the
+        /// host apply. A restart always records the library it found.
+        mutating func receive(_ entries: [SyncEntry], time: TimeInterval, quitRead: Bool = false, quitApply: Bool = false) async throws {
+            var winners = files.loadRegisters()
+            winners.merge(entries)
+            var clock = files.loadClock(device: identity.installID)
+            if let latest = entries.map(\.stamp).max() { clock.observe(latest, at: Date(timeIntervalSince1970: time)) }
+            try files.saveRegisters(winners)
+            try files.saveClock(clock)
+            try reopen(time)
+            if quitRead { try await record() }
+            let application = await engine.application(for: library, voices: nil)
+            library = application.library
+            library.books += application.booksToAdd.map(\.book)
+            if quitApply { await engine.setStopAfter { if $0 == .apply { throw Quit.now } } }
+            do {
+                try await engine.didApply(application, keys: application.appliedKeys)
+                try await engine.settleLaunch(library: library)
+            } catch Quit.now {
+                try reopen(time + 1)
+            }
+            try await record()
+        }
+
+        /// Rebuild the two original folders from package paths. Disk
+        /// scanning is the only step replaced in index recovery.
+        mutating func recover(lost: Bool, rebuilt: Bool, time: TimeInterval) async throws {
+            if lost { try Data([0]).write(to: files.baselineURL) }
+            if rebuilt {
+                library.folders = [BookFolder(id: F.id(11), name: "One"), BookFolder(id: F.id(12), name: "Two")]
+                library.readingList = ReadingList()
+                if let saved = files.recordedArrangement() {
+                    library = saved.restoringArrangement(of: library, readingList: true)
+                }
+            }
+            try reopen(time)
+            try await record()
+        }
+    }
+
+    /// Dates in the store have whole-second precision.
+    static func place(_ second: Int) -> ReadingPosition {
+        var value = ReadingPosition(characterOffset: second)
+        value.lastUpdated = Date(timeIntervalSince1970: TimeInterval(second))
+        return value
+    }
+
+    /// The Mac edits metadata and removes a list entry or a book.
+    /// The phone listens later offline. An optional third device returns
+    /// weeks later. The expected state follows these choices directly.
+    static func replay(_ events: [Event], root: URL) async throws -> String? {
+        let one = BookFolder(id: F.id(1), name: "One"), two = BookFolder(id: F.id(2), name: "Two")
+        let rows = (3...6).map { F.book(id: F.id($0), title: "A", folderPath: "One") }
+        let tied = events.contains(.tiedAdds)
+        let listed = (tied ? [3, 4] : [3, 4, 5]).map(F.id)
+        let initial = Library(books: rows, folders: [one, two], readingList: ReadingList(bookIDs: listed))
+        var mac = try Device(1, root: root, library: initial, time: 100)
+        var phone = try Device(2, root: root, library: initial, time: 100)
+        var away = events.contains(.thirdDevice) ? try Device(3, root: root, library: initial, time: 100) : nil
+        try await mac.record()
+        try await phone.record()
+        try await away?.record()
+        // Presence and content are separate. Without a manifest a
+        // resurrected book might never be offered to the host.
+        for row in rows {
+            try await mac.engine.recordContent(F.content(of: row), for: row.id, joining: true)
+        }
+        if tied {
+            mac.library.readingList.append([F.id(5)])
+            phone.library.readingList.append([F.id(6)])
+            try await mac.record()
+            try await phone.record()
+        }
+        let shared = mac.entries + phone.entries
+        try await mac.receive(shared, time: 400)
+        try await phone.receive(shared, time: 111)
+        try await away?.receive(shared, time: 112)
+
+        let victim = F.id(tied ? 5 : 4)
+        let delete = events.contains(.removeBook)
+        if delete { mac.library.removeBook(id: victim) }
+        else { mac.library.readingList.remove([victim]) }
+        let rename = events.contains(.renameAndMove)
+        if rename { mac.library.folders = [BookFolder(id: one.id, name: "Renamed"), two] }
+        mac.library.books = mac.library.books.map { row in
+            var book = row
+            if rename { book.folderPath = row.id == F.id(3) ? "Two" : "Renamed" }
+            if row.id == F.id(3) {
+                book.title = "Edited"
+                book.author = "Writer"
+                book.readingPosition = place(200)
+            }
+            return book
+        }
+        mac.library.readingList.removesFinished = true
+        try await mac.record(quit: events.contains(.quitWriting))
+        phone.library.books = phone.library.books.map { row in
+            var book = row
+            if book.id == F.id(3) { book.readingPosition = place(300) }
+            return book
+        }
+        let lost = events.contains(.loseBaseline), rebuilt = events.contains(.rebuild)
+        try await phone.recover(lost: lost, rebuilt: rebuilt, time: 500)
+        try await away?.recover(lost: rebuilt, rebuilt: lost, time: 2_000_000)
+        let edits = mac.entries + phone.entries
+        try await phone.receive(edits, time: 2_000_010, quitRead: events.contains(.quitAfterRead),
+                                quitApply: events.contains(.quitApplying))
+        try await away?.receive(edits, time: 2_000_020)
+        // Include every post-apply record. Two rounds expose echoes.
+        for _ in 0..<2 {
+            let snapshot = mac.entries + phone.entries + (away?.entries ?? [])
+            try await mac.receive(snapshot, time: 2_000_030)
+            try await phone.receive(snapshot, time: 2_000_040)
+            try await away?.receive(snapshot, time: 2_000_050)
+        }
+        let expected = Set(rows.map(\.id)).subtracting(delete ? [victim] : [])
+        let order = (tied ? [3, 4, 6] : [3, 5]).map(F.id)
+        for library in [mac.library, phone.library, away?.library].compactMap({ $0 }) {
+            if Set(library.books.map(\.id)) != expected || library.books.count != expected.count { return "book IDs" }
+            if library.readingList.bookIDs != order || !library.readingList.removesFinished { return "list or options" }
+            if Set(library.folders.map(\.id)) != [one.id, two.id] || library.folders.count != 2 { return "folder IDs" }
+            if !library.folders.contains(where: { $0.id == one.id && $0.name == (rename ? "Renamed" : "One") }) {
+                return "folder name"
+            }
+            let book = library.books.first { $0.id == F.id(3) }
+            if book?.readingPosition?.characterOffset != 300 { return "offline place" }
+            if book?.title != "Edited" || book?.author != "Writer" { return "metadata" }
+            if book?.folderPath != (rename ? "Two" : "One") { return "book move" }
+        }
+        return nil
+    }
+
+    /// One decisive event per short history, with a deterministic choice
+    /// of case, partial folder presence and checkpoint age.
+    static func probe(_ event: Probe, seed: UInt64, root: URL) async throws -> String? {
+        var random = SyncSeededGenerator(seed: seed)
+        let variant = random.next().isMultiple(of: 2)
+        let shelf = BookFolder(id: F.id(10), name: "News")
+        let other = F.id(11), child = F.id(12)
+        var row = F.book(id: F.id(20), title: "A", folderPath: shelf.name)
+        var library = Library(books: [row], folders: [shelf])
+        library.readingList = ReadingList(bookIDs: [row.id])
+        let presence = F.entry(.folder(other, .presence), .bool(true), wall: 0, device: "0")
+        let name = F.entry(.folder(other, .name), .string(variant ? "NEWS" : "News"), wall: 0, device: "0")
+        switch event {
+        case .bookFirst:
+            var device = try Device(3, root: root, library: Library(), time: 100)
+            try await device.record()
+            let moved = F.entry(.book(row.id, .folder), SyncValueCoding.id(other), wall: 10)
+            try await device.receive(F.presence(of: row, wall: 10) + [moved] + (variant ? [presence] : []), time: 110)
+            let waited = device.library.books.isEmpty
+            try await device.receive([name, presence], time: 120)
+            return waited && device.library.books.first?.folderPath == name.value.stringValue ? nil : "premature root"
+        case .childFirst:
+            var device = try Device(3, root: root, library: library, time: 100)
+            try await device.record()
+            let branch = [
+                F.entry(.folder(child, .presence), .bool(true), wall: 5),
+                F.entry(.folder(child, .name), .string("news"), wall: 5),
+                F.entry(.folder(child, .parent), SyncValueCoding.id(other), wall: 5),
+            ]
+            try await device.receive(branch + (variant ? [presence] : []), time: 110)
+            guard device.library.folders == [shelf] else { return "false fold" }
+            let parent = F.entry(.folder(other, .name), .string("Archive"), wall: 1)
+            try await device.receive([presence, parent], time: 120)
+            return device.library.folders.contains { $0.fullPath == "Archive/news" } ? nil : "child path"
+        case .foldFirst, .foldAgain:
+            library.folders.append(BookFolder(id: child, name: "Talks", parentPath: shelf.name))
+            var device = try Device(3, root: root, library: library, time: 100)
+            try await device.record()
+            if event == .foldFirst {
+                let fold = F.entry(.folder(shelf.id, .presence), SyncValueCoding.id(other), wall: 5)
+                try await device.receive([fold] + (variant ? [presence] : []), time: 110)
+                if device.library.folders != library.folders { return "lost waiting folder" }
+            }
+            try await device.receive([presence, name], time: 120)
+            let parent = await device.engine.entry(for: .folder(child, .parent))
+            let folder = await device.engine.entry(for: .book(row.id, .folder))
+            return parent?.stamp.wall == 0 && folder?.stamp.wall == 0 ? nil : "automatic move published"
+        case .stalePackage, .staleTitle, .futureList:
+            row.readingPosition = place(200)
+            var mark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 5)
+            mark.dateCreated = Date(timeIntervalSince1970: 190)
+            row.bookmarks = [mark]
+            library.books = [row]
+            var device = try Device(3, root: root, library: library, time: 300)
+            try await device.record()
+            if event == .stalePackage {
+                row.readingPosition = variant ? nil : place(100)
+                row.bookmarks = []
+                device.library.books = [row]
+            } else if event == .staleTitle {
+                row.title = "Z"
+                device.library.books = [row]
+                try Data([0]).write(to: device.files.baselineURL)
+            } else {
+                let data = Data(#"{"bookIDs":[{"future":true}]}"#.utf8)
+                device.library.readingList = try JSONDecoder().decode(ReadingList.self, from: data)
+            }
+            try device.reopen(400)
+            try await device.record()
+            try await device.receive([], time: 500)
+            let saved = device.library.books.first
+            if saved?.readingPosition?.characterOffset != 200 || saved?.bookmarks.first?.id != mark.id { return "older package" }
+            if saved?.title != "A" { return "stale title" }
+            let order = await device.engine.entry(for: .readingList(book: row.id))
+            return order?.value.stringValue == nil ? "false list removal" : nil
+        }
+    }
+
+    /// Pick independent optional events. Include a complete schedule to
+    /// cover the conjunction of every cut even in a short run.
+    static func events(seed: UInt64) -> [Event] {
+        var random = SyncSeededGenerator(seed: seed)
+        return Event.allCases.filter { _ in seed == 98111 || random.next().isMultiple(of: 2) }
+    }
+}
+
+extension SyncMergePropertyTests {
+    /// Search all shorter ordered subsequences by increasing length.
+    /// There are at most nine switches. No shrinking runs on a pass.
+    private func shortest(_ events: [SyncHistory.Event], showing failure: String) async throws -> [SyncHistory.Event] {
+        let masks = 0..<(1 << events.count)
+        for count in 0..<events.count {
+            for mask in masks where mask.nonzeroBitCount == count {
+                let candidate = events.enumerated().compactMap { mask & (1 << $0.offset) == 0 ? nil : $0.element }
+                let root = try makeSandboxDirectory("sync-shrink")
+                if try await SyncHistory.replay(candidate, root: root) == failure { return candidate }
+            }
+        }
+        return events
+    }
+
+    /// Seed, complete schedule and shortest reproduction are sufficient
+    /// to rerun a failure without any files from the failing machine.
+    func testLibraryRecoveryHistories() async throws {
+        for seed in UInt64(98111)..<98143 {
+            let events = SyncHistory.events(seed: seed)
+            do {
+                let root = try makeSandboxDirectory("sync-history")
+                if let failure = try await SyncHistory.replay(events, root: root) {
+                    let minimal = try await shortest(events, showing: failure)
+                    return XCTFail("Seed \(seed) \(failure), shortest \(minimal.map(\.rawValue)), original \(events.map(\.rawValue))")
+                }
+            } catch {
+                return XCTFail("Seed \(seed) \(events.map(\.rawValue)) threw \(error)")
+            }
+        }
+    }
+
+    /// Each probe is already a single event, so it needs no shrinking.
+    func testPartialDeliveryAndRecoveryHistories() async throws {
+        for seed in UInt64(98111)..<98115 {
+            for event in SyncHistory.Probe.allCases {
+                do {
+                    let root = try makeSandboxDirectory("sync-probe")
+                    if let failure = try await SyncHistory.probe(event, seed: seed, root: root) {
+                        return XCTFail("Seed \(seed) \(event.rawValue) failed with \(failure)")
+                    }
+                } catch {
+                    return XCTFail("Seed \(seed) \(event.rawValue) threw \(error)")
+                }
+            }
+        }
+    }
+}

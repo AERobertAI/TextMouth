@@ -124,9 +124,15 @@ struct SyncLocalFiles: Sendable {
         guard SyncPreferences.bookmark.read(from: preferences) != nil,
               let storeID = SyncPreferences.storeID.read(from: preferences) else { return nil }
         let files = SyncLocalFiles(dataDirectory: dataDirectory, storeID: storeID)
-        let baseline = files.loadBaseline()
+        return files.recordedArrangement()
+    }
+
+    /// The recovery source for an already selected store. A missing
+    /// baseline can still leave the local registers intact.
+    func recordedArrangement() -> SyncProjection? {
+        let baseline = loadBaseline()
         if baseline.hasLibraryRecord { return baseline }
-        return SyncProjection.arrangement(from: files.loadRegisters())
+        return SyncProjection.arrangement(from: loadRegisters())
     }
     /// Saves the baseline.
     func saveBaseline(_ baseline: SyncProjection) throws { try write(baseline, to: baselineURL) }
