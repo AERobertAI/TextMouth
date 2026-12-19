@@ -491,6 +491,16 @@ class SoundEffectService: ObservableObject {
         hand(soundName, for: "the \(event.rawValue) sound") // l10n: no (written to the debug log)
     }
 
+    /// Save an explicit choice. The phone gives immediate feedback, even
+    /// when the same choice is selected again. Store changes never preview.
+    func choose(_ name: String, for event: SoundEvent) {
+        guard soundsEnabled, Self.availableSounds().contains(name) else { return }
+        assignments[event] = name
+        #if os(iOS)
+        if name != Self.noSound { previewSound(name) }
+        #endif
+    }
+
     /// Preview a sound by name, whether or not sounds are on.
     func previewSound(_ name: String) {
         hand(name, for: "the preview of \(name)") // l10n: no (written to the debug log)

@@ -18,6 +18,8 @@ private typealias Words = PhoneSettingsVocabulary
 struct PhoneSettingsView: View {
     /// The settings shown and changed: the app's one model, handed in.
     @ObservedObject private var settings: SettingsViewModel
+    /// The same service the readers use, supplied by the root.
+    @EnvironmentObject private var sounds: SoundEffectService
     /// The removal choice, which the Mac keeps in config.json and shows from
     /// this model.
     @ObservedObject private var removal: RemovalPreferencesModel
@@ -267,6 +269,7 @@ struct PhoneSettingsView: View {
             switchRow(.useBookStyle, isOn: noted($settings.usesBookStyle))
             choiceRow(.bookContentHeight, value: bookContentHeight.title)
             switchRow(.hideSkipButtons, isOn: hidesSkipsFromVoiceOver)
+            choiceRow(.sounds, value: SubstitutionsWording.stateValue(isOn: sounds.soundsEnabled))
         case .braille:
             // The table braille files are read with from now on, a row opening the tables of every language, then the
             // characters a BRF or BRL file is read in, and whether a new book's code is guessed (FR32).
@@ -505,6 +508,23 @@ struct PhoneSettingsView: View {
     @ViewBuilder
     private func sheet(for row: PhoneSettingsRow) -> some View {
         switch row {
+        case .sounds:
+            // Use the shared form and the usual sheet dismissal path so
+            // focus comes back to Sounds, including after an escape.
+            NavigationStack {
+                SoundEffectsSettingsView()
+                    .environmentObject(sounds)
+                    .navigationTitle(row.title)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        PhoneSheetButton(title: PhoneBookmarksVocabulary.done) { openRow = nil }
+                    }
+            }
+            .accessibilityAction(.escape) { openRow = nil }
+            .onKeyPress(.escape) {
+                openRow = nil
+                return .handled
+            }
         case .language:
             PhoneChoiceSheet(
                 title: row.title,

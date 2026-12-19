@@ -100,6 +100,38 @@ final class SoundEffectBundleTests: XCTestCase {
         XCTAssertNil(SoundEffectSamples.scaled(wave.dropLast(), volume: 0.5))
     }
 
+    /// Choosing a cue updates the same preferences the book reads. Only a
+    /// phone choice previews automatically, never a disabled row or None.
+    @MainActor
+    func testChoosingASoundPreviewsOnlyOnThePhone() async throws {
+        let store = makeSandboxedPreferences("sound-menu")
+        let spy = CueSpy()
+        let sounds = SoundEffectService(preferences: store, player: spy)
+        sounds.volume = 0.25
+        sounds.soundsEnabled = false
+        sounds.choose("tm-dip", for: .play)
+        XCTAssertEqual(sounds.chosenSound(for: .play), SoundEffectService.defaultAssignments[.play])
+        XCTAssertFalse(sounds.isPlayUnderWay)
+        sounds.soundsEnabled = true
+        sounds.choose("None", for: .play)
+        XCTAssertFalse(sounds.isPlayUnderWay)
+        XCTAssertEqual(sounds.chosenSound(for: .play), "None")
+        sounds.choose("tm-peak", for: .play)
+        XCTAssertEqual(SoundEffectService.assignmentsPreference.read(from: store)[.play], "tm-peak")
+        let deadline = ContinuousClock.now + .seconds(5)
+        while sounds.isPlayUnderWay && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertFalse(sounds.isPlayUnderWay)
+        let requests = await spy.requests
+        #if os(iOS)
+        XCTAssertEqual(requests.map(\.url), [try XCTUnwrap(SoundEffectService.soundFile(named: "tm-peak"))])
+        XCTAssertEqual(requests.map(\.volume), [0.25])
+        #else
+        XCTAssertTrue(requests.isEmpty)
+        #endif
+    }
+
     /// Read the app's resources independently of the service's list.
     func testEveryCueFitsAndItsSamplesMatchTheScore() throws {
         var bytes = 0
@@ -145,4 +177,14 @@ final class SoundEffectBundleTests: XCTestCase {
         400: -4.8, 450: -3.9, 480: -3.5, 560: -2.5, 600: -2.2, 640: -1.8,
         720: -1.2, 800: -0.8, 900: -0.3, 960: -0.1, 1000: 0, 1040: 0.1, 1200: 0.5, 1280: 0.6,
     ]
+}
+
+/// Collect menu previews without starting any audio.
+private actor CueSpy: SoundEffectPlaying {
+    private(set) var requests: [(url: URL, volume: Float)] = []
+
+    /// Record what the sound queue received, respecting the recording hold.
+    func play(contentsOf url: URL, volume: Float, allowed: @Sendable () -> Bool) {
+        if allowed() { requests.append((url, volume)) }
+    }
 }

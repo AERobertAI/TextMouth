@@ -46,6 +46,7 @@ final class PhoneSettingsModelTests: XCTestCase {
             ),
             (.endOfBook, "When book ends", "End of book behavior", "What happens when a book finishes playing"),
             (.readingStatistics, "Reading Statistics", "Reading Statistics", nil),
+            (.sounds, "Sounds", "Sounds", "Plays short sounds for playback actions"),
             (
                 .brailleTable, "Braille code", "Braille code",
                 "The braille code for reading braille files."
