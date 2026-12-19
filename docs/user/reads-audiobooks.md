@@ -293,6 +293,5 @@ Not yet checked:
 - On the iPhone, the naming also stops when TextMouth leaves the screen, because the phone was locked or another app came to the front.
   The book is still imported, with its own chapter names and none of the names heard, and as the import ends VoiceOver says that the naming stopped when TextMouth left the screen.
   The naming does not start again when you come back to TextMouth.
-- The iPhone names nothing: a book keeps the chapter names its own book gives.
-  A book imported before naming existed keeps its placeholders until it is imported again, and no command names them again yet.
+- A book imported before naming existed keeps its placeholders until it is imported again, and no command names them again yet.
 - A DAISY audiobook imported by an earlier version keeps one stretch of audio per section until it is imported again.
