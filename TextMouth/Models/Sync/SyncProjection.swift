@@ -434,7 +434,9 @@ extension SyncProjection {
     /// A package used in a rebuild can predate the library's last
     /// checkpoint. Follow Book.readingState(standingAgainst:) for the
     /// places and settings it carries. Last opened has its own date.
-    func olderReadingKeys(in changes: [SyncKey: JSONValue]) -> Set<SyncKey> {
+    /// A bookmark of such a package that was deleted since (`winners` holds
+    /// its removal) is as old, though this baseline has forgotten it.
+    func olderReadingKeys(in changes: [SyncKey: JSONValue], winners: SyncRegisters) -> Set<SyncKey> {
         var older = Set<UUID>()
         var held = Set<SyncKey>()
         for (key, value) in changes {
@@ -455,7 +457,7 @@ extension SyncProjection {
         }
         guard !older.isEmpty else { return held }
         for key in changes.keys {
-            guard let id = key.bookID, older.contains(id), values[key] != nil else { continue }
+            guard let id = key.bookID, older.contains(id), values[key] != nil || winners.entries[key]?.value == .null else { continue }
             switch key {
             case .bookmark, .book(_, .position), .book(_, .skippedHeadings),
                  .book(_, .voice), .book(_, .rate), .book(_, .pitch),

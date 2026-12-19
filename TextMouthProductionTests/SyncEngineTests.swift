@@ -191,11 +191,12 @@ final class SyncEngineTests: XCTestCase {
     }
 
     /// A recovery from a package that missed the latest save must not
-    /// send a cleared place, missing bookmark or old speed to the store.
+    /// send a cleared place, missing bookmark or old speed to the store,
+    /// nor bring back a bookmark deleted since.
     func testRecoveryOfAnOlderRecordKeepsItsNewerReadingState() async throws {
         let files = local(try makeSandboxDirectory("older-record"), "a")
         let engine = try SyncEngine(local: files, identity: identity())
-        let older = SyncTestFixtures.book()
+        var older = SyncTestFixtures.book()
         var newer = older
         var place = ReadingPosition(characterOffset: 89)
         place.lastUpdated = Date(timeIntervalSince1970: 9_000)
@@ -203,6 +204,9 @@ final class SyncEngineTests: XCTestCase {
         newer.lastOpened = place.lastUpdated
         newer.localWPM = 275
         let mark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 12)
+        let deleted = Bookmark(number: 1, chapterIndex: 0, characterOffset: 34)
+        older.bookmarks = [deleted]
+        try await engine.record(library: SyncTestFixtures.library(books: [older]))
         newer.bookmarks = [mark]
         try await engine.record(library: SyncTestFixtures.library(books: [newer]))
         let rebuilt = SyncTestFixtures.library(books: [older])

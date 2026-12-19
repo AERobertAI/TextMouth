@@ -294,7 +294,7 @@ actor SyncEngine {
 
         // A rebuilt row can lack the saved place and its bookmarks.
         // Keep these differences local until the register values land.
-        let older = opening ? baseline.olderReadingKeys(in: changes) : []
+        let older = opening ? baseline.olderReadingKeys(in: changes, winners: registers) : []
         let ordered = changes.sorted { "\($0.key)" < "\($1.key)" }
         let recorded = try append(ordered.map { key, value in
             PendingChange(
