@@ -45,6 +45,71 @@ enum SoundEvent: String, CaseIterable, Codable, Identifiable {
     }
 }
 
+/// The file stem is also the stable config value. Names stay in score
+/// order so each ascending cue sits next to its descending partner.
+enum BundledSound: String, CaseIterable {
+    case twoUp = "tm-twoUp" // l10n: no (resource and stored sound ID)
+    case twoDown = "tm-twoDown" // l10n: no (resource and stored sound ID)
+    case threeUp = "tm-threeUp" // l10n: no (resource and stored sound ID)
+    case threeDown = "tm-threeDown" // l10n: no (resource and stored sound ID)
+    case highUp = "tm-highUp" // l10n: no (resource and stored sound ID)
+    case highDown = "tm-highDown" // l10n: no (resource and stored sound ID)
+    case lowTone = "tm-lowTone" // l10n: no (resource and stored sound ID)
+    case highTone = "tm-highTone" // l10n: no (resource and stored sound ID)
+    case doubleTap = "tm-doubleTap" // l10n: no (resource and stored sound ID)
+    case tripleTap = "tm-tripleTap" // l10n: no (resource and stored sound ID)
+    case peak = "tm-peak" // l10n: no (resource and stored sound ID)
+    case dip = "tm-dip" // l10n: no (resource and stored sound ID)
+
+    /// Only a known resource name reaches the bundle lookup.
+    var file: URL? { Bundle.main.url(forResource: rawValue, withExtension: "wav") }
+}
+
+/// Localized names for the picker and its spoken value.
+enum BundledSoundWording {
+    /// Describe the notes in order, independently of the event assigned.
+    static func title(_ sound: BundledSound) -> String {
+        switch sound {
+        case .twoUp:
+            // Translators: Name of a short sound effect in Settings. Up means rising pitch and down means falling pitch.
+            return InterfaceText.line("sound.twoUp", "Two notes up")
+        case .twoDown:
+            // Translators: Name of a short sound effect in Settings. Up means rising pitch and down means falling pitch.
+            return InterfaceText.line("sound.twoDown", "Two notes down")
+        case .threeUp:
+            // Translators: Name of a short sound effect in Settings. Up means rising pitch and down means falling pitch.
+            return InterfaceText.line("sound.threeUp", "Three notes up")
+        case .threeDown:
+            // Translators: Name of a short sound effect in Settings. Up means rising pitch and down means falling pitch.
+            return InterfaceText.line("sound.threeDown", "Three notes down")
+        case .highUp:
+            // Translators: Name of a short sound effect in Settings. Up means rising pitch and down means falling pitch.
+            return InterfaceText.line("sound.highUp", "High notes up")
+        case .highDown:
+            // Translators: Name of a short sound effect in Settings. Up means rising pitch and down means falling pitch.
+            return InterfaceText.line("sound.highDown", "High notes down")
+        case .lowTone:
+            // Translators: Name of a short sound effect in Settings. Up means rising pitch and down means falling pitch.
+            return InterfaceText.line("sound.lowTone", "Low tone")
+        case .highTone:
+            // Translators: Name of a short sound effect in Settings. Up means rising pitch and down means falling pitch.
+            return InterfaceText.line("sound.highTone", "High tone")
+        case .doubleTap:
+            // Translators: Name of a short sound effect in Settings. Describes repeated sounds, not a gesture.
+            return InterfaceText.line("sound.doubleTap", "Double tap")
+        case .tripleTap:
+            // Translators: Name of a short sound effect in Settings. Describes repeated sounds, not a gesture.
+            return InterfaceText.line("sound.tripleTap", "Triple tap")
+        case .peak:
+            // Translators: Name of a short sound effect in Settings. Up means rising pitch and down means falling pitch.
+            return InterfaceText.line("sound.peak", "Up then down")
+        case .dip:
+            // Translators: Name of a short sound effect in Settings. Up means rising pitch and down means falling pitch.
+            return InterfaceText.line("sound.dip", "Down then up")
+        }
+    }
+}
+
 // MARK: - Playing a Sound, Off the Main Thread
 
 /// Plays a sound effect's file, on the sound effects' own serial queue
@@ -218,7 +283,15 @@ class SoundEffectService: ObservableObject {
         gate.withLock { $0.playHandedOverAt != nil }
     }
 
-    static let systemSoundsPath = "/System/Library/Sounds"
+    #if os(macOS)
+    /// Enumerate once. Even a name from a hand-edited config can only
+    /// select an actual entry in this directory.
+    private static let systemSoundsPath = "/System/Library/Sounds"
+    private static let systemNames: [String] = {
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: systemSoundsPath)) ?? []
+        return files.filter { $0.hasSuffix(".aiff") }.map { String($0.dropLast(5)) }.sortedStably()
+    }()
+    #endif
 
     /// Loads the sound preferences from `preferences`, this process's
     /// preferences unless a test passes its own, and follows their changes
@@ -275,18 +348,23 @@ class SoundEffectService: ObservableObject {
     }
 
     /// The stored name of the choice of no sound, which config.json keeps as
-    /// it is. An event's sound is a system sound's name or this.
+    /// it is. Both devices store the same sentinel.
     static let noSound = "None" // l10n: no (stored id: config.json keeps it; `title(ofSound:)` is shown)
 
-    /// The name of a sound as the Sounds settings show and speak it: a system
-    /// sound's own name, or "None" in the interface language for no sound.
+    /// Localize our choices and preserve the names supplied by macOS.
     static func title(ofSound name: String) -> String {
+        if let sound = BundledSound(rawValue: name) { return BundledSoundWording.title(sound) }
         guard name == noSound else { return name }
         // Translators: Choice in a Sound Effects pop-up button of Settings: no sound plays for the event.
         return InterfaceText.line("common.none", "None")
     }
 
+    /// Preserve the Mac's original defaults and give the phone three
+    /// pairs with different rhythms and registers.
     static var defaultAssignments: [SoundEvent: String] {
+        #if os(iOS)
+        return phoneDefaults.mapValues(\.rawValue)
+        #else
         [
             .play: "Pop", // l10n: no (stored id: the name of a system sound, as config.json keeps it)
             .pause: "Tink", // l10n: no (stored id: the name of a system sound, as config.json keeps it)
@@ -295,6 +373,24 @@ class SoundEffectService: ObservableObject {
             .whereAmIStart: "Glass", // l10n: no (stored id: the name of a system sound, as config.json keeps it)
             .whereAmIEnd: "Submarine" // l10n: no (stored id: the name of a system sound, as config.json keeps it)
         ]
+        #endif
+    }
+
+    private static let phoneDefaults: [SoundEvent: BundledSound] = [
+        .play: .twoUp, .pause: .twoDown,
+        .skipForward: .threeUp, .skipBackward: .threeDown,
+        .whereAmIStart: .highUp, .whereAmIEnd: .highDown,
+    ]
+
+    /// Resolve the choice for both the picker and the player, without
+    /// rewriting a preference that may still work on the other device.
+    /// Missing entries have always meant silence. A missing Mac default
+    /// still has a corresponding bundle cue.
+    func chosenSound(for event: SoundEvent) -> String {
+        guard let name = assignments[event], name != Self.noSound else { return Self.noSound }
+        if Self.soundFile(named: name) != nil { return name }
+        if let local = Self.defaultAssignments[event], Self.soundFile(named: local) != nil { return local }
+        return Self.phoneDefaults[event]?.rawValue ?? Self.noSound
     }
 
     /// `assignments` with every event named. An event they leave out plays
@@ -307,7 +403,8 @@ class SoundEffectService: ObservableObject {
     /// while sounds are off or the event's sound is None.
     func play(for event: SoundEvent) {
         guard soundsEnabled else { return }
-        guard let soundName = assignments[event], soundName != Self.noSound else { return }
+        let soundName = chosenSound(for: event)
+        guard soundName != Self.noSound else { return }
         hand(soundName, for: "the \(event.rawValue) sound") // l10n: no (written to the debug log)
     }
 
@@ -316,13 +413,17 @@ class SoundEffectService: ObservableObject {
         hand(name, for: "the preview of \(name)") // l10n: no (written to the debug log)
     }
 
-    /// The file of the sound named `name`: a system sound, the only kind
-    /// Settings and config.json offer (`SettingsPolicy.soundEffectAssignments`),
-    /// or nil when there is no such sound.
+    /// Never ask iOS for a Mac path, even in the simulator.
     static func soundFile(named name: String) -> URL? {
+        if let sound = BundledSound(rawValue: name) { return sound.file }
+        #if os(macOS)
+        guard systemNames.contains(name) else { return nil }
         let file = URL(fileURLWithPath: systemSoundsPath, isDirectory: true)
             .appendingPathComponent("\(name).aiff")
         return FileManager.default.fileExists(atPath: file.path) ? file : nil
+        #else
+        return nil
+        #endif
     }
 
     /// Hand the sound named `name` to the sound queue to play at the volume
@@ -358,20 +459,17 @@ class SoundEffectService: ObservableObject {
         }
     }
 
-    /// All available system sound names
+    /// The phone offers only bundle cues and silence. Keep the existing
+    /// Mac choices first, in their familiar order.
     static func availableSounds() -> [String] {
         var sounds = [noSound]
-        let fm = FileManager.default
-        if let files = try? fm.contentsOfDirectory(atPath: systemSoundsPath) {
-            let names = files
-                .filter { $0.hasSuffix(".aiff") }
-                .map { $0.replacingOccurrences(of: ".aiff", with: "") }
-                .sortedStably()
-            sounds.append(contentsOf: names)
-        }
-        return sounds
+        #if os(macOS)
+        sounds += systemNames
+        #endif
+        return sounds + BundledSound.allCases.map(\.rawValue)
     }
 
+    /// Restore all three preferences in the shared store.
     func resetToDefaults() {
         assignments = Self.defaultAssignments
         volume = Float(SettingsPolicy.soundEffectsVolume.defaultValue)

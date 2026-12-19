@@ -112,6 +112,17 @@ final class SoundEffectPlaybackTests: XCTestCase {
         XCTAssertEqual(player.begun.map(\.volume), [0.3, 0.3])
     }
 
+    /// A saved foreign sound must reach the player as this event's
+    /// default, even though an unknown direct preview is ignored.
+    func testMissingAssignmentHandsTheDefaultToTheQueue() {
+        let player = HeldSoundEffectPlayer(holding: false)
+        let sounds = makeSounds("foreign-sound", playingThrough: player)
+        sounds.assignments[.whereAmIEnd] = "Unavailable"
+        sounds.play(for: .whereAmIEnd)
+        XCTAssertTrue(eventually { player.begun.count == 1 })
+        XCTAssertEqual(player.begun.first?.url, SoundEffectService.soundFile(named: "Submarine"))
+    }
+
     /// A sound with no file of that name plays nothing, and holds back
     /// nothing.
     func testASoundWithNoFilePlaysNothing() {

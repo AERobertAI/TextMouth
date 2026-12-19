@@ -15,6 +15,63 @@ final class SoundEffectBundleTests: XCTestCase {
         "peak": [600, 1000, 600], "dip": [900, 450, 900],
     ]
 
+    /// Resolve every offered and default name, including any accidentally
+    /// added outside our score. A URL into the simulator host fails here.
+    func testChoicesAndDefaultsBelongToThisDevice() throws {
+        let offered = SoundEffectService.availableSounds()
+        let defaults = SoundEffectService.defaultAssignments
+        let bundled = Set(scores.keys.map { "tm-" + $0 })
+        XCTAssertEqual(Set(offered).count, offered.count)
+        XCTAssertTrue(bundled.isSubset(of: offered))
+        XCTAssertEqual(Set(defaults.keys), Set(SoundEvent.allCases))
+        XCTAssertTrue(Set(defaults.values).isSubset(of: offered))
+        XCTAssertNil(SoundEffectService.soundFile(named: SoundEffectService.noSound))
+        XCTAssertNil(SoundEffectService.soundFile(named: "../Sounds/Tink"))
+        #if os(iOS)
+        XCTAssertEqual(Set(offered), bundled.union(["None"]))
+        XCTAssertEqual(defaults, [
+            .play: "tm-twoUp", .pause: "tm-twoDown", .skipForward: "tm-threeUp",
+            .skipBackward: "tm-threeDown", .whereAmIStart: "tm-highUp", .whereAmIEnd: "tm-highDown",
+        ])
+        XCTAssertNil(SoundEffectService.soundFile(named: "Tink"))
+        #else
+        XCTAssertEqual(defaults, [
+            .play: "Pop", .pause: "Tink", .skipForward: "Tink",
+            .skipBackward: "Tink", .whereAmIStart: "Glass", .whereAmIEnd: "Submarine",
+        ])
+        #endif
+        let root = Bundle.main.bundleURL.resolvingSymlinksInPath().path + "/"
+        for name in Set(offered + Array(defaults.values)) where name != "None" {
+            let file = try XCTUnwrap(SoundEffectService.soundFile(named: name), name)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+            #if os(macOS)
+            if !bundled.contains(name) { continue }
+            #endif
+            XCTAssertTrue(file.resolvingSymlinksInPath().path.hasPrefix(root), file.path)
+            XCTAssertNotEqual(SoundEffectService.title(ofSound: name), name)
+        }
+    }
+
+    /// Exercise the same lookup the picker and playback use, through the
+    /// config parser and a sandboxed store. No system player is constructed.
+    @MainActor
+    func testForeignChoicesFallBackButNoneAndMissingEntriesStayQuiet() {
+        let store = makeSandboxedPreferences("foreign-sounds")
+        let sounds = SoundEffectService(preferences: store, player: SilentSoundEffectPlayer())
+        let file = Dictionary(uniqueKeysWithValues: SoundEvent.allCases.map { ($0.rawValue, "Unavailable") })
+        sounds.assignments = SettingsPolicy.soundEffectAssignments.requestedValues(fromConfig: file)
+        for event in SoundEvent.allCases {
+            XCTAssertEqual(sounds.chosenSound(for: event), SoundEffectService.defaultAssignments[event])
+        }
+        XCTAssertEqual(SoundEffectService.assignmentsPreference.read(from: store)[.pause], "Unavailable")
+        sounds.assignments = SettingsPolicy.soundEffectAssignments.requestedValues(
+            fromConfig: ["Play": "none", "Skip Forward": "TM-DIP"]
+        )
+        XCTAssertEqual(sounds.chosenSound(for: .play), "None")
+        XCTAssertEqual(sounds.chosenSound(for: .pause), "None")
+        XCTAssertEqual(sounds.chosenSound(for: .skipForward), "tm-dip")
+    }
+
     /// Read the app's resources independently of the service's list.
     func testEveryCueFitsAndItsSamplesMatchTheScore() throws {
         var bytes = 0

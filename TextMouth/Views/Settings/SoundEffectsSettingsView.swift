@@ -165,10 +165,10 @@ struct SoundEventRow: View {
     let event: SoundEvent
     @EnvironmentObject var soundEffectService: SoundEffectService
 
-    /// The sound now chosen for the event: a system sound's name, or the
+    /// The effective choice after a device change, or the
     /// stored name of no sound.
     private var chosenSound: String {
-        soundEffectService.assignments[event] ?? SoundEffectService.noSound
+        soundEffectService.chosenSound(for: event)
     }
 
     private var currentSound: Binding<String> {

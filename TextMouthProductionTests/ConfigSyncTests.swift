@@ -555,6 +555,7 @@ final class ConfigSyncTests: XCTestCase {
         let store = try isolatedDefaults()
         let sounds = SoundEffectService(preferences: store, player: SilentSoundEffectPlayer())
         let viewModel = makeIsolatedViewModel(store)
+        sounds.assignments[.play] = SoundEffectService.noSound
         let missingSound = "Pope-\(UUID().uuidString)"
         let unknownEvent = "Fanfare-\(UUID().uuidString)"
 
@@ -571,11 +572,13 @@ final class ConfigSyncTests: XCTestCase {
 
         XCTAssertNil(config.soundEffectsEnabled)
         XCTAssertNil(config.soundEffectsVolume)
-        XCTAssertEqual(config.soundEffectAssignments, ["Skip Forward": "Funk"])
+        XCTAssertEqual(config.soundEffectAssignments, ["Skip Forward": "Funk", "Play": missingSound])
         XCTAssertTrue(sounds.soundsEnabled)
         XCTAssertEqual(sounds.volume, 0.5)
-        XCTAssertEqual(sounds.assignments, SoundEffectService.defaultAssignments.merging([.skipForward: "Funk"]) { $1 })
-        XCTAssertEqual(debugLogLines(containing: missingSound).count, 1)
+        XCTAssertEqual(sounds.assignments[.play], missingSound)
+        XCTAssertEqual(sounds.chosenSound(for: .play), "Pop")
+        XCTAssertEqual(sounds.assignments[.skipForward], "Funk")
+        XCTAssertEqual(sounds.assignments[.pause], "Tink")
         XCTAssertEqual(debugLogLines(containing: unknownEvent).count, 1)
         XCTAssertFalse(debugLogLines(containing: "config.json soundEffectAssignments.Pause: could not be read").isEmpty)
     }
