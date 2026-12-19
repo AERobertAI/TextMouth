@@ -452,8 +452,13 @@ extension LibraryViewModel {
         toFolder folderPath: String = "",
         request: ImportRequest = ImportRequest()
     ) {
+        // A matching book can arrive while the package is being copied,
+        // after listedBookID checked it. Never announce or open a missing row.
+        guard library.addBook(imported.book) else {
+            importProgress.clear()
+            return
+        }
         importProgress.end(.book)
-        library.addBook(imported.book)
         save()
         guard !folderPath.isEmpty else {
             finishPackageImport(imported, openAfterImport: openAfterImport, request: request)
@@ -838,12 +843,11 @@ extension LibraryViewModel {
     ) {
         let book = imported.book
         // VoiceOver hears the end of an import that ran long (FR10), and how
-        // the naming of a talking book's chapters went (FMT63), but the
-        // naming only of a book that is kept: a duplicate's new copy is asked
-        // about, and may be discarded, with the old copy staying, so what
-        // its chapters were named says nothing true (B60).
-        let isDuplicate = duplicateMatch(for: book) != nil
-        importProgress.end(.book, chapterNaming: isDuplicate ? nil : imported.chapterNaming)
+        // the naming of a talking book's chapters went (FMT63), once the book
+        // is in the library: a duplicate's new copy is asked about and may
+        // be discarded, the old copy staying, so what it says waits for the
+        // answer and is lost with a copy that is not kept (B60, B69).
+        let finishedWords = importProgress.endHoldingAnnouncement(.book, chapterNaming: imported.chapterNaming)
         // Without an original to offer, a later duplicate answer cannot
         // delete it either.
         let deletableOriginal = imported.mayDeleteOriginal ? originalURL : nil
@@ -856,7 +860,7 @@ extension LibraryViewModel {
             request.opensAfterImport = false
         }
         guard addBookCheckingDuplicate(
-            book, originalURL: deletableOriginal, warning: announcement, request: request
+            book, originalURL: deletableOriginal, warning: announcement, request: request, finishedWords: finishedWords
         ) else {
             return
         }
@@ -901,15 +905,24 @@ extension LibraryViewModel {
         folderPath: String,
         request: ImportRequest = ImportRequest()
     ) {
-        let priorIDs = Set(library.books.map(\.id))
-        for book in result.books { library.addBook(book) }
-        let acceptedBooks = result.books.filter { book in
-            !priorIDs.contains(book.id) && library.books.contains { $0.id == book.id }
+        // A duplicate can arrive after the archive took its snapshot. Count
+        // each insertion once, without searching the library again for it.
+        var listedIDs = Set(library.books.map(\.id))
+        var acceptedBooks: [Book] = []
+        for book in result.books {
+            guard !listedIDs.contains(book.id), library.addBook(book) else { continue }
+            listedIDs.insert(book.id)
+            acceptedBooks.append(book)
         }
         save()
-        // VoiceOver hears the end of a batch that ran long, before its
-        // alert and its questions (FR10).
-        importProgress.end(.batch(result))
+        // VoiceOver counts only the books that joined. Keep the original
+        // result for the file reports and the decision to retain the ZIP.
+        let progressResult = ZipImportResult(
+            books: acceptedBooks, failures: result.failures, cancellation: result.cancellation,
+            skippedDuplicates: result.skippedDuplicates + (result.books.count - acceptedBooks.count),
+            nonBookFiles: result.nonBookFiles
+        )
+        importProgress.end(.batch(progressResult))
         if let failureSummary = result.failureSummary {
             // Never the bare "Error": the books that came in are in the
             // library, so the title says what the batch left out.
@@ -917,9 +930,9 @@ extension LibraryViewModel {
                 failureSummary,
                 title: ImportProgressWording.zipAlertTitle(for: result, addedBooks: acceptedBooks.count)
             )
-        } else if result.foundNoNewBook {
+        } else if progressResult.foundNoNewBook {
             presentImportMessage(
-                ImportProgressWording.nothingImported(from: originalURL.lastPathComponent, result: result),
+                ImportProgressWording.nothingImported(from: originalURL.lastPathComponent, result: progressResult),
                 title: ImportProgressWording.nothingImportedTitle
             )
         }
@@ -959,9 +972,10 @@ extension LibraryViewModel {
     /// failed, or, under `title`, what a completed import is missing ("Book
     /// Imported") or why an import brought nothing in ("Nothing Imported").
     /// Without a title the alert says "Error", which only a failure, an
-    /// import that added no book, may carry.
+    /// import that added no book, may carry. Each import ends its own
+    /// progress. A package warning can arrive after a folder move, when
+    /// the overlay already belongs to the next file.
     private func presentImportMessage(_ message: String, title: String? = nil) {
-        importProgress.clear()
         errorMessage = message
         errorTitle = title
         showError = true
@@ -1005,9 +1019,11 @@ extension LibraryViewModel {
                 // Synchronously, as every import adds its book: before the
                 // import's storage work ends (TODO S04).
                 DispatchQueue.main.sync {
-                    // VoiceOver hears the end of an import that ran long.
-                    self.importProgress.end(.book)
-                    if self.addBookCheckingDuplicate(imported.book, request: request) {
+                    // VoiceOver hears the end of an import that ran long
+                    // once the book is in the library, not before a
+                    // duplicate's question is answered (B69).
+                    let finishedWords = self.importProgress.endHoldingAnnouncement(.book)
+                    if self.addBookCheckingDuplicate(imported.book, request: request, finishedWords: finishedWords) {
                         self.save()
                         self.addImportedBooksToReadingList([imported.book], request: request)
                     }

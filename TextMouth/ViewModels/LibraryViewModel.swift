@@ -278,7 +278,7 @@ final class LibraryViewModel: ObservableObject {
     /// overlay observes, so the many reports of a ZIP batch never redraw
     /// the Library windows' lists (FR10, as TODO PERF12 did for the text
     /// extraction's progress).
-    let importProgress = ImportProgress()
+    let importProgress: ImportProgress
     let importOperationQueue = SerialImportQueue()
     /// What hears a talking book's audio to name its chapters as the library
     /// imports an archive (FMT63): the system's recognizer, on the Mac and
@@ -502,7 +502,14 @@ final class LibraryViewModel: ObservableObject {
     /// - Parameter dataDirectoryEnvironment: Where the data-directory check
     ///   reads this Mac's expectations and hears of unmounted volumes: the
     ///   app's, unless a test passes its own.
-    init(initializeServices: Bool = true, dataDirectoryEnvironment: DataDirectoryEnvironment = .app) {
+    /// - Parameter importProgress: The overlay's progress, which a test can
+    ///   time with its own clock from the start of the first import.
+    init(
+        initializeServices: Bool = true,
+        dataDirectoryEnvironment: DataDirectoryEnvironment = .app,
+        importProgress: ImportProgress = ImportProgress()
+    ) {
+        self.importProgress = importProgress
         runsBackgroundWork = initializeServices
         self.dataDirectoryEnvironment = dataDirectoryEnvironment
         guard initializeServices else { return }

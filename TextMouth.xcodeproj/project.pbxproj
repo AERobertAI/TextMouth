@@ -3112,6 +3112,7 @@
 		B3BB06C0DB7E7E9480F0D7ED /* SyncFolder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 466110B0E30ABC27E354718A /* SyncFolder.swift */; };
 		B3D6752ADBEEDBF95AD24806 /* reservoir.c in Sources */ = {isa = PBXBuildFile; fileRef = 126B1A9ADC2BC656A25EB245 /* reservoir.c */; };
 		B3DAB6DAD277C6E4462B08FE /* SpeechEngineQueueTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C02857EA9563358DD5F8888 /* SpeechEngineQueueTests.swift */; };
+		B3DF7701D6A7773C29CB5E62 /* ImportFinishedAfterDuplicateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E828680A79D9711A184D4BB7 /* ImportFinishedAfterDuplicateTests.swift */; };
 		B3ECB5B6A0B7364EF136C592 /* AudioEditorModel+Commands.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A84C26AC848AFE7DF92CE9D /* AudioEditorModel+Commands.swift */; };
 		B3EF07DAD41D87980184691C /* PhoneImportCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53E8B766EE2FCFA1C7C8BDF3 /* PhoneImportCopy.swift */; };
 		B3F50259B1BA7FB8BF8EBB7D /* TextEncodingChoiceDecoderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F257431A84F18F89EB89E37 /* TextEncodingChoiceDecoderTests.swift */; };
@@ -3261,6 +3262,7 @@
 		BC24E44281C70D267F035477 /* FileImportService+Collections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CA9D4D708B2ECA58C217795 /* FileImportService+Collections.swift */; };
 		BC31733691EB1A21B2E04B5B /* ReadingListCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8A2935D0F51D17E7B1EC836 /* ReadingListCommand.swift */; };
 		BC69365787AA05F961C52C42 /* ParseError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D383014D6027074477D09E1 /* ParseError.swift */; };
+		BC79C5F4116AADF3D11E38A9 /* ImportFinishedAfterDuplicateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E828680A79D9711A184D4BB7 /* ImportFinishedAfterDuplicateTests.swift */; };
 		BC82FCCD34FE1A2EA7997BEF /* libCMarkGFM.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 912FE0FD231B3E455FC4D750 /* libCMarkGFM.a */; };
 		BC9919BBA4446CA17506186A /* ChapterNaming.swift in Sources */ = {isa = PBXBuildFile; fileRef = D95C75E93D7198954563FB75 /* ChapterNaming.swift */; };
 		BCAADAEE38E9D482E5EAF0E6 /* MOBIIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE706BAB8DAC251F0949EBFB /* MOBIIndex.swift */; };
@@ -7817,6 +7819,7 @@
 		E7FC5E82929196D17FA775B7 /* PhoneFeedItemDescriptionSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneFeedItemDescriptionSheet.swift; sourceTree = "<group>"; };
 		E815796B553C5037C0DC9663 /* FullSummaryActionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FullSummaryActionTests.swift; sourceTree = "<group>"; };
 		E827731A2A08A947B65B4B20 /* DataDirectoryConfigTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataDirectoryConfigTests.swift; sourceTree = "<group>"; };
+		E828680A79D9711A184D4BB7 /* ImportFinishedAfterDuplicateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportFinishedAfterDuplicateTests.swift; sourceTree = "<group>"; };
 		E85504A06CF0B9EF0B911B9D /* PhoneAudioEditorPresentations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneAudioEditorPresentations.swift; sourceTree = "<group>"; };
 		E894F53F1D8ACA6775F909F5 /* TranscriptAccuracy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptAccuracy.swift; sourceTree = "<group>"; };
 		E89C1EBD892138FB690523B1 /* FormattedTextLinks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormattedTextLinks.swift; sourceTree = "<group>"; };
@@ -10695,6 +10698,7 @@
 				3793DB43E75D9F8C91B12B10 /* ImportDecisionQueueTests.swift */,
 				9C6AA44891C5E26689668466 /* ImportDecisionSheetTests.swift */,
 				E91FA0B9895E4CF7D721764C /* ImportDecisionTestSupport.swift */,
+				E828680A79D9711A184D4BB7 /* ImportFinishedAfterDuplicateTests.swift */,
 				65114ED487BA92F337B99C40 /* ImportFuzzMutator.swift */,
 				2C25416AEFBB90050530860C /* ImportFuzzTests.swift */,
 				A2E01CFEA99D72FA2D2CB054 /* ImportProgressTests.swift */,
@@ -13284,6 +13288,7 @@
 				EFA4A1234F877260104DC94E /* ImportConcurrencyTests.swift in Sources */,
 				0A57F1DCA809B7062BCD562E /* ImportDecisionQueueTests.swift in Sources */,
 				C037316DC9E971EDF777F1FE /* ImportDecisionTestSupport.swift in Sources */,
+				BC79C5F4116AADF3D11E38A9 /* ImportFinishedAfterDuplicateTests.swift in Sources */,
 				DABFC07CEB3268B91B61FF80 /* ImportFuzzMutator.swift in Sources */,
 				FB97CF4F17D9A6B75191FE05 /* ImportFuzzMutatorTests.swift in Sources */,
 				95109AB81C820B5FCCB771B7 /* ImportProgressWordingTests.swift in Sources */,
@@ -13919,6 +13924,7 @@
 				B71A3F2D7674987FB849B761 /* ImportDecisionQueueTests.swift in Sources */,
 				A14B080CCDF284613C542297 /* ImportDecisionSheetTests.swift in Sources */,
 				4199E89A011629FCAFE01F1E /* ImportDecisionTestSupport.swift in Sources */,
+				B3DF7701D6A7773C29CB5E62 /* ImportFinishedAfterDuplicateTests.swift in Sources */,
 				1CE84A79D1C5787E47EA5BCB /* ImportFuzzMutator.swift in Sources */,
 				471947C20BF136F54D23F0EA /* ImportFuzzTests.swift in Sources */,
 				87273B769C5D1414902D3074 /* ImportProgressTests.swift in Sources */,

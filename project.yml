@@ -1676,6 +1676,7 @@ targets:
       - TextMouthProductionTests/ImportConcurrencyTests.swift
       - TextMouthProductionTests/ImportDecisionQueueTests.swift
       - TextMouthProductionTests/ImportDecisionTestSupport.swift
+      - TextMouthProductionTests/ImportFinishedAfterDuplicateTests.swift
       - TextMouthProductionTests/ImportFuzzMutator.swift
       - TextMouthModuleTests/ImportFuzzMutatorTests.swift
       - TextMouthProductionTests/ImportProgressWordingTests.swift

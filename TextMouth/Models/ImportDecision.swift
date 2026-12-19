@@ -101,6 +101,13 @@ struct ImportDecision: Identifiable {
         /// new copy brought one from a file beside its audio (FMT23), as
         /// the question says it (`DuplicateReplacement.transcriptOutcome`).
         var transcriptOutcome: DuplicateReplacement.TranscriptOutcome = .asBefore
+        /// What VoiceOver hears as the import ends, held until the new copy
+        /// is really in the library (B69): said when Replace Existing or Keep
+        /// Both keeps the copy, never when Cancel discards it, since an
+        /// import that added no book did not "finish importing" one.
+        /// Nil when the import was short or said nothing
+        /// (`ImportProgress.endHoldingAnnouncement(_:chapterNaming:)`).
+        var finishedWords: String?
     }
 
     /// The original file of a book, or of a ZIP archive's books, just added
@@ -145,7 +152,8 @@ struct ImportDecision: Identifiable {
                 existing: transform(duplicate.existing),
                 originalURL: duplicate.originalURL,
                 warning: duplicate.warning,
-                transcriptOutcome: duplicate.transcriptOutcome
+                transcriptOutcome: duplicate.transcriptOutcome,
+                finishedWords: duplicate.finishedWords
             ))
         case .originalFile, .transcriptionOffer:
             // Neither holds a book's paths: an original file is outside

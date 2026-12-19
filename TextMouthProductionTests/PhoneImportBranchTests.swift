@@ -151,8 +151,8 @@ final class PhoneImportBranchTests: XCTestCase {
         let quarter = try Self.iOSBranch(after: "guard quarter < 4, !state.isCancelling, hasRunLong(at: date), let subject else { return }", in: source)
         XCTAssertTrue(quarter.contains("guard !isBookPlaying() else { return }"))
         XCTAssertTrue(quarter.contains("priority: Self.unaskedPriority"))
-        let end = try Self.iOSBranch(after: "if let words = endAnnouncement(for: ending, chapterNaming: chapterNaming) {", in: source)
-        XCTAssertTrue(end.contains("VoiceOverAnnouncer.announce(words, priority: Self.unaskedPriority)"))
+        let end = try Self.iOSBranch(after: "static func announceEnd(_ words: String) {", in: source)
+        XCTAssertTrue(end.contains("VoiceOverAnnouncer.announce(words, priority: unaskedPriority)"))
         let book = try Self.iOSBranch(after: "case .book:", in: source)
         XCTAssertTrue(book.contains("let finished: String? = ImportProgressWording.finished(book: subject)"))
         // The Mac's lines, in their #else branches.

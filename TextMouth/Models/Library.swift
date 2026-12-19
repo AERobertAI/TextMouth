@@ -504,12 +504,16 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
 
     // MARK: - Book Operations
 
-    mutating func addBook(_ book: Book) {
+    /// Adds a book and tells the caller whether it joined the library.
+    /// Imports announce success only for a book the library accepted.
+    @discardableResult
+    mutating func addBook(_ book: Book) -> Bool {
         // Check for duplicate by MD5 hash among the library's own books: a
         // feed item may carry the same file as a book (FR11), as two shows
         // can carry one file.
-        guard !books.contains(where: { !$0.isFeedItem && $0.md5Hash == book.md5Hash }) else { return }
+        guard !books.contains(where: { !$0.isFeedItem && $0.md5Hash == book.md5Hash }) else { return false }
         books.append(book)
+        return true
     }
 
     /// Takes the book `id` out of the library, and off the reading list
