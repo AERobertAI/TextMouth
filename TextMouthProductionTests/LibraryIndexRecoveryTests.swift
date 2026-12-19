@@ -1,3 +1,4 @@
+import TextMouthBase
 import XCTest
 @testable import TextMouth
 
