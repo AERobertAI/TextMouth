@@ -189,6 +189,12 @@ final class PhoneSession: ObservableObject {
             self.open(book)
             self.showReaderRequests.send(bookID)
         }
+        // A book about to be deleted closes first, whichever screen it is
+        // deleted from: its row in the Library, its folder's Delete
+        // Everything, or Settings' Find Duplicate Books.
+        library.readerCloser = { [weak self] bookID in
+            self?.closeBook(id: bookID)
+        }
         booksAskedForSubscription = Self.booksAskedFor(on: notificationCenter)
             .sink { [weak self] asked in
                 // Delivered on the main queue, as `booksAskedFor(on:)` asks.

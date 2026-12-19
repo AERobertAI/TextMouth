@@ -971,16 +971,13 @@ struct PhoneLibraryView: View {
         PhoneAnnouncer.say(said)
     }
 
-    /// Deletes `book` for good, its reader closed first if it is open; then
-    /// focus goes to the row after it, or before it, and VoiceOver says the
-    /// Mac's "Deleted “Dune” permanently.". A book that stays is named by the
-    /// library's own alert, at the root.
+    /// Deletes `book` for good, its reader closed first if it is open
+    /// (`LibraryViewModel.readerCloser`); then focus goes to the row after it,
+    /// or before it, and VoiceOver says the Mac's "Deleted “Dune”
+    /// permanently.". A book that stays is named by the library's own alert,
+    /// at the root.
     private func remove(_ book: Book) {
         let neighbor = rows.neighbor(of: .book(book.id))
-        let session = model.session
-        // Only this book's reader closes; a different book that plays on
-        // behind the screen is left alone (nothing happens if it isn't open).
-        session.closeBook(id: book.id)
         library.removeBooksAndDelete([book])
         guard library.bookByID(book.id) == nil else { return }
         rows.rebuild()
