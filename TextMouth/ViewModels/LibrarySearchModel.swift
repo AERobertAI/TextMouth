@@ -759,8 +759,14 @@ final class LibrarySearchModel: ObservableObject {
 
     /// Opens the book of `row` at its match, as found by the search that
     /// listed it; when the book has left the library since, says so instead.
+    /// A feed's item is still there while any search could read it, whatever
+    /// this search's place and feeds are now: one whose feed was deleted is
+    /// gone, and an episode moved to the library since opens as the book it
+    /// has become (DR03).
     func open(_ row: LibrarySearchMatchRow) {
-        guard books().contains(where: { $0.id == row.book.id }) else {
+        let isStillThere = source.searchableIDs?().contains(row.book.id)
+            ?? source.books(LibrarySearchRequest(includesFeeds: true)).contains { $0.id == row.book.id }
+        guard isStillThere else {
             announce(LibrarySearchWording.bookGone(title: row.book.title))
             return
         }

@@ -192,6 +192,12 @@ private final class FakeLibrary {
     }
 }
 
+/// The books a model opened, in order.
+@MainActor
+private final class OpenedBooks {
+    var ids: [UUID] = []
+}
+
 /// The sweeps a model asked for, recorded from the search queue.
 private final class SweepRecord: Sendable {
     private let kept = OSAllocatedUnfairLock<[Set<UUID>]>(initialState: [])
@@ -238,7 +244,7 @@ final class LibrarySearchScopeModelTests: XCTestCase {
                 return .finished(tally)
             },
             sweep: { sweeps.add($0) },
-            opener: { _, _, _ in },
+            opener: { [opened] row, _, _ in opened.ids.append(row.book.id) },
             debounceInterval: .milliseconds(5),
             announce: said
         )
@@ -247,6 +253,36 @@ final class LibrarySearchScopeModelTests: XCTestCase {
     /// Waits for the search under way, if any, to end.
     private func waitForSearch(_ model: LibrarySearchModel) async {
         await model.searchTask?.value
+    }
+
+    /// The books the models of this test opened.
+    private let opened = OpenedBooks()
+
+    /// The row of a made-up match in `book`.
+    private func makeRow(in book: LibrarySearchBook) -> LibrarySearchMatchRow {
+        let match = BookSearchResult(
+            chapterIndex: 0, characterOffset: 0, matchedText: "needle", contextSnippet: "a needle", globalOffset: 0
+        )
+        return LibrarySearchMatchRow(book: book, match: match, ordinal: 1)
+    }
+
+    /// A result of a feed's item opens while the item is a row any search
+    /// could read, even with Include feeds switched off since; once its
+    /// feed is deleted it is said to be gone, and nothing opens.
+    func testAFeedItemsResultOpensUntilTheItemIsGone() {
+        let episode = makeSearchBook("Episode 12", feed: "Orchard Radio")
+        let library = FakeLibrary(books: [])
+        library.searchableIDs = [episode.id]
+        var said: [String] = []
+        let model = makeModel(library) { said.append($0) }
+        model.open(makeRow(in: episode))
+        XCTAssertEqual(opened.ids, [episode.id])
+        XCTAssertEqual(said, [])
+
+        library.searchableIDs = []
+        model.open(makeRow(in: episode))
+        XCTAssertEqual(opened.ids, [episode.id], "A deleted feed's item was opened")
+        XCTAssertEqual(said, [LibrarySearchWording.bookGone(title: "Episode 12")])
     }
 
     private let trees = LibrarySearchPlace(kind: .folder(path: "Trees"), name: "Trees")
