@@ -26,14 +26,9 @@ struct PhoneIndexRecovery {
         attempt = 0
     }
 
-    /// Try the chosen action once. A successful retry or rebuild leaves
-    /// the full library in place before the first reading sync is requested.
-    /// An automatic moment never confirms removals held for Sync Now.
-    mutating func choose(
-        _ choice: Choice,
-        in library: LibraryViewModel,
-        resume: @MainActor (SyncReason) -> Void = { PhoneIndexRecovery.resumeSync($0, using: .shared) }
-    ) {
+    /// Tries the chosen action once. After a success the library itself
+    /// tells the sync to go on, as on the Mac.
+    mutating func choose(_ choice: Choice, in library: LibraryViewModel) {
         guard library.showIndexRecoveryOptions, library.indexRecovery != nil else { return }
         let outcome = choice == .tryAgain ? library.retryLibraryIndex() : library.rebuildLibraryIndex()
         switch outcome {
@@ -41,17 +36,8 @@ struct PhoneIndexRecovery {
             attempt += 1
         case .restored, .rebuilt, .savedProvisionalLibrary:
             result = outcome
-            resume(.active)
         case .notRecovering:
             break
         }
-    }
-
-    /// Read changes waiting in the folder. Also reconsider keys fetched
-    /// before recovery interrupted an apply, even with no new files.
-    static func resumeSync(_ reason: SyncReason, using center: SyncCenter) {
-        guard center.status.isOn else { return }
-        center.applyAtNextSync()
-        center.moment(reason)
     }
 }

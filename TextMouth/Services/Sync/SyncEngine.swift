@@ -228,13 +228,17 @@ actor SyncEngine {
     /// record after launch learns which books and folders the library lacks (`SyncLaunchHold`),
     /// and none of those is reported removed until `settleLaunch` (R7). A record that would remove
     /// a great many books at once is held back and reported, not sent.
-    /// - Parameter feeds: the subscriptions (FR56), or nil while the host has none to give: no feed
-    ///   key is then recorded, and no feed is reported added or removed.
+    /// - Parameters:
+    ///   - feeds: the subscriptions (FR56), or nil while the host has none to give: no feed
+    ///     key is then recorded, and no feed is reported added or removed.
+    ///   - readAgain: whether the library was read from the disk again since the last record, as by an
+    ///     index recovery: what it lacks is then held as at launch, until the next `settleLaunch`.
     @discardableResult
-    func record(library: Library, feeds: [Feed]? = nil) throws -> SyncRecordResult {
+    func record(library: Library, feeds: [Feed]? = nil, readAgain: Bool = false) throws -> SyncRecordResult {
         // A book's content is what this device holds of it, never the registers' winner: another device's
         // version is no change of this device's, and stays out of the baseline until its files are here (B37).
         let projection = SyncProjection.of(library, contents: heldContents(), feeds: feeds)
+        if readAgain { launchHold = SyncLaunchHold() }
         launchHold.observeLaunch(baseline: baseline, now: projection)
         var changes = SyncMerge.changes(from: baseline, to: projection, hold: launchHold)
 

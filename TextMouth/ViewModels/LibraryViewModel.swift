@@ -157,6 +157,9 @@ final class LibraryViewModel: ObservableObject {
     /// The name of the device that wrote the winning value of a sync key in the
     /// last merge (`SyncCenter.deviceName(forKey:)`); a test gives its own.
     var syncDeviceName: @MainActor (SyncKey) -> String? = { SyncCenter.shared.deviceName(forKey: $0) }
+    /// Tells the sync that the library was read from the disk again (`SyncCenter
+    /// .libraryWasReadAgain()`); a test gives its own.
+    var syncAfterReadingAgain: @MainActor () -> Void = { SyncCenter.shared.libraryWasReadAgain() }
     /// Keeps the books kept on all devices current (`observeSyncStatus()`, FR43).
     var syncKeptSubscription: AnyCancellable?
     /// The reading list (FR09), as the library holds it: its books in

@@ -145,6 +145,8 @@ struct SyncCenterEnvironment {
     /// missing at launch (an offline launch, a change made while the launch sync reads) is never reported
     /// removed before then (R7). The apply runs even when nothing changed while it is true.
     private var firstApplyPending = true
+    /// Whether the library was read from the disk again since the last record (`libraryWasReadAgain()`).
+    private var wasReadAgain = false
     /// The device name of each applied key's winning writer, for the host to say.
     private var writers: [SyncKey: String] = [:]
     /// The names devices call themselves, by device ID, from what was read.
@@ -429,6 +431,17 @@ struct SyncCenterEnvironment {
         rearm()
     }
 
+    /// The library was read from the disk again while TextMouth runs, or made again from the books there: an index
+    /// recovery ended (B98), or a data directory that was away came back. A sync begins now. What the library lacks
+    /// was lost on the disk, not removed by the person, so it is held and put back as at launch (R7), and what other
+    /// devices changed meanwhile is applied, also when it had been read before the library stopped syncing.
+    func libraryWasReadAgain() {
+        guard status.isOn else { return }
+        wasReadAgain = true
+        firstApplyPending = true
+        requestRun(.active)
+    }
+
     /// The name of the device that wrote the winning value of `key` in the last merge, for a sentence such as
     /// "Moved to the place saved on iPhone"; nil when it isn't known.
     func deviceName(forKey key: SyncKey) -> String? {
@@ -624,11 +637,17 @@ struct SyncCenterEnvironment {
         let library = host.library
         let feeds = host.syncFeeds
         // A record that throws leaves what was held as it was.
-        if let result = try? await engine.record(library: library, feeds: feeds) {
-            status.heldRemovals = result.heldRemovals
-            status.heldFeedRemovals = result.heldFeedRemovals
-        }
+        try? await record(library, feeds: feeds, with: engine)
         status.pendingChanges = await engine.pendingChanges()
+    }
+
+    /// Records what `library` and `feeds` changed, and reports the removals held back.
+    private func record(_ library: Library, feeds: [Feed]?, with engine: SyncEngine) async throws {
+        let readAgain = wasReadAgain
+        wasReadAgain = false
+        let result = try await engine.record(library: library, feeds: feeds, readAgain: readAgain)
+        status.heldRemovals = result.heldRemovals
+        status.heldFeedRemovals = result.heldFeedRemovals
     }
 
     /// Runs `operation`, giving up after `seconds`: nil then.
@@ -769,9 +788,7 @@ struct SyncCenterEnvironment {
             let source = host.library
             // The feeds are read with the library, so the merge is made from the subscriptions recorded (FR56).
             let sourceFeeds = host.syncFeeds
-            let recorded = try await engine.record(library: source, feeds: sourceFeeds)
-            status.heldRemovals = recorded.heldRemovals
-            status.heldFeedRemovals = recorded.heldFeedRemovals
+            try await record(source, feeds: sourceFeeds, with: engine)
             let application = await engine.application(for: source, feeds: sourceFeeds, voices: host.availableVoiceIDs)
             // Who wrote each winning value, by name, for the host's words.
             deviceNames.merge(result.read.names) { _, new in new }
@@ -795,7 +812,8 @@ struct SyncCenterEnvironment {
             let feedsAwaitSettle = await engine.launchHoldAwaitsFeeds
             if firstApplyPending || (sourceFeeds != nil && feedsAwaitSettle) {
                 try await engine.settleLaunch(library: host.library, feeds: host.syncFeeds)
-                firstApplyPending = false
+                // A library read again during this apply waits for one of its own.
+                firstApplyPending = wasReadAgain
             }
         }
         keptBookIDs = await engine.keptBookIDs()

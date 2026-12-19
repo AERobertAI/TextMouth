@@ -585,12 +585,14 @@ final class SyncCenterTests: XCTestCase {
         return book
     }
 
-    /// While the library is provisional the other device's changes wait.
-    /// Recovery must read them without asking Sync Now to confirm removals.
-    /// It must also retry an already fetched merge with no new changes.
-    func testPhoneRecoveryReadsWaitingChangesAndReappliesFetchedKeys() async throws {
+    // MARK: - A library read again (B98)
+
+    /// Once the index is recovered, the sync reads at once, and silently, what the other devices changed meanwhile.
+    func testALibraryReadAgainIsSyncedAtOnce() async throws {
         let world = try makeWorld()
         world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        world.center.libraryWasReadAgain()
+        XCTAssertFalse(world.center.status.isOn, "with no folder chosen, nothing happens (R1)")
         try await world.center.setUp(in: world.parent)
         await world.center.waitUntilIdle()
         world.host.maySyncNow = false
@@ -600,14 +602,33 @@ final class SyncCenterTests: XCTestCase {
         XCTAssertFalse(world.center.keptBookIDs.contains(book))
 
         world.host.maySyncNow = true
-        PhoneIndexRecovery.resumeSync(.active, using: world.center)
+        world.center.libraryWasReadAgain()
         await world.center.waitUntilIdle()
         XCTAssertTrue(world.center.keptBookIDs.contains(book))
         XCTAssertTrue(world.spoken.lines.isEmpty)
-        let applied = world.host.appliedCount
-        PhoneIndexRecovery.resumeSync(.active, using: world.center)
+    }
+
+    /// A book missing from a library read again was lost on the disk: no device is told that it was removed, and the merge
+    /// that puts it back is applied although nothing new came. What the person removes after that is sent as ever.
+    func testWhatALibraryReadAgainLacksIsNotRemoved() async throws {
+        let world = try makeWorld()
+        let kept = SyncTestFixtures.book(), lost = SyncTestFixtures.book()
+        world.host.library = library([kept, lost])
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
         await world.center.waitUntilIdle()
+        let applied = world.host.appliedCount
+
+        world.host.library = library([kept])
+        world.center.libraryWasReadAgain()
+        await world.center.waitUntilIdle()
+        XCTAssertEqual(try presence(of: lost, in: world), .bool(true), "missing, not removed")
         XCTAssertGreaterThan(world.host.appliedCount, applied)
+
+        world.host.library = library([])
+        await world.center.recordNow()
+        XCTAssertEqual(try presence(of: kept, in: world), .null, "the person's own removal")
+        XCTAssertEqual(try presence(of: lost, in: world), .bool(true))
     }
 
     /// What a sync had read when the library stopped being fit to sync is applied by the next one, which finds nothing new.

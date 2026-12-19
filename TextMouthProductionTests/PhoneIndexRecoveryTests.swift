@@ -18,8 +18,9 @@ final class PhoneIndexRecoveryTests: XCTestCase {
         XCTAssertTrue(sheet.isPresented(in: library))
         let temporary = ReadingList(bookIDs: [UUID()])
         library.library.readingList = temporary
+        library.syncAfterReadingAgain = { XCTFail("A failed retry must not sync") }
         for expected in 1...2 {
-            sheet.choose(.tryAgain, in: library) { _ in XCTFail("A failed retry must not sync") }
+            sheet.choose(.tryAgain, in: library)
             XCTAssertEqual(sheet.attempt, expected)
             XCTAssertTrue(sheet.isPresented(in: library))
             let failure = try XCTUnwrap(library.indexRecovery)
@@ -51,7 +52,14 @@ final class PhoneIndexRecoveryTests: XCTestCase {
         var sheet = PhoneIndexRecovery()
         let restored = LibraryIndexSandbox.sampleLibrary()
         let bytes = try sandbox.stageValid(restored, at: sandbox.indexURL)
-        sheet.choose(.rebuild, in: library) { _ in XCTFail("Rebuild must refuse") }
+        var syncs = 0
+        library.syncAfterReadingAgain = { [weak library] in
+            XCTAssertEqual(library?.maySyncNow, true)
+            XCTAssertEqual(library?.library.folderSortSettings, restored.folderSortSettings)
+            syncs += 1
+        }
+        sheet.choose(.rebuild, in: library)
+        XCTAssertEqual(syncs, 0, "Rebuild must refuse")
         XCTAssertEqual(try Data(contentsOf: sandbox.indexURL), bytes)
         XCTAssertEqual(library.indexRecovery?.lastAttempt,
                        .rebuildFailed(reason: LibraryIndexRecoveryError.indexReadableAgain.localizedDescription))
@@ -59,13 +67,8 @@ final class PhoneIndexRecoveryTests: XCTestCase {
         XCTAssertTrue(sheet.isPresented(in: library))
         XCTAssertFalse(library.maySyncNow)
 
-        var moments: [SyncReason] = []
-        sheet.choose(.tryAgain, in: library) { reason in
-            XCTAssertTrue(library.maySyncNow)
-            XCTAssertEqual(library.library.folderSortSettings, restored.folderSortSettings)
-            moments.append(reason)
-        }
-        XCTAssertEqual(moments, [.active])
+        sheet.choose(.tryAgain, in: library)
+        XCTAssertEqual(syncs, 1)
         XCTAssertEqual(sheet.result, .restored(bookCount: library.library.libraryBookCount))
         XCTAssertFalse(library.showIndexRecoveryOptions)
         XCTAssertTrue(sheet.isPresented(in: library), "The result stays readable")
@@ -89,9 +92,10 @@ final class PhoneIndexRecoveryTests: XCTestCase {
             try FileManager.default.removeItem(at: sandbox.legacyURL)
         }
         var sheet = PhoneIndexRecovery()
-        var moments: [SyncReason] = []
-        sheet.choose(.tryAgain, in: library) { moments.append($0) }
-        XCTAssertEqual(moments, [.active])
+        var syncs = 0
+        library.syncAfterReadingAgain = { syncs += 1 }
+        sheet.choose(.tryAgain, in: library)
+        XCTAssertEqual(syncs, 1)
         XCTAssertEqual(sheet.result, .savedProvisionalLibrary(
             bookCount: library.library.libraryBookCount, preservedCopy: copy, notKept: [.readingList, .sortSettings]
         ))
@@ -115,13 +119,14 @@ final class PhoneIndexRecoveryTests: XCTestCase {
         let initialCopy = try XCTUnwrap(library.indexRecovery?.failure.quarantineURL)
         let second = try sandbox.stage(.truncated, at: sandbox.indexURL)
         var sheet = PhoneIndexRecovery()
-        var moments: [SyncReason] = []
-        sheet.choose(.rebuild, in: library) { reason in
+        var syncs = 0
+        library.syncAfterReadingAgain = { [weak library] in
             XCTAssertFalse(LibraryPersistenceService.areIndexWritesSuspended)
-            XCTAssertTrue(library.maySyncNow)
-            moments.append(reason)
+            XCTAssertEqual(library?.maySyncNow, true)
+            syncs += 1
         }
-        XCTAssertEqual(moments, [.active])
+        sheet.choose(.rebuild, in: library)
+        XCTAssertEqual(syncs, 1)
         guard case let .rebuilt(_, copy, lost)? = sheet.result else { return XCTFail("Expected a rebuild") }
         XCTAssertEqual(lost, [])
         XCTAssertEqual(try Data(contentsOf: initialCopy), first)
@@ -130,6 +135,7 @@ final class PhoneIndexRecoveryTests: XCTestCase {
         XCTAssertEqual(written.readingList, original.readingList)
         XCTAssertEqual(written.folderSortSettings, original.folderSortSettings)
         XCTAssertEqual(written.unknownKeys, original.unknownKeys)
-        sheet.choose(.rebuild, in: library) { _ in XCTFail("A second tap must not repeat recovery") }
+        sheet.choose(.rebuild, in: library)
+        XCTAssertEqual(syncs, 1, "A second tap must not repeat recovery")
     }
 }

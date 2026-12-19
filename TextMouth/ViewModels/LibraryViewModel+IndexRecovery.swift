@@ -502,6 +502,7 @@ extension LibraryViewModel {
         do {
             let replacedCopy = try LibraryPersistenceService.replaceUnreadableIndex(with: library)
             finishRecovery()
+            syncAfterReadingAgain()
             return .rebuilt(
                 bookCount: library.libraryBookCount,
                 preservedCopy: replacedCopy ?? recovery.failure.quarantineURL,
@@ -549,11 +550,13 @@ extension LibraryViewModel {
 
     /// Runs the startup work skipped while the index could not be read: the
     /// ordinary repair and a save, which also writes an index whose legacy
-    /// migration was deferred. The app's model also refreshes text caches and
-    /// statistics; the inert model used by tests starts no background work.
+    /// migration was deferred, and the sync, which waited too (FR43). The
+    /// app's model also refreshes text caches and statistics; the inert model
+    /// used by tests starts no background work.
     private func resumeStartupWork() {
         migrateOldBooksIfNeeded()
         save()
+        syncAfterReadingAgain()
         if runsBackgroundWork {
             updateContentCachesAndStatistics()
         }

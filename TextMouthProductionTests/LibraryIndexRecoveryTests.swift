@@ -746,6 +746,37 @@ final class LibraryIndexRecoveryTests: XCTestCase {
         }
     }
 
+    /// The sync waits while the index can't be read, and is asked to go on
+    /// once each time the library is whole again, whichever way that came
+    /// about, on the Mac and the iPhone alike.
+    @MainActor
+    func testTheSyncGoesOnOnceTheLibraryIsWholeAgain() throws {
+        let index = indexHolding(try makePackage(title: "Synced Again", inFolder: uniqueFolderName("Again Shelf")))
+        let model = LibraryViewModel(initializeServices: false)
+        var syncs = 0
+        model.syncAfterReadingAgain = { [weak model] in
+            XCTAssertEqual(model?.maySyncNow, true)
+            syncs += 1
+        }
+
+        try sandbox.stage(.truncated, of: index, at: sandbox.indexURL)
+        model.loadLibraryIndex()
+        model.retryLibraryIndex()
+        XCTAssertEqual(syncs, 0, "still unreadable")
+        model.rebuildLibraryIndex()
+        XCTAssertEqual(syncs, 1, "rebuilt")
+
+        try sandbox.stage(.truncated, of: index, at: sandbox.indexURL)
+        model.reloadLibraryAfterDataDirectoryReturned()
+        XCTAssertEqual(syncs, 1, "unreadable again")
+        try sandbox.stageValid(index, at: sandbox.indexURL)
+        model.retryLibraryIndex()
+        XCTAssertEqual(syncs, 2, "Try Again read it")
+
+        model.reloadLibraryAfterDataDirectoryReturned()
+        XCTAssertEqual(syncs, 3, "the data directory came back with a readable index")
+    }
+
     /// Try Again that still can't read the index keeps what the library
     /// shown could not keep, for Rebuild Library Index to say.
     @MainActor
