@@ -149,7 +149,8 @@ final class PhoneLibraryStorageUITests: TextMouthUITestCase {
             app.staticTexts["No duplicates found with the selected criteria"].waitForExistence(timeout: Self.patience),
             "The book that stays is still listed as a duplicate:\n\(app.debugDescription)"
         )
-        XCTAssertEqual(copies.count, 0, "A row stayed:\n\(app.debugDescription)")
+        // Waited for, since the list may still be drawing the rows away as the line above comes in.
+        XCTAssertTrue(copies.firstMatch.waitForNonExistence(timeout: Self.patience), "A row stayed:\n\(app.debugDescription)")
         let outcome = app.staticTexts.matching(
             NSPredicate(format: "label BEGINSWITH %@ AND label ENDSWITH %@", "Deleted “Paste 20", "” permanently.")
         ).firstMatch
