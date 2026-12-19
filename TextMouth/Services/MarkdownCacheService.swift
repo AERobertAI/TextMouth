@@ -598,10 +598,21 @@ enum MarkdownCacheService {
 
     // MARK: - Generation Diagnostics
 
-    /// Print why no cache could be generated for `book`, for the callers that
-    /// treat a failure as no cache.
+    /// Record why no cache could be generated for `book`, for the callers that
+    /// treat a failure as no cache, as one `TEXT_CACHE_FAILED: <title>: <why>`
+    /// line in the debug log (B80). Text kept for the user's edit has a line
+    /// of its own, and a file only in the cloud is no failure (FR02).
     static func logGenerationFailure(_ error: Error, for book: Book) {
-        print("Failed to generate content cache for \(book.title): \(error)")
+        guard !(error is EditedTextKept || error is BookTextEditPending || DatalessFiles.isDownloadRefusal(error)) else { return }
+        logGenerationFailure(ErrorLogDescription.logDescription(of: error), for: book)
+    }
+
+    /// Record the same line with a `reason` in words, as the pass that reads
+    /// the library's books again gives one.
+    static func logGenerationFailure(_ reason: String, for book: Book) {
+        // On one line, as every log entry is.
+        let line = reason.components(separatedBy: .newlines).joined(separator: " ")
+        DiagnosticLog.event(.storage, "TEXT_CACHE_FAILED: \(book.title): \(line)")
     }
 
     /// Record a report that left chapters out as one line in the console and
