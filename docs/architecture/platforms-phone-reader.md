@@ -24,7 +24,7 @@ The rest of the iPhone interface is in [The iPhone interface: announcements, tex
 - `PhoneSpeakInfo.shared` serves the Library and the reader, so a summary asked for in one replaces a summary the other is speaking.
 
 ## Book Actions, the timer control, and the skips
-<!-- id: phone-book-actions-timer; keys: FR54, FR55, Book Actions, Sleep Timer, Reset Timer, skips, focusTarget, playRow; src: TextMouth/Phone/PhoneReaderState.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneControlDescription.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneSleepTimerWatcher.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneControl.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouthProductionTests/PhoneReaderControlsTests.swift, TextMouthProductionTests/PhoneReaderModelTests.swift -->
+<!-- id: phone-book-actions-timer; keys: FR54, FR55, Book Actions, Sleep Timer, Reset Timer, skips, focusTarget, playRow; src: TextMouth/Phone/PhoneReaderState.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneControlDescription.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneSleepTimerWatcher.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneControl.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouthProductionTests/PhoneReaderControlsTests.swift, TextMouthProductionTests/PhoneReaderModelTests.swift; status: incomplete; issues: FU67 -->
 
 - Play's row is Skip backward, Play, Skip forward (`PhoneReaderControl.playRow`), left to right and in VoiceOver's order.
   - Play is adjustable (`PhoneControlAdjustment.move`: up moves forward by the navigation unit, down back) and offers no actions.
@@ -32,8 +32,8 @@ The rest of the iPhone interface is in [The iPhone interface: announcements, tex
     They stay for touch, Voice Control, Switch Control, and the shortcuts.
 - Previous Heading and Next Heading are gone for everyone, since Play adjusted by the heading unit makes their moves.
 - Book Actions (`PhoneReaderControl.bookActions`) is a menu button at the end of the last row of the grid, holding `bookActionItems`: Search in Book, Sleep Timer, Voice, Book Info, and Export this book.
-  - Search in Book is no longer on the grid; the menu is the iPhone's counterpart of the Mac's toolbar.
-  - The items are made as the menu opens (`PhoneControl.setMenuItems`), and each opens its sheet.
+  - `PhoneReaderControls` gives Book Info a hint from `PhoneReaderState.hasReadOnlyBookInfo`, "Show book information" for an item in its feed and "Edit book metadata" otherwise, but each menu item is a `UIAction` made from its label alone, so VoiceOver never says the hint.
+  - `PhoneControl.setMenuItems` makes the items as the menu opens, and each opens its sheet; the menu is the iPhone's counterpart of the Mac's toolbar.
   - Focus returns to Book Actions as the sheet closes, since the item's own button isn't on screen.
   - Speak Info and Speak Full Info (FR86) end the menu for every book, after FR84's Edit Text… and Edit Manifest… (`PhoneBookEditCommand.menuItems(for:)`), and are the button's custom actions (`PhoneControlAction.spokenInfo`), which go to `PhoneReaderModel.speakInfo(_:now:)`.
     The case is spelled `spokenInfo`, not `speakInfo`, because the iPhone unit bundle's sound rule refuses any call spelled `speak…(` in a shared test file, and a case with a value is written as a call.

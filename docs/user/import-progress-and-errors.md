@@ -36,6 +36,8 @@ How books are added is in [Adding books](adding-books.md).
 
 - For an import that runs 10 seconds or more, VoiceOver also hears, wherever you are, each quarter of a ZIP's books, as in "Importing “Library Export.zip”: 25 of 100 books processed, about 4 minutes left."
   And how it ended, as in "Finished importing “Library Export.zip”: 97 books imported, 2 skipped as duplicates, 1 failed."
+- When TextMouth asks about a duplicate, the finish and chapter naming wait for Keep Both or Replace Existing.
+  The question's Cancel drops both.
 - A talking book named from its audio adds a line as its import ends, however short, as in "Named 15 of 17 chapters from the audio."
   After a Cancel that stopped the naming, it says that the naming was cancelled and the book keeps its own chapter names, which Cancel does not silence.
 - On the iPhone, a naming stopped because TextMouth left the screen adds, after "Finished importing" and the book's name, that the naming stopped when TextMouth left the screen and the book keeps its own chapter names.
@@ -76,22 +78,24 @@ How books are added is in [Adding books](adding-books.md).
     It is said for the formats whose reading checks for it too: rich text, Word (.docx), Word 97-2003, OpenDocument text, Word 2003 XML, braille files and books, DAISY, PowerPoint, Excel, CSV, Pages, Keynote, Numbers, Kindle books, and comic and picture books.
   - The others finish first: an EPUB, plain text, Markdown, HTML, a web archive, SSML, a PDF, and an audio file TextMouth plays as it is.
 - Cancel now also stops the unpacking of a ZIP of audio tracks, and the check of a book being taken back after Remove from Library Only, so a Cancel there no longer loses the book's place or bookmarks.
+- Cancel Import stops a Word document (.docx, .docm, .dotx or .dotm) even while TextMouth reads its details, and a comic book archive while TextMouth prepares it, lists its files or reads ComicInfo.xml.
+  It leaves no copy in the library and shows no failure alert for that book.
 - The alert of a cancelled import says where it stopped.
 - Cancel while a talking book's chapters are named stops only the naming: the book is imported with its own names, and the books after it are not.
   Cancel during a DAISY ZIP's conversion stops the import once the conversion ends.
-- A book that turns out to be a duplicate says nothing of how its chapters were named, since its new copy may be discarded and the old one stays.
-  This holds after Keep Both or Replace too, which hear no naming line.
 - Known wrong (FU48): the name is only a guide.
-  "Cancelling now..." or "Cancelling after this book..." is the wrong one for an eBraille book named .epub, an early scanned PDF, a DOCX or DAISY book in its first 256 events, an EPUB folder chosen by its .opf file, a file named like x.rtf.gz, and a TextMouth package at its check.
+  "Cancelling now..." or "Cancelling after this book..." is the wrong one for an eBraille book named .epub, an early scanned PDF, a DAISY book in its first 256 events, an EPUB folder chosen by its .opf file, a file named like x.rtf.gz, and a TextMouth package at its check.
 - Library menu, Speak Import Progress has VoiceOver speak the overlay's lines on request, or say "No import is under way."
 - Give it a key in the Shortcuts tab of Settings, under Information, to use it in every window but an audio editor's, a reader's included (see Works in, under the Shortcuts tab).
 
 ## When an import fails
-<!-- id: when-import-fails; keys: Could not import, IMPORT_FAILED, step that failed, error alert, ImportFailure; src: TextMouth/Services/ImportFailure.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
+<!-- id: when-import-fails; keys: Could not import, IMPORT_FAILED, step that failed, error alert, ImportFailure; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Services/ImportFailure.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
 
 - When an import fails, an alert names the file, the step that failed, and why, as in "Could not import “notes.md”.
   Reading its text failed: This file has no text to read."
-- Nothing is added to the library, and the original file stays where it was, whatever Storage settings say about originals.
+- If TextMouth detects a copy-protected chapter, it refuses the whole EPUB with "Reading its text failed: This EPUB book is copy-protected, and TextMouth can't read copy-protected books."
+- Nothing is added to the library and the original stays where it was, whatever your Storage settings.
+- TextMouth refuses a ZIP archive if a link leads outside it, even through another link.
 - A ZIP batch lists each failed file by name with the same reason after it, while the batch's other books import, and the debug log records the same words in an IMPORT_FAILED line.
 - The sentences for braille files are on [their own page](import-errors-braille.md).
 - These reasons have plain words of their own:
@@ -131,7 +135,7 @@ How books are added is in [Adding books](adding-books.md).
   It converts a CAF file with TextMouth's own FFmpeg, and what an 8-bit or a 128-bit floating-point CAF file does there isn't measured yet (FU58).
 
 ### A book package that is too large
-<!-- id: book-package-too-large; keys: too many files, once unpacked, zip bomb, EPUB, eBraille, packed folder, FU44, PackageGuard; status: incomplete; issues: B65, FU48; src: TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/ArchiveEntryReader.swift -->
+<!-- id: book-package-too-large; keys: too many files, once unpacked, zip bomb, EPUB, eBraille, packed folder, FU44, PackageGuard; status: incomplete; issues: B76, FU48; src: TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/ArchiveEntryReader.swift -->
 
 - An EPUB, an eBraille book, or a book kept unpacked in a folder, which TextMouth packs to know its checksum, is refused before any of it is read when its package holds too much; a DAISY or BARD book in a ZIP has no such check, and each file it reads is held to its own limit.
   Each refusal names no format and ends "Get a fresh copy of the book, then import it again.":
@@ -141,8 +145,10 @@ How books are added is in [Adding books](adding-books.md).
 - Each file in such a package may unpack only to the size its ZIP records; one that holds more is refused as damaged, as in "The file “OEBPS/ch1.xhtml” in this book is damaged or incomplete: it holds more than the 10 bytes the archive records for it.
   Get a fresh copy of the book, then import it again."
 - A file whose ZIP records 2^63 bytes or more is refused as [past a limit](reads-pages-and-limits.md#the-64-mb-limit), or as [damaged](#xml-parts-textmouth-cant-safely-read) if only its compressed size is that large, never a crash (B61).
-- Left (B65): until TextMouth takes in ZIPFoundation 0.9.21, a ZIP recording a file's start as 2^63 bytes or more can crash an import.
-  A Book Information save with "Also write to the library's copy of the EPUB file" on, for an EPUB that records one of its files as larger than the whole book, is refused as damaged and changes nothing: copying such a file could stop TextMouth for minutes or for good, or crash it.
+- A ZIP that puts a file's start at 2^63 bytes or more doesn't crash an import.
+  A damaged ZIP may leave out the files after the damage.
+- If you turn on "Also write to the library's copy of the EPUB file" in Book Information, Save refuses to rewrite an EPUB whose list of files ends early or gives a file a size larger than the whole book.
+  Nothing changes, and the message names the file when it can, as in "The file “OPS/notes.xhtml” in this book is damaged or incomplete: the archive records it, but it could not be read."
 - Left (FU48): a book kept unpacked in a folder meets the check only after it is packed, which a folder cannot make larger.
 
 ### Documents TextMouth's own readers can't read
@@ -170,12 +176,11 @@ How books are added is in [Adding books](adding-books.md).
   - On the Mac, a Word document older than Word 6 is unreadable when textutil exits on it, or writes nothing for it, which is what it does when it cannot read a file.
 
 ### Documents on iOS
-<!-- id: documents-ios; keys: iPhone, iOS, helper program, Word 6, Word 95, older than Word 6, Add it on your Mac; src: TextMouth/Phone/PhoneImportWording.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Platform/iOS/Services/WatchedProcess+iOS.swift, TextMouth/Parsers/WordDocumentReader.swift; status: incomplete; issues: DR36, B64 -->
+<!-- id: documents-ios; keys: iPhone, iOS, helper program, Word 6, Word 95, older than Word 6, Add it on your Mac; src: TextMouth/Phone/PhoneImportWording.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Platform/iOS/Services/WatchedProcess+iOS.swift, TextMouth/Parsers/WordDocumentReader.swift; status: incomplete; issues: DR36 -->
 
-- On iOS, which runs no helper program, a Word document older than Word 6 is refused with "“Notes” is a Word 6 or Word 95 document, which TextMouth on iPhone can't read yet.
+- The iPhone refuses a document older than Word 6 with "“Notes” is a Word document older than Word 6, which TextMouth on iPhone can't read.
   Add it on your Mac, then send the book here."
-  The sentence misnames the version: Word 6 and Word 95 documents have been read there since version 0.4.1.
-- The Mac reads such a document with Apple's textutil, a separate program iOS can't run, and TextMouth has no reader of its own for so old a layout.
+- The Mac uses Apple's textutil for these documents, a program iOS can't run.
 - Rich text, rich text with attachments, Word 6 to Word 2003 documents, OpenDocument text, and Word 2003 XML are read there, as on the Mac.
 - A Word 6 or Word 95 document is told from a Word 97-2003 one by its own bytes.
 
@@ -237,6 +242,7 @@ How books are added is in [Adding books](adding-books.md).
     Get a fresh copy of the document, then import it again."
     - The reason is "its compressed data could not be decoded" for a compressed part, and "its data could not be read" for a stored one.
     - A DAISY book or an EPUB says "in this book" and "Get a fresh copy of the book", with the same reasons.
+    - A DAISY text or SMIL file that can't be unpacked stops the import.
     - The ZIP library's own error goes to the debug log, in a line that begins DOCX_ZIP_ERROR, DAISY_ZIP_ERROR, or EPUB_ZIP_ERROR, with the part's name inside the archive and no path on this Mac.
     - A write that fails while a DAISY file is copied, such as a full disk, is not called damage.
       It is reported as the error it is.

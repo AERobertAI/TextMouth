@@ -65,7 +65,8 @@ Changes made with no network stay on the iPhone until iCloud Drive has uploaded 
 <!-- id: iphone-keep-all-devices; keys: row action, Kept on all devices, switch, Book Information; src: TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Phone/PhoneLibraryRows.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift, TextMouth/Phone/PhoneSyncSettingsModel.swift -->
 
 While sync is on, a book's actions offer Keep on All Devices, or Stop Keeping on All Devices for a book kept already.
-Book Information has a switch, "Kept on all devices", with the hint "Every device that syncs keeps this book's files, and downloads them when it can."
+For your own books, Book Information has a switch, "Kept on all devices", with the hint "Every device that syncs keeps this book's files, and downloads them when it can."
+A feed's episode or article has [read-only Book Information](feeds-on-iphone.md#book-information-for-a-feeds-episode-or-article) without that switch.
 A kept book's row is read with ", Kept on all devices" after its other words.
 VoiceOver hears "Keeping Moby-Dick on all devices." or "No longer keeping Moby-Dick on all devices."; a choice that is already so changes and says nothing.
 

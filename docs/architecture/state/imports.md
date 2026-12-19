@@ -73,11 +73,13 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
   - `.atNextStep`, before any book is under way: "Cancelling...";
   - `.stopsNow`, when `BookUnderWay.cancelStopsIt`: "Cancelling now...";
   - `.afterThisBook`, otherwise: "Cancelling after this book...".
-  `cancelStopsIt` is true at the steps whose work checks for Cancel as it runs (the archive's extraction, the audio conversions, and reading pages).
-  From the first step to the reading of the text it is told by the file's name alone, `BookFormat.readingStopsAtCancel(fileNamed:)`: an archive, converted audio, or a format whose reader checks (`stopsAtCancelWhileReadingText`).
-  The name is a guess at what the reader will do, which is wrong in a few cases (FU48): an eBraille book named .epub, an early scanned PDF, a DOCX or DAISY book under 256 events, an EPUB folder chosen by its .opf, a file named x.rtf.gz, and a TextMouth package at its check.
-  A duplicate's chapter naming is not said at all (`completeSingleImportedBook`): its new copy may be discarded with the old one staying, so what its chapters were named says nothing true; this includes a duplicate kept with Keep Both or Replace (FU48).
-  An audio ZIP's unpacking (`importAudioZipWithReport`) stops at Cancel as a large archive's does, and so does the check of a taken-back package (see Packages and originals, below).
+  `cancelStopsIt` covers archive extraction, audio conversion and reading pages.
+  Earlier steps use `BookFormat.readingStopsAtCancel(fileNamed:)` and `stopsAtCancelWhileReadingText`.
+  Judging by the file's name can mislead for eBraille named .epub, early scanned PDFs, DAISY in its first 256 events, EPUB folders opened by .opf, x.rtf.gz and package checks (FU48).
+  `completeSingleImportedBook` holds the finish and chapter naming for a duplicate until the user keeps the copy.
+  Cancel stops audio ZIP extraction (`importAudioZipWithReport`) and checks of taken-back packages.
+  For comics and DOCX, `ImportedFileMetadata.readForImport` passes cancellation on and the import checks again before copying.
+  A cancel there throws before the book's package is staged, so nothing is left to discard.
 ### How others observe an import
 <!-- id: how-others-observe-import; keys: ProgressObserver, TimelineView, announcement, nothing imported alert, Speak Import Progress, zip alert title, reading list; src: TextMouth/ViewModels/ImportProgress.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/Views/ContentView.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/App/MenuCommands.swift -->
 
@@ -148,6 +150,7 @@ Import questions.
 <!-- id: packages-originals; keys: tmb, package import, reinstate, original file, Trash, ID collision, add back; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Models/RemovedFromLibraryMarker.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/Services/BookTextEditing.swift -->
 
 Packages and originals: FileImportService.isBookPackage(_:) is the one test of the .tmb extension, shared by importFiles, importAndOpenFiles, and deleteOriginalFile(at:).
+`PackageFileNames.isKindlePageFile` excludes top-level .apnx files in any case from candidates for the book during take-back or adoption.
 - importFiles sends a package to openTMBPackage(from:) as importAndOpenFiles does, handing it the window's folder and reading-list request, with only the first of several packages opening a reader (LibraryViewModel.importFiles(urls:toFolder:...)).
 - importCandidates lists a .tmb folder in a ZIP as one book and never walks into it.
   The batch identifies it once (identifyTMBPackage) and imports it as a package opened from Finder is, or takes back the package Remove from Library Only retained, and one whose book the library lists, by ID or checksum, is skipped, importZip taking existingBookIDs.
@@ -164,9 +167,14 @@ Packages and originals: FileImportService.isBookPackage(_:) is the one test of t
   A marker without them keeps content.md as a content.md.edited- copy when reading the file would write other text there (BookTextEditWording.replaced, addBackNoCopyKept), and a copy that cannot be kept stops the reinstatement.
 
 ## Limits of what a file claims
-<!-- id: limits-what-file-claims; keys: XXE, entity expansion, hostile file, untrusted input, stack overflow, integer overflow, malformed header; src: TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/EPUBParser+Navigation.swift, TextMouth/Parsers/DAISYParser+NCXParser.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/Parsers/AudioContentSniffer.swift -->
+<!-- id: limits-what-file-claims; keys: encryption.xml, XXE, entity expansion, hostile file, untrusted input, stack overflow, integer overflow, malformed header; src: TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/EPUBParser+Navigation.swift, TextMouth/Parsers/DAISYParser+NCXParser.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/Parsers/AudioContentSniffer.swift -->
 
-Limits of what a file claims: EPUBParser.readingXML(_:_:) is the one way EPUB XML is read, with .nodeLoadExternalEntitiesNever, as the feed and OPML readers do, so an entity naming a local file reads as nothing.
+EPUBParser.readingXML(_:_:) uses .nodeLoadExternalEntitiesNever, as the feed and OPML readers do, so an entity naming a local file reads as nothing.
+After the package document, `EPUBParser.encryptedMembers(of:)` reads META-INF/encryption.xml through the package XML guard.
+It keeps files the archive holds, even for a missing method, except for IDPF and Adobe font obfuscation.
+An unreadable list declares nothing.
+Only a listed document in the reading order whose bytes pass `holdsCiphertext` stops the book with `.copyProtected`.
+A UTF-16 byte order mark, only whitespace or a leading `<` after an optional UTF-8 mark and whitespace can let encrypted bytes pass as markup.
 The NCX is read through withNCX, which hands its document to the navigation and page-list readers the same way.
 The EPUB and DAISY navigation and the PDF outline are walked with explicit stacks, not recursion, and a PDF's outline is taken apart before it is released.
 AudioMediaProbe refuses a length past a year, and a sample rate past maximumCappedSampleRate is refused before a downmix counts it, with the size arithmetic capped by cappedSeconds and cappedSampleRate.
@@ -261,17 +269,18 @@ Both reason and reason(for:) word an error this way, so an alert, a ZIP batch's 
 ## Pictures and comic book archives
 <!-- id: pictures-comic-archives-import; keys: FMT34, PageImageReader, PageImageArchive, ComicInfo.xml, ImportPageProgress, BookFormat.picture, BookFormat.comic; src: TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/PageImageReader+Formats.swift, TextMouth/Parsers/PageImageDecoder.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Parsers/PageImageText.swift, TextMouth/Parsers/PageImageWording.swift, TextMouth/Parsers/ImportPageProgress.swift, TextMouth/Models/Book.swift -->
 
-Pictures of pages and comic book archives (FMT34) are the formats BookFormat.picture (png, jpg, jpeg, heic, heif, tif, tiff) and BookFormat.comic (cbz); their raw values "picture" and "comic" are new in 0.5.0, so an older TextMouth keeps their rows and hides the books.
-- PageImageReader decodes each page within PageImageDecoding's limits and reads its text through VisionTextRecognition, the recognizer a scanned PDF's pages use (moved unchanged from PDFTextRecognizer).
-  PageImageText turns the lines into paragraphs and the pages into chapters, a chapter for each page with text, each page a page marker (page reader 1.0.0 for the two formats only).
+`BookFormat.picture` covers PNG, JPEG, HEIC, HEIF and TIFF, and `BookFormat.comic` covers comic archives.
+Versions before 0.5.0 keep those rows but hide the books.
+- `PageImageReader` decodes within `PageImageDecoding` limits and uses the scanned PDF recognizer, `VisionTextRecognition`.
+  `PageImageText` makes paragraphs, a chapter per page with text and a page marker per page (reader 1.0.0).
 - Decoding runs in process, within limits: the kind is judged by the bytes (seven decoder kinds), and a declared size of more than 100 megapixels is refused before decoding.
   A page is decoded to at most 16 megapixels (4 on the iPhone, which reads a larger one at a fraction of its sides), and flattened onto white (onto black when nothing is found and it has transparency).
   EXIF orientation is applied.
   If a hang is ever seen, the fallback is to decode through sips under WatchedProcess.
-- PageImageArchive lists a CBZ's pictures in the natural order of their paths, reads each into memory when its turn comes (an entry of at most 64 MB, checked against the archive's checksum, nothing extracted), and caps the book at 2,000 pages.
-  Its listing asks whether the import was cancelled every 1,024 entries (FU48), so an archive of a great many files stops at Cancel within a moment.
-  PageImageComicInfo reads ComicInfo.xml (at most 1 MB, through the guarded XML parser): title, or series and number, writer, pages whose Type list includes Deleted (the Type is a white-space list), cover page titles, and bookmarks.
-- The import is told the page count through ImportPageProgress.pagesRead(_:of:) after each page, which the overlay words "reading its text: 3 of 12 pages", and Cancel (ImportCancellation) stops before the next page.
+- `PageImageArchive` lists the pictures in natural path order, refusing an archive of more than 2,000 (`PageImageError.tooManyPictures`), and reads each in memory with a checksum and a 64 MB limit.
+  Cancel stops the stand-in writer, the listing every 1,024 entries and the guarded ComicInfo parse.
+  `PageImageComicInfo` reads a ComicInfo.xml of at most 1 MB (a larger one is passed over) for title or series and number, writer, deleted pages (Deleted in the whitespace-separated Type list), cover titles and bookmarks.
+- `ImportPageProgress.pagesRead(_:of:)` reports each page and Cancel stops before the next.
   A page that can't be read leaves the others to be read, and the report names it (PageImageWording.pagesNotRead).
 - A picture among other files is no book: Book.isBookAmongOtherFiles is false for BookFormat.picture, so a ZIP of books, an audiobook's tracks, or a DAISY archive passes it over, and a ZIP of only pictures imports nothing.
   A .cbz in a ZIP is a book.
