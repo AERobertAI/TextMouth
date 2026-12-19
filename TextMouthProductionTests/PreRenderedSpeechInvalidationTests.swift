@@ -1112,19 +1112,21 @@ final class PreRenderedSpeechInvalidationTests: XCTestCase {
     // engine played the old voice's audio. Speech now leaves that audio for
     // direct speech in the new voice, from the word the engine had reached.
 
-    /// Speaks `spokenText` and moves it onto silent rendered audio of the
+    /// Speaks `text` and moves it onto silent rendered audio of the
     /// current voice at `offset`, as a Play does on the iPhone, so the engine
     /// holds the speech. The text's offsets are spread evenly over the
-    /// audio's five seconds, as a render's map spreads them, so the engine
+    /// audio's `seconds`, as a render's map spreads them, so the engine
     /// reports `offset` until a few milliseconds of it have played. Returns
     /// whether the engine took the speech.
-    private func moveOntoRenderedAudio(_ speech: SpeechService, at offset: Int = 6) -> Bool {
-        speech.speak(Self.spokenText)
+    private func moveOntoRenderedAudio(
+        _ speech: SpeechService, at offset: Int = 6, in text: String = spokenText, lasting seconds: Int = 5
+    ) -> Bool {
+        speech.speak(text)
         let engine = speech.audioEngine
-        engine._installRenderedAudioForTesting(signature: Self.signature(of: speech), lasting: 5)
-        let speechFrames: AVAudioFrameCount = 5 * 22_050
+        engine._installRenderedAudioForTesting(signature: Self.signature(of: speech, speaking: text), lasting: TimeInterval(seconds))
+        let speechFrames = AVAudioFrameCount(seconds * 22_050)
         engine._configureFrameMapForTesting(
-            [(charOffset: 0, frame: 0), (charOffset: Self.spokenText.utf16.count, frame: AVAudioFramePosition(speechFrames))],
+            [(charOffset: 0, frame: 0), (charOffset: text.utf16.count, frame: AVAudioFramePosition(speechFrames))],
             totalFrames: speechFrames
         )
         speech.seek(toCharOffset: offset)
@@ -1154,6 +1156,33 @@ final class PreRenderedSpeechInvalidationTests: XCTestCase {
             XCTAssertTrue(onEngine)
             XCTAssertTrue(continuedDirectly)
             XCTAssertEqual(place, Self.circledStart)
+        }
+    }
+
+    /// In Chinese, Japanese, and Thai, which put no spaces between their
+    /// words, the new voice begins at the word the old one was in, playing
+    /// or paused: nothing before it is said again, and none of it is left
+    /// out. It said the paragraph again from its start (B81).
+    func testANewVoiceBeginsAtTheWordReachedInTextWithoutSpaces() throws {
+        for paragraph in UnspacedParagraph.all {
+            let (word, range) = try XCTUnwrap(paragraph.words.max { $0.range.count < $1.range.count })
+            for pausing in [false, true] {
+                try withSpeechService { speech in
+                    // A minute of audio, so no wait on a busy Mac plays past the word.
+                    let onEngine = moveOntoRenderedAudio(speech, at: range.lowerBound + 1, in: paragraph.text, lasting: 60)
+                    var said: [String] = []
+                    speech._directUtteranceRecorderForTesting = { said.append($0.speechString) }
+                    if pausing { speech.pause() }
+                    speech.currentVoice = try anotherVoice(than: speech.currentVoice)
+                    speech.settleVoiceChange()
+                    if pausing { speech.resume() }
+                    speech.stop()
+
+                    XCTAssertTrue(onEngine)
+                    let rest = (paragraph.text as NSString).substring(from: range.lowerBound)
+                    XCTAssertEqual(said, [rest], "\(word), paused: \(pausing)")
+                }
+            }
         }
     }
 
@@ -1385,9 +1414,9 @@ final class PreRenderedSpeechInvalidationTests: XCTestCase {
     /// What the speech service tests speak.
     private static let spokenText = "Gulls circled the harbour wall."
 
-    /// The signature of `spokenText` rendered in `speech`'s current voice.
-    private static func signature(of speech: SpeechService) -> SpeechRenderSignature {
-        SpeechRenderRequest(text: spokenText, voice: speech.currentVoice).signature
+    /// The signature of `text` rendered in `speech`'s current voice.
+    private static func signature(of speech: SpeechService, speaking text: String = spokenText) -> SpeechRenderSignature {
+        SpeechRenderRequest(text: text, voice: speech.currentVoice).signature
     }
 
     /// Run `body` with a speech service whose global speed, pitch, and voice

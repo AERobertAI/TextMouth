@@ -698,8 +698,9 @@ final class OnDiskContractTests: XCTestCase {
                     // line 1 in a book that shows no print page, Roman
                     // numerals included, and implied where left off (B25).
                     "braille": "1.2.0",
-                    // B73 rebuilds Kindle text changed by a page file.
-                    "mobi": "1.1.1",
+                    // B73 rebuilds Kindle text changed by a page file. At 1.1.2 such a
+                    // page begins at its word in Chinese, Japanese, and Thai too (B81).
+                    "mobi": "1.1.2",
                 ]
                 return (name, raised[name] ?? "1.0.0")
             }),

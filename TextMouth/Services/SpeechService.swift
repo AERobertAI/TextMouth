@@ -3047,25 +3047,23 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// moves a word's highlight no more than a frame.
     static let positionTimerTolerance: TimeInterval = 0.02
 
-    /// The word that starts at UTF-16 `offset` of `text`, through the next
-    /// white space; empty for an offset outside the text or on white space,
-    /// where no word is spoken. Ran on a background queue until November
-    /// 13, 2026, when its cost fell to the word's length: a string's
-    /// UTF-16 index is a constant-time lookup once its first use has made
-    /// the string's lookup table (`warmPositionLookup(in:)`).
+    /// The word at UTF-16 `offset` of `text`, from there through its end
+    /// (`String.wordRange(at:within:)`); empty for an offset outside the
+    /// text or on white space, where no word is spoken. Ran on a background
+    /// queue until November 13, 2026, when its cost fell to the word's
+    /// length: a string's UTF-16 index is a constant-time lookup once its
+    /// first use has made the string's lookup table
+    /// (`warmPositionLookup(in:)`).
     nonisolated static func wordStarting(at offset: Int, in text: String) -> String {
         guard offset >= 0, offset < text.utf16Length else { return "" }
         let start = text.index(atUTF16Offset: offset)
-        var end = start
-        while end < text.endIndex && !text[end].isWhitespace {
-            end = text.index(after: end)
-        }
-        return String(text[start..<end])
+        return String(text[start..<text.wordRange(at: start).upperBound])
     }
 
     /// Makes `text`'s UTF-16 lookup table off the main thread, so that the
     /// first position tick, which runs on it, does not pay for the walk over
-    /// a long chapter's text. A text of ASCII needs none.
+    /// a long chapter's text. A text of ASCII needs none. The reader
+    /// starts warming dictionaries as each chapter’s speech is prepared.
     private static func warmPositionLookup(in text: String) {
         DispatchQueue.global(qos: .utility).async {
             _ = text.index(atUTF16Offset: text.utf16Length / 2)
@@ -3088,10 +3086,18 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     func publishRenderedPosition(_ offset: Int, generation: Int) -> Bool {
         guard Self.shouldPublishPosition(capturedGeneration: generation, currentGeneration: positionGeneration),
               offset != lastPublishedPositionOffset else { return false }
-        lastPublishedPositionOffset = offset
-        let range = NSRange(location: offset, length: 1)
+        // The frame map interpolates UTF-16 units. A tick on a tone mark
+        // or a low surrogate belongs to the same character as the tick
+        // before it. Publish that character once, including its full range.
+        var range = NSRange(location: offset, length: 1)
+        if offset >= 0, offset < currentText.utf16Length {
+            let start = currentText.index(atUTF16Offset: offset)
+            range = NSRange(start..<currentText.index(after: start), in: currentText)
+            guard range.location != lastPublishedPositionOffset else { return false }
+        }
+        lastPublishedPositionOffset = range.location
         currentWordRange = range
-        let word = Self.wordStarting(at: offset, in: currentText)
+        let word = Self.wordStarting(at: range.location, in: currentText)
         if !word.isEmpty {
             onWordSpoken?(range, word)
         }
