@@ -341,6 +341,15 @@ private func zip64Records(directorySize: UInt64, beforeEndRecordAt end: Int, in 
     return record + locator + littleEndian(0, count: 4) + littleEndian(UInt64(end)) + littleEndian(1, count: 4)
 }
 
+/// Changes both 16-bit counts without changing the directory or its size.
+func setRecordedEntryCount(_ count: UInt16, in url: URL) throws {
+    var bytes = [UInt8](try Data(contentsOf: url))
+    let end = try endRecordStart(in: bytes, of: url)
+    let field = littleEndian(UInt64(count), count: 2)
+    bytes.replaceSubrange(end + 8..<end + 12, with: field + field)
+    try Data(bytes).write(to: url)
+}
+
 // MARK: - Sound Archives of Unusual Forms (B76)
 
 /// What a writer or a download can leave in a sound ZIP archive that a check

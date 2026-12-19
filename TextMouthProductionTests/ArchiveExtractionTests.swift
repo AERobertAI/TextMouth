@@ -173,6 +173,21 @@ final class ArchiveExtractionTests: XCTestCase {
         }
     }
 
+    /// A count one short hides a real file even though the iterator reached
+    /// that count. One too many hides nothing and both files must extract.
+    func testAnUnderstatedCountCannotHideAFile() throws {
+        let archive = try makeArchive([TestZIPEntry("one.txt", Data()), TestZIPEntry("two.txt", Data())])
+        try setRecordedEntryCount(1, in: archive)
+        XCTAssertEqual(try Archive(url: archive, accessMode: .read).map(\.path), ["one.txt"])
+        XCTAssertThrowsError(try ArchiveExtractor.extract(archiveAt: archive, into: destination, budget: Self.budget())) {
+            XCTAssertEqual($0.localizedDescription, FileImportError.unreadableArchive.localizedDescription)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
+        try setRecordedEntryCount(3, in: archive)
+        try ArchiveExtractor.extract(archiveAt: archive, into: destination, budget: Self.budget())
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: destination.path).sorted(), ["one.txt", "two.txt"])
+    }
+
     /// An archive of more files than its 16-bit count can say is refused as
     /// one of too many files, in the words any such archive gets, where it
     /// once extracted the first 5 of 65,541.

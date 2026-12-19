@@ -102,12 +102,13 @@ package enum ZipCentralDirectory {
     /// callers need a complete answer even outside an import, for instance
     /// when remembering whether a file needs a password.
     static func records(
-        ofFileAt url: URL, checkingCancellation check: () throws -> Void
+        ofFileAt url: URL, checkingCancellation check: () throws -> Void,
+        onUncounted: () throws -> Void = {}
     ) rethrows -> [ZipDirectoryRecord]? {
         guard let source = Source(fileAt: url), let end = endRecord(in: source),
               end.directorySize <= largestDirectory,
               let directory = source.read(at: end.directoryOffset, count: Int(end.directorySize)) else { return nil }
-        return try parse(directory, count: end.count, checkingCancellation: check)
+        return try parse(directory, end: end, checkingCancellation: check, onUncounted: onUncounted)
     }
 
     /// Whether the file at `url` has an end record where the format puts one,
@@ -132,8 +133,7 @@ package enum ZipCentralDirectory {
         // the record states can be wrong in an archive that reads soundly (B65).
         let reach = end.position >= end.directoryOffset ? end.position - end.directoryOffset : 0
         let isShort = UInt64(listed) < end.count
-        let mayHaveWrapped = !end.isZip64 && reach >= UInt64(listed + 0x1_0000) * UInt64(headerSize)
-        guard isShort || mayHaveWrapped else { return nil }
+        guard isShort || end.mayHaveWrapped else { return nil }
         // The four bytes after the directory say whether it ends there.
         guard reach <= largestDirectory, let directory = source.read(at: end.directoryOffset, count: Int(reach) + 4) else {
             return isShort ? .brokenDirectory : nil
@@ -146,8 +146,9 @@ package enum ZipCentralDirectory {
             if total == listed { next = record }
             total += 1
         }
-        guard isShort else { return total - listed >= 0x1_0000 ? .uncounted(total: total) : nil }
+        if !isShort, total - listed >= 0x1_0000 { return .uncounted(total: total) }
         if let next { return .leftOut(next) }
+        guard isShort else { return nil }
         // Every entry the directory holds was listed, and only the count is wrong.
         let isWhole = total == listed && position + 4 <= directory.count
             && [endSignature, zip64EndSignature, directorySignatureSignature].contains(directory.u32(position))
@@ -201,6 +202,13 @@ package enum ZipCentralDirectory {
         /// Whether these are the figures of a ZIP64 end record, whose count
         /// holds any number of entries.
         var isZip64 = false
+
+        /// Only the narrow count can wrap. Its maximum is 65,535, so the
+        /// minimum space calculation always fits.
+        var mayHaveWrapped: Bool {
+            !isZip64 && position >= directoryOffset
+                && position - directoryOffset >= (count + 0x1_0000) * UInt64(headerSize)
+        }
     }
 
     /// The end record of the archive in `source`, read as ZIPFoundation reads
@@ -253,10 +261,12 @@ package enum ZipCentralDirectory {
         return nil
     }
 
-    /// The records in `directory`, `count` of them at most, or nil when a
-    /// header does not fit in the bytes.
+    /// The records counted in `end`, or nil when a header does not fit.
+    /// The password scan already has the directory in hand, so check for
+    /// an uncounted header here without a second pass over a sound ZIP.
     private static func parse(
-        _ directory: [UInt8], count: UInt64, checkingCancellation check: () throws -> Void
+        _ directory: [UInt8], end: EndRecord, checkingCancellation check: () throws -> Void,
+        onUncounted: () throws -> Void
     ) rethrows -> [ZipDirectoryRecord]? {
         var records: [ZipDirectoryRecord] = []
         var position = 0
@@ -265,13 +275,18 @@ package enum ZipCentralDirectory {
         let interval = 256 * 1_024
         var nextCheck = interval
         // Every record takes at least 46 bytes, so the bytes bound the count.
-        while UInt64(records.count) < count {
+        while UInt64(records.count) < end.count {
             guard let record = record(in: directory, at: &position) else { return nil }
             records.append(record)
             if position >= nextCheck {
                 try check()
                 nextCheck = position + interval
             }
+        }
+        // A wrapped count gets the exact total and the budget's refusal
+        // in shortfall. A signature or padding is not an extra file.
+        if !end.mayHaveWrapped, record(in: directory, at: &position) != nil {
+            try onUncounted()
         }
         return records
     }

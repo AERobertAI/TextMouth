@@ -225,7 +225,7 @@ package struct EBraillePackage {
         if isFolder.boolValue { return CachingFileProvider(wrapping: DirectoryFileProvider(baseURL: url)) }
         // The package guard admitted the archive by the sizes it records
         // (`PackageGuard`), so no file is read past its own.
-        let provider = ArchiveFileProvider(archive: try openArchive(at: url), holdingToDeclaredSizes: true)
+        let provider = ArchiveFileProvider(archive: try openArchive(at: url, wholeArchive: wholeArchive), holdingToDeclaredSizes: true)
         if wholeArchive { try provider.refuseShortListing(damage: EPUBParserError.damagedFile) }
         return CachingFileProvider(wrapping: provider)
     }
@@ -237,9 +237,9 @@ package struct EBraillePackage {
     /// BRF's reading says it.
     /// - Throws: `EBrailleRefusal.notAZIPArchive`, `CocoaError.fileReadNoSuchFile`,
     ///   and `EncryptedArchiveError` for a password-protected archive.
-    private static func openArchive(at url: URL) throws -> Archive {
+    private static func openArchive(at url: URL, wholeArchive: Bool) throws -> Archive {
         do {
-            return try EPUBParser.openArchive(at: url)
+            return try EPUBParser.openArchive(at: url, wholeArchive: wholeArchive)
         } catch EPUBParserError.invalidArchive {
             throw EBrailleRefusal.notAZIPArchive
         } catch EPUBParserError.fileNotFound {

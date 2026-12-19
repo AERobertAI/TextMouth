@@ -336,7 +336,7 @@ package enum EPUBParser {
     ///   `PackageGuardRefusal` when the package holds too many entries or too
     ///   much once unpacked (`PackageGuard`), and what stops a RAR or 7z
     ///   archive's stand-in (`UnlockedSources.openArchive(at:orThrow:)`).
-    package static func openArchive(at url: URL) throws -> Archive {
+    package static func openArchive(at url: URL, wholeArchive: Bool = false) throws -> Archive {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw EPUBParserError.fileNotFound(url.path)
         }
@@ -347,7 +347,9 @@ package enum EPUBParser {
         // says (`BookFormat.stopsAtCancelWhileReadingText`, B60), so it scans
         // as if Cancel had not been pressed. An eBraille book, opened here
         // too, stops at its own checks (`EBraillePackage`).
-        try ImportCancellation.$current.withValue(nil) { try UnlockedSources.refuseIfLocked(at: url) }
+        try ImportCancellation.$current.withValue(nil) {
+            try UnlockedSources.refuseIfLocked(at: url, wholeArchive: wholeArchive)
+        }
         let archive = try UnlockedSources.openArchive(at: url) { _ in EPUBParserError.invalidArchive }
         // One guard for every book kept in a package that is opened here, an
         // EPUB or an eBraille book: a package of too many entries, or of
@@ -451,7 +453,7 @@ package enum EPUBParser {
         }
         // A file that is not there is said to be missing, not to be a damaged
         // archive, as reading the metadata says it.
-        let archive = try openArchive(at: url)
+        let archive = try openArchive(at: url, wholeArchive: true)
 
         let containerXML = try extractString(archive: archive, path: containerPath)
         let opfPath = try parseContainerForOPFPath(containerXML)

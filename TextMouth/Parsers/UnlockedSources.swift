@@ -380,10 +380,13 @@ package enum UnlockedSources {
 
     /// Refuses a ZIP archive that holds encrypted files and is not unlocked
     /// for now, with the words that say a password is why (B27).
-    /// - Throws: `EncryptedArchiveError`.
-    package static func refuseIfLocked(at url: URL) throws {
+    /// - Throws: `EncryptedArchiveError`, or `FileImportError.unreadableArchive`
+    ///   if a whole listing is required and the count hides an entry.
+    package static func refuseIfLocked(at url: URL, wholeArchive: Bool = true) throws {
         guard archiveData(for: url) == nil else { return }
-        try EncryptedArchiveGuard.refuseEncrypted(at: url)
+        try EncryptedArchiveGuard.refuseEncrypted(at: url) {
+            if wholeArchive && ArchiveListing.isEnforced { throw FileImportError.unreadableArchive }
+        }
         // A protected RAR or 7z archive is refused in its own words (FMT58, FMT60).
         if ArchiveStandIn.isProtected(fileAt: url) { throw OwnArchives.passwordRequired(forFileAt: url) }
     }
