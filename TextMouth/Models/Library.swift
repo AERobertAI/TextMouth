@@ -385,8 +385,16 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
         // the setting anew (`LibrarySortState.setting`).
         folders = try container.decode([WithUnknownKeys<BookFolder>].self, forKey: .folders).map(\.value)
         folderSortSettings = try container.decodeIfPresent([String: FolderSortSetting].self, forKey: .folderSortSettings) ?? [:]
-        readingList = (try? container.decodeIfPresent(WithUnknownKeys<ReadingList>.self, forKey: .readingList))?.value
-            ?? ReadingList()
+        if let list = try? container.decode(WithUnknownKeys<ReadingList>.self, forKey: .readingList) {
+            readingList = list.value
+        } else {
+            readingList = ReadingList()
+            // A pre-list index has no key. A present but unreadable list
+            // belongs to its writer and must survive every save (B119).
+            if container.contains(.readingList) {
+                readingList.unreadable.whole = try container.decode(JSONValue.self, forKey: .readingList)
+            }
+        }
         feedShelf = FeedShelf()
         // Every other section is kept as it is, to be written back (V04).
         unknownKeys = UnknownKeys(from: decoder, besides: Self.knownKeyNames)

@@ -247,6 +247,17 @@ struct SyncProjection: Equatable, Sendable {
     /// it holds no `feed/` key, and `SyncMerge.changes` then reports no feed
     /// key at all, rather than every feed as removed. Never true in a baseline.
     private(set) var leavesFeedsAlone = false
+    /// Never infer a removal or an edit from an incomplete list (B119).
+    private(set) var leavesListAlone = false
+
+    /// A new baseline needs all three options to recognize its next
+    /// record. Keep these local defaults out of registers and the outbox.
+    mutating func seedUnreadableList(from projection: SyncProjection) {
+        guard projection.leavesListAlone else { return }
+        for (key, value) in projection.values {
+            if case .readingListOption = key { values[key] = value }
+        }
+    }
 
     /// A projection holding nothing: the baseline of a library never recorded.
     init() {
@@ -425,9 +436,12 @@ extension SyncProjection {
         values[.readingListOption(.removesFinished)] = .bool(library.readingList.removesFinished)
 
         // The feeds: what a person decided of each, never what a refresh read (FR56).
-        guard let feeds else { return SyncProjection(values: values, byHand: byHand, leavesFeedsAlone: true) }
-        values.merge(SyncFeedValues.values(of: feeds, using: encoder), uniquingKeysWith: { _, feed in feed })
-        return SyncProjection(values: values, byHand: byHand)
+        if let feeds {
+            values.merge(SyncFeedValues.values(of: feeds, using: encoder), uniquingKeysWith: { _, feed in feed })
+        }
+        var result = SyncProjection(values: values, byHand: byHand, leavesFeedsAlone: feeds == nil)
+        result.leavesListAlone = !library.readingList.unreadable.isEmpty
+        return result
     }
 }
 
@@ -682,6 +696,7 @@ extension SyncMerge {
         // Values that are new or different, and details a person has newly edited by hand.
         for (key, value) in now.values {
             if case .readingList = key { continue }
+            if now.leavesListAlone, case .readingListOption = key { continue }
             let known = baseline.values[key]
             let differs = known.map { !SyncValueCoding.isSame($0, value, for: key) } ?? true
             if differs || (now.byHand.contains(key) && !baseline.byHand.contains(key)) {
@@ -703,14 +718,17 @@ extension SyncMerge {
             case .bookmark(let book, _):
                 // A vanished book takes its bookmarks with it.
                 if now.values[.book(book, .presence)] != nil { changes[key] = .null }
-            case .readingList(let book):
-                if now.values[.book(book, .presence)] != nil { changes[key] = .null }
+            case .readingList:
+                // Membership and order are compared together below.
+                break
             default:
                 break
             }
         }
 
-        changes.merge(readingListChanges(from: baseline, to: now), uniquingKeysWith: { _, new in new })
+        if !now.leavesListAlone {
+            changes.merge(readingListChanges(from: baseline, to: now), uniquingKeysWith: { _, new in new })
+        }
         return changes
     }
 

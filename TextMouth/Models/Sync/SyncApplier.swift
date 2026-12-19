@@ -387,6 +387,9 @@ private struct SyncApplier {
     /// Orders the reading list by the winners' keys, and sets its options. The episodes and articles on it
     /// are this device's own and no key names them, so each stays behind the book it stood behind.
     private mutating func applyReadingList() {
+        // Never replace a future representation with the shorter list
+        // this version understands or acknowledge its order (B119).
+        guard source.readingList.unreadable.isEmpty else { return }
         let present = Set(library.books.filter { !$0.isFeedItem }.map(\.id)).union(booksToAdd.map(\.book.id))
         var keyed: [SyncOrderKey.SortKey: UUID] = [:]
         var withEntry = Set<UUID>()

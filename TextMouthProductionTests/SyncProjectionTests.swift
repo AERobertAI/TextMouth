@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The library as sync values, and what changed (FR43).
 final class SyncProjectionTests: XCTestCase {
@@ -163,6 +164,41 @@ final class SyncProjectionTests: XCTestCase {
         library.readingList = ReadingList(bookIDs: [books[0].id])
         let now = SyncProjection.of(library, contents: [:])
         XCTAssertEqual(SyncMerge.changes(from: baseline, to: now, atLaunch: false)[.readingList(book: books[1].id)], .null)
+    }
+
+    /// A newer writer can change one entry, an option or the entire
+    /// representation. Neither direction of sync may replace it (B119).
+    func testUnreadableListSurvivesSaveAndSync() throws {
+        let first = Fixtures.book(), second = Fixtures.book()
+        var library = Fixtures.library(books: [first, second])
+        library.readingList = ReadingList(bookIDs: [first.id, second.id], continuation: .stop)
+        let baseline = recording(library)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let decoder = JSONDecoder()
+        let sound = try encoder.encode(library)
+        XCTAssertEqual(try encoder.encode(decoder.decode(Library.self, from: sound)), sound)
+        guard case .object(var index) = try decoder.decode(JSONValue.self, from: sound) else {
+            return XCTFail("Expected an index")
+        }
+        let future: JSONValue = .object(["uuid": .string(second.id.uuidString)])
+        let partial: JSONValue = .array([.string(first.id.uuidString), future, .null])
+        let values: [JSONValue] = [.null, .string("future"), .array([future]),
+            .object(["bookIDs": partial, "continuation": .string("future"), "skipsFinished": .integer(4),
+                     "removesFinished": .bool(false)]),
+            .object(["bookIDs": future, "continuation": .string("stop"), "skipsFinished": .bool(true),
+                     "removesFinished": .bool(false)])]
+        for value in values {
+            index["readingList"] = value
+            let read = try decoder.decode(Library.self, from: encoder.encode(index))
+            let now = SyncProjection.of(read, contents: [:])
+            XCTAssertTrue(SyncMerge.changes(from: baseline, to: now, atLaunch: false).isEmpty)
+            let move = Fixtures.entry(.readingList(book: second.id), .string("A"), wall: 20)
+            let applied = SyncMerge.apply(Fixtures.registers([move]), to: read, voices: nil)
+            XCTAssertFalse(applied.appliedKeys.contains(move.key))
+            let saved = try decoder.decode(JSONValue.self, from: encoder.encode(applied.library))
+            XCTAssertEqual(saved["readingList"], value)
+        }
     }
 
     // MARK: After the library's index was lost (B98)
