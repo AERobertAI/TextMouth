@@ -587,6 +587,25 @@ final class ArchiveImportBoundsTests: XCTestCase {
         }
     }
 
+    /// An audio archive whose third of six tracks is damaged is refused
+    /// whole, never imported with the two before it; the six import once the
+    /// archive is sound (B76).
+    func testAnAudioArchiveDamagedInTheMiddleIsRefusedNotImportedInPart() throws {
+        let track = try silence(seconds: 1)
+        let tracks = (1...6).map { TestZIPEntry("0\($0).wav", track) }
+        let sound = try makeArchive("Lecture Series", tracks)
+        let damaged = try makeArchive("Lecture Series", tracks)
+        try damageHeader(.local, of: "03.wav", in: damaged)
+
+        assertImportFails(
+            damaged, at: .extractingArchive, because: "The archive is damaged, incomplete, or not a ZIP archive."
+        ) {
+            _ = try FileImportService.importAudioZipWithReport(from: damaged, toFolder: folderPath)
+        }
+        let imported = try FileImportService.importAudioZipWithReport(from: sound, toFolder: folderPath)
+        XCTAssertEqual(try BookInfo.load(from: imported.book.tmbDirectory).contentIndex?.chapters.count, 6)
+    }
+
     /// A DAISY audio book past its budget is refused before any audio is
     /// converted, the reason stating its total and the limit.
     func testDAISYAudioBookPastItsBudgetIsRefused() throws {
