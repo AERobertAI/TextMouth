@@ -501,10 +501,15 @@ extension LibraryViewModel {
     /// the main thread. That package is then the library's, and the import
     /// ends as if it had added it.
     /// - Returns: Whether the library lists `book` in that very package;
-    ///   false when it refused it, having a book with the same content.
+    ///   false if another package with this ID or content arrived first.
     func listImportedBook(_ book: Book) -> Bool {
-        library.addBook(book)
-            || library.books.contains { $0.id == book.id && FileImportService.isSameItem($0.tmbDirectory, book.tmbDirectory) }
+        // A package carries its original ID. A sync can list a different
+        // revision between identification and publication. addBook alone
+        // compares only content and would give two rows the same ID.
+        if let listed = bookByID(book.id) {
+            return FileImportService.isSameItem(listed.tmbDirectory, book.tmbDirectory)
+        }
+        return library.addBook(book)
     }
 
     /// Ends the import of a package whose book the library refused, since a
@@ -519,9 +524,19 @@ extension LibraryViewModel {
         importProgress.clear()
         let book = imported.book
         presentAlreadyInLibrary(book.title, listed: bookByID(book.id) ?? duplicateMatch(for: book))
+        // The published name may now belong to a different package, or
+        // a repair may have listed this directory under a different ID.
+        guard FileImportService.namesManagedPackage(book),
+              let identity = imported.packageIdentity,
+              !FileImportService.isSymbolicLink(book.tmbDirectory),
+              FileIdentity(of: book.tmbDirectory) == identity,
+              !library.books.contains(where: {
+                  $0.tmbDirectoryName == book.tmbDirectoryName &&
+                      FileImportService.isSameItem($0.tmbDirectory, book.tmbDirectory)
+              }) else { return }
         if imported.packageIsOwnCopy {
             discardCopy(book)
-        } else if FileImportService.namesManagedPackage(book) {
+        } else {
             do {
                 try RemovedFromLibraryMarker(book: book).write(into: book.tmbDirectory)
             } catch {

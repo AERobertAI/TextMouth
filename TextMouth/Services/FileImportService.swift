@@ -96,6 +96,9 @@ struct ImportedBook {
     /// Remove from Library Only kept, which its import takes back where it
     /// lies: that one is the listener's.
     var packageIsOwnCopy = false
+    /// Directory seen before publication or reinstatement. A new occupant
+    /// of the same path must never be deleted or marked removed on refusal.
+    var packageIdentity: FileIdentity?
 
     /// Whether the original file must stay exactly where it is: an import
     /// that left chapters or pages out never deletes it or offers to,

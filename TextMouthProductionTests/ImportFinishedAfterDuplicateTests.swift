@@ -933,6 +933,71 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertTrue(relaunched.books.isEmpty, "a launch brought back the book the listener removed")
     }
 
+    /// Open the retained package twice without waiting, once through a
+    /// link to its parent. The queue reinstates it once, and the second
+    /// request finds the listed book without touching its directory.
+    func testTwoRequestsForTheSameKeptPackageThroughALink() throws {
+        let kept = try FileImportService.importText(
+            "Written at home.", title: "Letter", author: "", fileName: "Letter.txt", toFolder: folderPath
+        ).book
+        let directory = kept.tmbDirectory
+        let identity = try XCTUnwrap(FileIdentity(of: directory))
+        let link = try makeSandboxDirectory("Links").appendingPathComponent("Shelf")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: directory.deletingLastPathComponent())
+        model.library = Library(books: [kept])
+        model.removeBooksFromLibraryOnly([kept])
+
+        model.openTMBPackage(from: link.appendingPathComponent(directory.lastPathComponent), opensReader: false)
+        model.openTMBPackage(from: directory, opensReader: false)
+        drainImports()
+
+        assertAlert(says: "“Letter” is already in your library.")
+        XCTAssertEqual(model.library.books.map(\.id), [kept.id])
+        XCTAssertEqual(FileIdentity(of: directory), identity)
+        XCTAssertFalse(RemovedFromLibraryMarker.retires(kept))
+    }
+
+    /// A directory name alone is no proof that the directory there is
+    /// still ours. Simulate a move followed by another package taking the
+    /// published name before the main queue gets the result.
+    func testRefusalLeavesANewOccupantOfThePublishedNameAlone() throws {
+        let source = try makePackageOutside("Lists")
+        let replacement = try makePackageOutside("Letters")
+        let imported = try FileImportService.importTMBPackage(FileImportService.identifyTMBPackage(at: source))
+        let published = imported.book.tmbDirectory
+        addTeardownBlock { try? FileManager.default.removeItem(at: published) }
+        let moved = source.deletingLastPathComponent().appendingPathComponent("Moved.tmb")
+        try FileManager.default.moveItem(at: published, to: moved)
+        try FileManager.default.moveItem(at: replacement, to: published)
+        let expected = try BookInfo.load(from: published).metadata.bookID
+        model.library = Library(books: [try matchingBook(titled: "Already listed", of: source)])
+
+        model.completePackageImport(imported, openAfterImport: false)
+
+        XCTAssertTrue(model.showError)
+        XCTAssertEqual(try BookInfo.load(from: published).metadata.bookID, expected)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: moved.path))
+    }
+
+    /// A sync may add another revision of this ID while a package is
+    /// copying. The library must have only one row and keep that revision.
+    func testAnIDThatArrivesWithDifferentContentPreventsASecondRow() throws {
+        let package = try makePackageOutside("Lists")
+        let source = try FileImportService.identifyTMBPackage(at: package)
+        let revision = Book(id: source.bookID, title: "Revised", format: .txt,
+                            filePath: "/Users/reader/Revised.txt", md5Hash: "changed")
+        let before = try packagesAtTheTop()
+        addToLibrary(revision, whenTheImportBegins: .copying)
+
+        model.openTMBPackage(from: package)
+        drainImports()
+
+        assertAlert(says: "“Lists” is already in your library, as “Revised”.")
+        XCTAssertEqual(model.library.books.map(\.title), ["Revised"])
+        XCTAssertEqual(try packagesAtTheTop(), before)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: package.path))
+    }
+
     /// The launch's repair lists a package it finds in no list, as one just
     /// copied in is until its import ends. That package is the library's
     /// then: it stays, and the import ends as one whose book was added.
