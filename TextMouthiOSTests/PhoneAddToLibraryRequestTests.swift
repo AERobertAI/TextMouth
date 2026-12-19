@@ -168,6 +168,71 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         XCTAssertNil(model.importPasswordRequest)
     }
 
+    /// A book another app sent, whose question waited while a book was started, as from the headphones, comes in
+    /// and doesn't open: the book that plays plays on.
+    @MainActor
+    func testABookStartedWhileTheQuestionWaitsPlaysOn() throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library()
+        defer {
+            sandbox.restore()
+            for book in model.library.books { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+        }
+        let opened = OpenedBooks(recordingFor: model)
+        let sent = try protectedCopy("Receipts", password: "first-pass")
+        PhoneImportCopier.handOver([sent], protected: LibraryViewModel.protectedFiles(in: [sent]),
+                                   to: .opened(.importAndOpen), into: model) {}
+        model.importProgress.isBookPlaying = { true }
+        model.importProtectedBooksLocked()
+        waitForQueuedImports(in: model)
+        XCTAssertEqual(model.library.books.map(\.title), ["Receipts"])
+        XCTAssertTrue(opened.ids.isEmpty, "the sent book opened over the one that plays")
+    }
+
+    /// VoiceOver hears why a password was refused at once, with its sheet still up. "Unlocked." comes as the sheet
+    /// closes, which moves VoiceOver and can cut it off, so it is said again until it was heard whole (B85), for an
+    /// added book and for an archive alike.
+    @MainActor
+    func testUnlockedIsSaidAgainWhenTheClosingSheetCutsItOff() throws {
+        let restore = CredentialStores.use(InMemoryCredentialStore())
+        let previous = VoiceOverAnnouncer.poster
+        defer {
+            restore()
+            VoiceOverAnnouncer.poster = previous
+        }
+        var heard: [String] = []
+        VoiceOverAnnouncer.poster = { announcement, _ in heard.append(announcement.message) }
+        let model = LibraryViewModel(initializeServices: false)
+        model.listenerPlace = { .library }
+        model.isScreenCovered = { false }
+        // VoiceOver is cut off in the first words it is given, and says the next to their end.
+        var isCutOff = true
+        model.whenDoneSaying = { _, ended in
+            let isWhole = !isCutOff
+            isCutOff = false
+            DispatchQueue.main.async { ended(isWhole) }
+            return true
+        }
+        let locked = try protectedCopy("Receipts", password: "first-pass")
+        XCTAssertTrue(model.askForPasswordsBeforeImporting([locked]) {})
+        XCTAssertTrue(heard.isEmpty, "the field names the question as VoiceOver lands on it")
+        model.submitImportPassword(UnlockChoice(password: Secret("wrong"), remember: false, removePassword: false))
+        XCTAssertTrue(eventually(within: 30) { model.importPasswordRequest?.state.failure != nil })
+        XCTAssertEqual(heard, [ProtectionWording.wrongPassword])
+        model.submitImportPassword(UnlockChoice(password: Secret("first-pass"), remember: false, removePassword: false))
+        XCTAssertTrue(eventually(within: 30) { heard.count == 3 })
+        XCTAssertEqual(heard, [ProtectionWording.wrongPassword, ProtectionWording.unlocked, ProtectionWording.unlocked])
+
+        waitForWordsAfterAnswers()
+        heard = []
+        isCutOff = true
+        let archive = UUID()
+        model.askCollectionPassword(id: archive, name: "Locked.zip", failure: nil, answer: CollectionAnswer())
+        model.endCollectionQuestion(id: archive, unlocked: true)
+        XCTAssertTrue(eventually(within: 10) { heard.filter { $0 == ProtectionWording.unlocked }.count == 2 })
+    }
+
     /// An archive keeps its turn. Losing a private copy during the
     /// wait is a read failure, not a succession of wrong passwords.
     @MainActor

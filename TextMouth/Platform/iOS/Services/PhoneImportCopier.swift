@@ -331,9 +331,11 @@ final class PhoneImportCopier: ObservableObject {
             guard let library else { return }
             starting()
             switch destination {
-            case .opened(.importAndOpen):
+            // A question can wait for hours. A book started meanwhile,
+            // as from the headphones, plays on like one that was playing.
+            case .opened(.importAndOpen) where !library.importProgress.isBookPlaying():
                 library.importAndOpenFiles(urls: copies, from: nil, askingForPasswords: false)
-            case .opened(.importOnly):
+            case .opened:
                 importWithoutOpening(copies, into: library, for: nil)
             case .library(let request):
                 importWithoutOpening(copies, into: library, for: request)

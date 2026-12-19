@@ -409,7 +409,7 @@ final class ImportProgress: ObservableObject {
     #if os(iOS)
     /// Whether a book plays now, which the phone's import sets: while one
     /// does, the quarters of a batch are not said over it (the spec's
-    /// "Progress").
+    /// "Progress"), and a book another app sent doesn't open in its place.
     var isBookPlaying: @MainActor () -> Bool = { false }
     #endif
 
