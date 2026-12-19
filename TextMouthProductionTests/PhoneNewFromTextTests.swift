@@ -350,6 +350,27 @@ final class PhoneNewFromTextTests: XCTestCase {
         }
     }
 
+    /// While the library can't be reached, as on a drive that isn't
+    /// connected, its folders aren't known and every text would be offered
+    /// for the Library Root. The one offer comes once the library is there.
+    func testUnsavedTextIsOfferedOnceTheLibraryIsThere() async throws {
+        let store = TextDraftStore(folder: try makeSandboxDirectory("TextDraftAway"))
+        let draft = TextDraft(title: "A", author: "", text: "A", folderPath: "Notes", addsToReadingList: false)
+        store.write(draft) { if let error = $0 { XCTFail(error) } }
+        let recovery = TextDraftRecovery()
+        let away = emptyLibrary()
+        away.noteDataDirectoryUnavailable(.folderMissing(folder: "Absent"))
+
+        recovery.scan(in: away, store: store)
+        let offeredTooSoon = await eventually(timeout: 1) { !away.importDecisions.isEmpty }
+        XCTAssertFalse(offeredTooSoon)
+
+        let there = emptyLibrary()
+        recovery.scan(in: there, store: store)
+        let offered = await eventually(timeout: 5) { !there.importDecisions.isEmpty }
+        XCTAssertTrue(offered, "The text was never offered")
+    }
+
     /// An editor whose book failed while TextMouth was away comes back with
     /// the listener. Until then nothing keeps looking for its turn, since a
     /// book playing in the background can keep TextMouth running for hours.

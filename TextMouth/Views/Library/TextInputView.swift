@@ -551,6 +551,9 @@ struct TextDraftPresentation: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onAppear { library.textDrafts.scan(in: library) }
+            .onReceive(NotificationCenter.default.publisher(for: .dataDirectoryDidBecomeAvailable)) { _ in
+                library.textDrafts.scan(in: library)
+            }
             .onReceive(library.textDrafts.ready) { origin in
                 #if os(macOS)
                 // Follow a closed window's draft to the first Library window,

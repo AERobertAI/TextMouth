@@ -250,9 +250,11 @@ final class TextDraftRecovery {
     let ready = PassthroughSubject<ImportOrigin?, Never>()
 
     /// Queue a single question for all drafts, newest first. No file is
-    /// removed by answering or ignoring it.
+    /// removed by answering or ignoring it. While the library can't be
+    /// reached its folders aren't known, so every draft would lose its own:
+    /// the presentation scans again once it can.
     func scan(in library: LibraryViewModel, store: TextDraftStore = .shared) {
-        guard !scanned else { return }
+        guard !scanned, library.dataDirectoryUnavailability == nil else { return }
         scanned = true
         Task { [weak library] in
             let drafts = await store.recover()
