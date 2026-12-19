@@ -276,7 +276,8 @@ final class PhoneImportCopier: ObservableObject {
         case .stalled(let name):
             PhoneAnnouncer.say(PhoneImportWording.downloadFailed(name))
         case .cancelled:
-            // Cancel Import's own words were said as it was pressed.
+            // The library says so as Cancel Import is pressed, or as the
+            // import it stops with this copy ends.
             break
         case .failed(let name, let description):
             let underlying = NSError(domain: NSCocoaErrorDomain, code: NSFileReadUnknownError, userInfo: [

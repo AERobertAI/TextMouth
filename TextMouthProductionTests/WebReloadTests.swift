@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthFeeds
 @testable import TextMouthParsers
 
@@ -460,6 +461,29 @@ final class WebReloadTests: CloudMaintenanceTestCase {
     }
 
     // MARK: - Reload: Never Replaced
+
+    /// A reload whose import Cancel stops keeps the book and says so in
+    /// words: it gave the bare error, "The operation couldn't be completed"
+    /// with a name from the code in it (B85).
+    func testAReloadThatCancelStopsSaysSoInWords() async throws {
+        server.serve("/harbour/ferry", page(WebTestPages.article()), page(WebTestPages.article(paragraphs: 7, about: "the night mail boat")))
+        let model = makeLibrary()
+        let book = try await addPage("/harbour/ferry", to: model)
+        let queue = model.importOperationQueue
+        queue.stepObserver = { step, _ in
+            guard step == .copying else { return }
+            DispatchQueue.main.sync { model.cancelImports() }
+            try ImportCancellation.throwIfCancelled()
+        }
+        addTeardownBlock { queue.stepObserver = nil }
+
+        let outcome = await model.reloadFromWeb(bookID: book.id, network: network)
+
+        XCTAssertEqual(outcome, .kept("“The Morning Ferry - Harbour Gazette” stays as it was. Import cancelled."))
+        let after = try current(book, in: model)
+        XCTAssertEqual(after.webSource?.lastProblem, "Import cancelled.")
+        XCTAssertEqual(after.tmbDirectoryName, book.tmbDirectoryName)
+    }
 
     /// An error never replaces the copy: the book stays, and Book
     /// Information can say why.

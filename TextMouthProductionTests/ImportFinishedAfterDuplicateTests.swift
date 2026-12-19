@@ -17,8 +17,9 @@ import XCTest
 /// Both ways of importing one book are tested, a file and text typed in
 /// (New from Text), since both end in the same question.
 ///
-/// Also here is what an import says that brings nothing in, or that ends
-/// while another's alert shows, so no import ends in silence (B85).
+/// Also here is what an import says that brings nothing in, that Cancel
+/// stops, or that ends while another's alert shows, so no import ends in
+/// silence (B85).
 ///
 /// Shared with the iPhone's unit bundle. Each test imports into a library
 /// folder of its own in the hosted tests' isolated library, with the
@@ -167,12 +168,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     func testShortImportsAreToldOnceNoneIsLeft() throws {
         let model = modelWhoseImportsTakeNoTime()
         model.observeImportActivity()
-        let folder = try makeSandboxDirectory("ShortImports")
-        let files = try ["Rosters", "Shifts", "Tide Tables"].map { name in
-            let file = folder.appendingPathComponent("\(name).txt")
-            try Data("Notes kept for \(name).".utf8).write(to: file)
-            return file
-        }
+        let files = try makeFiles(["Rosters", "Shifts", "Tide Tables"])
 
         for chosen in [files.prefix(1), files.dropFirst()] {
             model.importFiles(urls: Array(chosen), toFolder: folderPath)
@@ -465,7 +461,8 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     /// On the iPhone, Cancel can stop a file that is still being copied, so
     /// no import began, and none ends to clear the progress. It went on
     /// cancelling, and Cancel pressed while a later file was copied said
-    /// nothing (B85). Each press is now heard, and leaves nothing shown.
+    /// nothing (B85). Each press is now heard, and leaves nothing shown. Once
+    /// the progress card has gone, it is said that the import was cancelled.
     func testCancelBeforeAnyImportBeganIsHeardEachTime() {
         model.cancelImports()
         XCTAssertEqual(model.importProgress.state, ImportProgressState(), "still cancelling with nothing to cancel")
@@ -473,6 +470,59 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
         let words = ImportProgressWording.cancelling(.atNextStep)
         XCTAssertEqual(heard.map(\.words), [words, words])
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(heard.map(\.words), [words, words, "Import cancelled."])
+    }
+
+    /// "Cancelling now..." was the last word of an import of one file that
+    /// Cancel stopped (B85). It now says that it was cancelled, after the
+    /// speech under way.
+    func testAnImportThatCancelStoppedSaysSo() throws {
+        let model = self.model
+        whenAnImportBegins(.copying) {
+            DispatchQueue.main.sync { model.cancelImports() }
+            // As a reader that checks for Cancel stops.
+            try ImportCancellation.throwIfCancelled()
+        }
+
+        model.importFiles(urls: try makeFiles(["Rosters"]), toFolder: folderPath)
+        drainImports()
+        waitForWordsAfterAnswers()
+
+        XCTAssertEqual(heard.map(\.words), [ImportProgressWording.cancelling(.afterThisBook), "Import cancelled."])
+        XCTAssertTrue(Self.waitsForSpeechUnderWay(try XCTUnwrap(heard.last).priority), "it cuts off the press's words")
+        XCTAssertTrue(model.library.books.isEmpty, "imported: \(model.library.books.map(\.title))")
+        XCTAssertFalse(model.showError, model.errorMessage ?? "")
+    }
+
+    /// A book the library already holds, whose import Cancel did not stop, is
+    /// not asked about, and its copy goes. Nothing said so (B85): it is told
+    /// of as one that was cancelled, and the library keeps what it had.
+    func testACopyWhoseImportEndsAfterCancelSaysItWasCancelled() throws {
+        try importFile("Atlas of Tides")
+        let listed = model.library.books.map(\.tmbDirectoryName)
+        heard = []
+        let model = self.model
+        whenAnImportBegins(.copying) { DispatchQueue.main.sync { model.cancelImports() } }
+
+        try importFile("Atlas of Tides")
+        waitForWordsAfterAnswers()
+
+        XCTAssertEqual(heard.map(\.words), [ImportProgressWording.cancelling(.afterThisBook), "Import cancelled."])
+        XCTAssertTrue(model.importDecisions.isEmpty, "a cancelled import asked its question")
+        XCTAssertEqual(model.library.books.map(\.tmbDirectoryName), listed)
+    }
+
+    /// What short imports left to tell before Cancel is said before it, in
+    /// one announcement, and two presses of Cancel are told of once.
+    func testWhatIsLeftToTellKeepsItsOrder() {
+        var left = ImportWordsToTell()
+        left.add(end: "Finished importing “Rosters.txt”.")
+        left.add(note: "Import cancelled.")
+        left.add(note: "Import cancelled.")
+
+        XCTAssertEqual(left.take(), "Finished importing “Rosters.txt”. Import cancelled.")
+        XCTAssertNil(left.take())
     }
 
     /// "Cancelling after this book..." was the last word of an import that
@@ -862,10 +912,17 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     /// sync, or an answer to another import's question, can at any moment.
     private func addToLibrary(_ book: Book, whenTheImportBegins step: ImportStep) {
         let model = self.model
+        whenAnImportBegins(step) {
+            DispatchQueue.main.sync { _ = model.library.addBook(book) }
+        }
+    }
+
+    /// Runs `act` on the import's own thread as an import begins `step`,
+    /// until the test ends. What it throws ends that import.
+    private func whenAnImportBegins(_ step: ImportStep, _ act: @escaping @Sendable () throws -> Void) {
         let queue = model.importOperationQueue
         queue.stepObserver = { reached, _ in
-            guard reached == step else { return }
-            DispatchQueue.main.sync { _ = model.library.addBook(book) }
+            if reached == step { try act() }
         }
         addTeardownBlock { queue.stepObserver = nil }
     }
@@ -893,11 +950,19 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     /// own, as Add to Library does, and waits for the import to end. The
     /// same title gives the same file, so a second call imports a copy.
     private func importFile(_ title: String) throws {
-        let directory = try makeSandboxDirectory("ImportFinished")
-        let file = directory.appendingPathComponent("\(title).txt")
-        try Data("Notes kept for \(title): coil the line and dry it before stowing.".utf8).write(to: file)
-        model.importFiles(urls: [file], toFolder: folderPath)
+        model.importFiles(urls: try makeFiles([title]), toFolder: folderPath)
         drainImports()
+    }
+
+    /// Writes a plain-text file for each of `titles`, with words of its own,
+    /// outside the library. The same title gives the same file.
+    private func makeFiles(_ titles: [String]) throws -> [URL] {
+        let directory = try makeSandboxDirectory("ImportFinished")
+        return try titles.map { title in
+            let file = directory.appendingPathComponent("\(title).txt")
+            try Data("Notes kept for \(title): coil the line and dry it before stowing.".utf8).write(to: file)
+            return file
+        }
     }
 
     /// Imports a second of silence named `name`, written in `directory` with

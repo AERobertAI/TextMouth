@@ -23,10 +23,13 @@ extension LibraryViewModel {
 
     /// Asks `decision` once every question queued before it is settled. A
     /// question whose batch was cancelled is withdrawn at once instead,
-    /// unasked (`withdraw(_:)`).
+    /// unasked (`withdraw(_:)`). When it was about a duplicate, its import
+    /// ran to its end and still brought no book in, so it is told of as one
+    /// that Cancel stopped (B85).
     func ask(_ decision: ImportDecision) {
         guard !decision.request.isCancelled else {
             withdraw(decision)
+            if case .duplicate = decision.kind { tellImportCancelled() }
             return
         }
         importDecisions.enqueue(decision)

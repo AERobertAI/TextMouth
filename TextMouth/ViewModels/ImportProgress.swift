@@ -281,9 +281,11 @@ struct ImportWordsToTell {
     /// Whether nothing is left to tell.
     var isEmpty: Bool { sentences.isEmpty }
 
-    /// Adds what the listener needs to hear of a book that came in, such as
-    /// where Replace Existing kept the old copy's text.
+    /// Adds what the listener needs to hear of an import, such as where
+    /// Replace Existing kept the old copy's text. The same sentence is never
+    /// said twice, as after two quick presses of Cancel.
     mutating func add(note words: String) {
+        guard !sentences.contains(where: { $0.words == words }) else { return }
         sentences.append(Sentence(words: words, isEnd: false))
     }
 
@@ -320,7 +322,8 @@ struct ImportWordsToTell {
 /// VoiceOver hears an import that runs long without having to find the
 /// overlay (FR10): each quarter of a ZIP batch's books, once, and how the
 /// import ended; and, at once, that Cancel was pressed, and then that the
-/// import came in whole, when Cancel did not stop it. The end of an import
+/// import came in whole, when Cancel did not stop it, or else that it was
+/// cancelled (`LibraryViewModel.tellImportCancelled()`). The end of an import
 /// that ran shorter than `announcedAfter` is said at once only on the phone.
 /// The Mac tells the short ones together once none is left, so a hundred
 /// small files are one sentence (`LibraryViewModel.tellEnd`, B85).

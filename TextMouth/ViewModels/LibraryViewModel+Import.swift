@@ -599,25 +599,45 @@ extension LibraryViewModel {
     /// Stops the ZIP imports under way and those waiting behind them (TODO
     /// I05): a running batch stops before its next entry or book, keeps the
     /// books it already imported, and its summary says where it stopped; a
-    /// waiting ZIP import never starts. The import overlay's Cancel button
-    /// calls this, and the overlay says the imports are cancelling in place
-    /// of the time left (FR10). Every question the stopped imports raised is
-    /// withdrawn with them, and one they raise later is never asked (TODO
-    /// I01): a duplicate's new copy is discarded, an original file is kept,
-    /// and a ZIP archive's books stay where they are. Imports started
+    /// waiting ZIP import never starts. The import overlay's Cancel
+    /// button calls this, and the overlay says the imports are cancelling in
+    /// place of the time left (FR10). Once they have stopped, VoiceOver hears
+    /// that too (`endCancelledImport()`). Every question the stopped imports
+    /// raised is withdrawn with them, and one they raise later is never asked
+    /// (TODO I01): a duplicate's new copy is discarded, an original file is
+    /// kept, and a ZIP archive's books stay where they are. Imports started
     /// afterwards, and their questions, are not affected.
     func cancelImports() {
         importOperationQueue.cancelEnqueued()
         // On the phone Cancel also stops files still being copied, before
-        // any import of theirs is queued. No import then ends to clear the
-        // progress, which would stay cancelling and keep the next Cancel
-        // from being heard (B85).
+        // any import of theirs is queued. No import then ends to say so, or
+        // to clear the progress, which would stay cancelling and keep the
+        // next Cancel from being heard (B85).
         let nothingBegan = !isImporting && importProgress.state == ImportProgressState()
         importProgress.cancel()
         if nothingBegan {
-            importProgress.clear()
+            endCancelledImport()
         }
         withdrawCancelledImportDecisions()
+    }
+
+    /// Ends an import that Cancel stopped. VoiceOver hears so once for each
+    /// press, from the first import to end after it: "Cancelling now..." was
+    /// the last word, and nobody heard that it had stopped (B85). That end
+    /// clears the progress, so the others add nothing. Nor is anything
+    /// added to what an alert or other words said of an import, since such
+    /// an end clears the progress too.
+    private func endCancelledImport() {
+        guard importProgress.state.isCancelling else { return }
+        importProgress.clear()
+        tellImportCancelled()
+    }
+
+    /// Has VoiceOver hear that an import was cancelled, once the overlay it
+    /// was cancelled in has closed.
+    func tellImportCancelled() {
+        importWordsToTell.add(note: ImportCancelled().localizedDescription)
+        bringWhatWaitsOnceClosed()
     }
 
     // MARK: - The Import Queue's Activity (FR10)
@@ -697,10 +717,11 @@ extension LibraryViewModel {
         let chapterNames = self.chapterNames
         enqueueImport { [weak self] in
             guard let self = self else { return }
-            // A ZIP import cancelled while it waited never starts, and says
-            // nothing: the batch that was running reports the cancel.
+            // A ZIP import cancelled while it waited never starts. The batch
+            // that was running reports the cancel, and with none, this does.
             guard !cancellation.isCancelled else {
                 ImportCancellation.log(url.lastPathComponent, stopped: "before it started")
+                DispatchQueue.main.async { self.endCancelledImport() }
                 return
             }
             let didAccess = url.startAccessingSecurityScopedResource()
@@ -750,8 +771,10 @@ extension LibraryViewModel {
                 }
             } catch is CollectionImportDeclined {
                 // The person cancelled the archive's question: nothing is
-                // added, and nothing more is said.
+                // added, and nothing more is said, unless the overlay's
+                // Cancel took the question away.
                 ImportCancellation.log(url.lastPathComponent, stopped: "at its question")
+                DispatchQueue.main.async { self.endCancelledImport() }
             } catch is ImportCancelled {
                 // Cancelled while the RAR archive was unpacked: said as a ZIP
                 // batch cancelled while it was extracted is.
@@ -1059,8 +1082,11 @@ extension LibraryViewModel {
     private func presentImportError(_ error: Error) {
         // An import the reader cancelled (the Cancel button killed the
         // conversion it was waiting on) is no failure, and has nothing to
-        // alert: the overlay clears as the queue empties.
-        guard !(error is ImportCancelled) else { return }
+        // alert.
+        guard !(error is ImportCancelled) else {
+            endCancelledImport()
+            return
+        }
         importProgress.end(.failure)
         #if os(iOS)
         // The phone's alert for a failed import is titled as the spec asks.
