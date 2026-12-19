@@ -31,6 +31,7 @@ A talking book's placeholder chapter names are named from its audio on the Mac (
 
 - `DAISYAudioConverter.convert(from:version:toDirectory:)` returns a `DAISYAudioConversion`: the manifest and `language`, the first non-empty `dc:language` of the OPF or the NCC (`DAISY202NCCResult.language`), empty when the book gives none.
   `convertToAudioBook` still returns the manifest alone.
+  While copying audio (`copyIfNeeded`), a missing track is skipped with a warning, while `ImportCancelled`, `ArchiveBudgetError`, and a full disk (`ErrorLogDescription.isOutOfSpace`) stop the copy and propagate.
 - `importDAISYAudioZipWithReport(...chapterNames:)` runs, in order: the conversion; `ImportCancellation.throwIfCancelled()`; `nameChapters(of:audioDirectory:by:run:in:)`; the write of `manifest.json`; and `publishReadableBook`, wrapped in `finishingImport(afterNaming:)`.
   The check after the conversion is what makes Cancel stop the import there, where a DAISY ZIP's conversion used to ignore it.
 - Only the library's import of an archive passes a recognizer: `LibraryViewModel.importZipAsync` reads `LibraryViewModel.chapterNames` on the main actor and hands it to `importCollection(...chapterNames:)`.

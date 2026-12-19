@@ -135,7 +135,7 @@ How books are added is in [Adding books](adding-books.md).
   It converts a CAF file with TextMouth's own FFmpeg, and what an 8-bit or a 128-bit floating-point CAF file does there isn't measured yet (FU58).
 
 ### A book package that is too large
-<!-- id: book-package-too-large; keys: too many files, once unpacked, zip bomb, EPUB, eBraille, packed folder, FU44, PackageGuard; status: incomplete; issues: B76, FU48; src: TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/ArchiveEntryReader.swift -->
+<!-- id: book-package-too-large; keys: too many files, once unpacked, zip bomb, EPUB, eBraille, packed folder, FU44, PackageGuard; status: incomplete; issues: FU48; src: TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/ArchiveEntryReader.swift -->
 
 - An EPUB, an eBraille book, or a book kept unpacked in a folder, which TextMouth packs to know its checksum, is refused before any of it is read when its package holds too much; a DAISY or BARD book in a ZIP has no such check, and each file it reads is held to its own limit.
   Each refusal names no format and ends "Get a fresh copy of the book, then import it again.":
@@ -146,7 +146,9 @@ How books are added is in [Adding books](adding-books.md).
   Get a fresh copy of the book, then import it again."
 - A file whose ZIP records 2^63 bytes or more is refused as [past a limit](reads-pages-and-limits.md#the-64-mb-limit), or as [damaged](#xml-parts-textmouth-cant-safely-read) if only its compressed size is that large, never a crash (B61).
 - A ZIP that puts a file's start at 2^63 bytes or more doesn't crash an import.
-  A damaged ZIP may leave out the files after the damage.
+  A damaged ZIP, or a book or document kept in one, is refused, never imported with files missing, in words such as "The archive is damaged, incomplete, or not a ZIP archive."
+  A ZIP of more than 65,535 files whose count wrapped without ZIP64 is refused as holding too many files.
+  Only an EPUB still imports without the chapters it lost, and its report names each.
 - If you turn on "Also write to the library's copy of the EPUB file" in Book Information, Save refuses to rewrite an EPUB whose list of files ends early or gives a file a size larger than the whole book.
   Nothing changes, and the message names the file when it can, as in "The file “OPS/notes.xhtml” in this book is damaged or incomplete: the archive records it, but it could not be read."
 - Left (FU48): a book kept unpacked in a folder meets the check only after it is packed, which a folder cannot make larger.
