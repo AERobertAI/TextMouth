@@ -33,6 +33,22 @@ struct LibrarySearchPlace: Equatable, Sendable {
     /// announcement say: the folder's own name, or the view's.
     let name: String
 
+    /// Whether `other` is this very place: the same folder, or the view of
+    /// the same name, whatever rows the view lists at the moment. A view's
+    /// rows change as its books are opened (Unopened, Recently Opened), and
+    /// that alone is no reason to take a search's results away.
+    func isTheSamePlace(as other: LibrarySearchPlace) -> Bool {
+        guard name == other.name else { return false }
+        switch (kind, other.kind) {
+        case (.folder(let path), .folder(let otherPath)):
+            return path == otherPath
+        case (.view, .view):
+            return true
+        case (.folder, .view), (.view, .folder):
+            return false
+        }
+    }
+
     /// The place the Library shows at `location`, or nil where it shows
     /// nothing a search can be kept to: the top of Folders, which with its
     /// subfolders is the whole library, and a view that lists feeds alone,
