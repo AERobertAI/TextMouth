@@ -208,6 +208,7 @@ private struct SyncHistory {
             let application = await engine.application(for: library, voices: nil)
             library = application.library
             library.books += application.booksToAdd.map(\.book)
+            for id in application.booksToRemove { library.removeBook(id: id) }
             if quitApply { await engine.setStopAfter { if $0 == .apply { throw Quit.now } } }
             do {
                 try await engine.didApply(application, keys: application.appliedKeys)

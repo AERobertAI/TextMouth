@@ -20,8 +20,9 @@ extension SyncMerge {
     ///     uploaded or took last. A book whose winning content names another manifest is listed in
     ///     `SyncApplication.contentUpdates` (B37), and so is a book this device knows no content of.
     /// - Note: In `SyncApplication.library` the books to remove are gone and
-    ///   the reading list names the books to add, whose rows the host adds
-    ///   (so the list is whole once it has). A new book's row has no
+    ///   the reading list names the books to add, whose rows the host adds,
+    ///   and still those to remove, which leave it as the host removes them
+    ///   (so the list is right once it has). A new book's row has no
     ///   package: its `filePath` and `tmbDirectoryName` are empty, for the
     ///   host to fill when it makes the placeholder.
     static func apply(
@@ -402,7 +403,10 @@ private struct SyncApplier {
         // Never replace a future representation with the shorter list
         // this version understands or acknowledge its order (B119).
         guard source.readingList.unreadable.isEmpty else { return }
-        let present = Set(library.books.filter { !$0.isFeedItem }.map(\.id)).union(booksToAdd.map(\.book.id))
+        // A book to remove keeps its place until the host removes it, which takes it off the list as well. It can have to
+        // wait, as an open book does: gone from the list before it goes, it would be sent as taken off the list here.
+        let leaving = booksToRemove.filter(source.readingList.contains)
+        let present = Set(library.books.filter { !$0.isFeedItem }.map(\.id)).union(booksToAdd.map(\.book.id)).union(leaving)
         var keyed: [SyncOrderKey.SortKey: UUID] = [:]
         var withEntry = Set<UUID>()
         for (key, entry) in entries {

@@ -432,6 +432,36 @@ final class SyncTwoDeviceTests: XCTestCase {
         XCTAssertEqual(mac.books.map(\.id), [other.id])
     }
 
+    /// A book deleted on one device while it is open on the other keeps its place on the Reading List there too, until
+    /// its reader closes. Nothing is sent of it: it was sent as taken off the list by the device it was open on. Its place
+    /// is the one its key gives it, among what else arrived. At any other, a book would get a new key, sent as a change.
+    func testABookDeletedWhileOpenKeepsItsPlaceOnTheListUntilItCloses() async throws {
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("two-devices-open-on-the-list"))
+        let before = SyncTestFixtures.book(title: "Harbor Signals"), open = SyncTestFixtures.book(title: "Tide Tables")
+        let after = SyncTestFixtures.book(title: "Ferry Timetables")
+        var onMac = SyncTestFixtures.library(books: [before, open, after])
+        onMac.readingList = ReadingList(bookIDs: onMac.books.map(\.id))
+        try await world.mac.engine.record(library: onMac)
+        for book in onMac.books { try await world.mac.engine.recordContent(SyncTestFixtures.content(of: book), for: book.id) }
+        _ = try await world.sync(world.mac.engine, holding: onMac)
+        let shared = try await world.sync(world.phone.engine, holding: Library()).library
+
+        // The Mac moves the open book up, and then deletes it and lists another first.
+        onMac.readingList.move(open.id, .up)
+        try await world.mac.engine.record(library: onMac)
+        onMac.removeBook(id: open.id)
+        onMac.readingList.move(after.id, .up)
+        _ = try await world.sync(world.mac.engine, holding: onMac)
+        let waiting = try await world.sync(world.phone.engine, holding: shared, open: [open.id])
+        XCTAssertEqual(Set(waiting.library.readingList.bookIDs), [before.id, open.id, after.id])
+        XCTAssertEqual(waiting.library.readingList.bookIDs.filter { $0 != open.id }, [after.id, before.id])
+        XCTAssertEqual(waiting.sentBack, 0)
+        let closed = try await world.sync(world.phone.engine, holding: waiting.library)
+        XCTAssertEqual(closed.library.books.count, 2)
+        XCTAssertEqual(closed.library.readingList.bookIDs, [after.id, before.id])
+        XCTAssertEqual(closed.sentBack, 0)
+    }
+
     /// The listener moves on in a book while a merge takes it off the Reading List. The place is their own change, and
     /// the list is the merge's: sent again as taken off here and now, it would win over the other device's later wish.
     func testListeningMeanwhileDoesNotSendTheMergesListBack() async throws {

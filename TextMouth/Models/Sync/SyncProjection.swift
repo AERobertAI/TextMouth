@@ -334,11 +334,14 @@ struct SyncProjection: Equatable, Sendable {
     /// different and send it as a change made here, stamped then: over what another device has chosen since, and
     /// late enough to bring back a book deleted there.
     mutating func absorbApplied(_ keys: Set<SyncKey>, from winners: SyncRegisters, own: [SyncKey: JSONValue] = [:]) {
-        for key in keys.sorted(by: { $0.text < $1.text }) {
-            guard var entry = winners.entries[key] else { continue }
+        let landed = keys.compactMap { key -> SyncEntry? in
+            guard var entry = winners.entries[key] else { return nil }
             if let value = own[key] { entry.value = value }
-            absorb(entry)
+            return entry
         }
+        // Removal marks last: a removed book or folder takes all its keys with it, its place on the list too.
+        for entry in landed where !entry.key.marksRemoval(entry.value) { absorb(entry) }
+        for entry in landed where entry.key.marksRemoval(entry.value) { absorb(entry) }
         // What a new row holds under a key whose winner could not land.
         for (key, value) in own where !keys.contains(key) { values[key] = value }
     }

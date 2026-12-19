@@ -123,7 +123,7 @@ final class SyncApplyTests: XCTestCase {
 
     // MARK: Removal
 
-    /// A removal mark later than everything else removes the book, and takes it off the reading list.
+    /// A removal mark later than everything else removes the book. It leaves the reading list when the host removes it.
     func testRemovalMarkRemovesTheBook() {
         let book = Fixtures.book(), kept = Fixtures.book()
         var library = Fixtures.library(books: [book, kept])
@@ -134,7 +134,10 @@ final class SyncApplyTests: XCTestCase {
         ], to: library)
         XCTAssertEqual(application.booksToRemove, [book.id])
         XCTAssertEqual(application.library.books.map(\.id), [kept.id])
-        XCTAssertEqual(application.library.readingList.bookIDs, [kept.id])
+        XCTAssertEqual(application.library.readingList.bookIDs, [book.id, kept.id])
+        var host = application.library
+        for id in application.booksToRemove { host.removeBook(id: id) }
+        XCTAssertEqual(host.readingList.bookIDs, [kept.id])
     }
 
     /// A change later than the removal brings the book back.
