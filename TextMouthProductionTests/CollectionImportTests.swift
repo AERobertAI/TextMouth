@@ -505,8 +505,10 @@ final class CollectionImportTests: XCTestCase {
             }.announcements.map(\.message)
         }
 
-        XCTAssertEqual(heard { model.cancelCollectionQuestion() }, [])
-        XCTAssertEqual(heard { model.cancelImports() }, ["Cancelling...", "Import cancelled."])
+        // The question says its title as it comes up.
+        let asked = "Unlock “Two Locked Books.zip”"
+        XCTAssertEqual(heard { model.cancelCollectionQuestion() }, [asked])
+        XCTAssertEqual(heard { model.cancelImports() }, [asked, "Cancelling...", "Import cancelled."])
         XCTAssertNil(model.collectionQuestion)
         XCTAssertFalse(model.showError, model.errorMessage ?? "")
         XCTAssertTrue(model.library.books.isEmpty)
