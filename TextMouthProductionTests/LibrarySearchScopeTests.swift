@@ -193,7 +193,8 @@ private final class FakeLibrary {
                 self.requests.append(request)
                 return self.books
             },
-            searchableIDs: { self.searchableIDs }
+            searchableIDs: { self.searchableIDs },
+            choice: { self.place }
         )
     }
 }
@@ -314,6 +315,12 @@ final class LibrarySearchScopeModelTests: XCTestCase {
         let model = makeModel(library)
         XCTAssertEqual(model.scope, .wholeLibrary)
         XCTAssertFalse(model.includesFeeds)
+        // Opening and returning to the Mac window must not evaluate a
+        // view's filter just to display the second menu item.
+        model.refreshShownPlace()
+        model.refreshShownPlace()
+        XCTAssertEqual(model.shownPlace, trees)
+        XCTAssertEqual(library.placeReads, 0)
         model.query = "needle"
         await waitForSearch(model)
         XCTAssertEqual(library.requests, [LibrarySearchRequest()])

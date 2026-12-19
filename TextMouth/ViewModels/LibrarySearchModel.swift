@@ -510,10 +510,11 @@ final class LibrarySearchModel: ObservableObject {
     /// the front, the Library's window having moved meanwhile. A new
     /// place must not leave the old place's matches under its name.
     func refreshShownPlace() {
-        let current = source.shownPlace()
+        let needsRows = scope == .shownPlace && !query.isEmpty
+        let current = (needsRows ? source.shownPlace : source.choice ?? source.shownPlace)()
         guard current != shownPlace else { return }
         shownPlace = current
-        if scope == .shownPlace, !query.isEmpty { changeSelection() }
+        if needsRows { changeSelection() }
     }
 
     /// A selection change invalidates even visible results. In particular,

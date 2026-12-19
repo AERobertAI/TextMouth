@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 import TextMouthSearch
 
 // MARK: - Where Search Library Searches
@@ -41,12 +42,9 @@ struct LibrarySearchPlace: Equatable, Sendable {
         switch location.view.kind {
         case .folders:
             guard !location.folderPath.isEmpty else { return nil }
-            let name = location.folderPath.split(separator: "/").last.map(String.init) ?? location.folderPath
-            return LibrarySearchPlace(kind: .folder(path: location.folderPath), name: name)
-        case .readingList:
-            return LibrarySearchPlace(kind: .view(listed: Set(listed().map(\.id))), name: location.view.name)
-        case .filter:
-            guard location.view.filter?.listsOnlyFeeds != true else { return nil }
+            return LibrarySearchPlace(kind: .folder(path: location.folderPath), name: location.name)
+        case .readingList, .filter:
+            guard !location.listsOnlyFeeds else { return nil }
             return LibrarySearchPlace(kind: .view(listed: Set(listed().map(\.id))), name: location.view.name)
         }
     }
@@ -108,6 +106,9 @@ struct LibrarySearchSource {
     /// whose search texts a sweep keeps; nil where the books of a search of
     /// the whole library are all there is, as in tests of the search itself.
     var searchableIDs: (@MainActor () -> Set<UUID>)? = nil
+    /// Just the choice's name and kind, without evaluating a view's
+    /// filter or measuring files for a view limited by File Size.
+    var choice: (@MainActor () -> LibrarySearchPlace?)? = nil
 }
 
 extension LibraryViewModel {
@@ -121,22 +122,34 @@ extension LibraryViewModel {
             shownPlace: { [weak self] in
                 guard let self, let location = self.shownLocation else { return nil }
                 return LibrarySearchPlace.shown(at: location) {
-                    self.books(listedAt: location, context: self.filterContext(for: location))
+                    // A limited view sorted by File Size can enumerate
+                    // folders for its ranking. Leave cloud files in place.
+                    DatalessFiles.withoutDownloading {
+                        self.books(listedAt: location, context: self.filterContext(for: location))
+                    }
                 }
             },
             books: { [weak self] request in
                 guard let self else { return [] }
                 var request = request
                 if request.includesFeeds {
-                    request.feedTitles = Dictionary(
-                        self.feeds.feeds.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first }
-                    )
-                    request.feedFolderPaths = self.feedFolderPathsByFeedID()
+                    // No title sort is needed for a lookup. Only folder
+                    // searches need paths, indexed once for all feeds.
+                    let records = self.feeds.store.records
+                    request.feedTitles = records.mapValues { $0.feed.title }
+                    if case .folder = request.place?.kind {
+                        let paths = Dictionary(self.library.folders.map { ($0.id, $0.fullPath) }, uniquingKeysWith: { first, _ in first })
+                        request.feedFolderPaths = records.compactMapValues { paths[$0.feed.folderID] }
+                    }
                 }
                 return LibrarySearchSelection.books(in: self.library, request: request)
             },
             searchableIDs: { [weak self] in
                 Set(self?.library.books.lazy.filter { !$0.tmbDirectoryName.isEmpty }.map(\.id) ?? [])
+            },
+            choice: { [weak self] in
+                guard let location = self?.shownLocation else { return nil }
+                return LibrarySearchPlace.shown(at: location) { [] }
             }
         )
     }
