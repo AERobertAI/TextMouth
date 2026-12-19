@@ -100,7 +100,7 @@ final class PhoneFeedFocusTests: XCTestCase {
 
     /// The request the Library keeps while the item's book is open in the reader, from a list whose rows were `rows`.
     private func returning(_ rows: [PhoneRowID]) -> PhoneFeedFocusRequest? {
-        PhoneFeedFocusRequest.returning(toBook: bookID, link: FeedBookLink(feedID: feedID, itemID: itemID), among: rows)
+        PhoneFeedFocusRequest.returning(toBook: bookID, itemRow: itemRow, among: rows)
     }
 
     /// Back from a downloaded episode goes to its row: its book's while the download is here, and the item's own once the
@@ -128,11 +128,11 @@ final class PhoneFeedFocusTests: XCTestCase {
     /// book by no row, as when a download from another folder opens over it, keeps nothing to return to, so focus is
     /// left where VoiceOver has it.
     func testBackFromABookWithNoRowHereAsksForNothing() throws {
-        let ordinary = try XCTUnwrap(PhoneFeedFocusRequest.returning(toBook: bookID, link: nil, among: rows))
+        let ordinary = try XCTUnwrap(PhoneFeedFocusRequest.returning(toBook: bookID, itemRow: nil, among: rows))
         XCTAssertEqual(ordinary.rowOnReturn(in: rows), book)
         XCTAssertEqual(ordinary.rowOnReturn(in: [before, itemRow, after]), after)
 
         XCTAssertNil(returning([before, after]))
-        XCTAssertNil(PhoneFeedFocusRequest.returning(toBook: bookID, link: nil, among: [before, itemRow, after]))
+        XCTAssertNil(PhoneFeedFocusRequest.returning(toBook: bookID, itemRow: nil, among: [before, itemRow, after]))
     }
 }

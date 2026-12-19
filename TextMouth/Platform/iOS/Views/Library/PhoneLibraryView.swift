@@ -635,7 +635,7 @@ struct PhoneLibraryView: View {
     /// (`PhoneSession.open(_:shownAt:readingListRequests:)`, FR88).
     private func openBook(_ bookID: UUID) {
         guard let book = library.bookByID(bookID) else { return }
-        leave(.returning(toBook: bookID, link: book.feedLink, among: rows.rowIDs))
+        leave(rowToReturnTo(fromBook: bookID))
         guard model.session.open(book, shownAt: rows.location) != nil else { return }
         model.showReader()
     }
@@ -670,6 +670,18 @@ struct PhoneLibraryView: View {
         searchFieldFocused = false
     }
 
+    /// The row focus returns to from the reader of the book `bookID`: the
+    /// book's own, or its feed item's, whichever this screen lists by then;
+    /// nil when it lists neither now.
+    private func rowToReturnTo(fromBook bookID: UUID) -> PhoneFeedFocusRequest? {
+        let linked = library.feeds.store.item(linkedTo: bookID)
+        return .returning(
+            toBook: bookID,
+            itemRow: linked.map { .feedItem(feedID: $0.feed.id, itemID: $0.item.id) },
+            among: rows.rowIDs
+        )
+    }
+
     /// The reader opened on the book `bookID` without a book's row being
     /// pressed, as a feed's item opens it (`PhoneSession.showReaderRequests`):
     /// the screen it covers remembers the book's row, when it lists one. The
@@ -677,9 +689,7 @@ struct PhoneLibraryView: View {
     private func readerOpened(onBook bookID: UUID) {
         let covered = PhoneRoute.leavingReader(model.path).last
         guard covered == (isFolderScreen ? .folder(path: rows.location.folderPath) : nil),
-              let row = PhoneFeedFocusRequest.returning(
-                  toBook: bookID, link: library.bookByID(bookID)?.feedLink, among: rows.rowIDs
-              ) else { return }
+              let row = rowToReturnTo(fromBook: bookID) else { return }
         leave(row)
     }
 

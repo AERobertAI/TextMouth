@@ -54,13 +54,12 @@ struct PhoneFeedFocusRequest: Equatable, Sendable {
     /// The request that returns focus to the book `bookID` once its reader, opened over a list whose rows are `rows`,
     /// is left; nil when that list doesn't show the book.
     ///
-    /// The book of a feed's episode or article (`link`) has two rows, and a feed's folder lists one at a time: the book's
-    /// own while its download is here, and the item's, before the download and once the book is in the library. Whichever
-    /// the list shows now, focus follows the book to the other if they have changed places by the return: the item
-    /// downloaded, or Move to Library… was chosen in the reader (FR101), or a rule of the feed deleted the download.
-    static func returning(toBook bookID: UUID, link: FeedBookLink?, among rows: [PhoneRowID]) -> PhoneFeedFocusRequest? {
+    /// The book of a feed's episode or article has two rows, and the feed's folder lists one at a time: the book's own
+    /// while its download is here, and the item's (`itemRow`), before the download and once the book is in the library.
+    /// Whichever the list shows now, focus follows the book to the other if they have changed places by the return: the
+    /// item downloaded, or Move to Library… was chosen in the reader (FR101), or a rule of the feed deleted the download.
+    static func returning(toBook bookID: UUID, itemRow: PhoneRowID?, among rows: [PhoneRowID]) -> PhoneFeedFocusRequest? {
         let bookRow = PhoneRowID.book(bookID)
-        let itemRow = link.map { PhoneRowID.feedItem(feedID: $0.feedID, itemID: $0.itemID) }
         if rows.contains(bookRow) {
             return PhoneFeedFocusRequest(row: bookRow, successor: itemRow, oldRows: rows)
         }
