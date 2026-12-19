@@ -356,7 +356,10 @@ class SoundEffectService: ObservableObject {
         didSet { save(soundsEnabled, as: Self.enabledPreference) }
     }
     @Published var assignments: [SoundEvent: String] {
-        didSet { save(assignments, as: Self.assignmentsPreference) }
+        didSet {
+            save(assignments, as: Self.assignmentsPreference)
+            reportUnavailableSounds(previously: oldValue)
+        }
     }
     @Published var volume: Float {
         didSet { save(volume, as: Self.volumePreference) }
@@ -410,6 +413,7 @@ class SoundEffectService: ObservableObject {
         soundsEnabled = Self.enabledPreference.read(from: preferences)
         volume = Self.volumePreference.read(from: preferences)
         assignments = Self.assignmentsPreference.read(from: preferences)
+        reportUnavailableSounds(previously: [:])
         storeObserver = PreferenceObserver(keys: Self.preferenceKeys, in: preferences) { [weak self] _ in
             self?.followStore()
         }
@@ -480,6 +484,19 @@ class SoundEffectService: ObservableObject {
         .skipForward: .threeUp, .skipBackward: .threeDown,
         .whereAmIStart: .highUp, .whereAmIEnd: .highDown,
     ]
+
+    /// Report an unavailable choice once when the app loads or the event's
+    /// assignment changes. A redraw, another config save or another cue
+    /// should never repeat it. Quote even a name containing a line break.
+    private func reportUnavailableSounds(previously old: [SoundEvent: String]) {
+        for (event, name) in assignments where old[event] != name && name != Self.noSound {
+            guard Self.soundFile(named: name) == nil else { continue }
+            DiagnosticLog.event(
+                .storage,
+                "SOUND_EFFECT_UNAVAILABLE: soundEffectAssignments.\(event.rawValue) keeps \(String(reflecting: name)), using \(chosenSound(for: event)) here"
+            )
+        }
+    }
 
     /// Resolve the choice for both the picker and the player, without
     /// rewriting a preference that may still work on the other device.

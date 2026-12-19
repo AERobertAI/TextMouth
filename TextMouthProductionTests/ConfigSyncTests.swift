@@ -579,6 +579,16 @@ final class ConfigSyncTests: XCTestCase {
         XCTAssertEqual(sounds.chosenSound(for: .play), "Pop")
         XCTAssertEqual(sounds.assignments[.skipForward], "Funk")
         XCTAssertEqual(sounds.assignments[.pause], "Tink")
+        // Re-reading the choice and changing an unrelated event must
+        // neither repeat the warning nor discard the foreign spelling.
+        sounds.assignments[.pause] = SoundEffectService.noSound
+        XCTAssertEqual(sounds.chosenSound(for: .play), "Pop")
+        var saved = ConfigService.AppConfig()
+        viewModel.writePreferences(into: &saved)
+        XCTAssertEqual(saved.soundEffectAssignments["Play"], missingSound)
+        let lines = debugLogLines(containing: missingSound)
+        XCTAssertEqual(lines.count, 1)
+        XCTAssertTrue(lines.first?.contains("soundEffectAssignments.Play") == true)
         XCTAssertEqual(debugLogLines(containing: unknownEvent).count, 1)
         XCTAssertFalse(debugLogLines(containing: "config.json soundEffectAssignments.Pause: could not be read").isEmpty)
     }
