@@ -32,7 +32,7 @@ final class PhoneFeedRefreshTests: XCTestCase {
     func testNotificationGroupsAndRoutesWithoutAWindow() throws {
         let id = UUID()
         let date = Date(timeIntervalSince1970: 100)
-        var one = FeedArrival(feedID: id, feedTitle: "Atlas", count: 1, noun: .episode, latestTitle: "Maps", latestID: "private")
+        let one = FeedArrival(feedID: id, feedTitle: "Atlas", count: 1, noun: .episode, latestTitle: "Maps", latestID: "private")
         let other = FeedArrival(feedID: UUID(), feedTitle: "Notes", count: 3, noun: .article, latestTitle: "Trams")
         let single = try XCTUnwrap(PhoneFeedAnnouncements.notification(for: [one], at: date))
         XCTAssertEqual(single.title, "Atlas")
@@ -48,11 +48,11 @@ final class PhoneFeedRefreshTests: XCTestCase {
         XCTAssertEqual(multi.title, "New Items")
         XCTAssertEqual(multi.body, "Atlas: 1 new episode. Notes: 3 new articles.")
         XCTAssertEqual(multi.destination, ["feed": id.uuidString])
-        one.count = 2
-        XCTAssertEqual(PhoneFeedAnnouncements.notification(for: [one], at: date)?.destination, ["feed": id.uuidString])
+        let two = FeedArrival(feedID: id, feedTitle: "Atlas", count: 2, noun: .episode, latestTitle: "Maps", latestID: "private")
+        XCTAssertEqual(PhoneFeedAnnouncements.notification(for: [two], at: date)?.destination, ["feed": id.uuidString])
         XCTAssertNil(PhoneFeedAnnouncements.notification(for: [], at: date))
         let spanish = InterfaceLanguage.$scopedLanguage.withValue("es") {
-            PhoneFeedAnnouncements.notification(for: [one, other], at: date)
+            PhoneFeedAnnouncements.notification(for: [two, other], at: date)
         }
         XCTAssertNotEqual(spanish?.title, multi.title)
         XCTAssertTrue(spanish?.body.contains("episodios") == true)
