@@ -392,6 +392,18 @@ enum StorageSettingsWording {
         // Translators: Button of the Redo Text Extraction question that starts the extraction.
         InterfaceText.line("storageSettings.reExtractAllTitle", "Re-extract All")
     }
+    /// The phone may suspend a batch between any two writes. The next
+    /// launch recovers interrupted books but does not requeue the rest.
+    static var phoneInterruption: String {
+        // Translators: Redo Text Extraction on iPhone. Work may pause in the background. If iOS ends the app, run the command again.
+        InterfaceText.line("storageSettings.phoneInterruption", "Locking your iPhone or switching apps may pause the work until you return. If TextMouth quits, run it again. Completed books are saved.")
+    }
+
+    /// The common warning followed by the iPhone's background limit.
+    static var phoneRedoConfirmation: String {
+        SentenceWording.joined([redoMessage, phoneInterruption])
+    }
+
     static var redoMessage: String {
         SentenceWording.joined([
             // Translators: First sentence of the Redo Text Extraction question.
@@ -428,9 +440,6 @@ struct StorageSettingsView: View {
     /// The copy of the library a listener chose to compare with this one
     /// (Compare Libraries), whose sheet is showing.
     @State private var compareRequest: CompareRequest?
-    @State private var showRedoExtractionConfirmation = false
-    /// What the last Redo Text Extraction did, once it is done.
-    @State private var extractionStatus: StorageStatus?
     /// Failed writes, so the status never says all is well while changes
     /// are unsaved (TODO S09).
     @ObservedObject private var failureCenter = PersistenceFailureCenter.shared
@@ -681,41 +690,7 @@ struct StorageSettingsView: View {
                     .font(.caption)
                     .foregroundColor(.secondary)
 
-                // The batch's own progress object: only this part redraws as
-                // each book finishes (TODO PERF12).
-                ProgressObserver(progress: libraryViewModel.textExtraction) { extraction in
-                    Button(StorageSettingsWording.redoExtractionTitle) {
-                        showRedoExtractionConfirmation = true
-                    }
-                    .disabled(extraction.isExtracting || isMovingLibrary)
-                    .accessibilityLabel(StorageSettingsWording.redoExtractionLabel)
-                    .accessibilityHint(StorageSettingsWording.redoExtractionHint)
-
-                    if extraction.isExtracting {
-                        HStack(spacing: 8) {
-                            ProgressView(value: Double(extraction.current),
-                                         total: Double(max(extraction.total, 1)))
-                                .progressViewStyle(.linear)
-                            Text(StorageSettingsWording.extractionProgress(current: extraction.current, total: extraction.total))
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel(StorageSettingsWording.extractionProgressLabel(current: extraction.current, total: extraction.total))
-                    } else {
-                        Text(StorageSettingsWording.redoExtractionCaption)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        // What the last run did, such as how many books in the
-                        // cloud it skipped (FR02).
-                        if let extractionStatus {
-                            Text(extractionStatus.message)
-                                .font(.caption)
-                                .foregroundColor(extractionStatus.isFailure ? .red : .secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                }
+                StorageExtractionRows(library: libraryViewModel, isMovingLibrary: isMovingLibrary)
             } header: {
                 Text(StorageSettingsWording.libraryMaintenanceHeader)
             }
@@ -771,14 +746,6 @@ struct StorageSettingsView: View {
             Button(StorageSettingsWording.cancelTitle, role: .cancel) {}
         } message: { confirmation in
             Text(confirmation.message)
-        }
-        .alert(StorageSettingsWording.redoAlertTitle, isPresented: $showRedoExtractionConfirmation) {
-            Button(StorageSettingsWording.reExtractAllTitle) {
-                redoTextExtraction()
-            }
-            Button(StorageSettingsWording.cancelTitle, role: .cancel) {}
-        } message: {
-            Text(StorageSettingsWording.redoMessage)
         }
         .sheet(isPresented: $showDuplicateFinder) {
             DuplicateFinderView(libraryViewModel: libraryViewModel)
@@ -1154,19 +1121,6 @@ struct StorageSettingsView: View {
         }
     }
 
-    /// Redo Text Extraction: re-extracts every book's text, its progress
-    /// shown meanwhile, then says what it did in the Library Maintenance
-    /// section's status line, which VoiceOver hears once: "Done.", with how
-    /// many books in the cloud it skipped when it left any (FR02), or, while
-    /// changes are left unsaved, the failure that is (TODO S09).
-    private func redoTextExtraction() {
-        extractionStatus = nil
-        Task { @MainActor in
-            guard let outcome = await libraryViewModel.redoAllTextExtractionReturningOutcome() else { return }
-            extractionStatus = .announced(after: libraryViewModel.outcomeConfirmingSaves(outcome))
-        }
-    }
-
     /// Whether a folder exists at `path`, asked through `directoryCheck` off
     /// the main thread, so a slow or missing volume never holds the
     /// interface.
@@ -1227,5 +1181,80 @@ struct LibraryStatistics: Equatable {
         let packaged = books.count { !$0.tmbDirectoryName.isEmpty }
         lines.append(Line(label: StorageSettingsWording.packagesLabel, value: CountWording.part(packaged, of: String(books.count))))
         self.lines = lines
+    }
+}
+
+/// Only these rows redraw for each book. The progress and final words
+/// belong to the library, even when this view has closed.
+struct StorageExtractionRows: View {
+    let library: LibraryViewModel
+    let isMovingLibrary: Bool
+    @ObservedObject private var extraction: TextExtractionProgress
+    @State private var asking = false
+
+    /// Observe the batch directly, without observing the whole library.
+    init(library: LibraryViewModel, isMovingLibrary: Bool = false) {
+        self.library = library
+        self.isMovingLibrary = isMovingLibrary
+        self.extraction = library.textExtraction
+    }
+
+    /// Keep the button in place while the count changes beneath it.
+    var body: some View {
+        Button(StorageSettingsWording.redoExtractionTitle) {
+            asking = true
+        }
+        .disabled(extraction.isExtracting || isMovingLibrary)
+        .accessibilityLabel(StorageSettingsWording.redoExtractionLabel)
+        .accessibilityHint(StorageSettingsWording.redoExtractionHint)
+        .alert(StorageSettingsWording.redoAlertTitle, isPresented: $asking) {
+            Button(StorageSettingsWording.reExtractAllTitle) {
+                redoTextExtraction()
+            }
+            Button(StorageSettingsWording.cancelTitle, role: .cancel) {}
+        } message: {
+            #if os(iOS)
+            Text(StorageSettingsWording.phoneRedoConfirmation)
+            #else
+            Text(StorageSettingsWording.redoMessage)
+            #endif
+        }
+
+        if extraction.isExtracting {
+            HStack(spacing: 8) {
+                ProgressView(value: Double(extraction.current),
+                             total: Double(max(extraction.total, 1)))
+                    .progressViewStyle(.linear)
+                Text(StorageSettingsWording.extractionProgress(current: extraction.current, total: extraction.total))
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(StorageSettingsWording.extractionProgressLabel(current: extraction.current, total: extraction.total))
+        } else {
+            Text(StorageSettingsWording.redoExtractionCaption)
+                .font(.caption)
+                .foregroundColor(.secondary)
+            // What the last run did, such as how many books in the
+            // cloud it skipped (FR02).
+            if let extractionStatus = extraction.lastRedo {
+                Text(extractionStatus.message)
+                    .font(.caption)
+                    .foregroundColor(extractionStatus.isFailure ? .red : .secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// A task independent of the sheet. iOS may grant a little extra time
+    /// after locking. Its expiration handler ends the hold, not the queue.
+    private func redoTextExtraction() {
+        Task { @MainActor in
+            #if os(iOS)
+            let end = TextMouthAppDelegate.beginBackgroundTask(named: "Redo Text Extraction") // l10n: no (system diagnostic)
+            defer { end() }
+            #endif
+            await extraction.redo(in: library) { VoiceOverAnnouncer.announce($0) }
+        }
     }
 }

@@ -96,6 +96,34 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
         }
     }
 
+    /// A background pause cannot drop a completed result when the phone
+    /// rebuilds Settings. A concurrent press must not start a second queue.
+    func testStorageRedoReportsOnceAndKeepsTheResultOnTheLibrary() async {
+        let book = Book(title: "Cloud", format: .txt, filePath: "/cloud.txt", md5Hash: "cloud",
+                        tmbDirectoryName: "\(UUID().uuidString).tmb")
+        let audio = Book(title: "Audio", format: .audio, filePath: "/audio.wav", md5Hash: "audio",
+                         tmbDirectoryName: "\(UUID().uuidString).tmb")
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book, audio])
+        let cloud = MaintenanceFileAccess(isDataless: { _ in true })
+        var spoken: [String] = []
+        let progress = library.textExtraction
+        progress.begin("Busy", total: 8)
+        await progress.redo(in: library, access: cloud) { spoken.append($0) }
+        XCTAssertTrue(spoken.isEmpty)
+        XCTAssertEqual(progress.total, 8)
+        progress.end()
+        await progress.redo(in: library, access: cloud) { spoken.append($0) }
+        XCTAssertEqual(spoken, ["Done. 1 book in the cloud was skipped."])
+        XCTAssertEqual(library.textExtraction.lastRedo?.message, spoken.first)
+        XCTAssertEqual(progress.current, 1)
+        XCTAssertEqual(progress.total, 1)
+        XCTAssertFalse(progress.isExtracting)
+        XCTAssertEqual(library.library.books, [book, audio])
+        XCTAssertEqual(StorageSettingsWording.extractionProgressLabel(current: 1, total: 2), "Text extraction progress: 1 of 2")
+        XCTAssertTrue(StorageSettingsWording.phoneRedoConfirmation.contains("If TextMouth quits, run it again."))
+    }
+
     /// The keys are the ones the phone's frame and reader read.
     func testTheKeysAreThePhonesOwn() {
         XCTAssertEqual(PhoneDefaults.textNavigationUnitKey, "phoneTextNavigationUnit")

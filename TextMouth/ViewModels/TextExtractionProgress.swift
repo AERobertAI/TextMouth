@@ -26,6 +26,26 @@ final class TextExtractionProgress: ObservableObject {
     /// empty while no batch runs.
     @Published private(set) var message = ""
 
+    /// Keep the outcome with the library. The listener can leave Settings
+    /// while the queue works, or iOS can discard the whole scene.
+    @Published private(set) var lastRedo: StorageStatus?
+
+    /// Run the shared per-book rebuild, with its place snapshots and launch
+    /// recovery. Finish pending saves before saying that the work is done.
+    /// The caller owns any background time, never the lifetime of the batch.
+    func redo(
+        in library: LibraryViewModel,
+        access: MaintenanceFileAccess = .live,
+        announce: (String) -> Void
+    ) async {
+        guard !isExtracting else { return }
+        lastRedo = nil
+        guard let outcome = await library.redoAllTextExtractionReturningOutcome(access: access) else { return }
+        let status = StorageStatus.finished(library.outcomeConfirmingSaves(outcome))
+        lastRedo = status
+        announce(status.message)
+    }
+
     /// What the running batch does, as its message names it.
     private var activity = ""
 

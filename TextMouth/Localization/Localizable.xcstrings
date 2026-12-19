@@ -749701,6 +749701,162 @@
         }
       }
     },
+    "storageSettings.phoneInterruption" : {
+      "comment" : "Redo Text Extraction on iPhone. Work may pause in the background. If iOS ends the app, run the command again.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "قد يؤدي قفل iPhone أو تبديل التطبيقات إلى إيقاف العمل مؤقتًا حتى تعود. إذا أُغلق TextMouth، فشغّل العملية مرة أخرى. تُحفظ الكتب التي اكتملت معالجتها."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone লক করলে বা অন্য অ্যাপে গেলে ফিরে আসা পর্যন্ত কাজ থামতে পারে। TextMouth বন্ধ হয়ে গেলে আবার কাজটি চালান। যে বইগুলোর কাজ শেষ হয়েছে সেগুলো সংরক্ষিত থাকে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wenn du dein iPhone sperrst oder die App wechselst, kann der Vorgang bis zu deiner Rückkehr pausieren. Falls TextMouth beendet wird, starte den Vorgang erneut. Bereits verarbeitete Bücher sind gespeichert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Locking your iPhone or switching apps may pause the work until you return. If TextMouth quits, run it again. Completed books are saved."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Si bloqueas el iPhone o cambias de app, el proceso puede pausarse hasta que vuelvas. Si se cierra TextMouth, repite la operación. Los libros ya procesados se guardan."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اگر iPhone را قفل کنید یا به برنامه‌ای دیگر بروید، ممکن است کار تا بازگشت شما متوقف شود. اگر TextMouth بسته شد، کار را دوباره اجرا کنید. کتاب‌های پردازش‌شده ذخیره می‌شوند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Si vous verrouillez votre iPhone ou changez d’app, le traitement peut être suspendu jusqu’à votre retour. Si TextMouth se ferme, relancez le traitement. Les livres déjà traités sont enregistrés."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "נעילת ה-iPhone או מעבר ליישום אחר עשויים להשהות את הפעולה עד לחזרה. אם TextMouth נסגר, יש להפעיל את הפעולה שוב. ספרים שעיבודם הושלם נשמרים."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone लॉक करने या दूसरा ऐप खोलने पर आपके लौटने तक काम रुक सकता है। अगर TextMouth बंद हो जाए तो प्रक्रिया फिर चलाएँ। जिन किताबों का काम पूरा हो गया है वे सहेजी जाती हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mengunci iPhone atau beralih app dapat menjeda proses hingga Anda kembali. Jika TextMouth ditutup, jalankan proses lagi. Buku yang selesai diproses telah disimpan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se blocchi iPhone o passi a un’altra app, il lavoro può restare in pausa fino al tuo ritorno. Se TextMouth si chiude, ripeti l’operazione. I libri già elaborati vengono salvati."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhoneをロックするか別のアプリに切り替えると、戻るまで処理が一時停止することがあります。TextMouthが終了した場合は、もう一度実行してください。処理が完了したブックは保存されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone을 잠그거나 다른 앱으로 전환하면 돌아올 때까지 작업이 일시 정지될 수 있습니다. TextMouth가 종료되면 작업을 다시 실행하세요. 처리가 끝난 책은 저장됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Als je je iPhone vergrendelt of naar een andere app gaat, kan het werk pauzeren tot je terugkomt. Als TextMouth wordt afgesloten, voer je de opdracht opnieuw uit. Verwerkte boeken worden bewaard."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Po zablokowaniu iPhone’a lub zmianie aplikacji praca może zostać wstrzymana do czasu powrotu. Jeśli TextMouth się zamknie, ponów operację. Przetworzone książki są zapisywane."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bloquear o iPhone ou trocar de app pode pausar o processo até você voltar. Se o TextMouth fechar, repita a operação. Os livros já processados são salvos."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Если заблокировать iPhone или перейти в другое приложение, обработка может приостановиться до вашего возвращения. Если TextMouth закроется, повторите операцию. Обработанные книги сохраняются."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Om du låser iPhone eller byter app kan arbetet pausas tills du kommer tillbaka. Om TextMouth avslutas kör du kommandot igen. Färdigbehandlade böcker sparas."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "การล็อค iPhone หรือสลับแอปอาจหยุดงานชั่วคราวจนกว่าคุณจะกลับมา หาก TextMouth ปิดลง ให้เรียกใช้คำสั่งอีกครั้ง หนังสือที่ประมวลผลเสร็จแล้วจะถูกบันทึกไว้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone’u kilitlerseniz veya başka bir uygulamaya geçerseniz işlem siz dönene kadar duraklayabilir. TextMouth kapanırsa işlemi yeniden başlatın. İşlenen kitaplar kaydedilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Якщо заблокувати iPhone або перейти в іншу програму, робота може призупинитися до вашого повернення. Якщо TextMouth закриється, повторіть дію. Оброблені книги зберігаються."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone کو لاک کرنے یا دوسری ایپ پر جانے سے آپ کی واپسی تک کام رک سکتا ہے۔ اگر TextMouth بند ہو جائے تو عمل دوبارہ چلائیں۔ جن کتابوں پر کام مکمل ہو گیا ہے وہ محفوظ رہتی ہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Khi bạn khóa iPhone hoặc chuyển ứng dụng, quá trình có thể tạm dừng cho đến khi bạn quay lại. Nếu TextMouth thoát, hãy chạy lại lệnh. Các sách đã xử lý xong được lưu lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "锁定 iPhone 或切换 App 可能会暂停处理，直到你返回。如果 TextMouth 退出，请再次运行此命令。已处理完的书会保存下来。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "鎖定 iPhone 或切換 App 可能會暫停處理，直到你返回。若 TextMouth 結束執行，請再次執行此指令。已處理完的書會儲存下來。"
+          }
+        }
+      }
+    },
     "storageSettings.reExtractAllTitle" : {
       "comment" : "Button of the Redo Text Extraction question that starts the extraction.",
       "extractionState" : "manual",

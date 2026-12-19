@@ -874,5 +874,6 @@ private struct PhoneLibraryMaintenance: View {
             }) {
                 DuplicateFinderView(libraryViewModel: library)
             }
+        StorageExtractionRows(library: library)
     }
 }
