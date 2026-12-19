@@ -24,14 +24,15 @@ extension String {
     /// a word itself.
     package func wordRange(at place: Index, within reach: Int = longestWord) -> Range<Index> {
         guard place < endIndex else { return endIndex..<endIndex }
-        // Read once for both ends, and only in text that needs it.
+        // Reuse a dictionary lookup while both ends lie in the same block.
         var unspaced: UnspacedWords?
         /// Whether a word begins at `index` with no white space before it.
         func divides(_ previous: Index, _ index: Index) -> Bool {
             guard UnspacedWords.meet(previous, index, in: self) else { return false }
-            let words = unspaced ?? UnspacedWords(around: index, in: self)
+            if let unspaced, unspaced.block.contains(index) { return unspaced.begin(at: index, in: self) }
+            let words = UnspacedWords(around: index, in: self)
             unspaced = words
-            return words.begin(at: index)
+            return words.begin(at: index, in: self)
         }
 
         var start = place
@@ -59,28 +60,36 @@ extension String {
 /// The words of a short stretch of text in a script that puts no white space
 /// between them, divided by the system's dictionaries.
 private struct UnspacedWords {
-    /// The part of the text read: up to 24 Characters before a place and 12
-    /// after. At 18,008 places in the app's own lines in Chinese, Japanese,
-    /// and Thai, reading the whole paragraph gave another word at 22, 20 of
-    /// them in traditional Chinese.
+    /// Every possible boundary belongs to one fixed block of UTF-16 units.
+    /// A moving window let adjacent places disagree about the same boundary,
+    /// even sending the second place back before the first.
+    let block: Range<String.Index>
     private let stretch: Range<String.Index>
-    /// Where each word in the stretch begins; nil when white space divides
-    /// its words after all.
-    private let starts: [String.Index]?
+    private let starts: [Int]
+    private let hasHangul: Bool
 
+    /// Give the dictionary context on both sides of the block. Only the
+    /// stretch fed to the dictionary needs to end on Character boundaries.
     init(around place: String.Index, in text: String) {
-        let first = text.index(place, offsetBy: -24, limitedBy: text.startIndex) ?? text.startIndex
-        let last = text.index(place, offsetBy: 12, limitedBy: text.endIndex) ?? text.endIndex
+        let width = 32
+        let units = text.utf16
+        let offset = text.utf16Offset(of: place)
+        let base = offset - offset % width
+        let limit = min(base + width, units.count)
+        block = units.index(units.startIndex, offsetBy: base)..<units.index(units.startIndex, offsetBy: limit)
+        let first = text.index(atUTF16Offset: max(0, base - width))
+        let last = text.index(atUTF16Offset: limit + width)
         stretch = first..<last
-        starts = Self.spacesDivideWords(around: place, in: text, stretch: stretch) ? nil : Self.wordStarts(in: text[stretch])
+        let part = text[stretch]
+        hasHangul = part.unicodeScalars.contains(where: Self.hangul.holds)
+        starts = part.unicodeScalars.contains(where: Self.letters.holds) ? Self.wordStarts(in: part) : []
     }
 
-    /// Whether a word begins at `index`. Nothing is known beyond the
-    /// stretch, so its ends are taken as a word's: a shout of one letter a
-    /// page long is not walked through.
-    func begin(at index: String.Index) -> Bool {
-        guard let starts else { return false }
-        return index <= stretch.lowerBound || index >= stretch.upperBound || starts.contains(index)
+    /// Only the block owning this boundary decides. Neither edge of the
+    /// dictionary's input is itself evidence that a word begins there.
+    func begin(at index: String.Index, in text: String) -> Bool {
+        guard starts.contains(text.utf16.distance(from: stretch.lowerBound, to: index)) else { return false }
+        return !hasHangul || !Self.spacesDivideWords(around: index, in: text, stretch: stretch)
     }
 
     /// Whether a character of these scripts is on either side of `index`,
@@ -114,15 +123,9 @@ private struct UnspacedWords {
         scalar.value >= 0x0E01 && (letters.holds(scalar) || marks.holds(scalar))
     }
 
-    /// Whether white space divides the words around `place` as it does in
-    /// English: in text that has only marks of these scripts and none of
-    /// their letters, and in Korean, whose words may be written in Chinese
-    /// characters (大韓民國은). A Korean word ends at white space on both
-    /// sides well inside the stretch; Chinese that quotes one does not.
+    /// Korean words may include Chinese characters (大韓民國은).
+    /// Only treat a word as Korean when both its ends are in view.
     private static func spacesDivideWords(around place: String.Index, in text: String, stretch: Range<String.Index>) -> Bool {
-        let scalars = text[stretch].unicodeScalars
-        guard scalars.contains(where: letters.holds) else { return true }
-        guard scalars.contains(where: hangul.holds) else { return false }
         let before = text[stretch.lowerBound..<place], after = text[place..<stretch.upperBound]
         return (stretch.lowerBound == text.startIndex || before.contains(where: \.isWhitespace))
             && (stretch.upperBound == text.endIndex || after.contains(where: \.isWhitespace))
@@ -130,24 +133,35 @@ private struct UnspacedWords {
 
     // MARK: The Dictionaries
 
-    /// The system's word breaker, kept, since making one takes ten times as
-    /// long as reading a stretch with it. It is given a locale of no
-    /// language: one kept without a locale answered otherwise than a new one
-    /// at a few stretches in a thousand, once the language had changed.
-    private static let breaker = OSAllocatedUnfairLock(uncheckedState: CFStringTokenizerCreate(
-        nil, "" as CFString, CFRange(), kCFStringTokenizerUnitWordBoundary, Locale(identifier: "en_US_POSIX") as CFLocale))
+    /// Keep the tokenizer and the two most recent stretches together under
+    /// one lock. A tick crossing a block boundary can ask for both. Copy
+    /// just the stretches, never retain a chapter through its Substring.
+    private struct WordDictionary {
+        let tokenizer = CFStringTokenizerCreate(
+            nil, "" as CFString, CFRange(), kCFStringTokenizerUnitWordBoundary, Locale(identifier: "en_US_POSIX") as CFLocale)
+        var recent: [(text: String, starts: [Int])] = []
 
-    /// Where each word of `stretch` begins.
-    private static func wordStarts(in stretch: Substring) -> [String.Index] {
-        breaker.withLockUnchecked { breaker in
-            CFStringTokenizerSetString(breaker, String(stretch) as CFString, CFRange(location: 0, length: stretch.utf16.count))
-            var starts: [String.Index] = []
-            while !CFStringTokenizerAdvanceToNextToken(breaker).isEmpty {
-                let offset = CFStringTokenizerGetCurrentTokenRange(breaker).location
-                starts.append(stretch.utf16.index(stretch.startIndex, offsetBy: offset))
+        /// Token offsets count UTF-16 units. Compare the exact spelling,
+        /// since equivalent composed and decomposed letters differ in length.
+        mutating func starts(in stretch: Substring) -> [Int] {
+            if let hit = recent.first(where: { $0.text.utf8.elementsEqual(stretch.utf8) }) { return hit.starts }
+            let text = String(stretch)
+            CFStringTokenizerSetString(tokenizer, text as CFString, CFRange(location: 0, length: text.utf16.count))
+            var starts: [Int] = []
+            while !CFStringTokenizerAdvanceToNextToken(tokenizer).isEmpty {
+                starts.append(CFStringTokenizerGetCurrentTokenRange(tokenizer).location)
             }
+            if recent.count == 2 { recent.removeFirst() }
+            recent.append((text, starts))
             return starts
         }
+    }
+
+    private static let dictionary = OSAllocatedUnfairLock(uncheckedState: WordDictionary())
+
+    /// The shared tokenizer serves imports and speech one at a time.
+    private static func wordStarts(in stretch: Substring) -> [Int] {
+        dictionary.withLockUnchecked { $0.starts(in: stretch) }
     }
 }
 

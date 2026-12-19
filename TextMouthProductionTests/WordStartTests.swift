@@ -63,6 +63,43 @@ final class WordStartTests: XCTestCase {
         }
     }
 
+    /// Both ends must agree even when the dictionary would divide a truncated
+    /// word differently. A moving window gave overlapping words here. The
+    /// final example also cuts across surrogate pairs and combining marks.
+    func testAdjacentPlacesGiveTheSameWordOrDisjointWords() {
+        let samples = [
+            "此音频由较新版本的 TextMouth 编辑过，因此此版本不会改动其编辑内容。",
+            "此位址並非私密（http）：網路上的其他人可以看到你取得的內容。",
+            "ตัวกรองในไวยากรณ์ของ ffmpeg คั่นด้วยจุลภาค ตัวเลือกตามหลังเครื่องหมายเท่ากับ คั่นด้วยทวิภาค",
+            String(repeating: "コンピューター", count: 18),
+            String(repeating: "𠮷野家でか\u{3099}っこう👩‍👩‍👧を買った。", count: 6),
+        ]
+        for text in samples {
+            var previous: Range<String.Index>?
+            for place in text.indices {
+                if text[place].isWhitespace {
+                    previous = nil
+                    continue
+                }
+                let word = text.wordRange(at: place)
+                XCTAssertTrue(word.contains(place))
+                if let previous, previous != word {
+                    XCTAssertEqual(previous.upperBound, word.lowerBound, "\(text) at \(text.utf16Offset(of: place))")
+                }
+                previous = word
+            }
+        }
+    }
+
+    /// Two equal strings can give different UTF-16 offsets. A cached dictionary
+    /// result for a composed letter must not move the next word in the other.
+    func testDictionaryOffsetsBelongToTheExactSpelling() throws {
+        for text in ["がっこう。昨日、東京へ", "か\u{3099}っこう。昨日、東京へ"] {
+            let tokyo = try XCTUnwrap(text.range(of: "東京"))
+            XCTAssertEqual(text.wordRange(at: tokyo.lowerBound), tokyo)
+        }
+    }
+
     /// Go to Page: a page whose break stands inside a word begins at that word, so each page of a long paragraph has
     /// a place of its own. The pages are read as a book's are, from its content.md.
     func testAPageBeginsAtTheWordItsBreakIsIn() throws {
