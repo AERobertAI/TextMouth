@@ -408,7 +408,7 @@ final class PhoneReaderControlsTests: XCTestCase {
 
     /// The hint names whatever unit is in force.
     func testPlaysHintNamesTheUnit() {
-        XCTAssertEqual(describe(.play, in: state { $0.unit = .seconds30 }).hint, "Moves back or forward by 30 seconds.")
+        XCTAssertEqual(describe(.play, in: state { $0.steps = PhoneSkipPair(forward: .seconds30, backward: .seconds30) }).hint, "Moves back or forward by 30 seconds.")
     }
 
     // MARK: - Where Am I?
@@ -470,7 +470,7 @@ final class PhoneReaderControlsTests: XCTestCase {
     /// Navigation unit: the Mac's label and the unit's name as its value,
     /// a button that's adjustable.
     func testNavigationUnit() {
-        let control = describe(.navigationUnit, in: state { $0.unit = .bookmark })
+        let control = describe(.navigationUnit, in: state { $0.steps = PhoneSkipPair(forward: .bookmark, backward: .bookmark) })
         XCTAssertEqual(control.label, "Navigation unit")
         XCTAssertEqual(control.value, "Bookmark")
         XCTAssertEqual(control.hint, "Chooses what Play and the skip buttons move by.")
@@ -631,7 +631,7 @@ final class PhoneReaderControlsTests: XCTestCase {
 
     /// The skip buttons name the unit in force, and have no value or hint.
     func testTheSkipButtons() {
-        let backward = describe(.skipBackward, in: state { $0.unit = .heading })
+        let backward = describe(.skipBackward, in: state { $0.steps.backward = .heading })
         XCTAssertEqual(backward.label, "Skip backward: Heading")
         XCTAssertEqual(backward.value, "")
         XCTAssertEqual(backward.hint, "")
@@ -705,7 +705,7 @@ final class PhoneReaderControlsTests: XCTestCase {
             isPlaying: false,
             isAudioBook: false,
             hasTranscript: false,
-            unit: .sentence,
+            steps: PhoneSkipPair(forward: .sentence, backward: .sentence),
             moveWords: nil,
             isWhereAmISpeaking: false,
             whereAmI: whereAmIParts(),

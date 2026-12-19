@@ -407,8 +407,8 @@ struct PhoneReaderState: Equatable {
     /// Whether it's an audiobook with a transcript, whose text Book content
     /// shows like any book's.
     var hasTranscript: Bool
-    /// The unit Play, the skip buttons, and the AirPods move by.
-    var unit: SkipUnit
+    /// The steps Play, the skip buttons, and the AirPods move by.
+    var steps: PhoneSkipPair
     /// What the last paused move said, which Play's value holds until Play
     /// or the next move; nil when there's none.
     var moveWords: String?

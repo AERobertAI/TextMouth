@@ -97,6 +97,36 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(engagements, 0)
     }
 
+    /// The reader, including the value read immediately after an edit, uses
+    /// the chosen direction. Neither boundary borrows the opposite step.
+    func testDifferentStepsOnPlayAndButtons() {
+        let (model, reader) = makeModel()
+        let before = PhoneReaderSnapshot(of: reader)
+        model.choose(.heading, direction: .backward)
+        XCTAssertNotEqual(PhoneReaderSnapshot(of: reader), before)
+        XCTAssertEqual(reader.book.localSkipForwardUnit, "Sentence")
+        XCTAssertEqual(reader.book.localSkipBackwardUnit, "Heading")
+        XCTAssertEqual(model.description(of: .skipBackward)?.label, "Skip backward: Heading")
+        XCTAssertEqual(model.description(of: .skipForward)?.label, "Skip forward: Sentence")
+        let both = "Skip backward: Heading. Skip forward: Sentence"
+        XCTAssertEqual(model.description(of: .play)?.hint, both)
+        XCTAssertEqual(model.description(of: .navigationUnit)?.value, both)
+        XCTAssertFalse(model.moveOnScreen(forward: false, source: .adjustingPlay))
+        XCTAssertEqual(model.description(of: .play)?.value, "No previous heading.")
+        XCTAssertTrue(model.moveOnScreen(forward: true, source: .command))
+        XCTAssertEqual(reader.currentCharacterOffset, 19)
+
+        model.choose(.heading, direction: .forward)
+        model.choose(.sentence, direction: .backward)
+        XCTAssertTrue(model.moveOnScreen(forward: true, source: .adjustingPlay))
+        XCTAssertEqual(reader.currentChapterIndex, 1)
+        XCTAssertTrue(model.moveOnScreen(forward: true, source: .command))
+        XCTAssertFalse(model.moveOnScreen(forward: true, source: .command))
+        XCTAssertEqual(model.description(of: .play)?.value, "No next heading.")
+        model.choose(.paragraph)
+        XCTAssertEqual(model.state?.steps, PhoneSkipPair(forward: .paragraph, backward: .paragraph))
+    }
+
     // MARK: - Navigation Unit and Speed
 
     /// The unit in force is the kind's default until the book has its own;
@@ -560,7 +590,7 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(state.bookTitle, "Weather Notes")
         XCTAssertFalse(state.isPlaying)
         XCTAssertFalse(state.isAudioBook)
-        XCTAssertEqual(state.unit, .sentence)
+        XCTAssertEqual(state.steps, PhoneSkipPair(forward: .sentence, backward: .sentence))
         XCTAssertEqual(state.headingPosition.number, 1)
         XCTAssertEqual(state.whereAmI.heading, "Morning")
         XCTAssertEqual(model.description(of: .headings)?.value, "Morning, 1 of 3")

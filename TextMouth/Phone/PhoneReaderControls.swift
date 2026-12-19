@@ -37,7 +37,7 @@ enum PhoneReaderControls {
         case .navigationUnit:
             return PhoneControlDescription(
                 label: PhoneReaderVocabulary.navigationUnit,
-                value: state.unit.title,
+                value: state.steps.value,
                 hint: PhoneReaderWording.navigationUnitHint,
                 traits: [.button, .adjustable]
             )
@@ -128,9 +128,9 @@ enum PhoneReaderControls {
                 visibleTitle: BookExportWording.toolbarTitle
             )
         case .skipBackward:
-            return PhoneControlDescription(label: PhoneReaderVocabulary.skipBackward(by: state.unit), traits: .button)
+            return PhoneControlDescription(label: PhoneReaderVocabulary.skipBackward(by: state.steps.backward), traits: .button)
         case .skipForward:
-            return PhoneControlDescription(label: PhoneReaderVocabulary.skipForward(by: state.unit), traits: .button)
+            return PhoneControlDescription(label: PhoneReaderVocabulary.skipForward(by: state.steps.forward), traits: .button)
         case .showTextAs:
             // "Show text as, Formatted text, button" (FR78): the way in
             // force is its value, read when VoiceOver asks.
@@ -187,7 +187,9 @@ enum PhoneReaderControls {
         return PhoneControlDescription(
             label: PhoneAppWording.playButton(isPlaying: state.isPlaying),
             value: value,
-            hint: PhoneReaderWording.playHint(movingBy: state.unit),
+            hint: state.steps.forward == state.steps.backward
+                ? PhoneReaderWording.playHint(movingBy: state.steps.forward)
+                : state.steps.moves,
             // No actions (FR55): a swipe up or down moves, a double tap plays
             // or pauses, and VoiceOver says nothing of an Actions rotor here.
             traits: traits

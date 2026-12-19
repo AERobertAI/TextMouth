@@ -482,8 +482,8 @@ struct PhoneReaderView: View {
         if shown == .navigationUnit, let reader = session.reader {
             PhoneChoiceSheet(
                 title: PhoneReaderVocabulary.navigationUnit,
-                choices: model.offeredUnits(of: reader).map { PhoneChoice(id: $0, label: $0.rawValue) },
-                selected: model.unitInForce(of: reader),
+                choices: model.offeredUnits(of: reader).map { PhoneChoice(id: $0, label: $0.title) },
+                selected: model.steps(of: reader).forward,
                 onChoose: { model.choose($0) }
             )
         } else if let reader = session.reader {

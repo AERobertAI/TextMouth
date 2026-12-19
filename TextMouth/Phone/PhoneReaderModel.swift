@@ -195,13 +195,13 @@ final class PhoneReaderModel {
         cachedState = nil
     }
 
-    /// The unit `reader`'s moves go by.
-    func unitInForce(of reader: ReaderViewModel) -> SkipUnit {
-        PhoneDefaults.navigationUnit(
-            ownRawValue: reader.book.localSkipForwardUnit ?? reader.book.localSkipBackwardUnit,
-            isAudio: reader.isAudioBook,
-            offered: offeredUnits(of: reader),
-            in: preferences
+    /// Resolve for the reader receiving the command, which may be playing
+    /// behind another book. Only the primary pair has book overrides.
+    func steps(of reader: ReaderViewModel, secondary: Bool = false) -> PhoneSkipPair {
+        PhoneDefaults.skipPair(
+            isAudio: reader.isAudioBook, offered: offeredUnits(of: reader), in: preferences,
+            secondary: secondary, localForward: reader.book.localSkipForwardUnit,
+            localBackward: reader.book.localSkipBackwardUnit
         )
     }
 
@@ -228,7 +228,7 @@ final class PhoneReaderModel {
             isPlaying: isPlaying,
             isAudioBook: reader.isAudioBook,
             hasTranscript: reader.content?.transcript != nil,
-            unit: unitInForce(of: reader),
+            steps: steps(of: reader),
             moveWords: moveWords?.bookID == reader.book.id ? moveWords?.words : nil,
             isWhereAmISpeaking: reader.isWhereAmISpeaking,
             whereAmI: whereAmIParts(of: reader, at: position),
@@ -291,7 +291,7 @@ final class PhoneReaderModel {
     @discardableResult
     func move(on reader: ReaderViewModel, forward: Bool, unit: SkipUnit? = nil, source: PhoneMoveFeedback.Source) -> Bool {
         guard !reader.isLoading, !reader.hasClosed, reader.content != nil else { return false }
-        let unit = unit ?? unitInForce(of: reader)
+        let unit = unit ?? steps(of: reader).unit(forward: forward)
         // Time-based skips don't cancel Where Am I? by themselves.
         reader.cancelWhereAmIIfActive()
         let before = (reader.currentChapterIndex, reader.currentCharacterOffset)
@@ -373,8 +373,8 @@ final class PhoneReaderModel {
         }
         // The lock screen's skip intervals follow the unit a move goes by.
         reader.phoneHooks.unitInForce = { [weak self, weak reader] in
-            guard let self, let reader else { return PhoneDefaults.textNavigationUnitDefault }
-            return self.unitInForce(of: reader)
+            guard let self, let reader else { return PhoneSkipPair(forward: .sentence, backward: .sentence) }
+            return self.steps(of: reader)
         }
         #endif
     }
@@ -396,15 +396,19 @@ final class PhoneReaderModel {
     /// "Navigation unit: Sentence" isn't also posted.
     func adjustUnit(up: Bool) {
         guard let reader else { return }
-        choose(PhoneNavigationUnits.unit(after: unitInForce(of: reader), up: up, in: offeredUnits(of: reader)))
+        choose(PhoneNavigationUnits.unit(after: steps(of: reader).forward, up: up, in: offeredUnits(of: reader)))
     }
 
-    /// Makes `unit` the screen's book's own unit, for both directions, as the
-    /// Mac's One Unit for Both Directions does, saying nothing.
-    func choose(_ unit: SkipUnit) {
+    /// The original control sets both directions. Its directional choices
+    /// keep the opposite step as the phone resolved it, including kind defaults.
+    func choose(_ unit: SkipUnit, direction: PlaybackSkipDirection? = nil) {
         guard let reader else { return }
+        let current = steps(of: reader)
         _ = collect {
-            reader.setSharedPlaybackSkipUnit(unit)
+            reader.persistPlaybackSkipUnits(
+                forward: direction == .backward ? current.forward : unit,
+                backward: direction == .forward ? current.backward : unit
+            )
         }
         invalidate()
     }
