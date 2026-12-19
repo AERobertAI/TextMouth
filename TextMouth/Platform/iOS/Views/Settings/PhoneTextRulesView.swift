@@ -270,7 +270,7 @@ struct PhoneTextRulesView: View {
     /// opened it, and what the editor left to say follows.
     private func editorClosed() {
         returnFocusToPressed()
-        PhoneTextRulesModel.sayOnceFocusIsBack(wordsAfterEditor)
+        PhoneTextRulesModel.sayOnceFocusIsBack(wordsAfterEditor, service: service)
         wordsAfterEditor = []
     }
 
@@ -278,7 +278,7 @@ struct PhoneTextRulesView: View {
     /// there now are once the question has closed and focus is back on the
     /// button (the question's closing asks it back, `closing`).
     private func reset() {
-        PhoneTextRulesModel.sayOnceFocusIsBack([PhoneTextRulesModel.resetToDefaults(service)])
+        PhoneTextRulesModel.sayOnceFocusIsBack([PhoneTextRulesModel.resetToDefaults(service)], service: service)
     }
 
     /// Import Rules…: opens the system's file picker on lexicon files.

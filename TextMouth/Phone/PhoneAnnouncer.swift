@@ -42,6 +42,19 @@ enum PhoneAnnouncer {
         schedule(wait) { VoiceOverAnnouncer.announce(message, priority: .low) }
     }
 
+    /// A result that can be cut off as the screen changes. Leave the
+    /// landing to iOS. Drop contextual words once their owner moves on.
+    static func sayResult(
+        _ message: String,
+        isCurrent: @escaping @MainActor () -> Bool = { true }
+    ) {
+        schedule(delay) {
+            VoiceOverAnnouncer.results.say(message, isCurrent: {
+                ListenerPlace.current != .away && isCurrent()
+            })
+        }
+    }
+
     /// Says `messages` as one announcement after VoiceOver's current speech,
     /// so none is cut off by the next. Empty messages are left out; nothing is
     /// said when none is left.

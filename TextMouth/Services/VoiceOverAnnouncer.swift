@@ -151,7 +151,13 @@ enum VoiceOverAnnouncer {
     /// window says what a subscription, Move to Folder…, Move to Library…,
     /// or Remove's Delete Download did (REV11 F6).
     static func announceAfterSheetCloses(_ message: String, from window: PlatformWindow?) {
-        afterSheetCloses { announce(message, from: window) }
+        afterSheetCloses {
+            #if os(iOS)
+            results.say(message, isCurrent: { ListenerPlace.current != .away })
+            #else
+            announce(message, from: window)
+            #endif
+        }
     }
 
     /// The app's poster. It requests the announcement from `window`, falling

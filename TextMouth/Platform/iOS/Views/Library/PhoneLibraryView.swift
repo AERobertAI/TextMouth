@@ -640,8 +640,13 @@ struct PhoneLibraryView: View {
         }
         sheetOpener = nil
         if let said = sayAfterSheet {
-            DispatchQueue.main.asyncAfter(deadline: .now() + VoiceOverAnnouncer.afterSheetDelay) {
-                PhoneAnnouncer.say(said)
+            // A later sort or a different folder makes these words stale.
+            let location = rows.location
+            let sort = library.sortState(at: location)
+            VoiceOverAnnouncer.afterSheetCloses { [weak rows, weak library] in
+                PhoneAnnouncer.sayResult(said) {
+                    rows?.location == location && library?.sortState(at: location) == sort
+                }
             }
         }
         sayAfterSheet = nil
@@ -1047,7 +1052,7 @@ struct PhoneLibraryView: View {
         }
         let said = PhoneRowWording.removalDone(title: book.title)
         DispatchQueue.main.asyncAfter(deadline: .now() + VoiceOverAnnouncer.afterSheetDelay) {
-            PhoneAnnouncer.say(said)
+            PhoneAnnouncer.sayResult(said)
         }
     }
 }
