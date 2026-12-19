@@ -16,6 +16,9 @@ import TextMouthBase
 final class PhoneAppModel: ObservableObject {
     /// The library, loaded as this model is made.
     let library: LibraryViewModel
+    /// Only the visible Library receives this after the root's recovery
+    /// sheet closes. A reader reopened at launch keeps its own focus.
+    let indexRecoveryClosed = PassthroughSubject<Void, Never>()
     /// The settings, read from config.json as this model is made.
     let settings: SettingsViewModel
     /// Plays the sounds of every reader.

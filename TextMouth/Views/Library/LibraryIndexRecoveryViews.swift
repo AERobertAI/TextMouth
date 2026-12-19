@@ -193,14 +193,59 @@ struct LibraryIndexRecoverySheet: View {
     let onTryAgain: () -> Void
     let onRebuild: () -> Void
     let onContinue: () -> Void
-    let onQuit: () -> Void
+    var onQuit: (() -> Void)?
 
+    #if os(iOS)
+    /// Incremented for every failure, including a repeated one.
+    var attempt = 0
+    private enum Focus: Hashable, Sendable { case heading, lastAttempt }
+    @AccessibilityFocusState private var focus: Focus?
+    @State private var confirmingRebuild = false
+    #endif
+
+    /// The Mac's window supplies its own width. The phone gives every
+    /// sentence the width on offer and scrolls even at the largest size.
     var body: some View {
+        #if os(iOS)
+        ScrollViewReader { proxy in
+            ScrollView { contents }
+                .onAppear { PhoneListFocus.focus(Focus.heading, state: $focus) }
+                .onChange(of: attempt) { _, count in
+                    guard count > 0 else { return }
+                    PhoneListFocus.focus(Focus.lastAttempt, proxy: proxy, state: $focus)
+                }
+        }
+        .accessibilityAction(.escape) { onContinue() }
+        .alert(LibraryIndexRecoveryText.rebuildTitle, isPresented: $confirmingRebuild) {
+            Button(PhoneAppWording.cancel, role: .cancel) {}
+            Button(LibraryIndexRecoveryText.rebuildTitle, role: .destructive, action: onRebuild)
+        } message: {
+            Text(rebuildDescription)
+        }
+        #else
+        contents.frame(width: 560)
+        #endif
+    }
+
+    /// The same warning on the sheet and before confirming a rebuild.
+    private var rebuildDescription: String {
+        LibraryIndexRecoveryText.rebuild(
+            savedCopy: recovery.failure.quarantineURL, notKept: recovery.arrangementNotKept
+        )
+    }
+
+    /// Keep the reading order and the choices together on both platforms.
+    private var contents: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(LibraryIndexRecoveryText.title)
                 .font(.title2.bold())
                 .accessibilityAddTraits(.isHeader)
+                #if os(iOS)
+                .phoneWholeWords()
+                .accessibilityFocused($focus, equals: .heading)
+                #else
                 .modifier(InitialVoiceOverFocusModifier(isTarget: true))
+                #endif
 
             paragraph(LibraryIndexRecoveryText.summary)
 
@@ -223,6 +268,10 @@ struct LibraryIndexRecoverySheet: View {
             // Try Again that still failed. VoiceOver also announces it.
             if let lastAttempt = recovery.lastAttempt {
                 detail(LibraryIndexRecoveryText.lastAttemptLabel, lastAttempt.message)
+                    #if os(iOS)
+                    .accessibilityFocused($focus, equals: .lastAttempt)
+                    .id(Focus.lastAttempt)
+                    #endif
             }
 
             Divider()
@@ -235,11 +284,8 @@ struct LibraryIndexRecoverySheet: View {
             )
             option(
                 LibraryIndexRecoveryText.rebuildTitle,
-                description: LibraryIndexRecoveryText.rebuild(
-                    savedCopy: recovery.failure.quarantineURL,
-                    notKept: recovery.arrangementNotKept
-                ),
-                action: onRebuild
+                description: rebuildDescription,
+                action: requestRebuild
             )
             option(
                 LibraryIndexRecoveryText.continueReadingTitle,
@@ -247,14 +293,25 @@ struct LibraryIndexRecoverySheet: View {
                 shortcut: .cancelAction,
                 action: onContinue
             )
-            option(
-                LibraryIndexRecoveryText.quitTitle,
-                description: LibraryIndexRecoveryText.quit,
-                action: onQuit
-            )
+            if let onQuit {
+                option(
+                    LibraryIndexRecoveryText.quitTitle,
+                    description: LibraryIndexRecoveryText.quit,
+                    action: onQuit
+                )
+            }
         }
         .padding(24)
-        .frame(width: 560)
+    }
+
+    /// A listener navigating by buttons can skip the loss warning.
+    /// Repeat it before the destructive action on the phone.
+    private func requestRebuild() {
+        #if os(iOS)
+        confirmingRebuild = true
+        #else
+        onRebuild()
+        #endif
     }
 
     /// Body text that wraps instead of being truncated.
@@ -286,12 +343,27 @@ struct LibraryIndexRecoverySheet: View {
         action: @escaping () -> Void
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
+            #if os(iOS)
+            Button(action: action) {
+                Text(title)
+                    .phonePrimaryText()
+                    .phoneWholeWords()
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .keyboardShortcut(shortcut)
+            Text(description)
+                .font(.callout)
+                .phoneSecondaryText()
+                .phoneWholeWords()
+            #else
             Button(title, action: action)
                 .keyboardShortcut(shortcut)
             Text(description)
                 .font(.callout)
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            #endif
         }
     }
 }

@@ -6,6 +6,8 @@ import SwiftUI
 enum PhoneLibraryFocus: Hashable, Sendable {
     /// A book's or a folder's row.
     case row(PhoneRowID)
+    /// Recovery Options, still present after Continue Reading.
+    case recoveryOptions
     /// The Continue row.
     case continueRow
     /// The Library view row.
@@ -134,6 +136,9 @@ struct PhoneLibraryView: View {
     var body: some View {
         ScrollViewReader { proxy in
             List {
+                if !isFolderScreen {
+                    PhoneIndexNotices(library: library, focus: $focus)
+                }
                 // The import's progress, Slice 3's, at the top of the list
                 // after the title (the spec's "Progress"): it shows nothing
                 // while nothing imports, and observes only the import.
@@ -266,6 +271,16 @@ struct PhoneLibraryView: View {
         .onReceive(PhoneFileEditorHub.shared.closed) { closing in
             guard let bookID = closing.libraryRowBookID, rows.rowIDs.contains(.book(bookID)) else { return }
             requestFocus(.row(.book(bookID)))
+        }
+        .onReceive(model.indexRecoveryClosed) {
+            guard !isFolderScreen else { return }
+            if library.indexRecovery != nil {
+                requestFocus(.recoveryOptions)
+            } else if let first = rows.rowIDs.first {
+                requestFocus(.row(first))
+            } else {
+                requestFocus(.settings)
+            }
         }
         .sheet(item: $sheet, onDismiss: { sheetClosed() }) { shown in
             sheetView(shown)
@@ -992,6 +1007,31 @@ struct PhoneLibraryView: View {
         let said = PhoneRowWording.removalDone(title: book.title)
         DispatchQueue.main.asyncAfter(deadline: .now() + VoiceOverAnnouncer.afterSheetDelay) {
             PhoneAnnouncer.say(said)
+        }
+    }
+}
+
+/// Only these rows hear the library's recovery state. Keep the notice
+/// above even an empty or filtered list. Each control has its own row.
+private struct PhoneIndexNotices: View {
+    @ObservedObject var library: LibraryViewModel
+    let focus: AccessibilityFocusState<PhoneLibraryFocus?>.Binding
+
+    /// Read the warning, how to return, and any books kept but unshown.
+    var body: some View {
+        if library.indexRecovery != nil {
+            Text(LibraryIndexRecoveryText.banner)
+                .phoneWholeWords()
+            PhoneActionButton(title: LibraryIndexRecoveryText.recoveryOptionsTitle) {
+                library.showIndexRecoveryOptions = true
+            }
+            .phoneWholeWords()
+            .accessibilityHint(LibraryIndexRecoveryText.bannerHint)
+            .accessibilityFocused(focus, equals: .recoveryOptions)
+            .id(PhoneLibraryFocus.recoveryOptions)
+        }
+        if let newer = PhoneSyncSettingsModel.newerBooksNotice(in: library) {
+            Text(newer).phoneWholeWords()
         }
     }
 }

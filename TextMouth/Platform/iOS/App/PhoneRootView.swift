@@ -16,8 +16,8 @@ struct PhoneRootView: View {
     @ObservedObject private var session: PhoneSession
 
     /// A root view over `model`. It doesn't observe the library, which
-    /// publishes at every checkpoint of a playing book: only the alert's own
-    /// modifier does (the slices' rule, from the engineering review's F11).
+    /// publishes at every checkpoint of a playing book. Only the alert and
+    /// recovery modifiers observe it (the slices' rule, from the engineering review's F11).
     init(model: PhoneAppModel) {
         self.model = model
         session = model.session
@@ -51,6 +51,10 @@ struct PhoneRootView: View {
                 }
         }
         .modifier(PhoneLibraryErrorAlert(library: model.library))
+        // Present once over the stack, including a reader reopened at launch.
+        .modifier(PhoneIndexRecoveryPresenter(library: model.library) {
+            if model.path.isEmpty { model.indexRecoveryClosed.send() }
+        })
         .phoneImportPresentations(model)
         .phoneFeedPresentations(model)
         .phoneRecordingPresentations(model)
@@ -68,7 +72,7 @@ struct PhoneRootView: View {
 }
 
 /// The Mac's alert for what the library reports, as ContentView shows it. The
-/// one part of the root that observes the library, so that a change of the
+/// modifier observes the library directly, so that a change of the
 /// library redraws the alert alone, never the navigation stack under it.
 private struct PhoneLibraryErrorAlert: ViewModifier {
     /// The library whose errors the alert says.
@@ -81,5 +85,64 @@ private struct PhoneLibraryErrorAlert: ViewModifier {
             } message: {
                 Text(library.errorMessage ?? PhoneAppWording.unknownError)
             }
+    }
+}
+
+/// The root owns presentation independently of the list, whose first row
+/// may be off screen or hidden by a reopened reader.
+private struct PhoneIndexRecoveryPresenter: ViewModifier {
+    @ObservedObject var library: LibraryViewModel
+    let closed: () -> Void
+    @State private var sheet = PhoneIndexRecovery()
+
+    /// Swiping away the sheet takes exactly the Continue Reading path.
+    func body(content: Content) -> some View {
+        let presented = Binding(
+            get: { sheet.isPresented(in: library) },
+            set: { if !$0 { sheet.dismiss(in: library) } }
+        )
+        content.sheet(isPresented: presented, onDismiss: closed) {
+            PhoneIndexRecoveryContents(library: library, sheet: $sheet)
+        }
+    }
+}
+
+/// Read the current failure inside the presentation, so Try Again can
+/// replace the reason and saved copy while the sheet stays on screen.
+private struct PhoneIndexRecoveryContents: View {
+    @ObservedObject var library: LibraryViewModel
+    @Binding var sheet: PhoneIndexRecovery
+    @AccessibilityFocusState private var resultFocused: Bool
+
+    /// On success replace the options with a focusable, scrollable result.
+    /// Closing this message cannot repeat the successful command.
+    var body: some View {
+        if let result = sheet.result {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(result.message)
+                        .phoneWholeWords()
+                        .accessibilityFocused($resultFocused)
+                    PhoneActionButton(title: PhoneAppWording.close, action: close)
+                        .keyboardShortcut(.cancelAction)
+                }
+                .padding()
+            }
+            .accessibilityAction(.escape) { close() }
+            .onAppear { resultFocused = true }
+        } else if let recovery = library.indexRecovery {
+            LibraryIndexRecoverySheet(
+                recovery: recovery,
+                onTryAgain: { sheet.choose(.tryAgain, in: library) },
+                onRebuild: { sheet.choose(.rebuild, in: library) },
+                onContinue: close,
+                attempt: sheet.attempt
+            )
+        }
+    }
+
+    /// Dismiss only the presentation, leaving the library as it stands.
+    private func close() {
+        sheet.dismiss(in: library)
     }
 }
