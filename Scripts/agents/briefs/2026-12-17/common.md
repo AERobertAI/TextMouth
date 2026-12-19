@@ -17,6 +17,7 @@ The user's open questions are in the main checkout's `humanQuestions/` (newest `
 
 The user: "if something is not added to the IOS port for the changelog the reason must be explained why it wasn't done. if the reason is the agent hadn't got to it, please hold the release until feature parody is met on both platforms for the feature."
 - Build the iPhone half of every feature and fix in your branch, with its tests in the iPhone bundle where they need no Mac-only API.
+- If you find anything else the Mac app does and the iPhone app doesn't, however old, post it on the board at once: the orchestrator files it as P1 (the user, December 19).
 - When the iPhone can't have it, your report says why: an API iOS lacks, the iPhone's file access, its size limit, or a decision of the user's. "Not built yet" holds the release, so build it unless your brief says otherwise.
 
 ## Start

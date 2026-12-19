@@ -33,6 +33,8 @@ The orchestrator's own rules are in [Orchestrating TextMouth's agents](docs/agen
   This holds for code, tests, docs, and commit messages alike, since the repository is public.
   Tools find the main checkout through git's common directory, and test fixtures use made-up paths such as `/Users/reader`.
   Briefs and `build/` are gitignored and stay on the Mac.
+- A new feature's missing iPhone half holds the release, unless a limit of iOS or the user's decision explains it; the changelog says which.
+  Every other iPhone gap, however old, is a P1 issue as soon as it's found: post it on the board.
 - Never play, probe, or decode Ogg through Apple's frameworks in a test or an experiment: its Vorbis decoder locked up in `AVPlayer` once and took the Mac down; `make lint-ogg` flags new calls.
 - Only the orchestrator merges into `main`, with `git merge --no-ff` and only after the full hosted suite is green on the merged tree; the project `CLAUDE.md` otherwise forbids merging.
   Every merge is recorded in the TODO, closes its issues (`record-merge.py --close`), and is described in the pages under `docs/` by a documentation pass.
@@ -87,11 +89,10 @@ The agent:
 
 ## Where things stand
 
-- Main is version 0.6.7, tagged and pushed.
+- Main is 0.6.9, not yet pushed: it waits for the iPhone's Folder Settings.
 - Interface text (FR39, `docs/developer/localization.md`): both apps look up their own words with their own engine, from `Strings.pack`, and ship no table of Apple's.
-  The Interface Language picker and the person's own lines (`interface_text.json`) are in Settings.
 - Braille: BrailleTables.pack holds every shipped liblouis table on the iPhone and four English ones on the Mac (FR40); a BARD book imports as one (FMT56).
 - Size settings (`Scripts/size_settings.py`): full for `make install` and GitHub, light for dev builds.
-- 25 languages (FR36-FR38), machine translated, each reviewed once (`Scripts/l10n/reviews/`); a native speaker's review and the user's questions 16 to 25 of `humanQuestions/2026-11-18.md` are open.
-- Waiting for the user: `humanQuestions/2026-11-15.md`, `2026-11-23.md`, `2026-11-24.md`, and their hand checks.
-- Open: `issuelib list`, among them Ogg and Apple's converter's formats on the iPhone (FMT55) and braille's abandonment sentence (B20).
+- 25 languages (FR36-FR38), machine translated, each reviewed once (`Scripts/l10n/reviews/`); a native speaker's review is open.
+- Waiting for the user: the open questions in `humanQuestions/`, and their hand checks.
+- Open: `issuelib list`, the iPhone's gaps first.
