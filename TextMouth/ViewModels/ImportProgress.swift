@@ -290,10 +290,10 @@ extension [ImportEndWords] {
             told[first] = ImportEndWords(sentence: ImportProgressWording.imported(books))
             told.removeAll(where: \.isOneBook)
         }
-        var sentences: [String] = []
-        for sentence in told.map(\.sentence) where !sentences.contains(sentence) {
-            sentences.append(sentence)
-        }
+        // Keep first occurrences in order without rescanning every
+        // earlier sentence for each distinct failure in a large batch.
+        var seen = Set<String>()
+        let sentences = told.compactMap { seen.insert($0.sentence).inserted ? $0.sentence : nil }
         return sentences.isEmpty ? nil : SentenceWording.joined(sentences)
     }
 }

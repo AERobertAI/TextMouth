@@ -719,6 +719,14 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         }
     }
 
+    /// Distinct results keep their first position, including the first
+    /// and last of a long queue with a second copy of every sentence.
+    func testManyDifferentEndsStayInOrderOnceEach() {
+        let sentences = (1...1000).map { "File \($0) failed." }
+        let twice = (sentences + sentences).map { ImportEndWords(sentence: $0) }
+        XCTAssertEqual(twice.announcement, SentenceWording.joined(sentences))
+    }
+
     /// "Cancelling after this book..." was the last word of an import that
     /// Cancel did not stop, though its books had joined the library (B85).
     /// One that came in whole now says so, a file's or an archive's, however

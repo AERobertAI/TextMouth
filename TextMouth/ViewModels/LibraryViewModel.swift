@@ -214,9 +214,9 @@ final class LibraryViewModel: ObservableObject {
     /// Whether the library alert shows or, for a moment more, still closes.
     @Published private(set) var isAlertUp = false
     /// The messages the library alert has still to show, oldest first
-    /// (`presentAlert(_:title:)`). Published, as the words shown are, so each
-    /// message raised still has every window look at the alert again.
-    @Published private var waitingAlerts: [WaitingAlert] = []
+    /// (`presentAlert(_:title:)`). Only the visible alert needs publishing.
+    /// A slice drops one group without shifting every following message.
+    private var waitingAlerts: ArraySlice<WaitingAlert> = []
     /// Book IDs currently open in a reader window. A book that leaves it
     /// drops its live position (TODO PERF11): its reader saved its position
     /// to the library as it closed, and the row shows that one again. The
@@ -794,6 +794,8 @@ final class LibraryViewModel: ObservableObject {
         guard !isScreenCovered() else { return waitForCoverToGo() }
         let together = waitingAlerts.prefix { $0.title == oldest.title }
         waitingAlerts.removeFirst(together.count)
+        // Release the slice's backing storage when the queue drains.
+        if waitingAlerts.isEmpty { waitingAlerts = [] }
         errorTitle = oldest.title
         errorMessage = together.map(\.message).joined(separator: "\n")
         showError = true
