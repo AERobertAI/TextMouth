@@ -215,6 +215,9 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 - A related fix from the same round: a `Slider` in the Voice sheet is labeled by its label closure alone.
   A `.accessibilityLabel` on top of it made VoiceOver read "Speed, Speed", so the extra modifier was removed.
 
+### Search in Book on the iPhone
+<!-- id: search-in-book-iphone-link; keys: Search in Book; src: TextMouth/Platform/iOS/Views/Reader/PhoneSearchSheet.swift -->
+
 Search in Book on the iPhone is in [The iPhone reader](platforms-phone-reader.md#search-in-book).
 
 ## The Export sheet

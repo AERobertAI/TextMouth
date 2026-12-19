@@ -133,4 +133,3 @@ Part of [Import progress and errors](import-progress-and-errors.md).
   - "It lists only web addresses, and TextMouth imports only files on this Mac."
   - "It names no audio file in its own folder that TextMouth can import.", followed, when entries were skipped, by "It skipped 3 entries: " and the entries, named as the notice in [Adding books](adding-books.md) names them.
   - "The playlist “mix.m3u” is too large to read." for a playlist file of more than 4 MiB.
-

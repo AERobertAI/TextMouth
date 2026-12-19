@@ -136,4 +136,3 @@ Every other search that swipes or taps until an element shows uses `repeatUntil(
 Each asks its condition before each step and once after the last, never again once it holds, and returns whether it held.
 Never write `for _ in 0..<n where !found { swipe }`: it skips its body once `found` holds but still asks on every turn left, and each ask queries the app (0.2 to 1.5 seconds on GitHub's simulator).
 Gate B1b's Arabic language test spent about 100 seconds on such asks and ran past its 5 minutes (Q64); `make lint-tests` flags the loop.
-

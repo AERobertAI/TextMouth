@@ -201,4 +201,3 @@ The rest of the iPhone interface is in [The iPhone interface: announcements, tex
     A third reader would.
 - How the session shows the next book in place, and which books Back leaves open, is under The session's move to another book in place, in [The iPhone reader's controls](platforms-phone-reader.md).
 - The tests are in [Testing the iPhone app](../developer/testing-iphone.md).
-

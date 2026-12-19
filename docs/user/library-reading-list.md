@@ -1,4 +1,4 @@
-# The Reading List
+# The Library window: the Reading List
 <!-- id: library-reading-list-page; keys: Reading List, Add to Reading List, Remove from Reading List, Reading List Options; src: TextMouth/Models/ReadingList.swift, TextMouth/Models/ReadingListWording.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift -->
 
 Part of [The Library window](library-window.md).
@@ -63,4 +63,3 @@ The sleep timer, Where Am I?, and Next in Reading List are unchanged, though a b
 In a library in the cloud the options bar has a fourth control, the checkbox "Keep these books on this Mac", checked unless you clear it, which keeps every book on the list downloaded on this Mac (see [Cloud libraries](cloud-library.md)).
 It is this Mac's own choice, and it is not there for a library on this Mac or another drive.
 In a window too narrow for all the options on one line, the bar goes on to a second line rather than cutting a label, in the same order.
-
