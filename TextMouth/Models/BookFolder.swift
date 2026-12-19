@@ -24,7 +24,9 @@ struct BookFolder: Identifiable, Codable, Hashable, KeepsUnknownKeysBesideSynthe
 
     /// The same folder under `id`: a row made again from the folder on disk
     /// takes back the ID its lost row had, which its feed and the sync know
-    /// it by (`SyncProjection.restoringArrangement(of:readingList:)`).
+    /// it by (`SyncProjection.restoringArrangement(of:readingList:)`), and a
+    /// folder that a sync folded into another device's takes that one's
+    /// (`SyncFolderPlan`).
     func withID(_ id: UUID) -> BookFolder {
         var folder = self
         folder.id = id

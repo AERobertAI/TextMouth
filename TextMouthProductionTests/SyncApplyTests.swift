@@ -327,6 +327,31 @@ final class SyncApplyTests: XCTestCase {
         XCTAssertEqual(application.entriesToRecord, [.folder(younger, .presence): SyncValueCoding.id(older)])
     }
 
+    /// This device's folder that gives way to another device's folder of its name keeps what no device sends: its
+    /// listening options, its sort setting, and when it was made. So it does when another device recorded the fold.
+    func testAFoldedFolderKeepsItsOwnSettings() {
+        var mine = BookFolder(name: "podcasts", dateCreated: Date(timeIntervalSince1970: 50_000))
+        mine.listeningOptions = ListeningOptions(continuation: .stop)
+        let sort = FolderSortSetting(sortField: .author, sortAscending: false)
+        var library = Fixtures.library(books: [Fixtures.book(folderPath: "podcasts")], folders: [mine])
+        library.folderSortSettings["podcasts"] = sort
+        let theirs = UUID()
+        let older = [
+            Fixtures.entry(.folder(theirs, .presence), .bool(true), wall: 1, device: "b"),
+            Fixtures.entry(.folder(theirs, .name), .string("Podcasts"), wall: 1, device: "b"),
+        ]
+        let recordedFold = Fixtures.entry(.folder(mine.id, .presence), SyncValueCoding.id(theirs), wall: 90_000_000, device: "b")
+        var kept = mine.withID(theirs)
+        kept.name = "Podcasts"
+
+        for entries in [older, older + [recordedFold]] {
+            let application = apply(entries, to: library)
+            XCTAssertEqual(application.library.folders, [kept])
+            XCTAssertEqual(application.library.folderSortSettings, ["Podcasts": sort])
+            XCTAssertEqual(application.library.books.map(\.folderPath), ["Podcasts"])
+        }
+    }
+
     // MARK: The reading list
 
     /// The reading list is ordered by the keys, with the library's own unlisted books after them.

@@ -262,17 +262,25 @@ struct SyncFolderPlan {
     // MARK: - The result
 
     /// Works out the paths and the folders of the library from the rules' result.
+    ///
+    /// A folder of the library that folded into one new to it becomes that one, and its row goes on under the new
+    /// ID: it holds what no entry does, the folder's listening options and when it was made here, and the folder's
+    /// sort setting is named by its path.
     private mutating func build(library: Library) {
         for id in sortedLiveIDs() { pathByID[id] = fullPath(of: id) }
 
         var result: [BookFolder] = []
+        // The folders the library has, or has had one of its own become.
+        var known = Set(library.folders.map(\.id))
         for old in library.folders {
-            guard let path = pathByID[old.id], let node = nodes[old.id] else {
+            var folder = old
+            // `feedFolder` follows the folds alone, where `landing` would also climb to a parent.
+            if let survivor = feedFolder(old.id), known.insert(survivor).inserted { folder = old.withID(survivor) }
+            guard let path = pathByID[folder.id], let node = nodes[folder.id] else {
                 removedPaths.insert(old.fullPath)
                 changesFolders = true
                 continue
             }
-            var folder = old
             folder.name = node.name
             folder.parentPath = Self.parentPath(of: path)
             if folder != old {
@@ -282,7 +290,6 @@ struct SyncFolderPlan {
             result.append(folder)
         }
         // Folders another device made, oldest first.
-        let known = Set(library.folders.map(\.id))
         let added = sortedLiveIDs().filter { !known.contains($0) }.sorted { left, right in
             let a = nodes[left]!.created, b = nodes[right]!.created
             return (a, left.uuidString) < (b, right.uuidString)
