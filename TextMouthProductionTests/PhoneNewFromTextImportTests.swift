@@ -147,8 +147,7 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         screen.text = "Receipt 2\n\nPaid in full."
         let token = library.textDrafts.ready.sink { _ in library.textDrafts.present(in: hub) }
         defer { token.cancel() }
-        var covered = true
-        library.isScreenCovered = { covered }
+        library.isScreenCovered = { true }
         hub.add(screen)
         XCTAssertTrue(hub.screenClosed(in: library))
         waitForQueuedImports(in: library)
@@ -157,7 +156,7 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         XCTAssertTrue(library.library.books.isEmpty)
         XCTAssertNil(hub.model)
         XCTAssertFalse(library.canReturnToText)
-        covered = false
+        library.isScreenCovered = { false }
         XCTAssertTrue(eventually(within: Self.patience) { hub.model != nil })
         let returned = try XCTUnwrap(hub.model)
         XCTAssertTrue(returned === screen)
