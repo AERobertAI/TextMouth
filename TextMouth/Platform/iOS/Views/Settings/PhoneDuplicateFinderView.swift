@@ -12,12 +12,12 @@ import TextMouthParsers
 /// caption as its hint. Scan for Duplicates says what it found, and the line
 /// after it keeps that in view. The delete button follows, dimmed until a
 /// book is selected, so that it is met before the books are. Each group is a
-/// heading, and each of its books a switch whose label says the whole row.
-/// A switch only selects. Far down the list, every row offers the delete
-/// button's command as an action, so nobody has to go back up for it. Either
-/// way a question comes first. Focus then returns to the control that asked,
-/// or to the row that took the place of a deleted one, and what was done is
-/// said once it is there.
+/// heading, and each of its books a switch whose label says the whole row,
+/// with how far that copy was read. A switch only selects. Far down the
+/// list, every row offers the delete button's command as an action, so
+/// nobody has to go back up for it. Either way a question comes first. Focus
+/// then returns to the control that asked, or to the row that took the place
+/// of a deleted one, and what was done is said once it is there.
 struct PhoneDuplicateFinderView: View {
     /// The library, whose changes redraw the rows.
     @ObservedObject private var library: LibraryViewModel
@@ -142,10 +142,18 @@ struct PhoneDuplicateFinderView: View {
             .phoneWholeWords()
     }
 
-    /// One book of a group: a switch that selects it, with `deletion`'s
-    /// command as an action while any book is selected.
-    private func row(_ book: Book, deletion: RemovalWording?) -> some View {
-        let label = Words.bookLabel(book)
+    /// The row of `found`, one book of a group: a switch that selects it,
+    /// with `deletion`'s command as an action while any book is selected. It
+    /// says the book as the library holds it now, and not as the scan found
+    /// it, since one that plays on moves on.
+    private func row(_ found: Book, deletion: RemovalWording?) -> some View {
+        let book = library.livePositions.applied(to: library.bookByID(found.id) ?? found)
+        let label = Words.phoneBookLabel(
+            book,
+            isInReadingList: library.isInReadingList(book.id),
+            isOpen: library.openBookIDs.contains(book.id),
+            cloudState: BookCloudStates.shared.listedState(of: book.id)
+        )
         return Toggle(isOn: DuplicateGroupList.selectionBinding(for: book.id, in: $finder.selectedForRemoval)) {
             Text(label)
                 .phonePrimaryText()

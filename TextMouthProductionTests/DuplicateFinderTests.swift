@@ -101,6 +101,34 @@ final class DuplicateFinderTests: XCTestCase {
         XCTAssertEqual(DuplicateFinderWording.libraryRoot, "Library Root")
     }
 
+    /// Deleting is for good on the iPhone, so a duplicate's row there also
+    /// says which copy is the one being read: what the Library's rows say of
+    /// the reading list, the open book, its files, and its progress, after
+    /// the Mac's row. A copy never opened is "New".
+    func testThePhonesRowSaysWhichCopyIsBeingRead() {
+        let added = Date(timeIntervalSince1970: 1_790_000_000)
+        func copy(opened: Bool, at offset: Int?) -> Book {
+            Book(
+                title: "Atlas", author: "Dorothy Vance", format: .epub, filePath: "/nowhere/atlas.epub", md5Hash: "atlas",
+                dateAdded: added, lastOpened: opened ? added : nil,
+                readingPosition: offset.map { ReadingPosition(chapterIndex: 0, characterOffset: $0, globalCharacterOffset: $0) },
+                totalCharacterCount: 1_000
+            )
+        }
+        let macRow = "Atlas, by Dorothy Vance, EPUB, in Library Root, added \(added.formatted(date: .long, time: .omitted))"
+        func phoneRow(_ book: Book, inList: Bool = false, open: Bool = false, cloud: BookCloudState? = nil) -> String {
+            DuplicateFinderWording.phoneBookLabel(book, isInReadingList: inList, isOpen: open, cloudState: cloud)
+        }
+
+        XCTAssertEqual(phoneRow(copy(opened: false, at: nil)), macRow + ", New")
+        XCTAssertEqual(phoneRow(copy(opened: true, at: nil)), macRow)
+        XCTAssertEqual(
+            phoneRow(copy(opened: true, at: 420), inList: true, open: true), macRow + ", In reading list, Now Reading, 42 percent"
+        )
+        XCTAssertEqual(phoneRow(copy(opened: true, at: 420), cloud: .inCloud), macRow + ", In Cloud, 42 percent")
+        XCTAssertEqual(phoneRow(copy(opened: true, at: 1_000)), macRow + ", Finished")
+    }
+
     /// What a scan found is said in the right number, and spoken when the
     /// scan ends, as the removal's outcome is; until October 6, 2026 one
     /// group was "1 duplicate groups found" and a scan said nothing.

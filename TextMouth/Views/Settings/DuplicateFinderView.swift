@@ -435,6 +435,18 @@ enum DuplicateFinderWording {
         InterfaceText.line("duplicateFinder.bookLabel", "\(book.title), by \(book.author), \(book.format.displayName), in \(book.folderPath.isEmpty ? libraryRoot : book.folderPath), added \(book.dateAdded.interfaceFormatted(date: .long, time: .omitted))")
     }
 
+    /// A duplicate's row on the iPhone, where the copy deleted is gone for
+    /// good: the Mac's row, then what tells the copy the listener reads from
+    /// the others, in the words and the order of the Library's rows
+    /// (`BookRow.rowAccessibilityLabel`): "In reading list, Now Reading, In
+    /// Cloud, 42 percent".
+    static func phoneBookLabel(_ book: Book, isInReadingList: Bool, isOpen: Bool, cloudState: BookCloudState?) -> String {
+        let readingState: String? = book.isUnopened ? LibrarySubviewWording.new : isOpen ? LibrarySubviewWording.nowReading : nil
+        let progress = BookRow.spokenProgress(for: book, besideDownloadPercentage: cloudState?.speaksPercentage ?? false)
+        let notes = [isInReadingList ? ReadingListWording.inReadingListNote : nil, readingState, cloudState?.spokenNote, progress]
+        return SentenceWording.commaJoined([bookLabel(book)] + notes.compactMap { $0 })
+    }
+
     /// What a book's switch does on the iPhone, where a switch among books
     /// to delete could seem to delete at once.
     static var phoneSelectionHint: String {
