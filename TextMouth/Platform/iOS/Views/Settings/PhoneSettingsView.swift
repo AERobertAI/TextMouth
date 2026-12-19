@@ -524,7 +524,7 @@ struct PhoneSettingsView: View {
                 noteChange()
             }
         case .textNavigationUnit, .audioNavigationUnit:
-            PhoneSkipSettingsSheet(row: row, changed: noteChange)
+            PhoneSkipSettingsSheet(row: row, changeCount: $changeCount)
         case .rewindTo:
             PhoneChoiceSheet(
                 title: row.title,

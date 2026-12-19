@@ -16,7 +16,7 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
         XCTAssertEqual(PhoneSettingsModel.skipSteps(isAudio: true, in: store).value, "15 seconds")
         PhoneDefaults.setStep(.seconds10, isAudio: true, forward: false, secondary: false, in: store)
         PhoneDefaults.setStep(.heading, isAudio: true, forward: true, secondary: true, in: store)
-        XCTAssertEqual(PhoneSettingsModel.skipSteps(isAudio: true, in: store).value, "Skip backward: 10 seconds. Skip forward: 15 seconds")
+        XCTAssertEqual(PhoneSettingsModel.skipSteps(isAudio: true, in: store).value, "Skip backward: 10 seconds, Skip forward: 15 seconds")
         XCTAssertEqual(PhoneSettingsModel.skipSteps(isAudio: true, secondary: true, in: store),
                        PhoneSkipPair(forward: .heading, backward: .seconds30))
         XCTAssertEqual(PhoneSettingsModel.skipSteps(isAudio: false, in: store).value, "Sentence")

@@ -125,7 +125,9 @@ struct PhoneChoiceSheet<ID: Hashable>: View {
 /// Choosing saves immediately. Only dismissal returns focus to the opener.
 struct PhoneSkipSettingsSheet: View {
     let row: PhoneSettingsRow
-    let changed: () -> Void
+    /// The same counter as Settings. Read it here too so the new value
+    /// is drawn before focus returns, even when the choice binding is nil.
+    @Binding var changeCount: Int
 
     /// A stable identity even when two choices have the same title and value.
     private struct Step: Hashable, Identifiable, Sendable {
@@ -136,7 +138,7 @@ struct PhoneSkipSettingsSheet: View {
 
         /// Identify a second step even when the heading was skipped.
         var label: String {
-            secondary ? [PhoneSettingsWording.secondSkip, title].joined(separator: ", ") : title
+            secondary ? SentenceWording.commaJoined([PhoneSettingsWording.secondSkip, title]) : title
         }
     }
 
@@ -148,6 +150,7 @@ struct PhoneSkipSettingsSheet: View {
     private var preferences: UserDefaults { TextMouthRuntime.current.preferences }
 
     var body: some View {
+        let _ = changeCount
         NavigationStack {
             ScrollViewReader { proxy in
                 Form {
@@ -170,7 +173,7 @@ struct PhoneSkipSettingsSheet: View {
                         focusesSelection: false
                     ) { unit in
                         PhoneDefaults.setStep(unit, isAudio: isAudio, forward: step.forward, secondary: step.secondary, in: preferences)
-                        changed()
+                        changeCount &+= 1
                     }
                 }
             }

@@ -108,7 +108,7 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(reader.book.localSkipBackwardUnit, "Heading")
         XCTAssertEqual(model.description(of: .skipBackward)?.label, "Skip backward: Heading")
         XCTAssertEqual(model.description(of: .skipForward)?.label, "Skip forward: Sentence")
-        let both = "Skip backward: Heading. Skip forward: Sentence"
+        let both = "Skip backward: Heading, Skip forward: Sentence"
         XCTAssertEqual(model.description(of: .play)?.hint, both)
         XCTAssertEqual(model.description(of: .navigationUnit)?.value, both)
         XCTAssertFalse(model.moveOnScreen(forward: false, source: .adjustingPlay))

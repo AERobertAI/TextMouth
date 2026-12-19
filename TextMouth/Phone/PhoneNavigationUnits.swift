@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// One pair of skips. Both pairs use the Mac's units.
 struct PhoneSkipPair: Equatable, Sendable {
@@ -12,8 +13,10 @@ struct PhoneSkipPair: Equatable, Sendable {
 
     /// Name both moves in the order of the buttons, also for Play's hint.
     var moves: String {
-        [PhoneReaderVocabulary.skipBackward(by: backward), PhoneReaderVocabulary.skipForward(by: forward)]
-            .joined(separator: ". ")
+        SentenceWording.commaJoined([
+            PhoneReaderVocabulary.skipBackward(by: backward),
+            PhoneReaderVocabulary.skipForward(by: forward)
+        ])
     }
 
     /// Preserve the short value when the directions agree.
