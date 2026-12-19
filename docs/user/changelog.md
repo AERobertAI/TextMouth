@@ -4,7 +4,7 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
-## 0.6.9 (date to come)
+## 0.6.9 (December 19, 2026)
 
 ### Transcribing an audiobook on the iPhone
 - Choose Transcribe Audio… in the actions of an audiobook's Library row or in the reader's Book Actions.
