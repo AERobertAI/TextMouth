@@ -8,9 +8,8 @@ import XCTest
 /// author left as it was, and a text the library already holds.
 ///
 /// Each test imports into a library folder of its own and puts the library
-/// index back afterwards, as `StagedImportTests` does; the index sandbox is
-/// the Mac bundle's, so these run in the Mac's test host, over the code
-/// both apps compile. The iPhone's own run of it is `NewFromTextUITests`.
+/// index back afterwards, as `StagedImportTests` does. Both test bundles
+/// exercise the shared path for authored books, including recordings.
 final class PhoneNewFromTextImportTests: XCTestCase {
     /// The hosted test root's library index, put back after each test.
     private var sandbox: LibraryIndexSandbox!
@@ -74,6 +73,61 @@ final class PhoneNewFromTextImportTests: XCTestCase {
     /// The text the reader reads of `book`: its file's, as it was written.
     private func writtenText(of book: Book) throws -> String {
         try String(contentsOf: URL(fileURLWithPath: book.filePath), encoding: .utf8)
+    }
+
+    /// Save the very same encoding twice. The first package keeps no
+    /// original, so before an answer the working take is the only original.
+    /// Cancel must not report success. Keep Both returns the indexed copy.
+    @MainActor
+    func testRecordingWaitsForTheDuplicateAnswer() async throws {
+        let folder = try makeSandboxDirectory("RecordingAnswer")
+        let url = try AppleConvertedSamples.markedCAF(in: folder)
+        let bytes = try Data(contentsOf: url)
+        let encoded = RecordingTakeFiles.encodingURL(for: url)
+        try await RecordingEncoder.encode(take: url, to: encoded, title: "Minutes")
+        let take = RecordedTake(url: url, startedAt: Date(), duration: 3, deviceName: "")
+        let library = emptyLibrary()
+        keepDeletionsOutOfTheTrash()
+        let destination = try XCTUnwrap(folderPath)
+        let first = try await library.saveRecording(
+            take, encodedAudio: encoded, title: "Minutes", toFolder: destination, policy: .delete
+        )
+        for answer in [ImportDecisionAnswer.cancel, .keepBoth] {
+            var result: Result<Book, Error>?
+            var waiting = false
+            Task { @MainActor in
+                do {
+                    let book = try await library.saveRecording(
+                        take, encodedAudio: encoded, title: "Copy", toFolder: destination, policy: .deleteAfter(days: 1),
+                        waitingForAnswer: { waiting = true }
+                    )
+                    result = .success(book)
+                } catch {
+                    result = .failure(error)
+                }
+            }
+            let asked = await eventually(timeout: Self.patience) { !library.importDecisions.isEmpty || result != nil }
+            XCTAssertTrue(asked)
+            let question = try XCTUnwrap(library.importDecisions.current?.duplicate)
+            await waitForMainQueueTurnAsync()
+            XCTAssertTrue(waiting)
+            XCTAssertNil(result)
+            XCTAssertEqual(question.existing.id, first.id)
+            XCTAssertEqual(try Data(contentsOf: url), bytes)
+            library.answerCurrentImportDecision(answer)
+            let ended = await eventually(timeout: Self.patience) { result != nil }
+            XCTAssertTrue(ended)
+            let outcome = try XCTUnwrap(result)
+            if answer == .cancel {
+                XCTAssertThrowsError(try outcome.get())
+                XCTAssertEqual(try Data(contentsOf: url), bytes)
+            } else {
+                let kept = try outcome.get()
+                XCTAssertEqual(kept.id, question.book.id)
+                let original = kept.tmbDirectory.appendingPathComponent(BookOrigin.originalTakeFileName)
+                XCTAssertEqual(try Data(contentsOf: original), bytes)
+            }
+        }
     }
 
     // MARK: - The Book

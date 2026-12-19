@@ -133,7 +133,10 @@ final class RecordingWindowController: NSObject, NSWindowDelegate {
             service: RecordingService.system(),
             catalog: SystemRecordingInputCatalog(),
             store: TextMouthRuntime.current.preferences,
-            saver: RecordingWindowModel.librarySaver(library),
+            saver: RecordingWindowModel.librarySaver(library) { [weak self] in
+                self?.model?.waitingForDuplicate(in: library)
+                LibraryWindowRouter.shared.route(.goToLibrary)
+            },
             folderPaths: { [weak library] in
                 library.map(RecordingWindowModel.libraryFolderPaths) ?? []
             },

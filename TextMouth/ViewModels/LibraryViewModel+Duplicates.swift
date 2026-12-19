@@ -130,6 +130,30 @@ extension LibraryViewModel {
         return listImportedBook(book)
     }
 
+    /// A draft or take can go only after the package and its row are
+    /// durable. A duplicate transfers the completion to the question, which
+    /// may keep a different ID. The import queue never waits for a person.
+    func addAuthoredBook(
+        _ book: Book,
+        request: ImportRequest,
+        finishedWords: ImportEndWords? = nil,
+        waiting: @MainActor () -> Void = {},
+        completion: @escaping @MainActor @Sendable (Result<Book, Error>) -> Void
+    ) {
+        var request = request
+        request.authoredResult = completion
+        if duplicateMatch(for: book) != nil {
+            addBookCheckingDuplicate(book, request: request, finishedWords: finishedWords)
+            waiting()
+            return
+        }
+        guard listImportedBook(book), LibraryPersistenceService.saveAndWait(library) else {
+            completion(.failure(DuplicateReplacement.IndexNotSaved()))
+            return
+        }
+        completion(.success(book))
+    }
+
     /// Marks the package of `book`, a duplicate's new copy, as waiting for
     /// the answer to its question (`DuplicateQuestionMarker`). A row naming
     /// no package the library manages gets none, so no marker ever lands in
@@ -391,6 +415,7 @@ extension LibraryViewModel {
                 return .failure(Self.discardFailureContext, error)
             }
             importDecisions.settleCurrent()
+            decision.request.authoredResult?(.failure(ImportCancelled()))
             return .success(nil)
         case .deleteOriginal, .createFolder, .transcribe:
             // A duplicate does not take these (`ImportDecisionAnswer.fits`).
@@ -422,8 +447,21 @@ extension LibraryViewModel {
         }
         // `Library.addBook` refuses a second copy of the same content, which
         // Keep Both asks for: the new copy joins directly.
-        library.books.append(duplicate.book)
-        save()
+        if decision.request.authoredResult != nil {
+            // As with Replace, a failed write leaves the question open
+            // and the package marked. A retry cannot append a second row.
+            var both = library
+            both.books.append(duplicate.book)
+            guard LibraryPersistenceService.saveAndWait(both) else {
+                markAwaitingAnswer(duplicate.book)
+                save()
+                return .failure(DuplicateReplacement.IndexNotSaved().localizedDescription)
+            }
+            library = both
+        } else {
+            library.books.append(duplicate.book)
+            save()
+        }
         finishKeeping(duplicate.book, from: duplicate, of: decision)
         return .success(nil)
     }
@@ -470,6 +508,7 @@ extension LibraryViewModel {
             followingAnswer: true,
             offeringTranscription: offeringTranscription
         )
+        decision.request.authoredResult?(.success(book))
     }
 
     // MARK: - Replacing (ST04)
@@ -995,6 +1034,7 @@ extension LibraryViewModel {
         switch decision.kind {
         case .duplicate(let duplicate):
             discardCopy(duplicate.book)
+            decision.request.authoredResult?(.failure(ImportCancelled()))
         case .zipFolder(let batch):
             noteReadingListAdditions(batch, for: decision)
         case .originalFile, .transcriptionOffer:

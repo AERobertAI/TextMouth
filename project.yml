@@ -1792,6 +1792,7 @@ targets:
       - TextMouthProductionTests/PhoneMemoryPolicyTests.swift
       - TextMouthProductionTests/PhoneMoveFeedbackTests.swift
       - TextMouthProductionTests/PhoneNavigationUnitsTests.swift
+      - TextMouthProductionTests/PhoneNewFromTextImportTests.swift
       - TextMouthProductionTests/PhoneNewFromTextTests.swift
       - TextMouthProductionTests/PhoneReaderControlsTests.swift
       - TextMouthProductionTests/PhoneRouteTests.swift

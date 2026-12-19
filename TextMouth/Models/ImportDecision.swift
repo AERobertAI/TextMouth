@@ -44,6 +44,10 @@ struct ImportRequest: Sendable {
     /// import queue has a batch of its own, which nothing cancels.
     var batch = ImportCancellation()
 
+    /// A typed book or recording has no other source. Its owner keeps
+    /// the draft or take until this reports the actual, indexed copy.
+    var authoredResult: (@MainActor @Sendable (Result<Book, Error>) -> Void)?
+
     /// Whether the batch the import belongs to was cancelled.
     var isCancelled: Bool { batch.isCancelled }
 }
