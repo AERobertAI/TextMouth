@@ -364,11 +364,8 @@ final class ChapterNamingProgressTests: XCTestCase {
     }
 
     /// VoiceOver hears one line as the import of a talking book whose
-    /// chapters were named ends: how many were named of how many were heard.
-    /// The Mac says it after the book's end when the import ran long, and
-    /// alone when it did not, since nothing else would say it; the iPhone
-    /// says the book's end however short its import was, and the naming's
-    /// line after it.
+    /// chapters were named ends, however short it was: that the book finished
+    /// importing, and how many chapters were named of how many were heard.
     func testTheEndOfTheNamingIsAnnouncedOnce() {
         let clock = CommandClock()
         let progress = ImportProgress(now: { clock.now })
@@ -387,39 +384,37 @@ final class ChapterNamingProgressTests: XCTestCase {
             progress.showBook("Harbor Soundings.zip")
             progress.end(.book, chapterNaming: ChapterNamingReport(named: 0, heard: 6, stopped: nil))
 
-            // An import that did not name chapters says what it always said.
+            // An import that did not name chapters says only its end, which
+            // the Mac leaves to be told once no import is left.
             progress.showBook("Harbor Soundings.zip")
             progress.end(.book)
         }
 
+        let end = "Finished importing “Harbor Soundings.zip”."
+        let named = [
+            "\(end) Named 15 of 17 chapters from the audio.",
+            "\(end) Named 15 of 17 chapters from the audio.",
+            "\(end) Named 1 of 1 chapter from the audio.",
+            "\(end) Named 0 of 6 chapters from the audio."
+        ]
         #if os(iOS)
-        XCTAssertEqual(said.map(\.message), [
-            "Finished importing “Harbor Soundings.zip”. Named 15 of 17 chapters from the audio.",
-            "Finished importing “Harbor Soundings.zip”. Named 15 of 17 chapters from the audio.",
-            "Finished importing “Harbor Soundings.zip”. Named 1 of 1 chapter from the audio.",
-            "Finished importing “Harbor Soundings.zip”. Named 0 of 6 chapters from the audio.",
-            "Finished importing “Harbor Soundings.zip”."
-        ])
+        XCTAssertEqual(said.map(\.message), named + [end])
         #else
-        XCTAssertEqual(said.map(\.message), [
-            "Named 15 of 17 chapters from the audio.",
-            "Finished importing “Harbor Soundings.zip”. Named 15 of 17 chapters from the audio.",
-            "Named 1 of 1 chapter from the audio.",
-            "Named 0 of 6 chapters from the audio."
-        ])
+        XCTAssertEqual(said.map(\.message), named)
         #endif
     }
 
     /// Cancel pressed during the naming leaves the book imported, and says
-    /// so: VoiceOver hears that the naming was cancelled and the book keeps
-    /// its own names. After a Cancel that stopped nothing of the naming
-    /// the end stays quiet, as every import's end does after Cancel.
+    /// so: VoiceOver hears that the book finished importing, that the naming
+    /// was cancelled, and that the book keeps its own names. A Cancel that
+    /// came too late to stop the naming, or the import, is followed by the
+    /// end it did not stop (B85).
     ///
     /// Each Cancel comes at a step the book finishes past, the naming or
     /// the saving of its record, so the overlay says "after this book": the
     /// same ZIP at its first step would be stopped by Cancel at its
     /// extraction, and the overlay would say "now" (B60).
-    func testACancelledNamingIsSaidAndAnyOtherCancelStaysQuiet() {
+    func testAfterCancelTheEndSaysWhatBecameOfTheNaming() {
         let clock = CommandClock()
         let progress = ImportProgress(now: { clock.now })
 
@@ -442,17 +437,18 @@ final class ChapterNamingProgressTests: XCTestCase {
 
         XCTAssertEqual(said.map(\.message), [
             "Cancelling after this book...",
-            "Naming the chapters was cancelled. The book keeps its own chapter names.",
+            "Finished importing “Harbor Soundings.zip”. Naming the chapters was cancelled. The book keeps its own chapter names.",
             "Cancelling after this book...",
-            "Cancelling after this book..."
+            "Finished importing “Harbor Soundings.zip”. Named 17 of 17 chapters from the audio.",
+            "Cancelling after this book...",
+            "Finished importing “Harbor Soundings.zip”."
         ])
     }
 
     /// A naming the iPhone stopped as the app left the screen is said as the
     /// import ends, after the book's end: the book was imported with the
     /// names its own book gives. A Cancel pressed later stops nothing of the
-    /// naming, so that end stays quiet, as every import's end does after
-    /// Cancel.
+    /// naming or the import, so the same end follows it (B85).
     func testANamingStoppedOffTheScreenIsSaidAsTheImportEnds() {
         let line = "Naming the chapters stopped when TextMouth left the screen. The book keeps its own chapter names."
         let stopped = ChapterNamingReport(named: 0, heard: 17, stopped: .leftTheScreen)
@@ -472,10 +468,8 @@ final class ChapterNamingProgressTests: XCTestCase {
             progress.end(.book, chapterNaming: stopped)
         }
 
-        XCTAssertEqual(said.map(\.message), [
-            "Finished importing “Harbor Soundings.zip”. " + line,
-            "Cancelling after this book..."
-        ])
+        let end = "Finished importing “Harbor Soundings.zip”. " + line
+        XCTAssertEqual(said.map(\.message), [end, "Cancelling after this book...", end])
     }
 
     /// The iPhone's progress card shows the naming step as the Mac's overlay

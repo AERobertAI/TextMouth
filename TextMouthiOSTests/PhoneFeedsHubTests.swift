@@ -89,10 +89,11 @@ final class PhoneFeedsHubTests: XCTestCase {
         let before = VoiceOverAnnouncer.recordedAnnouncements.count
 
         hub.perform(.checkFeed, feedID: UUID(), in: model)
+        hub.perform(.feedInfo, feedID: UUID(), in: model)
         hub.perform(.markPlayed, feedID: UUID(), itemID: "guid:none", in: model)
 
         XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.count, before)
-        XCTAssertNil(hub.presenter.feedInfo)
+        XCTAssertFalse(hub.isShowingFeedInfo, "the Library would wait for a sheet that never opened")
         XCTAssertNil(hub.presenter.confirmation)
     }
 

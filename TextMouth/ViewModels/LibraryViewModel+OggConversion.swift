@@ -139,7 +139,7 @@ extension LibraryViewModel {
                 }
             }
             if !waitingForSpace.isEmpty {
-                self.showAlert(title: OggConversionWording.notEnoughSpaceTitle, OggConversionWording.notEnoughSpace(waitingForSpace))
+                self.presentAlert(OggConversionWording.notEnoughSpace(waitingForSpace), title: OggConversionWording.notEnoughSpaceTitle)
             }
             if outcome.waiting == 0 {
                 preferences.set(Self.oggAudioConvertedVersion, forKey: key)
@@ -159,16 +159,9 @@ extension LibraryViewModel {
             guard let self else { return }
             if case let .waiting(.space(needed, _)) = await self.convertOggBookAudio(ofBook: bookID, access: access),
                let title = self.bookByID(bookID)?.title {
-                self.showAlert(title: OggConversionWording.notEnoughSpaceTitle, OggConversionWording.notEnoughSpace([(title, needed)]))
+                self.presentAlert(OggConversionWording.notEnoughSpace([(title, needed)]), title: OggConversionWording.notEnoughSpaceTitle)
             }
         }
-    }
-
-    /// Shows the library alert titled `title`, saying `message`.
-    private func showAlert(title: String, _ message: String) {
-        errorTitle = title
-        errorMessage = message
-        showError = true
     }
 
     // MARK: One Book

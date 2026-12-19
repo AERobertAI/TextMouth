@@ -209,6 +209,30 @@ final class ArchiveImportBoundsTests: XCTestCase {
         XCTAssertEqual(leftoverExtractionDirectories(), [])
     }
 
+    /// A batch whose third of six books is damaged is refused whole, never
+    /// imported with the two before it, and an archive of six damaged so
+    /// inside a batch is reported by name while the other book imports. The
+    /// six import once the archive is sound (B76).
+    func testABatchDamagedInTheMiddleIsRefusedNotImportedInPart() throws {
+        let books = (1...6).map { TestZIPEntry("Book \($0).txt", Self.notes("knot \($0)")) }
+        let sound = try makeArchive("Six Books", books)
+        let damaged = try makeArchive("Six Books", books)
+        try damageHeader(.local, of: "Book 3.txt", in: damaged)
+
+        assertBatchFails(damaged, because: "The archive is damaged, incomplete, or not a ZIP archive.")
+        XCTAssertEqual(try importBatch(sound).books.count, 6)
+
+        let outer = try makeArchive("Library Export", [
+            TestZIPEntry("Rope Splicing.txt", Self.notes("rope")), TestZIPEntry("Six.zip", try Data(contentsOf: damaged))
+        ])
+        let result = try importBatch(outer)
+        XCTAssertEqual(result.books.map(\.title), ["Rope Splicing"])
+        XCTAssertEqual(result.failures, [ZipImportFailure(
+            fileName: "Six.zip",
+            message: "Extracting the archive failed: The archive is damaged, incomplete, or not a ZIP archive."
+        )])
+    }
+
     /// An archive inside whose recorded size lies is stopped and reported by
     /// name, naming its file, while the other books import.
     func testLyingArchiveInsideIsReportedWhileTheOthersImport() throws {
@@ -563,6 +587,25 @@ final class ArchiveImportBoundsTests: XCTestCase {
         }
     }
 
+    /// An audio archive whose third of six tracks is damaged is refused
+    /// whole, never imported with the two before it; the six import once the
+    /// archive is sound (B76).
+    func testAnAudioArchiveDamagedInTheMiddleIsRefusedNotImportedInPart() throws {
+        let track = try silence(seconds: 1)
+        let tracks = (1...6).map { TestZIPEntry("0\($0).wav", track) }
+        let sound = try makeArchive("Lecture Series", tracks)
+        let damaged = try makeArchive("Lecture Series", tracks)
+        try damageHeader(.local, of: "03.wav", in: damaged)
+
+        assertImportFails(
+            damaged, at: .extractingArchive, because: "The archive is damaged, incomplete, or not a ZIP archive."
+        ) {
+            _ = try FileImportService.importAudioZipWithReport(from: damaged, toFolder: folderPath)
+        }
+        let imported = try FileImportService.importAudioZipWithReport(from: sound, toFolder: folderPath)
+        XCTAssertEqual(try BookInfo.load(from: imported.book.tmbDirectory).contentIndex?.chapters.count, 6)
+    }
+
     /// A DAISY audio book past its budget is refused before any audio is
     /// converted, the reason stating its total and the limit.
     func testDAISYAudioBookPastItsBudgetIsRefused() throws {
@@ -598,6 +641,23 @@ final class ArchiveImportBoundsTests: XCTestCase {
         }
     }
 
+    /// A DAISY audio book with a damaged file is refused naming it, before
+    /// any audio is converted: the converter carries on past an audio file
+    /// that is not there (B76).
+    func testDAISYAudioBookWithADamagedFileIsRefusedNamingIt() throws {
+        let book = try makeDAISYAudioBook("Harbor Soundings")
+        try damageHeader(.local, of: "part1.wav", in: book.archive)
+
+        assertImportFails(
+            book.archive,
+            at: .readingSource,
+            because: "The file “part1.wav” in this book is damaged or incomplete: the archive records it, but it could not "
+                + "be read. Get a fresh copy of the book, then import it again."
+        ) {
+            _ = try FileImportService.importDAISYAudioZipWithReport(from: book.archive, toFolder: folderPath)
+        }
+    }
+
     /// A DAISY audio book exactly at its budget still imports.
     func testDAISYAudioBookWithinItsBudgetImports() throws {
         let book = try makeDAISYAudioBook("Harbor Soundings", compression: .deflate)
@@ -608,6 +668,25 @@ final class ArchiveImportBoundsTests: XCTestCase {
 
         XCTAssertEqual(try folderEntries(), [imported.book.tmbDirectoryName])
         XCTAssertEqual(try BookInfo.load(from: imported.book.tmbDirectory).contentIndex?.chapters.map(\.title), ["Leadline Readings"])
+    }
+
+    // MARK: - Books Already in the Library
+
+    /// A damaged book already in the library, as one imported before archives
+    /// were held to their count, is not refused as an import is. Read again,
+    /// it keeps the text it has, and with none kept here it still opens, as
+    /// far as its archive goes (B76).
+    func testADamagedBookOfTheLibraryStillOpens() throws {
+        let book = try FileImportService.importFile(from: formatSampleURL("odt/headings.odt"), toFolder: folderPath)
+        try damageHeader(.local, of: "styles.xml", in: book.bookFileURL)
+
+        XCTAssertThrowsError(try MarkdownCacheService.generateReportedCacheContent(for: book))
+        for keepsItsText in [true, false] {
+            if !keepsItsText { try FileManager.default.removeItem(at: MarkdownCacheService.cacheURL(for: book)) }
+            let opened = try BookContentAnalysisService.load(book: book).content
+            XCTAssertTrue(opened.chapters.contains { $0.text.contains("Gulls argue over crusts") }, "Keeps its text: \(keepsItsText)")
+            XCTAssertEqual(MarkdownCacheService.cacheExists(for: book), keepsItsText)
+        }
     }
 
     // MARK: - Fixtures

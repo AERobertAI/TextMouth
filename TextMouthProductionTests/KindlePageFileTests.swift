@@ -326,38 +326,46 @@ final class KindlePageFileTests: XCTestCase {
     }
 
     /// Where a page at each byte of a stretch is placed (`MOBIMarkup.anchors(for:in:atWordStarts:)`): at the
-    /// start of its word, never inside a character or a reference. Chinese and Japanese put no spaces between
-    /// their words, so each of their characters is a word of its own; a Latin word among them begins at its first
-    /// letter, and a combining sound mark stays with its kana. Thai puts spaces between its phrases, not its
-    /// words, so a page there begins with its phrase. Two pages in one Chinese run keep two places.
-    func testAPageTakesItsWordsStartAndEachChineseOrJapaneseCharacterIsAWordOfItsOwn() throws {
-        let text = Array("<p>他终于明白了。我用iPhone读か\u{3099}っこう。ภาษาไทยเขียน หน้าใหม่เริ่ม AT&amp;T Привет</p>".utf8)
+    /// start of its word by the rule every place shares (`String.wordRange(at:within:)`), never inside a character
+    /// or a reference. Chinese, Japanese, and Thai put no spaces between their words, so a dictionary finds them
+    /// (B81); a Latin word among them begins at its first letter, and a combining sound mark stays with its kana.
+    /// Two pages in one run of such words keep two places, and any space ends a word, a no-break one too.
+    func testAPageTakesItsWordsStartInEveryScript() throws {
+        let text = Array("""
+            <p>他终于明白了。我用iPhone读か\u{3099}っこう。昨日、友達とコンピューターを使いました。\
+            ภาษาไทยเขียน อาหารอร่อยมาก AT&amp;T Mr.\u{A0}Smith Привет</p>
+            """.utf8)
         /// Where `stretch`'s bytes begin in `text`, found by bytes: a combining mark is no Character of its own.
         func start(of stretch: String) throws -> Int {
             let wanted = Array(stretch.utf8)
-            return try XCTUnwrap((0...(text.count - wanted.count)).first {
+            let last = try XCTUnwrap(wanted.count <= text.count ? text.count - wanted.count : nil, stretch)
+            return try XCTUnwrap((0...last).first {
                 text[$0..<($0 + wanted.count)].elementsEqual(wanted)
             }, stretch)
         }
         // Each stretch, and the text a page at any of its bytes begins with.
-        let places = [("终", "终于"), ("白", "白了"), ("Phone", "iPhone"), ("\u{3099}", "か\u{3099}"), ("っ", "っこう"),
-                      ("เริ่ม", "หน้าใหม่"), ("mp;T", "AT&amp;T"), ("ивет", "Привет")]
+        let places = [("终于", "终于"), ("明白", "明白"), ("Phone", "iPhone"), ("か\u{3099}", "か\u{3099}"), ("友達", "友達"),
+                      ("コンピューター", "コンピューター"), ("เขียน", "เขียน"), ("อาหาร", "อาหาร"), ("อร่อย", "อร่อย"),
+                      ("mp;T", "AT&amp;T"), ("\u{A0}", "\u{A0}Smith"), ("Smith", "Smith"), ("ивет", "Привет")]
         for (stretch, place) in places {
             let first = try start(of: stretch)
             for offset in first..<(first + stretch.utf8.count) {
                 let anchor = try XCTUnwrap(MOBIMarkup.anchors(for: [offset], in: text, atWordStarts: true).first)
-                XCTAssertTrue(text[anchor.position...].starts(with: Array(place.utf8)),
-                              "byte \(offset - first) of \(stretch): \(String(decoding: text[anchor.position...].prefix(24), as: UTF8.self))")
+                let position = try XCTUnwrap(text.indices.contains(anchor.position) ? anchor.position : nil, stretch)
+                XCTAssertTrue(text[position...].starts(with: Array(place.utf8)),
+                              "byte \(offset - first) of \(stretch): \(String(decoding: text[position...].prefix(24), as: UTF8.self))")
             }
         }
-        let two = MOBIMarkup.anchors(for: [try start(of: "终") + 1, try start(of: "白") + 2], in: text, atWordStarts: true)
-        XCTAssertEqual(two.map(\.position), [try start(of: "终"), try start(of: "白")])
+        for (first, second) in [("终于", "明白"), ("友達", "コンピューター"), ("อาหาร", "อร่อย")] {
+            let two = MOBIMarkup.anchors(for: [try start(of: first) + 4, try start(of: second) + 4], in: text, atWordStarts: true)
+            XCTAssertEqual(two.map(\.position), [try start(of: first), try start(of: second)], "\(first) and \(second)")
+        }
     }
 
     /// Two pages in one Chinese paragraph, which has no space between its words, keep two anchors, so neither is
-    /// lost from Go to Page; and a page at any byte of a Chinese, a Japanese, a Latin or a Thai stretch changes no
-    /// word and is kept, in both kinds of book. The KF8 cuts put two characters, and part of a Latin word, in
-    /// fragments of their own.
+    /// lost from Go to Page, and each begins at its own word; and a page at any byte of a Chinese, a Japanese, a
+    /// Latin or a Thai word changes no word and is kept, in both kinds of book. The KF8 cuts put two characters,
+    /// and part of a Latin word, in fragments of their own.
     func testEveryPageInAChineseOrJapaneseParagraphIsKeptAndChangesNoWord() throws {
         let paragraphs = "<p>他终于明白了。第二页从这里开始，我用iPhone读か\u{3099}っこう的书。</p>"
             + "<p>ภาษาไทยเขียนติดกัน หน้าใหม่เริ่มตรงนี้</p>"
@@ -370,15 +378,17 @@ final class KindlePageFileTests: XCTestCase {
             let two = try XCTUnwrap(chapters(
                 of: bytes, format: format, pagesAt: [offset(of: "明白", in: html) + 1, offset(of: "第二页", in: html) + 4]).first)
             XCTAssertEqual(two.pages.map(\.label), ["7", "8"], format)
+            XCTAssertTrue(words(from: 0, of: two).hasPrefix("明白了"), words(from: 0, of: two))
+            XCTAssertTrue(words(from: 1, of: two).hasPrefix("第二"), words(from: 1, of: two))
             XCTAssertEqual(two.text, alone.text, format)
-            for stretch in ["终", "明白", "iPhone", "か\u{3099}", "เริ่มตรงนี้"] {
+            for stretch in ["终", "明白", "iPhone", "か\u{3099}", "เริ่ม"] {
                 let start = try offset(of: stretch, in: html)
                 for position in start..<(start + stretch.utf8.count) {
                     let context = "\(format) byte \(position - start) of \(stretch)"
                     let chapter = try XCTUnwrap(chapters(of: bytes, format: format, pagesAt: [position]).first, context)
                     XCTAssertEqual(chapter.text, alone.text, context)
                     XCTAssertEqual(chapter.pages.map(\.label), ["7"], context)
-                    // A page never begins after the words it names.
+                    // A page never begins after the word it names.
                     XCTAssertTrue(words(from: 0, of: chapter).contains(stretch), "\(context): \(words(from: 0, of: chapter))")
                 }
             }
@@ -387,7 +397,8 @@ final class KindlePageFileTests: XCTestCase {
 
     /// A Windows-1252 MOBI 6 book, whose bytes 0x80 to 0xBF are characters of their own and not UTF-8's
     /// continuation bytes, reads as it does without its page file with a page at every byte, and keeps the page.
-    /// "é’”" is E9 92 94, which UTF-8 would read as one Chinese character.
+    /// "é’”" is E9 92 94, which UTF-8 would read as one Chinese character. A page at a word that opens with a curly
+    /// quotation mark, the byte 0x93, begins with that mark.
     func testAPageAtEveryByteOfAWindows1252BookKeepsItsWords() throws {
         let html = "<html><body><p>Café “naïve” — don’t &amp; stop. Ça va? Olé’” end</p></body></html>"
         var mobi = MOBIFixture()
@@ -401,6 +412,9 @@ final class KindlePageFileTests: XCTestCase {
             let chapter = try XCTUnwrap(chapters(of: bytes, format: "MOBI_7", pagesAt: [position]).first, "byte \(position)")
             XCTAssertEqual(chapter.text, alone.text, "byte \(position)")
             XCTAssertEqual(chapter.pages.map(\.label), ["7"], "byte \(position)")
+            if mobi.text[position] == 0x93 {
+                XCTAssertTrue(words(from: 0, of: chapter).hasPrefix("“naïve”"), words(from: 0, of: chapter))
+            }
         }
     }
 

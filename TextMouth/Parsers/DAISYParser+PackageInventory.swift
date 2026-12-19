@@ -477,8 +477,9 @@ package struct DAISYPackageInventory {
         } catch {
             // A damaged BARD package is refused as it is, with the parser's
             // own error: its volumes are named by the package alone, so no
-            // other file of its folder could stand in (FMT56).
-            if BardBraillePackage.isPackageName(entryPath) { throw error }
+            // other file of its folder could stand in (FMT56). Cancel is no
+            // damage, and stops the import.
+            if error is ImportCancelled || BardBraillePackage.isPackageName(entryPath) { throw error }
             return error.localizedDescription
         }
         // With no DTBook in its manifest, the reader searches the whole
@@ -543,6 +544,8 @@ package struct DAISYPackageInventory {
             do {
                 textReferences = try DAISYSMILParser(data: smilData, file: smilPath).parseTextReferences()
                 audioClips = try DAISYAudioSMILParser(data: smilData, file: smilPath).parse()
+            } catch let cancelled as ImportCancelled {
+                throw cancelled
             } catch {
                 return error.localizedDescription
             }

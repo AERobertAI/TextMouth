@@ -43,9 +43,11 @@ enum VoiceOverAnnouncer {
     }
 
     /// The delivery a process with `runtime` starts with: posting in the
-    /// app, recording under hosted tests.
+    /// app, recording in a process that hosts a test bundle. The iPhone app
+    /// that an interface test launched, sandboxed as it is, posts as the app
+    /// does, so a test that turns VoiceOver on hears what a listener would.
     nonisolated static func defaultDelivery(for runtime: TextMouthRuntime) -> Delivery {
-        runtime.isHostedTest ? .record : .post
+        runtime.hostsTestBundle ? .record : .post
     }
 
     /// The poster in use: at first the one this process's runtime calls for
@@ -80,6 +82,27 @@ enum VoiceOverAnnouncer {
         priority: NSAccessibilityPriorityLevel = .high
     ) {
         poster(VoiceOverAnnouncement(message: message, priority: priority), window)
+    }
+
+    /// Runs `ended` once VoiceOver is done with `message`, about to be
+    /// announced, with whether it said the words to their end. Only an iPhone tells
+    /// that, while VoiceOver runs: anywhere else this returns false, and
+    /// `ended` never runs.
+    static func whenDone(saying message: String, _ ended: @escaping @MainActor (_ isWhole: Bool) -> Void) -> Bool {
+        #if os(iOS)
+        guard !TextMouthRuntime.current.hostsTestBundle, UIAccessibility.isVoiceOverRunning else { return false }
+        let limit = importWaitLimit(for: message)
+        PhoneAnnouncementWait.run(ended, after: message, atMost: limit, notificationCenter: .default)
+        return true
+        #else
+        return false
+        #endif
+    }
+
+    /// Allow time for queued speech and a slow reading. A missing notice
+    /// for a long list must not hold up newer imports for minutes or hours.
+    static func importWaitLimit(for message: String) -> TimeInterval {
+        min(60, 5 + 0.15 * Double(message.count))
     }
 
     /// How long an announcement waits once a sheet or dialog has closed,
@@ -175,3 +198,91 @@ final class AnnouncementAfterSheet {
         VoiceOverAnnouncer.afterSheetCloses { say(sentence) }
     }
 }
+
+#if os(iOS)
+// MARK: - Done Saying an Announcement
+
+/// Runs one piece of work once VoiceOver has finished saying an announcement,
+/// or once a limit has passed, whichever comes first, and only once.
+///
+/// Apple's `UIAccessibility.announcementDidFinishNotification` says when
+/// VoiceOver has finished an announcement, with its words in the
+/// notification's `announcementStringValueUserInfoKey`, and in its
+/// `announcementWasSuccessfulUserInfoKey` whether it said them to their end.
+/// The observer is on the main queue, as every observer of the iPhone app is.
+@MainActor
+final class PhoneAnnouncementWait {
+    /// The words waited for.
+    private let words: String
+    /// The notification center observed for VoiceOver's finished announcement.
+    private let notificationCenter: NotificationCenter
+    /// The work to run.
+    private var work: (@MainActor (_ isWhole: Bool) -> Void)?
+    /// The notification observer, removed as the work runs.
+    private var observer: NSObjectProtocol?
+    /// The limit timer, cancelled if VoiceOver finishes first.
+    private var timeoutTask: Task<Void, Error>?
+    /// The waits under way, kept until each runs its work.
+    private static var running: [ObjectIdentifier: PhoneAnnouncementWait] = [:]
+
+    /// A wait for `words` on `notificationCenter`, to run `work`.
+    private init(
+        words: String,
+        notificationCenter: NotificationCenter,
+        work: @escaping @MainActor (_ isWhole: Bool) -> Void
+    ) {
+        self.words = words
+        self.notificationCenter = notificationCenter
+        self.work = work
+    }
+
+    /// Runs `work` once VoiceOver is done with `words` on
+    /// `notificationCenter`, with whether it said them to their end, or after
+    /// `limit` seconds, taking them as said.
+    static func run(
+        _ work: @escaping @MainActor (_ isWhole: Bool) -> Void,
+        after words: String,
+        atMost limit: TimeInterval,
+        notificationCenter: NotificationCenter
+    ) {
+        let wait = PhoneAnnouncementWait(words: words, notificationCenter: notificationCenter, work: work)
+        running[ObjectIdentifier(wait)] = wait
+        wait.observer = notificationCenter.addObserver(
+            forName: UIAccessibility.announcementDidFinishNotification,
+            object: nil,
+            queue: .main
+        ) { [weak wait] notification in
+            let said = notification.userInfo?[UIAccessibility.announcementStringValueUserInfoKey] as? String
+            let isWhole = notification.userInfo?[UIAccessibility.announcementWasSuccessfulUserInfoKey] as? Bool
+            MainActor.assumeIsolated {
+                wait?.heard(said, isWhole: isWhole ?? true)
+            }
+        }
+        wait.timeoutTask = Task { @MainActor [weak wait] in
+            // Cancellation by a matching notice ends the task at the sleep.
+            try await Task.sleep(for: .seconds(limit))
+            wait?.finish(isWhole: true)
+        }
+    }
+
+    /// A matching notice ends the wait even if speech was interrupted.
+    /// Cancel only here so the timer never cancels its own callback.
+    private func heard(_ said: String?, isWhole: Bool) {
+        guard said == words else { return }
+        timeoutTask?.cancel()
+        finish(isWhole: isWhole)
+    }
+
+    /// Runs the work, once, and lets the wait go.
+    private func finish(isWhole: Bool) {
+        if let observer {
+            notificationCenter.removeObserver(observer)
+        }
+        observer = nil
+        let run = work
+        work = nil
+        Self.running[ObjectIdentifier(self)] = nil
+        run?(isWhole)
+    }
+}
+#endif

@@ -204,13 +204,18 @@ extension View {
 /// Presents `LibraryViewModel.importPasswordRequest` as a sheet over the
 /// Library window, with Import Locked beside Unlock, and, in the same sheet
 /// on the Mac and the iPhone, the question an archive being imported asks
-/// (`collectionQuestion`, FR65, FR66) once no such request is waiting.
+/// (`collectionQuestion`, FR65, FR66) once no such request is waiting. On the
+/// iPhone it waits for the library's alert and any other sheet: refused
+/// beside it, it would never show, and the import would wait on it for good.
 private struct ImportPasswordPresenter: ViewModifier {
     @ObservedObject var libraryViewModel: LibraryViewModel
 
     func body(content: Content) -> some View {
         content.sheet(isPresented: Binding(
-            get: { libraryViewModel.importPasswordRequest != nil || libraryViewModel.collectionQuestion != nil },
+            get: {
+                libraryViewModel.mayPresentImportSheet(.password)
+                    && (libraryViewModel.importPasswordRequest != nil || libraryViewModel.collectionQuestion != nil)
+            },
             // Only an answer settles it, as with the import questions.
             set: { _ in }
         )) {

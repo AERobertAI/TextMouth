@@ -153,15 +153,33 @@ final class RemovalWordingTests: XCTestCase {
 
         for expected in cases {
             let wording = RemovalChoiceWording(books: expected.books, movesToTrash: expected.movesToTrash)
+            let message = wording.message(syncIsOn: false)
             let name = "\(expected.books.count) book(s), Trash \(expected.movesToTrash ? "on" : "off")"
             XCTAssertEqual(wording.title, expected.title, name)
             XCTAssertEqual(wording.deleteButtonTitle, expected.deleteButton, name)
             XCTAssertEqual(wording.keepButtonTitle, "Remove from Library Only", name)
-            XCTAssertEqual(wording.message, expected.message, name)
+            XCTAssertEqual(message, expected.message, name)
             // Each button is explained by the very name it carries, so what
             // is read aloud matches what is shown.
-            XCTAssertTrue(wording.message.contains("With \(wording.deleteButtonTitle), "), name)
-            XCTAssertTrue(wording.message.contains("With \(wording.keepButtonTitle), "), name)
+            XCTAssertTrue(message.contains("With \(wording.deleteButtonTitle), "), name)
+            XCTAssertTrue(message.contains("With \(wording.keepButtonTitle), "), name)
+        }
+    }
+
+    /// While sync is on, the question ends by saying that the other devices
+    /// delete their copies, whichever button is chosen: Remove from Library
+    /// Only keeps the files on this Mac alone, and an iPhone, which has no
+    /// Trash, deletes its copy for good (B108).
+    func testTheRemoveQuestionNamesTheOtherDevicesWhileSyncIsOn() {
+        for books in [[book("Field Notes")], [book("Atlas"), book("Bestiary")]] {
+            for movesToTrash in [true, false] {
+                let wording = RemovalChoiceWording(books: books, movesToTrash: movesToTrash)
+                XCTAssertEqual(
+                    wording.message(syncIsOn: true),
+                    wording.message(syncIsOn: false) + " Sync is on, so what you remove here is also deleted on your other devices.",
+                    "\(books.count) book(s), Trash \(movesToTrash ? "on" : "off")"
+                )
+            }
         }
     }
 
@@ -330,6 +348,19 @@ final class RemovalWordingTests: XCTestCase {
             "These items could not be deleted and remain in the library:\n"
                 + "Atlas: Permission denied.\nFiction: Permission denied."
         )
+    }
+
+    /// While sync is on, Delete Everything's own question ends by saying
+    /// that the other devices delete their copies too, in either mode.
+    func testDeleteEverythingNamesTheOtherDevicesWhileSyncIsOn() {
+        for mode in [RemovalMode.moveToTrash, .deletePermanently] {
+            let wording = FolderRemovalWording(mode: mode, folderName: "Fiction", bookCount: 3, keptBookCount: 2)
+            XCTAssertEqual(wording.confirmationMessage(syncIsOn: false), wording.confirmationMessage)
+            XCTAssertEqual(
+                wording.confirmationMessage(syncIsOn: true),
+                wording.confirmationMessage + " Sync is on, so what you remove here is also deleted on your other devices."
+            )
+        }
     }
 
     /// A folder holding books a newer TextMouth added (kept rows, V03) says

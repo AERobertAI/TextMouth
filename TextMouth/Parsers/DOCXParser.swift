@@ -129,7 +129,7 @@ package enum DOCXParser {
         includesPages: Bool = true,
         reportIncompleteContent: (DOCXParserError) -> Void = DOCXParser.logIncompleteContent
     ) throws -> String {
-        let archive = IndexedArchive(try openArchive(at: url))
+        let archive = try openArchive(at: url)
 
         // Parse styles first so we can identify heading paragraph styles
         try ImportCancellation.throwIfCancelled()
@@ -247,14 +247,7 @@ package enum DOCXParser {
     ) throws -> DOCXMetadata? {
         // Missing or unreadable properties leave the defaults. Cancel while
         // checking the archive must still stop the import before the copy.
-        let archive: IndexedArchive
-        do {
-            archive = IndexedArchive(try openArchive(at: url))
-        } catch let cancelled as ImportCancelled {
-            throw cancelled
-        } catch {
-            return nil
-        }
+        guard let archive = try ImportCancellation.attempt({ try openArchive(at: url) }) else { return nil }
 
         // Core properties live in docProps/core.xml
         guard let coreData = try? extractData(from: archive, path: Part.coreProperties) else {
@@ -279,7 +272,7 @@ package enum DOCXParser {
     /// Exposed internally so regression tests validate the production style parser.
     /// - Throws: `DOCXParserError.malformedXML` when the styles part is damaged.
     package static func readStyles(from url: URL) throws -> DOCXStyles {
-        try parseStyles(from: IndexedArchive(try openArchive(at: url)))
+        try parseStyles(from: try openArchive(at: url))
     }
 
     // MARK: - ZIP Extraction Helpers
@@ -288,10 +281,13 @@ package enum DOCXParser {
     // when the package is opened (`IndexedArchive`, PERF20).
 
     /// Open the DOCX package at `url` for reading.
-    /// - Throws: `DOCXParserError.fileNotFound` when no file is there, or
-    ///   `.invalidArchive` when it cannot be opened as a ZIP archive, and
-    ///   `EncryptedArchiveError` when an entry is protected by a password.
-    private static func openArchive(at url: URL) throws -> Archive {
+    /// - Throws: `DOCXParserError.fileNotFound` when no file is there,
+    ///   `.invalidArchive` when it cannot be opened as a ZIP archive,
+    ///   `PasswordProtectedDocument` when an entry is protected by a
+    ///   password, what `ArchiveListing` throws for a package that could be
+    ///   read only in part, and what stops a RAR or 7z archive's stand-in
+    ///   (`UnlockedSources.openArchive(at:orThrow:)`).
+    private static func openArchive(at url: URL) throws -> IndexedArchive {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw DOCXParserError.fileNotFound(url.path)
         }
@@ -302,13 +298,13 @@ package enum DOCXParser {
             // The reader's own refusal for a package with a password.
             throw PasswordProtectedDocument()
         }
-        do {
-            return try UnlockedSources.openArchive(at: url)
-        } catch is ImportCancelled, is CancellationError {
-            throw ImportCancelled()
-        } catch {
-            throw DOCXParserError.invalidArchive
+        let archive = IndexedArchive(try UnlockedSources.openArchive(at: url) { _ in DOCXParserError.invalidArchive })
+        // A part missing from a damaged package reads as one the document
+        // never had, such as its styles (B76).
+        try ArchiveListing.refuseShortListing(holding: archive.entries.count, of: archive.archive) { file, reason in
+            DOCXParserError.malformedXML(file: file, reason: reason)
         }
+        return archive
     }
 
     /// Extract raw data from a ZIP archive entry

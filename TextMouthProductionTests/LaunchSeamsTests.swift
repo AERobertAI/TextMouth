@@ -157,17 +157,17 @@ final class LaunchSeamsTests: XCTestCase {
     // MARK: - The Textutil Conversion
 
     /// With no converter, as before the app installs one, a textutil
-    /// conversion fails as one of a file textutil cannot read does, so the
+    /// conversion fails as one whose textutil cannot start does, so the
     /// document is refused with the import's own sentence, and nothing
     /// traps.
-    func testATextutilConversionWithNoConverterFailsAsAnUnreadableDocument() {
+    func testATextutilConversionWithNoConverterDidNotRun() {
         let file = URL(fileURLWithPath: "/Users/reader/Documents/Letters.rtf")
         XCTAssertThrowsError(
             try TextutilConversion.convert(
                 file, as: .rtf, to: .html, workingIn: FileManager.default.temporaryDirectory, by: nil
             )
         ) { error in
-            XCTAssertEqual(error as? TextutilConverter.Failure, .unreadable(.rtf))
+            XCTAssertEqual(error as? TextutilConverter.Failure, .didNotRun(.rtf))
         }
     }
 

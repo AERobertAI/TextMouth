@@ -185,7 +185,7 @@ final class PhoneImportWordingTests: XCTestCase {
                 XCTAssertThrowsError(try FileImportService.importFileWithReport(from: file, toFolder: folderPath)) { error in
                     let failure = error as? ImportFailure
                     XCTAssertFalse(failure?.underlying is PhoneImportRefusal, "\(error)")
-                    XCTAssertEqual(failure?.underlying as? TextutilConverter.Failure, .unreadable(.doc), "\(error)")
+                    XCTAssertEqual(failure?.underlying as? TextutilConverter.Failure, .didNotRun(.doc), "\(error)")
                 }
             }
         }

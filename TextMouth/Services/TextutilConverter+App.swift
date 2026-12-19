@@ -143,12 +143,12 @@ extension TextutilConverter {
             // textutil exits 0 when it cannot read a file, writing no output
             // file: a missing one means the file could not be read.
             guard FileManager.default.fileExists(atPath: output.path) else {
-                throw unreadable(format, name: name, because: "wrote nothing") // l10n: no (debug log text)
+                throw logged(.unreadable(format), of: name, because: "wrote nothing") // l10n: no (debug log text)
             }
         case let .exited(status):
-            throw unreadable(format, name: name, because: "exited with status \(status)") // l10n: no (debug log text)
+            throw logged(.didNotRun(format), of: name, because: "exited with status \(status)") // l10n: no (debug log text)
         case .couldNotStart:
-            throw unreadable(format, name: name, because: "could not start") // l10n: no (debug log text)
+            throw logged(.didNotRun(format), of: name, because: "could not start") // l10n: no (debug log text)
         case let .killed(reason):
             DiagnosticLog.event(.import, "TEXTUTIL_KILLED: \(name): \(reason.words)")
             throw Failure.stopped(reason: reason.words)
@@ -161,11 +161,11 @@ extension TextutilConverter {
         return String(decoding: try Data(contentsOf: output), as: UTF8.self)
     }
 
-    /// The `unreadable` failure for `format`, logged as one import event
-    /// naming the file `name` and what happened.
-    private static func unreadable(_ format: TextutilInputFormat, name: String, because what: String) -> Failure {
+    /// `failure`, logged as one import event naming the file `name` and
+    /// what happened.
+    private static func logged(_ failure: Failure, of name: String, because what: String) -> Failure {
         DiagnosticLog.event(.import, "TEXTUTIL_FAILED: \(name): \(what)")
-        return .unreadable(format)
+        return failure
     }
 
     // MARK: The Parsers' Converter

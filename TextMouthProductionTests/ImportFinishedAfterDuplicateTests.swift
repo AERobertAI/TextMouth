@@ -17,6 +17,10 @@ import XCTest
 /// Both ways of importing one book are tested, a file and text typed in
 /// (New from Text), since both end in the same question.
 ///
+/// Also here is what an import says that brings nothing in, that Cancel
+/// stops, or that ends while another's alert shows, so no import ends in
+/// silence (B85).
+///
 /// Shared with the iPhone's unit bundle. Each test imports into a library
 /// folder of its own in the hosted tests' isolated library, with the
 /// library index put back afterwards; a clock that moves a minute at each
@@ -57,6 +61,10 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     override func tearDown() async throws {
         // Optional: tear-down also runs when set-up failed partway.
         if let previousPoster { VoiceOverAnnouncer.poster = previousPoster }
+        // XCTest keeps every test case, and so this model, until the whole
+        // run ends. What an import left to tell is said a moment after its
+        // test, when the next test's recorder would take it for its own.
+        model.importWordsToTell = ImportWordsToTell()
         sandbox?.restore()
         try? FileManager.default.removeItem(at: TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true))
     }
@@ -83,7 +91,8 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     }
 
     /// A package is checked before the copy starts. If another import has
-    /// since added the same content, the second completion must stay quiet.
+    /// since added the same content, the second completion must not say it
+    /// finished importing: the library's alert says the book is there.
     func testAPackageSpeaksOnlyAfterTheLibraryAcceptsIt() {
         let book = Book(title: "Rosters", format: .txt, filePath: "/Users/reader/Rosters.txt", md5Hash: "rosters")
         let copy = Book(title: "Copy", format: .txt, filePath: "/Users/reader/Copy.txt", md5Hash: book.md5Hash)
@@ -98,6 +107,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(model.library.books.map(\.id), [book.id])
         XCTAssertTrue(opened.ids.isEmpty)
         XCTAssertEqual(model.importProgress.state, ImportProgressState())
+        assertAlert(says: "“Copy” is already in your library, as “Rosters”.")
     }
 
     /// A ZIP can finish after a matching book joins the library. Only
@@ -122,10 +132,205 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(model.errorMessage, ImportProgressWording.noNewBooks(in: archive.lastPathComponent, alreadyInLibrary: 3))
     }
 
+    // MARK: - Short Imports
+
+    /// An import that ends at once and adds one book says so on the iPhone,
+    /// from an archive as from a file: focus stays where it was, and nothing
+    /// else says the book is in. A zipped book said nothing there (B85). The
+    /// Mac leaves it to be told once no import is left. On both, an archive
+    /// that adds several books asks about a folder for them, and one with a
+    /// file that failed has its alert.
+    func testAShortImportOfOneBookSaysItsEndOnTheIPhone() {
+        let progress = ImportProgress(now: { Date(timeIntervalSince1970: 0) })
+        let (one, two) = (Self.bareBook("One"), Self.bareBook("Two"))
+        progress.showBook("Rosters.txt")
+        progress.end(.book)
+        progress.showArchive("Rosters.zip")
+        progress.end(.batch(ZipImportResult(books: [one], failures: [], skippedDuplicates: 2)))
+        progress.showArchive("Shelf.zip")
+        progress.end(.batch(ZipImportResult(books: [one, two], failures: [])))
+        progress.showArchive("Damaged.zip")
+        let failure = ZipImportFailure(fileName: "Two.docx", message: "Reading its text failed: unreadable")
+        progress.end(.batch(ZipImportResult(books: [one], failures: [failure])))
+
+        #if os(iOS)
+        let expected = [
+            ImportProgressWording.finished(book: "Rosters.txt"),
+            ImportProgressWording.finished(batch: "Rosters.zip", imported: 1, skippedDuplicates: 2, failed: 0)
+        ]
+        #else
+        let expected: [String] = []
+        #endif
+        XCTAssertEqual(heard.map(\.words), expected)
+    }
+
+    /// Files that import at once are each told of as they end on the iPhone.
+    /// The Mac said nothing at all of them, so nobody heard that a book had
+    /// come in (B85). It now says one sentence once no import is left, after
+    /// the speech under way: one book by its name, several as a count, since
+    /// a hundred files can be chosen at once.
+    func testShortImportsAreToldOnceNoneIsLeft() throws {
+        let model = modelWhoseImportsTakeNoTime()
+        model.observeImportActivity()
+        let files = try makeFiles(["Rosters", "Shifts", "Tide Tables"])
+
+        for chosen in [files.prefix(1), files.dropFirst()] {
+            model.importFiles(urls: Array(chosen), toFolder: folderPath)
+            waitForQueuedImports(in: model)
+            XCTAssertTrue(eventually(within: 10) { !model.isImporting }, "the imports never ended")
+            waitForWordsAfterAnswers()
+        }
+
+        #if os(iOS)
+        let expected = files.map { ImportProgressWording.finished(book: $0.lastPathComponent) }
+        #else
+        let expected = [ImportProgressWording.finished(book: "Rosters.txt"), "Imported 2 books."]
+        #endif
+        XCTAssertEqual(heard.map(\.words), expected)
+        XCTAssertTrue(heard.allSatisfy { Self.waitsForSpeechUnderWay($0.priority) }, "words cut off others: \(heard.map(\.priority))")
+        XCTAssertEqual(model.library.books.count, 3)
+    }
+
+    #if os(macOS)
+    /// The Mac does not tell of a short import whose book is told of anyway:
+    /// in the alert that says what is missing from it, by the reader it
+    /// opens in, or by the reading list's own words. Told all the same is
+    /// what none of them says: how a talking book's chapters were named, and
+    /// that a book came in whose reader Cancel kept from opening.
+    func testAShortImportToldOfOtherwiseIsNotToldOfAgain() {
+        let model = modelWhoseImportsTakeNoTime()
+        let opened = OpenedBooks(recordingFor: model)
+        let missing = ExtractionReport(
+            container: "this book", chapterCount: 2,
+            omissions: [ExtractionOmission(chapterNumber: 2, member: "Two.txt", reason: .missingMember)]
+        )
+
+        /// What the import of `name` leaves to tell a listener in the
+        /// library, who has pressed OK in the alert, if it raised one.
+        func left(
+            _ name: String, report: ExtractionReport? = nil, naming: ChapterNamingReport? = nil, request: ImportRequest = ImportRequest()
+        ) -> String? {
+            // The alert of the one before has closed.
+            waitForWordsAfterAnswers()
+            var imported = ImportedBook(book: Self.bareBook(name))
+            if let report { imported.report = report }
+            imported.chapterNaming = naming
+            model.importProgress.showBook("\(name).txt")
+            model.completeSingleImportedBook(imported, originalURL: URL(fileURLWithPath: imported.book.filePath), request: request)
+            XCTAssertEqual(model.showError, report != nil, "\(name): \(model.errorMessage ?? "no alert")")
+            model.showError = false
+            return model.importWordsToTell.take(inLibrary: true).announcement
+        }
+
+        XCTAssertEqual(left("Rosters"), ImportProgressWording.finished(book: "Rosters.txt"))
+        XCTAssertNil(left("Partial", report: missing), "the alert tells of it")
+        XCTAssertNil(left("Opened", request: ImportRequest(opensAfterImport: true)), "its reader opens")
+        XCTAssertNil(left("Listed", request: ImportRequest(addsToReadingList: true)), "the reading list's words tell of it")
+
+        let named = ChapterNamingReport(named: 2, heard: 3, stopped: nil)
+        XCTAssertEqual(left("Lectures", report: missing, naming: named), SentenceWording.joined([
+            ImportProgressWording.finished(book: "Lectures.txt"), ImportProgressWording.chapterNaming(named)
+        ]))
+        let stopped = ImportRequest(opensAfterImport: true)
+        stopped.batch.cancel()
+        XCTAssertEqual(left("Stopped", request: stopped), ImportProgressWording.finished(book: "Stopped.txt"))
+        XCTAssertEqual(model.library.books.count, 6)
+        XCTAssertEqual(opened.ids.count, 1)
+    }
+
+    /// A listener in another window, such as a reader's, hears neither the
+    /// Library window's alert nor its question come up, so each of these
+    /// imports ended in silence there (B85). What either says in the library
+    /// is told there in words: that a package's book is in the library
+    /// already, that a file failed, or something in an archive did, that an
+    /// archive held no new book or several, that Cancel stopped it, and that
+    /// a book came in, with part of it missing.
+    func testAListenerInAnotherWindowIsToldWhatTheLibrarysAlertSays() throws {
+        let package = try makePackageOutside("Tide Tables")
+        let gone = package.deletingLastPathComponent().appendingPathComponent("Gone.txt")
+        let listed = try matchingBook(titled: "Tide Tables", of: package)
+        let one = Self.bareBook("One")
+        let shelf = [Self.bareBook("Two"), Self.bareBook("Three")]
+        let failure = ZipImportFailure(fileName: "Two.docx", message: "Reading its text failed: unreadable")
+        var partial = ImportedBook(book: Self.bareBook("Partial"))
+        partial.report = ExtractionReport(
+            container: "this book", chapterCount: 2,
+            omissions: [ExtractionOmission(chapterNumber: 2, member: "Two.txt", reason: .missingMember)]
+        )
+        let archives = [
+            ("Damaged.zip", ZipImportResult(books: [one], failures: [failure])),
+            ("Held.zip", ZipImportResult(books: [], failures: [], skippedDuplicates: 2)),
+            ("Stopped.zip", ZipImportResult(books: [], failures: [], cancellation: .afterBooks(completed: 1, total: 2))),
+            ("Shelf.zip", ZipImportResult(books: shelf, failures: [])),
+        ]
+
+        /// What a listener in `place` is told in words of one import of each
+        /// kind, also once the question is answered and the alerts are gone.
+        func words(in place: ListenerPlace) throws -> String {
+            heard = []
+            let model = modelWhoseImportsTakeNoTime()
+            model.library = Library(books: [listed])
+            model.listenerPlace = { place }
+            model.openTMBPackage(from: package, opensReader: false)
+            model.importFiles(urls: [gone], toFolder: folderPath)
+            waitForQueuedImports(in: model)
+            for (archive, result) in archives {
+                model.importProgress.showArchive(archive)
+                model.completeZIPImport(result, originalURL: URL(fileURLWithPath: "/Users/reader/\(archive)"), folderPath: folderPath)
+            }
+            model.importProgress.showBook("Partial.txt")
+            model.completeSingleImportedBook(partial, originalURL: URL(fileURLWithPath: partial.book.filePath))
+            waitForWordsAfterAnswers()
+
+            XCTAssertTrue(model.answerCurrentImportDecision(.cancel).succeeded)
+            for _ in 1...10 where model.showError {
+                model.showError = false
+                waitForWordsAfterAnswers()
+            }
+            XCTAssertFalse(model.showError, "the alerts never ended: \(model.errorMessage ?? "")")
+            XCTAssertTrue(heard.allSatisfy { Self.waitsForSpeechUnderWay($0.priority) }, "words cut off others: \(heard.map(\.priority))")
+            return SentenceWording.joined(heard.map(\.words))
+        }
+
+        XCTAssertEqual(try words(in: .elsewhere), SentenceWording.joined([
+            "“Tide Tables” is already in your library.",
+            ImportProgressWording.failed("Gone.txt"),
+            ImportProgressWording.finished(batch: "Damaged.zip", imported: 1, skippedDuplicates: 0, failed: 1),
+            ImportProgressWording.noNewBooks(in: "Held.zip", alreadyInLibrary: 2),
+            "Import cancelled after 1 of 2 books.",
+            ImportProgressWording.finished(batch: "Shelf.zip", imported: 2, skippedDuplicates: 0, failed: 0),
+            ImportProgressWording.finished(book: "Partial.txt")
+        ]))
+        XCTAssertEqual(try words(in: .library), "", "the alert or the question was told again")
+    }
+
+    /// Nor does a question that waits in the Library window, or its alert,
+    /// keep an import's end from a listener in another window: it is said
+    /// there as it comes, where it would cut off neither (B85).
+    func testAnEndIsToldInAnotherWindowWhileTheLibraryAsks() throws {
+        try importFile("Rosters")
+        try importFile("Rosters")
+        model.presentAlert("The drive is full.")
+        XCTAssertNotNil(model.importDecisions.current, "the second copy raised no question")
+        heard = []
+
+        model.listenerPlace = { .elsewhere }
+        try importFile("Shifts")
+        XCTAssertEqual(heard.map(\.words), [ImportProgressWording.finished(book: "Shifts.txt")])
+
+        model.listenerPlace = { .library }
+        try importFile("Tide Tables")
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(heard.count, 1, "said over the alert and the question: \(heard.map(\.words))")
+    }
+    #endif
+
     // MARK: - A Duplicate Skipped
 
     /// One selection queues a duplicate, fails on a missing file and adds
-    /// another book. Cancelling the queue withdraws the pending answer.
+    /// another book. Neither says a word over the duplicate's question: the
+    /// alert alone tells of the failure, and the book's end waits (B85).
+    /// Cancelling the queue withdraws the pending answer.
     func testSeveralFilesKeepTheirOwnEndWhenOneFailsAndAnotherWaits() throws {
         let folder = try makeSandboxDirectory("SeveralImports")
         let first = folder.appendingPathComponent("Rosters.txt")
@@ -139,19 +344,24 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         model.importFiles(urls: [first, copy, missing, other], toFolder: folderPath)
         drainImports()
         let question = try XCTUnwrap(model.importDecisions.current)
-        let expected = [
-            ImportProgressWording.finished(book: first.lastPathComponent),
-            ImportProgressWording.failed(missing.lastPathComponent),
-            ImportProgressWording.finished(book: other.lastPathComponent)
-        ]
-        XCTAssertEqual(heard.map(\.words), expected)
-        XCTAssertEqual(heard.map(\.packages.count), [1, 1, 2])
+        XCTAssertEqual(heard.map(\.words), [ImportProgressWording.finished(book: first.lastPathComponent)])
+        XCTAssertEqual(heard.map(\.packages.count), [1])
+        heard = []
 
         model.cancelImports()
         XCTAssertTrue(model.importDecisions.isEmpty)
         // A late press on the old question must not post its held sentence.
         model.answerImportDecision(question.id, with: .keepBoth)
-        XCTAssertFalse(heard.map(\.words).contains(ImportProgressWording.finished(book: copy.lastPathComponent)))
+        // OK in the alert about the missing file, which the iPhone shows
+        // once the question has gone, and waits for before it tells more.
+        waitForWordsAfterAnswers()
+        XCTAssertTrue(model.showError && model.errorMessage?.contains(missing.lastPathComponent) == true, "the failure was not told")
+        model.showError = false
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(heard.map(\.words), [
+            ImportProgressWording.cancelling(.atNextStep),
+            "\(ImportProgressWording.finished(book: other.lastPathComponent)) Import cancelled."
+        ])
         XCTAssertEqual(model.library.books.count, 2)
     }
 
@@ -171,6 +381,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
         XCTAssertTrue(model.answerCurrentImportDecision(.cancel).succeeded)
         XCTAssertTrue(model.answerCurrentImportDecision(.cancel).succeeded)
+        waitForWordsAfterAnswers()
 
         XCTAssertTrue(model.importDecisions.isEmpty)
         XCTAssertEqual(model.library.books.count, 2, "a skipped copy joined the library")
@@ -179,27 +390,42 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
     // MARK: - A Duplicate Kept
 
-    /// Add Anyway (Keep Both) says the import finished once, as the copy
-    /// joins the library, and not before: not as the question is asked.
+    /// Add Anyway (Keep Both) says the import finished once, after the copy
+    /// has joined the library, and not as the question is asked or as its
+    /// sheet closes, which would cut the words off (B85).
     func testAKeptDuplicateSaysItFinishedOnceAfterTheCopyIsIn() throws {
+        try importFile("Atlas of Tides")
+        heard = []
+        try importFile("Atlas of Tides")
+        XCTAssertTrue(heard.isEmpty, "an import's end was said before its question was answered")
+
+        XCTAssertTrue(model.answerCurrentImportDecision(.keepBoth).succeeded)
+        XCTAssertTrue(heard.isEmpty, "an import's end was said as its question closed")
+        waitForWordsAfterAnswers()
+
+        XCTAssertEqual(heard.map(\.words), [ImportProgressWording.finished(book: "Atlas of Tides.txt")])
+        XCTAssertEqual(heard.map(\.packages.count), [2], "the copy was not in the library when its end was said")
+        XCTAssertTrue(heard.allSatisfy { Self.waitsForSpeechUnderWay($0.priority) }, "words cut off others: \(heard.map(\.priority))")
+    }
+
+    /// While another question follows, the first one's words wait: the next
+    /// sheet, read as it opens, would cut them off (B85). Once the last is
+    /// answered, the two ends are one sentence.
+    func testTwoKeptDuplicatesAreToldOfTogetherAfterTheLastAnswer() throws {
         makeBookFromText("Deck Notes")
         try importFile("Atlas of Tides")
         heard = []
         makeBookFromText("Deck Notes")
         try importFile("Atlas of Tides")
-        XCTAssertTrue(heard.isEmpty, "an import's end was said before its question was answered")
 
         XCTAssertTrue(model.answerCurrentImportDecision(.keepBoth).succeeded)
-        XCTAssertEqual(heard.map(\.words), [ImportProgressWording.finished(book: "Deck Notes")])
-        XCTAssertEqual(heard.map(\.packages.count), [3], "the copy was not in the library when its end was said")
+        waitForWordsAfterAnswers()
+        XCTAssertTrue(heard.isEmpty, "said over the question that followed: \(heard.map(\.words))")
 
         XCTAssertTrue(model.answerCurrentImportDecision(.keepBoth).succeeded)
-        XCTAssertEqual(
-            heard.map(\.words),
-            [ImportProgressWording.finished(book: "Deck Notes"), ImportProgressWording.finished(book: "Atlas of Tides.txt")],
-            "each kept copy says its own end, once"
-        )
-        XCTAssertEqual(heard.map(\.packages.count), [3, 4])
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(heard.map(\.words), ["Imported 2 books."])
+        XCTAssertEqual(heard.map(\.packages.count), [4])
     }
 
     /// Replace Existing keeps the new copy in the old one's place, so it says
@@ -221,16 +447,17 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertTrue(heard.isEmpty)
         model.openBookIDs = []
         XCTAssertTrue(model.answerImportDecision(decision.id, with: .replaceExisting).succeeded)
+        waitForWordsAfterAnswers()
 
         XCTAssertEqual(heard.map(\.words), [ImportProgressWording.finished(book: "Deck Notes")])
         XCTAssertEqual(heard.map(\.packages), [[duplicate.book.tmbDirectoryName]])
     }
 
-    /// Replace Existing first says where it kept the old copy's text, saved
-    /// in another editor, and the import's end, said next, waits for that
-    /// sentence. On the Mac the end said at once is high priority, which
-    /// would cut the sentence off, so the user would never hear where the
-    /// earlier text went.
+    /// Replace Existing says where it kept the old copy's text, saved in
+    /// another editor, and then that the import finished, as one
+    /// announcement, which waits for the speech under way (B85). Said one
+    /// after the other, the import's end cut the sentence off, so the user
+    /// never heard where the earlier text went.
     func testAReplacementsOwnWordsAreNotCutOffByTheImportsEnd() throws {
         makeBookFromText("Deck Notes")
         let existing = try XCTUnwrap(model.library.books.first)
@@ -241,18 +468,58 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         makeBookFromText("Deck Notes")
 
         XCTAssertTrue(model.answerCurrentImportDecision(.replaceExisting).succeeded)
+        waitForWordsAfterAnswers()
 
         let package = try XCTUnwrap(model.library.books.first).tmbDirectory
         let keptName = try XCTUnwrap(
             FileManager.default.contentsOfDirectory(atPath: package.path).first(where: TextMouthPaths.isKeptTextCopy),
             "the text saved in another editor was not kept"
         )
-        XCTAssertEqual(heard.map(\.words), [
+        XCTAssertEqual(heard.map(\.words), [SentenceWording.joined([
             DuplicateReplacement.keptTextAnnouncement(title: existing.title, copy: package.appendingPathComponent(keptName)),
             ImportProgressWording.finished(book: "Deck Notes")
-        ])
-        let end = try XCTUnwrap(heard.last)
-        XCTAssertTrue(Self.waitsForSpeechUnderWay(end.priority), "the import's end cuts off the replacement's words: \(end.priority)")
+        ])])
+        XCTAssertTrue(heard.allSatisfy { Self.waitsForSpeechUnderWay($0.priority) }, "words cut off others: \(heard.map(\.priority))")
+    }
+
+    /// Replace Existing can have two things to say of an audiobook: where
+    /// the old copy's text, saved in another editor, was kept, and that the
+    /// transcript file beside the new audio was not used. They are one
+    /// announcement with the import's end, in that order: said one after the
+    /// other, the second cut off the first on the iPhone (B85).
+    func testWhatAReplacementOfAnAudiobookKeptIsOneAnnouncement() throws {
+        let sources = try makeSandboxDirectory("ReplacedAudio")
+        try importAudiobook("Earlier Tide", in: sources)
+        let existing = try XCTUnwrap(model.library.books.first)
+        // A reader opening the book writes its transcript's text and records
+        // it. The save after that is text TextMouth did not write.
+        let index = try XCTUnwrap(BookInfo.load(from: existing.tmbDirectory).contentIndex)
+        model.updateContentIndex(bookID: existing.id, index: TranscriptTextLoader.load(for: existing, audioIndex: index).index)
+        LibraryPersistenceService.flushPendingSave()
+        try Data("A save made in another editor.".utf8).write(to: MarkdownCacheService.cacheURL(for: existing))
+        // The listener's own edit keeps the old transcript over the new file's.
+        guard case .found(var transcript) = TranscriptStore.read(from: existing.tmbDirectory) else {
+            return XCTFail("the transcript beside the audio was not attached")
+        }
+        transcript.editedAt = TranscriptFixtures.date
+        try TranscriptStore.write(transcript, into: existing.tmbDirectory)
+        try importAudiobook("Tide", in: sources)
+        heard = []
+
+        XCTAssertTrue(model.answerCurrentImportDecision(.replaceExisting).succeeded)
+        waitForWordsAfterAnswers()
+
+        let package = try XCTUnwrap(model.library.books.first).tmbDirectory
+        let keptName = try XCTUnwrap(
+            FileManager.default.contentsOfDirectory(atPath: package.path).first(where: TextMouthPaths.isKeptTextCopy),
+            "the text saved in another editor was not kept"
+        )
+        XCTAssertEqual(heard.map(\.words), [SentenceWording.joined([
+            DuplicateReplacement.keptTextAnnouncement(title: existing.title, copy: package.appendingPathComponent(keptName)),
+            TranscriptionWording.broughtTranscriptNotUsed(fileName: "Tide.vtt"),
+            ImportProgressWording.finished(book: "Tide.wav")
+        ])])
+        XCTAssertTrue(heard.allSatisfy { Self.waitsForSpeechUnderWay($0.priority) }, "words cut off others: \(heard.map(\.priority))")
     }
 
     // MARK: - What the Import Held
@@ -275,6 +542,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             model.completeSingleImportedBook(copy, originalURL: source)
             XCTAssertTrue(heard.isEmpty)
             XCTAssertTrue(model.answerCurrentImportDecision(answer).succeeded)
+            waitForWordsAfterAnswers()
             if answer == .cancel { XCTAssertTrue(heard.isEmpty) }
         }
         XCTAssertEqual(heard.map(\.words), [SentenceWording.joined([
@@ -284,33 +552,336 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(heard.map(\.packages.count), [2])
     }
 
-    /// The words an import ends with are held, and said, whole: ending
-    /// the import and holding the words says nothing and clears the
-    /// overlay, and saying them is what `end` does.
-    func testEndingAnImportCanHoldItsWordsInsteadOfSayingThem() {
+    /// An import's end is handed over instead of said, and clears the
+    /// overlay. Only one book's may be told with others as a count of books:
+    /// an archive's end keeps its own count, and a talking book's says how
+    /// its chapters were named.
+    func testEndingAnImportHandsOverItsWordsInsteadOfSayingThem() throws {
         let progress = model.importProgress
-        progress.showBook("Harbour Talks.zip")
+        let (one, two) = (Self.bareBook("One"), Self.bareBook("Two"))
 
-        let held = progress.endHoldingAnnouncement(.book)
+        /// What the end of an archive's import, which ended as `ending`,
+        /// hands over.
+        func words(_ ending: ImportProgress.Ending, chapterNaming: ChapterNamingReport? = nil) -> ImportEndWords? {
+            progress.showArchive("Harbour Talks.zip")
+            defer { XCTAssertEqual(progress.state, ImportProgressState(), "the overlay still shows the import") }
+            return progress.endHoldingAnnouncement(ending, chapterNaming: chapterNaming)
+        }
 
-        XCTAssertEqual(held, ImportProgressWording.finished(book: "Harbour Talks.zip"))
-        XCTAssertTrue(heard.isEmpty, "holding the words said them")
-        XCTAssertEqual(progress.state, ImportProgressState(), "the overlay still shows the import")
-
-        progress.showBook("Harbour Talks.zip")
-        progress.end(.book)
-        XCTAssertEqual(heard.map(\.words), [held])
+        XCTAssertEqual(words(.book)?.sentence, ImportProgressWording.finished(book: "Harbour Talks.zip"))
+        XCTAssertEqual(words(.book)?.isOneBook, true)
+        XCTAssertEqual(words(.book, chapterNaming: ChapterNamingReport(named: 2, heard: 3, stopped: nil))?.isOneBook, false)
+        XCTAssertEqual(words(.batch(ZipImportResult(books: [one], failures: [])))?.isOneBook, true)
+        XCTAssertEqual(words(.batch(ZipImportResult(books: [one, two], failures: [])))?.isOneBook, false)
+        let partial = try XCTUnwrap(words(.batch(ZipImportResult(books: [one], failures: [], skippedDuplicates: 2))))
+        let single = try XCTUnwrap(words(.book))
+        XCTAssertEqual([partial, single].announcement, SentenceWording.joined([partial.sentence, single.sentence]))
+        XCTAssertTrue(heard.isEmpty, "handing over the words said them: \(heard.map(\.words))")
     }
 
-    /// An import the reader cancelled holds no words for a question to say.
-    func testACancelledImportHoldsNoWords() {
+    // MARK: - After Cancel
+
+    /// On the iPhone, Cancel can stop a file that is still being copied, so
+    /// no import began, and none ends to clear the progress. It went on
+    /// cancelling, and Cancel pressed while a later file was copied said
+    /// nothing (B85). Each press is now heard, and leaves nothing shown. Once
+    /// the progress card has gone, it is said that the import was cancelled.
+    func testCancelBeforeAnyImportBeganIsHeardEachTime() {
+        model.cancelImports()
+        XCTAssertEqual(model.importProgress.state, ImportProgressState(), "still cancelling with nothing to cancel")
+        model.cancelImports()
+
+        let words = ImportProgressWording.cancelling(.atNextStep)
+        XCTAssertEqual(heard.map(\.words), [words, words])
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(heard.map(\.words), [words, words, "Import cancelled."])
+    }
+
+    /// "Cancelling now..." was the last word of an import of one file that
+    /// Cancel stopped (B85). It now says that it was cancelled, after the
+    /// speech under way, and once: the file chosen with it never starts.
+    func testAnImportThatCancelStoppedSaysSoOnce() throws {
+        let model = self.model
+        whenAnImportBegins(.copying) {
+            DispatchQueue.main.sync { model.cancelImports() }
+            // As a reader that checks for Cancel stops.
+            try ImportCancellation.throwIfCancelled()
+        }
+
+        model.importFiles(urls: try makeFiles(["Rosters", "Shifts"]), toFolder: folderPath)
+        drainImports()
+        waitForWordsAfterAnswers()
+
+        XCTAssertEqual(heard.map(\.words), [ImportProgressWording.cancelling(.afterThisBook), "Import cancelled."])
+        XCTAssertTrue(Self.waitsForSpeechUnderWay(try XCTUnwrap(heard.last).priority), "it cuts off the press's words")
+        XCTAssertTrue(model.library.books.isEmpty, "imported: \(model.library.books.map(\.title))")
+        XCTAssertFalse(model.showError, model.errorMessage ?? "")
+    }
+
+    /// Cancel's hint says that it stops the waiting imports too, but only
+    /// ZIP archives stopped: the files chosen together with the one cancelled
+    /// went on coming in (B85). A file, a package and a file from the web now
+    /// never start. Text typed in New from Text comes in all the same, since
+    /// its import holds the only copy.
+    func testImportsWaitingAtCancelNeverStart() throws {
+        let file = try XCTUnwrap(makeFiles(["Rosters"]).first)
+        let web = try XCTUnwrap(makeFiles(["Web Page"]).first)
+        let package = try makePackageOutside("Harbour Talks")
+        let packages = try packagesAtTheTop()
+        let address = try XCTUnwrap(URL(string: "https://example.org/page.txt"))
+        let gate = DispatchSemaphore(value: 0)
+        model.importOperationQueue.enqueue { _ = gate.wait(timeout: .now() + 60) }
+
+        model.importFiles(urls: [file], toFolder: folderPath)
+        model.openTMBPackage(from: package)
+        model.importWebDownload(
+            WebDownload(
+                file: web, folder: web.deletingLastPathComponent(), source: WebSource(address: address),
+                isPage: false, isArchive: false
+            ),
+            toFolder: folderPath
+        )
+        model.createBookFromText(title: "Deck Notes", author: "", text: "Coil the line and dry it.", toFolder: folderPath)
+        model.cancelImports()
+        gate.signal()
+        drainImports()
+
+        XCTAssertEqual(model.library.books.map(\.title), ["Deck Notes"])
+        XCTAssertEqual(try packagesAtTheTop(), packages)
+        XCTAssertFalse(model.showError, model.errorMessage ?? "")
+        for name in ["Rosters.txt", "Harbour Talks.tmb", "Web Page.txt"] {
+            XCTAssertFalse(debugLogLines(containing: "IMPORT_CANCELLED: \(name): before it started").isEmpty, "\(name) is not in the log")
+        }
+    }
+
+    /// A duplicate typed book still needs its own answer. Cancel once
+    /// while writing it and again with the question pending. Neither press
+    /// may discard the new title, author or text.
+    func testCancelLeavesTheTypedCopyForItsOwnAnswer() throws {
+        let model = self.model
+        let text = "This draft has its own byline."
+        model.createBookFromText(title: "Notes", author: "", text: text, toFolder: folderPath)
+        drainImports()
+        whenAnImportBegins(.copying) {
+            DispatchQueue.main.sync { model.cancelImports() }
+            try ImportCancellation.throwIfCancelled()
+        }
+        model.createBookFromText(title: "Draft", author: "R. Price", text: text, toFolder: folderPath)
+        drainImports()
+        let question = try XCTUnwrap(model.importDecisions.current)
+        model.cancelImports()
+        XCTAssertEqual(model.importDecisions.current?.id, question.id)
+        XCTAssertTrue(model.answerCurrentImportDecision(.keepBoth).succeeded)
+        let draft = try XCTUnwrap(model.library.books.first { $0.title == "Draft" })
+        XCTAssertEqual(draft.author, "R. Price")
+        XCTAssertEqual(try String(contentsOf: draft.bookFileURL, encoding: .utf8), text)
+    }
+
+    /// A book the library already holds, whose import Cancel did not stop, is
+    /// not asked about, and its copy goes. Nothing said so (B85): it is told
+    /// of as one that was cancelled, and the library keeps what it had.
+    func testACopyWhoseImportEndsAfterCancelSaysItWasCancelled() throws {
+        try importFile("Atlas of Tides")
+        let listed = model.library.books.map(\.tmbDirectoryName)
+        heard = []
+        let model = self.model
+        whenAnImportBegins(.copying) { DispatchQueue.main.sync { model.cancelImports() } }
+
+        try importFile("Atlas of Tides")
+        waitForWordsAfterAnswers()
+
+        XCTAssertEqual(heard.map(\.words), [ImportProgressWording.cancelling(.afterThisBook), "Import cancelled."])
+        XCTAssertTrue(model.importDecisions.isEmpty, "a cancelled import asked its question")
+        XCTAssertEqual(model.library.books.map(\.tmbDirectoryName), listed)
+    }
+
+    /// What is left to tell keeps its order, in one announcement. Single
+    /// books are told as a count, an archive keeps its own, and two presses
+    /// of Cancel are told of once. What an alert or a question told of is
+    /// left out for a listener in the library, and not counted.
+    func testWhatIsLeftToTellKeepsItsOrder() {
+        var left = ImportWordsToTell()
+        /// Adds the end of an import, of one book unless it is said otherwise.
+        func add(_ sentence: String, isOneBook: Bool = true, isToldInLibrary: Bool = false) {
+            left.add(ImportEndWords(sentence: sentence, isOneBook: isOneBook, isToldInLibrary: isToldInLibrary))
+        }
+
+        add("Finished importing “Rosters.txt”.")
+        for _ in 1...2 {
+            add("Import cancelled.", isOneBook: false)
+        }
+        XCTAssertEqual(left.take(inLibrary: true).announcement, "Finished importing “Rosters.txt”. Import cancelled.")
+        XCTAssertNil(left.take(inLibrary: true).announcement)
+
+        for inLibrary in [true, false] {
+            add("Finished importing “Rosters.txt”.")
+            add("Finished importing “Shelf.zip”: 3 books imported.", isOneBook: false)
+            add("Finished importing “Shifts.txt”.")
+            add("Finished importing “Partial.txt”.", isToldInLibrary: true)
+            add("Could not import “Missing.txt”.", isOneBook: false, isToldInLibrary: true)
+            XCTAssertEqual(left.take(inLibrary: inLibrary).announcement, inLibrary
+                ? "Imported 2 books. Finished importing “Shelf.zip”: 3 books imported."
+                : "Imported 3 books. Finished importing “Shelf.zip”: 3 books imported. Could not import “Missing.txt”.")
+        }
+    }
+
+    /// Distinct results keep their first position, including the first
+    /// and last of a long queue with a second copy of every sentence.
+    func testManyDifferentEndsStayInOrderOnceEach() {
+        let sentences = (1...1000).map { "File \($0) failed." }
+        let twice = (sentences + sentences).map { ImportEndWords(sentence: $0) }
+        XCTAssertEqual(twice.announcement, SentenceWording.joined(sentences))
+    }
+
+    /// "Cancelling after this book..." was the last word of an import that
+    /// Cancel did not stop, though its books had joined the library (B85).
+    /// One that came in whole now says so, a file's or an archive's, however
+    /// soon it ends, and after those words rather than over them. One that
+    /// Cancel stopped says nothing here: its alert says where it stopped, as
+    /// a failure's says why it failed.
+    func testAnImportThatCancelDidNotStopSaysItFinished() {
+        let progress = ImportProgress(now: { Date(timeIntervalSince1970: 0) })
+        let (one, two) = (Self.bareBook("One"), Self.bareBook("Two"))
+        let archive = "Harbour Talks.zip"
+
+        /// What is heard as the import of `archive` ends as `ending`, Cancel
+        /// having been pressed while it ran.
+        func wordsAfterCancel(_ ending: ImportProgress.Ending) -> [String] {
+            progress.showBook(archive)
+            progress.cancel()
+            heard = []
+            progress.end(ending)
+            XCTAssertTrue(heard.allSatisfy { Self.waitsForSpeechUnderWay($0.priority) }, "it cuts off the press's words")
+            return heard.map(\.words)
+        }
+
+        XCTAssertEqual(wordsAfterCancel(.book), [ImportProgressWording.finished(book: archive)])
+        XCTAssertEqual(
+            wordsAfterCancel(.batch(ZipImportResult(books: [one, two], failures: []))),
+            [ImportProgressWording.finished(batch: archive, imported: 2, skippedDuplicates: 0, failed: 0)]
+        )
+        let stopped = ZipImportResult(books: [one], failures: [], cancellation: .afterBooks(completed: 1, total: 2))
+        XCTAssertEqual(wordsAfterCancel(.batch(stopped)), [])
+        XCTAssertEqual(wordsAfterCancel(.failure), [])
+    }
+
+    /// The same import of a book the library may already hold waits for the
+    /// answer to its question, like any other's.
+    func testTheEndCancelDidNotStopIsHeldForAQuestion() {
         let progress = model.importProgress
         progress.showBook("Harbour Talks.zip")
         progress.cancel()
         heard = []
 
-        XCTAssertNil(progress.endHoldingAnnouncement(.book))
-        XCTAssertTrue(heard.isEmpty)
+        XCTAssertEqual(progress.endHoldingAnnouncement(.book)?.sentence, ImportProgressWording.finished(book: "Harbour Talks.zip"))
+        XCTAssertTrue(heard.isEmpty, "said before its question was answered: \(heard.map(\.words))")
+    }
+
+    // MARK: - While the Listener Is in Another App
+
+    /// VoiceOver speaks nothing of an app that is not in front, so a long
+    /// import that ended while the listener was in another app ended in
+    /// silence (B85). Its end now waits for their return and is told once,
+    /// and the ends of several as a count.
+    func testEndsInTheBackgroundAreToldOnTheListenersReturn() throws {
+        let center = NotificationCenter()
+        model.observeTheListenersPlace(in: center)
+
+        /// What is said to a listener who was away while the books called
+        /// `titles` were imported, and comes back to one window after another.
+        func wordsOnReturning(after titles: [String]) throws -> [String] {
+            heard = []
+            model.listenerPlace = { .away }
+            for title in titles {
+                try importFile(title)
+            }
+            waitForWordsAfterAnswers()
+            XCTAssertTrue(heard.isEmpty, "said to nobody: \(heard.map(\.words))")
+
+            model.listenerPlace = { .library }
+            for _ in 1...2 {
+                center.post(name: ListenerPlace.arrivalNotification, object: nil)
+            }
+            XCTAssertTrue(eventually(within: 10) { !self.heard.isEmpty }, "nothing was said on the return after \(titles)")
+            waitForWordsAfterAnswers()
+            XCTAssertTrue(heard.allSatisfy { Self.waitsForSpeechUnderWay($0.priority) }, "it cuts off what VoiceOver reads on the return")
+            return heard.map(\.words)
+        }
+
+        XCTAssertEqual(try wordsOnReturning(after: ["Atlas of Tides"]), [ImportProgressWording.finished(book: "Atlas of Tides.txt")])
+        XCTAssertEqual(try wordsOnReturning(after: ["Deck Notes", "Rosters"]), [ImportProgressWording.imported(2)])
+    }
+
+    // MARK: - Words VoiceOver Was Cut Off In
+
+    /// An iPhone's VoiceOver lands on the screen anew as TextMouth opens and
+    /// as a sheet closes, and cut off what was said of an import, so nobody
+    /// heard that it had ended (B85). Where VoiceOver tells how it ended an
+    /// announcement, the next waits until it has, and one it was cut off in
+    /// is said again, with what was left meanwhile. One that what follows
+    /// tells of too, as the opening of the book's reader does, is said once.
+    func testWordsVoiceOverWasCutOffInAreSaidAgain() {
+        let voice = TellingVoice(of: model)
+        model.tellOfImport("One is in.")
+        model.tellOfImport("Two is in.")
+        XCTAssertEqual(heard.map(\.words), ["One is in."], "the second was said over the first")
+
+        voice.end(isWhole: false)
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(heard.map(\.words), ["One is in.", "One is in. Two is in."])
+
+        voice.end(isWhole: true)
+        model.tellEnd(ImportEndWords(sentence: "Three is in.", isSaidAtOnce: true, isOneBook: true), isToldOtherwise: true)
+        voice.end(isWhole: false)
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(heard.map(\.words), ["One is in.", "One is in. Two is in.", "Three is in."])
+        XCTAssertTrue(heard.allSatisfy { Self.waitsForSpeechUnderWay($0.priority) })
+    }
+
+    /// An interruption reported during the post must not be missed. A
+    /// second result during the pause belongs behind the interrupted one.
+    func testAnImmediateInterruptionKeepsItsPlaceUntilTheRetry() {
+        let voice = TellingVoice(of: model)
+        let record = VoiceOverAnnouncer.poster
+        VoiceOverAnnouncer.poster = { announcement, window in
+            record(announcement, window)
+            voice.end(isWhole: false)
+        }
+        model.tellOfImport("First.")
+        VoiceOverAnnouncer.poster = record
+        model.tellOfImport("Next.")
+        XCTAssertEqual(heard.map(\.words), ["First."])
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(heard.map(\.words), ["First.", "First. Next."])
+        voice.end(isWhole: true)
+    }
+
+    /// Even a very long list gets a finite fallback if iOS never reports
+    /// its end. Short announcements still allow time for the previous one.
+    func testAnUnreportedAnnouncementWaitsAtMostAMinute() {
+        XCTAssertEqual(VoiceOverAnnouncer.importWaitLimit(for: "Short"), 5.75)
+        XCTAssertEqual(VoiceOverAnnouncer.importWaitLimit(for: String(repeating: "Book. ", count: 10_000)), 60)
+    }
+
+    /// Words that the library's alert cut off as it came up wait until it has
+    /// closed. A listener who moves on each time hears them three times in
+    /// all, and no more.
+    func testCutOffWordsWaitForTheAlertAndEndAfterThreeSayings() {
+        let voice = TellingVoice(of: model)
+        model.tellOfImport("One is in.")
+        model.presentAlert("Two could not be read.")
+        voice.end(isWhole: false)
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(heard.count, 1, "said over the alert")
+
+        model.showError = false
+        waitForWordsAfterAnswers()
+        for sayings in 2...3 {
+            XCTAssertEqual(heard.map(\.words), Array(repeating: "One is in.", count: sayings))
+            voice.end(isWhole: false)
+            waitForWordsAfterAnswers()
+        }
+        XCTAssertEqual(heard.count, 3, "said again to a listener who moved on three times")
     }
 
     // MARK: - Package Warnings
@@ -335,13 +906,430 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         let next = Book(title: "Next", format: .txt, filePath: "/Users/reader/Next.txt", md5Hash: "next")
         model.completeSingleImportedBook(ImportedBook(book: next), originalURL: URL(fileURLWithPath: next.filePath))
 
-        XCTAssertEqual(heard.map(\.words), [
-            ImportProgressWording.finished(book: "Partial.tmb"), ImportProgressWording.finished(book: "Next.txt")
-        ])
-        XCTAssertEqual(heard.map(\.packages.count), [1, 2])
+        // The alert alone tells of the package, and the next book's end
+        // waits until OK is pressed in it.
+        XCTAssertTrue(heard.isEmpty, "said over the alert: \(heard.map(\.words))")
+        model.showError = false
+        let wasToldOf = await eventually(timeout: 10) { !self.heard.isEmpty }
+        XCTAssertTrue(wasToldOf, "the next book's end was never told")
+        XCTAssertEqual(heard.map(\.words), [ImportProgressWording.finished(book: "Next.txt")])
+        XCTAssertEqual(heard.map(\.packages.count), [2])
+    }
+
+    // MARK: - A Package the Library Refuses
+
+    /// A book with the same content can join the library while a package is
+    /// copied into it. The library's alert says the book is there, the copy
+    /// this import made goes, and the package that was chosen stays (B85).
+    /// Until then nothing was said, and the copy stayed in the library
+    /// folder, in no list.
+    func testARefusedPackageIsToldOfAndItsCopyGoes() throws {
+        let package = try makePackageOutside("Tide Tables")
+        let chosen = try FileManager.default.subpathsOfDirectory(atPath: package.path).sorted()
+        let before = try packagesAtTheTop()
+        let match = try matchingBook(titled: "Harbour Tides", of: package)
+        addToLibrary(match, whenTheImportBegins: .copying)
+
+        model.openTMBPackage(from: package)
+        drainImports()
+
+        assertAlert(says: "“Tide Tables” is already in your library, as “Harbour Tides”.")
+        XCTAssertTrue(heard.isEmpty, "a refused package said: \(heard.map(\.words))")
+        XCTAssertEqual(model.library.books.map(\.id), [match.id])
+        XCTAssertEqual(try packagesAtTheTop(), before, "the refused copy stayed in the library folder")
+        XCTAssertEqual(try FileManager.default.subpathsOfDirectory(atPath: package.path).sorted(), chosen)
+        XCTAssertEqual(model.importProgress.state, ImportProgressState())
+    }
+
+    /// A package Remove from Library Only kept is the listener's, never a
+    /// copy to clear away. Its import takes it back where it lies, so when
+    /// the library then refuses its book, it stays with every file it held,
+    /// and marked as removed: once the matching book is gone, the next
+    /// launch does not bring this one back.
+    func testARefusedPackageTheListenerKeptStaysAndStaysRemoved() throws {
+        let kept = try FileImportService.importText(
+            "Coil the line.", title: "Deck Notes", author: "", fileName: "Deck Notes.txt", toFolder: folderPath
+        ).book
+        model.library = Library(books: [kept])
+        model.removeBooksFromLibraryOnly([kept])
+        XCTAssertTrue(RemovedFromLibraryMarker.retires(kept), "the book was not removed as the test needs")
+        let files = try Set(FileManager.default.contentsOfDirectory(atPath: kept.tmbDirectory.path))
+        let match = Book(title: "Rope Work", format: .txt, filePath: "/Users/reader/Rope.txt", md5Hash: kept.md5Hash)
+        addToLibrary(match, whenTheImportBegins: .reinstating)
+        heard = []
+
+        model.openTMBPackage(from: kept.tmbDirectory)
+        drainImports()
+
+        assertAlert(says: "“Deck Notes” is already in your library, as “Rope Work”.")
+        XCTAssertTrue(heard.isEmpty, "a refused package said: \(heard.map(\.words))")
+        XCTAssertEqual(model.library.books.map(\.id), [match.id])
+        let left = try Set(FileManager.default.contentsOfDirectory(atPath: kept.tmbDirectory.path))
+        XCTAssertTrue(files.isSubset(of: left), "a package the listener kept lost \(files.subtracting(left))")
+        XCTAssertTrue(RemovedFromLibraryMarker.retires(kept), "the package is no longer marked as removed")
+        var relaunched = Library()
+        FileImportService.adoptOrphanedTMBPackages(
+            library: &relaunched,
+            libraryDirectory: TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true)
+        )
+        XCTAssertTrue(relaunched.books.isEmpty, "a launch brought back the book the listener removed")
+    }
+
+    /// Open the retained package twice without waiting, once through a
+    /// link to its parent. The queue reinstates it once, and the second
+    /// request finds the listed book without touching its directory.
+    func testTwoRequestsForTheSameKeptPackageThroughALink() throws {
+        let kept = try FileImportService.importText(
+            "Written at home.", title: "Letter", author: "", fileName: "Letter.txt", toFolder: folderPath
+        ).book
+        let directory = kept.tmbDirectory
+        let identity = try XCTUnwrap(FileIdentity(of: directory))
+        let link = try makeSandboxDirectory("Links").appendingPathComponent("Shelf")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: directory.deletingLastPathComponent())
+        model.library = Library(books: [kept])
+        model.removeBooksFromLibraryOnly([kept])
+
+        model.openTMBPackage(from: link.appendingPathComponent(directory.lastPathComponent), opensReader: false)
+        model.openTMBPackage(from: directory, opensReader: false)
+        drainImports()
+
+        assertAlert(says: "“Letter” is already in your library.")
+        XCTAssertEqual(model.library.books.map(\.id), [kept.id])
+        XCTAssertEqual(FileIdentity(of: directory), identity)
+        XCTAssertFalse(RemovedFromLibraryMarker.retires(kept))
+    }
+
+    /// A directory name alone is no proof that the directory there is
+    /// still ours. Simulate a move followed by another package taking the
+    /// published name before the main queue gets the result.
+    func testRefusalLeavesANewOccupantOfThePublishedNameAlone() throws {
+        let source = try makePackageOutside("Lists")
+        let replacement = try makePackageOutside("Letters")
+        let imported = try FileImportService.importTMBPackage(FileImportService.identifyTMBPackage(at: source))
+        let published = imported.book.tmbDirectory
+        addTeardownBlock { try? FileManager.default.removeItem(at: published) }
+        let moved = source.deletingLastPathComponent().appendingPathComponent("Moved.tmb")
+        try FileManager.default.moveItem(at: published, to: moved)
+        try FileManager.default.moveItem(at: replacement, to: published)
+        let expected = try BookInfo.load(from: published).metadata.bookID
+        model.library = Library(books: [try matchingBook(titled: "Already listed", of: source)])
+
+        model.completePackageImport(imported, openAfterImport: false)
+
+        XCTAssertTrue(model.showError)
+        XCTAssertEqual(try BookInfo.load(from: published).metadata.bookID, expected)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: moved.path))
+    }
+
+    /// A sync may add another revision of this ID while a package is
+    /// copying. The library must have only one row and keep that revision.
+    func testAnIDThatArrivesWithDifferentContentPreventsASecondRow() throws {
+        let package = try makePackageOutside("Lists")
+        let source = try FileImportService.identifyTMBPackage(at: package)
+        let revision = Book(id: source.bookID, title: "Revised", format: .txt,
+                            filePath: "/Users/reader/Revised.txt", md5Hash: "changed")
+        let before = try packagesAtTheTop()
+        addToLibrary(revision, whenTheImportBegins: .copying)
+
+        model.openTMBPackage(from: package)
+        drainImports()
+
+        assertAlert(says: "“Lists” is already in your library, as “Revised”.")
+        XCTAssertEqual(model.library.books.map(\.title), ["Revised"])
+        XCTAssertEqual(try packagesAtTheTop(), before)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: package.path))
+    }
+
+    /// The launch's repair lists a package it finds in no list, as one just
+    /// copied in is until its import ends. That package is the library's
+    /// then: it stays, and the import ends as one whose book was added.
+    func testAPackageTheLaunchListedMeanwhileStays() throws {
+        let package = try makePackageOutside("Tide Tables")
+        let opened = OpenedBooks(recordingFor: model)
+        let imported = try FileImportService.importTMBPackage(FileImportService.identifyTMBPackage(at: package))
+        let copy = imported.book.tmbDirectory
+        addTeardownBlock { try? FileManager.default.removeItem(at: copy) }
+        XCTAssertTrue(imported.packageIsOwnCopy)
+        // The repair finds every package in the tests' library folder, so
+        // the library takes this one's book only.
+        var repaired = Library()
+        FileImportService.adoptOrphanedTMBPackages(library: &repaired)
+        model.library = Library(books: repaired.books.filter { $0.id == imported.book.id })
+        XCTAssertEqual(model.library.books.map(\.tmbDirectory), [copy], "the repair did not list the package, as the test needs")
+
+        model.importProgress.showBook(package.lastPathComponent)
+        model.completePackageImport(imported, openAfterImport: true)
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: copy.path), "a package the library lists was removed")
+        XCTAssertFalse(model.showError, model.errorMessage ?? "")
+        XCTAssertEqual(heard.map(\.words), [ImportProgressWording.finished(book: package.lastPathComponent)])
+        XCTAssertEqual(opened.ids, [imported.book.id])
+    }
+
+    /// So does a file's import, which the launch's repair runs beside when a
+    /// book opened from the Finder starts TextMouth. It ended without a word,
+    /// and the book did not open.
+    func testAFileTheLaunchListedMeanwhileFinishes() throws {
+        let opened = OpenedBooks(recordingFor: model)
+        let imported = try FileImportService.importText(
+            "Coil the line.", title: "Deck Notes", author: "", fileName: "Deck Notes.txt", toFolder: folderPath
+        )
+        model.library = Library(books: [imported.book])
+
+        model.importProgress.showBook("Deck Notes.txt")
+        model.completeSingleImportedBook(
+            imported, originalURL: URL(fileURLWithPath: "/Users/reader/Deck Notes.txt"), request: ImportRequest(opensAfterImport: true)
+        )
+
+        XCTAssertEqual(heard.map(\.words), [ImportProgressWording.finished(book: "Deck Notes.txt")])
+        XCTAssertEqual(opened.ids, [imported.book.id])
+        XCTAssertEqual(model.library.books.map(\.id), [imported.book.id])
+    }
+
+    // MARK: - A Package the Library Already Has
+
+    /// A package whose book the library lists, chosen where packages do not
+    /// open (every one picked on the iPhone, and all but the first on the
+    /// Mac), says in the library's alert that the book is there, by the title
+    /// it is listed under (B85). It was passed over without a word.
+    func testAPackageAlreadyListedIsToldOfWhereItDoesNotOpen() throws {
+        let package = try makePackageOutside("Tide Tables")
+        let opened = OpenedBooks(recordingFor: model)
+        for (listed, sentence) in [
+            ("Tide Tables", "“Tide Tables” is already in your library."),
+            ("Harbour Tides", "“Tide Tables” is already in your library, as “Harbour Tides”."),
+        ] {
+            model.library = Library(books: [try matchingBook(titled: listed, of: package)])
+
+            model.openTMBPackage(from: package, opensReader: false)
+            drainImports()
+
+            assertAlert(says: sentence)
+            XCTAssertEqual(model.library.books.map(\.title), [listed])
+            XCTAssertEqual(model.importProgress.state, ImportProgressState())
+            model.showError = false
+            waitForWordsAfterAnswers()
+        }
+        XCTAssertTrue(heard.isEmpty, "a package passed over said: \(heard.map(\.words))")
+        XCTAssertTrue(opened.ids.isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: package.path), "the chosen package was removed")
+    }
+
+    /// Chosen to be opened, the same package opens the book the library has,
+    /// which says enough: no alert takes the focus from its reader.
+    func testAPackageAlreadyListedOpensItsBookWithoutAnAlert() throws {
+        let package = try makePackageOutside("Tide Tables")
+        let listed = try matchingBook(titled: "Harbour Tides", of: package)
+        model.library = Library(books: [listed])
+        let opened = OpenedBooks(recordingFor: model)
+
+        model.openTMBPackage(from: package)
+        drainImports()
+
+        XCTAssertEqual(opened.ids, [listed.id])
+        XCTAssertFalse(model.showError, model.errorMessage ?? "")
+    }
+
+    // MARK: - The Library Alert
+
+    /// Two files that both fail are each told (B85). The second's message
+    /// used to take the first's place in the alert, so whoever read the
+    /// alert late heard of one file alone. The alert names each, and no
+    /// words are said over it, though both imports ran long.
+    func testTwoFailedFilesAreEachToldInTheAlert() throws {
+        let folder = try makeSandboxDirectory("FailedImports")
+        let names = ["Missing One.txt", "Missing Two.txt"]
+
+        model.importFiles(urls: names.map(folder.appendingPathComponent), toFolder: folderPath)
+        drainImports()
+
+        for name in names {
+            XCTAssertTrue(
+                eventually(within: 10) { self.model.showError && self.model.errorMessage?.contains(name) == true },
+                "\(name) was never told of: \(model.errorMessage ?? "no message")"
+            )
+            model.showError = false
+        }
+        waitForWordsAfterAnswers()
+        XCTAssertTrue(heard.isEmpty, "the alert was told again: \(heard.map(\.words))")
+    }
+
+    /// A message raised while the alert shows another waits until that one
+    /// has closed, and keeps its own title. Messages that wait together
+    /// under one title are shown together, a line each, in their order. One
+    /// raised as the alert closes waits too: shown at once on the iPhone, it
+    /// was taken for closed with the one before, so nothing that waited for
+    /// OK waited for it.
+    func testMessagesWaitForTheAlertAndKeepTheirTitles() {
+        model.presentAlert("First", title: "One")
+        model.presentAlert("Second", title: "Two")
+        model.presentAlert("Third", title: "Two")
+        model.presentAlert("Fourth")
+
+        let alerts: [(title: String?, message: String)] = [("One", "First"), ("Two", "Second\nThird"), (nil, "Fourth")]
+        for (title, message) in alerts {
+            XCTAssertTrue(eventually(within: 10) { self.model.showError }, "\(message) was never shown")
+            XCTAssertEqual(model.errorMessage, message)
+            XCTAssertEqual(model.errorTitle, title)
+            model.showError = false
+            XCTAssertFalse(model.showError, "the next message was shown before the alert had closed")
+        }
+
+        model.presentAlert("Fifth")
+        XCTAssertFalse(model.showError, "a message was shown while the alert before it still closed")
+        XCTAssertTrue(eventually(within: 10) { self.model.showError }, "the message raised as the alert closed was lost")
+        XCTAssertEqual(model.errorMessage, "Fifth")
+        model.showError = false
+        XCTAssertFalse(eventually(within: 1) { self.model.showError }, "a message was shown twice")
+    }
+
+    /// On the iPhone a sheet or an editor can cover the screen that the alert
+    /// comes up over, as New Book from Text does while an import fails. The
+    /// alert would take its place, with the text typed in it, so a message
+    /// waits until it has closed, with those raised meanwhile (B85). It waits
+    /// for a second screen that follows the first at once, too.
+    func testAMessageWaitsForWhatCoversTheScreen() {
+        model.isScreenCovered = { true }
+        model.presentAlert("First")
+        model.presentAlert("Second")
+        XCTAssertFalse(eventually(within: 1.5) { self.model.showError }, "shown over what covers the screen")
+
+        model.isScreenCovered = { false }
+        XCTAssertTrue(eventually(within: 10) { self.model.showError }, "the messages went with what covered the screen")
+        XCTAssertEqual(model.errorMessage, "First\nSecond")
+        model.showError = false
+        waitForWordsAfterAnswers()
+
+        // Covered, free as the next screen comes, and covered by that one.
+        var looks = [true, false, true]
+        model.isScreenCovered = { looks.isEmpty ? false : looks.removeFirst() }
+        model.presentAlert("Third")
+        XCTAssertTrue(eventually(within: 10) { self.model.showError }, "the message went with the second screen")
+        XCTAssertTrue(looks.isEmpty, "shown as one screen followed another")
+    }
+
+    /// The iPhone shows one thing at a time over its screen, and a second one
+    /// asked for would never be seen or heard (B85). A question that arises
+    /// while the alert shows, as one does for an archive with several books
+    /// and a file that failed, comes up once the alert has closed. A message
+    /// raised while a question is asked waits for its answer. On the Mac each
+    /// comes up at once. On both, what the import has to tell comes after the
+    /// two, which it would cut off.
+    func testTheAlertAndAQuestionTakeTurnsOnTheIPhone() throws {
+        let takesTurns = Self.alertAndQuestionsTakeTurns
+        try importFile("Rosters")
+        heard = []
+
+        model.presentAlert("Broken Log.epub could not be read.")
+        try importFile("Rosters")
+        let decision = try XCTUnwrap(model.importDecisions.current, "the second copy raised no question")
+        XCTAssertEqual(PhoneImportQuestion.toShow(in: model) == nil, takesTurns)
+
+        model.showError = false
+        XCTAssertEqual(PhoneImportQuestion.toShow(in: model) == nil, takesTurns, "asked while the alert still closes")
+        XCTAssertTrue(
+            eventually(within: 10) { PhoneImportQuestion.toShow(in: self.model)?.decisionID == decision.id },
+            "the question went with the alert"
+        )
+        model.presentAlert("The drive is full.")
+        XCTAssertEqual(eventually(within: 1) { self.model.showError }, !takesTurns)
+
+        model.answerImportDecision(decision.id, with: .keepBoth)
+        XCTAssertTrue(eventually(within: 10) { self.model.showError }, "the message went with the question")
+        XCTAssertFalse(eventually(within: 1) { !self.heard.isEmpty }, "said over the alert: \(heard.map(\.words))")
+
+        model.showError = false
+        XCTAssertTrue(eventually(within: 10) { !self.heard.isEmpty }, "the import's end was never told")
+        XCTAssertEqual(heard.map(\.words), [ImportProgressWording.finished(book: "Rosters.txt")])
+    }
+
+    #if os(iOS)
+    /// Music or a book can keep the process alive for hours. An alert
+    /// with no announcement must sleep until the next activation too.
+    func testBackgroundAlertSleepsUntilActivationWithoutSpeech() {
+        let center = NotificationCenter()
+        model.observeTheListenersPlace(in: center)
+        model.listenerPlace = { .away }
+        var checks = 0
+        model.isScreenCovered = { checks += 1; return true }
+        model.presentAlert("The book could not be read.")
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(checks, 0)
+        XCTAssertFalse(model.showError)
+        XCTAssertTrue(model.importWordsToTell.isEmpty)
+
+        model.isScreenCovered = { false }
+        model.listenerPlace = { .library }
+        center.post(name: ListenerPlace.arrivalNotification, object: nil)
+        XCTAssertTrue(eventually(within: 10) { self.model.showError })
+        XCTAssertEqual(model.errorMessage, "The book could not be read.")
+    }
+
+    /// A covered root cannot show either question. Once the editor closes,
+    /// one answer at a time must lead to the waiting library alert.
+    func testCoveredQuestionsTakeTurnsBeforeTheNextAlert() throws {
+        model.isScreenCovered = { true }
+        try importFile("Roster")
+        try importFile("Roster")
+        heard = []
+        model.askCollectionPassword(id: UUID(), name: "Locked.zip", failure: nil, answer: CollectionAnswer())
+        XCTAssertTrue(heard.isEmpty, "the hidden question interrupted the editor")
+        model.presentAlert("Later")
+        XCTAssertNil(PhoneImportQuestion.toShow(in: model))
+        XCTAssertFalse(model.mayPresentImportSheet(.password))
+        XCTAssertFalse(model.showError)
+
+        model.isScreenCovered = { false }
+        XCTAssertTrue(eventually(within: 10) { self.model.mayPresentImportSheet(.password) })
+        XCTAssertNil(PhoneImportQuestion.toShow(in: model))
+        XCTAssertEqual(heard.map(\.words), ["Unlock “Locked.zip”"])
+        model.cancelCollectionQuestion()
+        XCTAssertTrue(eventually(within: 10) { PhoneImportQuestion.toShow(in: self.model) != nil })
+        XCTAssertFalse(model.showError)
+        XCTAssertTrue(model.answerCurrentImportDecision(.keepBoth).succeeded)
+        XCTAssertTrue(eventually(within: 10) { self.model.showError })
+        XCTAssertEqual(model.errorMessage, "Later")
+    }
+    #endif
+
+    /// The question for a protected book's password keeps the iPhone's alert
+    /// waiting as the others do.
+    func testAMessageWaitsForAPasswordsQuestionOnTheIPhone() {
+        let locked = URL(fileURLWithPath: "/Users/reader/Locked.epub")
+        model.importPasswordRequest = ImportPasswordRequest(remaining: [.init(url: locked, format: .epub, key: "locked")], proceed: {})
+
+        model.presentAlert("Broken Log.epub could not be read.")
+        XCTAssertEqual(eventually(within: 1) { self.model.showError }, !Self.alertAndQuestionsTakeTurns)
+
+        model.importPasswordRequest = nil
+        XCTAssertTrue(eventually(within: 10) { self.model.showError }, "the message went with the question")
     }
 
     // MARK: - Helpers
+
+    /// A VoiceOver that tells how it ended what a model has it say of
+    /// imports, as an iPhone's does, once a test has it end.
+    @MainActor
+    private final class TellingVoice {
+        /// What tells the model how the words said last ended.
+        private var tell: (@MainActor (_ isWhole: Bool) -> Void)?
+
+        /// The voice `model` speaks with from now on.
+        init(of model: LibraryViewModel) {
+            model.whenDoneSaying = { _, ended in
+                self.tell = ended
+                return true
+            }
+        }
+
+        /// Ends the words under way: said to their end, or cut off.
+        func end(isWhole: Bool, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertNotNil(tell, "nothing was being said", file: file, line: line)
+            let told = tell
+            tell = nil
+            told?(isWhole)
+        }
+    }
 
     /// Whether VoiceOver says an announcement posted at `priority` after
     /// the speech under way rather than cutting it off
@@ -356,6 +1344,26 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         #endif
     }
 
+    /// Whether the app shows the library's alert and an import question one
+    /// at a time, as the iPhone does.
+    private static let alertAndQuestionsTakeTurns: Bool = {
+        #if os(iOS)
+        return true
+        #else
+        return false
+        #endif
+    }()
+
+    /// An empty library, inert as `model` is, whose imports all end at the
+    /// moment they began, so none of them runs long.
+    private func modelWhoseImportsTakeNoTime() -> LibraryViewModel {
+        let model = LibraryViewModel(
+            initializeServices: false, importProgress: ImportProgress(now: { Date(timeIntervalSince1970: 0) })
+        )
+        model.library = Library()
+        return model
+    }
+
     /// A clock that reads a minute later each time it is read.
     private static func minuteClock() -> @MainActor () -> Date {
         var seconds: TimeInterval = 0
@@ -363,6 +1371,63 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             seconds += 60
             return Date(timeIntervalSince1970: seconds)
         }
+    }
+
+    /// A text book titled `title`, as a library's row alone: it has no package.
+    private static func bareBook(_ title: String) -> Book {
+        Book(title: title, format: .txt, filePath: "/Users/reader/\(title).txt", md5Hash: title)
+    }
+
+    /// Asserts that the library's alert shows, says `message`, and is titled
+    /// "Already in Library".
+    private func assertAlert(says message: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(model.showError, "nothing was said", file: file, line: line)
+        XCTAssertEqual(model.errorMessage, message, file: file, line: line)
+        XCTAssertEqual(model.errorTitle, "Already in Library", file: file, line: line)
+    }
+
+    /// A TextMouth package of a book titled `title`, outside the library,
+    /// which holds neither the book nor its package: as a package waits in
+    /// the Finder, or in Files, to be chosen.
+    private func makePackageOutside(_ title: String) throws -> URL {
+        let book = try FileImportService.importText(
+            "High water at \(title).", title: title, author: "", fileName: "\(title).txt", toFolder: folderPath
+        ).book
+        let package = try makeSandboxDirectory("Packages").appendingPathComponent("\(title).tmb", isDirectory: true)
+        try FileManager.default.moveItem(at: book.tmbDirectory, to: package)
+        return package
+    }
+
+    /// A book the library could hold under the title `title`, with the
+    /// content of the book in `package`.
+    private func matchingBook(titled title: String, of package: URL) throws -> Book {
+        let hash = try BookInfo.load(from: package).metadata.md5Hash
+        return Book(title: title, format: .txt, filePath: "/Users/reader/\(title).txt", md5Hash: hash)
+    }
+
+    /// Adds `book` to the library as the next import begins `step`, as a
+    /// sync, or an answer to another import's question, can at any moment.
+    private func addToLibrary(_ book: Book, whenTheImportBegins step: ImportStep) {
+        let model = self.model
+        whenAnImportBegins(step) {
+            DispatchQueue.main.sync { _ = model.library.addBook(book) }
+        }
+    }
+
+    /// Runs `act` on the import's own thread as an import begins `step`,
+    /// until the test ends. What it throws ends that import.
+    private func whenAnImportBegins(_ step: ImportStep, _ act: @escaping @Sendable () throws -> Void) {
+        let queue = model.importOperationQueue
+        queue.stepObserver = { reached, _ in
+            if reached == step { try act() }
+        }
+        addTeardownBlock { queue.stepObserver = nil }
+    }
+
+    /// The names of the packages at the library's top level, where a
+    /// package's import puts its copy.
+    private func packagesAtTheTop() throws -> Set<String> {
+        Set(try FileManager.default.contentsOfDirectory(atPath: TextMouthPaths.libraryDir.path).filter { $0.hasSuffix(".tmb") })
     }
 
     /// Makes a book called `title` from typed text, as New from Text does,
@@ -382,10 +1447,31 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     /// own, as Add to Library does, and waits for the import to end. The
     /// same title gives the same file, so a second call imports a copy.
     private func importFile(_ title: String) throws {
+        model.importFiles(urls: try makeFiles([title]), toFolder: folderPath)
+        drainImports()
+    }
+
+    /// Writes a plain-text file for each of `titles`, with words of its own,
+    /// outside the library. The same title gives the same file.
+    private func makeFiles(_ titles: [String]) throws -> [URL] {
         let directory = try makeSandboxDirectory("ImportFinished")
-        let file = directory.appendingPathComponent("\(title).txt")
-        try Data("Notes kept for \(title): coil the line and dry it before stowing.".utf8).write(to: file)
-        model.importFiles(urls: [file], toFolder: folderPath)
+        return try titles.map { title in
+            let file = directory.appendingPathComponent("\(title).txt")
+            try Data("Notes kept for \(title): coil the line and dry it before stowing.".utf8).write(to: file)
+            return file
+        }
+    }
+
+    /// Imports a second of silence named `name`, written in `directory` with
+    /// a transcript file of the same name beside it, which its import
+    /// attaches (FMT23), and waits for the import to end. The audio is the
+    /// same each time, so a second call imports a copy of the first.
+    private func importAudiobook(_ name: String, in directory: URL) throws {
+        let audio = directory.appendingPathComponent("\(name).wav")
+        try ToneWriting.writeWAVE([.silence(1)], to: audio, sampleRate: 8_000)
+        try Data("WEBVTT\n\n00:00.000 --> 00:00.800\nThe slip is clear.\n".utf8)
+            .write(to: directory.appendingPathComponent("\(name).vtt"))
+        model.importFiles(urls: [audio], toFolder: folderPath)
         drainImports()
     }
 
