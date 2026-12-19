@@ -179,6 +179,23 @@ final class InterfaceLanguageChoiceTests: XCTestCase {
         }
     }
 
+    /// A scope's region takes the United States' place by the same rule, so a test sees a region's own decimal mark and
+    /// digits as a person there does; the scope ends with its region, and the United States is back.
+    func testAScopesRegionTakesTheUnitedStatesPlace() {
+        InterfaceLanguage.withScope(language: "en", region: "DE") {
+            XCTAssertEqual(InterfaceLanguage.current.locale, InterfaceLanguage.locale(for: "en", region: "DE"))
+            XCTAssertEqual(InterfaceLanguage.current.locale.decimalSeparator, ",")
+        }
+        InterfaceLanguage.withScope(language: "fa", region: "DE") {
+            // Persian outside Iran and Afghanistan keeps the rule's Latin digits.
+            XCTAssertEqual(InterfaceLanguage.current.locale, InterfaceLanguage.locale(for: "fa", region: "DE"))
+            XCTAssertEqual(InterfaceLanguage.current.locale.numberingSystem.identifier, "latn")
+        }
+        InterfaceLanguage.$scopedLanguage.withValue("en") {
+            XCTAssertEqual(InterfaceLanguage.current.locale, InterfaceLanguage.locale(for: "en", region: "US"))
+        }
+    }
+
     // MARK: - Right to left
 
     func testTheRightToLeftLanguages() {

@@ -35,6 +35,19 @@ package enum InterfaceLanguage {
     /// language and nothing global changes.
     @TaskLocal package static var scopedLanguage: String? = nil
 
+    /// The region a scope's language writes numbers and dates for, in place of the United States: bound by tests that
+    /// check a region's own decimal mark or digits ("1,2" in Germany, "١٫٢" in Egypt), always with a `scopedLanguage`
+    /// (`withScope(language:region:_:)`). A scope's locale (`locale(forScope:)`) is all that reads it.
+    @TaskLocal package static var scopedRegion: String? = nil
+
+    /// Runs `body` in `language` with its numbers and dates written for `region` (`scopedLanguage`, `scopedRegion`),
+    /// as a person with that language and region sees them: `withScope(language: "es", region: "MX") { ... }`.
+    package static func withScope<Result>(language: String, region: String, _ body: () throws -> Result) rethrows -> Result {
+        try $scopedRegion.withValue(region) {
+            try $scopedLanguage.withValue(language, operation: body)
+        }
+    }
+
     /// The state every lookup reads: the scope's language when one is bound, else the app's. Swapped whole by `select`.
     private static let shared = OSAllocatedUnfairLock<State?>(initialState: nil)
 
@@ -243,16 +256,17 @@ package enum InterfaceLanguage {
     // MARK: - Scopes
 
     /// The state a scope's language gives: that language, formatted in the language with the United States as its
-    /// region, as the hosted tests' own comparisons do (`Locale(identifier: "es_US")`). Under the language the system
-    /// already speaks, the same.
+    /// region, as the hosted tests' own comparisons do (`Locale(identifier: "es_US")`), or with the region a test
+    /// bound (`scopedRegion`). Under the language the system already speaks, the same.
     package static func state(forScope language: String) -> State {
         State(language: language, locale: locale(forScope: language))
     }
 
     /// The locale a scope formats `language` with: the rule of a live switch, with the United States as the region, as
-    /// the hosted tests' own comparisons do (`Locale(identifier: "es_US")`).
+    /// the hosted tests' own comparisons do (`Locale(identifier: "es_US")`), unless a test bound another
+    /// (`scopedRegion`).
     package static func locale(forScope language: String) -> Locale {
-        locale(for: language, region: "US")
+        locale(for: language, region: scopedRegion ?? "US")
     }
 
     /// The locale Foundation builds for `language` with the system's `region`, which a live switch uses until the next

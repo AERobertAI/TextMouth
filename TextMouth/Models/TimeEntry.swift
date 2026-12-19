@@ -36,7 +36,8 @@ enum TimeEntry: Equatable {
     /// minutes and seconds after a larger part are under 60, while the first
     /// part may be as large as it likes ("62:03" is 62 minutes, 3 seconds).
     static func reading(_ text: String) -> TimeEntry {
-        let compact = text.filter { !$0.isWhitespace }
+        // Normalize the whole clock so hours and minutes can use the same digits as the seconds.
+        let compact = InterfaceLanguage.decimalInput(text.filter { !$0.isWhitespace })
         let parts = compact.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
         guard !compact.isEmpty, (1...3).contains(parts.count), let last = parts.last,
               let seconds = Double(last), seconds.isFinite, seconds >= 0,
