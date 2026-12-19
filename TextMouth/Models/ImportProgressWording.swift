@@ -299,9 +299,9 @@ enum ImportProgressWording {
         return InterfaceText.line("importProgress.quarter.withTimeLeft", "Importing “\(subject)”: \(progress), \(lowercasedFirst(timeLeft(secondsLeft))).")
     }
 
-    /// Announced as a ZIP batch that ran long ends: "Finished importing
-    /// “Library Export.zip”: 97 books imported, 2 skipped as duplicates,
-    /// 1 failed." Only the counts that are not 0 follow the books imported.
+    /// Announced once a ZIP batch has ended: "Finished importing “Library
+    /// Export.zip”: 97 books imported, 2 skipped as duplicates, 1 failed."
+    /// Only the counts that are not 0 follow the books imported.
     /// A batch that imported no book and in which nothing failed says what
     /// it found instead (`noNewBooks(in:alreadyInLibrary:)`). The library's
     /// alert names each file that failed.
@@ -319,7 +319,7 @@ enum ImportProgressWording {
             // Translators: Part of the announcement that a ZIP batch ended: how many books failed to import. %lld is the number of books.
             counts.append(InterfaceText.line("common.countFailed", "\(number: failed) failed"))
         }
-        // Translators: VoiceOver announcement as a ZIP batch that ran long ends. %1$@ is the archive's name and %2$@ the counts, such as "97 books imported, 2 skipped as duplicates, 1 failed".
+        // Translators: VoiceOver announcement once a ZIP batch has ended. %1$@ is the archive's name and %2$@ the counts, such as "97 books imported, 2 skipped as duplicates, 1 failed".
         return InterfaceText.line("importProgress.finished.zipBatch", "Finished importing “\(subject)”: \(counts.formatted(.list(type: .and, width: .narrow).locale(InterfaceLanguage.current.locale))).")
     }
 
@@ -387,12 +387,26 @@ enum ImportProgressWording {
     }
 
     /// The title of the library's alert as a ZIP batch that found books but
-    /// added none ends with something to tell: the library already held
-    /// every one of them, so "Nothing Imported" would be no truer than
-    /// "Book Imported".
+    /// added none ends with something to tell, or a TextMouth package brings
+    /// nothing in: the library already held every book, so "Nothing
+    /// Imported" would be no truer than "Book Imported".
     static var alreadyInLibraryTitle: String {
-        // Translators: Title of the library's alert as a ZIP batch that found books but added none, because the library already held every one. Title case.
+        // Translators: Title of the library's alert as a ZIP batch that found books but added none, or a TextMouth package (a .tmb file holding one book), because the library already held every book. Title case.
         InterfaceText.line("importProgress.alreadyInLibraryTitle", "Already in Library")
+    }
+
+    /// What the library's alert says, under `alreadyInLibraryTitle`, as a
+    /// TextMouth package brings nothing in (B85): "“Dune” is already in your
+    /// library." `title` is the title the package gives its book. Where the
+    /// library lists the book under another, `listedTitle`, that is the name
+    /// to look for: "“Harbor” is already in your library, as “Tide Tables”."
+    static func alreadyInLibrary(_ title: String, listedAs listedTitle: String) -> String {
+        guard title != listedTitle else {
+            // Translators: What the library's alert says as a TextMouth package (a .tmb file holding one book) was chosen to import and nothing was imported, because the library already has the book. %@ is the book's title.
+            return InterfaceText.line("importProgress.alreadyInLibrary", "“\(title)” is already in your library.")
+        }
+        // Translators: What the library's alert says as a TextMouth package (a .tmb file holding one book) was chosen to import and nothing was imported, because the library already has the book, under another title. %1$@ is the title the package gives the book and %2$@ the title the library lists it under.
+        return InterfaceText.line("importProgress.alreadyInLibrary.listedAs", "“\(title)” is already in your library, as “\(listedTitle)”.")
     }
 
     /// The title of the library's alert as a ZIP batch ends with something
@@ -501,11 +515,18 @@ enum ImportProgressWording {
         return CountWording.list(phrases)
     }
 
-    /// Announced as the import of one book that ran long ends: "Finished
-    /// importing “Moby Dick.epub”."
+    /// Announced once the import of one book has ended: "Finished importing
+    /// “Moby Dick.epub”."
     static func finished(book subject: String) -> String {
-        // Translators: VoiceOver announcement as the import of one book that ran long ends. %@ is the book's file name.
+        // Translators: VoiceOver announcement once the import of one book has ended. %@ is the book's file name.
         InterfaceText.line("importProgress.finished.oneBook", "Finished importing “\(subject)”.")
+    }
+
+    /// How many books imports brought in, where naming each would take long
+    /// to hear: "Imported 12 books."
+    static func imported(_ count: Int) -> String {
+        // Translators: Sentence: how many books were imported. VoiceOver says it when several imports are told of together, and the alert about a ZIP batch that was cancelled shows it. %lld is the number of books.
+        InterfaceText.line("zipImportResult.failureSummary.imported", "Imported \(number: count) books.")
     }
 
     /// What VoiceOver hears as an import ends that named a talking book's

@@ -72,8 +72,7 @@ extension LibraryViewModel {
             save()
         }
         if let message = Self.libraryOnlyRemovalProblems(refused: refused, recordsLeft: recordsLeft) {
-            errorMessage = message
-            showError = true
+            presentAlert(message)
         }
     }
 
@@ -638,8 +637,7 @@ extension LibraryViewModel {
     /// call this, so their failures never surface a second time elsewhere.
     func presentFailure(of outcome: OperationOutcome) {
         guard let message = outcome.failureMessage else { return }
-        errorMessage = message
-        showError = true
+        presentAlert(message)
     }
 
     /// `outcome` as a workflow may report it once the library's queued

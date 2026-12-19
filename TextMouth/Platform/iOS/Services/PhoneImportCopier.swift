@@ -1,5 +1,6 @@
 import Combine
 import SwiftUI
+import TextMouthBase
 import UIKit
 
 /// The iPhone's one step before the shared import, for the whole process
@@ -124,9 +125,12 @@ final class PhoneImportCopier: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.importsChanged() }
             .store(in: &subscriptions)
-        library.$importDecisions
+        // A question that arose while the library's alert showed is asked
+        // once the alert has closed (`PhoneImportQuestion.toShow(in:)`).
+        library.$importDecisions.map { _ in () }
+            .merge(with: library.$phoneImportSheet.map { _ in () })
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.questionsChanged() }
+            .sink { [weak self] in self?.questionsChanged() }
             .store(in: &subscriptions)
         // A library that wasn't there at launch takes the files held for it
         // once Try Again finds it.
@@ -162,7 +166,7 @@ final class PhoneImportCopier: ObservableObject {
         guard let sentence = stoppedAtLastClose else { return }
         stoppedAtLastClose = nil
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.launchSentenceDelay) {
-            PhoneAnnouncer.say(sentence)
+            self.library.tellOfImport(sentence)
         }
     }
 
@@ -181,14 +185,37 @@ final class PhoneImportCopier: ObservableObject {
 
     /// Copies and imports `urls`, picked in the Add to Library sheet that
     /// `request` made, into its folder, and into the reading list when it
-    /// asks (FU64). The sheet has closed first, so VoiceOver says "Importing
-    /// Dune" once it has, and the book is not opened.
+    /// asks (FU64), once that sheet has closed (`afterPicking`). The book is
+    /// not opened.
     func addPicked(_ urls: [URL], for request: PhoneAddToLibraryRequest) {
         guard !urls.isEmpty else { return }
-        if let sentence = PhoneImportWording.importing(urls.map(PhoneImportWording.displayName(of:))) {
-            VoiceOverAnnouncer.afterSheetCloses { PhoneAnnouncer.say(sentence) }
+        Self.afterPicking(urls, batch: library.importOperationQueue.currentCancellation) { [weak self] in
+            self?.enqueue(Request(urls: urls, destination: .library(request)))
         }
-        enqueue(Request(urls: urls, destination: .library(request)))
+    }
+
+    /// Says why the picker gave no files, `error`, in the library's alert, as
+    /// the Mac's does: the system's own words, with no file to name. The
+    /// sheet only stayed as it was, and nothing was heard (B85).
+    func pickingFailed(_ error: Error) {
+        library.presentAlert(error.localizedDescription, title: ImportProgressWording.nothingImportedTitle)
+    }
+
+    /// Says "Importing Dune" of `urls`, just picked, and then runs `start`,
+    /// both once the picker and the sheet over the Library have closed, which
+    /// would cut the sentence off. It goes first, and waits for VoiceOver's
+    /// own speech, so an import that ends at once, as that of a package the
+    /// library already has does, is never heard to end before it began (B85).
+    /// The files already belong to the batch while the picker closes, so
+    /// Cancel Import in that interval stops their announcement and copy.
+    static func afterPicking(_ urls: [URL], batch: ImportCancellation, start: @escaping @MainActor () -> Void) {
+        VoiceOverAnnouncer.afterSheetCloses {
+            guard !batch.isCancelled else { return }
+            if let sentence = PhoneImportWording.importing(urls.map(PhoneImportWording.displayName(of:))) {
+                VoiceOverAnnouncer.announce(sentence, priority: .low)
+            }
+            start()
+        }
     }
 
     /// Takes `urls`, sent by another app: held until the library has
@@ -239,7 +266,8 @@ final class PhoneImportCopier: ObservableObject {
     }
 
     /// Takes how `request`'s copy ended: hands the copies to the library, or
-    /// says why nothing was imported; then the next copy starts.
+    /// says why nothing was imported, in the library's alert, titled as the
+    /// spec asks: "Nothing Imported"; then the next copy starts.
     private func copied(_ request: Request, outcome: PhoneImportCopyRun.Outcome) {
         run = nil
         switch outcome {
@@ -253,18 +281,19 @@ final class PhoneImportCopier: ObservableObject {
             let reason = names.count == 1
                 ? ImportFailure(fileName: names[0], step: .copying, underlying: CocoaError(.fileWriteOutOfSpace)).errorDescription
                 : ImportFailure.outOfSpaceDescription
-            presentNothingImported(reason ?? ImportFailure.outOfSpaceDescription)
+            library.presentAlert(reason ?? ImportFailure.outOfSpaceDescription, title: ImportProgressWording.nothingImportedTitle)
         case .stalled(let name):
-            PhoneAnnouncer.say(PhoneImportWording.downloadFailed(name))
+            library.tellOfImport(PhoneImportWording.downloadFailed(name))
         case .cancelled:
-            // Cancel Import's own words were said as it was pressed.
+            // The library says so as Cancel Import is pressed, or as the
+            // import it stops with this copy ends.
             break
         case .failed(let name, let description):
             let underlying = NSError(domain: NSCocoaErrorDomain, code: NSFileReadUnknownError, userInfo: [
                 NSLocalizedDescriptionKey: description,
             ])
             let failure = ImportFailure(fileName: name, step: .readingSource, underlying: underlying)
-            presentNothingImported(failure.errorDescription ?? description)
+            library.presentAlert(failure.errorDescription ?? description, title: ImportProgressWording.nothingImportedTitle)
         }
         startNextCopy()
         updateUnderWay()
@@ -309,14 +338,6 @@ final class PhoneImportCopier: ObservableObject {
         }
     }
 
-    /// Says why nothing was imported in the library's alert, titled as the
-    /// spec asks: "Nothing Imported", with OK.
-    private func presentNothingImported(_ message: String) {
-        library.errorTitle = ImportProgressWording.nothingImportedTitle
-        library.errorMessage = message
-        library.showError = true
-    }
-
     /// Stops the copy under way and those waiting, and the shared imports:
     /// the progress card's Cancel Import.
     func cancelImports() {
@@ -337,12 +358,8 @@ final class PhoneImportCopier: ObservableObject {
             library.answerImportDecision(current.id, with: answer)
             return
         }
-        if let current = library.importDecisions.current, let wording = library.currentImportDecisionWording {
-            let next = PhoneImportQuestion(decision: current, wording: wording)
-            if next != question { question = next }
-        } else if question != nil {
-            question = nil
-        }
+        let next = PhoneImportQuestion.toShow(in: library)
+        if next != question { question = next }
         updateUnderWay()
     }
 
@@ -350,12 +367,9 @@ final class PhoneImportCopier: ObservableObject {
     /// withdrawn: SwiftUI presents a sheet as its item appears, so a question
     /// that appeared while another sheet showed would otherwise never show.
     func presentQuestionAgain() {
-        guard let waiting = question else { return }
+        guard question != nil else { return }
         question = nil
-        DispatchQueue.main.async { [weak self] in
-            guard let self, self.library.importDecisions.current?.id == waiting.decisionID else { return }
-            self.question = waiting
-        }
+        DispatchQueue.main.async { [weak self] in self?.questionsChanged() }
     }
 
     /// Answers the question the sheet shows with `answer`, off the main actor
