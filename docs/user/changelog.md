@@ -93,7 +93,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - On the iPhone, books you add with Open Book…, Import Folder…, New from Text… or Add from URL… while viewing the Reading List join its end.
   VoiceOver names the folder, Library Root.
 - On the Mac, Add from URL… now adds books to the list too, in the last folder that window showed.
-- See [Importing at the Reading List](library-window.md#importing-at-the-reading-list).
+- See [Importing at the Reading List](library-reading-list.md#importing-at-the-reading-list).
 
 ### Stopping a voice just as it starts
 - On the Mac and the iPhone, Where Am I? stops even if you stop it just before the voice begins.
