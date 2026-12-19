@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - A Portable XML Tree
 //
@@ -20,7 +21,7 @@ import Foundation
 
 /// What the portable tree refuses, beyond the errors it takes over from
 /// `XMLParser`.
-package enum PortableXMLError: LocalizedError, Equatable {
+package enum PortableXMLError: LocalizedError, LogDescribing, Equatable {
     /// The document nests elements deeper than
     /// `PortableXMLDocument.maximumDepth`.
     case tooDeep
@@ -38,6 +39,9 @@ package enum PortableXMLError: LocalizedError, Equatable {
             return "The XPath expression \(expression) is not one the portable XML tree supports." // l10n: no (a parser's damage reason: the XML tree's own errors stay English)
         }
     }
+
+    /// The sentence for the debug log: the same one, English already.
+    package var logDescription: String { errorDescription ?? "" }
 }
 
 // MARK: - Nodes

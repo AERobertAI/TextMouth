@@ -96,6 +96,10 @@ package struct FileFingerprint: Codable, Hashable, Sendable, KeepsUnknownKeys {
         self.init(stamp: stamp, digest: digest)
     }
 
+    /// The fingerprint of no file, which every file differs from, by its size: a text kept while the book's own file was gone
+    /// (B79), so that the file, once it is back, is a changed source and is read; or text that is in no file yet.
+    package static let ofNoFile = FileFingerprint(stamp: FileStamp(byteCount: -1, modificationTimeNanoseconds: 0), digest: "")
+
     /// The size and modification time this fingerprint recorded.
     package var stamp: FileStamp {
         FileStamp(byteCount: byteCount, modificationTimeNanoseconds: modificationTimeNanoseconds)

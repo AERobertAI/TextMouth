@@ -132,8 +132,7 @@ final class StorageGenerationStaleWriterTests: XCTestCase {
     /// The page check of a book captured before the move reads the moved
     /// files: it rebases the book itself, so the old data directory, which
     /// the move left and was removed since, is neither read nor recreated.
-    /// Before the check rebased the book (ST01) it answered
-    /// `.unreadable(why: "its file is missing", missingFile: true)`.
+    /// Before the check rebased the book (ST01) it found its file missing.
     func testThePageCheckOfABookCapturedBeforeAMoveReadsTheMovedFiles() throws {
         let old = try makeCurrentDataDirectory("StalePageCheckOld")
         let book = try makeTextBook(in: old)

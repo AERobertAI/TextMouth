@@ -304,26 +304,25 @@ enum PageReaderVersions {
     /// the next launch reads again, and "1.0.0+failed" when that try fails
     /// too, so a document that always fails is not read at every launch.
     static func stamp(for format: BookFormat, pageRunFailed: Bool, previous: String?) -> String? {
-        guard pageRunFailed else { return current(for: format) }
-        return failureStamp(for: format, previous: previous)
-    }
-
-    /// The stamp of a book of `format`, stamped `previous`, that could not be
-    /// read for its pages this time, by a run that may fail only for a
-    /// moment (PG16): "1.0.0+failed-once" the first time, which the next
-    /// launch reads again, and "1.0.0+failed" when that try failed too,
-    /// which no launch reads again; nil for a format without pages.
-    static func failureStamp(for format: BookFormat, previous: String?) -> String? {
-        guard let current = current(for: format) else { return nil }
-        return previous == current + failedOnceNote ? current + failedNote : current + failedOnceNote
+        guard pageRunFailed, let current = current(for: format) else { return current(for: format) }
+        return current + (previous == current + failedOnceNote ? failedNote : failedOnceNote)
     }
 
     /// The stamp of a book of `format` whose file could not be read for its
-    /// pages at all, being missing or no longer readable (PG16): the
-    /// current version, noting a failure that is not tried again; nil for a
-    /// format without pages.
+    /// pages at all, being gone, or refused as it is (PG16, B79,
+    /// `RereadFailure`): the current version, noting a failure that is not
+    /// tried again; nil for a format without pages.
     static func failedStamp(for format: BookFormat) -> String? {
         current(for: format).map { $0 + failedNote }
+    }
+
+    /// A refused source must be checked for a new date even when only the cache format rose.
+    /// Keep a newer reader's version, and leave an older one alone when the launch switch is off.
+    /// With no page reader the note stands alone until the source or cache version changes.
+    static func refusalStamp(for book: Book) -> String? {
+        guard let version = current(for: book.format) else { return failedNote }
+        if isDueForPages(book) || book.pageReaderVersion == version { return failedStamp(for: book.format) }
+        return book.pageReaderVersion
     }
 
     /// Whether `stamp` notes a failure (`stamp(for:pageRunFailed:previous:)`).

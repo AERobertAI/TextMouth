@@ -91,6 +91,71 @@ enum MarkdownCacheService {
         var tableReading: TableReading? = nil
     }
 
+    /// A batch worker owns one write until the package record accepts the new analysis.
+    /// Take the backup only after extraction, just before the write, so a refused file
+    /// costs no backup and a save made during a long extraction is kept.
+    final class BatchWrite {
+        private var journal: RereadJournal?
+        private var previous: (text: PackageFileBeforeInstall, index: PackageFileBeforeInstall)?
+        /// Our write, once it is in place: the stamp it left, when, and whether it replaced an edit that travels by sync.
+        private var written: (stamp: FileStamp?, date: Date, dropsEdit: Bool)?
+        /// What the book's Edit Text session, if one is open, knew of its files before our write.
+        private var baseline: BookTextBaseline?
+        private let access: MaintenanceFileAccess
+
+        /// The batch's cloud policy applies to backups as well as source reads.
+        init(access: MaintenanceFileAccess) {
+            self.access = access
+        }
+
+        /// Use the same recovery as a change of encoding. Redo may deliberately
+        /// replace a dataless cache without downloading it (FR02).
+        fileprivate func begin(_ book: Book, cache: URL, digest: String) throws {
+            guard !access.isInCloud(cache) else { return }
+            let text = PackageFileBeforeInstall(cache)
+            let index = PackageFileBeforeInstall(TextMouthPaths.contentIndexPath(in: book.tmbDirectory))
+            journal = try RereadJournal.begin(for: book, text: text, index: index, batchDigest: digest)
+            previous = (text, index)
+            baseline = BookTextEditSessions.shared.baseline(of: book.id)
+        }
+
+        /// Our text is in place. The sync drop waits until the record is durable.
+        fileprivate func didWrite(_ stamp: FileStamp?, dropsEdit: Bool) {
+            written = (stamp, Date(), dropsEdit)
+        }
+
+        /// End the journal on every normal exit. Restore only files that still hold
+        /// our write, leaving an intervening save by the user's editor alone.
+        func finish(_ book: Book, committed: Bool) {
+            if committed {
+                // Dated by the write, so that an edit saved since is the newer one on every device.
+                if let written, written.dropsEdit {
+                    EditedTextTravel.noteDropped(in: book.tmbDirectory, at: written.date)
+                }
+            } else if let previous, let written {
+                PackageFileBeforeInstall.putBack(
+                    [(previous.text, written.stamp), (previous.index, FileStamp(of: previous.index.url))],
+                    of: book, after: "the cache update", logTag: RereadJournal.logTag // l10n: no (debug log)
+                )
+                if previous.text.isAsItWas {
+                    // The session was told of our text, and goes by the old one again.
+                    if let old = previous.text.keptBytes {
+                        let before = baseline.flatMap { files in
+                            files.source.map { TextCacheFingerprint(source: $0, cache: files.cache) }
+                        }
+                        BookTextEditSessions.shared.textRebuilt(book, writing: old, fingerprint: before)
+                    }
+                } else {
+                    // If the disk filled up or went away, then or as we wrote, leave the backup
+                    // for launch recovery. A newer save by the editor supersedes the journal.
+                    let current = FileStamp(of: previous.text.url)
+                    if written.stamp == nil || current == nil || current == written.stamp { return }
+                }
+            }
+            journal?.finish()
+        }
+    }
+
     // MARK: - Cache Generation
 
     /// Generate and write the content.md cache file for a book.
@@ -180,7 +245,7 @@ enum MarkdownCacheService {
     /// (`Book.recordedBrailleFileCode()`).
     static func generateReportedCacheContent(
         for book: Book, adoptingDocumentNames: Bool = false, replacingEditedText: Bool = false,
-        decidingEncoding: Bool = false, adoptingTableCommas: Bool = false
+        decidingEncoding: Bool = false, adoptingTableCommas: Bool = false, batch: BatchWrite? = nil
     ) throws -> GeneratedCache? {
         guard !book.format.isAudio, !book.tmbDirectoryName.isEmpty else { return nil }
         // A book with a password gets no content.md, from any pass or command
@@ -193,7 +258,7 @@ enum MarkdownCacheService {
                 for: boundary.rebasedToCurrent(book),
                 adoptingDocumentNames: adoptingDocumentNames,
                 replacingEditedText: replacingEditedText,
-                decidingEncoding: decidingEncoding, adoptingTableCommas: adoptingTableCommas
+                decidingEncoding: decidingEncoding, adoptingTableCommas: adoptingTableCommas, batch: batch
             )
         }
     }
@@ -233,7 +298,7 @@ enum MarkdownCacheService {
     ///   is read or written then.
     private static func writeCache(
         for book: Book, adoptingDocumentNames: Bool, replacingEditedText: Bool, decidingEncoding: Bool,
-        adoptingTableCommas: Bool
+        adoptingTableCommas: Bool, batch: BatchWrite?
     ) throws -> GeneratedCache {
         // An automatic re-read never replaces the user's finished edit.
         if !replacingEditedText, BookTextEditSessions.holdsTakenEdit(book, access: BookTextEditSessions.shared.access) {
@@ -291,7 +356,10 @@ enum MarkdownCacheService {
         // never replaced (FR05). Asked only now, after extraction, so a save
         // made while the source was read is not missed.
         let edits = BookTextEditSessions.shared
-        try edits.permitTextRebuild(of: book, writing: bytes)
+        let dropsEdit = try edits.permitTextRebuild(of: book, writing: bytes)
+        // Recovery and the committed index must describe exactly the same bytes.
+        let digest = FingerprintHasher.md5.digestOfData(bytes)
+        try batch?.begin(book, cache: cachePath, digest: digest)
         // The book's places are copied aside with the old text, so they can
         // be moved to the new one; a failed write leaves no copy behind.
         let snapshot = keptPlaceSnapshot(of: book, replacing: cachePath, with: bytes)
@@ -306,9 +374,17 @@ enum MarkdownCacheService {
         // open, which would find it no longer matches (PERF22).
         ReadingTextCache.shared.remove(bookID: book.id)
         var index = parsed.contentIndex
-        index.textCacheFingerprint = fingerprint(source: sourceFingerprint, written: bytes, to: cachePath)
-        // The user's next save is checked against the text just written.
+        index.textCacheFingerprint = fingerprint(source: sourceFingerprint, digest: digest, at: cachePath)
+        // The user's next save is checked against the text just written, from now on: a check
+        // made before a batch saves its record would take that text for an edit.
         edits.textRebuilt(book, writing: bytes, fingerprint: index.textCacheFingerprint)
+        // An edit that travels is dropped on the listener's other devices too (FU26),
+        // but never for a text that was not written or may yet be undone.
+        if let batch {
+            batch.didWrite(index.textCacheFingerprint?.cache.stamp ?? FileStamp(of: cachePath), dropsEdit: dropsEdit)
+        } else if dropsEdit {
+            EditedTextTravel.noteDropped(in: book.tmbDirectory)
+        }
         let content = DocumentContent(
             title: parsed.title, author: parsed.author, chapters: parsed.chapters, contentIndex: index
         )
@@ -462,16 +538,16 @@ enum MarkdownCacheService {
         }
     }
 
-    /// The fingerprint of a cache just written as `bytes` to `cacheURL` from
+    /// The fingerprint of a cache just written with `digest` at `cacheURL` from
     /// a source fingerprinted as `source` before extraction read it. Nil
     /// when either file could not be fingerprinted (the source could not be
     /// read twice, say), so the cache counts as one written before
     /// fingerprints and the next verified load fingerprints it.
-    private static func fingerprint(source: FileFingerprint?, written bytes: Data, to cacheURL: URL) -> TextCacheFingerprint? {
+    private static func fingerprint(source: FileFingerprint?, digest: String, at cacheURL: URL) -> TextCacheFingerprint? {
         guard let source, let stamp = FileStamp(of: cacheURL) else { return nil }
         return TextCacheFingerprint(
             source: source,
-            cache: FileFingerprint(stamp: stamp, digest: FingerprintHasher.md5.digestOfData(bytes))
+            cache: FileFingerprint(stamp: stamp, digest: digest)
         )
     }
 
@@ -533,11 +609,11 @@ enum MarkdownCacheService {
     ///   `replacingEditedText` is false.
     static func generateReportedCacheAnalyzeAndStamp(
         for book: inout Book, adoptingDocumentNames: Bool = false, replacingEditedText: Bool = false,
-        decidingEncoding: Bool = false, adoptingTableCommas: Bool = false
+        decidingEncoding: Bool = false, adoptingTableCommas: Bool = false, batch: BatchWrite? = nil
     ) throws -> GeneratedCache? {
         guard let generated = try generateReportedCacheContent(
             for: book, adoptingDocumentNames: adoptingDocumentNames, replacingEditedText: replacingEditedText,
-            decidingEncoding: decidingEncoding, adoptingTableCommas: adoptingTableCommas
+            decidingEncoding: decidingEncoding, adoptingTableCommas: adoptingTableCommas, batch: batch
         ) else { return nil }
         book.cacheFormatVersion = currentCacheVersion
         // The content.md just written has its format's pages (PG09).
@@ -598,10 +674,42 @@ enum MarkdownCacheService {
 
     // MARK: - Generation Diagnostics
 
-    /// Print why no cache could be generated for `book`, for the callers that
-    /// treat a failure as no cache.
+    /// Record why no cache could be generated for `book`, for the callers that
+    /// treat a failure as no cache, as one `TEXT_CACHE_FAILED: <title>: <why>`
+    /// line in the debug log (B80). Text kept for the user's edit has a line
+    /// of its own, and a file only in the cloud is no failure (FR02).
     static func logGenerationFailure(_ error: Error, for book: Book) {
-        print("Failed to generate content cache for \(book.title): \(error)")
+        guard !(error is EditedTextKept || error is BookTextEditPending || DatalessFiles.isDownloadRefusal(error)) else { return }
+        logGenerationFailure(failureReason(error), for: book)
+    }
+
+    /// Why a book's text couldn't be made, for that line. An error of TextMouth's own says it in its log words
+    /// (`LogDescribing`), which quote nothing of the book. The few that name a file by its place on the disk, which may be
+    /// outside the library, have fixed words here. Any other error's own words may quote the book or name a path, so it is
+    /// given by its domain and code.
+    static func failureReason(_ error: any Error) -> String {
+        if ErrorLogDescription.isOutOfSpace(error) { return ErrorLogDescription.logDescription(of: error) }
+        switch error {
+        case EPUBParserError.fileNotFound, PDFParserError.fileNotFound, DOCXParserError.fileNotFound,
+             DAISYParserError.fileNotFound, CocoaError.fileReadNoSuchFile, POSIXError.ENOENT:
+            return "its file could not be found" // l10n: no (debug log)
+        case DAISYPackageError.referenceOutsidePackage:
+            return "one of its files refers to a file outside the book's folder" // l10n: no (debug log)
+        case is CancellationError, is ImportCancelled:
+            return "cancelled" // l10n: no (debug log)
+        case let own as any LogDescribing:
+            return own.logDescription
+        default:
+            let failure = error as NSError
+            return "error \(failure.code) in \(failure.domain)" // l10n: no (debug log)
+        }
+    }
+
+    /// Record the same line with a `reason` in words, as the pass that reads
+    /// the library's books again gives one.
+    static func logGenerationFailure(_ reason: String, for book: Book) {
+        // DiagnosticLog.policed flattens newlines in both the title and the reason.
+        DiagnosticLog.event(.storage, "TEXT_CACHE_FAILED: \(book.title): \(reason)")
     }
 
     /// Record a report that left chapters out as one line in the console and
