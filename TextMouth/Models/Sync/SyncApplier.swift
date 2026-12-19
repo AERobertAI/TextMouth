@@ -253,7 +253,7 @@ private struct SyncApplier {
         for (key, entry) in entriesOfBook[book.id] ?? [:] {
             guard case .bookmark(_, let bookmarkID) = key else { continue }
             let position = positions[bookmarkID]
-            if let position, !book.bookmarks[position].unreadable.isEmpty { continue }
+            if let position, book.bookmarks[position].hasUnreadableLocation { continue }
             appliedKeys.insert(key)
             if entry.value == .null {
                 if position != nil { removedIDs.insert(bookmarkID); changed = true }

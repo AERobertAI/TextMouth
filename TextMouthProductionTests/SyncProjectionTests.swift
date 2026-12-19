@@ -287,6 +287,12 @@ final class SyncProjectionTests: XCTestCase {
         object["localWPM"] = future
         object["skippedHeadings"] = .array([.string("future")])
         let read = try decoder.decode(Book.self, from: encoder.encode(object))
+        // Unreadable state travels with unknown keys through a copy,
+        // and changing the copy leaves the original bytes alone.
+        var copy = read
+        copy.localWPM = 250
+        XCTAssertEqual(read.unreadableFields["localWPM"], future)
+        XCTAssertNil(copy.unreadableFields["localWPM"])
         let library = Library(books: [read])
         let projection = SyncProjection.of(library, contents: [:])
         XCTAssertTrue(SyncMerge.changes(from: baseline, to: projection, atLaunch: false).isEmpty)

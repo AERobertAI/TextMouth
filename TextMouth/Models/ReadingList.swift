@@ -1,7 +1,17 @@
 import Foundation
 import TextMouthBase
 
-/// Like UnknownKeys, these saved values do not change the visible
+extension UnknownKeys {
+    /// An unreadable value occupies its original slot instead of being
+    /// saved as the displayed default.
+    func writeKeepingUnreadable<Value: Encodable, Key: CodingKey>(
+        _ value: Value?, _ key: Key, to container: inout KeyedEncodingContainer<Key>
+    ) throws {
+        try UnreadableFields.write(value, saved: unreadable[key.stringValue], key, to: &container)
+    }
+}
+
+/// These saved values do not change the visible
 /// choices or their equality. Keep them beside the usable defaults.
 struct UnreadableFields: Hashable, Sendable {
     var whole: JSONValue?
@@ -40,7 +50,14 @@ struct UnreadableFields: Hashable, Sendable {
     func write<Value: Encodable, Key: CodingKey>(
         _ value: Value?, _ key: Key, to container: inout KeyedEncodingContainer<Key>
     ) throws {
-        if let saved = fields[key.stringValue] {
+        try Self.write(value, saved: fields[key.stringValue], key, to: &container)
+    }
+
+    /// Use the same encoding rule for a list and a book's fields.
+    static func write<Value: Encodable, Key: CodingKey>(
+        _ value: Value?, saved: JSONValue?, _ key: Key, to container: inout KeyedEncodingContainer<Key>
+    ) throws {
+        if let saved {
             try container.encode(saved, forKey: key)
         } else {
             try container.encodeIfPresent(value, forKey: key)

@@ -68,7 +68,7 @@ enum SyncBookValues {
 
     /// Do not take a display fallback for an edit, in either direction.
     static func canSync(_ field: SyncBookField, in book: Book) -> Bool {
-        if field == .position { return book.readingPosition?.unreadable.isEmpty != false }
+        if field == .position { return book.readingPosition?.hasUnreadableLocation != true }
         let kept = book.unreadableFields
         guard !kept.isEmpty else { return true }
         switch field {
@@ -444,7 +444,7 @@ extension SyncProjection {
             }
             for bookmark in book.bookmarks {
                 let key = SyncKey.bookmark(book: book.id, id: bookmark.id)
-                if bookmark.unreadable.isEmpty {
+                if !bookmark.hasUnreadableLocation {
                     values[key] = SyncValueCoding.json(SyncBookmarkValue(bookmark), using: encoder)
                 } else {
                     unreadableMarks.insert(key)
