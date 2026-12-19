@@ -96,7 +96,8 @@ How books are added is in [Adding books](adding-books.md).
   - Cancel stops, so "Cancelling now..." is said, for a ZIP archive, for audio TextMouth converts, and for a book read page by page.
     It is said for the formats whose reading checks for it too: rich text, Word (.docx), Word 97-2003, OpenDocument text, Word 2003 XML, braille files and books, DAISY, PowerPoint, Excel, CSV, Pages, Keynote, Numbers, Kindle books, and comic and picture books.
   - The others finish first: an EPUB, plain text, Markdown, HTML, a web archive, SSML, a PDF, and an audio file TextMouth plays as it is.
-- Cancel also stops unpacking a ZIP of audio tracks or checking a book added back after Remove from Library Only, preserving its place and bookmarks.
+- Cancel stops unpacking a RAR, 7z or tar archive even when its name ends in .zip.
+  It also stops unpacking a ZIP of audio tracks or checking a book added back after Remove from Library Only, preserving its place and bookmarks.
 - Cancel Import stops a Word document (.docx, .docm, .dotx or .dotm) even while TextMouth reads its details, and a comic book archive while TextMouth prepares it, lists its files or reads ComicInfo.xml.
   It leaves no copy in the library and shows no failure alert for that book.
 - For an archive cancelled partway through a batch, the alert says where it stopped.
@@ -131,9 +132,10 @@ How books are added is in [Adding books](adding-books.md).
   New from Text… and the rebuilding of a book already in the library are not.
 
 ### A disk without room
-<!-- id: disk-without-room; keys: free space, disk full, ENOSPC, reserve 1 GB, APFS clone, folder of tracks; src: TextMouth/Services/ImportFailure.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Services/FileImportService.swift -->
+<!-- id: disk-without-room; keys: free space, disk full, ENOSPC, reserve 1 GB, APFS clone, folder of tracks; src: TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Services/FileImportService.swift -->
 
 - A disk without room for the book is reported as "There isn’t enough free space on the disk.", at a step such as "Copying it into the library".
+  You can also hear this while TextMouth unpacks a comic or copies a DAISY audio track.
 - The words never name the hidden package the import was building.
 - A folder of tracks or a playlist is checked before the first track is copied: TextMouth adds up the tracks' sizes and refuses the import unless the disk would keep its reserve of 1 GB free (the one the archives use) once they were copied, with the same sentence and nothing written.
   A track on the same APFS disk as the library counts as nothing, since the copy shares its bytes with the original, so a big folder on the library's own disk is not refused for room its copy will not take.

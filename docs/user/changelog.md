@@ -177,7 +177,9 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - On both the Mac and the iPhone, Cancel Import, on the import's progress overlay, stops a comic book archive or a Word document (.docx, .docm, .dotx or .dotm) even while TextMouth reads the list of files or the book's details.
   The cancelled book stays out of the library and brings no failure alert.
 - Both apps could miss Cancel Import or report damage while reading a PowerPoint presentation, an Excel workbook, an OpenDocument text or a DAISY book.
-  They now check between DAISY audio tracks and again as they finish reading documents, even short ones, when VoiceOver says "Cancelling now...".
+  Cancel now stops the import even between DAISY audio tracks.
+  When VoiceOver says "Cancelling now...", even a short document gets a final check as TextMouth finishes reading its text.
+- Cancelling while TextMouth unpacks a RAR, 7z or tar archive with another file type's name no longer makes it report a damaged file.
 - If space runs out while unpacking a comic or copying DAISY audio, both apps now tell you the disk is full.
   Before, you could hear that the comic was unreadable or that an audio file was missing.
 - See [Cancelling an import](import-progress-and-errors.md#cancel-and-speaking-the-overlay) and [Pictures of pages and comic book archives](reads-text-files.md#pictures-of-pages-and-comic-book-archives).

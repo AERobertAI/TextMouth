@@ -241,7 +241,7 @@ A Markdown file that is only a heading still imports.
 ImportFuzzTests.knownIssues, which held the empty Markdown file the first sweep found, is empty.
 
 ## A full disk
-<!-- id: full-disk; keys: ENOSPC, disk full, no space left, free space, disk quota; src: TextMouth/Services/ImportFailure.swift, TextMouth/Services/Feeds/FeedDownloadManager.swift -->
+<!-- id: full-disk; keys: ENOSPC, disk full, no space left, free space, disk quota; src: TextMouth/Archives/ArchiveStandIn.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Services/Feeds/FeedDownloadManager.swift -->
 
 A full disk: ImportFailure.isOutOfSpace(_:) says a volume is full when an error, or one it wraps under NSUnderlyingErrorKey at any depth, is Cocoa's NSFileWriteOutOfSpaceError or POSIX ENOSPC.
 ImportFailure.outOfSpaceDescription ("There isn’t enough free space on the disk.") is then the failed step's reason in place of the system's own sentence, which names the hidden staged package (.import- followed by an ID and .tmb).
