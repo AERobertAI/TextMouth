@@ -350,6 +350,19 @@ final class RemovalWordingTests: XCTestCase {
         )
     }
 
+    /// While sync is on, Delete Everything's own question ends by saying
+    /// that the other devices delete their copies too, in either mode.
+    func testDeleteEverythingNamesTheOtherDevicesWhileSyncIsOn() {
+        for mode in [RemovalMode.moveToTrash, .deletePermanently] {
+            let wording = FolderRemovalWording(mode: mode, folderName: "Fiction", bookCount: 3, keptBookCount: 2)
+            XCTAssertEqual(wording.confirmationMessage(syncIsOn: false), wording.confirmationMessage)
+            XCTAssertEqual(
+                wording.confirmationMessage(syncIsOn: true),
+                wording.confirmationMessage + " Sync is on, so what you remove here is also deleted on your other devices."
+            )
+        }
+    }
+
     /// A folder holding books a newer TextMouth added (kept rows, V03) says
     /// so last in both dialogs (stable020 review, finding 1): the choice
     /// that both choices keep them, and the confirmation that Delete
