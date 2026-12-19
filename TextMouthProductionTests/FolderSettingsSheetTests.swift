@@ -127,6 +127,7 @@ final class FolderSettingsSheetTests: XCTestCase {
 
     /// The model reads a folder's facts from the library, with its books
     /// counted below it, its subfolder, and a feed's folder inside it.
+    /// Folder Settings reads all five facts as static text in order.
     func testTheModelsFactsCountTheFoldersTree() async throws {
         let world = try makeWorld("FolderSettingsFacts")
         let base = world.bookFolder.fullPath
@@ -160,6 +161,14 @@ final class FolderSettingsSheetTests: XCTestCase {
         XCTAssertEqual(rows[1].value, "3 books, 1 unopened")
         XCTAssertEqual(rows[2].value, "2 subfolders")
         XCTAssertEqual(rows[3].value, "1 feed")
+
+        // The controls follow the facts, so wait for both pop-ups to appear.
+        let sheet = FolderSettingsSheet(model: model, onDone: {})
+        withHostedView(sheet, size: NSSize(width: 480, height: 420), until: {
+            self.clientPopUps(in: $0).count == 2
+        }) { hosting in
+            assertFeedInfoRows(rows.map { ($0.label, $0.value) }, in: clientElements(in: hosting))
+        }
     }
 
     /// A folder's choices save through the library at once, and a change
