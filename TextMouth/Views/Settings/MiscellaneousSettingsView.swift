@@ -131,10 +131,10 @@ struct MiscellaneousSettingsView: View {
 
     /// The note under the restart gesture: where its keyboard shortcut is
     /// set, by the Shortcuts tab's own name for the action, and its default
-    /// key in words, which a braille display shows as words: "The keyboard
-    /// shortcut for the same action is Restart Sleep Timer in the Shortcuts
-    /// tab; its default is Shift + Command + R." It used to name a
-    /// "Keyboard Shortcuts" tab, and the key in symbols (TODO A10).
+    /// key in words, which a braille display shows as words: "Set its
+    /// shortcut with Restart Sleep Timer in the Shortcuts tab; the default is
+    /// Shift + Command + R." It used to name a "Keyboard Shortcuts" tab, and
+    /// the key in symbols (TODO A10).
     nonisolated static var restartShortcutNote: String {
         let action = ShortcutAction.restartSleepTimer
         let defaultKeys = KeyBinding.accessibleDisplayString(for: ShortcutAction.defaultBindings[action] ?? [])
@@ -403,8 +403,8 @@ enum MiscellaneousSettingsWording {
 
     /// The note under the restart gesture: where its keyboard shortcut is
     /// set, by the Shortcuts tab's own name for the action, and its default
-    /// key in words: "The keyboard shortcut for the same action is Restart
-    /// Sleep Timer in the Shortcuts tab; its default is Shift + Command + R."
+    /// key in words: "Set its shortcut with Restart Sleep Timer in the
+    /// Shortcuts tab; the default is Shift + Command + R."
     nonisolated static func restartShortcutNote(action: String, tab: String, defaultKeys: String) -> String {
         // Translators: Note under the restart gesture in the Miscellaneous settings. %1$@ is the name of the shortcut's action, %2$@ is the name of the Settings tab where shortcuts are set, and %3$@ is the default key in words, such as "Shift + Command + R".
         InterfaceText.line("miscellaneousSettings.restartShortcutNote", "Set its shortcut with \(action) in the \(tab) tab; the default is \(defaultKeys).")
