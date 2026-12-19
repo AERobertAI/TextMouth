@@ -112,7 +112,7 @@ final class VoiceOverLanding: NSObject {
     static var voiceOverRuns: @MainActor () -> Bool = { UIAccessibility.isVoiceOverRunning }
 
     /// The arrival under way, if any, with what it needs.
-    private var course: (arrival: VoiceOverArrival, target: Target, place: UIView?, whenOver: (@MainActor () -> Void)?)?
+    private var course: (arrival: VoiceOverArrival, target: Target, place: Place, whenOver: (@MainActor () -> Void)?)?
     /// The wait of `VoiceOverArrival.patience`, cancelled when the arrival ends first.
     private var patience: DispatchWorkItem?
     /// Whether VoiceOver's landings are watched.
@@ -122,9 +122,19 @@ final class VoiceOverLanding: NSObject {
 
     private override init() {}
 
-    /// A place is ready: VoiceOver's arrival at `target` begins, in place of any before. `whenOver` runs once it has
-    /// ended, at once when VoiceOver is off: for what should be said after VoiceOver has landed.
-    func arrive(at target: Target, whenOver: (@MainActor () -> Void)? = nil) {
+    /// A place is ready: VoiceOver's arrival at `target` begins, in place of any before.
+    /// - `asASheetOpens`: the place is a sheet that begins to appear. VoiceOver is still under it, so where it stands
+    ///   now says nothing, and its first landing in the sheet is waited for. Otherwise the place has appeared, and
+    ///   VoiceOver may have landed in it already.
+    /// - `patience`: how long to wait for a landing before asking unprompted.
+    /// - `whenOver` runs once the arrival has ended, at once when VoiceOver is off: for what should be said after
+    ///   VoiceOver has landed.
+    func arrive(
+        at target: Target,
+        asASheetOpens: Bool = false,
+        patience wait: TimeInterval = VoiceOverArrival.patience,
+        whenOver: (@MainActor () -> Void)? = nil
+    ) {
         end()
         guard Self.voiceOverRuns() else {
             whenOver?()
@@ -132,18 +142,19 @@ final class VoiceOverLanding: NSObject {
         }
         watchLandings()
         var arrival = VoiceOverArrival()
-        let place = Self.topView()
+        let place = Place.onTop()
         // VoiceOver may have landed in the place before it was ready: then no landing of its own will follow.
-        if let current = UIAccessibility.focusedElement(using: .notificationVoiceOver) as? NSObject, Self.isIn(current, place) {
+        if !asASheetOpens, let current = UIAccessibility.focusedElement(using: .notificationVoiceOver) as? NSObject,
+           place.holds(current) {
             _ = arrival.voiceOverLanded(onTarget: target.holds(current))
         }
         let asks = arrival.placeIsReady()
         course = (arrival, target, place, whenOver)
         if asks { target.ask() }
         guard !arrival.isOver else { return end() }
-        let wait = DispatchWorkItem { [weak self] in self?.patienceRanOut() }
-        patience = wait
-        DispatchQueue.main.asyncAfter(deadline: .now() + VoiceOverArrival.patience, execute: wait)
+        let ranOut = DispatchWorkItem { [weak self] in self?.patienceRanOut() }
+        patience = ranOut
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: ranOut)
     }
 
     /// Runs `work` a turn of the main run loop later: by then a list has laid out the row it was scrolled to, and
@@ -186,7 +197,7 @@ final class VoiceOverLanding: NSObject {
 
     /// VoiceOver landed on `element`: the arrival hears of it if the element is in its place.
     @objc private func voiceOverLanded(on element: NSObject) {
-        guard var running = course, Self.isIn(element, running.place) else { return }
+        guard var running = course, running.place.holds(element) else { return }
         let asks = running.arrival.voiceOverLanded(onTarget: running.target.holds(element))
         course = running
         if asks { running.target.ask() }
@@ -218,29 +229,47 @@ final class VoiceOverLanding: NSObject {
 
     // MARK: The Place
 
-    /// The view of what is on top of the key window: the sheet that is open, else the window's root, with its
-    /// navigation bar. A sheet that is on its way out is passed over: what is under it is the place then. VoiceOver is
-    /// in the place when the element it stands on is inside this view.
-    private static func topView() -> UIView? {
-        guard let root = keyWindow()?.rootViewController else { return nil }
-        let shown = sequence(first: root) { under in
-            under.presentedViewController.flatMap { $0.isBeingDismissed ? nil : $0 }
-        }
-        return Array(shown).last?.view
-    }
+    /// What is on top of the key window when an arrival begins, by which a landing is known to be in the place.
+    private struct Place {
+        /// The view of the window's root, when nothing is presented over it.
+        weak var root: UIView?
+        /// The views of everything under the sheet on top, when one is presented.
+        var covered: [WeakView] = []
 
-    /// Whether `element` is inside `place`: a view by its superviews, any other element by the first view among its
-    /// accessibility containers. An element that has left the screen is in no place.
-    private static func isIn(_ element: NSObject, _ place: UIView?) -> Bool {
-        guard let place else { return false }
-        let container = #selector(getter: UIAccessibilityElement.accessibilityContainer)
-        var current: NSObject? = element
-        for _ in 0..<64 {
-            if let view = current as? UIView { return view.isDescendant(of: place) }
-            guard let object = current, object.responds(to: container) else { return false }
-            current = object.perform(container)?.takeUnretainedValue() as? NSObject
+        /// A view held without keeping it.
+        struct WeakView {
+            weak var view: UIView?
         }
-        return false
+
+        /// The place now. A sheet that is on its way out is passed over: what is under it is the place then.
+        @MainActor
+        static func onTop() -> Place {
+            guard let root = VoiceOverLanding.keyWindow()?.rootViewController else { return Place() }
+            let shown = Array(sequence(first: root) { under in
+                under.presentedViewController.flatMap { $0.isBeingDismissed ? nil : $0 }
+            })
+            return Place(root: root.view, covered: shown.dropLast().map { WeakView(view: $0.view) })
+        }
+
+        /// Whether `element` is in the place: on screen, and inside the root's view when nothing is presented, or
+        /// under none of the covered views when a sheet is. (A sheet's own bar may stand outside its controller's
+        /// view, so a sheet is known by what it is not in.) A view goes by its superviews, any other element by the
+        /// first view among its accessibility containers.
+        @MainActor
+        func holds(_ element: NSObject) -> Bool {
+            let container = #selector(getter: UIAccessibilityElement.accessibilityContainer)
+            var current: NSObject? = element
+            for _ in 0..<64 {
+                if let view = current as? UIView {
+                    guard view.window != nil else { return false }
+                    if covered.isEmpty { return root.map(view.isDescendant(of:)) ?? false }
+                    return !covered.contains { $0.view.map(view.isDescendant(of:)) ?? false }
+                }
+                guard let object = current, object.responds(to: container) else { return false }
+                current = object.perform(container)?.takeUnretainedValue() as? NSObject
+            }
+            return false
+        }
     }
 }
 
@@ -248,11 +277,16 @@ final class VoiceOverLanding: NSObject {
 /// reports its first `viewDidAppear`, which UIKit calls once the transition has ended. A view that comes into a screen
 /// already showing hears it at once.
 struct VoiceOverArrivalRunner: UIViewControllerRepresentable {
+    /// Whether `appeared` runs as the screen begins to appear (`viewWillAppear`), for a sheet, whose first landing of
+    /// VoiceOver comes before it has finished appearing; otherwise it runs when it has (`viewDidAppear`).
+    var asItBegins = false
     /// What to do once, when the screen has appeared.
     let appeared: @MainActor () -> Void
 
     func makeUIViewController(context: Context) -> Controller {
-        Controller(appeared: appeared)
+        let controller = Controller(appeared: appeared)
+        controller.asItBegins = asItBegins
+        return controller
     }
 
     func updateUIViewController(_ controller: Controller, context: Context) {
@@ -263,6 +297,8 @@ struct VoiceOverArrivalRunner: UIViewControllerRepresentable {
     final class Controller: UIViewController {
         /// What to do once, when the screen has appeared.
         var appeared: @MainActor () -> Void
+        /// Whether that is done as the screen begins to appear.
+        var asItBegins = false
         /// Whether it has been done: a screen appears again each time one pushed over it is left.
         private var hasAppeared = false
 
@@ -283,8 +319,18 @@ struct VoiceOverArrivalRunner: UIViewControllerRepresentable {
             view.accessibilityElementsHidden = true
         }
 
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            if asItBegins { appearOnce() }
+        }
+
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
+            appearOnce()
+        }
+
+        /// Runs `appeared` the first time it is called.
+        private func appearOnce() {
             guard !hasAppeared else { return }
             hasAppeared = true
             appeared()
@@ -313,28 +359,31 @@ struct InitialVoiceOverFocusModifier: ViewModifier {
 }
 
 extension View {
-    /// Sees that VoiceOver lands on the control bound to `value` of `focus` as this screen or sheet opens: the system
-    /// lands it on the screen's first element, and it is then asked once to move, when the screen has appeared
-    /// (`VoiceOverLanding`). The control carries `voiceOverFocusID`, by which a landing on it is known. With no `value`
-    /// the screen has no such control, and nothing is done.
+    /// Sees that VoiceOver lands on the control bound to `value` of `focus` as this sheet opens: the system lands it on
+    /// the sheet's title, 0.5 to 1.2 seconds after the sheet begins to appear and before it has finished, and it is
+    /// asked once to move as that landing comes (`VoiceOverLanding`; a request within 0.15 seconds of the landing was
+    /// followed 38 times of 38 in round 1 of B104's focus bench). The control carries `voiceOverFocusID`, by which a
+    /// landing on it is known. With no `value` the sheet has no such control, and nothing is done.
     ///
     /// (`accessibilityDefaultFocus` is not used: in round 1 of B104's focus bench it never brought VoiceOver to the
     /// control, 0 of 18 on iOS 27.2, and made SwiftUI post a screen change that names the whole sheet.)
     ///
     /// `reveal` scrolls the control into being, for a list that makes only the rows on screen: a control that isn't
-    /// made can't be landed on or asked for. It runs once more when the screen has appeared, a turn before the arrival
-    /// begins, so that the list has laid the row out by then. Unverified: that one turn is enough.
+    /// made can't be asked for. It runs again as VoiceOver is asked, a turn before the state is set, so that the list
+    /// has laid the row out by then. Unverified: that one turn is enough.
     func voiceOverLands<Value: Hashable>(
         on value: Value?,
         _ focus: AccessibilityFocusState<Value?>.Binding,
         reveal: @escaping @MainActor () -> Void = {}
     ) -> some View {
-        background(VoiceOverArrivalRunner {
+        background(VoiceOverArrivalRunner(asItBegins: true) {
             guard let value else { return }
-            reveal()
-            VoiceOverLanding.shared.afterATurn {
-                VoiceOverLanding.shared.arrive(at: .state(focus, value, marked: voiceOverFocusID))
+            let control = VoiceOverLanding.Target.state(focus, value, marked: voiceOverFocusID)
+            let revealed = VoiceOverLanding.Target(holds: control.holds) {
+                reveal()
+                control.ask()
             }
+            VoiceOverLanding.shared.arrive(at: revealed, asASheetOpens: true)
         }.accessibilityHidden(true))
     }
 }
