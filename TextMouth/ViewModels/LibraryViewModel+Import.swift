@@ -1108,7 +1108,7 @@ extension LibraryViewModel {
             skippedDuplicates: result.skippedDuplicates + (result.books.count - acceptedBooks.count),
             nonBookFiles: result.nonBookFiles
         )
-        let end = importProgress.endHoldingAnnouncement(.batch(progressResult))
+        var end = importProgress.endHoldingAnnouncement(.batch(progressResult))
         // Count only accepted books in the alert too. A matching book
         // can arrive between the archive's snapshot and insertion.
         if let failureSummary = progressResult.failureSummary {
@@ -1131,7 +1131,14 @@ extension LibraryViewModel {
         let isAskedAboutAFolder = acceptedBooks.count > 1 && !request.isCancelled
         if isAskedAboutAFolder {
             let batch = ImportDecision.ZipBatch(archiveURL: originalURL, books: acceptedBooks, folderPath: folderPath)
-            ask(ImportDecision(kind: .zipFolder(batch), request: request))
+            let question = ImportDecision(kind: .zipFolder(batch), request: request)
+            ask(question)
+            // An alert still reports a partial import even after withdrawal.
+            if !progressResult.keepsOriginal { end?.folderQuestion = question.id }
+        }
+        // Cancel may also have arrived between finishing and asking.
+        if acceptedBooks.count > 1, !progressResult.keepsOriginal, request.isCancelled {
+            end?.isToldInLibrary = false
         }
         // Each audiobook the archive held is offered for transcription, one
         // at a time, after the archive's own questions (FR05).

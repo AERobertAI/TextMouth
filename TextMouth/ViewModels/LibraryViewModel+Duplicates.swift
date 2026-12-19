@@ -982,7 +982,9 @@ extension LibraryViewModel {
     /// being asked included, as the import overlay's Cancel does for the
     /// batch it stops; the questions of later imports stay in their order.
     func withdrawCancelledImportDecisions() {
-        for decision in importDecisions.withdrawAll(where: { $0.request.isCancelled }) {
+        let withdrawn = importDecisions.withdrawAll(where: { $0.request.isCancelled })
+        importWordsToTell.restoreEnds(for: withdrawn)
+        for decision in withdrawn {
             withdraw(decision)
         }
     }

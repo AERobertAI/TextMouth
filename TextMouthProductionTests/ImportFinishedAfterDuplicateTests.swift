@@ -106,6 +106,31 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         assertAlert(says: "“Copy” is already in your library, as “Rosters”.")
     }
 
+    /// Only the question withdrawn by Cancel loses its ability to tell
+    /// the count. Declining the other folder normally still tells it.
+    func testWithdrawnFolderRestoresOnlyItsOwnArchiveCounts() {
+        let library = modelWhoseImportsTakeNoTime()
+        library.listenerPlace = { .away }
+        for name in ["First", "Second"] {
+            let request = name == "First"
+                ? ImportRequest(batch: library.importOperationQueue.currentCancellation)
+                : ImportRequest()
+            let books = [Self.bareBook(name + " A"), Self.bareBook(name + " B")]
+            let url = URL(fileURLWithPath: "/Users/reader/\(name).zip")
+            library.importProgress.showArchive(url.lastPathComponent)
+            library.completeZIPImport(ZipImportResult(books: books, failures: [], skippedDuplicates: 3),
+                                      originalURL: url, folderPath: "", request: request)
+        }
+        library.cancelImports()
+        XCTAssertEqual(library.library.books.count, 4)
+        XCTAssertTrue(library.answerCurrentImportDecision(.cancel).succeeded)
+        library.listenerPlace = { .library }
+        library.bringWhatWaitsOnceClosed()
+        XCTAssertTrue(eventually(within: 10) { !self.heard.isEmpty })
+        let end = ImportProgressWording.finished(batch: "First.zip", imported: 2, skippedDuplicates: 3, failed: 0)
+        XCTAssertEqual(heard.map(\.words), [SentenceWording.joined([end, ImportCancelled().localizedDescription])])
+    }
+
     /// A ZIP can finish after a matching book joins the library. Only
     /// additions count in its announcement. With none, the alert suffices.
     func testABatchCountsOnlyBooksTheLibraryAccepted() {
