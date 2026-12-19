@@ -51,16 +51,17 @@ final class TextDraftStore: Sendable {
 
     /// Encode and replace atomically off the main thread. Leave any older
     /// snapshot intact on a full disk. Report errors only to the editor.
-    func write(_ draft: TextDraft, failed: @escaping @MainActor @Sendable (String) -> Void) {
+    func write(_ draft: TextDraft, completed: @escaping @MainActor @Sendable (String?) -> Void) {
         queue.async { [self] in
             do {
                 try FileManager.default.createDirectory(
                     at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700]
                 )
                 try JSONEncoder().encode(draft).write(to: file(draft.id), options: .atomic)
+                DispatchQueue.main.async { completed(nil) }
             } catch {
                 let message = error.localizedDescription
-                DispatchQueue.main.async { failed(message) }
+                DispatchQueue.main.async { completed(message) }
             }
         }
     }

@@ -233,6 +233,27 @@ final class PhoneNewFromTextTests: XCTestCase {
         XCTAssertTrue(remaining.isEmpty)
     }
 
+    /// A full or unavailable local disk cannot be the only store for
+    /// pending text. Retry the same revision when the disk returns.
+    func testDraftWriteFailureKeepsMemoryUntilRetry() async throws {
+        let folder = try makeSandboxDirectory("DraftRetry").appendingPathComponent("Blocked")
+        try Data([1]).write(to: folder)
+        let store = TextDraftStore(folder: folder)
+        let editor = NewFromTextModel(folderPath: "")
+        editor.watch(in: store)
+        editor.text = "A retained line."
+        editor.flush()
+        let warned = await eventually(timeout: 5) { editor.draftFailure != nil }
+        XCTAssertTrue(warned)
+        XCTAssertEqual(editor.text, "A retained line.")
+        try FileManager.default.removeItem(at: folder)
+        editor.flush()
+        let cleared = await eventually(timeout: 5) { editor.draftFailure == nil }
+        XCTAssertTrue(cleared)
+        let recovered = await store.recover()
+        XCTAssertEqual(recovered.first?.text, editor.text)
+    }
+
     /// A second editor has its own file. A newer version is not offered,
     /// overwritten or removed even if another draft is discarded.
     func testDraftVersionsAndIndependentEditors() async throws {
@@ -245,7 +266,7 @@ final class PhoneNewFromTextTests: XCTestCase {
         newer.version = 2
         newer.id = UUID()
         for draft in [first, second, newer] {
-            store.write(draft) { XCTFail($0) }
+            store.write(draft) { if let error = $0 { XCTFail(error) } }
         }
         let recovered = await store.recover()
         XCTAssertEqual(recovered, [second, first])
@@ -267,7 +288,9 @@ final class PhoneNewFromTextTests: XCTestCase {
         second.title = "B"
         second.folderPath = "Notes"
         second.modified = first.modified.addingTimeInterval(1)
-        for draft in [first, second] { store.write(draft) { XCTFail($0) } }
+        for draft in [first, second] {
+            store.write(draft) { if let error = $0 { XCTFail(error) } }
+        }
         for answer in [ImportDecisionAnswer.cancel, .continueDrafts] {
             let library = emptyLibrary()
             library.library.folders = [BookFolder(name: "Notes")]

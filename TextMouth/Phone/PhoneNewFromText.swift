@@ -86,6 +86,12 @@ final class NewFromTextModel: ObservableObject, Identifiable {
         )
         store.write(snapshot) { [weak self, revision] message in
             guard let self, self.revision == revision, self.store != nil else { return }
+            // A recovered disk must also clear the warning the braille
+            // display reads. Older results never speak for newer edits.
+            guard let message else {
+                draftFailure = nil
+                return
+            }
             dirty = true
             let warning = SentenceWording.joined([TextInputWording.draftFailed, message])
             if draftFailure != warning { VoiceOverAnnouncer.announce(warning) }
