@@ -6,8 +6,9 @@ import XCTest
 /// command has taken its row away, and when. A command confirmed in a sheet,
 /// Move to Library…, changes the list under its sheet, where focus can't be
 /// sent; so its request waits until the sheet has closed, and a cancelled
-/// sheet forgets it. Plain values only, so the iPhone's unit bundle shares
-/// this file and runs it in the iPhone app.
+/// sheet forgets it. The Library's row to return to from the reader is such a
+/// request too. Plain values only, so the iPhone's unit bundle shares this
+/// file and runs it in the iPhone app.
 final class PhoneFeedFocusTests: XCTestCase {
     // MARK: - Fixtures
 
@@ -15,8 +16,9 @@ final class PhoneFeedFocusTests: XCTestCase {
     private let feedID = UUID()
     /// The item's name in its feed.
     private let itemID = "guid:ep-1"
-    /// The row of the item's downloaded book, which the commands are run from.
-    private let book = PhoneRowID.book(UUID())
+    /// The item's downloaded book, and its row, which the commands are run from.
+    private let bookID = UUID()
+    private var book: PhoneRowID { .book(bookID) }
     /// The rows before and after it.
     private let before = PhoneRowID.book(UUID())
     private let after = PhoneRowID.book(UUID())
@@ -92,5 +94,45 @@ final class PhoneFeedFocusTests: XCTestCase {
         let asked = try XCTUnwrap(request(.moveToLibrary))
 
         XCTAssertNil(asked.afterSheetClosed(moved: false))
+    }
+
+    // MARK: - Back from the Reader
+
+    /// The request the Library keeps while the item's book is open in the reader, from a list whose rows were `rows`.
+    private func returning(_ rows: [PhoneRowID]) -> PhoneFeedFocusRequest? {
+        PhoneFeedFocusRequest.returning(toBook: bookID, link: FeedBookLink(feedID: feedID, itemID: itemID), among: rows)
+    }
+
+    /// Back from a downloaded episode goes to its row: its book's while the download is here, and the item's own once the
+    /// book was moved into the library from the reader (FR101) or a rule of the feed deleted the download, never to the
+    /// episode after it. An episode that left the feed's list altogether gives the one after it.
+    func testBackFromADownloadedEpisodeFollowsItsRow() throws {
+        let left = try XCTUnwrap(returning(rows))
+
+        XCTAssertEqual(left.rowOnReturn(in: rows), book)
+        XCTAssertEqual(left.rowOnReturn(in: [before, itemRow, after]), itemRow, "Back left the episode that was open")
+        XCTAssertEqual(left.rowOnReturn(in: [before, after]), after)
+        XCTAssertNil(left.rowOnReturn(in: []), "a row was made up for an empty list")
+    }
+
+    /// Back from an episode opened by the item's own row goes to that row while the list shows it, as for a book in the
+    /// library, and to the book's row once the episode was downloaded to open it.
+    func testBackFromAnItemOpenedByItsOwnRowFollowsIt() throws {
+        let left = try XCTUnwrap(returning([before, itemRow, after]))
+
+        XCTAssertEqual(left.rowOnReturn(in: [before, itemRow, after]), itemRow)
+        XCTAssertEqual(left.rowOnReturn(in: rows), book, "Back left the episode that was downloaded and opened")
+    }
+
+    /// A book of no feed has its own row alone: once that has gone, the next row takes focus. And a list that shows the
+    /// book by no row, as when a download from another folder opens over it, keeps nothing to return to, so focus is
+    /// left where VoiceOver has it.
+    func testBackFromABookWithNoRowHereAsksForNothing() throws {
+        let ordinary = try XCTUnwrap(PhoneFeedFocusRequest.returning(toBook: bookID, link: nil, among: rows))
+        XCTAssertEqual(ordinary.rowOnReturn(in: rows), book)
+        XCTAssertEqual(ordinary.rowOnReturn(in: [before, itemRow, after]), after)
+
+        XCTAssertNil(returning([before, after]))
+        XCTAssertNil(PhoneFeedFocusRequest.returning(toBook: bookID, link: nil, among: [before, itemRow, after]))
     }
 }
