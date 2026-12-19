@@ -95,7 +95,7 @@ package enum ZipCentralDirectory {
     /// can be read this way: too short, no end record, a directory that
     /// reaches outside the file, or a header that does not fit.
     package static func records(ofFileAt url: URL) -> [ZipDirectoryRecord]? {
-        records(ofFileAt: url, checkingCancellation: {})
+        records(ofFileAt: url, checkingCancellation: {}, onUncounted: {})
     }
 
     /// The import's password check can stop a large directory scan. Other
@@ -103,7 +103,7 @@ package enum ZipCentralDirectory {
     /// when remembering whether a file needs a password.
     static func records(
         ofFileAt url: URL, checkingCancellation check: () throws -> Void,
-        onUncounted: () throws -> Void = {}
+        onUncounted: () throws -> Void
     ) rethrows -> [ZipDirectoryRecord]? {
         guard let source = Source(fileAt: url), let end = endRecord(in: source),
               end.directorySize <= largestDirectory,

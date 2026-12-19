@@ -58,6 +58,8 @@ final class ArchiveListingTests: XCTestCase {
         let count = archive.reduce(0) { total, _ in total + 1 }
         XCTAssertEqual(count, 65_541)
         XCTAssertNil(ZipCentralDirectory.shortfall(ofListing: count, of: archive))
+        // The nonthrowing directory reader must use the same ZIP64 count.
+        XCTAssertEqual(ZipCentralDirectory.records(ofFileAt: url)?.count, count)
     }
 
     /// A misplaced directory must fail the fixture instead of subscripting
