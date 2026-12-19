@@ -138,20 +138,25 @@ final class PhoneRecordingInputsTests: XCTestCase {
         XCTAssertFalse(code.contains("silentGapBegan"))
     }
 
-    /// Check the iPhone wiring without calling the sound server. Both
-    /// event and preview use the same handoff, outside the book session.
+    /// Check the iPhone wiring without playing audio. Effects use AVAudioPlayer
+    /// inside the app's audio session (media volume, AirPods routing, audible in
+    /// Silent Mode, no temp files), stop on recording holds and idle deactivation,
+    /// and never activate AVAudioSession themselves.
     func testEffectsRespectTheEntireRecordingHold() throws {
         let session = try source("Platform/iOS/Services/PhoneAudioSession.swift")
         XCTAssertTrue(session.contains("SoundEffectAccess.shared.setHeld(true)\n        setRecordingCategory()"))
         XCTAssertTrue(session.contains("guard recordingHolds == 0 else { return }\n        configure()\n        SoundEffectAccess.shared.setHeld(false)"))
+        XCTAssertTrue(session.contains("SoundEffectAccess.shared.stopSounding()"))
         let service = try source("Services/SoundEffectService.swift")
         XCTAssertTrue(service.contains("guard let allowed = SoundEffectAccess.shared.permission()"))
-        XCTAssertTrue(service.contains("guard allowed() else"))
-        XCTAssertTrue(service.contains("AudioServicesPlaySystemSoundWithCompletion(identifier, cleanup)"))
+        XCTAssertTrue(service.contains("guard allowed(), volume.isFinite, volume > 0 else { return }"))
+        XCTAssertTrue(service.contains("guard allowed() else { return }"))
+        XCTAssertTrue(service.contains("AVAudioPlayer(contentsOf: url)"))
+        XCTAssertTrue(service.contains("func stopAll()"))
+        XCTAssertFalse(service.contains("AudioServicesPlaySystemSound"))
+        XCTAssertFalse(service.contains("temporaryDirectory"))
         XCTAssertFalse(service.contains("AVAudioSession"))
         XCTAssertFalse(service.contains("activateForPlayback("))
-        XCTAssertFalse(try source("Platform/iOS/Services/PhoneRecordingAudioSource+System.swift")
-            .contains("setAllowHapticsAndSystemSoundsDuringRecording(true)"))
     }
 
     /// While the audio session is held for recording, no book may start, the

@@ -283,6 +283,7 @@ final class PhoneAudioSession {
             return
         }
         nowPlaying.prepareReadersForSessionDeactivation()
+        SoundEffectAccess.shared.stopSounding()
         do {
             try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
             DiagnosticLog.event(.playback, "AUDIO_SESSION_DEACTIVATED: other apps were told they may resume")

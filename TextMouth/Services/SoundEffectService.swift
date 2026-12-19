@@ -1,7 +1,6 @@
 #if os(macOS)
 import AppKit
 #else
-import AudioToolbox
 import UIKit
 #endif
 import AVFoundation
@@ -114,47 +113,63 @@ enum BundledSoundWording {
 // MARK: - Playing a Sound, Off the Main Thread
 
 /// A recording hold invalidates even requests already handed to the sound
-/// queue. Never hold this lock across file I/O or a system call: a slow
-/// effect cannot delay the recorder. The phone session counts nested holds.
+/// queue and stops any sound already playing. Never hold this lock across file
+/// I/O or a system call: a slow effect cannot delay the recorder. The phone
+/// session counts nested holds.
 final class SoundEffectAccess: Sendable {
     static let shared = SoundEffectAccess()
-    private let state = OSAllocatedUnfairLock(initialState: (held: false, generation: UInt64(0)))
+
+    private struct State {
+        var held = false
+        var generation: UInt64 = 0
+        var nextStopToken: UInt64 = 0
+        var stopHandlers: [UInt64: @Sendable () -> Void] = [:]
+    }
+
+    private let state = OSAllocatedUnfairLock(initialState: State())
 
     /// Called on the first hold and last release, including punch-in.
+    /// Starting a hold also stops any sound already playing.
     func setHeld(_ held: Bool) {
-        state.withLock {
+        let handlers: [@Sendable () -> Void] = state.withLock {
             $0.held = held
-            if held { $0.generation &+= 1 }
+            if held {
+                $0.generation &+= 1
+                return Array($0.stopHandlers.values)
+            }
+            return []
         }
+        for stop in handlers { stop() }
+    }
+
+    /// Stops any sound currently playing without blocking future requests,
+    /// such as before deactivating an idle iPhone audio session.
+    func stopSounding() {
+        let handlers = state.withLock { Array($0.stopHandlers.values) }
+        for stop in handlers { stop() }
+    }
+
+    /// Registers a callback invoked whenever active sound effects must stop.
+    func registerStopHandler(_ handler: @escaping @Sendable () -> Void) -> UInt64 {
+        state.withLock {
+            $0.nextStopToken &+= 1
+            let token = $0.nextStopToken
+            $0.stopHandlers[token] = handler
+            return token
+        }
+    }
+
+    /// Unregisters a previously registered stop callback.
+    func unregisterStopHandler(_ token: UInt64) {
+        state.withLock { _ = $0.stopHandlers.removeValue(forKey: token) }
     }
 
     /// Capture the current generation at request time and check it again
-    /// immediately before submission. Nothing waits for a hold to end.
+    /// immediately before playback. Nothing waits for a hold to end.
     func permission() -> (@Sendable () -> Bool)? {
-        let snapshot = state.withLock { $0 }
-        guard !snapshot.held else { return nil }
-        return { [state] in state.withLock { $0.generation == snapshot.generation } }
-    }
-}
-
-/// The system sound server has no volume knob per effect. Scale the
-/// generator's fixed-format 16-bit PCM, leaving the WAVE header intact.
-/// This only sees our bundle resources, never files from the library.
-enum SoundEffectSamples {
-    /// Silence needs neither a temp file nor a call to the sound server.
-    static func scaled(_ wave: Data, volume: Float) -> Data? {
-        let header = 44
-        guard volume.isFinite, volume > 0, wave.count > header, wave.count.isMultiple(of: 2) else { return nil }
-        guard volume < 1 else { return wave }
-        var result = wave
-        result.withUnsafeMutableBytes { (bytes: UnsafeMutableRawBufferPointer) in
-            for offset in stride(from: header, to: bytes.count, by: 2) {
-                let sample = bytes.loadUnaligned(fromByteOffset: offset, as: Int16.self)
-                let scaled = Int16((Float(sample) * volume).rounded())
-                bytes.storeBytes(of: scaled, toByteOffset: offset, as: Int16.self)
-            }
-        }
-        return result
+        let snapshot = state.withLock { ($0.held, $0.generation) }
+        guard !snapshot.0 else { return nil }
+        return { [state] in state.withLock { $0.generation == snapshot.1 } }
     }
 }
 
@@ -167,9 +182,13 @@ protocol SoundEffectPlaying: Actor {
     func play(contentsOf url: URL, volume: Float, allowed: @Sendable () -> Bool)
 }
 
-/// Plays effects through the iOS UI sound server or the Mac's player on a serial
-/// queue of its own: the actor's executor (B07).
+/// Plays sound effects through AVFoundation's `AVAudioPlayer` on both platforms,
+/// on a serial queue of its own: the actor's executor (B07).
 ///
+/// On iOS, playing through `AVAudioPlayer` uses the app's audio session
+/// (`.playback`, `.spokenAudio`) so cues follow media volume and AirPods or
+/// headphone routing and stay audible in Silent Mode, unlike System Sound
+/// Services (`AudioServicesPlaySystemSound`), and need no temporary files.
 /// On the Mac, `AVAudioPlayer` is used because nothing ties it to the main thread.
 /// AppKit's `NSSound`, which played the sounds before, is built on it
 /// (`-[NSSound play]` calls `-[AVAudioPlayer play]`), and AppKit's thread
@@ -186,54 +205,51 @@ actor SystemSoundEffectPlayer: SoundEffectPlaying {
         queue.asUnownedSerialExecutor()
     }
 
-    #if os(iOS)
-    /// The reader's nonmixing playback session could interrupt another
-    /// app even for an idle preview. UI sounds respect Silent mode and
-    /// leave the session alone. iOS also suppresses system sounds while
-    /// capturing input (allowHapticsAndSystemSoundsDuringRecording stays
-    /// false), including the boundary after the final permission check.
-    func play(contentsOf url: URL, volume: Float, allowed: @Sendable () -> Bool) {
-        guard allowed(), volume > 0,
-              let wave = try? Data(contentsOf: url),
-              let samples = SoundEffectSamples.scaled(wave, volume: volume) else { return }
-
-        // The server requires a file URL. Give each request its own small
-        // file until completion so a volume change cannot affect a cue.
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
-        do {
-            try samples.write(to: file, options: .atomic)
-        } catch {
-            return
-        }
-        var identifier: SystemSoundID = 0
-        guard AudioServicesCreateSystemSoundID(file as CFURL, &identifier) == noErr else {
-            try? FileManager.default.removeItem(at: file)
-            return
-        }
-        let cleanup: @Sendable () -> Void = { [identifier] in
-            AudioServicesDisposeSystemSoundID(identifier)
-            try? FileManager.default.removeItem(at: file)
-        }
-        guard allowed() else {
-            cleanup()
-            return
-        }
-        AudioServicesPlaySystemSoundWithCompletion(identifier, cleanup)
-    }
-    #else
     /// The players still sounding. A player released while it plays falls
-    /// silent at once, so each is kept until a later play finds it done.
+    /// silent at once, so each is kept until a later play finds it done or
+    /// `stopAll()` stops it.
     private var sounding: [AVAudioPlayer] = []
 
-    /// Retain each active player until its effect finishes.
+    /// The access gate whose recording holds stop any active players.
+    private let access: SoundEffectAccess
+    /// Token for removing the stop handler when this player is deallocated.
+    private let stopToken = OSAllocatedUnfairLock<UInt64?>(initialState: nil)
+
+    /// Creates a player whose active effects stop when `access` holds or stops.
+    init(access: SoundEffectAccess = .shared) {
+        self.access = access
+        let token = access.registerStopHandler { [weak self] in
+            guard let self else { return }
+            Task { await self.stopAll() }
+        }
+        stopToken.withLock { $0 = token }
+    }
+
+    deinit {
+        if let token = stopToken.withLock({ $0 }) {
+            access.unregisterStopHandler(token)
+        }
+    }
+
+    /// Retain each active player until its effect finishes, skipping silence
+    /// or any request invalidated by a recording hold.
     func play(contentsOf url: URL, volume: Float, allowed: @Sendable () -> Bool) {
         sounding.removeAll { !$0.isPlaying }
+        guard allowed(), volume.isFinite, volume > 0 else { return }
         guard let player = try? AVAudioPlayer(contentsOf: url) else { return }
+        guard allowed() else { return }
         player.volume = volume
         player.play()
         sounding.append(player)
     }
-    #endif
+
+    /// Immediately stops every active sound effect player.
+    func stopAll() {
+        for player in sounding {
+            player.stop()
+        }
+        sounding.removeAll()
+    }
 }
 
 /// Whether a sound effect's play is under way: handed to the sound queue,

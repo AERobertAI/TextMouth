@@ -1,3 +1,4 @@
+import os
 import XCTest
 @testable import TextMouth
 
@@ -72,32 +73,29 @@ final class SoundEffectBundleTests: XCTestCase {
         XCTAssertEqual(sounds.chosenSound(for: .skipForward), "tm-dip")
     }
 
-    /// Pending requests stay cancelled after a recording closes. A
-    /// fresh request after release may sound again.
-    func testRecordingDropsPendingAndNewEffects() throws {
+    /// Pending requests stay cancelled after a recording closes, and starting a
+    /// hold immediately invokes registered stop handlers so active sounds stop.
+    func testRecordingDropsPendingAndStopsActiveEffects() throws {
         let access = SoundEffectAccess()
+        let stopCount = OSAllocatedUnfairLock(initialState: 0)
+        let token = access.registerStopHandler { stopCount.withLock { $0 += 1 } }
+        defer { access.unregisterStopHandler(token) }
+
         let pending = try XCTUnwrap(access.permission())
         XCTAssertTrue(pending())
         access.setHeld(true)
+        XCTAssertEqual(stopCount.withLock { $0 }, 1)
         XCTAssertFalse(pending())
         XCTAssertNil(access.permission())
         access.setHeld(false)
+        XCTAssertEqual(stopCount.withLock { $0 }, 1)
         XCTAssertFalse(pending())
         let fresh = try XCTUnwrap(access.permission())
         XCTAssertTrue(fresh())
-    }
 
-    /// Include both signed extremes and a nonzero header so treating the
-    /// bytes as unsigned or scaling the header cannot pass.
-    func testVolumeScalesOnlyTheSamples() {
-        let header = Data(repeating: 42, count: 44)
-        let wave = header + Data([0, 128, 255, 127, 0, 0])
-        XCTAssertEqual(SoundEffectSamples.scaled(wave, volume: 1), wave)
-        XCTAssertEqual(SoundEffectSamples.scaled(wave, volume: 0.5), header + Data([0, 192, 0, 64, 0, 0]))
-        XCTAssertNil(SoundEffectSamples.scaled(wave, volume: 0))
-        XCTAssertNil(SoundEffectSamples.scaled(wave, volume: .nan))
-        XCTAssertNil(SoundEffectSamples.scaled(header, volume: 0.5))
-        XCTAssertNil(SoundEffectSamples.scaled(wave.dropLast(), volume: 0.5))
+        access.stopSounding()
+        XCTAssertEqual(stopCount.withLock { $0 }, 2)
+        XCTAssertTrue(fresh(), "stopSounding stops active effects without blocking future ones")
     }
 
     /// Choosing a cue updates the same preferences the book reads. Only a
