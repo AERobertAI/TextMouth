@@ -379,6 +379,9 @@ final class LogContentPolicyTests: XCTestCase {
         "BOOK_EXPORT", "BOOK_EXPORT_FAILED",
         "TEXT_EDIT_ADOPTED", "TEXT_EDIT_FAILED", "TEXT_EDIT_REFUSED", "TEXT_EDIT_SOURCE_CHANGED",
         "TEXT_EDIT_HELD", "TEXT_EDIT_KEPT",
+        // A book's text that could not be made from its file, at a launch, by Redo Text Extraction, or as it
+        // opened (B79, B80).
+        "TEXT_CACHE_FAILED",
         // A text book spoken into one audio file (FMT43): how the export ended, with its chapters and seconds.
         "SPEECH_EXPORT",
         // The Move to Folder… and Move to Library… sheet appearing, with the places and items it lists.
