@@ -129,11 +129,12 @@ struct RereadJournal: Sendable {
     }
 
     /// Every finished journal in `folder` that no re-read of this run is
-    /// still using (`inUse`), oldest first by `record.takenAt` (ties by
-    /// folder name). A folder whose record is missing or cannot be read was
-    /// left before anything of its book was replaced, and is removed. A
-    /// missing `folder` holds no journals, and files in it that are not
-    /// folders are left alone.
+    /// still using (`inUse`), newest first by `record.takenAt` (ties by
+    /// folder name): of two for one book, undoing the older first would put
+    /// its text back over an edit saved between them. A folder whose record
+    /// is missing or cannot be read was left before anything of its book was
+    /// replaced, and is removed. A missing `folder` holds no journals, and
+    /// files in it that are not folders are left alone.
     static func leftovers(in folder: URL = MachineLocalPaths.rereadJournals) -> [RereadJournal] {
         let fileManager = FileManager.default
         guard let entries = try? fileManager.contentsOfDirectory(
@@ -155,7 +156,7 @@ struct RereadJournal: Sendable {
         }
         return finished.sortedStably {
             $0.record.takenAt != $1.record.takenAt
-                ? $0.record.takenAt < $1.record.takenAt
+                ? $0.record.takenAt > $1.record.takenAt
                 : $0.folder.lastPathComponent < $1.folder.lastPathComponent
         }
     }

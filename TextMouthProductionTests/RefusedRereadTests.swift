@@ -433,6 +433,24 @@ final class RefusedRereadTests: XCTestCase {
         XCTAssertEqual(model.settleStoppedRereads(), [])
     }
 
+    /// Two batches stopped on one book, the first one's journal still there when the second began, with an edit saved between them: the
+    /// newest is undone first, which puts the edit back, and the other then leaves it.
+    @MainActor
+    func testJournalsOfTwoStoppedBatchesAreUndoneNewestFirst() throws {
+        let book = try makeBook("Stopped twice", file: goodFile())
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [book])
+        let edit = "A paragraph saved between the two."
+        for saved in [Self.keptText, edit] {
+            try Data(saved.utf8).write(to: MarkdownCacheService.cacheURL(for: book), options: .atomic)
+            _ = try MarkdownCacheService.generateReportedCacheContent(for: book, batch: .init(access: .live))
+            XCTAssertNotEqual(text(of: book), saved)
+            RereadJournal.forgetJournalsInUse()
+        }
+        XCTAssertEqual(model.settleStoppedRereads(), [.putBack, .whole])
+        XCTAssertEqual(text(of: book), edit)
+    }
+
     /// Redo Text Extraction names the books it couldn't read, in the library's order, leaves each as it was, its stamps too, and logs
     /// one line for each. It reads the good one.
     @MainActor
