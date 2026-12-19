@@ -935,11 +935,18 @@ extension LibraryViewModel {
             let outcome = moveBooks(of: batch, intoNewFolderNamed: name)
             guard outcome.succeeded else { return outcome }
         }
-        if decision.request.addsToReadingList {
-            tellOfJoiningTheReadingList(batch.books.compactMap { bookByID($0.id) })
-        }
+        noteReadingListAdditions(batch, for: decision)
         importDecisions.settleCurrent()
         return .success(nil)
+    }
+
+    /// Both an answer and withdrawal settle the folder. Wait for the
+    /// sheet to close, and count only books still on the list at that point.
+    private func noteReadingListAdditions(_ batch: ImportDecision.ZipBatch, for decision: ImportDecision) {
+        guard decision.request.addsToReadingList else { return }
+        let listed = Set(readingList.bookIDs)
+        let books = batch.books.filter { listed.contains($0.id) }.compactMap { bookByID($0.id) }
+        tellOfJoiningTheReadingList(books, afterQuestion: true)
     }
 
     /// Moves the books `batch` added, those still in the library, into a new
@@ -985,8 +992,14 @@ extension LibraryViewModel {
     /// kept, and a ZIP archive's books stay where they are. A copy that
     /// cannot be discarded is reported through the library's alert.
     private func withdraw(_ decision: ImportDecision) {
-        guard case .duplicate(let duplicate) = decision.kind else { return }
-        discardCopy(duplicate.book)
+        switch decision.kind {
+        case .duplicate(let duplicate):
+            discardCopy(duplicate.book)
+        case .zipFolder(let batch):
+            noteReadingListAdditions(batch, for: decision)
+        case .originalFile, .transcriptionOffer:
+            break
+        }
     }
 
     /// Deletes the package of `copy`, a book an import brought in and the

@@ -118,9 +118,15 @@ extension LibraryViewModel {
 
     /// Has VoiceOver say that `books`, which an import made, joined the
     /// reading list, and the folder they are in.
-    func tellOfJoiningTheReadingList(_ books: [Book]) {
+    /// A closing folder question leaves the words for its dismissal.
+    func tellOfJoiningTheReadingList(_ books: [Book], afterQuestion: Bool = false) {
         guard let folderPath = books.first?.folderPath else { return }
-        tellOfImport(ReadingListWording.importedAnnouncement(added: books.map(\.title), folderPath: folderPath))
+        let sentence = ReadingListWording.importedAnnouncement(added: books.map(\.title), folderPath: folderPath)
+        if afterQuestion {
+            importWordsToTell.add(ImportEndWords(sentence: sentence))
+        } else {
+            tellOfImport(sentence)
+        }
     }
 
     /// `books` as the library holds them now, in their order and each once,

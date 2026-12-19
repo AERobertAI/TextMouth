@@ -1082,6 +1082,25 @@ final class ImportDecisionFlowTests: XCTestCase {
         )
     }
 
+    /// Cancel withdraws a folder question but leaves its books on the
+    /// reading list. The deferred sentence must still name their folder.
+    func testWithdrawnFolderQuestionStillTellsOfReadingListBooks() throws {
+        let scene = try makeScene()
+        useAfterImportingBehavior(.keepOriginal)
+        let archive = try writeArchive("Reports", titles: ["January", "February"], in: scene)
+        scene.model.importFiles(urls: [archive], toFolder: scene.folder.path, addingToReadingList: true)
+        drainImports(of: scene.model)
+        XCTAssertEqual(waitingQuestions(of: scene.model), ["folder: Reports.zip"])
+        let recorder = recordingAnnouncements {
+            scene.model.cancelImports()
+            waitForWordsAfterAnswers()
+        }
+        XCTAssertTrue(scene.model.importDecisions.isEmpty)
+        XCTAssertEqual(scene.model.readingList.bookIDs.count, 2)
+        let result = "Added 2 books to the reading list. The books are in \(scene.folder.path)."
+        XCTAssertEqual(recorder.announcements.filter { $0.message.contains(result) }.count, 1)
+    }
+
     /// A duplicate imported at the Reading List joins it only once it is
     /// kept, as Keep Both keeps it; Replace gives the copy the old copy's
     /// place instead, and adds nothing more.
