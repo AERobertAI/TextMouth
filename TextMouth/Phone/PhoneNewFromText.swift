@@ -80,6 +80,13 @@ final class NewFromTextModel: ObservableObject, Identifiable {
         pause = nil
         guard dirty, let store else { return }
         dirty = false
+        // Without text there is nothing to add or to lose, and the next
+        // launch would offer to continue a text that isn't there.
+        guard canAdd else {
+            store.remove(draftID)
+            draftFailure = nil
+            return
+        }
         let snapshot = TextDraft(
             id: draftID, title: title, author: author, text: text,
             folderPath: folderPath, addsToReadingList: addsToReadingList

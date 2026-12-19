@@ -233,6 +233,23 @@ final class PhoneNewFromTextTests: XCTestCase {
         XCTAssertTrue(remaining.isEmpty)
     }
 
+    /// No draft is kept of a text that is all blanks, whatever its title,
+    /// and one kept of an earlier text goes: the next launch would offer to
+    /// continue editing nothing.
+    func testABlankTextKeepsNoDraft() async throws {
+        let store = TextDraftStore(folder: try makeSandboxDirectory("TextDraftBlank"))
+        let screen = NewFromTextModel(folderPath: "")
+        screen.watch(in: store)
+        screen.title = "Minutes"
+        let steps: [(text: String, kept: [String])] = [("", []), ("One line.", ["One line."]), (" \n", [])]
+        for (text, kept) in steps {
+            screen.text = text
+            screen.flush()
+            let drafts = await store.recover()
+            XCTAssertEqual(drafts.map(\.text), kept)
+        }
+    }
+
     /// A full or unavailable local disk cannot be the only store for
     /// pending text. Retry the same revision when the disk returns.
     func testDraftWriteFailureKeepsMemoryUntilRetry() async throws {
