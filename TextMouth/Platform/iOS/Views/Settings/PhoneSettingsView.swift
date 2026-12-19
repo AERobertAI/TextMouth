@@ -4,6 +4,8 @@ import TextMouthBase
 
 /// The Mac's words, which the Voice rows read.
 private typealias Words = PhoneSettingsVocabulary
+/// The words of the restart gesture, the Mac's Miscellaneous tab's own (FR98).
+private typealias GestureWords = MiscellaneousSettingsWording
 
 /// The iPhone's Settings screen: a pushed `Form`, in the spec's order and
 /// words, with fewer settings than the Mac and the same words for each. Each
@@ -370,7 +372,6 @@ struct PhoneSettingsView: View {
     /// Keep the switch in place as the editor appears below it. All three
     /// bindings notify the open reader through the Mac's settings model.
     @ViewBuilder private var restartGestureRows: some View {
-        typealias GestureWords = MiscellaneousSettingsWording
         Text(GestureWords.restartGestureHeader).phonePrimaryText().accessibilityAddTraits(.isHeader)
         switchRow(
             PhoneSettingsSwitch(title: GestureWords.restartGestureTitle, hint: GestureWords.restartGestureHint),
