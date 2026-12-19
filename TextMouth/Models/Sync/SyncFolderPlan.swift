@@ -1,6 +1,21 @@
 import Foundation
 import TextMouthBase
 
+/// The local sort choices follow paths through a sync, including a fold
+/// into a folder with a different ID. Apply the same moves to the choices
+/// in force when the disk work finishes, even if they changed meanwhile.
+struct FolderSortPaths: Sendable {
+    var renamed: [String: String] = [:]
+    var removed: Set<String> = []
+
+    /// Move all paths together so a swap never overwrites either choice.
+    func applying(to settings: [String: FolderSortSetting]) -> [String: FolderSortSetting] {
+        var result = settings.filter { !removed.contains($0.key) && renamed[$0.key] == nil }
+        for (old, new) in renamed { result[new] = settings[old] }
+        return result
+    }
+}
+
 /// The folders of a library once the merged state is applied (FR43, section 5
 /// of the plan): which folders live, where each sits, and what becomes of
 /// the books and folders of one that does not. Pure, and the same on every
@@ -46,10 +61,8 @@ struct SyncFolderPlan {
     private(set) var appliedKeys: Set<SyncKey> = []
     /// Whether the folders differ from the library's (a folder added, removed, renamed, or moved).
     private(set) var changesFolders = false
-    /// Old full paths that are now other paths, for the folders' sort settings.
-    private(set) var renamedPaths: [String: String] = [:]
-    /// Full paths of folders that are gone.
-    private(set) var removedPaths: Set<String> = []
+    /// Where each local sort choice goes.
+    private(set) var sortPaths = FolderSortPaths()
 
     private var nodes: [UUID: Node] = [:]
     /// The live folders' parents after rules 2 to 5.
@@ -277,7 +290,7 @@ struct SyncFolderPlan {
             // `feedFolder` follows the folds alone, where `landing` would also climb to a parent.
             if let survivor = feedFolder(old.id), known.insert(survivor).inserted { folder = old.withID(survivor) }
             guard let path = pathByID[folder.id], let node = nodes[folder.id] else {
-                removedPaths.insert(old.fullPath)
+                sortPaths.removed.insert(old.fullPath)
                 changesFolders = true
                 continue
             }
@@ -285,7 +298,7 @@ struct SyncFolderPlan {
             folder.parentPath = Self.parentPath(of: path)
             if folder != old {
                 changesFolders = true
-                if folder.fullPath != old.fullPath { renamedPaths[old.fullPath] = folder.fullPath }
+                if folder.fullPath != old.fullPath { sortPaths.renamed[old.fullPath] = folder.fullPath }
             }
             result.append(folder)
         }

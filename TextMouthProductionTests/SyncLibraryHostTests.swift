@@ -407,6 +407,27 @@ final class SyncLibraryHostTests: XCTestCase {
         XCTAssertFalse(kept.isKeptOnAllDevices(book), "a stop stays over an older set too")
     }
 
+    /// A remote rename carries the local order of the folder and of its child,
+    /// including a sort chosen after the sync read the library (B111).
+    func testSyncedRenameTakesCurrentSortOrders() async {
+        let model = LibraryViewModel(initializeServices: false)
+        let parent = BookFolder(name: "Before " + UUID().uuidString)
+        let child = BookFolder(name: "Talks", parentPath: parent.fullPath)
+        let name = "After " + UUID().uuidString
+        made.append(TextMouthPaths.libraryDir.appendingPathComponent(name, isDirectory: true))
+        let first = FolderSortSetting(sortField: .author, sortAscending: true)
+        let latest = FolderSortSetting(sortField: .author, sortAscending: false)
+        var start = Library()
+        start.folders = [parent, child]
+        start.folderSortSettings = [parent.fullPath: first, child.fullPath: first]
+        let rename = SyncTestFixtures.entry(.folder(parent.id, .name), .string(name), wall: 5)
+        let application = SyncMerge.apply(SyncTestFixtures.registers([rename]), to: start, voices: nil)
+        model.library = start
+        model.library.folderSortSettings[child.fullPath] = latest
+        _ = await model.applySync(application, from: start)
+        XCTAssertEqual(model.library.folderSortSettings, [name: first, name + "/Talks": latest])
+    }
+
     /// A merge that puts a book in a new folder moves its package there,
     /// through the library transition, and the keys are applied.
     func testApplyMovesAPackageIntoANewFolder() async throws {

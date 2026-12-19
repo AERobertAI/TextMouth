@@ -341,6 +341,8 @@ struct SyncApplication: Sendable {
     /// book's own here (FU25), in the library's order. None of their keys is in `appliedKeys`: the host
     /// carries each out, by reading the book again where it must (`SyncLibraryHost.syncApplySharedValue`).
     var sharedValueUpdates: [SyncSharedValueUpdate] = []
+    /// The path changes for this device's sort choices (B111).
+    var sortPaths = FolderSortPaths()
 }
 
 /// What applying a merge does to the feeds (FR56), for the feed store to

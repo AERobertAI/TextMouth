@@ -363,7 +363,13 @@ extension LibraryViewModel: SyncLibraryHost {
     /// when the transition refuses, so the whole merge waits.
     private func applyFolderChanges(of application: SyncApplication, start: Library) async -> Bool {
         var proposed = library
-        if library.folders == start.folders { proposed.folders = application.library.folders }
+        // Use the same paths as the merge, with the latest local choices.
+        var sortPaths: FolderSortPaths?
+        if library.folders == start.folders {
+            proposed.folders = application.library.folders
+            sortPaths = application.sortPaths
+            proposed.folderSortSettings = application.sortPaths.applying(to: library.folderSortSettings)
+        }
         let mergedFolderPaths = Dictionary(
             application.library.folders.map { ($0.fullPath, $0) }, uniquingKeysWith: { first, _ in first }
         )
@@ -390,7 +396,7 @@ extension LibraryViewModel: SyncLibraryHost {
         }
         guard proposed != library else { return true }
         do {
-            try await performLibraryTransition(proposed, affectedBookIDs: moved)
+            try await performLibraryTransition(proposed, affectedBookIDs: moved, sortPaths: sortPaths)
             return true
         } catch {
             // Nothing moved: the rows stay as they were, to be merged again.

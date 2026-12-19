@@ -89,7 +89,7 @@ private struct SyncApplier {
             library: library, booksToAdd: booksToAdd, booksToRemove: booksToRemove,
             movesPackages: movesPackages, entriesToRecord: entriesToRecord, appliedKeys: appliedKeys,
             feeds: feeds, contentUpdates: contentUpdates, webBooksToAdd: webBooksToAdd,
-            sharedValueUpdates: sharedValueUpdates
+            sharedValueUpdates: sharedValueUpdates, sortPaths: plan.sortPaths
         )
     }
 
@@ -103,12 +103,7 @@ private struct SyncApplier {
         library.folders = plan.folders
         movesPackages = true
         // A folder's sort setting is named by its path, so it follows the folder.
-        var settings: [String: FolderSortSetting] = [:]
-        for (path, setting) in source.folderSortSettings {
-            if plan.removedPaths.contains(path) { continue }
-            settings[plan.renamedPaths[path] ?? path] = setting
-        }
-        library.folderSortSettings = settings
+        library.folderSortSettings = plan.sortPaths.applying(to: source.folderSortSettings)
     }
 
     // MARK: - Books
