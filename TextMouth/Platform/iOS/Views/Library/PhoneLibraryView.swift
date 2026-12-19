@@ -294,7 +294,7 @@ struct PhoneLibraryView: View {
                 Button(PhoneAppWording.close, role: .cancel) {}
             }
         } message: { shown in
-            Text(shown.message)
+            Text(shown.message(syncIsOn: SyncCenter.shared.status.isOn))
         }
     }
 
