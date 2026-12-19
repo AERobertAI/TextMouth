@@ -103,15 +103,21 @@ struct PhoneReadingListOptionsSheet: View {
     }
 }
 
-/// One choice of "When a book ends" for a folder or the Reading List.
-/// The row stays under focus after selection. VoiceOver and braille get
-/// the selected trait in place of the checkmark.
+/// One choice of "When a book ends" for a folder or the Reading List: a
+/// button that makes it the choice and stays where it is, so VoiceOver stays
+/// on it. Its checkmark is for sight alone, since VoiceOver and braille get
+/// the selected trait instead.
 struct PhoneContinuationRow: View {
+    /// What the choice does, "Play the book below", shown and spoken.
     let title: String
+    /// What VoiceOver says pressing the row does: the Mac's pop-up's hint.
     let hint: String
+    /// Whether this is the choice in force.
     let isSelected: Bool
+    /// Makes this the choice.
     let choose: () -> Void
 
+    /// The title, wrapped to the lines it needs, then the checkmark.
     var body: some View {
         Button(action: choose) {
             HStack {
