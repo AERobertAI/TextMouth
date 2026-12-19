@@ -97,7 +97,9 @@ Turned on again, it acts at the next sync.
 [Syncing your library](syncing-your-library.md) says what the settings do and when a download is never removed.
 
 Remove Download is a row action and a button in Book Information, for a book whole on the iPhone, and is the way to free space on the iPhone without removing the book from your library.
-Removing a book from the library while sync is on ends its question with "Sync is on, so the book is removed from your Mac's library too." (with sync off, "Your Mac's library isn't touched."), and Delete Everything's second question ends with "Sync is on, so what you remove here is also deleted on your other devices."
+Removing a book from the library while sync is on ends its question with "Sync is on, so the book is removed from your Mac's library too."
+With sync off, it ends "Your Mac's library isn't touched."
+Delete Everything's second question ends with "Sync is on, so what you remove here is also deleted on your other devices."
 A refusal is an alert in words, and the iPhone never downloads over cellular data to check a copy: it says the book waits for Wi-Fi.
 Stop Syncing's question counts the books only in iCloud Drive, as the Mac's does.
 

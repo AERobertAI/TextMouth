@@ -76,7 +76,8 @@ How books are added is in [Adding books](adding-books.md).
   - XPS (.xps, .oxps): "Convert XPS documents to PDF files, then import those."
   - Copy-protected audio (.aa, .aax, .aaxc, .m4p): "TextMouth cannot open copy-protected files."
 - The alert waits on screen, and VoiceOver reads it as it appears.
-- A TextMouth package whose book the library already has raises one titled Already in Library, unless it was opened by itself on the Mac, which opens the book: "“Dune” is already in your library.", or, when the library lists the book under another title, "“Dune” is already in your library, as “Dune Messiah”."
+- A TextMouth package whose book the library already has raises one titled Already in Library, unless it was opened by itself on the Mac, which opens the book.
+  It says "“Dune” is already in your library.", or, when the library lists the book under another title, "“Dune” is already in your library, as “Dune Messiah”."
 - When several things went wrong, the alerts come one after another, those with the same title together, a line each.
 - On the iPhone the alert and the import questions come one after another too, and the alert waits until a sheet or an editor you have open has closed, so it never takes what you typed there with it.
 - On the iPhone it also says why the system's file picker gave no files, when the picker itself failed.

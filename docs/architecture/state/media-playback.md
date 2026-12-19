@@ -71,10 +71,12 @@ The engine's calls into the audio hardware run on a queue of its own, and a call
 - Speech's delegate, `SynthesizerKeeper`, forwards reports on the main thread.
 - How others observe it: the reader sets onWordSpoken, which moves its cursor through the offset map, and, for each play, onUtteranceFinished ([The playback generation](reader-playback.md)), and mirrors whether speech is playing or paused and its speed.
   The position timer, every 0.1 s on the main run loop with SpeechService.positionTimerTolerance, 20 ms, publishes the engine's offset in its own turn through publishRenderedPosition(_:generation:).
-  It sets currentWordRange to the whole `Character` at the offset (so a tick on a tone mark or low surrogate does not re-publish the same character) and calls onWordSpoken with the word at the offset, which wordStarting(at:in:) reads on the main thread through `String.wordRange(at:within:)`, only when the character's start differs from the last one published (lastPublishedPositionOffset).
+  It sets currentWordRange to the whole `Character` at the offset, so a tick on a tone mark or low surrogate does not re-publish the same character.
+  It calls onWordSpoken with the word at the offset, which wordStarting(at:in:) reads on the main thread through `String.wordRange(at:within:)`, only when the character's start differs from the last one published (lastPublishedPositionOffset).
   Each startPositionTracking clears it, so the new timer's first position is always published.
   It drops the position when positionGeneration moved, as a seek or a stop does.
-  There is no positionQueue and no hop to a background queue and back; warmPositionLookup(in:) makes the text's UTF-16 lookup table off the main thread when tracking starts, and `ChapterSpeechCache` warms only the unspaced-script dictionaries (`WordDictionaryWarmUp.shared.prepare(for:)`) that prepared chapters actually use, at `.utility` priority.
+  There is no positionQueue and no hop to a background queue and back; warmPositionLookup(in:) makes the text's UTF-16 lookup table off the main thread when tracking starts.
+  `ChapterSpeechCache` warms only the unspaced-script dictionaries (`WordDictionaryWarmUp.shared.prepare(for:)`) that prepared chapters actually use, at `.utility` priority.
   currentWordRange is a plain property that publishes nothing, since only onWordSpoken carries each word.
   Every utterance a synthesizer callback reports (a word, a start, a pause, a continue, a finish, or a cancel) is held until the callback is handled on the main queue (ReportedUtterance), so a new utterance made at a reused address can never take that callback for its own.
   There the service reads the synthesizer's state from its own synthesizer, never the callback's.

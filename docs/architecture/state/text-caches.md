@@ -165,7 +165,8 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   When textutil's run for the pages failed or timed out, the generation records a note after the version instead (PageReaderVersions.stamp(for:pageRunFailed:previous:), PG16): "1.0.0+failed-once", which the next launch reads again, then "1.0.0+failed", which no launch reads again.
   Only a compound-file Word document older than Word 6, the one thing textutil still reads since 0.4.1, has such a run; an own reading makes no second run, so its book is never noted this way.
   The launch's batch also stamps a book whose content.md it keeps, through BookTextEditSessions.settleKeptText.
-  A book whose file is refused, or gone from its folder, is stamped (`PageReaderVersions.refusalStamp(for:)`, or `Book.refusedReadingNote(stampedBefore:)` when it has no `content.md` here) and not read again until its reader's version or the file (size or modification time) changes; a failure that may pass, or a DAISY or BARD braille book kept as a folder, stamps nothing (`RereadFailure`, `ReaderRefusal`).
+  A book whose file is refused, or gone from its folder, is stamped (`PageReaderVersions.refusalStamp(for:)`, or `Book.refusedReadingNote(stampedBefore:)` when it has no `content.md` here).
+  It is not read again until its reader's version or the file (size or modification time) changes; a failure that may pass, or a DAISY or BARD braille book kept as a folder, stamps nothing (`RereadFailure`, `ReaderRefusal`).
   A fix that lets a reader take a file it refused must raise that reader's version.
   An analysis that carries none leaves the record's own (Book.applyContentAnalysis): an analysis says nothing about which page reader wrote content.md.
 
