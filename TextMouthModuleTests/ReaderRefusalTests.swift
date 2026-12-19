@@ -35,6 +35,15 @@ final class ReaderRefusalTests: XCTestCase {
         }
     }
 
+    /// The final XML parser error need not be the first syntax error. Ask the real reader.
+    func testMalformedXMLStillCountsWhenTheParserReportsAStop() {
+        for document in ["<a><b></a></b>", "<!DOCTYPE a [<!ENTITY x 'value'>]><a/>"] {
+            XCTAssertThrowsError(try PortableXMLDocument(xmlString: document)) { error in
+                XCTAssertTrue(ReaderRefusal.isLasting(error), "\(error)")
+            }
+        }
+    }
+
     /// Compressed bytes that don't unpack, whose error ZIPFoundation has a type for that only it can name: made here as it makes one,
     /// from an archive whose first block is of a kind there isn't.
     func testACompressedPartThatDoesNotUnpackLasts() throws {
@@ -78,7 +87,6 @@ final class ReaderRefusalTests: XCTestCase {
             Archive.ArchiveError.cancelledOperation, Archive.ArchiveError.unwritableArchive, Archive.ArchiveError.unreadableArchive,
             NSError(domain: XMLParser.errorDomain, code: XMLParser.ErrorCode.outOfMemoryError.rawValue),
             NSError(domain: XMLParser.errorDomain, code: XMLParser.ErrorCode.delegateAbortedParseError.rawValue),
-            NSError(domain: XMLParser.errorDomain, code: XMLParser.ErrorCode.internalError.rawValue),
             // The image decoder also uses this when it cannot allocate its drawing context.
             PageImageError.cannotDecode, POSIXError(.ENOMEM),
             POSIXError(.EDEADLK), POSIXError(.ENOSPC), POSIXError(.EIO), POSIXError(.ETIMEDOUT), POSIXError(.ENOENT),

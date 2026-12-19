@@ -44,7 +44,7 @@ package enum ReaderRefusal {
             return true
         // The same of the libraries' own: a page SwiftSoup can't parse, and a ZIP archive that doesn't hold together.
         // ZIPFoundation also reports cancellation, an inaccessible archive and failed writes here.
-        case is SwiftSoup.Exception, Archive.ArchiveError.invalidCRC32, Archive.ArchiveError.invalidEntrySize,
+        case is SwiftSoup.Exception, Archive.ArchiveError.invalidCRC32, Archive.ArchiveError.invalidEntrySize, Archive.ArchiveError.invalidEntryPath,
              Archive.ArchiveError.invalidCompressionMethod, Archive.ArchiveError.invalidLocalHeaderDataOffset,
              Archive.ArchiveError.invalidLocalHeaderSize, Archive.ArchiveError.invalidCentralDirectoryOffset,
              Archive.ArchiveError.invalidCentralDirectorySize, Archive.ArchiveError.invalidCentralDirectoryEntryCount,
@@ -92,13 +92,13 @@ package enum ReaderRefusal {
         case TextutilConverter.Failure.unreadable:
             return true
         default:
-            // Only XML syntax errors. The same domain covers an aborted parse, failure to start,
-            // internal errors and running out of memory. Unknown library errors get another try.
             let failure = error as NSError
             if failure.domain == XMLParser.errorDomain {
-                guard let code = XMLParser.ErrorCode(rawValue: failure.code) else { return false }
-                return (XMLParser.ErrorCode.emptyDocumentError.rawValue...XMLParser.ErrorCode.noDTDError.rawValue)
-                    .contains(code.rawValue)
+                // Foundation reports many syntax errors as 111 after parse() finishes
+                // (PackageSAXParser). The portable reader also uses 1 for declared entities.
+                // Neither a delegate abort (512) nor low memory (2) establishes damage.
+                let syntax = XMLParser.ErrorCode.emptyDocumentError.rawValue...XMLParser.ErrorCode.noDTDError.rawValue
+                return syntax.contains(failure.code) || failure.code == 111 || failure.code == XMLParser.ErrorCode.internalError.rawValue
             }
             // ZIPFoundation keeps the type for compressed bytes that don't unpack to itself.
             return failure.domain == "(extension in ZIPFoundation):Foundation.Data.CompressionError" // l10n: no (an error's domain)
