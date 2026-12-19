@@ -1782,6 +1782,7 @@ targets:
       - TextMouthProductionTests/PhoneImportHoldingTests.swift
       - TextMouthProductionTests/PhoneImportQuestionTests.swift
       - TextMouthProductionTests/PhoneImportWordingTests.swift
+      - TextMouthProductionTests/PhoneIndexRecoveryTests.swift
       - TextMouthProductionTests/PhoneLaunchRequestTests.swift
       - TextMouthProductionTests/PhoneLibraryChoicesTests.swift
       - TextMouthProductionTests/PhoneLibraryOfferTests.swift
