@@ -658729,6 +658729,162 @@
         }
       }
     },
+    "removal.syncSentences" : {
+      "comment" : "Last sentence of a question that removes books or folders, while sync between devices is on. Whatever the listener takes out of the library on this device is deleted on their other devices as well, whichever button of the question they choose.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "المزامنة قيد التشغيل، لذا فإن ما تزيله هنا يُحذف أيضًا على أجهزتك الأخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সিঙ্ক চালু আছে, তাই আপনি এখান থেকে যা সরান তা আপনার অন্য ডিভাইসগুলোতেও মুছে ফেলা হয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Synchronisierung ist an, deshalb wird alles, was du hier entfernst, auch auf deinen anderen Geräten gelöscht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync is on, so what you remove here is also deleted on your other devices."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La sincronización está activada, así que lo que quites aquí también se elimina en tus otros dispositivos."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "همگام‌سازی روشن است، بنابراین هرچه اینجا بردارید در دستگاه‌های دیگر شما هم حذف می‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La synchronisation est activée : ce que vous retirez ici est donc aussi supprimé sur vos autres appareils."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הסנכרון פועל, ולכן מה שתסיר כאן יימחק גם במכשירים האחרים שלך."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "सिंक चालू है, इसलिए आप यहाँ से जो भी हटाते हैं, वह आपके दूसरे डिवाइस पर भी मिटा दिया जाता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sinkronisasi aktif, jadi apa pun yang Anda buang di sini juga dihapus di perangkat Anda yang lain."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La sincronizzazione è attiva, quindi ciò che rimuovi qui viene eliminato anche sugli altri tuoi dispositivi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同期がオンのため、ここで取り除いたものはほかのデバイスでも削除されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "동기화가 켜져 있으므로 여기에서 제거한 항목은 다른 기기에서도 삭제됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Synchronisatie staat aan, dus wat je hier weghaalt, wordt ook op je andere apparaten verwijderd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Synchronizacja jest włączona, więc to, co tutaj usuniesz, zostanie usunięte także na Twoich pozostałych urządzeniach."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A sincronização está ativada, então o que você remove aqui também é excluído nos seus outros dispositivos."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Синхронизация включена, поэтому то, что вы уберёте здесь, будет удалено и на других ваших устройствах."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Synkronisering är på, så det du tar bort här raderas också på dina andra enheter."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "การซิงค์เปิดอยู่ สิ่งที่คุณนำออกที่นี่จึงถูกลบในอุปกรณ์เครื่องอื่นของคุณด้วย"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eşzamanlama açık, bu yüzden burada kaldırdığınız her şey diğer aygıtlarınızda da silinir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Синхронізацію ввімкнено, тому те, що ви вилучаєте тут, видаляється й на інших ваших пристроях."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سنک آن ہے، اس لیے آپ یہاں سے جو کچھ ہٹاتے ہیں وہ آپ کے دوسرے آلات پر بھی حذف ہو جاتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đồng bộ đang bật, nên những gì bạn gỡ ở đây cũng bị xóa trên các thiết bị khác của bạn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同步已打开，因此你在这里移除的内容也会在你的其他设备上删除。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同步已開啟，因此你在這裡移除的內容也會在你的其他裝置上刪除。"
+          }
+        }
+      }
+    },
     "removal.withEllipsis" : {
       "comment" : "Adds an ellipsis to the title of a command, which says a question follows the command: \"Delete Download…\". %@ is the title without the ellipsis.",
       "extractionState" : "manual",
