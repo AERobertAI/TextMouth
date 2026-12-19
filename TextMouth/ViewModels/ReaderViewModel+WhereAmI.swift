@@ -439,7 +439,7 @@ extension ReaderViewModel {
         startPlayHeldByWhereAmI()
     }
 
-    /// On the Mac, how long after a Where Am I announcement ends by itself the book
+    /// How long after a Where Am I announcement ends by itself the book
     /// resumes, or the play it held starts: long enough for the end sound
     /// to play first.
     nonisolated static let whereAmIEndSoundDelay: TimeInterval = 0.3
@@ -575,14 +575,14 @@ extension ReaderViewModel {
     }
 
     /// End a Where Am I announcement that finished by itself: play the end
-    /// sound and resume (immediately on iPhone, after `whereAmIEndSoundDelay` on Mac)
+    /// sound, then, once it has played (`whereAmIEndSoundDelay`), resume
     /// the book the announcement paused, or start the play it held
     /// (`resumeAfterWhereAmIEndSound()`). The synthesizer's delegate calls
     /// it on the main queue, for the announcement speaking
     /// (`whereAmISynthesizerFinished(_:)`); tests call it in the
     /// announcement's place.
     ///
-    /// On the Mac the end sound plays for `whereAmIEndSoundDelay`, a window in which the
+    /// The end sound plays for `whereAmIEndSoundDelay`, a window in which the
     /// announcement no longer speaks but still has the book
     /// (`isWhereAmIEndSoundPlaying`): a chapter's download or a package's
     /// move that ends then holds its audio for the end sound's work, as one
@@ -599,23 +599,23 @@ extension ReaderViewModel {
     func whereAmIAnnouncementFinished() {
         isWhereAmISpeaking = false
         soundEffectService?.play(for: .whereAmIEnd)
-        // Resume only the book paused by this announcement or a Play
-        // held for it. A book already paused or stopped stays that way.
+        // The book the announcement paused as it played resumes once the
+        // end sound has played; a book paused or stopped before it stays as
+        // it was, unless a Play was held for it.
         if wasPlayingBeforeWhereAmI {
             wasPlayingBeforeWhereAmI = false
             isWhereAmIResumePending = true
         }
-        #if os(iOS)
-        // A system UI sound can overlap the book. There is no silent
-        // interval to hold in the background, even with effects enabled.
-        resumeAfterWhereAmIEndSound()
-        #else
-        // Only the Mac reserves an interval for the end sound.
+        // The window opens; the work below closes it.
         isWhereAmIEndSoundPlaying = true
+        #if os(iOS)
+        // Nothing of the book plays while the end sound does, and the book it
+        // paused resumes only after it.
+        phoneHooks.silentGapBegan?()
+        #endif
         afterWhereAmIEndSound { [weak self] in
             self?.resumeAfterWhereAmIEndSound()
         }
-        #endif
     }
 
     /// Runs `work` once the end sound of an announcement that ended by
@@ -636,7 +636,7 @@ extension ReaderViewModel {
     /// the book meanwhile took the resume (`isWhereAmIResumePending`), and
     /// the play it held starts (`startPlayHeldByWhereAmI()`).
     private func resumeAfterWhereAmIEndSound() {
-        // Release the Mac hold. On iPhone there was no hold.
+        // The end sound has played: audio may start again.
         isWhereAmIEndSoundPlaying = false
         if isWhereAmIResumePending {
             isWhereAmIResumePending = false

@@ -125,17 +125,17 @@ final class PhoneRecordingInputsTests: XCTestCase {
         ))
     }
 
-    /// In the iOS branch, finishing the announcement must resume directly.
-    /// The Mac's timer and silent background gap would delay the book.
-    func testPhoneDoesNotWaitForTheSummaryEndCue() throws {
+    /// Finishing Where Am I waits for the 250 ms end sound on both platforms
+    /// and opens the iOS background silent-gap hold so the book never resumes
+    /// underneath the end chime.
+    func testPhoneWaitsForTheSummaryEndCueWithSilentGap() throws {
         let reader = try source("ViewModels/ReaderViewModel+WhereAmI.swift")
         let finish = try XCTUnwrap(reader.range(of: "func whereAmIAnnouncementFinished()"))
-        let phone = try XCTUnwrap(reader.range(of: "#if os(iOS)", range: finish.upperBound..<reader.endIndex))
-        let other = try XCTUnwrap(reader.range(of: "#else", range: phone.upperBound..<reader.endIndex))
-        let code = reader[phone.upperBound..<other.lowerBound]
-        XCTAssertTrue(code.contains("resumeAfterWhereAmIEndSound()"))
-        XCTAssertFalse(code.contains("afterWhereAmIEndSound {"))
-        XCTAssertFalse(code.contains("silentGapBegan"))
+        let end = try XCTUnwrap(reader.range(of: "private func afterWhereAmIEndSound", range: finish.upperBound..<reader.endIndex))
+        let code = reader[finish.upperBound..<end.lowerBound]
+        XCTAssertTrue(code.contains("isWhereAmIEndSoundPlaying = true"))
+        XCTAssertTrue(code.contains("phoneHooks.silentGapBegan?()"))
+        XCTAssertTrue(code.contains("afterWhereAmIEndSound {"))
     }
 
     /// Check the iPhone wiring without playing audio. Effects use AVAudioPlayer
