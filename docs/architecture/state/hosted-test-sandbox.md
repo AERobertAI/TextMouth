@@ -210,10 +210,10 @@ The microphone.
   Every other recording test hands the recorder an answer of its own (FakeMicrophonePermission) and a capture backend that writes CAF files of generated sound (FakeCaptureBackend), so the suite needs neither a microphone nor the permission.
 
 ## Speech a hosted test makes
-<!-- id: speech-hosted-test-makes; keys: FU41, beep, NSBeep, AVSpeechSynthesizer, audible, mute, silent suite, hosted-sound; src: TextMouthProductionTests/StoppableSynthesizerSpeechTests.swift, TextMouthProductionTests/SilentSpeechTestSupport.swift, TextMouthProductionTests/SpeechStopSameTurnProbeTests.swift, TextMouthProductionTests/IntegrationTestSupport.swift, TextMouthProductionTests/SoundEffectTestSupport.swift, TextMouthProductionTests/SpeechEngineQueueTests.swift, TextMouthProductionTests/SpeechEngineTestSupport.swift, TextMouthProductionTests/ViewsAndWindowsTestSupport.swift, Scripts/test/trap-lint.py, TextMouth/Services/SpeechService.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift, TextMouth/Phone/PhoneSettingsVoicePreview.swift; status: incomplete; issues: FU38 -->
+<!-- id: speech-hosted-test-makes; keys: FU41, beep, NSBeep, AVSpeechSynthesizer, audible, mute, silent suite, hosted-sound; src: TextMouthProductionTests/SpeechPreparationCacheTests.swift, TextMouthProductionTests/PreRenderedSpeechInvalidationTests.swift, TextMouthProductionTests/StoppableSynthesizerSpeechTests.swift, TextMouthProductionTests/SilentSpeechTestSupport.swift, TextMouthProductionTests/SpeechStopSameTurnProbeTests.swift, TextMouthProductionTests/IntegrationTestSupport.swift, TextMouthProductionTests/SoundEffectTestSupport.swift, TextMouthProductionTests/SpeechEngineQueueTests.swift, TextMouthProductionTests/SpeechEngineTestSupport.swift, TextMouthProductionTests/ViewsAndWindowsTestSupport.swift, Scripts/test/trap-lint.py, TextMouth/Services/SpeechService.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift, TextMouth/Phone/PhoneSettingsVoicePreview.swift; status: incomplete; issues: FU70 -->
 
-A real `SpeechService` that is asked to speak is heard through the speakers, and a stop sent in the turn of the speak is not trusted to prevent it: the synthesizer refuses a stop sent before it starts the utterance, then speaks it to its end ([why](media-playback-speech-stops.md)).
-A test did read its text aloud on the development Mac until its host was ended (B53).
+A stop sent before speech starts can be refused, and even a [second stop at the start](media-playback-speech-stops.md) may let the first sound through.
+A hosted test must silence speech before it hands over any text.
 
 - Owner: `SilentSpeechTestSupport.swift`.
   `SpeechService.silenceDirectSpeechForTesting()` hands every utterance to a recorder that does nothing (`_directUtteranceRecorderForTesting`), so nothing starts and no callback or watchdog comes, and what speech decides before it hands an utterance over is as in the app.
@@ -221,6 +221,8 @@ A test did read its text aloud on the development Mac until its host was ended (
   A recorder the test set already is kept.
 - Every real speech service a test makes, itself or through a reader, is silenced in the function that makes it, or the test runs on GitHub only (`TestMachine.skipUnlessGitHubRunner`).
   `world.openReader` (`IntegrationTestSupport.swift`) silences the readers it makes, and the iPhone sessions' tests use it as their reader maker.
+  The reader helpers in `SpeechPreparationCacheTests` and `PreRenderedSpeechInvalidationTests` silence only direct speech.
+  Their callers supply the Where Am I? recorder (FU70).
   `trap-lint.py`'s `real-speech` rule fails a line that makes one otherwise (see [Check the lines a branch adds](../../developer/testing-tools.md#check-the-lines-a-branch-adds)).
 - GitHub alone measures real speech in `SpeechStopSameTurnProbeTests` (SPEECHSTOP lines) and `StoppableSynthesizerSpeechTests` (STOPPABLE lines).
 - Sound effects: every `SoundEffectService` a test makes is given `SilentSoundEffectPlayer()` (`SoundEffectTestSupport.swift`), or `HeldSoundEffectPlayer` where the test checks the sounds asked for.
@@ -236,7 +238,7 @@ A test did read its text aloud on the development Mac until its host was ended (
 - The audiobook player and the rendered-audio engine, measured on GitHub by a probe: 315 tests start the player and 22 an engine on the default output device.
   Every file played is silent, or on purpose not audio at all, and every engine plays zeros, so nothing is heard, but they do open the device.
   A tool that stops a run at any use of the output device would stop it early.
-- Where Am I?, Speak Info and the voice previews speak through a `StoppableSynthesizer`, whose stop holds before speech starts.
+- Where Am I?, spoken summaries and voice previews use a `StoppableSynthesizer`, which sends another stop if speech starts after the first stop.
   The real-synthesizer rule in `trap-lint.py` rejects a `StoppableSynthesizer`, `LibraryInfoSpeaker`, `PhoneSpeakInfo` or `PhoneSettingsVoicePreview` made without a test synthesizer outside GitHub-only tests.
   A test that reaches one through a view still gets the real synthesizer.
 
