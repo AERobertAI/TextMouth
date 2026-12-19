@@ -429,6 +429,14 @@ private struct SyncApplier {
     /// The winning value of a reading list option, noting that it was applied.
     private mutating func option(_ option: SyncListOption) -> JSONValue? {
         guard let entry = entries[.readingListOption(option)] else { return nil }
+        // Acknowledge only a value we can apply. Otherwise the next
+        // record would overwrite the new choice with our old default.
+        switch option {
+        case .continuation:
+            guard entry.value.stringValue.flatMap(ReadingList.Continuation.init(rawValue:)) != nil else { return nil }
+        case .skipsFinished, .removesFinished:
+            guard flag(in: entry.value) != nil else { return nil }
+        }
         appliedKeys.insert(entry.key)
         return entry.value
     }
@@ -484,7 +492,7 @@ private struct SyncApplier {
     /// folder plan lands it.
     private mutating func apply(_ group: [SyncFeedField: SyncEntry], to feed: Feed) -> Feed {
         var feed = feed
-        for field in SyncFeedValues.feedFields {
+        for field in SyncFeedValues.feedFields where SyncFeedValues.canSync(field, in: feed) {
             guard let entry = group[field] else { continue }
             let local = SyncFeedValues.value(of: field, in: feed)
             if !SyncValueCoding.isSame(local, entry.value, for: entry.key) {

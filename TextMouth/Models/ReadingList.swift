@@ -17,6 +17,15 @@ struct UnreadableFields: Hashable, Sendable {
     /// Kept data contributes nothing to the owner's hash.
     func hash(into hasher: inout Hasher) {}
 
+    /// Keep a future option object whole if it also has new keys.
+    /// Nested options may be outside the index's unknown-key scan.
+    mutating func keepExtras<Key: CodingKey>(_ type: Key.Type, from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: AnyCodingKey.self)
+        if container.allKeys.contains(where: { Key(stringValue: $0.stringValue) == nil }) {
+            whole = try JSONValue(from: decoder)
+        }
+    }
+
     /// Read a known key, keeping an unrecognized value beside its fallback.
     mutating func read<Value: Decodable, Key: CodingKey>(
         _ type: Value.Type, _ key: Key, in container: KeyedDecodingContainer<Key>

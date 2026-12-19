@@ -237,6 +237,33 @@ final class SyncProjectionTests: XCTestCase {
         XCTAssertEqual(try decoder.decode(JSONValue.self, from: value), try decoder.decode(JSONValue.self, from: saved))
     }
 
+    /// A future feed or folder option is kept in its file. The feed's
+    /// fallback must neither travel nor acknowledge an incoming choice.
+    func testUnknownFeedAndFolderChoicesStayOnDisk() throws {
+        let decoder = JSONDecoder(), encoder = JSONEncoder()
+        let options = Data(#"{"continuation":"later","skipsFinished":true,"predownloadsNext":false}"#.utf8)
+        let policy = Data(#"{"items":"later","newestCount":10}"#.utf8)
+        var folder = BookFolder(name: "Interviews")
+        folder.listeningOptions = try decoder.decode(ListeningOptions.self, from: options)
+        var feed = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.com/feed")), folderID: folder.id, subscribedDate: Date())
+        feed.listeningOptions = folder.listeningOptions
+        feed.itemPolicyOverride = try decoder.decode(FeedItemPolicy.self, from: policy)
+        let library = Library(folders: [folder])
+        let projection = SyncProjection.of(library, contents: [:], feeds: [feed])
+        let listen = Fixtures.entry(.feed(feed.id, .listening), .null, wall: 2)
+        let items = Fixtures.entry(.feed(feed.id, .itemPolicy), .null, wall: 2)
+        let next = Fixtures.entry(.readingListOption(.continuation), .string("later"), wall: 2)
+        let app = SyncMerge.apply(Fixtures.registers([listen, items, next]), to: library, feeds: [feed], voices: nil)
+        XCTAssertNil(projection.values[listen.key])
+        XCTAssertNil(projection.values[items.key])
+        XCTAssertTrue(app.appliedKeys.isDisjoint(with: [listen.key, items.key, next.key]))
+        let saved = try decoder.decode(JSONValue.self, from: encoder.encode(feed))
+        let savedFolder = try decoder.decode(JSONValue.self, from: encoder.encode(folder))
+        XCTAssertEqual(saved["itemPolicyOverride"], try decoder.decode(JSONValue.self, from: policy))
+        XCTAssertEqual(saved["listeningOptions"], try decoder.decode(JSONValue.self, from: options))
+        XCTAssertEqual(savedFolder["listeningOptions"], saved["listeningOptions"])
+    }
+
     // MARK: After the library's index was lost (B98)
 
     /// A library as the sync recorded it: a shelf with a folder inside it, a book in each, a book at the top, and a
