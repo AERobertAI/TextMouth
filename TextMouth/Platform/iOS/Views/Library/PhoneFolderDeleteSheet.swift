@@ -71,7 +71,7 @@ struct PhoneFolderDeleteQuestion: View {
             }
             Button(PhoneAppWording.cancel, role: .cancel) {}
         } message: {
-            Text(wording?.confirmationMessage ?? "")
+            Text(wording?.confirmationMessage(syncIsOn: SyncCenter.shared.status.isOn) ?? "")
         }
         .task {
             await focusQuestion()
