@@ -1306,16 +1306,15 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     /// sheet must receive a fresh turn with the very same decision.
     func testDisplacedQuestionReturnsAndReleasesTheNextAlert() throws {
         model.watchesPhoneImportSheet = true
-        var covered = false
-        model.isScreenCovered = { covered }
+        model.isScreenCovered = { false }
         try importFile("Rosters")
         try importFile("Rosters")
         let first = try XCTUnwrap(PhoneImportQuestion.toShow(in: model))
-        covered = true
+        model.isScreenCovered = { true }
         model.presentAlert("After")
         waitForWordsAfterAnswers()
         XCTAssertEqual(PhoneImportQuestion.toShow(in: model), first)
-        covered = false
+        model.isScreenCovered = { false }
         XCTAssertTrue(eventually(within: 10) { self.model.phoneImportSheet == nil })
         XCTAssertFalse(model.showError)
         XCTAssertTrue(eventually(within: 10) { PhoneImportQuestion.toShow(in: self.model) == first })
