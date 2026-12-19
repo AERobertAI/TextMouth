@@ -30,11 +30,15 @@ final class PhoneTimerAndMoveVoiceOverUITests: TextMouthUITestCase {
 
     /// Turns VoiceOver on until the test ends, and returns the record of what it says at `place`, or stops the test with
     /// the record's lines. The screen is opened first: with VoiceOver on, a tap only moves VoiceOver.
+    ///
+    /// From here on a failure doesn't stop the test, so that one wrong place or missing sentence hides no other: these
+    /// tests run only by hand, and a whole run on GitHub is the price of each answer. A press that never takes still does.
     @available(iOS 27.0, *)
     private func turnOnVoiceOver(at place: String) throws -> VoiceOverProbeRecord {
         let service = XCUIDevice.shared.voiceOverService
         let record = VoiceOverProbeRecord(place: place, budget: VoiceOverProbeUITests.budget)
         turnVoiceOverOffAtTheEnd(service, record: record)
+        continueAfterFailure = true
         guard record.action("enable", { try service.enable() }) else {
             throw VoiceOverTestStopped(what: "VoiceOver did not start", lines: record.lines)
         }
@@ -44,8 +48,9 @@ final class PhoneTimerAndMoveVoiceOverUITests: TextMouthUITestCase {
     // MARK: - Where VoiceOver Is, and What It Said
 
     /// Presses `element` under VoiceOver until `isDone`, and fails unless VoiceOver is then on the element whose words
-    /// begin with `place`. Returns everything VoiceOver said by itself after the press. Its place is read by a move back
-    /// and a move forward again, since `currentSpeech` gives only the last thing said, which may be an announcement.
+    /// hold `place` (VoiceOver may put a word of its own first, such as "selected"). Returns everything VoiceOver said by
+    /// itself after the press. Its place is read by a move back and a move forward again, since `currentSpeech` gives only
+    /// the last thing said, which may be an announcement.
     @available(iOS 27.0, *)
     private func press(
         _ element: XCUIElement,
@@ -62,7 +67,7 @@ final class PhoneTimerAndMoveVoiceOverUITests: TextMouthUITestCase {
         record.speech("moveBackward to read VoiceOver's place") { try service.moveBackward() }
         let words = record.speech("moveForward to read VoiceOver's place") { try service.moveForward() }
         XCTAssertEqual(
-            words?.hasPrefix(place), true,
+            words?.contains(place), true,
             "VoiceOver is not on \"\(place)\" after \(name):\n\(record.lines.joined(separator: "\n"))", file: file, line: line
         )
         return heard
@@ -113,7 +118,7 @@ final class PhoneTimerAndMoveVoiceOverUITests: TextMouthUITestCase {
         let service = XCUIDevice.shared.voiceOverService
         let command = app.buttons["Move to Library…"]
         let sheet = app.navigationBars["Move “\(StandInFeed.newestEpisode)” to Library"]
-        let moved = "It's a book of your library now"
+        let moved = "It's a library book now"
         // The sheet's two ways out, each after the sheet is opened from the menu.
         for (way, saysItMoved) in [("Cancel", false), ("Move", true)] {
             let menu = app.buttons["Book Actions"]
