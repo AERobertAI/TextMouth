@@ -589,6 +589,14 @@ final class AudioOriginalPolicyTests: XCTestCase {
             AudioEditingSettingsWording.explanation(.delete),
             "No original is kept: edits change the audio in place, and saved edits can't be undone."
         )
+        // A change reaches only what is saved from then on (FU29). That is
+        // text under the controls, and the hint no longer says otherwise.
+        XCTAssertEqual(
+            AudioEditingSettingsWording.policyCaption(.keep),
+            "Originals are kept until the book is removed. A change applies to recordings and edits you save from now on. "
+                + "Originals already kept stay at least as long as before."
+        )
+        XCTAssertFalse(AudioEditingSettingsWording.policyHint.contains("already kept"), AudioEditingSettingsWording.policyHint)
         let model = AudioEditingSettingsModel(store: store)
         var changes = 0
         let subscription = model.objectWillChange.sink { changes += 1 }

@@ -65,8 +65,8 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
         XCTAssertEqual(days.value(after: 365, going: .up), 365)
     }
 
-    /// The sweep uses the new time for an unstamped book. A saved policy
-    /// travels with its book, even if this device now deletes immediately.
+    /// The setting's time runs to the second. A book keeps the setting it
+    /// was last saved under, even if this device now keeps no original.
     func testStorageOriginalAudioDeadlineAndSavedPolicy() {
         let store = makeSandboxedPreferences("PhoneOriginal")
         let settings = AudioEditingSettingsModel(store: store, locate: { nil })

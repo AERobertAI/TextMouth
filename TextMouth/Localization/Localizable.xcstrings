@@ -8893,6 +8893,162 @@
         }
       }
     },
+    "audioEditingSettings.changesApply" : {
+      "comment" : "Under Storage settings' Original audio choice: which books a change of it reaches. Originals are the audio from before any edit.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يسري التغيير على التسجيلات والتعديلات التي تحفظها من الآن فصاعدًا. وتبقى الأصول المحتفَظ بها بالفعل مدة لا تقل عن السابق."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "পরিবর্তনটি এখন থেকে আপনি যেসব রেকর্ডিং ও সম্পাদনা সংরক্ষণ করেন, সেগুলোতে প্রযোজ্য হয়। ইতিমধ্যে রাখা মূল অডিও অন্তত আগের সমান সময় থাকে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eine Änderung gilt für Aufnahmen und Bearbeitungen, die du ab jetzt sicherst. Bereits aufbewahrte Originale bleiben mindestens so lange wie bisher."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A change applies to recordings and edits you save from now on. Originals already kept stay at least as long as before."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un cambio se aplica a las grabaciones y ediciones que guardes a partir de ahora. Los originales ya conservados se quedan al menos tanto tiempo como antes."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تغییر روی ضبط‌ها و ویرایش‌هایی اعمال می‌شود که از این پس ذخیره می‌کنید. نسخه‌های اصلی که از قبل نگه داشته شده‌اند، دست‌کم به همان مدت قبلی می‌مانند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un changement s’applique aux enregistrements et aux modifications que vous enregistrez à partir de maintenant. Les originaux déjà conservés restent au moins aussi longtemps qu’avant."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "שינוי חל על הקלטות ועריכות שתשמור מעכשיו. מקורות שכבר נשמרו יישארו לפחות אותו משך זמן כמו קודם."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "बदलाव उन रिकॉर्डिंग और संपादनों पर लागू होता है जिन्हें आप अब से सहेजते हैं। पहले से रखे गए मूल ऑडियो कम से कम उतने ही समय तक रहते हैं जितने पहले रहते।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Perubahan berlaku untuk rekaman dan edit yang Anda simpan mulai sekarang. Audio asli yang sudah dipertahankan tetap disimpan setidaknya selama sebelumnya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il cambiamento vale per le registrazioni e le modifiche che salvi da ora in poi. Gli originali già conservati restano almeno quanto prima."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "変更は、これから保存する録音と編集に適用されます。すでに保持されている元のオーディオは、少なくともこれまでと同じ期間残ります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "변경은 지금부터 저장하는 녹음과 편집에 적용됩니다. 이미 보관된 원본은 적어도 이전과 같은 기간 동안 유지됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Een wijziging geldt voor opnamen en bewerkingen die je vanaf nu bewaart. Originelen die al worden bewaard, blijven minstens even lang als voorheen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zmiana dotyczy nagrań i edycji, które zachowasz od teraz. Oryginały już zachowane pozostają co najmniej tak długo jak dotąd."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Uma alteração vale para as gravações e edições que você salvar a partir de agora. Os originais já mantidos ficam pelo menos pelo mesmo tempo de antes."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Изменение относится к записям и правкам, которые вы сохраните с этого момента. Уже сохранённые оригиналы хранятся не меньше, чем прежде."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "En ändring gäller inspelningar och redigeringar som du sparar från och med nu. Original som redan behållits finns kvar minst lika länge som förut."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "การเปลี่ยนแปลงมีผลกับการบันทึกเสียงและการแก้ไขที่คุณบันทึกนับจากนี้ ต้นฉบับที่เก็บไว้แล้วจะยังอยู่อย่างน้อยนานเท่าเดิม"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Değişiklik, bundan sonra kaydettiğiniz kayıtlara ve düzenlemelere uygulanır. Zaten saklanan orijinaller en az önceki kadar uzun süre kalır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Зміна застосовується до записів і правок, які ви збережете відтепер. Уже збережені оригінали зберігаються щонайменше стільки ж, як раніше."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تبدیلی ان ریکارڈنگز اور ترامیم پر لاگو ہوتی ہے جو آپ اب سے محفوظ کرتے ہیں۔ پہلے سے رکھے گئے اصل کم از کم پہلے جتنی مدت تک رہتے ہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Thay đổi áp dụng cho các bản ghi âm và chỉnh sửa bạn lưu từ bây giờ. Các bản gốc đã được giữ vẫn ở lại ít nhất lâu như trước."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "更改适用于你从现在起存储的录音和编辑。已保留的原始音频保留的时间不会比之前短。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "更改會套用到你從現在起儲存的錄音和編輯。已保留的原始檔保留的時間不會比之前短。"
+          }
+        }
+      }
+    },
     "audioEditingSettings.choiceTitle.delete" : {
       "comment" : "Choice of the Original audio picker: keep no original audio.",
       "extractionState" : "manual",
@@ -9201,162 +9357,6 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "保留指定天數"
-          }
-        }
-      }
-    },
-    "audioEditingSettings.cleanup" : {
-      "comment" : "Original audio in iPhone Settings. The original is the audio before editing. A book can carry its own retention period.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "عند بدء التشغيل وبعد الحفظ، يحذف TextMouth النسخ الأصلية التي انتهت مدة الاحتفاظ بها. تتبع الكتب سياسة الاحتفاظ المحفوظة فيها إن وجدت."
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "চালু হওয়ার সময় ও সংরক্ষণের পরে TextMouth মেয়াদ শেষ হওয়া মূল অডিও মুছে দেয়। বইয়ে সংরক্ষিত নিয়ম থাকলে সেই নিয়ম প্রযোজ্য হয়।"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Beim Start und nach dem Speichern löscht TextMouth Originale nach Ablauf der Aufbewahrungsfrist. Für Bücher mit einer gespeicherten Regel gilt diese Regel."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "At launch and after saves, TextMouth deletes expired originals. Books with a saved policy follow it."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Al iniciar y después de guardar, TextMouth elimina los originales cuyo plazo ha vencido. Si un libro tiene una política guardada, se aplica esa política."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "هنگام راه‌اندازی و پس از ذخیره، TextMouth نسخه‌های اصلی را که مهلت نگهداری‌شان گذشته حذف می‌کند. اگر کتابی قاعدهٔ ذخیره‌شده‌ای دارد، همان قاعده اعمال می‌شود."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Au démarrage et après chaque enregistrement, TextMouth supprime les originaux dont la durée de conservation a expiré. Si une règle est enregistrée dans un livre, elle s’applique à ce livre."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "בהפעלה ואחרי שמירה, TextMouth מוחק קובצי מקור שתקופת שמירתם הסתיימה. אם בספר שמורה מדיניות, היא חלה עליו."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "शुरू होने पर और सहेजने के बाद TextMouth वे मूल ऑडियो मिटा देता है जिनकी अवधि पूरी हो गई है। किसी किताब में कोई नियम सहेजा है तो उसी का पालन होता है।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Saat dibuka dan setelah penyimpanan, TextMouth menghapus berkas asli yang masa simpannya habis. Buku dengan aturan tersimpan mengikuti aturan tersebut."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "All’avvio e dopo il salvataggio, TextMouth elimina gli originali il cui periodo di conservazione è scaduto. Se nel libro è salvata una regola, viene applicata quella."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "起動時と保存後に、TextMouthは保存期間の過ぎたオリジナルを削除します。ブックに保存済みのルールがある場合は、そのルールが適用されます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "앱을 시작할 때와 저장한 후에 TextMouth가 보관 기간이 지난 원본을 삭제합니다. 책에 저장된 정책이 있으면 해당 정책을 따릅니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Bij het opstarten en na het bewaren verwijdert TextMouth originelen waarvan de bewaartermijn is verstreken. Voor boeken met een bewaarde regel geldt die regel."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Przy uruchomieniu i po zapisaniu TextMouth usuwa oryginały, których okres przechowywania minął. Jeśli w książce zapisano regułę, obowiązuje ta reguła."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Ao iniciar e após salvar, o TextMouth apaga os originais cujo prazo de retenção expirou. Se o livro tiver uma regra salva, ela será aplicada."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "При запуске и после сохранения TextMouth удаляет оригиналы с истёкшим сроком хранения. Если в книге сохранено правило, применяется оно."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Vid start och efter att du sparat tar TextMouth bort original vars lagringstid har gått ut. Böcker med en sparad regel följer den."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "เมื่อเปิดแอปและหลังจากบันทึก TextMouth จะลบต้นฉบับที่หมดระยะเวลาเก็บไว้ หากหนังสือมีกฎที่บันทึกไว้ จะใช้กฎนั้น"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "TextMouth açılışta ve kaydettikten sonra saklama süresi dolan özgün dosyaları siler. Kitapta kayıtlı bir kural varsa o kural uygulanır."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Під час запуску й після збереження TextMouth видаляє оригінали, термін зберігання яких минув. Якщо в книзі збережено правило, діє саме воно."
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "شروع ہوتے وقت اور محفوظ کرنے کے بعد TextMouth وہ اصل آڈیو حذف کر دیتا ہے جس کی مدت ختم ہو گئی ہو۔ اگر کتاب میں کوئی اصول محفوظ ہے تو وہی لاگو ہوتا ہے۔"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Khi khởi động và sau khi lưu, TextMouth xóa các bản gốc đã hết hạn lưu giữ. Nếu sách có quy tắc đã lưu thì quy tắc đó được áp dụng."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "启动时和保存后，TextMouth 会删除超出保留期限的原始音频。如果书中存有保留规则，则按该规则处理。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "啟動時和儲存後，TextMouth 會刪除超過保留期限的原始音訊。若書中已儲存保留規則，就會套用該規則。"
           }
         }
       }
@@ -11114,157 +11114,157 @@
       }
     },
     "audioEditingSettings.policyHint" : {
-      "comment" : "Hint of the Original audio picker in Storage settings (Audio Editing): what an original is, what keeping it costs (345 MB is for an hour of a recording), and that a change reaches originals already kept.",
+      "comment" : "Hint of the Original audio picker in Storage settings (Audio Editing) and in the audio editor's Audio Info: what an original is, what keeping it costs (345 MB is for an hour of a recording), and that a library in the cloud holds it too.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "الأصل هو النسخة بلا فقدان التي يُحفظ منها التسجيل، أو نسخة من ملف الكتاب الصوتي قبل أول تعديل له. يتيح الاحتفاظ به التراجع عن كل تعديل دون فقدان؛ ويكلّف أصل التسجيل نحو 345 ميغابايت في الساعة. ويسري أي تغيير أيضًا على الأصول المحتفَظ بها بالفعل، وفي مكتبة سحابية يُزامَن الأصل مع كتابه."
+            "value" : "الأصل هو النسخة بلا فقدان التي يُحفظ منها التسجيل، أو نسخة من ملف الكتاب الصوتي قبل أول تعديل له. يتيح الاحتفاظ به التراجع عن كل تعديل دون فقدان؛ ويكلّف أصل التسجيل نحو 345 ميغابايت في الساعة. وفي مكتبة سحابية يُزامَن الأصل مع كتابه."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "মূল অডিও হলো সেই ক্ষতিহীন টেক, যা থেকে রেকর্ডিং সংরক্ষিত হয়, অথবা অডিওবুকের ফাইলের প্রথম সম্পাদনার আগের একটি কপি। এটি রাখলে প্রতিটি সম্পাদনা কোনো ক্ষতি ছাড়াই পূর্বাবস্থায় ফেরানো যায়; রেকর্ডিংয়ের মূল অডিওতে প্রতি ঘণ্টায় প্রায় 345 MB লাগে। কোনো পরিবর্তন ইতিমধ্যে রাখা মূল অডিওতেও প্রযোজ্য হয়, এবং ক্লাউড লাইব্রেরিতে মূল অডিও তার বইয়ের সঙ্গে সিঙ্ক হয়।"
+            "value" : "মূল অডিও হলো সেই ক্ষতিহীন টেক, যা থেকে রেকর্ডিং সংরক্ষিত হয়, অথবা অডিওবুকের ফাইলের প্রথম সম্পাদনার আগের একটি কপি। এটি রাখলে প্রতিটি সম্পাদনা কোনো ক্ষতি ছাড়াই পূর্বাবস্থায় ফেরানো যায়; রেকর্ডিংয়ের মূল অডিওতে প্রতি ঘণ্টায় প্রায় 345 MB লাগে। ক্লাউড লাইব্রেরিতে মূল অডিও তার বইয়ের সঙ্গে সিঙ্ক হয়।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Das Original ist die verlustfreie Aufnahme, aus der eine Aufnahme gesichert wird, oder eine Kopie der Datei eines Hörbuchs von vor seiner ersten Bearbeitung. Wird es aufbewahrt, lässt sich jede Bearbeitung verlustfrei widerrufen; bei einer Aufnahme kostet das etwa 345 MB pro Stunde. Eine Änderung gilt auch für bereits aufbewahrte Originale, und in einer Cloud-Bibliothek wird ein Original mit seinem Buch synchronisiert."
+            "value" : "Das Original ist die verlustfreie Aufnahme, aus der eine Aufnahme gesichert wird, oder eine Kopie der Datei eines Hörbuchs von vor seiner ersten Bearbeitung. Wird es aufbewahrt, lässt sich jede Bearbeitung verlustfrei widerrufen; bei einer Aufnahme kostet das etwa 345 MB pro Stunde. In einer Cloud-Bibliothek wird ein Original mit seinem Buch synchronisiert."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The original is the lossless take a recording is saved from, or a copy of an audiobook's file from before its first edit. Keeping it lets every edit be undone without loss; a recording's costs about 345 MB an hour. A change also applies to originals already kept, and in a cloud library an original syncs with its book."
+            "value" : "The original is the lossless take a recording is saved from, or a copy of an audiobook's file from before its first edit. Keeping it lets every edit be undone without loss; a recording's costs about 345 MB an hour. In a cloud library an original syncs with its book."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "El original es la toma sin pérdida desde la que se guarda una grabación, o una copia del archivo de un audiolibro de antes de su primera edición. Conservarlo permite deshacer cada edición sin pérdida; el de una grabación ocupa unos 345 MB por hora. Un cambio también se aplica a los originales ya conservados, y en una biblioteca en la nube un original se sincroniza con su libro."
+            "value" : "El original es la toma sin pérdida desde la que se guarda una grabación, o una copia del archivo de un audiolibro de antes de su primera edición. Conservarlo permite deshacer cada edición sin pérdida; el de una grabación ocupa unos 345 MB por hora. En una biblioteca en la nube, un original se sincroniza con su libro."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "نسخه‌ی اصلی همان ضبط بدون اتلاف است که ضبط از آن ذخیره می‌شود، یا نسخه‌ای از فایل یک کتاب صوتی پیش از اولین ویرایش. نگه داشتن آن باعث می‌شود هر ویرایش بدون اتلاف قابل واگرد باشد؛ نسخه‌ی اصلی یک ضبط حدود 345 مگابایت در ساعت جا می‌گیرد. تغییر روی نسخه‌های اصلی که از قبل نگه داشته شده‌اند هم اعمال می‌شود، و در کتابخانه ابری، نسخه‌ی اصلی با کتاب خود همگام می‌شود."
+            "value" : "نسخه‌ی اصلی همان ضبط بدون اتلاف است که ضبط از آن ذخیره می‌شود، یا نسخه‌ای از فایل یک کتاب صوتی پیش از اولین ویرایش. نگه داشتن آن باعث می‌شود هر ویرایش بدون اتلاف قابل واگرد باشد؛ نسخه‌ی اصلی یک ضبط حدود 345 مگابایت در ساعت جا می‌گیرد. در کتابخانه ابری، نسخه‌ی اصلی با کتاب خود همگام می‌شود."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "L’original est la prise sans perte dont un enregistrement est issu, ou une copie du fichier d’un livre audio d’avant sa première modification. Le conserver permet d’annuler chaque modification sans perte ; celui d’un enregistrement occupe environ 345 Mo par heure. Un changement s’applique aussi aux originaux déjà conservés, et dans une bibliothèque dans le cloud, un original se synchronise avec son livre."
+            "value" : "L’original est la prise sans perte dont un enregistrement est issu, ou une copie du fichier d’un livre audio d’avant sa première modification. Le conserver permet d’annuler chaque modification sans perte ; celui d’un enregistrement occupe environ 345 Mo par heure. Dans une bibliothèque dans le cloud, un original se synchronise avec son livre."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "המקור הוא הגרסה ללא אובדן שממנה נשמרת הקלטה, או עותק של קובץ של ספר שמע מלפני העריכה הראשונה שלו. שמירתו מאפשרת לבטל כל עריכה ללא אובדן; מקור של הקלטה תופס כ-345 MB לשעה. שינוי חל גם על מקורות שכבר נשמרו, וכשהספרייה בענן, המקור מסתנכרן עם הספר שלו."
+            "value" : "המקור הוא הגרסה ללא אובדן שממנה נשמרת הקלטה, או עותק של קובץ של ספר שמע מלפני העריכה הראשונה שלו. שמירתו מאפשרת לבטל כל עריכה ללא אובדן; מקור של הקלטה תופס כ-345 MB לשעה. כשהספרייה בענן, המקור מסתנכרן עם הספר שלו."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "मूल ऑडियो वह लॉसलेस टेक है जिससे रिकॉर्डिंग सहेजी जाती है, या किसी ऑडियोबुक की फ़ाइल की वह प्रति जो उसके पहले संपादन से पहले की है। इसे रखने से हर संपादन बिना नुकसान के पूर्ववत किया जा सकता है; रिकॉर्डिंग का मूल ऑडियो प्रति घंटे लगभग 345 MB लेता है। बदलाव पहले से रखे गए मूल ऑडियो पर भी लागू होता है, और क्लाउड लाइब्रेरी में मूल ऑडियो अपनी पुस्तक के साथ सिंक होता है।"
+            "value" : "मूल ऑडियो वह लॉसलेस टेक है जिससे रिकॉर्डिंग सहेजी जाती है, या किसी ऑडियोबुक की फ़ाइल की वह प्रति जो उसके पहले संपादन से पहले की है। इसे रखने से हर संपादन बिना नुकसान के पूर्ववत किया जा सकता है; रिकॉर्डिंग का मूल ऑडियो प्रति घंटे लगभग 345 MB लेता है। क्लाउड लाइब्रेरी में मूल ऑडियो अपनी पुस्तक के साथ सिंक होता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Audio asli adalah rekaman mentah tanpa kehilangan kualitas yang menjadi sumber rekaman saat disimpan, atau salinan file buku audio dari sebelum edit pertamanya. Dengan mempertahankannya, setiap edit dapat diurungkan tanpa kehilangan kualitas; audio asli rekaman memakan sekitar 345 MB per jam. Perubahan juga berlaku untuk audio asli yang sudah dipertahankan, dan di pustaka cloud, audio asli ikut tersinkron dengan bukunya."
+            "value" : "Audio asli adalah rekaman mentah tanpa kehilangan kualitas yang menjadi sumber rekaman saat disimpan, atau salinan file buku audio dari sebelum edit pertamanya. Dengan mempertahankannya, setiap edit dapat diurungkan tanpa kehilangan kualitas; audio asli rekaman memakan sekitar 345 MB per jam. Di pustaka cloud, audio asli ikut tersinkron dengan bukunya."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "L’originale è la ripresa lossless da cui viene salvata una registrazione, oppure una copia del file di un audiolibro precedente alla sua prima modifica. Conservarlo permette di annullare ogni modifica senza perdite; quello di una registrazione occupa circa 345 MB all’ora. Una modifica vale anche per gli originali già conservati e, in una libreria nel cloud, un originale si sincronizza con il suo libro."
+            "value" : "L’originale è la ripresa lossless da cui viene salvata una registrazione, oppure una copia del file di un audiolibro precedente alla sua prima modifica. Conservarlo permette di annullare ogni modifica senza perdite; quello di una registrazione occupa circa 345 MB all’ora. In una libreria nel cloud, un originale si sincronizza con il suo libro."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "元のオーディオとは、録音の保存元になる劣化のないテイク、またはオーディオブックのファイルの最初の編集前のコピーです。保持しておくと、すべての編集を劣化なしで取り消せます。録音の場合は1時間あたり約345 MBです。変更はすでに保持されている元のオーディオにも適用され、クラウドライブラリでは元のオーディオがブックと同期されます。"
+            "value" : "元のオーディオとは、録音の保存元になる劣化のないテイク、またはオーディオブックのファイルの最初の編集前のコピーです。保持しておくと、すべての編集を劣化なしで取り消せます。録音の場合は1時間あたり約345 MBです。クラウドライブラリでは、元のオーディオがブックと同期されます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "원본은 녹음을 저장할 때 바탕이 되는 무손실 녹음분이거나, 오디오북 파일을 처음 편집하기 전의 사본입니다. 원본을 보관하면 모든 편집을 손실 없이 취소할 수 있으며, 녹음 원본은 1시간에 약 345 MB를 차지합니다. 변경은 이미 보관된 원본에도 적용되고, 클라우드 보관함에서는 원본이 책과 함께 동기화됩니다."
+            "value" : "원본은 녹음을 저장할 때 바탕이 되는 무손실 녹음분이거나, 오디오북 파일을 처음 편집하기 전의 사본입니다. 원본을 보관하면 모든 편집을 손실 없이 취소할 수 있으며, 녹음 원본은 1시간에 약 345 MB를 차지합니다. 클라우드 보관함에서는 원본이 책과 함께 동기화됩니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Het origineel is de lossless opname waaruit een opname wordt bewaard, of een kopie van het bestand van een luisterboek van vóór de eerste bewerking. Door het te bewaren kan elke bewerking zonder verlies ongedaan worden gemaakt; bij een opname kost dat ongeveer 345 MB per uur. Een wijziging geldt ook voor originelen die al worden bewaard, en in een cloudbibliotheek wordt een origineel gesynchroniseerd met het boek."
+            "value" : "Het origineel is de lossless opname waaruit een opname wordt bewaard, of een kopie van het bestand van een luisterboek van vóór de eerste bewerking. Door het te bewaren kan elke bewerking zonder verlies ongedaan worden gemaakt; bij een opname kost dat ongeveer 345 MB per uur. In een cloudbibliotheek wordt een origineel gesynchroniseerd met het boek."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Oryginał to bezstratny zapis, z którego powstaje zachowane nagranie, albo kopia pliku audiobooka sprzed jego pierwszej edycji. Jego zachowanie pozwala cofnąć każdą edycję bez straty jakości; oryginał nagrania zajmuje około 345 MB na godzinę. Zmiana dotyczy też oryginałów już zachowanych, a w bibliotece w chmurze oryginał synchronizuje się z książką."
+            "value" : "Oryginał to bezstratny zapis, z którego powstaje zachowane nagranie, albo kopia pliku audiobooka sprzed jego pierwszej edycji. Jego zachowanie pozwala cofnąć każdą edycję bez straty jakości; oryginał nagrania zajmuje około 345 MB na godzinę. W bibliotece w chmurze oryginał synchronizuje się z książką."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "O original é a captura sem perdas da qual uma gravação é salva, ou uma cópia do arquivo de um audiolivro de antes da primeira edição. Mantê-lo permite desfazer todas as edições sem perda; o de uma gravação ocupa cerca de 345 MB por hora. Uma alteração também vale para os originais já mantidos, e em uma biblioteca na nuvem o original é sincronizado com o livro."
+            "value" : "O original é a captura sem perdas da qual uma gravação é salva, ou uma cópia do arquivo de um audiolivro de antes da primeira edição. Mantê-lo permite desfazer todas as edições sem perda; o de uma gravação ocupa cerca de 345 MB por hora. Em uma biblioteca na nuvem, o original é sincronizado com o livro."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Оригинал — это версия без потерь, из которой сохранена запись, или копия файла аудиокниги до первой правки. Пока он хранится, любую правку можно отменить без потерь; оригинал записи занимает около 345 МБ в час. Изменение относится и к уже сохранённым оригиналам, а в облачной библиотеке оригинал синхронизируется вместе с книгой."
+            "value" : "Оригинал — это версия без потерь, из которой сохранена запись, или копия файла аудиокниги до первой правки. Пока он хранится, любую правку можно отменить без потерь; оригинал записи занимает около 345 МБ в час. В облачной библиотеке оригинал синхронизируется вместе с книгой."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Originalet är den förlustfria upptagning som en inspelning sparas från, eller en kopia av en ljudboks fil från före dess första redigering. Genom att behålla det kan varje redigering ångras utan förlust. För en inspelning kostar det cirka 345 MB i timmen. En ändring gäller också original som redan behållits, och i ett molnbibliotek synkroniseras ett original med sin bok."
+            "value" : "Originalet är den förlustfria upptagning som en inspelning sparas från, eller en kopia av en ljudboks fil från före dess första redigering. Genom att behålla det kan varje redigering ångras utan förlust. För en inspelning kostar det cirka 345 MB i timmen. I ett molnbibliotek synkroniseras ett original med sin bok."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ต้นฉบับคือเทกแบบไม่สูญเสียคุณภาพที่ใช้บันทึกการบันทึกเสียง หรือสำเนาไฟล์ของหนังสือเสียงก่อนการแก้ไขครั้งแรก การเก็บไว้ทำให้เลิกทำทุกการแก้ไขได้โดยไม่สูญเสียคุณภาพ ต้นฉบับของการบันทึกเสียงใช้พื้นที่ประมาณ 345 MB ต่อชั่วโมง การเปลี่ยนแปลงมีผลกับต้นฉบับที่เก็บไว้แล้วด้วย และในไลบรารีบนคลาวด์ ต้นฉบับจะซิงค์ไปพร้อมกับหนังสือ"
+            "value" : "ต้นฉบับคือเทกแบบไม่สูญเสียคุณภาพที่ใช้บันทึกการบันทึกเสียง หรือสำเนาไฟล์ของหนังสือเสียงก่อนการแก้ไขครั้งแรก การเก็บไว้ทำให้เลิกทำทุกการแก้ไขได้โดยไม่สูญเสียคุณภาพ ต้นฉบับของการบันทึกเสียงใช้พื้นที่ประมาณ 345 MB ต่อชั่วโมง ในไลบรารีบนคลาวด์ ต้นฉบับจะซิงค์ไปพร้อมกับหนังสือ"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Orijinal, bir kaydın kaydedildiği kayıpsız alım veya bir sesli kitabın ilk düzenlemesinden önceki dosyasının kopyasıdır. Saklamak, her düzenlemenin kayıpsız geri alınmasını sağlar; bir kaydın orijinali saatte yaklaşık 345 MB tutar. Bir değişiklik, zaten saklanan orijinallere de uygulanır ve bulut kitaplığında bir orijinal kitabıyla birlikte eşzamanlanır."
+            "value" : "Orijinal, bir kaydın kaydedildiği kayıpsız alım veya bir sesli kitabın ilk düzenlemesinden önceki dosyasının kopyasıdır. Saklamak, her düzenlemenin kayıpsız geri alınmasını sağlar; bir kaydın orijinali saatte yaklaşık 345 MB tutar. Bulut kitaplığında bir orijinal kitabıyla birlikte eşzamanlanır."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Оригінал — це версія без втрат, із якої зберігається запис, або копія файлу аудіокниги до її першої правки. Якщо його зберігати, кожну правку можна скасувати без втрат; оригінал запису займає близько 345 МБ на годину. Зміна застосовується й до вже збережених оригіналів, а в хмарній бібліотеці оригінал синхронізується з книгою."
+            "value" : "Оригінал — це версія без втрат, із якої зберігається запис, або копія файлу аудіокниги до її першої правки. Якщо його зберігати, кожну правку можна скасувати без втрат; оригінал запису займає близько 345 МБ на годину. У хмарній бібліотеці оригінал синхронізується з книгою."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "اصل وہ بلا نقصان ٹیک ہے جس سے ریکارڈنگ محفوظ ہوتی ہے، یا آڈیو بک کی فائل کی وہ کاپی جو اس کی پہلی ترمیم سے پہلے کی ہو۔ اسے رکھنے سے ہر ترمیم بغیر نقصان کے کالعدم ہو سکتی ہے؛ ریکارڈنگ کا اصل تقریباً 345 MB فی گھنٹہ لیتا ہے۔ تبدیلی پہلے سے رکھے گئے اصل پر بھی لاگو ہوتی ہے، اور کلاؤڈ لائبریری میں اصل اپنی کتاب کے ساتھ سنک ہوتا ہے۔"
+            "value" : "اصل وہ بلا نقصان ٹیک ہے جس سے ریکارڈنگ محفوظ ہوتی ہے، یا آڈیو بک کی فائل کی وہ کاپی جو اس کی پہلی ترمیم سے پہلے کی ہو۔ اسے رکھنے سے ہر ترمیم بغیر نقصان کے کالعدم ہو سکتی ہے؛ ریکارڈنگ کا اصل تقریباً 345 MB فی گھنٹہ لیتا ہے۔ کلاؤڈ لائبریری میں اصل اپنی کتاب کے ساتھ سنک ہوتا ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bản gốc là bản không mất dữ liệu mà từ đó một bản ghi âm được lưu, hoặc một bản sao tệp của sách nói từ trước lần sửa đầu tiên. Giữ nó cho phép hoàn tác mọi chỉnh sửa mà không mất dữ liệu; bản gốc của một bản ghi âm tốn khoảng 345 MB mỗi giờ. Thay đổi cũng áp dụng cho các bản gốc đã được giữ, và trong thư viện đám mây, bản gốc đồng bộ cùng với sách."
+            "value" : "Bản gốc là bản không mất dữ liệu mà từ đó một bản ghi âm được lưu, hoặc một bản sao tệp của sách nói từ trước lần sửa đầu tiên. Giữ nó cho phép hoàn tác mọi chỉnh sửa mà không mất dữ liệu; bản gốc của một bản ghi âm tốn khoảng 345 MB mỗi giờ. Trong thư viện đám mây, bản gốc đồng bộ cùng với sách."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "原始音频是录音所依据的无损版本，或是有声书文件在首次编辑之前的副本。保留它可让每项编辑都能无损撤销；一段录音的原始音频每小时约占 345 MB。更改会同时作用于已保留的原始音频；在云端资料库中，原始音频会随其图书同步。"
+            "value" : "原始音频是录音所依据的无损版本，或是有声书文件在首次编辑之前的副本。保留它可让每项编辑都能无损撤销；一段录音的原始音频每小时约占 345 MB。在云端资料库中，原始音频会随其图书同步。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "原始檔是錄音儲存時所依據的無損錄製內容，或有聲書檔案在第一次編輯之前的副本。保留它可以讓每項編輯都無損還原；錄音的原始檔每小時約佔 345 MB。更改也會套用到已保留的原始檔，在雲端書庫中，原始檔會隨書籍一起同步。"
+            "value" : "原始檔是錄音儲存時所依據的無損錄製內容，或有聲書檔案在第一次編輯之前的副本。保留它可以讓每項編輯都無損還原；錄音的原始檔每小時約佔 345 MB。在雲端書庫中，原始檔會隨書籍一起同步。"
           }
         }
       }

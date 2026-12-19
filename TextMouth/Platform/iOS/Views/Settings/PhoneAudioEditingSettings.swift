@@ -9,9 +9,9 @@ import SwiftUI
 /// **For VoiceOver and braille.** The group's name is a heading. Original
 /// audio is a row saying the choice in force, which opens a sheet of the
 /// three choices; the days are one adjustable row, there only while that is
-/// the choice; what the choice does, and when, is text under them. The two
-/// switches and Filter Presets… follow. Focus returns to the row whose sheet
-/// has closed.
+/// the choice; what the choice does, and what a change of it reaches, is text
+/// under them. The two switches and Filter Presets… follow. Focus returns to
+/// the row whose sheet has closed.
 struct PhoneAudioEditingSettings: View {
     /// The settings, in the app's preferences store.
     @StateObject private var settings = AudioEditingSettingsModel(
@@ -41,10 +41,11 @@ struct PhoneAudioEditingSettings: View {
                 adjustment: .originalAudioDays(settings.policy),
                 value: Binding(get: { Double(settings.days) }, set: { settings.days = Int($0.rounded()) })
             )
+            // What the days do is the row's own hint, so VoiceOver isn't told it twice.
+            PhoneReadableCaption(Words.changesApply)
         } else {
-            PhoneReadableCaption(Words.explanation(settings.policy))
+            PhoneReadableCaption(Words.policyCaption(settings.policy))
         }
-        PhoneReadableCaption(Words.cleanup)
         PhoneSwitchRow(
             item: PhoneSettingsSwitch(title: Words.previewFiltersLabel, hint: Words.previewFiltersHint),
             isOn: $settings.previewsFiltersFirst
