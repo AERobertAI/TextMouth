@@ -340,6 +340,30 @@ final class LibrarySearchScopeModelTests: XCTestCase {
         XCTAssertTrue(expected.hasPrefix("In Trees: "), "Actual: \(expected)")
     }
 
+    /// Returning to a narrowed search after a rename, deletion or view
+    /// change reruns it without an edit to the field. Only the newest
+    /// location and switch value survive the typing pause.
+    func testReturningToAChangedPlaceReplacesPendingSearch() async {
+        let library = FakeLibrary(place: trees, books: [makeSearchBook("Oak")])
+        let said = SaidLog()
+        let model = makeModel(library) { said.lines.append($0) }
+        model.scope = .shownPlace
+        model.query = "needle"
+        await waitForSearch(model)
+        library.place = LibrarySearchPlace(kind: .folder(path: "Talks"), name: "Talks")
+        model.refreshShownPlace()
+        await waitForSearch(model)
+        XCTAssertEqual(library.requests.last?.place, library.place)
+        model.includesFeeds = true
+        library.place = nil
+        library.books = []
+        model.refreshShownPlace()
+        await waitForSearch(model)
+        XCTAssertEqual(library.requests.last, LibrarySearchRequest(includesFeeds: true))
+        XCTAssertEqual(said.lines.count, 3)
+        XCTAssertEqual(said.lines.last, LibrarySearchWording.placeUnavailable + " " + LibrarySearchWording.noBooks)
+    }
+
     /// A place renamed while it is chosen is searched under its new name.
     func testARenamedPlaceIsSearchedUnderItsNewName() async {
         let library = FakeLibrary(place: trees, books: [makeSearchBook("Oak")])

@@ -246,14 +246,14 @@ final class LibrarySearchModel: ObservableObject {
     /// library until the listener chooses the place the Library shows.
     /// Every change starts over.
     @Published var scope: LibrarySearchScope = .wholeLibrary {
-        didSet { if scope != oldValue { restartSearch() } }
+        didSet { if scope != oldValue { changeSelection() } }
     }
 
     /// Whether feeds' downloaded articles and episodes are searched too,
     /// bound to Include feeds (DR03); off by default. Every change starts
     /// over.
     @Published var includesFeeds = false {
-        didSet { if includesFeeds != oldValue { restartSearch() } }
+        didSet { if includesFeeds != oldValue { changeSelection() } }
     }
 
     /// The place the Library showed when the screen opened or the latest
@@ -507,10 +507,22 @@ final class LibrarySearchModel: ObservableObject {
 
     /// Reads the place the Library shows now, which the "Search in" control
     /// names (DR02): as the screen opens, and as the Mac's window comes to
-    /// the front, the Library's window having moved meanwhile. The results
-    /// listed stay; their status names the place they were found in.
+    /// the front, the Library's window having moved meanwhile. A new
+    /// place must not leave the old place's matches under its name.
     func refreshShownPlace() {
-        shownPlace = source.shownPlace()
+        let current = source.shownPlace()
+        guard current != shownPlace else { return }
+        shownPlace = current
+        if scope == .shownPlace, !query.isEmpty { changeSelection() }
+    }
+
+    /// A selection change invalidates even visible results. In particular,
+    /// Stop before the first batch must not leave matches from another
+    /// folder, or episodes after Include feeds was turned off.
+    private func changeSelection() {
+        searchWasCutOff = false
+        if !groups.isEmpty { groups = [] }
+        restartSearch()
     }
 
     /// The window or screen that shows the searches closed, or went under
@@ -580,7 +592,11 @@ final class LibrarySearchModel: ObservableObject {
         let books = source.books(LibrarySearchRequest(place: searchedPlace, includesFeeds: includesFeeds))
         guard !books.isEmpty else {
             groups = []
-            status = searchedPlace.map { .finished(LibrarySearchWording.noBooksInPlace($0.name)) } ?? .noBooks
+            if let searchedPlace {
+                status = .finished(LibrarySearchWording.noBooksInPlace(searchedPlace.name))
+            } else {
+                status = placeWasUnavailable ? .finished(saidWithItsPlace(LibrarySearchWording.noBooks)) : .noBooks
+            }
             searchTask = nil
             announceTheEnd()
             return

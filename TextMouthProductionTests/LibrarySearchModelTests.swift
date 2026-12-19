@@ -604,6 +604,25 @@ final class LibrarySearchModelTests: XCTestCase {
         XCTAssertEqual(log.queries, ["ferry", "ferryman"])
     }
 
+    /// New searches normally leave old results visible during debounce.
+    /// A selection change instead removes rows that might now be excluded.
+    func testOldRowsDisappearAsSoonAsScopeOrFeedsChange() async {
+        let book = makeBook(1)
+        let result = makeResult(book, order: 0, kept: 1)
+        let model = makeModel(BookList([book]), AnnouncementLog()) { _, _, books, _, _, report in
+            reportEach([result], given: books.count, report: report)
+        }
+        await searchAndWait(model)
+        XCTAssertFalse(model.groups.isEmpty)
+        model.scope = .shownPlace
+        XCTAssertTrue(model.groups.isEmpty)
+        await model.searchTask?.value
+        XCTAssertFalse(model.groups.isEmpty)
+        model.includesFeeds = true
+        XCTAssertTrue(model.groups.isEmpty)
+        await model.searchTask?.value
+    }
+
     /// The two checkboxes restart the search and reach the runner as its
     /// options.
     func testTheCheckboxesRestartTheSearchWithTheirOptions() async {
