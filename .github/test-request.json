@@ -1,0 +1,46 @@
+{
+  "areas": [
+    "all"
+  ],
+  "classes": [],
+  "full": false,
+  "shards": 4,
+  "train": "1219-1025",
+  "requests": [
+    {
+      "agent": "merge-b81",
+      "branch": "fix/b81-word-starts-check",
+      "head": "21f9758b3d1712ce0a75a7471e6ea2d4bfb1c397"
+    },
+    {
+      "agent": "merge-b76",
+      "branch": "fix/b76-b78-import-listing-cancel-check",
+      "head": "2f03359cff570296be04b16b5745576016920d11"
+    },
+    {
+      "agent": "merge-b79",
+      "branch": "fix/b79-b80-rereads-check",
+      "head": "5a35193ba16afcf8e8cffb988f4fa30ec53e3bda"
+    },
+    {
+      "agent": "merge-b85",
+      "branch": "fix/b85-silent-imports-check",
+      "head": "88c4f81d8e0401c41b76667a6bd6f0ce40f98115"
+    },
+    {
+      "agent": "merge-fr87",
+      "branch": "feature/fr87-iphone-folder-settings-astra-check",
+      "head": "644728b96eb76dfd1a6150ba572d9a58524b5be0"
+    },
+    {
+      "agent": "merge-b108",
+      "branch": "fix/mac-remove-question-names-sync",
+      "head": "5e253e0440ffab542b5597c102001d5ee3bc84e0"
+    },
+    {
+      "agent": "merge-b112",
+      "branch": "fix/b112-sync-keeps-episodes-on-list",
+      "head": "a610c4d2cb57c1f0da4a0d85852b99118cbf3c57"
+    }
+  ]
+}
