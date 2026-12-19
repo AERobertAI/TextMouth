@@ -56,6 +56,8 @@ Details: [Kindle books](reads-kindle-books.md), and [Pages](reads-pages-and-limi
 - Kindle KFX (.kfx, .kfx-zip, .azw8): text, chapters, headings, pages, emphasis, lists, and tables; iPhone: yes; Tested with made samples.
 - Kindle Create package (.kpf): refused with its own sentence, since TextMouth can't read it yet; iPhone: no.
 - Copy-protected Kindle books, in any of the formats above, are refused and never read.
+- TextMouth refuses the whole EPUB if it detects copy protection on a chapter.
+  It still reads a book that scrambles only its fonts or protects only files outside the reading order.
 
 ## Office documents
 <!-- id: formats-list-office-documents; keys: Word, DOCX, DOC, RTF, RTFD, ODT, WordML, textutil; src: TextMouth/Parsers/DOCXParser.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/ODTDocumentReader.swift, TextMouth/Parsers/WordMLDocumentReader.swift, TextMouth/Parsers/TextutilDocumentReader.swift; status: incomplete; issues: DR36 -->
@@ -106,10 +108,11 @@ Details: [DAISY and braille books](reads-daisy-and-braille.md).
   Its braille display shows VoiceOver's braille of the print, not the book's own cells, which is planned.
   On the Mac its folder's package.opf or index.html, chosen with Open Book…, imports the whole folder; the iPhone refuses either and says to use Import Folder….
 - BARD braille book (a .bopf package with its BRF volumes, its folder, or its ZIP): one braille book, a heading for each volume, its title, author, and braille code from the package; iPhone: yes for the ZIP or the folder, not for a lone .bopf; Tested with real files.
-- The iPhone reads braille books with the table chosen in the Braille section of its Settings, and has no Braille Code pop-up yet, and a book that needs one of a Mac's own tables the iPhone lacks is refused there (see [DAISY and braille books](reads-daisy-and-braille.md)).
+- The iPhone reads braille books with the table chosen in the Braille section of its Settings, and its Book Information's Braille Code row reads one book again with another (see [The rows that read a book again](book-information.md#the-rows-that-read-a-book-again-on-the-iphone)).
+  A book that needs one of a Mac's own tables the iPhone lacks is refused there (see [DAISY and braille books](reads-daisy-and-braille.md)).
 
 ## Audiobooks and other sound
-<!-- id: formats-list-audio; keys: MP3, M4B, M4A, WAV, FLAC, Ogg, MP4, converted audio; src: TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Parsers/NeroChapterReader.swift, TextMouth/Parsers/FFmpegContainer.swift; status: incomplete; issues: Q13 -->
+<!-- id: formats-list-audio; keys: MP3, M4B, M4A, WAV, FLAC, Ogg, MP4, converted audio; src: TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Parsers/NeroChapterReader.swift, TextMouth/Parsers/FFmpegContainer.swift; status: incomplete; issues: FU69, Q13 -->
 
 Details: [Audiobooks](reads-audiobooks.md).
 Audio gets its title, author, and duration from its tags, and its chapters, where the file has them, as headings.
@@ -117,6 +120,7 @@ Audio gets its title, author, and duration from its tags, and its chapters, wher
 - MP3 (.mp3): chapters from ID3 chapter frames; iPhone: yes; Well tested.
 - M4B audiobook (.m4b): chapters from its chapter track or a Nero list; iPhone: yes; Well tested.
 - M4A (.m4a), AAC in MPEG-4: the same chapters; iPhone: yes; Tested with made samples.
+- In an M4A, M4B, MP4 or MOV file, the Mac converts any sound but AAC, Apple Lossless and MP3 when you add it, and the iPhone converts Opus, AC-3 and Vorbis to AAC.
 - WAV (.wav, with RF64 and BWF): sound only; iPhone: yes; Tested with made samples.
 - AIFF (.aiff, .aif) and FLAC (.flac): sound only; iPhone: yes; Tested with made samples.
 - AAC stream (.aac) and Apple Lossless (.alac): sound only; iPhone: yes; Basic.

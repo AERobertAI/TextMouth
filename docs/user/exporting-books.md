@@ -190,6 +190,8 @@ Choose Edit Text, flatten the nesting, and save; then export again." for that bo
 <!-- id: what-every-format-leaves-out; keys: chapter markers, page lines, raw HTML, alt text; src: TextMouth/Export/ExportDocumentWalker.swift; status: incomplete; issues: DR22 -->
 
 Markdown, HTML, RTF, Word 97-2003, EPUB, BRF, and PEF all leave out content.md's chapter-marker lines (an EPUB uses them to make its chapters, and its page lines to make its pages), its page lines, its navigation annotations, and any raw HTML, and a picture becomes its alternative text.
+When the export keeps a table, the cells carry no added commas.
+TextMouth reads commas between them when you import the file as a new book.
 
 ### Headings and the book's title
 <!-- id: headings-book-title; keys: level-1 heading, chapter title, untitled chapter; src: TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/TextExportFileWriter.swift -->

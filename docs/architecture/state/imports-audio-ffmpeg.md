@@ -85,7 +85,7 @@ A decoder's crash would end the app, so the patches, the one decoding thread, an
   No test may let a real liblouis call be abandoned (B20).
 
 ## The audio the Mac hands to afconvert
-<!-- id: iphone-afconvert-formats; keys: FMT55, Recipe, ofAppleConverted, IPHONE_DEMUXERS, AudioToolbox, undecodedSound, statesItsLength, AIFFMarkerReader; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Parsers/AIFFMarkerReader.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, Scripts/vendor/ffmpeg/build.py, Scripts/ios/sync-info-plist.py -->
+<!-- id: iphone-afconvert-formats; keys: FMT55, Recipe, ofAppleConverted, IPHONE_DEMUXERS, AudioToolbox, undecodedSound, statesItsLength, AIFFMarkerReader; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Parsers/AIFFMarkerReader.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, Scripts/vendor/ffmpeg/build.py, Scripts/ios/sync-info-plist.py; status: incomplete; issues: B88, FU69 -->
 
 The iPhone starts no afinfo and no afconvert, so its import converts their formats with the in-app session; the Mac's path is unchanged.
 
@@ -112,7 +112,13 @@ The iPhone starts no afinfo and no afconvert, so its import converts their forma
 - **The build:** `IPHONE_DEMUXERS`, `IPHONE_DECODERS`, and `IPHONE_PARSERS` are added for iphoneos and iphonesimulator alone, so the Mac's helper is as it was.
   They add 249,328 bytes to a stripped program: the mov demuxer and what it pulls in about 143 KB, the two AMR decoders 65 KB, iLBC 12 KB, WAVE and Wave64 9 KB, and each other under 5 KB.
 - **The plist:** the iPhone offers "Ogg Audio", "Audio Converted at Import", and "ALAC Audio" as the Mac does.
-- **Not converted on the iPhone:** an MPEG-4 or QuickTime file under a played extension whose codec the Mac converts (AC-3 or Opus in .mp4): only afinfo answers `needsConversion` for it.
+- For MPEG-4 and QuickTime under a playable extension, the iPhone checks the movie header with the linked mov demuxer (`FFmpegAudioConverter.mpeg4NeedsConversion`, `tmff_mpeg4_audio`).
+  Opus, AC-3 or Vorbis in any audio track sends the file for AAC conversion.
+  `AVFMT_FLAG_IGNIDX` stops the check at the first fragment and `ignore_chapters` keeps sound tracks named as chapters.
+  The check precedes tag reading and parsing.
+  FFmpeg reads tags for files that need conversion and for 3GPP under any name.
+  A failed or stopped check skips tags and fails the import.
+  E-AC-3, MP2, FLAC, PCM and 20-bit Apple Lossless in these containers stay as they are on the iPhone, and existing imports get no new check.
   A cue sheet over one of these files is not measured before its conversion, but for Ogg.
 
 ### Tests of the audio the Mac hands to afconvert
@@ -124,6 +130,7 @@ The iPhone starts no afinfo and no afconvert, so its import converts their forma
   On the Mac it also checks `CAFMarkerReader` and `AIFFMarkerReader` against afinfo's markers.
 - AppleConvertedContainerTests (shared) test the sniff, the recipe, and the chapters as plain values, and read `IPHONE_DEMUXERS` from the build script: each container's demuxer must be there, and none in the Mac's list.
 - AppleConvertedInAppTests (`TextMouthiOSTests`) are the iPhone's own: the demuxer each sample is read with, a damaged copy of each sample three ways, Cancel, a stuck call, a raw stream's estimated length, and the refusal of sound only a Mac decodes.
+  They check Opus and AC-3 conversion in M4A, unchanged AAC, other extensions, a 40-fragment movie, a PCM track naming Opus as chapters and 3GPP named .m4a.
 - AIFFMarkerReaderTests build their files by hand, with every damage case.
 - `AppleConvertedSamples` builds the files no sample holds: a CAF and an AIFF-C with markers, a CAF of a codec FFmpeg lacks, and the damaged copies.
 

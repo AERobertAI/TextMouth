@@ -72,7 +72,7 @@ The words are the same as in Plain Text, and so are the speech and the highlight
 
 - A list is shown as a list, and a list inside a list inside it.
   A numbered list keeps its own numbers, even in a part of a long chapter that begins partway through the list.
-- A table is shown as a table.
+- A table shows its cells without the commas that [new books](reads-pages-and-limits.md#tables) speak between them.
   Its first row is the headers of its columns, which each cell below belongs to.
   A cell that takes more than one column or row covers them, and a cell with no words is empty.
   The speech and the highlight go from cell to cell, one at a time, and the highlight stops at a cell's edge.
@@ -259,6 +259,9 @@ With no bookmarks, the panel names the key that adds one, in words, as in "Comma
 The status row's percent and time left are buttons, each opening a panel below it with one labelled field, Return to jump, and Escape to close it.
 The percent opens Go to Percent, whose field, "Percent through the book", starts at the place's percent.
 The time left opens Go to Time, whose field takes a time typed or pasted as 1:02:03, 62:03, 3723, or 12:04.3, and starts at the place's time, in whole seconds.
+Both fields take your region's decimal mark or a point, so in Germany you can type 47,5 or 47.5.
+Go to Percent also accepts a percent sign at either end, as in 47,5 % or %47,5.
+Where your region writes a decimal point, as in the United States or Mexico, a comma is refused: type 3723, not 3,723.
 For an audiobook the field is "Time in the recording": every time that names a place counts the recording's own time, whatever the speed, so a time from a chapter list, show notes, the audio editor, the Headings sheet, or Copy Reading Position lands where it says.
 For a text book it is "Time at 500 words a minute", at the book's own speed.
 A time less than a second before a heading lands on the heading.
