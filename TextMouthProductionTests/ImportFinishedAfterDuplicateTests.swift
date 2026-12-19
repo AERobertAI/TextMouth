@@ -619,6 +619,43 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertTrue(heard.isEmpty, "said before its question was answered: \(heard.map(\.words))")
     }
 
+    // MARK: - While the Listener Is in Another App
+
+    /// VoiceOver speaks nothing of an app that is not in front, so a long
+    /// import that ended while the listener was in another app ended in
+    /// silence (B85). Its end now waits for their return and is told once,
+    /// and the ends of several as a count.
+    func testEndsInTheBackgroundAreToldOnTheListenersReturn() throws {
+        let wasHeard = VoiceOverAnnouncer.isHeard
+        defer { VoiceOverAnnouncer.isHeard = wasHeard }
+        let center = NotificationCenter()
+        model.observeTheListenersReturn(in: center)
+
+        /// What is said to a listener who was away while the books called
+        /// `titles` were imported, and comes back to one window after another.
+        func wordsOnReturning(after titles: [String]) throws -> [String] {
+            heard = []
+            VoiceOverAnnouncer.isHeard = { false }
+            for title in titles {
+                try importFile(title)
+            }
+            waitForWordsAfterAnswers()
+            XCTAssertTrue(heard.isEmpty, "said to nobody: \(heard.map(\.words))")
+
+            VoiceOverAnnouncer.isHeard = { true }
+            for _ in 1...2 {
+                center.post(name: VoiceOverAnnouncer.isHeardAgainNotification, object: nil)
+            }
+            XCTAssertTrue(eventually(within: 10) { !self.heard.isEmpty }, "nothing was said on the return after \(titles)")
+            waitForWordsAfterAnswers()
+            XCTAssertTrue(heard.allSatisfy { Self.waitsForSpeechUnderWay($0.priority) }, "it cuts off what VoiceOver reads on the return")
+            return heard.map(\.words)
+        }
+
+        XCTAssertEqual(try wordsOnReturning(after: ["Atlas of Tides"]), [ImportProgressWording.finished(book: "Atlas of Tides.txt")])
+        XCTAssertEqual(try wordsOnReturning(after: ["Deck Notes", "Rosters"]), [ImportProgressWording.imported(2)])
+    }
+
     // MARK: - Package Warnings
 
     /// The folder task finishes later. Its warning must leave the next

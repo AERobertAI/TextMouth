@@ -53,6 +53,38 @@ enum VoiceOverAnnouncer {
     /// put the previous poster back when it ends.
     static var poster: Poster = makePoster(delivering: defaultDelivery(for: .current))
 
+    /// Whether VoiceOver speaks what is announced now: it speaks nothing of
+    /// an app that is not in front or, on the Mac, has no window in front.
+    /// Words the listener must not miss wait until it would
+    /// (`isHeardAgainNotification`), as an import's end does
+    /// (`LibraryViewModel.tellEnd`, B85). A process that records its
+    /// announcements hears them all. A test may put its own answer in place,
+    /// and must put the previous one back.
+    static var isHeard: @MainActor () -> Bool = {
+        guard defaultDelivery(for: .current) == .post else { return true }
+        #if os(macOS)
+        guard windowInFront != nil else { return false }
+        #endif
+        return PlatformApplication.isActive
+    }
+
+    /// Posted as what is announced may be heard again (`isHeard`): TextMouth
+    /// is in front again or, on the Mac, a window of it is, as the key window
+    /// becomes key anew each time the app comes to the front.
+    static var isHeardAgainNotification: Notification.Name {
+        #if os(macOS)
+        NSWindow.didBecomeKeyNotification
+        #else
+        PlatformApplication.didBecomeActiveNotification
+        #endif
+    }
+
+    #if os(macOS)
+    /// The window to announce from when the caller names none: the one that
+    /// takes the keyboard, or else the main one.
+    private static var windowInFront: NSWindow? { NSApp?.keyWindow ?? NSApp?.mainWindow }
+    #endif
+
     /// The announcements the recording poster kept instead of posting, oldest
     /// first. The app never records any.
     private(set) static var recordedAnnouncements: [VoiceOverAnnouncement] = []
@@ -109,7 +141,7 @@ enum VoiceOverAnnouncer {
     /// the app has no window to post from.
     static func postThroughAccessibility(_ announcement: VoiceOverAnnouncement, from window: PlatformWindow?) {
         #if os(macOS)
-        guard let target = window ?? NSApp?.keyWindow ?? NSApp?.mainWindow else { return }
+        guard let target = window ?? windowInFront else { return }
         NSAccessibility.post(
             element: target,
             notification: .announcementRequested,

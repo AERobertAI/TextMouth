@@ -268,8 +268,9 @@ struct ImportEndWords: Equatable {
     let isOneBook: Bool
 }
 
-/// What imports have left to tell while a question of theirs is asked or, on
-/// the Mac, while short imports run, said as one announcement after that
+/// What imports have left to tell while a question of theirs is asked, while
+/// TextMouth is not in front or, on the Mac, while short imports run, said as
+/// one announcement after that
 /// (`LibraryViewModel.bringWhatWaitsOnceClosed()`, B85).
 struct ImportWordsToTell {
     /// One sentence, and whether it says only that one book came in.

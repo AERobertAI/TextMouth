@@ -600,6 +600,9 @@ final class LibraryViewModel: ObservableObject {
         observeReadingListKeeping()
         // The import overlay follows the import queue (FR10).
         observeImportActivity()
+        // What imports have to tell waits while TextMouth is not in front
+        // (B85).
+        observeTheListenersReturn()
         // Speak Import Progress, from any window (FR10).
         observeImportProgressRequests()
         // Speak Download Progress, from any window (FR10's feed half).
@@ -729,9 +732,10 @@ final class LibraryViewModel: ObservableObject {
 
     // MARK: - What Imports Have Left to Tell
 
-    /// Whether what imports have to tell must wait: as a question or the
-    /// iPhone's alert comes up or goes, VoiceOver moves, which cuts off words.
-    private var wordsWait: Bool { isImportAsking || questionsWaitForAlert }
+    /// Whether what imports have to tell must wait: for the listener to come
+    /// back to TextMouth, or for a question or the iPhone's alert to be gone,
+    /// since as one comes up or goes VoiceOver moves, which cuts off words.
+    private var wordsWait: Bool { !VoiceOverAnnouncer.isHeard() || isImportAsking || questionsWaitForAlert }
 
     /// Has VoiceOver say `sentence`, which the listener needs to hear of a
     /// book that came in: after the speech under way or, while a question is

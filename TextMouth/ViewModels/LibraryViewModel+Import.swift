@@ -684,6 +684,19 @@ extension LibraryViewModel {
         }
     }
 
+    /// Starts telling what imports left to tell while VoiceOver spoke
+    /// nothing of TextMouth, once it does again, as `center` posts (B85). The
+    /// library starts it once, with its other observers.
+    func observeTheListenersReturn(in center: NotificationCenter = .default) {
+        center.publisher(for: VoiceOverAnnouncer.isHeardAgainNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, !self.importWordsToTell.isEmpty else { return }
+                self.bringWhatWaitsOnceClosed()
+            }
+            .store(in: &cancellables)
+    }
+
     // MARK: - Speak Import Progress (FR10)
 
     /// Starts answering Speak Import Progress, from the Library menu or the

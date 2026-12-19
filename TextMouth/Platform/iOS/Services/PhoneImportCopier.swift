@@ -274,7 +274,7 @@ final class PhoneImportCopier: ObservableObject {
                 : ImportFailure.outOfSpaceDescription
             library.presentAlert(reason ?? ImportFailure.outOfSpaceDescription, title: ImportProgressWording.nothingImportedTitle)
         case .stalled(let name):
-            PhoneAnnouncer.say(PhoneImportWording.downloadFailed(name))
+            library.tellOfImport(PhoneImportWording.downloadFailed(name))
         case .cancelled:
             // The library says so as Cancel Import is pressed, or as the
             // import it stops with this copy ends.
