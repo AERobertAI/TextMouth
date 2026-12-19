@@ -169,14 +169,14 @@ enum PhoneLibrarySearch {
     ///   - announce: Says a finished search's status; after VoiceOver's
     ///     current speech unless a test listens instead.
     static func makeModel(
-        books: @escaping @MainActor () -> [LibrarySearchBook],
+        source: LibrarySearchSource,
         opener: PhoneLibrarySearchOpener,
         runner: @escaping LibrarySearchModel.Runner = LibrarySearchModel.engineRunner(store: .shared),
         sweep: @escaping LibrarySearchModel.Sweep = LibrarySearchModel.storeSweep(store: .shared),
         announce: @escaping @MainActor (String) -> Void = { PhoneAnnouncer.say($0) }
     ) -> LibrarySearchModel {
         LibrarySearchModel(
-            books: books,
+            source: source,
             runner: runner,
             sweep: sweep,
             opener: { row, query, options in opener.open(row, query: query, options: options) },
@@ -192,9 +192,7 @@ enum PhoneLibrarySearch {
     /// app's reader.
     static func makeModel(for app: PhoneAppModel) -> LibrarySearchModel {
         makeModel(
-            books: { [weak library = app.library] in
-                library.map { LibrarySearchModel.searchableBooks(in: $0.library) } ?? []
-            },
+            source: app.library.librarySearchSource,
             opener: PhoneLibrarySearchOpener(app: app)
         )
     }

@@ -87,7 +87,7 @@ final class PhoneLibrarySearchTests: XCTestCase {
         )
         let listed = books
         let model = PhoneLibrarySearch.makeModel(
-            books: { listed },
+            source: LibrarySearchSource(shownPlace: { nil }, books: { _ in listed }),
             opener: opener,
             // The files are the test's own, so they are read plainly, and no
             // background preparation is there to pause.

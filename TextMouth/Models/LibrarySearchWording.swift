@@ -141,6 +141,87 @@ enum LibrarySearchWording {
         InterfaceText.line("librarySearch.progressLabel", "Search progress")
     }
 
+    // MARK: - Where a Search Searched (DR02, DR03)
+
+    /// The label of the control that chooses where to search.
+    static var searchIn: String {
+        // Translators: Label of the pop-up button in Search Library that chooses where to search: the whole library, or the folder or view the Library shows.
+        InterfaceText.line("librarySearch.searchIn", "Search in")
+    }
+
+    /// The "Search in" choice that searches every book.
+    static var wholeLibrary: String {
+        // Translators: Choice of the "Search in" pop-up button in Search Library: search every book of the library.
+        InterfaceText.line("librarySearch.scope.wholeLibrary", "Whole library")
+    }
+
+    /// The "Search in" choice that searches the folder the Library shows,
+    /// with its subfolders: "Folder Trees and its subfolders".
+    static func folderChoice(_ name: String) -> String {
+        // Translators: Choice of the "Search in" pop-up button in Search Library: search only the folder the Library window shows, and the folders inside it. %@ is the folder's name.
+        InterfaceText.line("librarySearch.scope.folder", "Folder \(name) and its subfolders")
+    }
+
+    /// The "Search in" choice that searches the view the Library shows:
+    /// "View Unopened".
+    static func viewChoice(_ name: String) -> String {
+        // Translators: Choice of the "Search in" pop-up button in Search Library: search only what the library view shown in the Library window lists. %@ is the view's name.
+        InterfaceText.line("librarySearch.scope.view", "View \(name)")
+    }
+
+    /// The second "Search in" choice while the Library shows no folder or
+    /// view a search can be kept to.
+    static var shownPlaceChoice: String {
+        // Translators: Choice of the "Search in" pop-up button in Search Library when the Library window shows the top of Folders or a list of feeds, which a search cannot be limited to. Choosing it searches the folder or view the Library shows later.
+        InterfaceText.line("librarySearch.scope.shownPlace", "Folder or view the Library shows")
+    }
+
+    /// The "Search in" control's hint.
+    static var searchInHint: String {
+        // Translators: VoiceOver hint of the "Search in" pop-up button in Search Library.
+        InterfaceText.line("librarySearch.searchInHint", "Chooses the whole library, or the folder or view the Library shows")
+    }
+
+    /// The label of the checkbox, on the iPhone the switch, that adds the
+    /// feeds' downloaded articles and episodes to a search.
+    static var includeFeeds: String {
+        // Translators: Label of the checkbox (a switch on the iPhone) in Search Library that also searches the downloaded articles and episodes of feeds.
+        InterfaceText.line("librarySearch.includeFeeds", "Include feeds")
+    }
+
+    /// The Include feeds control's hint.
+    static var includeFeedsHint: String {
+        // Translators: VoiceOver hint of the "Include feeds" checkbox in Search Library.
+        InterfaceText.line("librarySearch.includeFeedsHint", "Also searches the downloaded articles and episodes of feeds")
+    }
+
+    /// A status that says where the search searched, before what it found:
+    /// "In Trees: 12 matches in 3 books".
+    static func inPlace(_ name: String, _ status: String) -> String {
+        // Translators: Status line of a search that was limited to one folder or one library view. %1$@ is the folder's or view's name, and %2$@ is the rest of the status, such as "12 matches in 3 books".
+        InterfaceText.line("librarySearch.inPlace", "In \(name): \(status)")
+    }
+
+    /// Said when the place searched holds no book with a text to search.
+    static func noBooksInPlace(_ name: String) -> String {
+        // Translators: Status line of Search Library when the folder or view chosen in "Search in" holds no book whose text can be searched. %@ is the folder's or view's name.
+        InterfaceText.line("librarySearch.noBooksInPlace", "No book in \(name) has text to search.")
+    }
+
+    /// Said before a status when "Search in" names the Library's place and
+    /// the Library shows none a search can be kept to.
+    static var placeUnavailable: String {
+        // Translators: Opening of the status line of Search Library when the listener chose to search the folder or view the Library shows, and the Library shows the top of Folders or a list of feeds. The rest of the status follows.
+        InterfaceText.line("librarySearch.placeUnavailable", "The Library shows no folder or view to search in, so the whole library was searched.")
+    }
+
+    /// A feed item's title with its feed, which its heading and its matches
+    /// say: "Episode 12, from Orchard Radio".
+    static func titleFromFeed(_ title: String, feed: String) -> String {
+        // Translators: The title of a feed's article or episode in a search result, with the feed it came from. %1$@ is the article's or episode's title and %2$@ is the feed's name.
+        InterfaceText.line("librarySearch.titleFromFeed", "\(title), from \(feed)")
+    }
+
     /// Said when the library holds no book with a text to search.
     static var noBooks: String {
         // Translators: Status line of the Search Library window when no book in the library has text that can be searched.

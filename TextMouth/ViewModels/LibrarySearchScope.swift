@@ -72,6 +72,59 @@ struct LibrarySearchRequest: Equatable, Sendable {
     static let wholeLibrary = LibrarySearchRequest()
 }
 
+// MARK: - What a Model Asks Its App
+
+/// What Search Library's model asks the app it runs in (DR02, DR03), as each
+/// search starts: the place the Library shows, and the books of a request.
+/// Each app gives its own library's; tests give made-up ones.
+struct LibrarySearchSource {
+    /// The place the Library shows now, or nil when it shows none a search
+    /// can be kept to (`LibrarySearchPlace.shown(at:listed:)`).
+    var shownPlace: @MainActor () -> LibrarySearchPlace?
+    /// The books the search `request` describes reads, in the order they
+    /// are listed. The app adds the feeds' names and folders to the request
+    /// (`LibrarySearchSelection.books(in:request:)`).
+    var books: @MainActor (LibrarySearchRequest) -> [LibrarySearchBook]
+}
+
+extension LibraryViewModel {
+    /// What Search Library asks of this library (DR02, DR03), the same on
+    /// the Mac and the iPhone: the place its Library shows now
+    /// (`shownLocation`), with the rows a view lists now, and a request's
+    /// books, the feeds' names and folders read only for a search that
+    /// includes feeds.
+    var librarySearchSource: LibrarySearchSource {
+        LibrarySearchSource(
+            shownPlace: { [weak self] in
+                guard let self, let location = self.shownLocation else { return nil }
+                return LibrarySearchPlace.shown(at: location) {
+                    self.books(listedAt: location, context: self.filterContext(for: location))
+                }
+            },
+            books: { [weak self] request in
+                guard let self else { return [] }
+                var request = request
+                if request.includesFeeds {
+                    request.feedTitles = Dictionary(
+                        self.feeds.feeds.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first }
+                    )
+                    request.feedFolderPaths = self.feedFolderPathsByFeedID()
+                }
+                return LibrarySearchSelection.books(in: self.library, request: request)
+            }
+        )
+    }
+}
+
+extension LibrarySearchBook {
+    /// The title the book's heading and its matches say: its own, and for a
+    /// feed's item its feed's name after it (DR03), so a result is never
+    /// heard without the feed it came from.
+    var spokenTitle: String {
+        feedTitle.map { LibrarySearchWording.titleFromFeed(title, feed: $0) } ?? title
+    }
+}
+
 // MARK: - The Books a Search Reads
 
 /// Chooses the books of a search (DR02, DR03): the one rule both apps'

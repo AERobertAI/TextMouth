@@ -136,6 +136,12 @@ final class LibraryViewModel: ObservableObject {
     /// reads a list derived from the library before it (TODO PERF10), then
     /// to `bookUpdates`, which keeps the readers with a book open up to date
     /// with its row (TODO P10).
+    /// Where the Library window, on the iPhone the Library screen, is now:
+    /// the view and folder it shows, which it sets as it moves and Search
+    /// Library's "Search in" reads (DR02); nil until a Library has shown.
+    /// With several Library windows open it is the one that moved last.
+    var shownLocation: LibraryLocation?
+
     @Published var library = Library() {
         didSet {
             listCache.libraryDidChange(from: oldValue, to: library)
