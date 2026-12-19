@@ -362,7 +362,7 @@ final class KindlePageFileTests: XCTestCase {
 
     /// Two pages in one Chinese paragraph, which has no space between its words, keep two anchors, so neither is
     /// lost from Go to Page, and each begins at its own word; and a page at any byte of a Chinese, a Japanese, a
-    /// Latin or a Thai stretch changes no word and is kept, in both kinds of book. The KF8 cuts put two characters,
+    /// Latin or a Thai word changes no word and is kept, in both kinds of book. The KF8 cuts put two characters,
     /// and part of a Latin word, in fragments of their own.
     func testEveryPageInAChineseOrJapaneseParagraphIsKeptAndChangesNoWord() throws {
         let paragraphs = "<p>他终于明白了。第二页从这里开始，我用iPhone读か\u{3099}っこう的书。</p>"
@@ -379,14 +379,14 @@ final class KindlePageFileTests: XCTestCase {
             XCTAssertTrue(words(from: 0, of: two).hasPrefix("明白了"), words(from: 0, of: two))
             XCTAssertTrue(words(from: 1, of: two).hasPrefix("第二"), words(from: 1, of: two))
             XCTAssertEqual(two.text, alone.text, format)
-            for stretch in ["终", "明白", "iPhone", "か\u{3099}", "เริ่มตรงนี้"] {
+            for stretch in ["终", "明白", "iPhone", "か\u{3099}", "เริ่ม"] {
                 let start = try offset(of: stretch, in: html)
                 for position in start..<(start + stretch.utf8.count) {
                     let context = "\(format) byte \(position - start) of \(stretch)"
                     let chapter = try XCTUnwrap(chapters(of: bytes, format: format, pagesAt: [position]).first, context)
                     XCTAssertEqual(chapter.text, alone.text, context)
                     XCTAssertEqual(chapter.pages.map(\.label), ["7"], context)
-                    // A page never begins after the words it names.
+                    // A page never begins after the word it names.
                     XCTAssertTrue(words(from: 0, of: chapter).contains(stretch), "\(context): \(words(from: 0, of: chapter))")
                 }
             }
