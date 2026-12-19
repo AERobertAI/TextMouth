@@ -160,10 +160,12 @@ final class PhoneLibraryStorageUITests: TextMouthUITestCase {
 
         app.buttons["Done"].tap()
         XCTAssertTrue(app.navigationBars[StorageScreen.finder].waitForNonExistence(timeout: Self.patience), "Done left the finder open")
-        let books = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Books")).firstMatch
-        try swipeThroughTheList(of: app, towardTheEnd: false) { books.exists }
-        XCTAssertTrue(books.exists, "Settings has no count of the books:\n\(app.debugDescription)")
-        XCTAssertEqual(books.value as? String, "1", "Deleting one copy did not leave the other in the library")
+        // Found by its name and its number, since XCUITest can list the name inside the row as an element of its own.
+        let oneBook = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == %@ AND value == %@", "Books", "1")
+        ).firstMatch
+        try swipeThroughTheList(of: app, towardTheEnd: false) { oneBook.exists }
+        XCTAssertTrue(oneBook.exists, "Deleting one copy did not leave the other in the library:\n\(app.debugDescription)")
     }
 
     // MARK: - Filter Presets
