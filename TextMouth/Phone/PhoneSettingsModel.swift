@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import Foundation
 import TextMouthBase
 import TextMouthParsers
@@ -533,6 +534,18 @@ struct PhoneSettingsSwitch: Sendable {
         return PhoneSettingsSwitch(title: wording.offTitle, hint: wording.offHint, showsHintAsCaption: true)
     }
 
+    /// The Mac's automatic refresh alert and hint.
+    static var feedAlert: PhoneSettingsSwitch {
+        PhoneSettingsSwitch(title: FeedSettingsWording.refreshAlert, hint: FeedSettingsWording.refreshAlertHint)
+    }
+
+    /// Include the refusal in the label even when VoiceOver hints are off.
+    static func feedNotifications(refused: Bool) -> PhoneSettingsSwitch {
+        let title = FeedSettingsWording.notifications
+        let label = refused ? SentenceWording.commaJoined([title, PhoneSettingsWording.notificationsOff]) : title
+        return PhoneSettingsSwitch(title: title, label: label, hint: FeedSettingsWording.notificationsHint)
+    }
+
     /// Under Feeds: the iPhone's own "Download on cellular" (FR53, phase F3).
     static var downloadFeedsOnCellular: PhoneSettingsSwitch {
         PhoneSettingsSwitch(
@@ -793,5 +806,54 @@ enum PhoneSettingsModel {
         utterance.rate = SpeechService.rateForWPM(wordsPerMinute)
         utterance.pitchMultiplier = Float(SpeechService.clampedPitch(pitch))
         return utterance
+    }
+}
+
+/// The switch must agree with iOS, including after a trip to Settings.
+/// Only an explicit press may ask. An activation while the prompt closes
+/// must never replace its answer with an older read.
+@MainActor
+final class PhoneFeedPermission: ObservableObject {
+    @Published private(set) var authorization: FeedNotificationAuthorization?
+    @Published private(set) var asking = false
+    private var readID = UUID()
+
+    /// Whether this switch can deliver words with the stored preference.
+    func isOn(_ preference: Bool) -> Bool {
+        preference && authorization == .allowed
+    }
+
+    /// Observe without asking, even if config.json already says on.
+    func refresh(_ notifier: any FeedNotifying) async {
+        guard !asking else { return }
+        let id = UUID()
+        readID = id
+        let answer = await notifier.authorization()
+        if id == readID { authorization = answer }
+    }
+
+    /// Save the setting only when the listener can receive notifications.
+    func enable(_ notifier: any FeedNotifying, save: (Bool) -> Void) async {
+        guard !asking else { return }
+        asking = true
+        readID = UUID()
+        let answer = await FeedArrivals.settingTurnedOn(notifier)
+        authorization = answer
+        save(answer == .allowed)
+        asking = false
+    }
+}
+
+extension PhoneSettingsWording {
+    /// Spoken as part of the switch label and visible below the switch.
+    static var notificationsOff: String {
+        // Translators: A switch and caption in Feeds when iOS won't show notifications. Settings is the iPhone's Settings app.
+        InterfaceText.line("phoneFeed.notificationsOff", "Notifications for TextMouth are off in iPhone Settings.")
+    }
+
+    /// Direct link to the notification settings for this app.
+    static var openNotificationSettings: String {
+        // Translators: Button opening TextMouth's notification settings in the iPhone Settings app.
+        InterfaceText.line("phoneFeed.openNotificationSettings", "Open Notification Settings")
     }
 }

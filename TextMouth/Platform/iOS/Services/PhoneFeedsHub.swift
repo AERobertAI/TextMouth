@@ -19,6 +19,9 @@ final class PhoneFeedsHub {
     /// The app's one hub.
     static let shared = PhoneFeedsHub()
 
+    /// Shared by Settings and delivery. Hosted tests never contact iOS.
+    let notifier: any FeedNotifying
+
     /// The sheets and alerts the root shows, and the runner of every command.
     let presenter: LibraryFeedsPresenter
 
@@ -42,8 +45,9 @@ final class PhoneFeedsHub {
     private let afterMoveToLibrary = AnnouncementAfterSheet()
 
     /// A hub whose presenter says what it does through the phone's announcer.
-    init(presenter: LibraryFeedsPresenter = LibraryFeedsPresenter()) {
+    init(presenter: LibraryFeedsPresenter = LibraryFeedsPresenter(), notifier: any FeedNotifying = FeedArrivals.appNotifier()) {
         self.presenter = presenter
+        self.notifier = notifier
         // The phone has one window, so the Mac's "from the window it was chosen in" is nothing: what a command says is
         // queued after VoiceOver's own speech about the change, as the Library's other announcements are.
         presenter.announce = { message, _ in PhoneAnnouncer.say(message) }

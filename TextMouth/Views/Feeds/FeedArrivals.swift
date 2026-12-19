@@ -150,7 +150,13 @@ final class SystemFeedNotifier: FeedNotifying {
         case .denied:
             return .denied
         default:
+            #if os(iOS)
+            // A badge or sound alone cannot deliver the words.
+            return settings.alertSetting == .enabled || settings.notificationCenterSetting == .enabled
+                || settings.lockScreenSetting == .enabled ? .allowed : .denied
+            #else
             return .allowed
+            #endif
         }
     }
 
@@ -214,7 +220,7 @@ final class FeedArrivals: ObservableObject {
 
     /// The notifier the app uses: the system's, except in a process hosting
     /// tests, where none may reach the system's notification center.
-    private static func appNotifier() -> any FeedNotifying {
+    static func appNotifier() -> any FeedNotifying {
         if TextMouthRuntime.current.isHostedTest {
             return InertFeedNotifier()
         }

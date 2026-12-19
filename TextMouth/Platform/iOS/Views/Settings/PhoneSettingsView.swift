@@ -72,6 +72,8 @@ struct PhoneSettingsView: View {
     /// Why iOS runs no feed refresh in the background, as the Feeds section says it, or nil for nothing: read again at each
     /// moment it may change (`PhoneFeedBackgroundRefresh.refusalNoteChanges`), so the words never outlast what they say.
     @State private var backgroundRefreshNote = PhoneFeedBackgroundRefresh.refusalNote
+    /// Rechecked when the listener comes back from the system's Settings.
+    @StateObject private var feedPermission = PhoneFeedPermission()
 
     /// - Parameters:
     ///   - settings: The app's settings model.
@@ -406,10 +408,43 @@ struct PhoneSettingsView: View {
         // the iPhone since phase F4 gave its Feed Info the feed's settings.
         readableCaption(FeedSettingsWording.perFeedNote)
         switchRow(.downloadFeedsOnCellular, isOn: downloadsFeedsOnCellular)
+        switchRow(.feedAlert, isOn: noted(settings.feedSetting(\.refreshAlert)))
+        feedNotificationRows
         // The commands on every feed, last (FR53, phase F4): Refresh All Feeds Now, Import OPML…, and Export OPML…, which
         // the Mac has in its Library menu. Their file pickers, the Import sheet, and the focus they return are their own.
         if let library {
             PhoneFeedCommandRows(library: library)
+        }
+    }
+
+    /// A refused switch says why even with hints off. The separate button
+    /// reaches iOS without making another request for permission.
+    @ViewBuilder
+    private var feedNotificationRows: some View {
+        let notifier = PhoneFeedsHub.shared.notifier
+        let preference = noted(settings.feedSetting(\.notifications))
+        let refused = feedPermission.authorization == .denied
+        switchRow(.feedNotifications(refused: refused), isOn: Binding(
+            get: { feedPermission.isOn(preference.wrappedValue) },
+            set: { on in
+                guard on else { preference.wrappedValue = false; return }
+                Task {
+                    await feedPermission.enable(notifier) { preference.wrappedValue = $0 }
+                    if feedPermission.authorization == .denied { PhoneAnnouncer.say(PhoneSettingsWording.notificationsOff) }
+                }
+            }
+        ), isEnabled: !refused && !feedPermission.asking)
+        .task { await feedPermission.refresh(notifier) }
+        .onReceive(NotificationCenter.default.publisher(for: UIScene.didActivateNotification)) { _ in
+            Task { await feedPermission.refresh(notifier) }
+        }
+        if refused {
+            caption(PhoneSettingsWording.notificationsOff)
+            PhoneActionButton(title: PhoneSettingsWording.openNotificationSettings) {
+                guard let url = URL(string: UIApplication.openNotificationSettingsURLString) else { return }
+                UIApplication.shared.open(url)
+            }
+            .accessibilityHint(PhoneSettingsWording.notificationsOff)
         }
     }
 
