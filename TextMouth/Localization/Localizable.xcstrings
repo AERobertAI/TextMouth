@@ -562069,158 +562069,158 @@
         }
       }
     },
-    "phoneImport.wordSixOrNinetyFiveRefusal" : {
-      "comment" : "First sentence of the refusal of a Word 6 or Word 95 document, which the iPhone can't read. %@ is the file's quoted name, or \"This file\".",
+    "phoneImport.wordOlderThanSixRefusal" : {
+      "comment" : "First sentence of the refusal of a Word document older than Word 6, which the iPhone can't read. %@ is the file's quoted name, or \"This file\".",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ مستند Word 6 أو Word 95، ولا يستطيع TextMouth على iPhone قراءته بعد."
+            "value" : "%@ مستند Word أقدم من Word 6، ولا يستطيع TextMouth على iPhone قراءته."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ একটি Word 6 বা Word 95 নথি, যা iPhone-এ TextMouth এখনও পড়তে পারে না।"
+            "value" : "%@ Word 6-এর চেয়ে পুরনো একটি Word নথি, যা iPhone-এ TextMouth পড়তে পারে না।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ ist ein Word-6- oder Word-95-Dokument, das TextMouth auf dem iPhone noch nicht lesen kann."
+            "value" : "%@ ist ein Word-Dokument aus einer Version vor Word 6, das TextMouth auf dem iPhone nicht lesen kann."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ is a Word 6 or Word 95 document, which TextMouth on iPhone can't read yet."
+            "value" : "%@ is a Word document older than Word 6, which TextMouth on iPhone can't read."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ es un documento de Word 6 o Word 95, que TextMouth en el iPhone aún no puede leer."
+            "value" : "%@ es un documento de Word anterior a Word 6, que TextMouth en el iPhone no puede leer."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ سند Word 6 یا Word 95 است که TextMouth در iPhone هنوز نمی‌تواند بخواند."
+            "value" : "%@ سند Word قدیمی‌تر از Word 6 است که TextMouth در iPhone نمی‌تواند بخواند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ est un document Word 6 ou Word 95, que TextMouth sur iPhone ne peut pas encore lire."
+            "value" : "%@ est un document Word antérieur à Word 6, que TextMouth sur iPhone ne peut pas lire."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ הוא מסמך Word 6 או Word 95, ש-TextMouth ב-iPhone עדיין לא יכול לקרוא."
+            "value" : "%@ הוא מסמך Word ישן יותר מ-Word 6, ש-TextMouth ב-iPhone לא יכול לקרוא."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ Word 6 या Word 95 दस्तावेज़ है, जिसे iPhone पर TextMouth अभी नहीं पढ़ सकता।"
+            "value" : "%@ Word 6 से पुराना Word दस्तावेज़ है, जिसे iPhone पर TextMouth नहीं पढ़ सकता।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ adalah dokumen Word 6 atau Word 95, yang belum dapat dibaca TextMouth di iPhone."
+            "value" : "%@ adalah dokumen Word yang lebih lama dari Word 6, yang tidak dapat dibaca TextMouth di iPhone."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ è un documento Word 6 o Word 95, che TextMouth su iPhone non può ancora leggere."
+            "value" : "%@ è un documento Word precedente a Word 6, che TextMouth su iPhone non può leggere."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@は Word 6 または Word 95 のドキュメントで、iPhone 版の TextMouth ではまだ読み込めません。"
+            "value" : "%@は Word 6 より古い Word ドキュメントで、iPhone 版の TextMouth では読み込めません。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@은(는) Word 6 또는 Word 95 문서이며, iPhone용 TextMouth는 아직 읽을 수 없습니다."
+            "value" : "%@은(는) Word 6보다 이전 버전의 Word 문서이며, iPhone용 TextMouth는 읽을 수 없습니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ is een Word 6- of Word 95-document, dat TextMouth op de iPhone nog niet kan lezen."
+            "value" : "%@ is een Word-document ouder dan Word 6, dat TextMouth op de iPhone niet kan lezen."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ to dokument programu Word 6 lub Word 95, którego TextMouth na urządzeniu iPhone jeszcze nie potrafi odczytać."
+            "value" : "%@ to dokument programu Word starszy niż Word 6, którego TextMouth na urządzeniu iPhone nie potrafi odczytać."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ é um documento do Word 6 ou Word 95, que o TextMouth no iPhone ainda não consegue ler."
+            "value" : "%@ é um documento do Word anterior ao Word 6, que o TextMouth no iPhone não consegue ler."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ — документ Word 6 или Word 95, который TextMouth на iPhone пока не может прочитать."
+            "value" : "%@ — документ Word более ранней версии, чем Word 6, который TextMouth на iPhone не может прочитать."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ är ett Word 6- eller Word 95-dokument, som TextMouth på iPhone inte kan läsa än."
+            "value" : "%@ är ett Word-dokument som är äldre än Word 6 och som TextMouth på iPhone inte kan läsa."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ เป็นเอกสาร Word 6 หรือ Word 95 ซึ่ง TextMouth บน iPhone ยังอ่านไม่ได้"
+            "value" : "%@ เป็นเอกสาร Word รุ่นเก่ากว่า Word 6 ซึ่ง TextMouth บน iPhone อ่านไม่ได้"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ bir Word 6 veya Word 95 belgesi ve iPhone'daki TextMouth bunu henüz okuyamıyor."
+            "value" : "%@ Word 6'dan daha eski bir Word belgesi ve iPhone'daki TextMouth bunu okuyamıyor."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ — документ Word 6 або Word 95, який TextMouth на iPhone поки не може прочитати."
+            "value" : "%@ — документ Word версії, ранішої за Word 6, який TextMouth на iPhone не може прочитати."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ ایک Word 6 یا Word 95 دستاویز ہے، جسے iPhone پر TextMouth ابھی نہیں پڑھ سکتا۔"
+            "value" : "%@ Word 6 سے پرانی ایک Word دستاویز ہے، جسے iPhone پر TextMouth نہیں پڑھ سکتا۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ là tài liệu Word 6 hoặc Word 95, mà TextMouth trên iPhone chưa thể đọc."
+            "value" : "%@ là tài liệu Word cũ hơn Word 6, mà TextMouth trên iPhone không thể đọc."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ 是 Word 6 或 Word 95 文稿，iPhone 版 TextMouth 暂时无法读取。"
+            "value" : "%@ 是早于 Word 6 的 Word 文稿，iPhone 版 TextMouth 无法读取。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@是 Word 6 或 Word 95 文件，iPhone 版 TextMouth 目前還無法讀取。"
+            "value" : "%@是早於 Word 6 的 Word 文件，iPhone 版 TextMouth 無法讀取。"
           }
         }
       }

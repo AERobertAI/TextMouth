@@ -103,11 +103,11 @@ final class PhoneImportBranchTests: XCTestCase {
         XCTAssertFalse(source.contains("PhoneImportWording.ffmpeg"), "the iPhone still has words of its own for FFmpeg's files")
     }
 
-    /// A Word 6 or Word 95 document is refused on iOS where it would go to
+    /// A Word document older than Word 6 is refused on iOS where it would go to
     /// textutil: after TextMouth's own readers, before the converter.
-    func testWordSixOrNinetyFiveIsRefusedBeforeTextutil() throws {
+    func testWordOlderThanSixIsRefusedBeforeTextutil() throws {
         let source = try Self.source("Parsers/TextutilDocumentReader.swift")
-        let refusal = try XCTUnwrap(source.range(of: "if format == .doc { throw PhoneImportRefusal.wordSixOrNinetyFive }"))
+        let refusal = try XCTUnwrap(source.range(of: "if format == .doc { throw PhoneImportRefusal.wordOlderThanSix }"))
         let own = try XCTUnwrap(source.range(of: "if let own = try OwnDocumentReaders.html(of: url, as: format, includesPages: includesPages) {"))
         let textutil = try XCTUnwrap(source.range(of: "let html = try TextutilConversion.convert(url, as: format, to: .html, workingIn: folder)"))
         XCTAssertLessThan(own.lowerBound, refusal.lowerBound)
