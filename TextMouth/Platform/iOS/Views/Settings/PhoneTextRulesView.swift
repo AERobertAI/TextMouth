@@ -98,7 +98,7 @@ struct PhoneTextRulesView: View {
         }
         // Asks first, naming what it replaces, as the Mac does. Cancel is first, so the safe choice is the one VoiceOver
         // reaches first.
-        .alert(SubstitutionsSettingsView.resetConfirmationTitle, isPresented: closing($isAskingToReset)) {
+        .phoneAlert(SubstitutionsSettingsView.resetConfirmationTitle, isPresented: closing($isAskingToReset)) {
             Button(Words.cancelTitle, role: .cancel) {}
             Button(Words.resetButton, role: .destructive, action: reset)
         } message: {
@@ -108,7 +108,7 @@ struct PhoneTextRulesView: View {
             ))
         }
         // The result of an import or an export, which VoiceOver reads as the alert appears.
-        .alert(outcome?.title ?? "", isPresented: closing(isShowingOutcome)) {
+        .phoneAlert(outcome?.title ?? "", isPresented: closing(isShowingOutcome)) {
             Button(Words.okTitle) {}
         } message: {
             Text(outcome?.message ?? "")
