@@ -831,7 +831,7 @@ final class BookTextEditSessions: Sendable {
     /// An edit already taken (`Book.editedText`) is kept too, though its
     /// record describes it: only Redo Text Extraction reads over one
     /// (B12), and it must not lose the user's text without a copy. So is
-    /// the text a book had while its own file was gone (B79), which nothing
+    /// the text a book had while its own file was gone or refused (B79), which nothing
     /// compared with that file, and which may have been changed by hand
     /// before such edits were recorded.
     ///
@@ -850,7 +850,10 @@ final class BookTextEditSessions: Sendable {
               bytes != newBytes else { return }
         let digest = access.hasher.digestOfData(bytes)
         let isTakenEdit = digest == Self.recordedEditDigest(of: book, access: access)
-        guard digest != recorded.cache.digest || isTakenEdit || recorded.source == .ofNoFile else { return }
+        // When due for pages, the page comparison has already kept a copy if needed.
+        // A repaired file at the same reader version bypasses that comparison.
+        let refused = PageReaderVersions.notesFailure(book.pageReaderVersion) && !PageReaderVersions.isDueForPages(book)
+        guard digest != recorded.cache.digest || isTakenEdit || recorded.source == .ofNoFile || refused else { return }
         guard let kept = Self.keepCopy(of: cacheURL, bytes: bytes) else {
             throw holding(book, .failed(BookTextEditWording.noCopyKept), keptCopy: nil)
         }
@@ -865,7 +868,7 @@ final class BookTextEditSessions: Sendable {
         if digest != recorded.cache.digest {
             what = "text saved while no edit was open" // l10n: no (debug-log reason)
         } else {
-            what = isTakenEdit ? "the text taken from Edit Text" : "the text it had while its file was gone" // l10n: no (debug-log reason)
+            what = isTakenEdit ? "the text taken from Edit Text" : "the text it had while its file could not be read" // l10n: no (debug-log reason)
         }
         Self.logLine(
             "TEXT_EDIT_KEPT",

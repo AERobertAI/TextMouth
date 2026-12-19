@@ -312,6 +312,15 @@ enum PageReaderVersions {
         current(for: format).map { $0 + failedNote }
     }
 
+    /// A refused source must be checked for a new date even when only the cache format rose.
+    /// Keep a newer reader's version, and leave an older one alone when the launch switch is off.
+    /// With no page reader the note stands alone until the source or cache version changes.
+    static func refusalStamp(for book: Book) -> String? {
+        guard let version = current(for: book.format) else { return failedNote }
+        if isDueForPages(book) || book.pageReaderVersion == version { return failedStamp(for: book.format) }
+        return book.pageReaderVersion
+    }
+
     /// Whether `stamp` notes a failure (`stamp(for:pageRunFailed:previous:)`).
     static func notesFailure(_ stamp: String?) -> Bool {
         stamp?.contains(noteSeparator) ?? false

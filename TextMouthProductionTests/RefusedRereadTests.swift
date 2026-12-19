@@ -75,6 +75,25 @@ final class RefusedRereadTests: XCTestCase {
         XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live).map(\.id), [book.id])
     }
 
+    /// A cache-format bump alone can meet a damaged file. Repairing it in place can
+    /// leave its byte count unchanged. Check its date and keep the unverified old text.
+    @MainActor
+    func testSameSizeRepairAfterACacheOnlyRefusal() async throws {
+        let good = try goodFile()
+        var book = try makeBook("Same size", file: Data(repeating: 0, count: good.count))
+        book.pageReaderVersion = PageReaderVersions.current(for: .epub)
+        LibraryPersistenceService.save(Library(books: [book]))
+        let first = try await launch()
+        let row = try XCTUnwrap(first.library.bookByID(book.id))
+        assertSettled(row, "damaged")
+        try good.write(to: book.bookFileURL, options: .atomic)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 100)], ofItemAtPath: book.filePath)
+        let repaired = try await launch()
+        XCTAssertEqual(repaired.read, [book.id])
+        XCTAssertNotEqual(text(of: book), Self.keptText)
+        try assertKeptCopy(of: book)
+    }
+
     /// A book whose file is gone from its folder is looked for at one launch, keeps its text, and is read once the file is back, with
     /// a copy kept of the text it had meanwhile, which may have been the user's.
     @MainActor
@@ -92,6 +111,11 @@ final class RefusedRereadTests: XCTestCase {
         let third = try await launch()
         XCTAssertEqual(third.read, [book.id])
         XCTAssertNotEqual(text(of: book), Self.keptText, "the file that came back was not read")
+        try assertKeptCopy(of: book)
+    }
+
+    /// Exactly one copy of the old text survived replacement by a repaired source.
+    private func assertKeptCopy(of book: Book) throws {
         let copies = LibraryIndexQuarantine.existingCopies(
             of: MarkdownCacheService.cacheURL(for: book), marker: TextMouthPaths.keptTextCopyMarker
         )

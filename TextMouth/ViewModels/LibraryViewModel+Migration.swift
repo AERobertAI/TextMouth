@@ -777,7 +777,8 @@ extension LibraryViewModel {
     /// reports the stale cache and has it rebuilt like an outdated one; a
     /// package newer than the row is recovered instead. A source that only
     /// has a new date is left to the next open, which reads it for its
-    /// digest and keeps a cache that did not change; a content.md that only
+    /// digest and keeps a cache that did not change. A failed reading is the
+    /// exception, since the file may now be readable. A content.md that only
     /// has a new date is found by `hasRedatedTextCache(_:isDataless:)`. A
     /// book without fingerprints has nothing to compare.
     ///
@@ -793,10 +794,16 @@ extension LibraryViewModel {
         guard let recorded = book.textCacheFingerprint else { return false }
         let source = book.bookFileURL
         let cache = MarkdownCacheService.cacheURL(for: book)
+        // Check a refused file's date with the very same stat as its size. The batch
+        // verifies the digest before extracting, so a touch alone won't re-read the book.
+        let stamp = FileStamp(of: source)
+        let inCloud = isDataless(source)
+        if PageReaderVersions.notesFailure(book.pageReaderVersion),
+           case .redated = recorded.source.comparison(with: stamp, isDataless: inCloud) { return true }
         return recorded.hasResizedFile(
-            sourceStamp: FileStamp(of: source),
+            sourceStamp: stamp,
             cacheStamp: FileStamp(of: cache),
-            sourceIsDataless: isDataless(source),
+            sourceIsDataless: inCloud,
             cacheIsDataless: isDataless(cache)
         )
     }
@@ -1163,11 +1170,9 @@ extension LibraryViewModel {
         var update = TextCacheUpdate.summaryOnly(nil)
         if settling, let refusedSource = failure.refusedSource {
             if MarkdownCacheService.cacheExists(for: book) {
-                // Nil leaves the record's own page reader, for a book not behind in its pages.
-                let pageReader: String?? = PageReaderVersions.isDueForPages(book)
-                    ? .some(PageReaderVersions.failedStamp(for: book.format)) : nil
+                let pageReader = PageReaderVersions.refusalStamp(for: book)
                 update = .summaryOnly(settledText(
-                    of: book, pageReaderVersion: pageReader, refusedSource: refusedSource, access: access
+                    of: book, pageReaderVersion: .some(pageReader), refusedSource: refusedSource, access: access
                 ))
             } else {
                 update.refusal = (book.id, book.refusedReadingNote(stampedBefore: failure == .missing ? nil : stamp))
