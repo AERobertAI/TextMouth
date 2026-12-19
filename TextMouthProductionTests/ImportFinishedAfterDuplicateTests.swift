@@ -137,16 +137,16 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     /// file that failed has its alert.
     func testAShortImportOfOneBookSaysItsEndOnTheIPhone() {
         let progress = ImportProgress(now: { Date(timeIntervalSince1970: 0) })
-        let books = ["One", "Two"].map { Book(title: $0, format: .txt, filePath: "/Users/reader/\($0).txt", md5Hash: $0) }
+        let (one, two) = (Self.bareBook("One"), Self.bareBook("Two"))
         progress.showBook("Rosters.txt")
         progress.end(.book)
         progress.showArchive("Rosters.zip")
-        progress.end(.batch(ZipImportResult(books: [books[0]], failures: [], skippedDuplicates: 2)))
+        progress.end(.batch(ZipImportResult(books: [one], failures: [], skippedDuplicates: 2)))
         progress.showArchive("Shelf.zip")
-        progress.end(.batch(ZipImportResult(books: books, failures: [])))
+        progress.end(.batch(ZipImportResult(books: [one, two], failures: [])))
         progress.showArchive("Damaged.zip")
         let failure = ZipImportFailure(fileName: "Two.docx", message: "Reading its text failed: unreadable")
-        progress.end(.batch(ZipImportResult(books: [books[0]], failures: [failure])))
+        progress.end(.batch(ZipImportResult(books: [one], failures: [failure])))
 
         #if os(iOS)
         let expected = [
@@ -205,7 +205,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
         /// Whether the end of `name`'s import is left to tell.
         func isLeftToTell(_ name: String, report: ExtractionReport? = nil, request: ImportRequest = ImportRequest()) -> Bool {
-            var imported = ImportedBook(book: Book(title: name, format: .txt, filePath: "/Users/reader/\(name).txt", md5Hash: name))
+            var imported = ImportedBook(book: Self.bareBook(name))
             imported.report = report
             model.importWordsToTell = ImportWordsToTell()
             model.importProgress.showBook("\(name).txt")
@@ -482,7 +482,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     /// says where it stopped, as a failure's says why it failed.
     func testAnImportThatCancelDidNotStopSaysItFinished() {
         let progress = ImportProgress(now: { Date(timeIntervalSince1970: 0) })
-        let books = ["One", "Two"].map { Book(title: $0, format: .txt, filePath: "/Users/reader/\($0).txt", md5Hash: $0) }
+        let (one, two) = (Self.bareBook("One"), Self.bareBook("Two"))
         let archive = "Harbour Talks.zip"
 
         /// What is heard as the import of `archive` ends as `ending`, Cancel
@@ -497,10 +497,10 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
         XCTAssertEqual(wordsAfterCancel(.book), [ImportProgressWording.finished(book: archive)])
         XCTAssertEqual(
-            wordsAfterCancel(.batch(ZipImportResult(books: books, failures: []))),
+            wordsAfterCancel(.batch(ZipImportResult(books: [one, two], failures: []))),
             [ImportProgressWording.finished(batch: archive, imported: 2, skippedDuplicates: 0, failed: 0)]
         )
-        let stopped = ZipImportResult(books: [books[0]], failures: [], cancellation: .afterBooks(completed: 1, total: 2))
+        let stopped = ZipImportResult(books: [one], failures: [], cancellation: .afterBooks(completed: 1, total: 2))
         XCTAssertEqual(wordsAfterCancel(.batch(stopped)), [])
         XCTAssertEqual(wordsAfterCancel(.failure), [])
     }
@@ -824,6 +824,11 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             seconds += 60
             return Date(timeIntervalSince1970: seconds)
         }
+    }
+
+    /// A text book titled `title`, as a library's row alone: it has no package.
+    private static func bareBook(_ title: String) -> Book {
+        Book(title: title, format: .txt, filePath: "/Users/reader/\(title).txt", md5Hash: title)
     }
 
     /// Asserts that the library's alert shows, says `message`, and is titled
