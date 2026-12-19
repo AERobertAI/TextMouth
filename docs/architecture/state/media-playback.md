@@ -71,8 +71,9 @@ The engine's calls into the audio hardware run on a queue of its own, and a call
 - Speech's delegate, `SynthesizerKeeper`, forwards reports on the main thread.
 - How others observe it: the reader sets onWordSpoken, which moves its cursor through the offset map, and, for each play, onUtteranceFinished ([The playback generation](reader-playback.md)), and mirrors whether speech is playing or paused and its speed.
   The position timer, every 0.1 s on the main run loop with SpeechService.positionTimerTolerance, 20 ms, publishes the engine's offset in its own turn through publishRenderedPosition(_:generation:).
-  It sets currentWordRange to the whole `Character` at the offset, so a tick on a tone mark or low surrogate does not re-publish the same character.
-  It calls onWordSpoken with the word at the offset, which wordStarting(at:in:) reads on the main thread through `String.wordRange(at:within:)`, only when the character's start differs from the last one published (lastPublishedPositionOffset).
+  It sets `currentWordRange` to the whole `Character` at the offset, so a tick on a tone mark or low surrogate does not re-publish the same character.
+  For a new character, `wordStarting(at:in:)` takes the text from that character to the end of its word on the main thread, using `String.wordRange(at:within:)`.
+  `onWordSpoken` gets that part of the word only when it is nonempty.
   Each startPositionTracking clears it, so the new timer's first position is always published.
   It drops the position when positionGeneration moved, as a seek or a stop does.
   There is no positionQueue and no hop to a background queue and back; warmPositionLookup(in:) makes the text's UTF-16 lookup table off the main thread when tracking starts.

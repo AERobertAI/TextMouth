@@ -137,7 +137,7 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
   A KF8 book's own page breaks are then not pages, since the .apnx file is its page list.
 - [Go to Page](reader-pages.md#go-to-page) takes you to where a page of the .apnx file begins.
   If the page falls inside a word, the jump takes you to the word's start.
-  This holds in Chinese, Japanese and Thai too, so each page of a long paragraph keeps its own place.
+  This includes [words without spaces between them](reader-pages.md#pages).
   If two pages fall at the same place, as in a long web address, only the first label remains.
 - In KF8 a page before a document's first words starts with them.
   A page after its last words starts with the next document's first words if there is another document.

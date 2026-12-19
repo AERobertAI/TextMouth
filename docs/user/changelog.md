@@ -253,10 +253,12 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - See [How audiobook chapters follow one another](speed-and-memory.md#audiobooks).
 
 ### Words in Chinese, Japanese and Thai
-- On the Mac and the iPhone, in Chinese, Japanese and Thai, Go to Page, skipping by time and changing the voice go to the word itself, not back to its paragraph's start.
-  Before, TextMouth only looked for spaces, so it jumped back to the start of a paragraph without spaces.
-- Kindle books with a page file (.apnx) use the same word boundaries, and TextMouth reads your Kindle books again once.
-- See [Pages in MOBI books](reads-pages-and-limits.md#pages-in-mobi-books).
+- Go to Page… on the Mac and Jump to page under Go To on the iPhone now find the start of the word even when there are no spaces between words.
+  Before, you could land back at the start of the paragraph.
+- The same fix applies when you skip by time, change voices or return to a place TextMouth had to estimate after an edit.
+  In formatted text, the highlight can follow one word at a time instead of running to the end of the paragraph.
+- Both apps also recognize word breaks in Lao, Khmer and Burmese.
+  See [Pages](reader-pages.md#pages) and [Where Kindle pages begin](#where-kindle-pages-begin).
 
 ### Hearing how every import ends
 - On the Mac and the iPhone, every import now ends in words, in an alert, or in a question, however short it was.
