@@ -12,7 +12,7 @@ struct LibrarySearchGroup: Identifiable, Equatable, Sendable {
     /// The book's ID.
     var id: UUID { book.id }
     /// The book.
-    let book: LibrarySearchBook
+    var book: LibrarySearchBook
     /// The book's place in the list searched: books are listed in this order.
     let order: Int
     /// How many matches the book holds, up to the limit counted.
@@ -117,7 +117,7 @@ struct LibrarySearchSection: Identifiable, Equatable, Sendable {
                 matches: group.matchCount,
                 isLowerBound: group.countReachedLimit,
                 listing: LibrarySearchLimits.wholeBook.keptPerBook,
-                bookTitle: group.book.title
+                bookTitle: group.book.spokenTitle
             )
         case .beyondShowAll:
             return LibrarySearchWording.listedPart(rows.count, of: group.matchCount, isLowerBound: group.countReachedLimit)
@@ -840,13 +840,23 @@ final class LibrarySearchModel: ObservableObject {
     /// gone, and an episode moved to the library since opens as the book it
     /// has become (DR03).
     func open(_ row: LibrarySearchMatchRow) {
-        let isStillThere = source.searchableIDs?().contains(row.book.id)
-            ?? source.books(LibrarySearchRequest(includesFeeds: true)).contains { $0.id == row.book.id }
-        guard isStillThere else {
-            announce(LibrarySearchWording.bookGone(title: row.book.title))
-            return
-        }
+        guard currentBook(for: row.book) != nil else { return }
         opener(row, foundQuery, foundOptions)
+    }
+
+    /// Open and Show All follow the same ID, even after an episode has
+    /// moved into the library. Never read its abandoned package.
+    private func currentBook(for book: LibrarySearchBook) -> LibrarySearchBook? {
+        let current: LibrarySearchBook?
+        if let lookup = source.currentBook {
+            current = lookup(book.id)
+        } else if let ids = source.searchableIDs {
+            current = ids().contains(book.id) ? book : nil
+        } else {
+            current = source.books(LibrarySearchRequest(includesFeeds: true)).first { $0.id == book.id }
+        }
+        if current == nil { announce(LibrarySearchWording.bookGone(title: book.spokenTitle)) }
+        return current
     }
 
     /// Opens `row`'s book at its match, as opening a book from the Library
@@ -865,7 +875,8 @@ final class LibrarySearchModel: ObservableObject {
     /// `bookID`, searching that book again with the current query and
     /// options, and says how many it lists.
     func showAllMatches(in bookID: UUID) {
-        guard let group = groups.first(where: { $0.id == bookID }) else { return }
+        guard let group = groups.first(where: { $0.id == bookID }),
+              let book = currentBook(for: group.book) else { return }
         let generation = generation
         let query = foundQuery
         let options = foundOptions
@@ -878,7 +889,7 @@ final class LibrarySearchModel: ObservableObject {
                 await withCheckedContinuation { continuation in
                     queue.async {
                         let found = OSAllocatedUnfairLock<LibrarySearchBookResult?>(initialState: nil)
-                        let outcome = runner(query, options, [group.book], .wholeBook, { flag.isCancelled }, { result, _ in
+                        let outcome = runner(query, options, [book], .wholeBook, { flag.isCancelled }, { result, _ in
                             found.withLock { $0 = result }
                         })
                         continuation.resume(returning: (outcome, found.withLock { $0 }))
@@ -906,6 +917,7 @@ final class LibrarySearchModel: ObservableObject {
         guard case .finished = outcome, let index = groups.firstIndex(where: { $0.id == group.id }) else { return }
         var updated = groups[index]
         if let result {
+            updated.book = result.book
             updated.matches = result.matches
             // Show All counts no further than it lists
             // (`LibrarySearchLimits.wholeBook`), so its count is the book's
@@ -924,7 +936,7 @@ final class LibrarySearchModel: ObservableObject {
             updated.matches.count,
             of: updated.matchCount,
             isLowerBound: updated.countReachedLimit,
-            bookTitle: group.book.title
+            bookTitle: updated.book.spokenTitle
         ))
     }
 

@@ -302,7 +302,7 @@ final class LibrarySearchScopeModelTests: XCTestCase {
         library.searchableIDs = []
         model.open(makeRow(in: episode))
         XCTAssertEqual(opened.ids, [episode.id], "A deleted feed's item was opened")
-        XCTAssertEqual(said.lines, [LibrarySearchWording.bookGone(title: "Episode 12")])
+        XCTAssertEqual(said.lines, [LibrarySearchWording.bookGone(title: episode.spokenTitle)])
     }
 
     private let trees = LibrarySearchPlace(kind: .folder(path: "Trees"), name: "Trees")

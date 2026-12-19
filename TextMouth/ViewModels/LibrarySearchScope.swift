@@ -109,6 +109,8 @@ struct LibrarySearchSource {
     /// Just the choice's name and kind, without evaluating a view's
     /// filter or measuring files for a view limited by File Size.
     var choice: (@MainActor () -> LibrarySearchPlace?)? = nil
+    /// A result's current package after a move, or nil after removal.
+    var currentBook: (@MainActor (UUID) -> LibrarySearchBook?)? = nil
 }
 
 extension LibraryViewModel {
@@ -150,6 +152,12 @@ extension LibraryViewModel {
             choice: { [weak self] in
                 guard let location = self?.shownLocation else { return nil }
                 return LibrarySearchPlace.shown(at: location) { [] }
+            },
+            currentBook: { [weak self] id in
+                guard let self, let book = self.bookByID(id), !book.tmbDirectoryName.isEmpty else { return nil }
+                var current = LibrarySearchBook(book)
+                current.feedTitle = book.feedLink.flatMap { self.feeds.store.record(of: $0.feedID)?.feed.title }
+                return current
             }
         )
     }
