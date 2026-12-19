@@ -167,21 +167,22 @@ struct EditedTextKept: LocalizedError, Sendable {
     }
 }
 
-/// The books a text-cache batch left as they were because a rebuild was
-/// refused over an edit not taken (`BookTextEditPending`), counted from
-/// the batch's workers, each book once. Redo Text Extraction says how many.
-final class HeldTextEditTally: Sendable {
-    /// The IDs of the books held, guarded by the lock itself.
-    private let books = OSAllocatedUnfairLock<Set<UUID>>(initialState: [])
+/// The books a text-cache batch left as they were for one reason, noted from
+/// the batch's workers, each book once: over an edit not taken
+/// (`BookTextEditPending`), or because their files couldn't be read (B80).
+/// Redo Text Extraction tells of them.
+final class BookTally: Sendable {
+    /// The IDs of the books, guarded by the lock itself.
+    private let noted = OSAllocatedUnfairLock<Set<UUID>>(initialState: [])
 
-    /// Counts the book `bookID`, once however often it is recorded.
+    /// Notes the book `bookID`, once however often it is recorded.
     func record(_ bookID: UUID) {
-        _ = books.withLock { $0.insert(bookID) }
+        _ = noted.withLock { $0.insert(bookID) }
     }
 
-    /// How many books were held.
-    var count: Int {
-        books.withLock { $0.count }
+    /// The IDs of the books noted so far.
+    var books: Set<UUID> {
+        noted.withLock { $0 }
     }
 }
 

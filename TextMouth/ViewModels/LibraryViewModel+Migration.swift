@@ -722,7 +722,7 @@ extension LibraryViewModel {
             DispatchQueue.main.async { [weak self] in
                 guard let self, !self.isExtracting else { return }
                 let notReadAgain = booksNeedingCache.filter { self.readingAgainRefusal(of: $0.id) == nil }
-                self.rebuildTextCaches(books: notReadAgain, force: false, access: access) { _, _ in
+                self.rebuildTextCaches(books: notReadAgain, force: false, access: access) { _ in
                     // The pass has looked at every book: a copy of an edit's
                     // old text that a quit left, for a book with nothing
                     // saved since, is no use, except one whose book's
@@ -828,7 +828,7 @@ extension LibraryViewModel {
     /// - Parameters:
     ///   - access: How the pass reaches the books' files (FR02).
     ///   - completion: Told on the main actor, once every book is done, what
-    ///     the pass did (`textReextractionOutcome(skippedInCloud:heldByEdits:)`).
+    ///     the pass did (`textReextractionOutcome(skippedInCloud:heldByEdits:unread:)`).
     /// - Returns: Whether the pass started: false while another text
     ///   extraction runs, or while a book's text is being read again in
     ///   another encoding (`readingAgainRefusal(of:)`, encodingchoice), when
@@ -842,8 +842,8 @@ extension LibraryViewModel {
         let booksToExtract = library.books.filter { book in
             !book.format.isAudio && !book.tmbDirectoryName.isEmpty
         }
-        rebuildTextCaches(books: booksToExtract, force: true, adoptingTableCommas: true, access: access) { skippedInCloud, heldByEdits in
-            completion?(Self.textReextractionOutcome(skippedInCloud: skippedInCloud, heldByEdits: heldByEdits))
+        rebuildTextCaches(books: booksToExtract, force: true, adoptingTableCommas: true, access: access) { left in
+            completion?(Self.textReextractionOutcome(skippedInCloud: left.inCloud, heldByEdits: left.heldByEdits, unread: left.unread))
         }
         return true
     }
@@ -871,8 +871,9 @@ extension LibraryViewModel {
     /// The book's places follow their words, and a reader that has it open
     /// is given the new text, as after any rewrite of a text cache.
     /// - Parameter completion: Told on the main actor, once the book is
-    ///   done, whether its text was left as it was because its files are
-    ///   only in the cloud or its text holds an edit not taken yet.
+    ///   done, whether its text was left as it was: its files are only in
+    ///   the cloud, its text holds an edit not taken yet, or its file
+    ///   couldn't be read.
     /// - Returns: Whether the rewrite started: false while a text
     ///   extraction runs or a book's text is being read again, when nothing
     ///   is done and `completion` is not told.
@@ -883,8 +884,8 @@ extension LibraryViewModel {
         completion: @escaping @MainActor @Sendable (_ wasLeft: Bool) -> Void
     ) -> Bool {
         guard !isExtracting, readingAgainRefusal() == nil else { return false }
-        rebuildTextCaches(books: [book], force: true, access: access) { skippedInCloud, heldByEdits in
-            completion(skippedInCloud + heldByEdits > 0)
+        rebuildTextCaches(books: [book], force: true, access: access) { left in
+            completion(left.inCloud + left.heldByEdits + left.unread.count > 0)
         }
         return true
     }
@@ -897,7 +898,16 @@ extension LibraryViewModel {
     /// (FR05), which a rebuild would replace, are counted in a sentence of
     /// their own: "Done. 1 book whose edited text can't be used yet was
     /// skipped." Before, only their TEXT_EDIT_HELD log lines told.
-    nonisolated static func textReextractionOutcome(skippedInCloud: Int, heldByEdits: Int = 0) -> OperationOutcome {
+    ///
+    /// The books titled `unread`, whose files couldn't be read (B80), are
+    /// counted and named last: "Done. 1 book couldn't be read again, so its
+    /// text is unchanged: “Emma”. The debug log says why." Three are named
+    /// at most, and the rest counted: the whole message is heard in one go,
+    /// and a listener can't skim a long list, while the debug log has a line
+    /// for every book.
+    nonisolated static func textReextractionOutcome(
+        skippedInCloud: Int, heldByEdits: Int = 0, unread: [String] = []
+    ) -> OperationOutcome {
         var sentences: [String] = []
         if skippedInCloud > 0 {
             // Translators: Part of the message after Redo Text Extraction finished: books whose files are only in the cloud were left out. %lld is how many books.
@@ -906,6 +916,11 @@ extension LibraryViewModel {
         if heldByEdits > 0 {
             // Translators: Part of the message after Redo Text Extraction finished: books whose edited text is not taken yet were left out. %lld is how many books.
             sentences.append(InterfaceText.line("libraryViewModel.textReextractionOutcome.edited", "\(number: heldByEdits) books whose edited text can't be used yet were skipped."))
+        }
+        if !unread.isEmpty {
+            let names = LibraryTransitionWording.quotedTitles(unread)
+            // Translators: Part of the message after Redo Text Extraction finished: books whose files TextMouth could not read again (damaged, missing, or protected, say), which keep the text they had. %1$lld is how many books, and %2$@ their titles in quotes, such as “A”, “B”, “C”, and 2 more.
+            sentences.append(InterfaceText.line("libraryViewModel.textReextractionOutcome.unread", "\(number: unread.count) books couldn't be read again, so their text is unchanged: \(names). The debug log says why."))
         }
         guard !sentences.isEmpty else { return .success(nil) }
         return .success(SentenceWording.joined([
@@ -925,9 +940,9 @@ extension LibraryViewModel {
     /// files are in the cloud counts toward the progress, is left as it is,
     /// and is counted in the batch's one `MAINTENANCE_SKIPPED_IN_CLOUD` line.
     /// A book whose rebuild was refused over an edit not taken (FR05) is
-    /// left as it is and counted. `completion` is told, on the main actor
-    /// once every book is done and every summary has reached the library,
-    /// how many books the batch left in the cloud, and how many over edits.
+    /// left as it is and counted, and so is one whose file couldn't be read
+    /// (B80). `completion` is told, on the main actor once every book is done
+    /// and every summary has reached the library, which books the batch left.
     /// Only Storage's Redo sets adoptingTableCommas. A rewrite after
     /// describing pictures also forces extraction but keeps the old rule.
     private func rebuildTextCaches(
@@ -935,10 +950,10 @@ extension LibraryViewModel {
         force: Bool,
         adoptingTableCommas: Bool = false,
         access: MaintenanceFileAccess,
-        completion: (@MainActor @Sendable (_ skippedInCloud: Int, _ heldByEdits: Int) -> Void)? = nil
+        completion: (@MainActor @Sendable (TextCachesLeft) -> Void)? = nil
     ) {
         guard !books.isEmpty else {
-            completion?(0, 0)
+            completion?(TextCachesLeft())
             return
         }
 
@@ -958,7 +973,8 @@ extension LibraryViewModel {
         }
 
         let skips = CloudSkips(force ? .textReextraction : .textCacheUpdate)
-        let held = HeldTextEditTally()
+        let held = BookTally()
+        let unread = BookTally()
         // The launch's batch sums up its re-read for pages (PG16); Redo Text
         // Extraction reads every book anyway.
         let pages: PageUpgradeTally? = force ? nil : PageUpgradeTally()
@@ -975,7 +991,7 @@ extension LibraryViewModel {
             let update = autoreleasepool {
                 Self.updateTextCache(
                     of: book, force: force, adoptingTableCommas: adoptingTableCommas,
-                    reading: files, access: access, skips: skips, held: held, pages: pages,
+                    reading: files, access: access, skips: skips, held: held, unread: unread, pages: pages,
                     isOpenInReader: isOpenInReader
                 )
             }
@@ -985,15 +1001,18 @@ extension LibraryViewModel {
             // Every worker has returned, so the tallies are complete.
             skips.log()
             pages?.log()
-            let skippedInCloud = skips.count
-            let heldByEdits = held.count
+            let unreadBooks = unread.books
+            let left = TextCachesLeft(
+                inCloud: skips.count, heldByEdits: held.books.count,
+                unread: books.filter { unreadBooks.contains($0.id) }.map(\.title)
+            )
             // Each worker enqueues its progress before returning, so this final
             // main-queue block follows all completed-book notifications: the
             // summaries still waiting reach the library before the batch ends.
             DispatchQueue.main.async { [weak self] in
                 self?.analysisSummaries.flush()
                 self?.textExtraction.end()
-                completion?(skippedInCloud, heldByEdits)
+                completion?(left)
             }
         })
     }
@@ -1062,7 +1081,7 @@ extension LibraryViewModel {
     /// edit not taken, which the rebuild refused to replace (FR05), is left
     /// the same way and counted in `held`; its TEXT_EDIT_HELD line says why.
     /// Any other failure is a book that couldn't be read, or whose new text
-    /// couldn't be saved (`leftUnread`, B79).
+    /// couldn't be saved, counted in `unread` (`leftUnread`, B79, B80).
     /// What became of a book chosen for its pages is counted in `pages`,
     /// the launch batch's tally (nil for Redo Text Extraction).
     nonisolated private static func updateTextCache(
@@ -1072,7 +1091,8 @@ extension LibraryViewModel {
         reading files: MaintainedFiles,
         access: MaintenanceFileAccess,
         skips: CloudSkips,
-        held: HeldTextEditTally,
+        held: BookTally,
+        unread: BookTally,
         pages: PageUpgradeTally?,
         isOpenInReader: @Sendable (UUID) -> Bool
     ) -> TextCacheUpdate {
@@ -1115,6 +1135,7 @@ extension LibraryViewModel {
                 pages?.record(.skippedInCloud)
                 return .summaryOnly(nil)
             }
+            unread.record(book.id)
             pages?.record(failure == .missing ? .skippedMissing : .failed)
             return leftUnread(book, after: failure, error: error, stampedBefore: stamp, settling: !force, access: access)
         }
@@ -1163,7 +1184,7 @@ extension LibraryViewModel {
         return update
     }
 
-    /// The work of `updateTextCache(of:force:reading:access:skips:held:pages:)`
+    /// The work of `updateTextCache(of:force:reading:access:skips:held:unread:pages:)`
     /// for a book whose `files` were on this Mac when it began: recovers the
     /// cache an earlier run committed, with the places that run moved,
     /// which its record holds and the row may lack; takes an edit of
@@ -2460,6 +2481,18 @@ struct TextCacheUpdate: Sendable {
     static func summaryOnly(_ summary: ContentAnalysisSummary?) -> TextCacheUpdate {
         TextCacheUpdate(summary: summary, textForOpenReader: nil)
     }
+}
+
+/// The books a text cache batch left as they were, for whoever asked for it
+/// to tell of.
+struct TextCachesLeft: Sendable {
+    /// How many have files only in the cloud (FR02).
+    var inCloud = 0
+    /// How many hold an edit TextMouth can't take yet (FR05).
+    var heldByEdits = 0
+    /// The titles of those whose files couldn't be read, or whose new text
+    /// couldn't be saved (B80), in the batch's order.
+    var unread: [String] = []
 }
 
 // MARK: - The Launch Re-read for Pages (PG09, PG16)

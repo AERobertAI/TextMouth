@@ -5,7 +5,8 @@ import XCTest
 @testable import TextMouthParsers
 
 /// Books that can't be read again. A launch reads one once for each version of its reader, and no more, unless what failed may pass by
-/// itself (B79). Real files on both platforms, whose launches do the same.
+/// itself (B79); Redo Text Extraction says which books it couldn't read (B80). Real files on both platforms, whose launches do the
+/// same; Redo Text Extraction is the Mac's alone.
 final class RefusedRereadTests: XCTestCase {
     /// The library index as it was before the test, put back afterwards.
     private var index: LibraryIndexSandbox?
@@ -220,7 +221,62 @@ final class RefusedRereadTests: XCTestCase {
         }
     }
 
-    // MARK: - The Log (B80)
+    // MARK: - Redo Text Extraction (B80)
+
+    /// Redo Text Extraction names the books it couldn't read, in the library's order, leaves each as it was, its stamps too, and logs
+    /// one line for each. It reads the good one.
+    @MainActor
+    func testRedoTextExtractionNamesTheBooksItCouldNotRead() async throws {
+        let damaged = try makeBook("Damaged", file: Self.garbage)
+        let good = try makeBook("Good", file: goodFile())
+        let gone = try makeBook("Gone", file: nil)
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [damaged, good, gone])
+
+        let outcome = await model.redoAllTextExtractionReturningOutcome()
+
+        XCTAssertEqual(outcome, .success(
+            "Done. 2 books couldn't be read again, so their text is unchanged: “\(damaged.title)” and “\(gone.title)”. The debug log says why."
+        ))
+        XCTAssertNotEqual(text(of: good), Self.keptText)
+        for book in [damaged, gone] {
+            XCTAssertEqual(text(of: book), Self.keptText)
+            XCTAssertEqual(model.bookByID(book.id)?.cacheFormatVersion, "3.0.3", "\(book.title) was stamped")
+            XCTAssertNil(model.bookByID(book.id)?.pageReaderVersion, "\(book.title) was stamped")
+            XCTAssertEqual(failureLines(of: book), 1)
+        }
+        XCTAssertEqual(failureLines(of: gone, next: "its file is missing"), 1)
+
+        // Writing a book's text anew after its pictures were described says too that it was left.
+        let told = expectation(description: "The rewrite finished")
+        told.assertForOverFulfill = false
+        XCTAssertTrue(model.rewriteText(afterDescribingPicturesOf: damaged) { wasLeft in
+            XCTAssertTrue(wasLeft, "a text that couldn't be written anew was taken for written")
+            told.fulfill()
+        })
+        await fulfillment(of: [told], timeout: 60)
+    }
+
+    /// The sentence names up to three books and counts the rest, after the sentences of the books skipped.
+    func testRedoTextExtractionNamesThreeBooksAtMost() {
+        func sentence(_ titles: String...) -> OperationOutcome {
+            LibraryViewModel.textReextractionOutcome(skippedInCloud: 0, unread: titles)
+        }
+        XCTAssertEqual(sentence("Emma"), .success(
+            "Done. 1 book couldn't be read again, so its text is unchanged: “Emma”. The debug log says why."
+        ))
+        XCTAssertEqual(sentence("Emma", "Persuasion", "Sanditon"), .success(
+            "Done. 3 books couldn't be read again, so their text is unchanged: “Emma”, “Persuasion”, and “Sanditon”. The debug log says why."
+        ))
+        XCTAssertEqual(sentence("Emma", "Persuasion", "Sanditon", "Evelina", "Cecilia"), .success(
+            "Done. 5 books couldn't be read again, so their text is unchanged: “Emma”, “Persuasion”, “Sanditon”, and 2 more. The debug log says why."
+        ))
+        XCTAssertEqual(
+            LibraryViewModel.textReextractionOutcome(skippedInCloud: 12, heldByEdits: 1, unread: ["Emma"]),
+            .success("Done. 12 books in the cloud were skipped. 1 book whose edited text can't be used yet was skipped. "
+                + "1 book couldn't be read again, so its text is unchanged: “Emma”. The debug log says why.")
+        )
+    }
 
     /// Writing a text cache that fails leaves one line in the debug log, on one line, naming the book and the reason, where it only
     /// printed one.
