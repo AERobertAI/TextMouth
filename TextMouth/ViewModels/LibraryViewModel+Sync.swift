@@ -311,6 +311,9 @@ extension LibraryViewModel: SyncLibraryHost {
     func applySync(_ application: SyncApplication, from source: Library) async -> Set<SyncKey> {
         guard maySyncNow else { return [] }
         let start = source
+        // The library can be moved to another place during the work below. What was made for the old place is then no use.
+        let root = TextMouthPaths.root
+        let mayGoOn = { self.maySyncNow && TextMouthPaths.root == root }
 
         // 1. The placeholders of new books, off the main thread. A book a
         // device lacks and cannot be made a package for stays out, its keys
@@ -339,11 +342,11 @@ extension LibraryViewModel: SyncLibraryHost {
                 DiagnosticLog.event(.storage, "SYNC_MERGE: a package for web book \(webBook.id.uuidString.prefix(8)) could not be made (\(type(of: error)))") // l10n: no (debug log, English)
             }
         }
-        guard maySyncNow else { return [] }
+        guard mayGoOn() else { return [] }
 
         // 2. The folders and the moves, as the library is now.
         guard await applyFolderChanges(of: application, start: start, added: added) else { return [] }
-        guard maySyncNow else { return [] }
+        guard mayGoOn() else { return [] }
 
         // 3. The fields, onto the library as the move left it.
         let merge = SyncRowMerge.make(applying: application, start: start, current: library, added: added)
@@ -391,7 +394,7 @@ extension LibraryViewModel: SyncLibraryHost {
                 return !LibraryPersistenceService.areIndexWritesSuspended
                     && !PersistenceFailureCenter.shared.unsavedFailures().contains { $0.subsystem == .libraryIndex }
             }
-            guard saved, maySyncNow else { return [] }
+            guard saved, mayGoOn() else { return [] }
         }
 
         // 6. The feeds (FR56), once the folders they list in are in place. A
