@@ -75,7 +75,7 @@ struct PhoneImportQuestionSheet: View {
                         SheetWorkIndicator(label: workLabel)
                     }
                     ForEach(question.choices) { choice in
-                        Button(choice.words.title) {
+                        PhoneActionButton(title: choice.words.title) {
                             give(choice.answer(folderName: folderName))
                         }
                         .disabled(isAnswering || !question.isEnabled(choice, folderName: folderName))
