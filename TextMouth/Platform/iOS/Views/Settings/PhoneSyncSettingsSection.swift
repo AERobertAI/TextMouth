@@ -14,6 +14,9 @@ import UniformTypeIdentifiers
 /// of words (and is spoken), and VoiceOver's focus comes back to the status line
 /// when the controls change under it.
 struct PhoneSyncSettingsSection: View {
+    /// Observe the same library whose Reading List switch is below.
+    @ObservedObject private var library = TextMouthAppDelegate.model.library
+
     /// What the app's one sync reports; the rows are drawn again when it changes.
     @ObservedObject private var center = SyncCenter.shared
     /// The steps the buttons take.
@@ -70,6 +73,9 @@ struct PhoneSyncSettingsSection: View {
             awaitingFirstRun = false
             VoiceOverAnnouncer.announce(lines.first ?? "")
         }
+        if let newer = PhoneSyncSettingsModel.newerBooksNotice(in: library) {
+            PhoneReadableCaption(newer)
+        }
         if let message = steps.model.message {
             // The words say what went wrong, so the color is never the only sign.
             Text(message).phonePrimaryText()
@@ -85,7 +91,8 @@ struct PhoneSyncSettingsSection: View {
         }
         ForEach(PhoneSyncSettingsModel.controls(isOn: center.status.isOn)) { control in
             PhoneActionButton(title: control.title) { press(control) }
-                .disabled(steps.isWorking || (control == .syncNow && center.status.isSyncing))
+                .disabled(steps.isWorking || (control == .syncNow && center.status.isSyncing)
+                          || (library.indexRecovery != nil && (control == .setUp || control == .join)))
                 .accessibilityHint(control.hint)
         }
     }
@@ -95,8 +102,6 @@ struct PhoneSyncSettingsSection: View {
     /// and that turning it off removes nothing. The choice is the Mac's (`KeptBooks.keepsReadingListBooks`), saved by the
     /// library's own setter; while it is on, the list's books download after each sync (`PhoneKeepReadingListBooks`).
     private var keepReadingListBooksSwitch: some View {
-        // The app's one library: the section is made with no arguments, as Settings makes it.
-        let library = TextMouthAppDelegate.model.library
         let label = ReadingListWording.keepBooksLabel(isPhone: true)
         return Toggle(isOn: Binding(
             get: { kept.keepsReadingListBooks },
@@ -112,7 +117,9 @@ struct PhoneSyncSettingsSection: View {
 
     /// The status line, then who was last heard from and the books' backup; while a step runs, the words for the wait.
     private var lines: [String] {
-        steps.working.map { [PhoneSyncSettingsController.workingLine(for: $0)] } ?? PhoneSyncSettingsModel.lines(for: center.status)
+        steps.working.map { [PhoneSyncSettingsController.workingLine(for: $0)] } ?? PhoneSyncSettingsModel.lines(
+            for: center.status, recovering: library.indexRecovery != nil
+        )
     }
 
     /// What pressing `control` does.
@@ -125,7 +132,7 @@ struct PhoneSyncSettingsSection: View {
             pick = .join
             choose()
         case .syncNow:
-            steps.syncNow()
+            PhoneSyncSettingsModel.syncNow(in: library) { steps.syncNow() }
         case .stop:
             Task { await steps.askToStop() }
         }
@@ -161,6 +168,8 @@ struct PhoneSyncSettingsSection: View {
 struct PhoneLibrarySummaryText: View {
     /// The summary sentence, such as "743 books. 14 hours left."
     let summary: String
+    /// Read only when Sync Now is pressed. The list observes its own rows.
+    let library: LibraryViewModel
     /// What the app's one sync reports.
     @ObservedObject private var center = SyncCenter.shared
 
@@ -172,7 +181,9 @@ struct PhoneLibrarySummaryText: View {
             // Nothing is added before sync is set up (R1): no action until it is on.
             .accessibilityActions {
                 if PhoneSyncSettingsModel.offersSyncNowOnSummary(center.status) {
-                    Button(SyncWording.syncNowTitle) { center.syncNow() }
+                    Button(SyncWording.syncNowTitle) {
+                        PhoneSyncSettingsModel.syncNow(in: library) { center.syncNow() }
+                    }
                 }
             }
     }

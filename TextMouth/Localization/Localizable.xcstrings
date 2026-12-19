@@ -576493,6 +576493,162 @@
         }
       }
     },
+    "phoneSync.status.indexUnreadable" : {
+      "comment" : "The iPhone's Sync status and spoken response to Sync Now while the library index is unreadable. Sync resumes after recovery.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "المزامنة غير متاحة لتعذّر قراءة فهرس المكتبة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "লাইব্রেরি সূচক পড়া যায়নি বলে সিঙ্ক করা যাচ্ছে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Synchronisierung ist nicht verfügbar, weil der Bibliotheksindex nicht gelesen werden konnte."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync is unavailable because the library index could not be read."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La sincronización no está disponible porque no se pudo leer el índice de la biblioteca."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "همگام‌سازی در دسترس نیست چون نمایه‌ی کتابخانه خوانده نشد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La synchronisation est indisponible car l’index de la bibliothèque n’a pas pu être lu."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הסנכרון אינו זמין כי לא ניתן היה לקרוא את אינדקס הספרייה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "लाइब्रेरी इंडेक्स पढ़ा नहीं जा सका, इसलिए सिंक उपलब्ध नहीं है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sinkronisasi tidak tersedia karena indeks pustaka tidak dapat dibaca."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La sincronizzazione non è disponibile perché non è stato possibile leggere l’indice della libreria."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ライブラリインデックスを読み取れなかったため、同期できません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "보관함 색인을 읽을 수 없어 동기화할 수 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Synchronisatie is niet beschikbaar omdat de bibliotheekindex niet kon worden gelezen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Synchronizacja jest niedostępna, ponieważ nie udało się odczytać indeksu biblioteki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A sincronização não está disponível porque não foi possível ler o índice da biblioteca."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Синхронизация недоступна, так как не удалось прочитать индекс библиотеки."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Synkronisering är inte tillgänglig eftersom biblioteksindexet inte kunde läsas."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ซิงค์ไม่ได้เนื่องจากอ่านดัชนีไลบรารีไม่ได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitaplık dizini okunamadığı için eşzamanlama kullanılamıyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Синхронізація недоступна, оскільки не вдалося прочитати індекс бібліотеки."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لائبریری انڈیکس پڑھا نہیں جا سکا، اس لیے سنک دستیاب نہیں ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Không thể đồng bộ vì không đọc được chỉ mục thư viện."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "无法读取资料库索引，因此无法同步。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "無法讀取書庫索引，因此無法同步。"
+          }
+        }
+      }
+    },
     "phoneSync.status.notDownloaded" : {
       "comment" : "The Sync status on an iPhone when changes made on the Mac have not yet downloaded from iCloud Drive.",
       "extractionState" : "manual",

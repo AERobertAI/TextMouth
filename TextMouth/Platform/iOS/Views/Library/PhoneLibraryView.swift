@@ -203,7 +203,7 @@ struct PhoneLibraryView: View {
                     // unsupported", so it's the subheadline style, free to
                     // grow.
                     // With a Sync Now action for VoiceOver once sync is on (FR43).
-                    PhoneLibrarySummaryText(summary: summary)
+                    PhoneLibrarySummaryText(summary: summary, library: library)
                 }
             }
             .onAppear {
