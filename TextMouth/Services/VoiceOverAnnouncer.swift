@@ -142,22 +142,23 @@ enum VoiceOverAnnouncer {
             ]
         )
         #else
-        // iOS posts through SwiftUI's announcement notification. The window
-        // is not needed: iOS speaks the announcement for the whole screen.
-        // Apple's header (UIAccessibilityConstants.h): default priority
-        // "will interrupt existing speech, but [is] interruptible", and low is
-        // "queued and spoken when other speech utterances have completed". So
-        // the shared code's high and medium words interrupt at default, and
-        // its low words wait their turn. Uninterruptible high priority is
-        // kept for the few words the iPhone chooses (`PhoneAnnouncer.important`).
-        switch announcement.priority {
-        case .high, .medium: postToVoiceOver(announcement.message, priority: .default)
-        case .low: postToVoiceOver(announcement.message, priority: .low)
-        }
+        postToVoiceOver(announcement.message, priority: speechPriority(for: announcement.priority))
         #endif
     }
 
     #if os(iOS)
+    /// UIKit's default interrupts and can be interrupted. Both waiting
+    /// levels need low. Only PhoneAnnouncer.important uses UIKit's
+    /// uninterruptible high (UIAccessibilityConstants.h).
+    static func speechPriority(
+        for priority: NSAccessibilityPriorityLevel
+    ) -> AttributeScopes.AccessibilityAttributes.AnnouncementPriorityAttribute.AnnouncementPriority {
+        switch priority {
+        case .high: .default
+        case .medium, .low: .low
+        }
+    }
+
     /// Posts `message` through SwiftUI's announcement notification at iOS's
     /// speech `priority`.
     static func postToVoiceOver(

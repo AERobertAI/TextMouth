@@ -1,3 +1,4 @@
+import Accessibility
 import UIKit
 import XCTest
 @testable import TextMouth
@@ -6,6 +7,14 @@ import XCTest
 /// words or the wait limit should start the book while VoiceOver runs (B50).
 @MainActor
 final class PhoneSheetFarewellTests: XCTestCase {
+    /// Check the actual priority passed to iOS without posting any speech.
+    /// A direct answer interrupts but yields to the listener's next action.
+    func testOnlyHighInterruptsVoiceOver() {
+        XCTAssertEqual(VoiceOverAnnouncer.speechPriority(for: .medium), .low)
+        XCTAssertEqual(VoiceOverAnnouncer.speechPriority(for: .low), .low)
+        XCTAssertEqual(VoiceOverAnnouncer.speechPriority(for: .high), .default)
+    }
+
     /// Each test sends finish notices only to its own waiting farewells.
     private let center = NotificationCenter()
 
