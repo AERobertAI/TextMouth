@@ -128,6 +128,14 @@ final class PhoneImportCopier: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.questionsChanged() }
             .store(in: &subscriptions)
+        // A question that arose while the library's alert showed is asked
+        // once the alert has closed (`PhoneImportQuestion.toShow(in:)`).
+        library.$showError
+            .filter { !$0 }
+            .sink { [weak self] _ in
+                VoiceOverAnnouncer.afterSheetCloses { self?.questionsChanged() }
+            }
+            .store(in: &subscriptions)
         // A library that wasn't there at launch takes the files held for it
         // once Try Again finds it.
         availabilityObserver = NotificationCenter.default.addObserver(
@@ -345,12 +353,8 @@ final class PhoneImportCopier: ObservableObject {
             library.answerImportDecision(current.id, with: answer)
             return
         }
-        if let current = library.importDecisions.current, let wording = library.currentImportDecisionWording {
-            let next = PhoneImportQuestion(decision: current, wording: wording)
-            if next != question { question = next }
-        } else if question != nil {
-            question = nil
-        }
+        let next = PhoneImportQuestion.toShow(in: library)
+        if next != question { question = next }
         updateUnderWay()
     }
 

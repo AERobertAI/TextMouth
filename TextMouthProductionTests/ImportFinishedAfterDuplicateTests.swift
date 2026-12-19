@@ -734,6 +734,50 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertFalse(eventually(within: 1) { self.model.showError }, "a message was shown twice")
     }
 
+    /// The iPhone shows one thing at a time over its screen, and a second one
+    /// asked for would never be seen or heard (B85). A question that arises
+    /// while the alert shows, as one does for an archive with several books
+    /// and a file that failed, comes up once the alert has closed. A message
+    /// raised while a question is asked waits for its answer, and what the
+    /// import has to tell comes after both. On the Mac nothing waits for the
+    /// alert, which may be another window's.
+    func testTheAlertAndAQuestionTakeTurnsOnTheIPhone() throws {
+        let takesTurns = Self.alertAndQuestionsTakeTurns
+        try importFile("Rosters")
+        heard = []
+
+        model.presentAlert("Broken Log.epub could not be read.")
+        try importFile("Rosters")
+        let decision = try XCTUnwrap(model.importDecisions.current, "the second copy raised no question")
+        XCTAssertEqual(PhoneImportQuestion.toShow(in: model) == nil, takesTurns)
+
+        model.showError = false
+        XCTAssertEqual(PhoneImportQuestion.toShow(in: model)?.decisionID, decision.id, "the question went with the alert")
+        model.presentAlert("The drive is full.")
+        XCTAssertEqual(eventually(within: 1) { self.model.showError }, !takesTurns)
+
+        model.answerImportDecision(decision.id, with: .keepBoth)
+        XCTAssertTrue(eventually(within: 10) { self.model.showError }, "the message went with the question")
+        XCTAssertEqual(eventually(within: takesTurns ? 1 : 10) { !self.heard.isEmpty }, !takesTurns)
+
+        model.showError = false
+        XCTAssertTrue(eventually(within: 10) { !self.heard.isEmpty }, "the import's end was never told")
+        XCTAssertEqual(heard.map(\.words), [ImportProgressWording.finished(book: "Rosters.txt")])
+    }
+
+    /// The question for a protected book's password keeps the iPhone's alert
+    /// waiting as the others do.
+    func testAMessageWaitsForAPasswordsQuestionOnTheIPhone() {
+        let locked = URL(fileURLWithPath: "/Users/reader/Locked.epub")
+        model.importPasswordRequest = ImportPasswordRequest(remaining: [.init(url: locked, format: .epub, key: "locked")], proceed: {})
+
+        model.presentAlert("Broken Log.epub could not be read.")
+        XCTAssertEqual(eventually(within: 1) { self.model.showError }, !Self.alertAndQuestionsTakeTurns)
+
+        model.importPasswordRequest = nil
+        XCTAssertTrue(eventually(within: 10) { self.model.showError }, "the message went with the question")
+    }
+
     // MARK: - Helpers
 
     /// Whether VoiceOver says an announcement posted at `priority` after
@@ -748,6 +792,16 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         return priority != .high
         #endif
     }
+
+    /// Whether the app shows the library's alert and an import question one
+    /// at a time, as the iPhone does.
+    private static let alertAndQuestionsTakeTurns: Bool = {
+        #if os(iOS)
+        return true
+        #else
+        return false
+        #endif
+    }()
 
     /// An empty library, inert as `model` is, whose imports all end at the
     /// moment they began, so none of them runs long.

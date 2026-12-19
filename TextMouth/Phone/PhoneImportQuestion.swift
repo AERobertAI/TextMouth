@@ -114,6 +114,17 @@ struct PhoneImportQuestion: Equatable, Identifiable {
         }
     }
 
+    /// The question for the sheet to show now: the one `library` waits on,
+    /// once its alert has closed (`questionsWaitForAlert`), or nil when there
+    /// is none, or one the phone answers itself.
+    @MainActor
+    static func toShow(in library: LibraryViewModel) -> PhoneImportQuestion? {
+        guard !library.questionsWaitForAlert,
+              let decision = library.importDecisions.current,
+              let wording = library.currentImportDecisionWording else { return nil }
+        return PhoneImportQuestion(decision: decision, wording: wording)
+    }
+
     /// The answer the phone gives at once to a question of `kind`, which it
     /// never shows: Keep for an original file, which is the app's own
     /// scratch copy, swept once the import is over. Nil for the questions the

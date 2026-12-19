@@ -199,18 +199,19 @@ final class LibraryViewModel: ObservableObject {
     @Published private(set) var errorTitle: String?
     /// Whether the library alert shows. Once it closes, however it is
     /// closed, the title goes back to "Error", so the next alert, raised
-    /// anywhere, is never given a title meant for another, and the messages
-    /// that waited behind this one follow.
+    /// anywhere, is never given a title meant for another, and what waited
+    /// behind this one follows.
     @Published var showError = false {
         didSet {
             guard !showError else { return }
             errorTitle = nil
             showWaitingAlertsOnceClosed()
+            tellWhatImportsLeft()
         }
     }
-    /// The messages raised while the library alert showed another, oldest
-    /// first. Published, as the words shown are, so each message raised still
-    /// has every window look at the alert again.
+    /// The messages the library alert has still to show, oldest first
+    /// (`presentAlert(_:title:)`). Published, as the words shown are, so each
+    /// message raised still has every window look at the alert again.
     @Published private var waitingAlerts: [WaitingAlert] = []
     /// Book IDs currently open in a reader window. A book that leaves it
     /// drops its live position (TODO PERF11): its reader saved its position
@@ -256,7 +257,7 @@ final class LibraryViewModel: ObservableObject {
     /// changes it; each Library window's question sheet shows its current
     /// question (`ImportDecisionPresenter`).
     @Published var importDecisions = ImportDecisionQueue() {
-        didSet { tellWhatImportsLeft() }
+        didSet { importQuestionsChanged() }
     }
     /// What imports have left to tell until none is running and no question
     /// is being asked (`tellWhatImportsLeft()`). The import and question code
@@ -265,13 +266,17 @@ final class LibraryViewModel: ObservableObject {
 
     /// The question about protected books being added, while one waits for
     /// its answer (FR41, `ImportPasswordRequest`); each Library window shows it as a sheet.
-    @Published var importPasswordRequest: ImportPasswordRequest?
+    @Published var importPasswordRequest: ImportPasswordRequest? {
+        didSet { importQuestionsChanged() }
+    }
 
     /// The question a protected or large archive being imported asks, while
     /// its import waits for the answer (FR65, FR66, `CollectionQuestion`);
     /// shown in the same sheet as `importPasswordRequest`, on the Mac and
     /// the iPhone.
-    @Published var collectionQuestion: CollectionQuestion?
+    @Published var collectionQuestion: CollectionQuestion? {
+        didSet { importQuestionsChanged() }
+    }
 
     /// Book removal confirmation (supports single or multi-book removal)
     @Published var showRemoveBookDialog = false
@@ -658,7 +663,8 @@ final class LibraryViewModel: ObservableObject {
     ///
     /// While the alert shows another message, this one waits its turn. Files
     /// imported together each raise their own, and one put in another's place
-    /// would leave a file whose end nobody heard (B85).
+    /// would leave a file whose end nobody heard (B85). On the iPhone it also
+    /// waits while an import question is asked (`alertWaitsForQuestions`).
     func presentAlert(_ message: String, title: String? = nil) {
         waitingAlerts.append(WaitingAlert(message: message, title: title))
         // With others ahead of it, the alert they wait for brings it along.
@@ -666,8 +672,43 @@ final class LibraryViewModel: ObservableObject {
         showWaitingAlerts()
     }
 
-    /// Shows what waits, a moment after the alert was dismissed: a window
-    /// presents no alert while it still closes one.
+    /// Whether the alert and the import questions come up one at a time: on
+    /// the iPhone, which shows one thing over its screen. A second one asked
+    /// for would be refused, never seen and never heard (B85). On the Mac
+    /// each is a sheet of a window, and that window may be another, so
+    /// neither waits.
+    #if os(iOS)
+    private static let alertAndQuestionsTakeTurns = true
+    #else
+    private static let alertAndQuestionsTakeTurns = false
+    #endif
+
+    /// Whether an import asks something now: about a book that came in, or
+    /// for the password of one, or a protected or large archive's question.
+    private var isImportAsking: Bool {
+        !importDecisions.isEmpty || importPasswordRequest != nil || collectionQuestion != nil
+    }
+
+    /// Whether a message must wait until no import question is asked.
+    private var alertWaitsForQuestions: Bool { Self.alertAndQuestionsTakeTurns && isImportAsking }
+
+    /// Whether an import question must wait until the alert has closed.
+    var questionsWaitForAlert: Bool { Self.alertAndQuestionsTakeTurns && showError }
+
+    /// Whether what imports have to tell must wait for either: as one comes
+    /// up or goes, VoiceOver moves, which cuts off its words.
+    private var wordsWait: Bool { isImportAsking || questionsWaitForAlert }
+
+    /// Brings what waited for the import questions, once none is asked.
+    private func importQuestionsChanged() {
+        guard !isImportAsking else { return }
+        showWaitingAlertsOnceClosed()
+        tellWhatImportsLeft()
+    }
+
+    /// Shows what waits, a moment after the alert or the last question's
+    /// sheet was closed: a window presents no alert while it still closes
+    /// either.
     private func showWaitingAlertsOnceClosed() {
         guard !waitingAlerts.isEmpty else { return }
         VoiceOverAnnouncer.afterSheetCloses { [weak self] in self?.showWaitingAlerts() }
@@ -678,7 +719,7 @@ final class LibraryViewModel: ObservableObject {
     /// line each, as the failures of a ZIP archive are listed: a hundred
     /// files refused together take two presses of OK, not a hundred.
     private func showWaitingAlerts() {
-        guard !showError, let oldest = waitingAlerts.first else { return }
+        guard !showError, !alertWaitsForQuestions, let oldest = waitingAlerts.first else { return }
         let together = waitingAlerts.prefix { $0.title == oldest.title }
         waitingAlerts.removeFirst(together.count)
         errorTitle = oldest.title
@@ -692,9 +733,9 @@ final class LibraryViewModel: ObservableObject {
     /// book that came in: after the speech under way or, while a question is
     /// being asked, once the last is answered. The press that answers one
     /// closes its sheet or brings the next, and either would cut off words
-    /// said with the press (B85).
+    /// said with the press (B85), as the iPhone's alert would.
     func tellOfImport(_ sentence: String) {
-        guard !importDecisions.isEmpty else {
+        guard wordsWait else {
             VoiceOverAnnouncer.announce(sentence, priority: ImportProgress.unaskedPriority)
             return
         }
@@ -717,12 +758,12 @@ final class LibraryViewModel: ObservableObject {
 
     /// Says what imports have left to tell, in one announcement, so that no
     /// part of it cuts off another: a moment after the last question's sheet,
-    /// or the panel the files were chosen in, has closed. A question that
-    /// arises in that moment holds the words until it is answered too.
+    /// the iPhone's alert, or the panel the files were chosen in, has closed.
+    /// What comes up in that moment holds the words until it closes too.
     func tellWhatImportsLeft() {
-        guard importDecisions.isEmpty, !importWordsToTell.isEmpty else { return }
+        guard !wordsWait, !importWordsToTell.isEmpty else { return }
         VoiceOverAnnouncer.afterSheetCloses { [weak self] in
-            guard let self, importDecisions.isEmpty, let words = importWordsToTell.take() else { return }
+            guard let self, !wordsWait, let words = importWordsToTell.take() else { return }
             VoiceOverAnnouncer.announce(words, priority: ImportProgress.unaskedPriority)
         }
     }
