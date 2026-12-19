@@ -21,7 +21,10 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
                        PhoneSkipPair(forward: .heading, backward: .seconds30))
         XCTAssertEqual(PhoneSettingsModel.skipSteps(isAudio: false, in: store).value, "Sentence")
         XCTAssertEqual(PhoneSettingsWording.secondSkip, "Second skip")
-        XCTAssertTrue(PhoneSettingsWording.secondSkipHelp.contains("VoiceOver"))
+        XCTAssertEqual(
+            PhoneSettingsWording.secondSkipHelp,
+            "Applies to all books of this kind. Use the skip button’s VoiceOver actions or touch and hold the button."
+        )
     }
 
     /// The keys are the ones the phone's frame and reader read.

@@ -575594,157 +575594,157 @@
       }
     },
     "phoneSettings.secondSkipHelp" : {
-      "comment" : "The second skip is a named VoiceOver action and a menu item on each skip button.",
+      "comment" : "Footer under Second skip in iPhone Settings. The second pair has no per-book choice and is reached through each skip button's VoiceOver actions or by touch and hold.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "استخدم إجراءات VoiceOver لزر التخطي أو المس الزر مطولًا."
+            "value" : "ينطبق على جميع الكتب من هذا النوع. استخدم إجراءات VoiceOver لزر التخطي أو المس الزر مطولًا."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "এড়িয়ে যাওয়ার বোতামের VoiceOver অ্যাকশন ব্যবহার করুন অথবা বোতামটি স্পর্শ করে ধরে রাখুন।"
+            "value" : "এই ধরনের সব বইয়ের জন্য প্রযোজ্য। এড়িয়ে যাওয়ার বোতামের VoiceOver অ্যাকশন ব্যবহার করুন অথবা বোতামটি স্পর্শ করে ধরে রাখুন।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Verwende die VoiceOver-Aktionen der Sprungtaste oder halte die Taste gedrückt."
+            "value" : "Gilt für alle Bücher dieser Art. Verwende die VoiceOver-Aktionen der Sprungtaste oder halte die Taste gedrückt."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Use the skip button’s VoiceOver actions or touch and hold the button."
+            "value" : "Applies to all books of this kind. Use the skip button’s VoiceOver actions or touch and hold the button."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Usa las acciones de VoiceOver del botón de salto o mantén pulsado el botón."
+            "value" : "Se aplica a todos los libros de este tipo. Usa las acciones de VoiceOver del botón de salto o mantén pulsado el botón."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "از کنش‌های VoiceOver دکمهٔ پرش استفاده کنید یا دکمه را لمس کنید و نگه دارید."
+            "value" : "برای همهٔ کتاب‌های این نوع اعمال می‌شود. از کنش‌های VoiceOver دکمهٔ پرش استفاده کنید یا دکمه را لمس کنید و نگه دارید."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Utilisez les actions VoiceOver du bouton de saut ou maintenez le doigt sur le bouton."
+            "value" : "S’applique à tous les livres de ce type. Utilisez les actions VoiceOver du bouton de saut ou maintenez le doigt sur le bouton."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "אפשר להשתמש בפעולות VoiceOver של כפתור הדילוג או ללחוץ לחיצה ממושכת על הכפתור."
+            "value" : "חל על כל הספרים מסוג זה. אפשר להשתמש בפעולות VoiceOver של כפתור הדילוג או ללחוץ לחיצה ממושכת על הכפתור."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "आगे या पीछे जाने के बटन की VoiceOver क्रियाओं का उपयोग करें या बटन को दबाकर रखें।"
+            "value" : "यह इस तरह की सभी पुस्तकों पर लागू होता है। आगे या पीछे जाने के बटन की VoiceOver क्रियाओं का उपयोग करें या बटन को दबाकर रखें।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Gunakan tindakan VoiceOver pada tombol lompat atau sentuh dan tahan tombol tersebut."
+            "value" : "Berlaku untuk semua buku jenis ini. Gunakan tindakan VoiceOver pada tombol lompat atau sentuh dan tahan tombol tersebut."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Usa le azioni VoiceOver del pulsante di salto oppure tieni premuto il pulsante."
+            "value" : "Si applica a tutti i libri di questo tipo. Usa le azioni VoiceOver del pulsante di salto oppure tieni premuto il pulsante."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "スキップボタンのVoiceOverアクションを使うか、ボタンを長押しします。"
+            "value" : "この種類のすべてのブックに適用されます。スキップボタンのVoiceOverアクションを使うか、ボタンを長押しします。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "건너뛰기 버튼의 VoiceOver 동작을 사용하거나 버튼을 길게 터치하세요."
+            "value" : "이 종류의 모든 책에 적용됩니다. 건너뛰기 버튼의 VoiceOver 동작을 사용하거나 버튼을 길게 터치하세요."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Gebruik de VoiceOver-acties van de springknop of houd de knop ingedrukt."
+            "value" : "Geldt voor alle boeken van dit soort. Gebruik de VoiceOver-acties van de springknop of houd de knop ingedrukt."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Użyj czynności VoiceOver przycisku przeskakiwania lub dotknij przycisku i przytrzymaj go."
+            "value" : "Dotyczy wszystkich książek tego rodzaju. Użyj czynności VoiceOver przycisku przeskakiwania lub dotknij przycisku i przytrzymaj go."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Use as ações do VoiceOver no botão de salto ou toque no botão e mantenha-o pressionado."
+            "value" : "Aplica-se a todos os livros deste tipo. Use as ações do VoiceOver no botão de salto ou toque no botão e mantenha-o pressionado."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Используйте действия VoiceOver для кнопки перемотки или нажмите и удерживайте кнопку."
+            "value" : "Действует для всех книг этого вида. Используйте действия VoiceOver для кнопки перемотки или нажмите и удерживайте кнопку."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Använd hoppknappens VoiceOver-åtgärder eller tryck och håll på knappen."
+            "value" : "Gäller alla böcker av det här slaget. Använd hoppknappens VoiceOver-åtgärder eller tryck och håll på knappen."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ใช้การกระทำของ VoiceOver บนปุ่มข้าม หรือแตะปุ่มค้างไว้"
+            "value" : "ใช้กับหนังสือประเภทนี้ทุกเล่ม ใช้การกระทำของ VoiceOver บนปุ่มข้าม หรือแตะปุ่มค้างไว้"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Atlama düğmesinin VoiceOver eylemlerini kullanın veya düğmeye dokunup basılı tutun."
+            "value" : "Bu türden tüm kitaplar için geçerlidir. Atlama düğmesinin VoiceOver eylemlerini kullanın veya düğmeye dokunup basılı tutun."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Скористайтеся діями VoiceOver для кнопки перемотування або натисніть і утримуйте кнопку."
+            "value" : "Застосовується до всіх книг цього типу. Скористайтеся діями VoiceOver для кнопки перемотування або натисніть і утримуйте кнопку."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "آگے یا پیچھے جانے کے بٹن کے VoiceOver ایکشنز استعمال کریں یا بٹن کو چھو کر دبائے رکھیں۔"
+            "value" : "یہ اس قسم کی تمام کتابوں پر لاگو ہوتا ہے۔ آگے یا پیچھے جانے کے بٹن کے VoiceOver ایکشنز استعمال کریں یا بٹن کو چھو کر دبائے رکھیں۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Dùng các tác vụ VoiceOver của nút nhảy hoặc chạm và giữ nút đó."
+            "value" : "Áp dụng cho mọi sách loại này. Dùng các tác vụ VoiceOver của nút nhảy hoặc chạm và giữ nút đó."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "使用跳转按钮的 VoiceOver 操作，或按住该按钮。"
+            "value" : "适用于此类所有图书。使用跳转按钮的 VoiceOver 操作，或按住该按钮。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "使用跳轉按鈕的 VoiceOver 動作，或按住該按鈕。"
+            "value" : "適用於這類所有書籍。使用跳轉按鈕的 VoiceOver 動作，或按住該按鈕。"
           }
         }
       }
