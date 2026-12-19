@@ -511,6 +511,36 @@ final class LibraryIndexRecoveryTests: XCTestCase {
         XCTAssertEqual(merged.folders.map(\.id), loaded.folders.map(\.id))
     }
 
+    /// What the listener changed in a book while the temporary library showed is kept once the index is read (B98),
+    /// the place moved or not: a bookmark, a skipped heading, the book's own voice. A book read later by the index
+    /// keeps the index's, with the later opening.
+    func testMergeKeepsWhatTheListenerChangedMeanwhile() throws {
+        let before = Date(timeIntervalSince1970: 1_700_000_000)
+        let later = before.addingTimeInterval(3_600)
+        let recorded = Book(
+            title: "Tide Tables", format: .txt, filePath: "/kept/tides.txt", md5Hash: "t",
+            readingPosition: position(5, at: before), tmbDirectoryName: "Tides.tmb"
+        )
+        var changed = recorded
+        changed.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 5, label: "High water")]
+        changed.skippedHeadingIDs = ["notes"]
+        changed.localVoiceID = "com.textmouth.test.voice"
+        changed.lastOpened = later
+        var readLater = recorded
+        readLater.readingPosition = position(50, at: later)
+
+        func merged(_ loaded: Book) throws -> Book {
+            try XCTUnwrap(LibraryViewModel.carryingRecoverySessionState(
+                from: Library(books: [changed]), into: Library(books: [loaded]), fileExists: { _ in true }
+            ).books.first)
+        }
+
+        XCTAssertEqual(try merged(recorded).readingState, changed.readingState)
+        var expected = readLater
+        expected.lastOpened = later
+        XCTAssertEqual(try merged(readLater).readingState, expected.readingState)
+    }
+
     /// Outcome sentences name the number of books and the preserved copy.
     func testOutcomeMessagesNameCountsAndThePreservedCopy() {
         let copy = URL(fileURLWithPath: "/tmp/library.json.unreadable-20260921T141320Z")

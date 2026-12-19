@@ -569,10 +569,13 @@ extension LibraryViewModel {
     /// folders, sort settings, order, and book metadata. For each book in
     /// both, it takes from the provisional library:
     /// - the package location, when the recorded file is gone but the
-    ///   provisional path exists, because the package moved meanwhile; and
-    /// - the reading position with its playback times, and the last-opened
-    ///   date, when they are newer. They are timestamped, so newer is known
-    ///   to be the latest progress, which was saved to bookInfo.json.
+    ///   provisional path exists, because the package moved meanwhile;
+    /// - the reading state, the bookmarks and the book's own settings with
+    ///   the place, unless the loaded place was saved later
+    ///   (`Book.readingState(standingAgainst:)`). Places saved together
+    ///   keep the provisional library's, which holds what the listener
+    ///   changed since without moving, such as a bookmark; and
+    /// - the last-opened date, when it is later.
     ///
     /// The feed items' rows are the session's (FR11), on the shelf for the
     /// startup repair to join again: no feed's index was written while the
@@ -598,15 +601,9 @@ extension LibraryViewModel {
                 book.folderPath = session.folderPath
                 book.tmbDirectoryName = session.tmbDirectoryName
             }
-            if let position = session.readingPosition,
-               position.lastUpdated > (book.readingPosition?.lastUpdated ?? .distantPast) {
-                book.readingPosition = position
-                book.lastPlaybackStarted = session.lastPlaybackStarted
-                book.lastPlaybackStopped = session.lastPlaybackStopped
-            }
-            if let opened = session.lastOpened, opened > (book.lastOpened ?? .distantPast) {
-                book.lastOpened = opened
-            }
+            let opened = [book.lastOpened, session.lastOpened].compactMap { $0 }.max()
+            book.readingState = session.readingState(standingAgainst: book.readingState)
+            book.lastOpened = opened
             merged.books[index] = book
         }
         return merged
