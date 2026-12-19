@@ -11,10 +11,14 @@ Part of [TextMouth's documentation](../../README.md).
   It opens a sheet with the list's three choices in the Mac's words (see [The options above the list](library-reading-list.md#the-options-above-the-list)): When a book ends, as three rows with the one in force read as selected, then the switches Skip finished books and Remove books when finished.
   Each choice is saved as you make it, the sheet stays until Done, and VoiceOver's focus returns to Reading List Options.
   The choice to keep the list's books downloaded is in Settings (see [Syncing on the iPhone](syncing-on-iphone.md)).
-- Inside a folder, Folder Settings is the first button of the bottom bar (spoken by VoiceOver as "Folder settings for …") and the first command on a folder's row.
-  In a feed's folder both say Feed Settings ("Feed settings for …" on the bar) and open Feed Info.
-  The sheet has the Mac's facts and choices except Open the next book in; when it closes, VoiceOver moves to Back rather than returning to the button that opened it (B104).
-- Removing a book from the iPhone deletes it permanently; while sync is on, the question says it is removed from your Mac's library too (use Remove Download to free space instead; see [Saving space on the iPhone](syncing-on-iphone.md#saving-space-on-the-iphone)).
+- Open a folder and choose the first button on the bottom bar, "Folder settings for …", or choose Folder Settings, the first action on the folder's row.
+  After the [folder's facts](#the-folder-settings-sheet), choose a row under When a book ends and set the Skip finished books switch.
+  Each change takes effect at once.
+  Only the Mac offers Open the next book in.
+- For a feed's folder, the button says "Feed settings for …" and the row action is Feed Settings.
+  Both open [Feed Info](feeds-on-iphone.md#feed-info-and-show-description).
+- If you opened either sheet from the bottom bar, Done can leave VoiceOver on Back (B104).
+- Before you delete a book, [check what happens on your Mac](syncing-on-iphone.md#saving-space-on-the-iphone).
 - Not built for the iPhone yet: Edit Mode and Go Forward.
 
 ## Choosing a view
@@ -254,7 +258,7 @@ The toolbar's buttons for adding and for settings:
 ## The Folder Settings sheet
 <!-- id: folder-settings-sheet; keys: folder options, listening options, Open the next book in, When a book ends, Skip finished books; src: TextMouth/Views/Library/FolderSettingsSheet.swift, TextMouth/Models/FolderSettingsWording.swift, TextMouth/Models/ListeningOptions.swift, TextMouth/Models/NextBookWindow.swift -->
 
-The Folder Settings sheet shows a plain folder's facts and how listening goes on from one of its books to another:
+On the Mac, the Folder Settings sheet shows a plain folder's facts and how listening goes on from one of its books to another:
 
 - Its title is "Folder Settings", and the folder's name is its heading.
   Under the heading are read-only rows.

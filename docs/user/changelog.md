@@ -19,11 +19,13 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - See [Transcribing on the iPhone](transcribing.md#on-the-iphone) and [Transcription in the iPhone's Settings](transcribing.md#transcription-in-the-iphones-settings).
 
 ### Folder Settings on the iPhone
-- Inside a folder on the iPhone, the first button at the bottom of the screen is Folder Settings (VoiceOver calls it "Folder settings for …"), and Folder Settings is the first command on a folder's row.
-- It says where the folder is and how many books it holds, and sets what happens when one of its books ends and whether finished books are skipped.
-- In a feed's folder the button is Feed Settings (VoiceOver calls it "Feed settings for …") and opens Feed Info.
-- Known fault: when Folder Settings or Feed Settings closes on the iPhone, VoiceOver moves to Back rather than returning to the button that opened it.
-- See [The Library window on the iPhone](library-window.md#on-the-iphone).
+- On a folder's row in the Library, choose Folder Settings, the first action.
+  Inside the folder, the first button at the bottom says "Folder settings for …" and the folder's name.
+- You can check the folder's location and book count, choose what happens under When a book ends and turn Skip finished books on or off.
+  Open the next book in is for the Mac's choice of windows.
+- For a feed's folder, Feed Settings on the row and "Feed settings for …" at the bottom open Feed Info.
+- After you open either sheet from the bottom button and choose Done, VoiceOver can land on Back.
+- See [The Library on the iPhone](library-window.md#on-the-iphone).
 
 ### Hearing the cells in a table
 - On the Mac and the iPhone, new books and new feed articles have a comma between cells in a row, so you can tell the cells apart in speech and braille.
