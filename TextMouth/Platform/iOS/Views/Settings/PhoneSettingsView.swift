@@ -293,7 +293,8 @@ struct PhoneSettingsView: View {
                 PhoneLibraryStatistics(library: library, feeds: library.feeds.store)
                 PhoneLibraryMaintenance(library: library)
             }
-            AudioEditingSettingsSection(locate: { nil })
+            // Its own view, as Sync is: the choices, the filter presets, and the focus they return are its own.
+            PhoneAudioEditingSettings()
         case .statistics:
             statisticsRow
         case .interfaceLanguage:
@@ -841,9 +842,7 @@ private struct PhoneLibraryStatistics: View {
 
     /// One swipe per fact, label before value even when large type stacks them.
     var body: some View {
-        Text(StorageSettingsWording.libraryStatisticsHeader)
-            .phonePrimaryText()
-            .accessibilityAddTraits(.isHeader)
+        PhoneGroupHeading(StorageSettingsWording.libraryStatisticsHeader)
         ForEach(LibraryStatistics(library: library.library, feedCount: feeds.records.count).lines) { line in
             PhoneValueRow(name: line.label, value: line.value)
                 .accessibilityElement(children: .ignore)
@@ -862,9 +861,7 @@ private struct PhoneLibraryMaintenance: View {
 
     /// Use the live library. Books can arrive while the sheet is open.
     var body: some View {
-        Text(StorageSettingsWording.libraryMaintenanceHeader)
-            .phonePrimaryText()
-            .accessibilityAddTraits(.isHeader)
+        PhoneGroupHeading(StorageSettingsWording.libraryMaintenanceHeader)
         Button(StorageSettingsWording.findDuplicatesTitle) { finding = true }
             .accessibilityLabel(StorageSettingsWording.findDuplicatesLabel)
             .accessibilityHint(StorageSettingsWording.findDuplicatesHint)

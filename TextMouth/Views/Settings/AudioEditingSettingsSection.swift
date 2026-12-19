@@ -241,9 +241,6 @@ struct AudioEditingSettingsSection: View {
     @StateObject private var settings: AudioEditingSettingsModel
     /// Whether the filter presets' sheet is open.
     @State private var showsPresets = false
-    #if os(iOS)
-    @AccessibilityFocusState private var presetFocus: Bool?
-    #endif
 
     /// The group for the settings kept in `store`, looking for ffmpeg with
     /// `locate`: on this Mac's disk, unless a test says what it finds.
@@ -252,109 +249,73 @@ struct AudioEditingSettingsSection: View {
     }
 
     var body: some View {
-        #if os(iOS)
-        // The phone already has a Storage section. Its subheadings are
-        // separate stops for the Headings rotor.
-        Text(AudioEditingSettingsWording.title)
-            .phonePrimaryText()
-            .accessibilityAddTraits(.isHeader)
-        controls
-        #else
         Section {
-            controls
-        } header: {
-            Text(AudioEditingSettingsWording.title)
-        }
-        #endif
-    }
-
-    /// Both platforms change the store the open editor reads at each command.
-    @ViewBuilder private var controls: some View {
-        #if os(iOS)
-        Text(AudioEditingSettingsWording.cleanup).phoneSecondaryText()
-        #endif
-        Picker(AudioEditingSettingsWording.policyLabel, selection: Binding(
-            get: { settings.choice },
-            set: { settings.choice = $0 }
-        )) {
-            ForEach(AudioOriginalPolicy.Choice.allCases, id: \.self) { choice in
-                Text(AudioEditingSettingsWording.choiceTitle(choice)).tag(choice)
+            Picker(AudioEditingSettingsWording.policyLabel, selection: Binding(
+                get: { settings.choice },
+                set: { settings.choice = $0 }
+            )) {
+                ForEach(AudioOriginalPolicy.Choice.allCases, id: \.self) { choice in
+                    Text(AudioEditingSettingsWording.choiceTitle(choice)).tag(choice)
+                }
             }
-        }
-        .pickerStyle(.menu)
-        .accessibilityLabel(AudioEditingSettingsWording.policyLabel)
-        .accessibilityHint(AudioEditingSettingsWording.policyHint)
-        .help(AudioEditingSettingsWording.policyHint)
+            .pickerStyle(.menu)
+            .accessibilityLabel(AudioEditingSettingsWording.policyLabel)
+            .accessibilityHint(AudioEditingSettingsWording.policyHint)
+            .help(AudioEditingSettingsWording.policyHint)
 
-        #if os(iOS)
-        if settings.choice == .deleteAfterDays {
-            // A plain iOS stepper splits into three stops. Use the same
-            // single adjustable row as the other numbers in Settings.
-            PhoneStepperRow(
-                adjustment: .originalAudioDays(settings.policy),
-                value: Binding(get: { Double(settings.days) }, set: { settings.days = Int($0.rounded()) })
-            )
-        } else {
-            PhoneReadableCaption(AudioEditingSettingsWording.explanation(settings.policy))
-        }
-        #else
-        if settings.choice == .deleteAfterDays {
-            Stepper(
-                value: Binding(get: { settings.days }, set: { settings.days = $0 }),
-                in: Int(SettingsPolicy.recordingOriginalDays.range.lowerBound)...Int(SettingsPolicy.recordingOriginalDays.range.upperBound)
-            ) {
-                Text(AudioEditingSettingsWording.daysTitle(settings.days))
+            if settings.choice == .deleteAfterDays {
+                Stepper(
+                    value: Binding(get: { settings.days }, set: { settings.days = $0 }),
+                    in: Int(SettingsPolicy.recordingOriginalDays.range.lowerBound)...Int(SettingsPolicy.recordingOriginalDays.range.upperBound)
+                ) {
+                    Text(AudioEditingSettingsWording.daysTitle(settings.days))
+                }
+                // A stepper's title does not become its accessibility label.
+                .accessibilityLabel(AudioEditingSettingsWording.daysLabel)
+                .accessibilityValue(AudioEditingSettingsWording.days(settings.days))
             }
-            // A stepper's title does not become its accessibility label.
-            .accessibilityLabel(AudioEditingSettingsWording.daysLabel)
-            .accessibilityValue(AudioEditingSettingsWording.days(settings.days))
-        }
 
-        Text(AudioEditingSettingsWording.explanation(settings.policy))
-            .font(.caption)
-            .foregroundColor(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-
-        if let ffmpeg = settings.installedFFmpeg {
-            Toggle(AudioEditingSettingsWording.ffmpegLabel, isOn: Binding(
-                get: { settings.usesFFmpeg },
-                set: { settings.usesFFmpeg = $0 }
-            ))
-            .accessibilityHint(AudioEditingSettingsWording.ffmpegHint(path: ffmpeg.executable.path))
-            .help(AudioEditingSettingsWording.ffmpegHint(path: ffmpeg.executable.path))
-        } else if settings.hasLookedForFFmpeg {
-            Text(AudioEditingSettingsWording.noFFmpeg)
+            Text(AudioEditingSettingsWording.explanation(settings.policy))
                 .font(.caption)
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+
+            if let ffmpeg = settings.installedFFmpeg {
+                Toggle(AudioEditingSettingsWording.ffmpegLabel, isOn: Binding(
+                    get: { settings.usesFFmpeg },
+                    set: { settings.usesFFmpeg = $0 }
+                ))
+                .accessibilityHint(AudioEditingSettingsWording.ffmpegHint(path: ffmpeg.executable.path))
+                .help(AudioEditingSettingsWording.ffmpegHint(path: ffmpeg.executable.path))
+            } else if settings.hasLookedForFFmpeg {
+                Text(AudioEditingSettingsWording.noFFmpeg)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Toggle(AudioEditingSettingsWording.previewFiltersLabel, isOn: Binding(
+                get: { settings.previewsFiltersFirst },
+                set: { settings.previewsFiltersFirst = $0 }
+            ))
+            .accessibilityHint(AudioEditingSettingsWording.previewFiltersHint)
+            .help(AudioEditingSettingsWording.previewFiltersHint)
+
+            Toggle(AudioEditingSettingsWording.playAfterMovesLabel, isOn: Binding(
+                get: { settings.playsAfterMoves },
+                set: { settings.playsAfterMoves = $0 }
+            ))
+            .accessibilityHint(AudioEditingSettingsWording.playAfterMovesHint)
+            .help(AudioEditingSettingsWording.playAfterMovesHint)
+
+            Button(AudioEditingSettingsWording.presetsButton) { showsPresets = true }
+                .accessibilityHint(AudioEditingSettingsWording.presetsHint)
+                .help(AudioEditingSettingsWording.presetsHint)
+                .sheet(isPresented: $showsPresets) {
+                    AudioFilterPresetsView(close: { showsPresets = false })
+                }
+        } header: {
+            Text(AudioEditingSettingsWording.title)
         }
-        #endif
-
-        Toggle(AudioEditingSettingsWording.previewFiltersLabel, isOn: Binding(
-            get: { settings.previewsFiltersFirst },
-            set: { settings.previewsFiltersFirst = $0 }
-        ))
-        .accessibilityHint(AudioEditingSettingsWording.previewFiltersHint)
-        .help(AudioEditingSettingsWording.previewFiltersHint)
-
-        Toggle(AudioEditingSettingsWording.playAfterMovesLabel, isOn: Binding(
-            get: { settings.playsAfterMoves },
-            set: { settings.playsAfterMoves = $0 }
-        ))
-        .accessibilityHint(AudioEditingSettingsWording.playAfterMovesHint)
-        .help(AudioEditingSettingsWording.playAfterMovesHint)
-
-        Button(AudioEditingSettingsWording.presetsButton) { showsPresets = true }
-            .accessibilityHint(AudioEditingSettingsWording.presetsHint)
-            .help(AudioEditingSettingsWording.presetsHint)
-            #if os(iOS)
-            .accessibilityFocused($presetFocus, equals: true)
-            .onChange(of: showsPresets) { _, showing in
-                if !showing { PhoneListFocus.focus(true, state: $presetFocus) }
-            }
-            #endif
-            .sheet(isPresented: $showsPresets) {
-                AudioFilterPresetsView(close: { showsPresets = false })
-            }
     }
 }

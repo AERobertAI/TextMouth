@@ -2,8 +2,29 @@ import SwiftUI
 
 // PhoneSettingRows.swift: the rows a setting is drawn as on the iPhone, a
 // stepper, a switch, and a number with an off value, each one element for
-// VoiceOver. Settings draws its sections from them, and Feed Info a feed's own
-// settings (FR53, phase F4), so both read the same way.
+// VoiceOver, and the heading of a group of them. Settings draws its sections
+// from them, and Feed Info a feed's own settings (FR53, phase F4), so both
+// read the same way.
+
+/// The heading of one group of rows in a section that holds several, as
+/// Storage does: a stop of its own for VoiceOver's Headings rotor, and bold
+/// for the eye, since it stands among the rows.
+struct PhoneGroupHeading: View {
+    /// The group's name.
+    let title: String
+
+    init(_ title: String) {
+        self.title = title
+    }
+
+    var body: some View {
+        Text(title)
+            .font(.headline)
+            .phonePrimaryText()
+            .phoneWholeWords()
+            .accessibilityAddTraits(.isHeader)
+    }
+}
 
 /// Makes a slider or a stepper one adjustable element for VoiceOver, saying
 /// its label, its value with its unit, and its caption as its hint, whose flick
