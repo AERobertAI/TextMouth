@@ -32,20 +32,29 @@ How books are added is in [Adding books](adding-books.md).
 - Once a book has taken 10 seconds, the overlay says for how long, as in "1 minute, 5 seconds on this book", in steps of 5 seconds, so a stuck book shows as a time growing on one step.
 
 ### What VoiceOver hears
-<!-- id: what-voiceover-hears; keys: announcement, quarter, Finished importing, spoken progress; src: TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/Phone/PhoneChapterNamingLifeCycle.swift; status: incomplete; issues: FMT63 -->
+<!-- id: what-voiceover-hears; keys: announcement, quarter, Finished importing, spoken progress; src: TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/Views/Library/ImportDecisionPresenter.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Phone/PhoneChapterNamingLifeCycle.swift -->
 
-- For an import that runs 10 seconds or more, VoiceOver also hears, wherever you are, each quarter of a ZIP's books, as in "Importing “Library Export.zip”: 25 of 100 books processed, about 4 minutes left."
-  And how it ended, as in "Finished importing “Library Export.zip”: 97 books imported, 2 skipped as duplicates, 1 failed."
-- When TextMouth asks about a duplicate, the finish and chapter naming wait for Keep Both or Replace Existing.
-  The question's Cancel drops both.
-- A talking book named from its audio adds a line as its import ends, however short, as in "Named 15 of 17 chapters from the audio."
-  After a Cancel that stopped the naming, it says that the naming was cancelled and the book keeps its own chapter names, which Cancel does not silence.
-- On the iPhone, a naming stopped because TextMouth left the screen adds, after "Finished importing" and the book's name, that the naming stopped when TextMouth left the screen and the book keeps its own chapter names.
-  A Cancel pressed after that silences it, as it silences any import's end.
-  The rest of the import usually ends while TextMouth is still off the screen, and whether VoiceOver speaks the line then has not been checked on a phone.
+- One book's announcement is "Finished importing “Dune.epub”."
+  The iPhone can say it as soon as the book arrives.
+  The Mac waits until no imports remain for books that took less than 10 seconds, unless Cancel came too late to stop one or TextMouth has news about chapter names.
+  When the book opens or joins the Reading List, you may hear that instead.
+- After 10 seconds, VoiceOver reports progress at each quarter of a ZIP's books.
+  A ZIP's closing words count the books added and any skipped or failed.
+  For a short import of several books, you may hear just the question about creating a folder.
+- Announcements wait while you're away from TextMouth or answering an import question or alert.
+  When several results are waiting, VoiceOver gives them together and can count books instead of naming each one, as in "Imported 12 books."
+  [Keeping a duplicate](duplicate-books.md#a-book-that-is-already-in-the-library) includes any news about the earlier copy.
+- In another Mac window, such as a reader, VoiceOver gives a summary.
+  For example, you hear "Could not import “notes.md”." and can return to the Library window for the reason.
+  A duplicate question waits there without an announcement.
+- On the iPhone, if VoiceOver is interrupted during the result, TextMouth can repeat it up to twice.
+  If TextMouth closed while importing a picked file, listen at the next launch for its name and "Add it again."
+- For a talking book, the announcement can include "Named 15 of 17 chapters from the audio."
+  If Cancel stopped the naming, VoiceOver says so and the book keeps its own chapter names.
+  If leaving TextMouth on the iPhone stopped it, you hear why on your return.
 
 ### The Nothing Imported alert
-<!-- id: nothing-imported-alert; keys: Already in Library, No books were found, archive holds, alert title; src: TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
+<!-- id: nothing-imported-alert; keys: Already in Library, No books were found, archive holds, alert title; src: TextMouth/Phone/PhoneImportHolding.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
 
 - A ZIP import that brings no new book, and in which nothing failed, says what it found in the Library window's alert, titled Nothing Imported, however quickly it ends: "No new books in “Library Export.zip”: all 24 were already in your library."
   ("both" for two, and "its one book" for one).
@@ -63,26 +72,38 @@ How books are added is in [Adding books](adding-books.md).
   - DjVu (.djvu, .djv): "Convert DjVu documents to PDF files, then import those."
   - XPS (.xps, .oxps): "Convert XPS documents to PDF files, then import those."
   - Copy-protected audio (.aa, .aax, .aaxc, .m4p): "TextMouth cannot open copy-protected files."
-- The alert waits on screen, and VoiceOver reads it as it appears, so it is never missed as an announcement made while you were in another app could be.
-- One with a failure says so in its alert instead.
+- The alert waits on screen, and VoiceOver reads it as it appears.
+- When TextMouth recognizes a package already in the library, the Mac opens the listed book for the first package in Open Book… and for packages opened from Finder.
+  The iPhone opens the book when another app sends it and no book is playing.
+  For later packages in the Mac's selection, packages picked on the iPhone or ones sent while a book plays there, you get an Already in Library alert.
+  It says "“Dune” is already in your library.", or, when the library lists the book under another title, "“Dune” is already in your library, as “Dune Messiah”."
+- Alerts appear one at a time.
+  Waiting messages with the same title in a row share an alert, one per line.
+- On the iPhone, alerts and import questions take turns and wait for a sheet or editor to close.
+  If the file picker fails, Nothing Imported gives the system's reason.
 
 ### Cancel and speaking the overlay
-<!-- id: cancel-speaking-overlay; keys: Cancelling now, Cancelling after this book, Speak Import Progress, No import is under way, Information shortcut; src: TextMouth/Models/ImportProgressWording.swift, TextMouth/App/MenuCommands.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/Parsers/BookFormat.swift; status: incomplete; issues: FU48 -->
+<!-- id: cancel-speaking-overlay; keys: Cancelling now, Cancelling after this book, Speak Import Progress, No import is under way, Information shortcut; src: TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/App/MenuCommands.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/Parsers/BookFormat.swift; status: incomplete; issues: FU48 -->
 
 - Cancel says at once what it will do, on the overlay, and VoiceOver says it:
   - "Cancelling..." before the first book is under way;
   - "Cancelling now..." when Cancel stops the book under way, which is then not imported and ends the import;
   - "Cancelling after this book..." when that book finishes first.
+- For a single file, VoiceOver then says "Import cancelled." or, if the book came in, "Finished importing…".
+- Files, packages, and web pages that still wait when you press Cancel are not imported.
+  On the iPhone this includes files still being copied or waiting for the picker to close.
+  Cancel Import leaves recordings, books made with New from Text and their duplicate questions intact, since TextMouth has the only copy.
 - Which is said follows the file's name and its step.
   - Cancel stops, so "Cancelling now..." is said, for a ZIP archive, for audio TextMouth converts, and for a book read page by page.
     It is said for the formats whose reading checks for it too: rich text, Word (.docx), Word 97-2003, OpenDocument text, Word 2003 XML, braille files and books, DAISY, PowerPoint, Excel, CSV, Pages, Keynote, Numbers, Kindle books, and comic and picture books.
   - The others finish first: an EPUB, plain text, Markdown, HTML, a web archive, SSML, a PDF, and an audio file TextMouth plays as it is.
-- Cancel now also stops the unpacking of a ZIP of audio tracks, and the check of a book being taken back after Remove from Library Only, so a Cancel there no longer loses the book's place or bookmarks.
+- Cancel stops unpacking a RAR, 7z or tar archive even when its name ends in .zip.
+  It also stops unpacking a ZIP of audio tracks or checking a book added back after Remove from Library Only, preserving its place and bookmarks.
 - Cancel Import stops a Word document (.docx, .docm, .dotx or .dotm) even while TextMouth reads its details, and a comic book archive while TextMouth prepares it, lists its files or reads ComicInfo.xml.
   It leaves no copy in the library and shows no failure alert for that book.
-- The alert of a cancelled import says where it stopped.
+- For an archive cancelled partway through a batch, the alert says where it stopped.
 - Cancel while a talking book's chapters are named stops only the naming: the book is imported with its own names, and the books after it are not.
-  Cancel during a DAISY ZIP's conversion stops the import once the conversion ends.
+  While copying DAISY audio, TextMouth checks for Cancel before each track and at the end of the conversion.
 - Known wrong (FU48): the name is only a guide.
   "Cancelling now..." or "Cancelling after this book..." is the wrong one for an eBraille book named .epub, an early scanned PDF, a DAISY book in its first 256 events, an EPUB folder chosen by its .opf file, a file named like x.rtf.gz, and a TextMouth package at its check.
 - Library menu, Speak Import Progress has VoiceOver speak the overlay's lines on request, or say "No import is under way."
@@ -112,9 +133,10 @@ How books are added is in [Adding books](adding-books.md).
   New from Text… and the rebuilding of a book already in the library are not.
 
 ### A disk without room
-<!-- id: disk-without-room; keys: free space, disk full, ENOSPC, reserve 1 GB, APFS clone, folder of tracks; src: TextMouth/Services/ImportFailure.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Services/FileImportService.swift -->
+<!-- id: disk-without-room; keys: free space, disk full, ENOSPC, reserve 1 GB, APFS clone, folder of tracks; src: TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Services/FileImportService.swift -->
 
 - A disk without room for the book is reported as "There isn’t enough free space on the disk.", at a step such as "Copying it into the library".
+  You can also hear this while TextMouth unpacks a comic or copies a DAISY audio track.
 - The words never name the hidden package the import was building.
 - A folder of tracks or a playlist is checked before the first track is copied: TextMouth adds up the tracks' sizes and refuses the import unless the disk would keep its reserve of 1 GB free (the one the archives use) once they were copied, with the same sentence and nothing written.
   A track on the same APFS disk as the library counts as nothing, since the copy shares its bytes with the original, so a big folder on the library's own disk is not refused for room its copy will not take.
@@ -135,7 +157,7 @@ How books are added is in [Adding books](adding-books.md).
   It converts a CAF file with TextMouth's own FFmpeg, and what an 8-bit or a 128-bit floating-point CAF file does there isn't measured yet (FU58).
 
 ### A book package that is too large
-<!-- id: book-package-too-large; keys: too many files, once unpacked, zip bomb, EPUB, eBraille, packed folder, FU44, PackageGuard; status: incomplete; issues: B76, FU48; src: TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/ArchiveEntryReader.swift -->
+<!-- id: book-package-too-large; keys: too many files, once unpacked, zip bomb, EPUB, eBraille, packed folder, FU44, PackageGuard; status: incomplete; issues: FU48; src: TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/ArchiveEntryReader.swift -->
 
 - An EPUB, an eBraille book, or a book kept unpacked in a folder, which TextMouth packs to know its checksum, is refused before any of it is read when its package holds too much; a DAISY or BARD book in a ZIP has no such check, and each file it reads is held to its own limit.
   Each refusal names no format and ends "Get a fresh copy of the book, then import it again.":
@@ -144,9 +166,12 @@ How books are added is in [Adding books](adding-books.md).
 - Only a damaged or deliberately made book reaches either limit: the largest of 769 EPUBs measured holds 2,204 files and unpacks to 103 MB.
 - Each file in such a package may unpack only to the size its ZIP records; one that holds more is refused as damaged, as in "The file “OEBPS/ch1.xhtml” in this book is damaged or incomplete: it holds more than the 10 bytes the archive records for it.
   Get a fresh copy of the book, then import it again."
-- A file whose ZIP records 2^63 bytes or more is refused as [past a limit](reads-pages-and-limits.md#the-64-mb-limit), or as [damaged](#xml-parts-textmouth-cant-safely-read) if only its compressed size is that large, never a crash (B61).
+- A file whose ZIP records 2^63 bytes or more is refused as [past a limit](reads-pages-and-limits.md#the-64-mb-limit), or as [damaged](import-errors-formats.md#xml-parts-textmouth-cant-safely-read) if only its compressed size is that large, never a crash (B61).
 - A ZIP that puts a file's start at 2^63 bytes or more doesn't crash an import.
-  A damaged ZIP may leave out the files after the damage.
+- If TextMouth finds that a ZIP's list leaves files out, it refuses the import with a message such as "The archive is damaged, incomplete, or not a ZIP archive."
+  A ZIP that starts counting again at zero after 65,535 entries is refused for holding too many files.
+  An EPUB can still import with a report naming missing chapters.
+  A book already in the library keeps its text or, if no text is saved here, opens as far as TextMouth can read it.
 - If you turn on "Also write to the library's copy of the EPUB file" in Book Information, Save refuses to rewrite an EPUB whose list of files ends early or gives a file a size larger than the whole book.
   Nothing changes, and the message names the file when it can, as in "The file “OPS/notes.xhtml” in this book is damaged or incomplete: the archive records it, but it could not be read."
 - Left (FU48): a book kept unpacked in a folder meets the check only after it is packed, which a folder cannot make larger.
@@ -225,141 +250,13 @@ How books are added is in [Adding books](adding-books.md).
 - A title that the properties leave empty, or hold only spaces, is not a name: the book takes the file's name, as a document with no properties does.
 - A creator left empty is not a name either: the author is "Unknown", as for a document with no creator at all.
 
-### XML parts TextMouth can't safely read
-<!-- id: xml-parts-textmouth-cant-safely; keys: XXE, DOCTYPE, entities, UTF-7, too many attributes, DOCX_ZIP_ERROR, EPUB_ZIP_ERROR; src: TextMouth/Parsers/XMLInputGuard.swift, TextMouth/Parsers/ArchiveEntryReader.swift -->
-
-- A Word document, an EPUB, a DAISY book, or an SSML file with a part TextMouth can't safely read is refused, naming the part, in one of three sentences.
-- Before TextMouth reads a part, it checks the part's raw bytes, which no real file in its collection fails.
-- For an EPUB, the parts checked are its XML files, such as its container, package document, and navigation files.
-  Its chapters are read as web pages.
-- The three sentences are:
-  - A part with a tag of more than 1,024 attributes is damaged, as in "The file “word/document.xml” in this document is damaged or incomplete: it has a tag with too many attributes for TextMouth to read safely.
-    Get a fresh copy of the document, then import it again."
-    - The container is "this document" for a Word document and "this book" for an EPUB or a DAISY book.
-    - An SSML file says "This SSML file is damaged or incomplete: it has a tag with too many attributes for TextMouth to read safely."
-    - A tag's length is not limited, only its attributes.
-  - A part of the ZIP archive that cannot be unpacked is damaged in the same words (0.4.3), with the reason that its data cannot be read: "The file “word/document.xml” in this document is damaged or incomplete: its compressed data could not be decoded.
-    Get a fresh copy of the document, then import it again."
-    - The reason is "its compressed data could not be decoded" for a compressed part, and "its data could not be read" for a stored one.
-    - A DAISY book or an EPUB says "in this book" and "Get a fresh copy of the book", with the same reasons.
-    - A DAISY text or SMIL file that can't be unpacked stops the import.
-    - The ZIP library's own error goes to the debug log, in a line that begins DOCX_ZIP_ERROR, DAISY_ZIP_ERROR, or EPUB_ZIP_ERROR, with the part's name inside the archive and no path on this Mac.
-    - A write that fails while a DAISY file is copied, such as a full disk, is not called damage.
-      It is reported as the error it is.
-  - A part that defines entities of its own in its document type declaration (an internal subset, in square brackets) is refused: "TextMouth can't safely read the file “word/document.xml” in this document, because it defines entities of its own.
-    Open the document in the program that made it, save it again, then import it again."
-    - An EPUB or DAISY book says "this book" and "Open the book in the program that made it".
-    - An SSML file says "TextMouth can't safely read this SSML file, because it defines entities of its own.
-      Open it in a text editor, take the entity definitions out, save it, then import it again."
-    - A document type that only names an external one, as DAISY and NCX files do, is read.
-  - A part written in an encoding other than UTF-8, UTF-16, UTF-32, US-ASCII, ISO-8859, Windows-1250 to 1258, KOI8-R, KOI8-U, Macintosh, Shift_JIS, EUC-JP, EUC-KR, GB2312, GBK, GB18030, or Big5 (or an alias of them) is refused.
-    "TextMouth can't safely read the file “word/document.xml” in this document, because it is written in the UTF-7 encoding.
-    Save it as UTF-8, then import it again."
-    - An SSML file says "TextMouth can't safely read this SSML file, because it is written in the UTF-7 encoding.
-      Save it as UTF-8, then import it again."
-- An OpenDocument or Word 2003 XML document is refused for any of these three with the one sentence of its kind, as in "This file could not be read as an OpenDocument text document.
-  It may be damaged, or another kind of file.", and a PEF braille file with "This file could not be read as a PEF braille file.
-  It may be damaged, or another kind of file."
-- A Word 2003 XML or OpenDocument document that declares a document type at all is refused too.
-
-### Markup TextMouth can't safely read
-<!-- id: markup-textmouth-cant-safely-read; keys: MarkupGuard, nesting, 128 levels, 1,000 attributes, memory, far too long; src: TextMouth/Parsers/MarkupGuard.swift -->
-
-- Before TextMouth reads the markup of an EPUB chapter, an HTML file, a DAISY book, a Kindle book, or a web archive's page, it looks through it once.
-  A Word, rich text, or OpenDocument document passes through the same look, in the HTML its reader writes.
-  Markup that would crash TextMouth or fill the Mac's memory is refused, with one of four sentences that never call the file damaged, since it may not be.
-- Markup nested thousands of levels deep, a document of millions of tags, and a broken declaration used to be able to stop TextMouth.
-  No real book tried is refused for any of them.
-- The four sentences, as an alert gives them after "Could not import “x”.
-  Reading its text failed: ":
-  - Markup nested too deeply, more than 128 levels (a Markdown file's block quotes and lists count too, since 0.4.7: a .md or .txt file of five thousand ">" marks is refused with this sentence and nothing is added to the library).
-    "This file's markup nests more than 128 levels deep, which TextMouth can't read safely.
-    Get another copy of the file, or save it in another format, then import it again."
-  - Too much markup in one document, more than 1,000,000 units of memory, a unit being about 800 bytes of the tree TextMouth builds: "One document in this file has too much markup for TextMouth to read in memory.
-    Divide the document into smaller files, then import them."
-  - Too many attributes on one tag, more than 1,000: "One tag in this file has more than 1,000 attributes, which TextMouth can't read safely.
-    Get another copy of the file, or save it in another format, then import it again."
-  - Markup built so that reading it would take far too long: "This file's markup would take TextMouth far too long to read.
-    Get another copy of the file, or save it in another format, then import it again."
-- The deepest real book nests 12 levels, and the deepest web page tried 36.
-  The biggest real document, a whole dictionary as one 32 MB HTML file, uses under half the memory limit.
-  No real tag has more than 7 attributes.
-- An EPUB with a chapter that is refused reads its other chapters, and the report of the book names the chapter that was left out, as in chapter 2 (“OEBPS/ch02.xhtml”) "has markup that could not be read".
-  If it is the only chapter, the EPUB's own sentence about a chapter that could not be read says so, not one of the four.
-- A broken declaration in the markup, such as `<?a>` or a torn `<?xml version="1.0"`, is read as nothing, with the words around it, and no sentence is spoken.
-- A feed gives no sentence.
-  A page that a feed address was looked for in, an article's web page, and a title or summary in a feed are passed over when they pass a limit.
-  No feed is found on that page, an article's book holds the feed's own text, a title is kept as it was written, and the markup of an item that passes a limit reads as no text.
-  Feed discovery reads a page nested up to 512 levels deep, deeper than a book, since it converts nothing.
-
-### Documents past the 64 MB limit
-<!-- id: documents-past-64-mb-limit; keys: size limit, too large, 64 MB, DocumentByteLimit; src: TextMouth/Parsers/DocumentByteLimit.swift -->
-
-- A document, web archive, SSML file, DTBook, or Kindle book past the limit of 64 MB (see [What TextMouth reads](reads-pages-and-limits.md)) is refused with "This document holds more than 64 MB, the most TextMouth reads from one document."
-- For a rich text document the 64 MB counts the rich text file, or an .rtfd's TXT.rtf alone, whatever its attachments hold.
-- For a Word 97-2003 document it counts the Word file.
-
-### Web archives that can't be read
-<!-- id: web-archives-that-cant-be; keys: .webarchive, not a web page, image/png; src: TextMouth/Parsers/WebArchiveReader.swift -->
-
-- A web archive that can't be read as one is refused with "This file is not a web archive TextMouth can read.
-  It may be damaged, or another kind of file."
-- One whose main file is not a page or text says "This web archive holds a file of the type “image/png”, not a web page or text, so it has nothing to read.", naming the type the archive gives.
-
-### SSML files that can't be read
-<!-- id: ssml-files-that-cant-be; keys: SSML, speak element, damaged, line and column; src: TextMouth/Parsers/SSMLReader.swift -->
-
-- An SSML file that begins with another element is refused with "This file is not SSML: it begins with the element “html”, not “speak”.", naming that element.
-- One whose markup is broken is refused with "This SSML file is damaged or incomplete: " and how and where, as in "its markup breaks off early or has extra content after the end (line 1, column 27)."
-
-### XML files of no known kind
-<!-- id: xml-files-no-known-kind; keys: .xml, DTBook, Word 2003 XML, PEF, Checking its format; src: TextMouth/Services/FileImportService.swift, TextMouth/Parsers/XMLDocumentSniffer.swift -->
-
-- An .xml file that is not a DTBook, Word 2003 XML, or a PEF braille file is refused before anything is copied, at the step "Checking its format", with "This XML file is not a DTBook book, a Word 2003 XML document, or a PEF braille file, the only XML TextMouth reads."
-
-### Kindle books that can't be read
-<!-- id: kindle-books-that-cant-be; keys: MOBI, AZW, AZW3, KF8, DRM, copy-protected, damaged; src: TextMouth/Parsers/MOBIError.swift, TextMouth/Parsers/MOBIParser.swift -->
-
-- A Kindle book that can't be read is refused with a sentence that says why, as in "Reading its text failed: This Kindle book is copy-protected, and TextMouth can't read copy-protected books."
-- The sentences are:
-  - For a copy-protected book: "This Kindle book is copy-protected, and TextMouth can't read copy-protected books."
-    This is checked first, so no part of such a book's text is read.
-    A file that holds both MOBI 6 and KF8 is checked in both halves.
-  - For a book whose text is compressed in a way TextMouth does not know: "This Kindle book is compressed in a way TextMouth can't read yet."
-  - For a book that stops short or contradicts itself, as one whose download broke off does.
-    The sentence says what is wrong, as in "This Kindle book is damaged or incomplete: its text records hold 4096 bytes of the 68150 it says the text has.
-    Get a fresh copy of the book, then import it again."
-  - For a file named as a Kindle book that is not one: "This file is not a Kindle book that TextMouth can read."
-  - For a book with no words in it: "This file has no text to read."
-- A KF8 book (an .azw3) imports like any other Kindle book.
-- A file that holds both MOBI 6 and KF8 whose KF8 half is damaged is read from its MOBI 6 half and imports.
-  Only a copy-protected book is refused for it.
-
-### KFX Kindle books that can't be read
-<!-- id: kfx-kindle-books-that-cant; keys: KFX, KPF, Kindle Create, fixed layout, print replica, DRM, sidecar; src: TextMouth/Parsers/KFXError.swift, TextMouth/Parsers/KFXPackage.swift -->
-
-- A KFX Kindle book that can't be read is refused with a sentence that says why.
-- A copy-protected book, a damaged one, and a file named as a Kindle book that is not one get the sentences above.
-- The others are:
-  - For a book with no flowing text to read, such as a fixed-layout book, a print replica, a comic, a magazine, a children's book, a textbook, a notebook, or a book of only pictures: "This Kindle book has no flowing text, as in a comic or print replica, so TextMouth can't read it."
-  - For a Kindle Create package (.kpf), the file an author makes before a book is published: "This file is a Kindle Create package, which TextMouth can't read yet."
-  - For a file that holds only a part of a Kindle book, such as the metadata file that sits beside it: "This file holds only part of a Kindle book.
-    Open the book's main .kfx file."
-- A KFX book is told copy-protected if its file, a license file beside it, or any part of a book of several is protected, and TextMouth never tries to remove the protection.
-
-### Playlists that can't be imported
-<!-- id: playlists-that-cant-be-imported; keys: M3U refused, streaming playlist, HLS, web addresses, 4 MiB; src: TextMouth/Parsers/PlaylistImportWording.swift, TextMouth/Parsers/M3UPlaylist.swift -->
-
-- A playlist that can't be imported is refused at the step "Reading the file", as in "It is a streaming playlist for web audio, which TextMouth does not import."
-- The other reasons are:
-  - "It lists only web addresses, and TextMouth imports only files on this Mac."
-  - "It names no audio file in its own folder that TextMouth can import.", followed, when entries were skipped, by "It skipped 3 entries: " and the entries, named as the notice in [Adding books](adding-books.md) names them.
-  - "The playlist “mix.m3u” is too large to read." for a playlist file of more than 4 MiB.
+Refusal sentences for XML, markup, files past 64 MB, web archives, SSML, Kindle, KFX, and playlists are in [Import errors by format](import-errors-formats.md).
 
 ## The Book Imported alert
 <!-- id: book-imported-alert; keys: Book Imported, Books Imported, Some Files Not Imported, alert title, left out chapters; src: TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
 
-- An import that adds its book but has something to tell ends with an alert titled "Book Imported", where a failure's alert is titled "Error": the entries a playlist skipped, the original of an .rtfd that was kept, or chapters or pages that were left out.
+- Book Imported tells you about entries a playlist skipped, the original of an .rtfd that was kept, or chapters or pages left out.
+  If a single file failed to import, the alert is Error on the Mac and Nothing Imported on the iPhone.
 - The book is in the library, but it is not opened, so the alert is not left behind a reader window.
 - A ZIP batch's alert that sums up its failed and incomplete books is titled by what the batch did, never "Error", since the books that came in are in the library:
   - "Nothing Imported" when the batch found no book, whether files failed or it was cancelled early.

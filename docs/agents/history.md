@@ -818,7 +818,7 @@ The dates, run numbers, and measurements behind the rules in `docs/developer/tes
   Where it once looked for the elements and then skipped, and the log has SWIFTUI_ELEMENTS_UNEXPOSED lines.
   The 29 classes went from 164 to 68 seconds.
   Running them would take a test host signed with a developer identity and granted Accessibility once in System Settings, or a trusted helper that reads the window as a client (a follow-up of the tests team of October 30, 2026).
-- **The first runs against real cloud drives:** which drive ran when, and why Dropbox was not run again; what the runs showed is in Testing on real cloud drives in testing.md.
+- **The first runs against real cloud drives:** which drive ran when, and why Dropbox was not run again; what the runs showed is in [Testing on real cloud drives](../developer/testing-sync.md#testing-on-real-cloud-drives).
   On October 3, 2026, every test passed against Dropbox, which showed what the first list in that section gives.
   Later that day, after TextMouth learned to treat a book's package that iCloud Drive syncs whole as one item, every test passed against iCloud Drive and Google Drive too.
   Dropbox, whose files each carry their own flags, was not run again.

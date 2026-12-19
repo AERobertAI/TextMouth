@@ -93,7 +93,7 @@ The Transcribe Audio sheet, and each window's transcription dialogs.
     The reader enables the Book menu's Clean Up for every transcribed audiobook (canCleanUpBookTranscript).
     The Book menu's Transcribe Audio… is named Retranscribe Audio… by TranscriptionWording.transcribeCommandTitle(hasTranscript:) while canDeleteBookTranscript says the key reader's book has a transcript.
     It and Clean Up Transcript (Experimental)… and Delete Transcript… post transcribeBookAudio, cleanUpBookTranscript, and deleteBookTranscript to the reader that takes them.
-    An offer accepted after an import opens the sheet too ([Import questions](imports.md)).
+    An offer accepted after an import opens the sheet too ([Import questions](imports-duplicates.md#import-questions)).
     TranscriptionRequest refuses several books, or a book that isn't an audiobook, with a sentence.
     A model downloads only when Download is pressed, through TranscriptionModelInstalling (SystemTranscriptionModelInstaller, the asset inventory's installation request on macOS 26 and iOS 26), and closing the sheet stops a download.
     The sheet and the iPhone's Settings both run it through TranscriptionModelDownload, one download at a time, which hands each share to the main actor and says once how it ended (TranscriptionModelDownloadEnding).

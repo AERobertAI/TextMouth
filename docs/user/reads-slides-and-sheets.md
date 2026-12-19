@@ -46,7 +46,7 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
 - A .csv or .tsv kept beside audio tracks, in a ZIP or a folder, is not taken for a book of its own.
 
 ## Pages, Keynote, and Numbers
-<!-- id: pages-keynote-numbers; keys: iWork, .pages, .key, .numbers, Apple, slides, tables, footnotes; src: TextMouth/Parsers/IWork/IWorkDocumentReader.swift, TextMouth/Parsers/IWork/IWorkContentReader.swift, TextMouth/Parsers/IWork/IWorkBytes.swift, TextMouth/Parsers/RefusedFormatAdvice.swift, research/IWORK-READING-2026-11-28.md -->
+<!-- id: pages-keynote-numbers; keys: iWork, .pages, .key, .numbers, Apple, slides, tables, footnotes; src: TextMouth/Parsers/IWork/IWorkPackage.swift, TextMouth/Parsers/IWork/IWorkDocumentReader.swift, TextMouth/Parsers/IWork/IWorkContentReader.swift, TextMouth/Parsers/IWork/IWorkBytes.swift, TextMouth/Parsers/RefusedFormatAdvice.swift, research/IWORK-READING-2026-11-28.md -->
 
 - Read: documents of 2013 and later, from their own files, with no Apple app.
 - Pages: the body in order, with its Title, Subtitle, and Heading 1 to 6 as headings, each table where it stands, footnotes after the text, and floating text boxes last.
@@ -57,5 +57,7 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
   Hidden sheets, rows, and columns are left out, and a formula is read as its last result.
 - A table is cut at 100,000 rows or 1,000 columns, and a table cut at the row limit ends with a sentence that says so.
 - A document is titled by its file's name, since these files name no title or author.
+- TextMouth refuses a document if it or the archive inside it holds more than 200,000 files.
+  Folders do not count.
 - A password-protected document is refused as a protected one.
 - A Pages '09 file is read from the PDF of its pages that it carries; Keynote '09 and Numbers '09 files, a package kept as a folder, and a damaged file are refused with the advice to export from the app (see [Adding books](import-progress-and-errors.md)).

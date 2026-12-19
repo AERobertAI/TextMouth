@@ -70,7 +70,7 @@ The format: BookFormat.mobi (raw value "mobi", displayName "Kindle Book (MOBI)",
 A build from 0.2.1 on keeps a library that holds one and leaves that book out (UnreadableLibraryRow, V03); an older build cannot decode the index.
 Info.plist makes it a document type at Alternate rank and imports the type com.textmouth.mobi (public.data, with the MIME types application/x-mobipocket-ebook and application/vnd.amazon.ebook), which FileImportService.supportedTypes offers in Open Book.
 TextutilInputFormat has no case for it, so it never reaches textutil.
-`PageReaderVersions.current(for: .mobi)` is "1.1.1" for the page file fixes below.
+`PageReaderVersions.current(for: .mobi)` is "1.1.2" for the page file and word-start fixes below.
 The KF8 reader came with 0.4.2 at "1.0.0" and the chapter and soft hyphen rules with 0.4.3 at "1.1.0".
 Each change brings a launch re-read of MOBI books, including .azw3, .azw and .prc.
 Before 0.4.2 it had no page reader.
@@ -100,7 +100,7 @@ Reading: BookParser and MarkdownCacheService.extractFromKindle call MOBIParser, 
    MOBIMarkup checks no nesting of its own.
    A section's markup reaches SwiftSoup only through MarkupGuard, in HTMLToMarkdownConverter.convert.
    The guard refuses markup nested more than 128 levels deep, with too many tags, too many attributes on one tag, or too much work, by throwing MarkupRefusal before SwiftSoup builds anything.
-   See [Shared helpers: readers and markup guards](../shared-helpers-parsers.md) and, for the sentences, [Import progress and errors](../../user/import-progress-and-errors.md).
+   See [Shared helpers: readers and markup guards](../shared-helpers-parsers.md) and, for the sentences, [Import errors by format](../../user/import-errors-formats.md#kindle-books-that-cant-be-read).
    A section that opens as XML goes to SwiftSoup's XML parser, and a broken declaration in it is rewritten as an empty comment.
    SwiftSoup is the vendored copy in Vendor/SwiftSoup, not a Swift package, and builds the same trees as the package did (SwiftSoupCorpusTests).
 6. Each section's HTML goes to HTMLToMarkdownConverter with its heading targets, and MarkdownDocParser makes it a chapter.
@@ -187,7 +187,7 @@ It is read by TextMouth's own code, written from the format's published descript
 13. The refusals are the MOBI ones: copyProtected, unsupportedCompression, damaged, notAKindleBook, and FileImportError.noTextToRead for a book whose documents hold no words.
 
 ### Page files (.apnx)
-<!-- id: kindle-page-files-apnx; keys: APNX, .apnx, KindlePageFile, page map, PAGE record, printed pages, CompanionFiles, sidecar; src: TextMouth/Parsers/MOBIMarkup.swift, TextMouth/Base/StringUTF16Offsets.swift, TextMouth/Parsers/KindlePageFile.swift, TextMouth/Parsers/KF8Layout.swift, TextMouth/Parsers/KF8Book.swift, TextMouth/Parsers/MOBIBook.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Base/CompanionFiles.swift, TextMouth/Services/FileImportService.swift, TextMouth/Phone/PhoneImportCopy.swift; status: incomplete; issues: B81, B82, B91 -->
+<!-- id: kindle-page-files-apnx; keys: APNX, .apnx, KindlePageFile, page map, PAGE record, printed pages, CompanionFiles, sidecar; src: TextMouth/Parsers/MOBIMarkup.swift, TextMouth/Base/StringUTF16Offsets.swift, TextMouth/Base/WordRange.swift, TextMouth/Parsers/KindlePageFile.swift, TextMouth/Parsers/KF8Layout.swift, TextMouth/Parsers/KF8Book.swift, TextMouth/Parsers/MOBIBook.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Base/CompanionFiles.swift, TextMouth/Services/FileImportService.swift, TextMouth/Phone/PhoneImportCopy.swift; status: incomplete; issues: B82, B91 -->
 
 KindlePageFile reads the .apnx file the Kindle keeps beside a book (DR13), from the MobileRead wiki's "APNX" page and the "APNX" page of docs.fileformat.com, and from no other reader's code.
 
@@ -202,9 +202,7 @@ KindlePageFile reads the .apnx file the Kindle keeps beside a book (DR13), from 
   KF8 checks for generated contents before inserting anchors.
   At a calibre cut the join ignores the anchors and puts page markers inside the joined paragraph.
 - For MOBI 6 and KF8, `MOBIMarkup.anchors` moves a page inside a tag to the tag's start and one in a word to the word's start, keeping characters and character references whole.
-  Each Chinese or Japanese character counts as a word and a Thai phrase between spaces counts as one.
-  The scan uses ASCII whitespace, so a page after `&nbsp;` can start a word early.
-  Go to Page uses `snappedWordStart`, which backs up to whitespace even in Chinese and Japanese.
+  Word starts come from `String.wordRange(at:within:)`, which Go to Page (`snappedWordStart`) shares: white space ends a word, `&nbsp;` in raw markup does not, and the system's dictionaries (`UnspacedWords`) divide scripts without spaces (Chinese, Japanese, Thai, Lao, Khmer, and Burmese).
 - `KindlePageFile.pageTargets(anchorIDs:)` keeps the first label at each anchor and uses the list in place of page-break elements.
   A file none of whose pages lands in the book leaves it as it reads without one.
 - Bounds: the file is read through SmallTextFile.data (a regular file, or a link to one, at most 4 MB), every offset and count is held to its length, positions may not go back, and a first page number lies in 0 to 1,000,000,000; any broken rule gives no pages, never a trap.
