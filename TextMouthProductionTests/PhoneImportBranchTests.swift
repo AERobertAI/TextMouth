@@ -168,7 +168,7 @@ final class PhoneImportBranchTests: XCTestCase {
     /// Mac's has no title, as before.
     func testAFailedImportsAlertIsTitledOnThePhone() throws {
         let source = try Self.source("ViewModels/LibraryViewModel+Import.swift")
-        let branch = try Self.iOSBranch(after: "importProgress.end(.failure)", in: source)
+        let branch = try Self.iOSBranch(after: "importProgress.endHoldingAnnouncement(.failure)", in: source)
         XCTAssertTrue(branch.contains("presentAlert(error.localizedDescription, title: ImportProgressWording.nothingImportedTitle)"))
         XCTAssertTrue(source.contains("        #else\n        presentAlert(error.localizedDescription)\n        #endif"))
     }

@@ -118,7 +118,7 @@ extension LibraryViewModel {
                 originalURL: originalURL,
                 warning: warning,
                 transcriptOutcome: DuplicateReplacement.transcriptOutcome(replacing: existing, with: book),
-                finishedWords: finishedWords?.sentence
+                finishedWords: finishedWords
             )
             // Before the question is queued: a quit or a crash before its
             // answer then leaves a package the next launch discards, rather
@@ -462,7 +462,7 @@ extension LibraryViewModel {
         // The import's end is told now that the book is in the library
         // (B69), with what the answer did.
         if let finishedWords = duplicate.finishedWords {
-            importWordsToTell.add(end: finishedWords)
+            importWordsToTell.add(finishedWords)
         }
         addImportedBooksToReadingList([book], request: decision.request)
         finishAddedBook(

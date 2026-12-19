@@ -88,7 +88,7 @@ struct ImportedBook {
     var isFromWeb = false
     /// How the naming of a talking book's chapters from its audio went, when
     /// the import tried it (FMT63); nil for every other import. Said once as
-    /// the import ends (`ImportProgress.end(_:chapterNaming:)`).
+    /// the import ends (`ImportProgress.endHoldingAnnouncement`).
     var chapterNaming: ChapterNamingReport?
     /// Whether the book's package is a copy this import made of a TextMouth
     /// package, so it may be removed again should the library refuse the

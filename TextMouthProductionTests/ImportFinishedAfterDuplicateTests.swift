@@ -221,7 +221,9 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     // MARK: - A Duplicate Skipped
 
     /// One selection queues a duplicate, fails on a missing file and adds
-    /// another book. Cancelling the queue withdraws the pending answer.
+    /// another book. Neither says a word over the duplicate's question: the
+    /// alert alone tells of the failure, and the book's end waits (B85).
+    /// Cancelling the queue withdraws the pending answer.
     func testSeveralFilesKeepTheirOwnEndWhenOneFailsAndAnotherWaits() throws {
         let folder = try makeSandboxDirectory("SeveralImports")
         let first = folder.appendingPathComponent("Rosters.txt")
@@ -235,19 +237,24 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         model.importFiles(urls: [first, copy, missing, other], toFolder: folderPath)
         drainImports()
         let question = try XCTUnwrap(model.importDecisions.current)
-        let expected = [
-            ImportProgressWording.finished(book: first.lastPathComponent),
-            ImportProgressWording.failed(missing.lastPathComponent),
-            ImportProgressWording.finished(book: other.lastPathComponent)
-        ]
-        XCTAssertEqual(heard.map(\.words), expected)
-        XCTAssertEqual(heard.map(\.packages.count), [1, 1, 2])
+        XCTAssertEqual(heard.map(\.words), [ImportProgressWording.finished(book: first.lastPathComponent)])
+        XCTAssertEqual(heard.map(\.packages.count), [1])
+        heard = []
 
         model.cancelImports()
         XCTAssertTrue(model.importDecisions.isEmpty)
         // A late press on the old question must not post its held sentence.
         model.answerImportDecision(question.id, with: .keepBoth)
-        XCTAssertFalse(heard.map(\.words).contains(ImportProgressWording.finished(book: copy.lastPathComponent)))
+        // OK in the alert about the missing file, which the iPhone shows
+        // once the question has gone, and waits for before it tells more.
+        waitForWordsAfterAnswers()
+        XCTAssertTrue(model.showError && model.errorMessage?.contains(missing.lastPathComponent) == true, "the failure was not told")
+        model.showError = false
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(heard.map(\.words), [
+            ImportProgressWording.cancelling(.atNextStep),
+            "\(ImportProgressWording.finished(book: other.lastPathComponent)) Import cancelled."
+        ])
         XCTAssertEqual(model.library.books.count, 2)
     }
 
@@ -548,16 +555,26 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(model.library.books.map(\.tmbDirectoryName), listed)
     }
 
-    /// What short imports left to tell before Cancel is said before it, in
-    /// one announcement, and two presses of Cancel are told of once.
+    /// What is left to tell keeps its order, in one announcement. Single
+    /// books are told as a count, an archive keeps its own, and two presses
+    /// of Cancel are told of once.
     func testWhatIsLeftToTellKeepsItsOrder() {
         var left = ImportWordsToTell()
-        left.add(end: "Finished importing “Rosters.txt”.")
-        left.add(note: "Import cancelled.")
-        left.add(note: "Import cancelled.")
+        /// Adds the end of an import, of one book unless it is said otherwise.
+        func add(_ sentence: String, isOneBook: Bool = true) {
+            left.add(ImportEndWords(sentence: sentence, isSaidAtOnce: false, isOneBook: isOneBook))
+        }
 
+        add("Finished importing “Rosters.txt”.")
+        left.add(note: "Import cancelled.")
+        left.add(note: "Import cancelled.")
         XCTAssertEqual(left.take(), "Finished importing “Rosters.txt”. Import cancelled.")
         XCTAssertNil(left.take())
+
+        add("Finished importing “Rosters.txt”.")
+        add("Finished importing “Shelf.zip”: 3 books imported.", isOneBook: false)
+        add("Finished importing “Shifts.txt”.")
+        XCTAssertEqual(left.take(), "Imported 2 books. Finished importing “Shelf.zip”: 3 books imported.")
     }
 
     /// "Cancelling after this book..." was the last word of an import that
@@ -782,13 +799,15 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
     /// Two files that both fail are each told (B85). The second's message
     /// used to take the first's place in the alert, so whoever read the
-    /// alert late heard of one file alone.
+    /// alert late heard of one file alone. The first, whose import ran long,
+    /// is also announced as it fails, since nothing is asked or shown then.
     func testTwoFailedFilesAreEachToldInTheAlert() throws {
         let folder = try makeSandboxDirectory("FailedImports")
         let names = ["Missing One.txt", "Missing Two.txt"]
 
         model.importFiles(urls: names.map(folder.appendingPathComponent), toFolder: folderPath)
         drainImports()
+        XCTAssertEqual(heard.first?.words, names.first.map(ImportProgressWording.failed))
 
         for name in names {
             XCTAssertTrue(

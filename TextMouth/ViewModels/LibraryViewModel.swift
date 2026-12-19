@@ -746,17 +746,17 @@ final class LibraryViewModel: ObservableObject {
         importWordsToTell.add(note: sentence)
     }
 
-    /// Has VoiceOver hear `end`, the end of an import whose book has joined
-    /// the library: at once, or with the others left to tell once no import
-    /// is left. A short import's is left out when `isToldOtherwise`, as an
+    /// Has VoiceOver hear `end`, the end of an import: at once, or with the
+    /// others left to tell, once no import is left or what they wait for is
+    /// over. One that would be left is dropped when `isToldOtherwise`, as an
     /// alert, the reader the book opens in, or the reading list's words tell
     /// of it.
     func tellEnd(_ end: ImportEndWords?, isToldOtherwise: Bool) {
         guard let end else { return }
-        if end.isSaidAtOnce {
+        if end.isSaidAtOnce, !wordsWait {
             ImportProgress.announceEnd(end.sentence)
         } else if !isToldOtherwise {
-            importWordsToTell.add(end: end.sentence)
+            importWordsToTell.add(end)
         }
     }
 

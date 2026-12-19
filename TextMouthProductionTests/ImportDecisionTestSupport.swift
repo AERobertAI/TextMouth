@@ -43,6 +43,17 @@ extension LibraryViewModel {
     }
 }
 
+extension ImportProgress {
+    /// Ends the import shown, and announces the words that are said as it
+    /// ends, as the library does while nothing keeps them waiting
+    /// (`LibraryViewModel.tellEnd(_:isToldOtherwise:)`).
+    func end(_ ending: Ending, chapterNaming: ChapterNamingReport? = nil) {
+        if let end = endHoldingAnnouncement(ending, chapterNaming: chapterNaming), end.isSaidAtOnce {
+            Self.announceEnd(end.sentence)
+        }
+    }
+}
+
 extension XCTestCase {
     /// Wait for the imports already submitted, including a duplicate or a
     /// refusal that publishes no book. The serial queue finishes each import

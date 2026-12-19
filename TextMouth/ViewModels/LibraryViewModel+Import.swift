@@ -1055,8 +1055,12 @@ extension LibraryViewModel {
             skippedDuplicates: result.skippedDuplicates + (result.books.count - acceptedBooks.count),
             nonBookFiles: result.nonBookFiles
         )
-        tellEnd(importProgress.endHoldingAnnouncement(.batch(progressResult)), isToldOtherwise: request.addsToReadingList)
-        if let failureSummary = result.failureSummary {
+        let failureSummary = result.failureSummary
+        tellEnd(
+            importProgress.endHoldingAnnouncement(.batch(progressResult)),
+            isToldOtherwise: failureSummary != nil || request.addsToReadingList
+        )
+        if let failureSummary {
             // Never the bare "Error": the books that came in are in the
             // library, so the title says what the batch left out.
             presentAlert(
@@ -1086,7 +1090,9 @@ extension LibraryViewModel {
     }
 
     /// Tells the reader why an import failed: VoiceOver hears that it
-    /// failed when it ran long (FR10), and the library's alert says why.
+    /// failed when it ran long (FR10), and the library's alert says why. The
+    /// alert tells of it alone while an import asks something, as the words
+    /// would cut off the question (B85).
     private func presentImportError(_ error: Error) {
         // An import the reader cancelled (the Cancel button killed the
         // conversion it was waiting on) is no failure, and has nothing to
@@ -1095,7 +1101,7 @@ extension LibraryViewModel {
             endCancelledImport()
             return
         }
-        importProgress.end(.failure)
+        tellEnd(importProgress.endHoldingAnnouncement(.failure), isToldOtherwise: true)
         #if os(iOS)
         // The phone's alert for a failed import is titled as the spec asks.
         presentAlert(error.localizedDescription, title: ImportProgressWording.nothingImportedTitle)

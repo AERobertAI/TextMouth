@@ -111,7 +111,7 @@ struct ImportDecision: Identifiable {
         /// Both keeps the copy, never when Cancel discards it, since an
         /// import that added no book did not "finish importing" one
         /// (`ImportProgress.endHoldingAnnouncement(_:chapterNaming:)`).
-        var finishedWords: String?
+        var finishedWords: ImportEndWords?
     }
 
     /// The original file of a book, or of a ZIP archive's books, just added
