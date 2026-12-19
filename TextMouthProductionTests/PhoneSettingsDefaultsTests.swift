@@ -101,9 +101,17 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
                 removing: selection, preferences: DuplicateRemoval.phonePreferences
             ) else { return XCTFail("A phone removal must ask first") }
             XCTAssertEqual(wording.mode, .deletePermanently)
-            let warning = DuplicateRemoval.phoneWarning(wording)
-            XCTAssertTrue(warning.contains(wording.subject), warning)
-            XCTAssertTrue(warning.contains(selection.count == 1 ? PhoneRowWording.removalMessage : "cannot be recovered"), warning)
+            // Each question says that the books go for good, then what sync does to the Mac's library.
+            for syncIsOn in [false, true] {
+                let warning = DuplicateRemoval.phoneWarning(wording, syncIsOn: syncIsOn)
+                XCTAssertTrue(warning.contains(wording.subject), warning)
+                XCTAssertTrue(warning.contains(
+                    selection.count == 1 ? PhoneRowWording.removalMessage(syncIsOn: syncIsOn) : "cannot be recovered"
+                ), warning)
+                XCTAssertTrue(warning.hasSuffix(
+                    PhoneRowWording.removalReach(count: selection.count, syncIsOn: syncIsOn)
+                ), warning)
+            }
         }
     }
 

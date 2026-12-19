@@ -192,10 +192,18 @@ enum DuplicateRemoval {
     /// ordinary single-book removal would go ahead without asking.
     static let phonePreferences = RemovalPreferences(confirmsFirst: true, movesToTrash: false)
 
-    /// The phone's existing warning names a single book. For a batch use
-    /// the plural permanent deletion warning with its count.
-    static func phoneWarning(_ wording: RemovalWording) -> String {
-        wording.count == 1 ? wording.subject + "\n" + PhoneRowWording.removalMessage : wording.confirmationMessage
+    /// The question's message on the phone: one book in the Library's own
+    /// words (`PhoneRowWording.removalMessage(syncIsOn:)`), several in the
+    /// plural warning with their count. Both end with what happens to the
+    /// Mac's library, which loses the books too while sync is on.
+    static func phoneWarning(_ wording: RemovalWording, syncIsOn: Bool) -> String {
+        guard wording.count != 1 else {
+            return wording.subject + "\n" + PhoneRowWording.removalMessage(syncIsOn: syncIsOn)
+        }
+        return SentenceWording.joined([
+            wording.confirmationMessage,
+            PhoneRowWording.removalReach(count: wording.count, syncIsOn: syncIsOn),
+        ])
     }
 
     /// A rescan can leave one book of a pair. An invisible selection must
@@ -589,7 +597,7 @@ struct DuplicateFinderView: View {
                 Button(DuplicateFinderWording.cancelTitle, role: .cancel) {}
             } message: { removal in
                 #if os(iOS)
-                Text(DuplicateRemoval.phoneWarning(removal.wording))
+                Text(DuplicateRemoval.phoneWarning(removal.wording, syncIsOn: SyncCenter.shared.status.isOn))
                 #else
                 Text(removal.wording.confirmationMessage)
                 #endif
