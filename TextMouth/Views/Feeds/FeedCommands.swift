@@ -658,7 +658,7 @@ extension FeedWording {
     /// What VoiceOver hears once Move to Library… moved the items titled
     /// `titles`, called `noun`, into the folder at `folderPath` ("" for the
     /// library's top level): "Moved “Ep. 368” into Podcasts/Keepers. It's a
-    /// book of your library now, and its feed lists it In Library."
+    /// library book now, and its feed lists it In Library."
     static func movedToLibrary(titles: [String], noun: ItemNoun, folderPath: String) -> String {
         let place = folderPath.isEmpty
             // Translators: Where a book is when it is in no library folder, as in "Moved “Ep. 368” into the top of your library." Lower case.
@@ -686,9 +686,9 @@ extension FeedWording {
     /// open, shows it and VoiceOver hears it: what moved, called `noun`, into
     /// the folder at `folderPath`, as `movedToLibrary(titles:noun:folderPath:)`
     /// says it, then what stayed and why, the items one reason kept named
-    /// together: "Moved “Ep. 1” into Podcasts/Keepers. It's a book of your
-    /// library now, and its feed lists it In Library. “Ep. 2” stays in its
-    /// feed: The file couldn't be moved."
+    /// together: "Moved “Ep. 1” into Podcasts/Keepers. It's a library book
+    /// now, and its feed lists it In Library. “Ep. 2” stays in its feed: The
+    /// file couldn't be moved."
     static func partlyMovedToLibrary(
         moved: [String],
         noun: ItemNoun,
