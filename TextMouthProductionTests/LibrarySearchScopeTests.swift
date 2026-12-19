@@ -202,13 +202,13 @@ private final class FakeLibrary {
 private final class SaidLog {
     var lines: [String] = []
 
-    /// Made anywhere, as `OpenedBooks` is.
+    /// Made anywhere, as `ScopeOpenLog` is.
     nonisolated init() {}
 }
 
 /// The books a model opened, in order.
 @MainActor
-private final class OpenedBooks {
+private final class ScopeOpenLog {
     var ids: [UUID] = []
 
     /// Made anywhere, since a test case's own properties are set before it
@@ -274,7 +274,7 @@ final class LibrarySearchScopeModelTests: XCTestCase {
     }
 
     /// The books the models of this test opened.
-    private let opened = OpenedBooks()
+    private let opened = ScopeOpenLog()
 
     /// The row of a made-up match in `book`.
     private func makeRow(in book: LibrarySearchBook) -> LibrarySearchMatchRow {
