@@ -31,16 +31,18 @@ package enum IWorkPackage {
         case legacy(previewPDF: Data?)
     }
 
-    /// The most entries of one archive that are looked at.
+    /// The most files read from one archive, excluding folder entries.
     package static let maximumEntries = 200_000
 
     /// Reads what the document at `url` holds.
-    /// - Throws: `PasswordProtectedDocument` for a document with a
+    /// - Parameter fileLimit: The file limit per archive, smaller in tests.
+    /// - Throws: `ArchiveBudgetError.tooManyEntries` past that limit,
+    ///   `PasswordProtectedDocument` for a document with a
     ///   password, `IWorkDamage.malformed` for a file that is no ZIP
     ///   archive, holds neither kind of document, or whose objects are
     ///   damaged, `IWorkDamage.tooLarge` and `DocumentTooLargeError` past a
     ///   limit, and `ImportCancelled`.
-    package static func contents(of url: URL) throws -> Contents {
+    package static func contents(of url: URL, fileLimit: Int = maximumEntries) throws -> Contents {
         // A ZIP locked with a password of its own is told as one (B27).
         do {
             try UnlockedSources.refuseIfLocked(at: url)
@@ -48,10 +50,11 @@ package enum IWorkPackage {
             throw PasswordProtectedDocument()
         }
         let archive = try UnlockedSources.openArchive(at: url) { _ in IWorkDamage.malformed }
-        if let contents = try contents(of: archive) { return contents }
+        let files = try entries(of: archive, fileLimit: fileLimit)
+        if let contents = try contents(of: archive, files: files) { return contents }
 
         // A zipped package: the objects are in an archive inside this one.
-        if let inner = try entries(of: archive).first(where: { isIndexArchive($0.path) }) {
+        if let inner = files.first(where: { isIndexArchive($0.path) }) {
             let data = try read(inner, in: archive)
             let nested: Archive
             do {
@@ -59,15 +62,15 @@ package enum IWorkPackage {
             } catch {
                 throw IWorkDamage.malformed
             }
-            if let contents = try self.contents(of: nested) { return contents }
+            let nestedFiles = try entries(of: nested, fileLimit: fileLimit)
+            if let contents = try contents(of: nested, files: nestedFiles) { return contents }
         }
         throw IWorkDamage.malformed
     }
 
     /// What `archive` holds itself, or nil when it holds neither objects
     /// nor an iWork '09 document.
-    private static func contents(of archive: Archive) throws -> Contents? {
-        let all = try entries(of: archive)
+    private static func contents(of archive: Archive, files all: [Entry]) throws -> Contents? {
         // The verifier of the document's password.
         if all.contains(where: { lastComponent(of: $0.path) == ".iwpv2" }) { // l10n: no (a name inside the file format)
             throw PasswordProtectedDocument()
@@ -88,16 +91,21 @@ package enum IWorkPackage {
         return .legacy(previewPDF: try preview.map { try read($0, in: archive) })
     }
 
-    /// The file entries among the first `maximumEntries` of `archive`.
-    /// - Throws: What `ArchiveListing` throws for an archive that could be
-    ///   read only in part (B76), `IWorkDamage.malformed` for most.
-    private static func entries(of archive: Archive) throws -> [Entry] {
+    /// Count every entry for the directory check, but only files against
+    /// the reader's limit. Never mistake a prefix for the complete document.
+    /// - Throws: `ArchiveBudgetError.tooManyEntries` for too many files,
+    ///   `ImportCancelled`, and what `ArchiveListing` throws for a short list.
+    private static func entries(of archive: Archive, fileLimit: Int) throws -> [Entry] {
         var entries: [Entry] = []
         var listed = 0
         for entry in archive {
             listed += 1
-            guard listed <= maximumEntries else { return entries }
-            if entry.type == .file { entries.append(entry) }
+            if listed.isMultiple(of: 1_024) { try ImportCancellation.throwIfCancelled() }
+            guard entry.type == .file else { continue }
+            guard entries.count < fileLimit else {
+                throw ArchiveBudgetError.tooManyEntries(count: entries.count + 1, limit: fileLimit, withNestedArchives: false)
+            }
+            entries.append(entry)
         }
         try ArchiveListing.refuseShortListing(holding: listed, of: archive) { _, _ in IWorkDamage.malformed }
         return entries

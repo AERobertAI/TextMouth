@@ -139,6 +139,22 @@ final class ArchiveListingTests: XCTestCase {
 
     // MARK: - Each Reader
 
+    /// A folder does not crowd the preview out of a Pages document.
+    /// One more file than the reader can take must never give a partial book.
+    func testIWorkCountsOnlyFilesAndRefusesAPartialDocument() throws {
+        let preview = Data("preview".utf8)
+        let book = try archive(of: [
+            TestZIPEntry("index.xml", Data()), .folder("QuickLook/"), TestZIPEntry("QuickLook/Preview.pdf", preview)
+        ], pathExtension: "pages")
+        guard case .legacy(let bytes) = try IWorkPackage.contents(of: book, fileLimit: 2) else {
+            return XCTFail("Expected an iWork ’09 document")
+        }
+        XCTAssertEqual(bytes, preview)
+        XCTAssertThrowsError(try IWorkPackage.contents(of: book, fileLimit: 1)) {
+            XCTAssertEqual($0 as? ArchiveBudgetError, .tooManyEntries(count: 2, limit: 1, withNestedArchives: false))
+        }
+    }
+
     /// Every reader reads a sound book the same in every form it takes.
     func testEveryReaderTakesASoundBookInEveryForm() throws {
         for reader in try readers() {
