@@ -25,7 +25,9 @@ final class PhoneFolderSettingsTests: XCTestCase {
         settings.endOfBookBehavior = choice == .stop || choice == nil ? .continueNext : .stop
 
         var folder = BookFolder(name: "Lectures")
-        folder.listeningOptions = ListeningOptions(continuation: .stop, nextBookWindow: .newWindow)
+        folder.listeningOptions = ListeningOptions(
+            continuation: choice == .stop ? .playBookAbove : .stop, nextBookWindow: .newWindow
+        )
         let current = PhoneLibraryFixture.book("Third", in: folder.fullPath, order: 3)
         let library = PhoneLibraryFixture.model(books: [
             PhoneLibraryFixture.book("First", in: folder.fullPath, order: 1),
@@ -33,10 +35,15 @@ final class PhoneFolderSettingsTests: XCTestCase {
             current,
             PhoneLibraryFixture.book("Fourth", in: folder.fullPath, order: 4),
         ], folders: [folder])
-        let reader = ReaderViewModel(
-            book: current, libraryViewModel: library, settingsViewModel: settings,
-            notificationCenter: NotificationCenter()
-        )
+        // A stopped reader on a private notification center. No session
+        // listens to it and it has no loaded content to play.
+        func makeReader() -> ReaderViewModel {
+            ReaderViewModel(
+                book: current, libraryViewModel: library, settingsViewModel: settings,
+                notificationCenter: NotificationCenter()
+            )
+        }
+        let reader = makeReader()
         // Inspect the pending request synchronously and cancel it before
         // the main queue can ask for another reader.
         defer {
