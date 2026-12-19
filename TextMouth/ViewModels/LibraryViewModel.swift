@@ -845,7 +845,8 @@ final class LibraryViewModel: ObservableObject {
     /// archive that another app sent, and all but the first second of what
     /// was said after Keep Both, 0.6 seconds after its sheet had closed
     /// (measured on iOS 27.2, B85). A listener who moves on cuts words off
-    /// too, and then hears them after what they moved to.
+    /// too, and should hear them after what they moved to, since unasked
+    /// words wait for VoiceOver's own speech.
     private func say(_ told: [ImportEndWords]) {
         guard let words = told.announcement else { return }
         ImportProgress.announceUnasked(words)
