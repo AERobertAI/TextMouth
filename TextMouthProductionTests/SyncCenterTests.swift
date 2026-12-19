@@ -400,6 +400,31 @@ final class SyncCenterTests: XCTestCase {
         XCTAssertNil(recordedDuring, "put off while the merge was applied")
     }
 
+    /// What the listener changes while a merge is applied is recorded once the merge is in, though nothing changes
+    /// after it and no sync runs: the library's own notice is enough.
+    func testAChangeMadeWhileAMergeIsAppliedIsRecordedAfterIt() async throws {
+        let world = try makeWorld()
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        let book = SyncTestFixtures.book()
+        let center = world.center, host = world.host
+        host.pauseApply = { [self] in
+            host.library = library([book])
+            center.libraryDidChange()
+        }
+        center.applyAtNextSync()
+        center.moment(.active)
+        await center.waitUntilIdle()
+        XCTAssertNil(try presence(of: book, in: world), "not while the merge is applied")
+        // The recorder waits two seconds after a change; a loaded machine gets longer.
+        let deadline = ContinuousClock.now + .seconds(30)
+        while try presence(of: book, in: world) == nil, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertEqual(try presence(of: book, in: world), .bool(true))
+    }
+
     /// The host is handed the library that was recorded, and a deferred key is applied at the next sync.
     func testTheHostGetsTheRecordedLibraryAndDeferredKeysAreAppliedAgain() async throws {
         let world = try makeWorld()

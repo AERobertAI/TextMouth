@@ -419,6 +419,9 @@ struct SyncCenterEnvironment {
     /// and a run three minutes after the first change not yet sent.
     func libraryDidChange() {
         guard status.isOn else { return }
+        // A change made while a merge is applied can be the listener's. Recorded as soon as the merge is in, it is dated
+        // close to when it was made, so it wins over no later change of another device.
+        if recorder?.isApplying == true { recordWantedAfterApply = true }
         recorder?.noteChange()
         scheduler.noteChange(at: environment.now())
         rearm()
