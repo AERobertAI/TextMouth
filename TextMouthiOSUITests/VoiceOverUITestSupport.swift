@@ -17,19 +17,21 @@ struct VoiceOverTestStopped: Error, CustomStringConvertible {
 /// is listened to. Every such test follows the probe's rule to the letter (`VoiceOverProbeUITests`).
 @available(iOS 27.0, *)
 extension TextMouthUITestCase {
-    /// VoiceOver's service and the record of what it says, under `place`, unless the run may not turn VoiceOver on.
+    /// VoiceOver's service and the record of what it says, under `place`, unless the run may not turn VoiceOver on. The
+    /// test's end turns VoiceOver off, whether or not the test turned it on.
     func voiceOver(place: String) throws -> (XCUIVoiceOverService, VoiceOverProbeRecord) {
         try XCTSkipUnless(
             ProcessInfo.processInfo.environment[VoiceOverProbeUITests.probeVariable] == "1", VoiceOverProbeUITests.skipReason
         )
         let service = XCUIDevice.shared.voiceOverService
         try XCTSkipIf(service.isEnabled, VoiceOverProbeUITests.alreadyOnReason)
-        return (service, VoiceOverProbeRecord(place: place, budget: VoiceOverProbeUITests.budget))
+        let record = VoiceOverProbeRecord(place: place, budget: VoiceOverProbeUITests.budget)
+        turnVoiceOverOffAtTheEnd(service, record: record)
+        return (service, record)
     }
 
-    /// Turns VoiceOver on until the test ends.
+    /// Turns VoiceOver on, or stops the test with the record's lines. A test that turned it off may turn it on again.
     func turnOn(_ service: XCUIVoiceOverService, record: VoiceOverProbeRecord) throws {
-        turnVoiceOverOffAtTheEnd(service, record: record)
         guard record.action("enable", { try service.enable() }) else {
             throw VoiceOverTestStopped(what: "VoiceOver did not start", lines: record.lines)
         }
