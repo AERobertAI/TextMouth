@@ -655,6 +655,23 @@ final class HostedTestIsolationTests: XCTestCase {
         XCTAssertEqual(LibraryPersistenceService.load().library?.books.map(\.title), [], "the waiting save came after")
     }
 
+    /// Only the library in this process's own sandbox is ever emptied: none
+    /// outside it, not even in a folder whose name begins like the sandbox's,
+    /// and none of a process that is the app itself, where it is the
+    /// listener's.
+    func testOnlyTheSandboxsOwnLibraryMayBeEmptied() {
+        let runtime = TextMouthRuntime.current
+        XCTAssertTrue(SharedLibraryReset.mayEmptyLibrary(in: TextMouthPaths.root, of: runtime))
+
+        let home = URL(fileURLWithPath: "/nonexistent/home", isDirectory: true)
+        let library = home.appendingPathComponent(".TextMouth", isDirectory: true)
+        XCTAssertFalse(SharedLibraryReset.mayEmptyLibrary(in: library, of: runtime), "a library outside the sandbox")
+        let beside = URL(fileURLWithPath: runtime.homeDirectory.path + "-other/.TextMouth", isDirectory: true)
+        XCTAssertFalse(SharedLibraryReset.mayEmptyLibrary(in: beside, of: runtime), "a folder beside the sandbox")
+        let app = TextMouthRuntime(isHostedTest: false, homeDirectory: home, preferences: runtime.preferences)
+        XCTAssertFalse(SharedLibraryReset.mayEmptyLibrary(in: library, of: app), "the app's own library")
+    }
+
     /// An index a test damaged, and left with its writes held, takes the
     /// saves of the tests after it again, and holds no books.
     func testADamagedSharedIndexIsMendedOnceItsTestEnds() throws {

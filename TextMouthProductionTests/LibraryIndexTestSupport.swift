@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The ways a library index fixture can be damaged (TODO S01).
 enum LibraryIndexDamage {
@@ -253,7 +254,19 @@ final class SharedLibraryReset: NSObject, XCTestObservation, @unchecked Sendable
         sawBundleStart = true
     }
 
+    /// Whether the library in `root` may be emptied: the process of `runtime`
+    /// hosts tests, and `root` lies in that process's own sandbox. Anywhere
+    /// else it could be a listener's library, whose list of books an empty
+    /// one would replace. The sandbox holds in every hosted process
+    /// (`TextMouthRuntime.current`); this makes sure of it before each write.
+    static func mayEmptyLibrary(in root: URL, of runtime: TextMouthRuntime) -> Bool {
+        let home = runtime.homeDirectory.resolvingSymlinksInPath().standardizedFileURL.path
+        let folder = root.resolvingSymlinksInPath().standardizedFileURL.path
+        return runtime.isHostedTest && folder.hasPrefix(home + "/")
+    }
+
     func testCaseDidFinish(_ testCase: XCTestCase) {
+        guard Self.mayEmptyLibrary(in: TextMouthPaths.root, of: .current) else { return }
         // A test of an index that cannot be read may leave its writes held.
         LibraryPersistenceService.resumeIndexWrites()
         // In place of a save still waiting, which would land during the next
