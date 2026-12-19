@@ -30,7 +30,12 @@ package enum ReaderRefusal {
              is SlideDeckError, is WebArchiveReader.Failure:
             return true
         // The same of the libraries' own: a page SwiftSoup can't parse, and a ZIP archive that doesn't hold together.
-        case is SwiftSoup.Exception, is Archive.ArchiveError:
+        // ZIPFoundation also reports cancellation, an inaccessible archive and failed writes here.
+        case is SwiftSoup.Exception, Archive.ArchiveError.invalidCRC32, Archive.ArchiveError.invalidEntrySize,
+             Archive.ArchiveError.invalidCompressionMethod, Archive.ArchiveError.invalidLocalHeaderDataOffset,
+             Archive.ArchiveError.invalidLocalHeaderSize, Archive.ArchiveError.invalidCentralDirectoryOffset,
+             Archive.ArchiveError.invalidCentralDirectorySize, Archive.ArchiveError.invalidCentralDirectoryEntryCount,
+             Archive.ArchiveError.missingEndOfCentralDirectoryRecord, Archive.ArchiveError.uncontainedSymlink:
             return true
         case let archive as any OwnArchiveError:
             return archive.refusal != .missingVolume
@@ -59,7 +64,7 @@ package enum ReaderRefusal {
             return true
         case PDFParserError.cannotOpenPDF, PDFParserError.passwordProtected, PDFParserError.noTextContent:
             return true
-        case PageImageError.notAPicture, PageImageError.unreadableKind, PageImageError.tooLarge, PageImageError.cannotDecode,
+        case PageImageError.notAPicture, PageImageError.unreadableKind, PageImageError.tooLarge,
              PageImageError.damagedPage, PageImageError.tooManyPages, PageImageError.tooManyPictures, PageImageError.notAnArchive,
              PageImageError.noPictures, PageImageError.noText:
             return true
@@ -74,14 +79,16 @@ package enum ReaderRefusal {
         case TextutilConverter.Failure.unreadable:
             return true
         default:
-            return damageDomains.contains((error as NSError).domain)
+            // Only XML syntax errors. The same domain covers an aborted parse, failure to start,
+            // internal errors and running out of memory. Unknown library errors get another try.
+            let failure = error as NSError
+            if failure.domain == XMLParser.errorDomain {
+                guard let code = XMLParser.ErrorCode(rawValue: failure.code) else { return false }
+                return (XMLParser.ErrorCode.emptyDocumentError.rawValue...XMLParser.ErrorCode.noDTDError.rawValue)
+                    .contains(code.rawValue)
+            }
+            // ZIPFoundation keeps the type for compressed bytes that don't unpack to itself.
+            return failure.domain == "(extension in ZIPFoundation):Foundation.Data.CompressionError" // l10n: no (an error's domain)
         }
     }
-
-    /// The domains of damage that no type here names: what Foundation's XML parser says, which some readers let through as it is, and
-    /// ZIPFoundation's error for compressed bytes that don't unpack, a type it keeps to itself.
-    private static let damageDomains = [
-        XMLParser.errorDomain,
-        "(extension in ZIPFoundation):Foundation.Data.CompressionError", // l10n: no (an error's domain)
-    ]
 }

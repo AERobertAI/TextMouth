@@ -41,11 +41,15 @@ final class ReaderRefusalTests: XCTestCase {
         let text = Data("The words of a part, the words of a part, the words of a part.".utf8)
         let archive = try Archive(data: Data(), accessMode: .create)
         try archive.addEntry(with: "part.txt", type: .file, uncompressedSize: Int64(text.count), compressionMethod: .deflate) { position, size in
-            text.subdata(in: Int(position)..<Int(position) + size)
+            // Even a bad request from the writer must fail the test without a range trap.
+            guard let start = Int(exactly: position), start >= 0, start <= text.count,
+                  size >= 0, size <= text.count - start else { throw CocoaError(.fileReadUnknown) }
+            return text.subdata(in: start..<(start + size))
         }
         var bytes = try XCTUnwrap(archive.data)
         // The entry's header is 30 bytes, then its name.
-        bytes[bytes.startIndex + 30 + "part.txt".utf8.count] = 0xFF
+        let block = try XCTUnwrap(bytes.indices.dropFirst(30 + "part.txt".utf8.count).first)
+        bytes[block] = 0xFF
         let broken = try Archive(data: bytes, accessMode: .read)
         let entry = try XCTUnwrap(broken["part.txt"])
         XCTAssertThrowsError(try broken.extract(entry) { _ in }) { error in
@@ -57,6 +61,12 @@ final class ReaderRefusalTests: XCTestCase {
     /// TextMouth or this device lacks: the next launch may read the book.
     func testWhatMayPassByItselfDoesNotLast() {
         let errors: [any Error] = [
+            Archive.ArchiveError.cancelledOperation, Archive.ArchiveError.unwritableArchive, Archive.ArchiveError.unreadableArchive,
+            NSError(domain: XMLParser.errorDomain, code: XMLParser.ErrorCode.outOfMemoryError.rawValue),
+            NSError(domain: XMLParser.errorDomain, code: XMLParser.ErrorCode.delegateAbortedParseError.rawValue),
+            NSError(domain: XMLParser.errorDomain, code: XMLParser.ErrorCode.internalError.rawValue),
+            // The image decoder also uses this when it cannot allocate its drawing context.
+            PageImageError.cannotDecode, POSIXError(.ENOMEM),
             POSIXError(.EDEADLK), POSIXError(.ENOSPC), POSIXError(.EIO), POSIXError(.ETIMEDOUT), POSIXError(.ENOENT),
             CocoaError(.fileWriteOutOfSpace), CocoaError(.fileReadNoSuchFile), CocoaError(.fileReadNoPermission),
             CocoaError(.fileReadUnknown),
