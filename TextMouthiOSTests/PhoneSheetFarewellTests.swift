@@ -16,32 +16,41 @@ final class PhoneSheetFarewellTests: XCTestCase {
         XCTAssertEqual(VoiceOverAnnouncer.speechPriority(for: .high), .default)
     }
 
-    /// Exercise all three immediate reader replies in the phone bundle.
-    /// A private timer, no file and a no-op Play keep the test silent.
-    func testReaderAnswersInterruptAndANewPlaceInvalidatesAnOldJump() {
+    /// The phone bundle's stopped reader fixture (Q11). There is no
+    /// file to load. The timer belongs to this reader alone.
+    private func makeReader() -> ReaderViewModel {
         let defaults = makeSandboxedPreferences("ReaderReplies")
         let timer = SleepTimerService(userDefaults: defaults, registry: SleepTimerRegistry())
         let book = Book(title: "Notices", format: .txt, filePath: "/Users/reader/Notices.txt", md5Hash: UUID().uuidString)
         let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: [book])
         let settings = SettingsViewModel(initializeServices: false)
-        let original = settings.bookContentMode
         let reader = ReaderViewModel(
             book: book, libraryViewModel: library, settingsViewModel: settings, sleepTimer: timer
         )
+        reader.content = nil
+        reader.isLoading = false
+        return reader
+    }
+
+    /// Exercise all three immediate reader replies in the phone bundle.
+    /// A private timer, no file and a no-op Play keep the test silent.
+    func testReaderAnswersInterruptAndANewPlaceInvalidatesAnOldJump() {
+        let reader = makeReader()
+        let settings = reader.settingsViewModel
+        let original = settings.bookContentMode
         defer {
-            timer.stop()
+            reader.sleepTimerService.stop()
             settings.bookContentMode = original
             reader.close()
         }
         var posts: [VoiceOverAnnouncement] = []
         let model = PhoneReaderModel(
             currentReader: { reader }, readers: Empty().eraseToAnyPublisher(),
-            playOrPause: {}, play: {}, preferences: defaults,
+            playOrPause: {}, play: {},
             post: { posts.append($0) }, schedule: { _, work in work() }
         )
         reader.isLoading = true
-        reader.content = nil
         XCTAssertFalse(model.openSearch())
         reader.isLoading = false
         model.showTextTheNextWay()
