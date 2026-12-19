@@ -52,7 +52,7 @@ struct PhoneRootView: View {
         }
         .modifier(PhoneLibraryErrorAlert(library: model.library))
         // Once for the app, over whichever screen shows.
-        .modifier(PhoneIndexRecoveryPresenter(library: model.library) { model.indexRecoverySheetClosed() })
+        .modifier(PhoneIndexRecoveryPresenter(library: model.library, sheet: $model.indexRecoverySheet) { model.indexRecoverySheetClosed() })
         .phoneImportPresentations(model)
         .phoneFeedPresentations(model)
         .phoneRecordingPresentations(model)
@@ -90,8 +90,8 @@ private struct PhoneLibraryErrorAlert: ViewModifier {
 /// may be off screen or hidden by a reopened reader.
 private struct PhoneIndexRecoveryPresenter: ViewModifier {
     @ObservedObject var library: LibraryViewModel
+    @Binding var sheet: PhoneIndexRecovery
     let closed: () -> Void
-    @State private var sheet = PhoneIndexRecovery()
 
     /// Swiping away the sheet takes exactly the Continue Reading path.
     func body(content: Content) -> some View {

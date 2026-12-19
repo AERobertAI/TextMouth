@@ -24,9 +24,9 @@ final class PhoneLifeCycleReopeningTests: XCTestCase {
         XCTAssertFalse(reader.isPlaybackActivelyAdvancing, "Reopened playing")
     }
 
-    /// While the index recovery sheet asks what to do (B98), the book opens but its reader's screen waits, so that its
-    /// arrival puts VoiceOver on Play, and says the title, once the sheet has closed. The Library then takes no focus, as
-    /// it does when the sheet closes with no reader waiting, or a reader that has closed meanwhile.
+    /// While the index recovery sheet asks what to do, or says what it did (B98), the book opens but its reader's screen
+    /// waits, so that its arrival puts VoiceOver on Play, and says the title, once the sheet has closed. The Library then
+    /// takes no focus, as it does when the sheet closes with no reader waiting, or a reader that has closed meanwhile.
     func testTheReadersScreenWaitsForTheIndexRecoverySheet() throws {
         let parts = try makeParts("PhoneReopenRecovery")
         let book = try parts.world.makeSilentAudioBook(title: "Tide Tables", trackDurations: [5])
@@ -59,6 +59,14 @@ final class PhoneLifeCycleReopeningTests: XCTestCase {
         model.indexRecoverySheetClosed()
         XCTAssertEqual(model.path, [], "a reader's screen with no book")
         XCTAssertEqual(libraryFocuses, 2)
+
+        model.indexRecoverySheet = PhoneIndexRecovery(result: .restored(bookCount: 1))
+        XCTAssertNotNil(model.session.open(book))
+        model.showReader()
+        XCTAssertEqual(model.path, [], "the reader's screen arrived under the result")
+        model.indexRecoverySheet.dismiss(in: model.library)
+        model.indexRecoverySheetClosed()
+        XCTAssertEqual(model.path, [.reader])
     }
 
     /// A book left with the Library showing is not opened: the Library opens,

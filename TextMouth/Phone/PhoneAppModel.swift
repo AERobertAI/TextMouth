@@ -16,6 +16,9 @@ import TextMouthBase
 final class PhoneAppModel: ObservableObject {
     /// The library, loaded as this model is made.
     let library: LibraryViewModel
+    /// The index recovery sheet over the root view, kept here since the
+    /// reader's screen waits while it is up (`showReader()`).
+    @Published var indexRecoverySheet = PhoneIndexRecovery()
     /// Asks the Library on screen to take VoiceOver's focus back, as the
     /// index recovery sheet closes over it (`indexRecoverySheetClosed()`).
     let indexRecoveryClosed = PassthroughSubject<Void, Never>()
@@ -143,13 +146,14 @@ final class PhoneAppModel: ObservableObject {
 
     /// Shows the reader's screen, pushing it unless it is there.
     ///
-    /// While the index recovery sheet asks what to do (B98), as at a launch
-    /// that opens the last book again, the screen waits for it to close. As
-    /// it arrives, the screen puts VoiceOver's focus on Play and says the
-    /// book's title: under the sheet, the listener could reach neither, and
-    /// would be left on no control once the sheet had closed.
+    /// While the index recovery sheet asks what to do or says what it did
+    /// (B98), as at a launch that opens the last book again, the screen
+    /// waits for it to close. As it arrives, the screen puts VoiceOver's
+    /// focus on Play and says the book's title: under the sheet, the
+    /// listener could reach neither, and would be left on no control once
+    /// the sheet had closed.
     func showReader() {
-        readerAwaitsRecoverySheet = library.showIndexRecoveryOptions
+        readerAwaitsRecoverySheet = indexRecoverySheet.isPresented(in: library)
         guard !readerAwaitsRecoverySheet else { return }
         path = PhoneRoute.showingReader(on: path)
     }
