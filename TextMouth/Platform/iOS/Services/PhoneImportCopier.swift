@@ -143,10 +143,10 @@ final class PhoneImportCopier: ObservableObject {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.releaseHeldFiles() }
         }
-        // Update the launch report synchronously, before a folder
-        // question can appear. The record holds no book text or secret.
-        library.archiveFolderReport = { archive, result in
-            PhoneImportRecord.recordFolderQuestion(in: Self.recordFile, archive: archive, result: result)
+        // Update the launch report synchronously, before a question
+        // can appear. The record holds no book text or secret.
+        library.archiveReport = { archive, result in
+            PhoneImportRecord.recordArchive(archive, finishedWith: result, in: Self.recordFile)
         }
         // Read, then removed, before this run's first import writes its own.
         stoppedAtLastClose = Self.stoppedImports(in: library)
@@ -557,8 +557,9 @@ final class PhoneImportCopier: ObservableObject {
         try? record.save(to: Self.recordFile)
     }
 
-    /// The earlier run's report. An unfinished import asks for a retry.
-    /// A ZIP that reached the folder question gives only its counts. The record itself goes with the first sweep.
+    /// The earlier run's report. An unfinished import asks for a retry,
+    /// and an archive whose books came in gives only its counts. The record
+    /// itself goes with the first sweep.
     private static func stoppedImports(in library: LibraryViewModel) -> String? {
         guard let record = PhoneImportRecord.load(from: recordFile) else { return nil }
         let imported = Set(library.library.books.compactMap(\.sourceFilePath))

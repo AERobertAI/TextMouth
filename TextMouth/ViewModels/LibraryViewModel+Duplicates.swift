@@ -943,7 +943,7 @@ extension LibraryViewModel {
     /// Both an answer and withdrawal retire the phone's launch report.
     /// Count only books still on the reading list when the folder settles.
     private func finishFolderQuestion(_ batch: ImportDecision.ZipBatch, for decision: ImportDecision) {
-        archiveFolderReport?(batch.archiveURL, nil)
+        archiveReport?(batch.archiveURL, nil)
         guard decision.request.addsToReadingList else { return }
         let listed = Set(readingList.bookIDs)
         let books = batch.books.filter { listed.contains($0.id) }.compactMap { bookByID($0.id) }

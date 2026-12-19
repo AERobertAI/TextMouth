@@ -287,12 +287,14 @@ final class LibraryViewModel: ObservableObject {
     /// (`say(_:)`).
     private var isSayingWords = false
 
-    /// The phone records a completed archive before asking about its
-    /// folder, and retires the report (nil) when the question settles.
-    var archiveFolderReport: ((URL, ZipImportResult?) -> Void)?
+    /// The phone records what an archive brought in as its books are in,
+    /// before any question about them, and retires the report (nil) once
+    /// the question about its folder settles.
+    var archiveReport: ((URL, ZipImportResult?) -> Void)?
 
-    /// Later selections keep their own destinations and continuations.
-    /// The archive question already on screen finishes first.
+    /// On the iPhone, later selections keep their own destinations and
+    /// continuations. The archive question already on screen finishes first.
+    /// Always empty on the Mac (`askForPasswords(of:proceed:)`).
     var waitingProtectedImports: ArraySlice<ImportPasswordRequest> = []
 
     /// The question about protected books being added, while one waits for

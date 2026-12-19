@@ -1132,12 +1132,13 @@ extension LibraryViewModel {
            let question = originalFileQuestion(for: originalURL, of: nil, request: request) {
             ask(question)
         }
+        // The books are in. A close while a question waits, this archive's
+        // or another import's, must never ask the listener to import them
+        // again (B121).
+        archiveReport?(originalURL, progressResult)
         let isAskedAboutAFolder = acceptedBooks.count > 1 && !request.isCancelled
         if isAskedAboutAFolder {
             let batch = ImportDecision.ZipBatch(archiveURL: originalURL, books: acceptedBooks, folderPath: folderPath)
-            // The books are already in. A close during the question
-            // must never ask the listener to import them again (B121).
-            archiveFolderReport?(originalURL, progressResult)
             let question = ImportDecision(kind: .zipFolder(batch), request: request)
             ask(question)
             // An alert still reports a partial import even after withdrawal.

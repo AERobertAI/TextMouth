@@ -104,8 +104,8 @@ struct PhoneImportHolding: Equatable {
 /// spec's "Progress"). It is written as a copy starts and as its copies are
 /// handed over, and removed once nothing imports.
 struct PhoneImportRecord: Codable, Equatable {
-    /// Only counts survive an unanswered folder question. Rebuild the
-    /// sentence in the language in use at the next launch.
+    /// Only counts survive a close. The next launch makes the sentence
+    /// of them, in the language then in use.
     struct FinishedArchive: Codable, Equatable {
         let imported: Int
         let skipped: Int
@@ -146,10 +146,12 @@ struct PhoneImportRecord: Codable, Equatable {
         try JSONEncoder().encode(self).write(to: url, options: .atomic)
     }
 
-    /// The same display name can arrive twice. Only the scratch path
-    /// identifies this archive. Retire just its row after the answer,
-    /// since another import may still need the record.
-    static func recordFolderQuestion(in file: URL, archive: URL, result: ZipImportResult?) {
+    /// Keeps what `archive` brought in, or, with no `result`, retires its
+    /// row in the record at `file`: the folder question told of it. The same
+    /// display name can arrive twice, so only the scratch path identifies
+    /// an archive. Just its row goes, since another import may still need
+    /// the record.
+    static func recordArchive(_ archive: URL, finishedWith result: ZipImportResult?, in file: URL) {
         guard var record = load(from: file),
               let index = record.entries.firstIndex(where: { $0.copyPath == archive.path }) else { return }
         if let result {
