@@ -1,4 +1,5 @@
 import Foundation
+import ZIPFoundation
 
 // MARK: - A Record of the Central Directory
 
@@ -47,6 +48,22 @@ package struct ZipDirectoryRecord: Equatable, Sendable {
     package static let encryptedBit: UInt16 = 0x0001
 }
 
+// MARK: - What a Listing Left Out
+
+/// What ZIPFoundation's listing of an archive (`for entry in archive`) left
+/// out of it (`ZipCentralDirectory.shortfall(ofListing:of:)`, B76).
+package enum ListingShortfall: Equatable, Sendable {
+    /// The listing stopped at this entry, which the directory records.
+    case leftOut(ZipDirectoryRecord)
+    /// The listing stopped where the directory itself breaks off, so the
+    /// entry it stopped at has no name.
+    case brokenDirectory
+    /// The listing went as far as the archive's count, and the directory
+    /// holds `total` entries. A writer without ZIP64 keeps only the count's
+    /// low 16 bits, so 65,541 entries are counted as 5.
+    case uncounted(total: Int)
+}
+
 // MARK: - Reading the Central Directory
 
 /// Reads a ZIP archive's central directory straight from its file, as the
@@ -68,6 +85,10 @@ package enum ZipCentralDirectory {
     private static let zip64EndSignature: UInt32 = 0x0606_4B50
     /// A central directory header's signature, "PK\1\2".
     private static let headerSignature: UInt32 = 0x0201_4B50
+    /// The signature of the central directory's own digital signature, "PK\5\5".
+    private static let directorySignatureSignature: UInt32 = 0x0505_4B50
+    /// The bytes of a header before its name, the least an entry takes.
+    private static let headerSize = 46
 
     /// The records of the ZIP archive at `url`, in the order its central
     /// directory lists them, or nil when the file is not a ZIP archive that
@@ -83,61 +104,138 @@ package enum ZipCentralDirectory {
     static func records(
         ofFileAt url: URL, checkingCancellation check: () throws -> Void
     ) rethrows -> [ZipDirectoryRecord]? {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
-        defer { try? handle.close() }
-        guard let size = try? handle.seekToEnd(), let end = endRecord(in: handle, fileSize: size) else { return nil }
-        guard end.directorySize <= largestDirectory, end.directoryOffset <= size,
-              end.directorySize <= size - end.directoryOffset,
-              let directory = read(handle, at: end.directoryOffset, count: Int(end.directorySize)) else { return nil }
+        guard let source = Source(fileAt: url), let end = endRecord(in: source),
+              end.directorySize <= largestDirectory,
+              let directory = source.read(at: end.directoryOffset, count: Int(end.directorySize)) else { return nil }
         return try parse(directory, count: end.count, checkingCancellation: check)
     }
 
-    /// How many entries the ZIP archive at `url` says its central directory
-    /// holds: the count in its end record, or in the ZIP64 end record that
-    /// one defers to. Nil when no end record can be read. The count is the
-    /// archive's own word, read without the directory itself, so a listing
-    /// that ends early can be held to it (`ArchiveListing`, B65).
-    package static func declaredEntryCount(ofFileAt url: URL) -> UInt64? {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
-        defer { try? handle.close() }
-        guard let size = try? handle.seekToEnd() else { return nil }
-        return endRecord(in: handle, fileSize: size)?.count
+    /// Whether the file at `url` has an end record where the format puts one,
+    /// in its last 65,557 bytes, which a rewrite of the file needs (B65).
+    package static func hasEndRecord(inFileAt url: URL) -> Bool {
+        Source(fileAt: url).flatMap { endRecord(in: $0) } != nil
     }
 
-    /// What an end record says of its central directory: how many entries
-    /// it holds, how many bytes it takes, and where it starts.
+    /// What ZIPFoundation's listing of `archive`, `listed` entries long, left
+    /// out, or nil when nothing says that it left anything out: it is as long
+    /// as the archive's own count, the count is what is wrong, or the archive
+    /// has no end record where the format puts one.
+    ///
+    /// For a whole listing the end record alone answers, so a large archive's
+    /// directory is not read again. It is read, once, for a listing shorter
+    /// than the count, and when the directory has room for 65,536 entries
+    /// more than were listed, which a count of 16 bits cannot say.
+    package static func shortfall(ofListing listed: Int, of archive: Archive) -> ListingShortfall? {
+        guard let source = archive.data.map({ Source($0) }) ?? Source(fileAt: archive.url),
+              let end = endRecord(in: source) else { return nil }
+        // The directory lies between its start and the end record. The size
+        // the record states can be wrong in an archive that reads soundly (B65).
+        let reach = end.position >= end.directoryOffset ? end.position - end.directoryOffset : 0
+        let isShort = UInt64(listed) < end.count
+        let mayHaveWrapped = !end.isZip64 && reach >= UInt64(listed + 0x1_0000) * UInt64(headerSize)
+        guard isShort || mayHaveWrapped else { return nil }
+        // The four bytes after the directory say whether it ends there.
+        guard reach <= largestDirectory, let directory = source.read(at: end.directoryOffset, count: Int(reach) + 4) else {
+            return isShort ? .brokenDirectory : nil
+        }
+
+        var position = 0
+        var total = 0
+        var next: ZipDirectoryRecord?
+        while let record = record(in: directory, at: &position) {
+            if total == listed { next = record }
+            total += 1
+        }
+        guard isShort else { return total - listed >= 0x1_0000 ? .uncounted(total: total) : nil }
+        if let next { return .leftOut(next) }
+        // Every entry the directory holds was listed, and only the count is wrong.
+        let isWhole = total == listed && position + 4 <= directory.count
+            && [endSignature, zip64EndSignature, directorySignatureSignature].contains(directory.u32(position))
+        return isWhole ? nil : .brokenDirectory
+    }
+
+    /// The bytes of an archive: its file's, or those of one held in memory.
+    private struct Source {
+        /// How many bytes there are.
+        let size: UInt64
+        /// The open file, closed when the last copy of this goes.
+        private let file: FileHandle?
+        /// The bytes of an archive in memory.
+        private let data: Data
+
+        /// The bytes of the file at `url`, or nil when it cannot be read.
+        init?(fileAt url: URL) {
+            guard let file = try? FileHandle(forReadingFrom: url), let size = try? file.seekToEnd() else { return nil }
+            self.file = file
+            self.size = size
+            data = Data()
+        }
+
+        /// The bytes of `data`.
+        init(_ data: Data) {
+            self.data = data
+            size = UInt64(data.count)
+            file = nil
+        }
+
+        /// The `count` bytes at `offset`, or nil when they are not all there.
+        func read(at offset: UInt64, count: Int) -> [UInt8]? {
+            guard offset <= size, UInt64(count) <= size - offset else { return nil }
+            guard let file else { return [UInt8](data.dropFirst(Int(offset)).prefix(count)) }
+            guard (try? file.seek(toOffset: offset)) != nil,
+                  let bytes = try? file.read(upToCount: count), bytes.count == count else { return count == 0 ? [] : nil }
+            return [UInt8](bytes)
+        }
+    }
+
+    /// What an end record says of its central directory.
     private struct EndRecord {
+        /// Where the end record starts, after the directory.
+        var position: UInt64
+        /// How many entries the directory holds.
         var count: UInt64
+        /// How many bytes the directory takes.
         var directorySize: UInt64
+        /// Where the directory starts.
         var directoryOffset: UInt64
+        /// Whether these are the figures of a ZIP64 end record, whose count
+        /// holds any number of entries.
+        var isZip64 = false
     }
 
-    /// The end record of the ZIP archive open in `handle`, `fileSize` bytes
-    /// long, with the ZIP64 end record's figures in place of any field at
-    /// its maximum; nil when the file is too short, holds no end record in
-    /// its last 65,557 bytes, or defers to a ZIP64 record that is not there.
-    private static func endRecord(in handle: FileHandle, fileSize size: UInt64) -> EndRecord? {
-        guard size >= 22 else { return nil }
+    /// The end record of the archive in `source`, read as ZIPFoundation reads
+    /// it: the figures are the ZIP64 end record's when the archive has one,
+    /// and the end record's own otherwise, even at their maximum, since
+    /// 65,535 entries need no ZIP64 record from every writer. Nil when the
+    /// file is too short or holds no end record in its last 65,557 bytes.
+    private static func endRecord(in source: Source) -> EndRecord? {
+        guard source.size >= 22 else { return nil }
         // The end record is the last 22 bytes plus a comment of up to 65,535.
-        let tailLength = min(size, 22 + 65_535)
-        guard let tail = read(handle, at: size - tailLength, count: Int(tailLength)),
+        let tailLength = min(source.size, 22 + 65_535)
+        guard let tail = source.read(at: source.size - tailLength, count: Int(tailLength)),
               let endOffset = findEndRecord(in: tail) else { return nil }
-        var end = EndRecord(
+        let position = source.size - tailLength + UInt64(endOffset)
+        return zip64EndRecord(before: position, in: source) ?? EndRecord(
+            position: position,
             count: UInt64(tail.u16(endOffset + 10)),
             directorySize: UInt64(tail.u32(endOffset + 12)),
             directoryOffset: UInt64(tail.u32(endOffset + 16))
         )
+    }
 
-        // Any field at its maximum says the real value is in the ZIP64 record.
-        if end.count == 0xFFFF || end.directorySize == 0xFFFF_FFFF || end.directoryOffset == 0xFFFF_FFFF {
-            let locator = endOffset - 20
-            guard locator >= 0, tail.u32(locator) == zip64LocatorSignature else { return nil }
-            let zip64Offset = tail.u64(locator + 8)
-            guard zip64Offset < size, let record = read(handle, at: zip64Offset, count: 56),
-                  record.u32(0) == zip64EndSignature else { return nil }
-            end = EndRecord(count: record.u64(32), directorySize: record.u64(40), directoryOffset: record.u64(48))
-        }
-        return end
+    /// The ZIP64 end record of an archive whose end record starts at
+    /// `position`, or nil for an archive without one. Its locator, 20 bytes,
+    /// comes just before the end record, and the record itself, 56 bytes,
+    /// just before that, where ZIPFoundation looks for it; a longer one is
+    /// where the locator says.
+    private static func zip64EndRecord(before position: UInt64, in source: Source) -> EndRecord? {
+        guard position >= 76, let bytes = source.read(at: position - 76, count: 76),
+              bytes.u32(56) == zip64LocatorSignature else { return nil }
+        let candidates = [Array(bytes.prefix(56)), source.read(at: bytes.u64(64), count: 56)]
+        guard let record = candidates.compactMap({ $0 }).first(where: { $0.u32(0) == zip64EndSignature }) else { return nil }
+        return EndRecord(
+            position: position, count: record.u64(32), directorySize: record.u64(40), directoryOffset: record.u64(48), isZip64: true
+        )
     }
 
     /// The offset in `tail` of the last end-of-central-directory record
@@ -168,39 +266,42 @@ package enum ZipCentralDirectory {
         var nextCheck = interval
         // Every record takes at least 46 bytes, so the bytes bound the count.
         while UInt64(records.count) < count {
-            guard position + 46 <= directory.count, directory.u32(position) == headerSignature else { return nil }
-            let nameLength = Int(directory.u16(position + 28))
-            let extraLength = Int(directory.u16(position + 30))
-            let commentLength = Int(directory.u16(position + 32))
-            let end = position + 46 + nameLength + extraLength + commentLength
-            guard end <= directory.count else { return nil }
-            let flags = directory.u16(position + 8)
-            let nameBytes = Data(directory[(position + 46)..<(position + 46 + nameLength)])
-            let extra = Data(directory[(position + 46 + nameLength)..<(position + 46 + nameLength + extraLength)])
-
-            var record = ZipDirectoryRecord(
-                name: decodeName(nameBytes),
-                versionMadeBy: directory.u16(position + 4),
-                modTime: directory.u16(position + 12),
-                modDate: directory.u16(position + 14),
-                externalAttributes: directory.u32(position + 38),
-                flags: flags,
-                method: directory.u16(position + 10),
-                checksum: directory.u32(position + 16),
-                compressedSize: UInt64(directory.u32(position + 20)),
-                uncompressedSize: UInt64(directory.u32(position + 24)),
-                localHeaderOffset: UInt64(directory.u32(position + 42)),
-                extra: extra
-            )
-            applyZip64Extra(to: &record)
+            guard let record = record(in: directory, at: &position) else { return nil }
             records.append(record)
-            position = end
             if position >= nextCheck {
                 try check()
                 nextCheck = position + interval
             }
         }
         return records
+    }
+
+    /// The record at `position` in `directory`, with `position` moved past
+    /// it, or nil when no whole header lies there.
+    private static func record(in directory: [UInt8], at position: inout Int) -> ZipDirectoryRecord? {
+        let start = position
+        guard start + headerSize <= directory.count, directory.u32(start) == headerSignature else { return nil }
+        let nameEnd = start + headerSize + Int(directory.u16(start + 28))
+        let extraEnd = nameEnd + Int(directory.u16(start + 30))
+        let end = extraEnd + Int(directory.u16(start + 32))
+        guard end <= directory.count else { return nil }
+        var record = ZipDirectoryRecord(
+            name: decodeName(Data(directory[(start + headerSize)..<nameEnd])),
+            versionMadeBy: directory.u16(start + 4),
+            modTime: directory.u16(start + 12),
+            modDate: directory.u16(start + 14),
+            externalAttributes: directory.u32(start + 38),
+            flags: directory.u16(start + 8),
+            method: directory.u16(start + 10),
+            checksum: directory.u32(start + 16),
+            compressedSize: UInt64(directory.u32(start + 20)),
+            uncompressedSize: UInt64(directory.u32(start + 24)),
+            localHeaderOffset: UInt64(directory.u32(start + 42)),
+            extra: Data(directory[nameEnd..<extraEnd])
+        )
+        applyZip64Extra(to: &record)
+        position = end
+        return record
     }
 
     /// Replaces the sizes and offset of `record` that sit at their maximum
@@ -240,13 +341,6 @@ package enum ZipCentralDirectory {
     private static func decodeName(_ bytes: Data) -> String {
         if let text = String(data: bytes, encoding: .utf8) { return text }
         return String(data: bytes, encoding: .isoLatin1) ?? ""
-    }
-
-    /// `count` bytes of the file at `offset`, or nil when they cannot be read.
-    private static func read(_ handle: FileHandle, at offset: UInt64, count: Int) -> [UInt8]? {
-        guard (try? handle.seek(toOffset: offset)) != nil,
-              let data = try? handle.read(upToCount: count), data.count == count else { return nil }
-        return [UInt8](data)
     }
 }
 

@@ -29,14 +29,18 @@ package enum KFXPackage {
 
     /// The kind of the archive at `url`, from its members' names and the
     /// first bytes of each.
-    /// - Throws: `MOBIError.damaged` for an archive that cannot be opened
-    ///   or that lists more than `maximumMembers`.
+    /// - Throws: `MOBIError.damaged` for an archive that cannot be opened,
+    ///   that lists more than `maximumMembers`, or that could be read only in
+    ///   part (`ArchiveListing`, B76) when no member before that is protected.
     package static func kind(ofArchiveAt url: URL) throws -> Kind {
         let archive = try openArchive(at: url)
         var holdsContainer = false
+        var listed = 0
         var members = 0
         var isKindleCreate = false
-        for entry in archive where entry.type == .file {
+        for entry in archive {
+            listed += 1
+            guard entry.type == .file else { continue }
             members += 1
             guard members <= maximumMembers else {
                 throw MOBIError.damaged("the set's archive lists more than \(maximumMembers) files")
@@ -52,6 +56,9 @@ package enum KFXPackage {
             case .container: holdsContainer = true
             case .zip, .other: break
             }
+        }
+        try ArchiveListing.refuseShortListing(holding: listed, of: archive) { _, _ in
+            MOBIError.damaged("a file in the set's archive could not be read")
         }
         if isKindleCreate { return .kindleCreate }
         return holdsContainer ? .containers : .other

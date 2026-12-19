@@ -1,0 +1,262 @@
+import XCTest
+import ZIPFoundation
+@testable import TextMouth
+@testable import TextMouthArchives
+@testable import TextMouthParsers
+
+/// An import holds ZIPFoundation's listing of an archive to the archive's own
+/// count (`ArchiveListing`, B76). The listing ends at the first entry that
+/// cannot be read, so a damaged ZIP used to import as if it held no more than
+/// the files before the damage. These tests pin both halves of the check: a
+/// book with any file damaged is refused by every reader, and a sound one by
+/// none, whatever its writer or a download left in its end record.
+/// `ArchiveExtractionTests` and `ArchiveImportBoundsTests` hold a batch, an
+/// audio archive, and an archive inside another to the same.
+final class ArchiveListingTests: XCTestCase {
+
+    // MARK: - Sound Archives
+
+    /// Every ZIP archive among the format samples, written by LibreOffice,
+    /// Word, Pages, Keynote, Kindle Create, and others, is taken as whole.
+    func testEverySampleArchiveIsTakenAsWhole() throws {
+        let folder = try requireFile("format-samples")
+        let files = try XCTUnwrap(FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil))
+        var checked = 0
+        for case let file as URL in files where (try? FileHandle(forReadingFrom: file).read(upToCount: 2)) == Data("PK".utf8) {
+            XCTAssertNoThrow(try refuseShortListing(of: Archive(url: file, accessMode: .read)), file.lastPathComponent)
+            checked += 1
+        }
+        XCTAssertGreaterThan(checked, 60, "The samples were not found")
+    }
+
+    /// What a writer or a download leaves in a sound archive is never taken
+    /// for damage: not in an archive with folders and a link among its
+    /// files, nor in an empty one, read from its file or, as a book unlocked
+    /// with its password is, from memory.
+    func testASoundArchiveIsTakenAsWholeInEveryForm() throws {
+        let log: [TestZIPEntry] = [
+            .folder("Log/"), TestZIPEntry("Log/one.txt", Data("One".utf8)), .link("Log/latest", to: "one.txt"),
+            TestZIPEntry("two.txt", Data("Two".utf8)), .folder("Empty/"), TestZIPEntry("three.txt", Data())
+        ]
+        for entries in [log, []] {
+            for form in SoundZIPForm.allCases {
+                let url = try archive(of: entries)
+                try rewriteArchive(at: url, as: form)
+                for archive in try [Archive(url: url, accessMode: .read), Archive(data: Data(contentsOf: url), accessMode: .read)] {
+                    XCTAssertEqual(archive.map(\.path), entries.map(\.path), form.rawValue)
+                    XCTAssertNoThrow(try refuseShortListing(of: archive), form.rawValue)
+                }
+            }
+        }
+    }
+
+    /// A writer without ZIP64 counts in 16 bits. 65,535 files still fit. 65,541
+    /// are counted as 5, which is all that ZIPFoundation then lists, so the
+    /// archive is refused for holding too many files, never as a damaged one.
+    func testMoreFilesThanTheCountCanSayAreTooManyNotDamage() throws {
+        XCTAssertNoThrow(try refuseShortListing(of: crowdedArchive(count: 65_535)))
+        for count in [65_536, 65_541] {
+            XCTAssertThrowsError(try refuseShortListing(of: crowdedArchive(count: count))) { error in
+                XCTAssertEqual(error as? ArchiveBudgetError, .tooManyEntries(
+                    count: count, limit: ArchiveLimits.current.maximumEntries, withNestedArchives: false
+                ))
+            }
+        }
+    }
+
+#if os(macOS)
+    /// What the Mac's own tools write is taken as whole: the Finder's
+    /// Compress (`ditto`), `zip` in each of its ways, with a program in front
+    /// and its offsets put right (`zip -A`) among them, and `bsdtar`.
+    func testArchivesOfTheMacsOwnToolsAreTakenAsWhole() throws {
+        let folder = try makeSandboxDirectory("ArchiveTools")
+        let source = folder.appendingPathComponent("src/inner", isDirectory: true)
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        for name in ["one.txt", "two.txt", "inner/three.txt"] {
+            try Data("Words of \(name)".utf8).write(to: folder.appendingPathComponent("src/\(name)"))
+        }
+        /// Runs `tool` in the folder, skipping the test where the Mac lacks it.
+        func run(_ tool: String, _ arguments: String...) throws {
+            guard FileManager.default.isExecutableFile(atPath: tool) else { throw XCTSkip("\(tool) is not here") }
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: tool)
+            process.arguments = arguments
+            process.currentDirectoryURL = folder
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            process.waitUntilExit()
+            XCTAssertEqual(process.terminationStatus, 0, "\(tool) \(arguments)")
+        }
+        try run("/usr/bin/ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", "src", "finder.zip")
+        try run("/usr/bin/zip", "-q", "-r", "plain.zip", "src")
+        try run("/usr/bin/zip", "-q", "-r", "-fd", "descriptors.zip", "src")
+        try run("/usr/bin/zip", "-q", "-r", "-fz", "zip64.zip", "src")
+        try run("/usr/bin/bsdtar", "-a", "-cf", "bsdtar.zip", "src")
+        let plain = try Data(contentsOf: folder.appendingPathComponent("plain.zip"))
+        try (Data("#!/bin/sh\n".utf8) + plain).write(to: folder.appendingPathComponent("program.zip"))
+        try run("/usr/bin/zip", "-q", "-A", "program.zip")
+
+        for name in ["finder", "plain", "descriptors", "zip64", "bsdtar", "program"] {
+            let archive = try Archive(url: folder.appendingPathComponent("\(name).zip"), accessMode: .read)
+            let files = archive.filter { $0.type == .file && !$0.path.hasPrefix("__MACOSX") }.map(\.path)
+            XCTAssertEqual(files.sorted(), ["src/inner/three.txt", "src/one.txt", "src/two.txt"], name)
+            XCTAssertNoThrow(try refuseShortListing(of: archive), name)
+        }
+    }
+#endif
+
+    // MARK: - Damaged Archives
+
+    /// The listing of six files whose third is damaged holds two. The check
+    /// names the third when the directory still records it, as protected by a
+    /// password when it is, and calls the archive damaged when the directory
+    /// itself breaks off there.
+    func testTheFirstFileLeftOutIsNamed() throws {
+        let pages = (1...6).map { TestZIPEntry("page\($0).txt", Data("Page \($0)".utf8)) }
+        func refusal(after damage: (URL) throws -> Void) throws -> Error? {
+            let url = try archive(of: pages)
+            try damage(url)
+            let opened = try Archive(url: url, accessMode: .read)
+            XCTAssertEqual(opened.map(\.path), ["page1.txt", "page2.txt"])
+            var thrown: Error?
+            XCTAssertThrowsError(try refuseShortListing(of: opened)) { thrown = $0 }
+            return thrown
+        }
+
+        let named = try refusal { try damageHeader(.local, of: "page3.txt", in: $0) }
+        XCTAssertEqual(named as? Refusal, Refusal(file: "page3.txt", reason: ArchiveListing.leftOutReason))
+        let locked = try refusal { try markEncrypted(["page3.txt"], in: $0) }
+        XCTAssertEqual((locked as? EncryptedArchiveError)?.names, ["page3.txt"])
+        let broken = try refusal { try damageHeader(.central, of: "page3.txt", in: $0) }
+        XCTAssertEqual(broken?.localizedDescription, "The archive is damaged, incomplete, or not a ZIP archive.")
+    }
+
+    // MARK: - Each Reader
+
+    /// Every reader reads a sound book the same in every form.
+    func testEveryReaderTakesASoundBookInEveryForm() throws {
+        for reader in try readers() {
+            let whole = try reader.read(reader.book)
+            for form in SoundZIPForm.allCases {
+                let book = try copy(of: reader.book)
+                try rewriteArchive(at: book, as: form)
+                XCTAssertEqual(try reader.read(book), whole, "\(reader.book.lastPathComponent), \(form)")
+            }
+        }
+    }
+
+    /// Every reader refuses a book whichever of its files is damaged, the
+    /// last as well as the first: the files after it are lost with it, and a
+    /// part that is not there, such as a slide or the styles, would read as
+    /// one the book never had.
+    func testEveryReaderRefusesABookWithAnyFileDamaged() throws {
+        for reader in try readers() {
+            let files = try Archive(url: reader.book, accessMode: .read).map(\.path)
+            let last = try XCTUnwrap(files.last)
+            for (header, file) in files.map({ (ZIPHeaderKind.local, $0) }) + [(.central, last)] {
+                let book = try copy(of: reader.book)
+                try damageHeader(header, of: file, in: book)
+                XCTAssertThrowsError(try reader.read(book), "\(reader.book.lastPathComponent) without \(file)") { error in
+                    guard reader.namesTheFile, header == .local else { return }
+                    XCTAssertTrue(error.localizedDescription.contains(file), "\(file): \(error.localizedDescription)")
+                }
+            }
+        }
+    }
+
+    /// An EPUB alone is still read from a damaged archive, as it always was:
+    /// its report names each chapter that is missing, the one damaged and
+    /// those lost after it.
+    func testADamagedEPUBNamesEachChapterItLost() throws {
+        let book = try copy(of: formatSampleURL("azw3/quay-almanac.epub"))
+        XCTAssertTrue(try EPUBParser.prepareBook(url: book).report.isComplete)
+        try damageHeader(.local, of: "OEBPS/ch2.xhtml", in: book)
+
+        let read = try EPUBParser.prepareBook(url: book)
+        XCTAssertEqual(read.chapters.count, 1)
+        XCTAssertEqual(read.report.omissions.map(\.member), ["OEBPS/ch2.xhtml", "OEBPS/ch3.xhtml"])
+    }
+
+    // MARK: - Fixtures
+
+    /// A reader of books kept in archives, with a small sound book to read.
+    private struct Reader {
+        let book: URL
+        /// Whether its refusal names the file that could not be read.
+        let namesTheFile: Bool
+        /// The book at a URL as the reader reads it.
+        let read: (URL) throws -> String
+    }
+
+    /// Every reader of a book kept in a ZIP archive but the EPUB's.
+    private func readers() throws -> [Reader] {
+        /// `read` with the format sample at `path`.
+        func sample(_ path: String, namesTheFile: Bool = false, _ read: @escaping (URL) throws -> String) throws -> Reader {
+            Reader(book: try formatSampleURL(path), namesTheFile: namesTheFile, read: read)
+        }
+        /// The reader of `format`, one of Pages, Numbers, and Keynote.
+        func iWork(_ format: BookFormat) -> (URL) throws -> String {
+            return { try IWorkDocumentReader.extract(from: $0, format: format).markdown }
+        }
+        let kindleSet = try archive(of: [
+            TestZIPEntry("book.kfx", Data(contentsOf: formatSampleURL("kfx/kfx-features.kfx"))), TestZIPEntry("note.txt", Data("note".utf8))
+        ], pathExtension: "kfx-zip")
+        let braille = try EBrailleFixtures.archive(
+            EBrailleFixtures.files(body: "<p>\(EBrailleFixtures.cells("HELLO WORLD"))</p>", pageList: [("ebraille/vol0.html", "1")]), for: self
+        )
+        return try [
+            sample("docx/libreoffice-footnote.docx", namesTheFile: true) { try DOCXParser.extractMarkdown(from: $0) },
+            sample("odt/headings.odt") { try ODTDocumentReader.html(of: $0, includesPages: true) },
+            sample("ods/ledger.ods") { try SpreadsheetReader.extractMarkdown(from: $0) },
+            sample("xlsx/ledger.xlsx") { try SpreadsheetReader.extractMarkdown(from: $0) },
+            sample("odp/harbour.odp") { try SlideBookReader.extractMarkdown(from: $0) },
+            sample("pptx/harbour.pptx") { try SlideBookReader.extractMarkdown(from: $0) },
+            sample("pages/allotment-minutes.pages", iWork(.iworkPages)),
+            sample("numbers/plant-sale.numbers", iWork(.iworkNumbers)),
+            sample("keynote/tide-table-talk.key", iWork(.iworkKeynote)),
+            sample("cbz/harbour-notices.cbz", namesTheFile: true) { url in
+                let comic = try PageImageArchive(url: url)
+                return (0..<comic.pageCount).map(comic.title(ofPage:)).joined(separator: "\n")
+            },
+            Reader(book: requireFile("daisy202_test.zip"), namesTheFile: true) { try DAISYParser.extractMarkdown(from: $0) },
+            Reader(book: braille, namesTheFile: true) { try String(describing: EBraillePackage.open(at: $0).pageListTitles()) },
+            Reader(book: kindleSet, namesTheFile: false) { try KFXParser.parse(url: $0).chapters.map(\.text).joined() }
+        ]
+    }
+
+    /// The refusal `refuseShortListing(of:)` makes of a file left out.
+    private struct Refusal: Error, Equatable {
+        let file: String
+        let reason: String
+    }
+
+    /// Lists `archive` and holds the listing to its count, as a reader does.
+    private func refuseShortListing(of archive: Archive) throws {
+        let listed = archive.reduce(0) { count, _ in count + 1 }
+        try ArchiveListing.refuseShortListing(holding: listed, of: archive, damage: Refusal.init)
+    }
+
+    /// A new archive holding `entries` in order, removed when the test ends.
+    private func archive(of entries: [TestZIPEntry], pathExtension: String = "zip") throws -> URL {
+        let made = try makeTemporaryZip(prefix: "ArchiveListing", orderedEntries: entries)
+        addTeardownBlock { try? FileManager.default.removeItem(at: made) }
+        return try copy(of: made, pathExtension: pathExtension)
+    }
+
+    /// An archive of `count` empty files, counted in 16 bits, open for reading.
+    private func crowdedArchive(count: Int) throws -> Archive {
+        let url = try makeCrowdedZip(count: count)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return try Archive(url: url, accessMode: .read)
+    }
+
+    /// A copy of `book` in a folder of its own, removed when the test ends,
+    /// with its own extension or the one given.
+    private func copy(of book: URL, pathExtension: String? = nil) throws -> URL {
+        let copy = try makeSandboxDirectory("ArchiveListing")
+            .appendingPathComponent("Copy").appendingPathExtension(pathExtension ?? book.pathExtension)
+        try FileManager.default.copyItem(at: book, to: copy)
+        return copy
+    }
+}

@@ -199,6 +199,22 @@ package class ArchiveFileProvider: DAISYFileProvider {
         index = IndexedArchive(archive)
     }
 
+    /// A provider of the files of `archive`, which an import takes for the
+    /// whole book, read within `budget` when given.
+    /// - Throws: What `ArchiveListing` throws for an archive that could be
+    ///   read only in part (B76): `DAISYParserError.malformedXML` names the
+    ///   first file left out.
+    package convenience init(wholeArchive archive: Archive, budget: ArchiveBudget? = nil) throws {
+        self.init(archive: archive, budget: budget)
+        try refuseShortListing(damage: DAISYParserError.malformedXML)
+    }
+
+    /// Refuses the archive when its listing left out an entry it holds, as
+    /// `ArchiveListing` does, with the error `damage` makes of the first.
+    package func refuseShortListing(damage: (_ file: String, _ reason: String) -> Error) throws {
+        try ArchiveListing.refuseShortListing(holding: index.entries.count, of: archive, damage: damage)
+    }
+
     package func listFiles() -> [String] {
         index.entries.compactMap { entry in
             // Skip directories
@@ -565,7 +581,7 @@ package enum DAISYParser {
                 // ZIP archive; one with a password is refused in words that say so (B27).
                 try UnlockedSources.refuseIfLocked(at: url)
                 let archive = try UnlockedSources.openArchive(at: url) { _ in DAISYParserError.invalidArchive }
-                base = ArchiveFileProvider(archive: archive)
+                base = try ArchiveFileProvider(wholeArchive: archive)
             } else if ext == "xml", XMLDocumentSniffer.rootKind(ofFileAt: url) == .dtbook {
                 // A DTBook file on its own (FMT04): the book is that file
                 // and nothing beside it.
@@ -583,7 +599,7 @@ package enum DAISYParser {
             } else {
                 // Try opening as ZIP anyway (some DAISY files don't have .zip extension)
                 let archive = try UnlockedSources.openArchive(at: url) { _ in DAISYParserError.notDAISYBook }
-                base = ArchiveFileProvider(archive: archive)
+                base = try ArchiveFileProvider(wholeArchive: archive)
             }
         }
 

@@ -209,6 +209,30 @@ final class ArchiveImportBoundsTests: XCTestCase {
         XCTAssertEqual(leftoverExtractionDirectories(), [])
     }
 
+    /// A batch whose third of six books is damaged is refused whole, never
+    /// imported with the two before it, and an archive of six damaged so
+    /// inside a batch is reported by name while the other book imports. The
+    /// six import once the archive is sound (B76).
+    func testABatchDamagedInTheMiddleIsRefusedNotImportedInPart() throws {
+        let books = (1...6).map { TestZIPEntry("Book \($0).txt", Self.notes("knot \($0)")) }
+        let sound = try makeArchive("Six Books", books)
+        let damaged = try makeArchive("Six Books", books)
+        try damageHeader(.local, of: "Book 3.txt", in: damaged)
+
+        assertBatchFails(damaged, because: "The archive is damaged, incomplete, or not a ZIP archive.")
+        XCTAssertEqual(try importBatch(sound).books.count, 6)
+
+        let outer = try makeArchive("Library Export", [
+            TestZIPEntry("Rope Splicing.txt", Self.notes("rope")), TestZIPEntry("Six.zip", try Data(contentsOf: damaged))
+        ])
+        let result = try importBatch(outer)
+        XCTAssertEqual(result.books.map(\.title), ["Rope Splicing"])
+        XCTAssertEqual(result.failures, [ZipImportFailure(
+            fileName: "Six.zip",
+            message: "Extracting the archive failed: The archive is damaged, incomplete, or not a ZIP archive."
+        )])
+    }
+
     /// An archive inside whose recorded size lies is stopped and reported by
     /// name, naming its file, while the other books import.
     func testLyingArchiveInsideIsReportedWhileTheOthersImport() throws {
@@ -593,6 +617,23 @@ final class ArchiveImportBoundsTests: XCTestCase {
             at: .convertingAudio,
             because: "The file “part1.wav” in this book is damaged or incomplete: it holds more than the "
                 + "\(ArchiveFigures.size(10)) the archive records for it. Get a fresh copy of the book, then import it again."
+        ) {
+            _ = try FileImportService.importDAISYAudioZipWithReport(from: book.archive, toFolder: folderPath)
+        }
+    }
+
+    /// A DAISY audio book with a damaged file is refused naming it, before
+    /// any audio is converted: the converter carries on past an audio file
+    /// that is not there (B76).
+    func testDAISYAudioBookWithADamagedFileIsRefusedNamingIt() throws {
+        let book = try makeDAISYAudioBook("Harbor Soundings")
+        try damageHeader(.local, of: "part1.wav", in: book.archive)
+
+        assertImportFails(
+            book.archive,
+            at: .readingSource,
+            because: "The file “part1.wav” in this book is damaged or incomplete: the archive records it, but it could not "
+                + "be read. Get a fresh copy of the book, then import it again."
         ) {
             _ = try FileImportService.importDAISYAudioZipWithReport(from: book.archive, toFolder: folderPath)
         }

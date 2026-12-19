@@ -47,7 +47,8 @@ enum ArchiveExtractor {
     }
 
     /// Extracts the ZIP archive at `url` into `directory`, which is created
-    /// if needed. The archive is inspected and admitted to `budget` before
+    /// if needed. The archive is inspected, held to the count of entries it
+    /// records (`ArchiveListing`, B76), and admitted to `budget` before
     /// anything is written; then each entry is extracted in turn, the
     /// cancellation check asked before each one and between the chunks of a
     /// large one, and `progress` told the entries done and the bytes written
@@ -80,6 +81,9 @@ enum ArchiveExtractor {
     ) throws {
         let archive = try open(url)
         let inspection = ArchiveInspection(of: archive)
+        try ArchiveListing.refuseShortListing(holding: inspection.entryCount, of: archive) { _, _ in
+            FileImportError.unreadableArchive
+        }
         try budget.admit(inspection, extractingInto: directory, nestedArchive: nestedArchive)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 

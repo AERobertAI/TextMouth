@@ -3062,7 +3062,7 @@ enum FileImportService {
             let hash = try md5Hash(of: zipURL)
             let archive = try ArchiveExtractor.open(zipURL)
             let budget = ArchiveBudget()
-            let provider = ArchiveFileProvider(archive: archive, budget: budget)
+            let provider = try ArchiveFileProvider(wholeArchive: archive, budget: budget)
             // Cancel is heard while the names are read (B78).
             let metadata = try ImportedFileMetadata.readForImport(from: zipURL, format: .daisy, fallbackTitle: nil)
             let bookID = UUID()

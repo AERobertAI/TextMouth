@@ -144,13 +144,14 @@ package struct EBraillePackage {
     ///   at the root or named by `container.xml`; `EPUBParserError.damagedFile`
     ///   naming the package document when it lists no reading order or none
     ///   of it is a content document, or naming a content document the reading
-    ///   order lists that is not there (or is too large); and what reading the
+    ///   order lists that is not there (or is too large), or the first file
+    ///   of an archive that could be read only in part (B76); and what reading the
     ///   package document throws (`EPUBParser.readingXML`), and
     ///   `PackageGuardRefusal` for a package of too many entries or too much
     ///   once unpacked (`PackageGuard`). `ImportCancelled` once the import
     ///   is cancelled, checked between the package's reads.
     static func open(at url: URL) throws -> EBraillePackage {
-        let opened = try openPackageDocument(at: url, between: ImportCancellation.throwIfCancelled)
+        let opened = try openPackageDocument(at: url, forImport: true)
         try ImportCancellation.throwIfCancelled()
         let documentPath = opened.documentPath
         let files = opened.files
@@ -197,15 +198,15 @@ package struct EBraillePackage {
     /// Opens the package at `url` and reads its package document, the one
     /// way every reader of a package begins (`open(at:)`, `namesEBraille(at:)`,
     /// `readMetadata(from:)`), so each opens the archive once and lists it once.
-    /// - Parameter between: Run between the reads, after the archive is
-    ///   opened and its files listed and before the package document is read;
-    ///   an import's cancellation check, which `open(at:)` passes.
-    /// - Throws: as `open(at:)` throws before it reads the reading order, and
-    ///   what `between` throws.
-    private static func openPackageDocument(at url: URL, between: () throws -> Void = {}) throws -> OpenedPackageDocument {
-        let provider = try makeProvider(for: url)
+    /// - Parameter forImport: Whether the whole book is to be read, as
+    ///   `open(at:)` says: an archive that could be read only in part is
+    ///   refused (B76), and the import's Cancel is heard between the reads.
+    ///   The others only ask what the package document says.
+    /// - Throws: as `open(at:)` throws before it reads the reading order.
+    private static func openPackageDocument(at url: URL, forImport: Bool = false) throws -> OpenedPackageDocument {
+        let provider = try makeProvider(for: url, wholeArchive: forImport)
         let files = FileIndex(provider.listFiles())
-        try between()
+        if forImport { try ImportCancellation.throwIfCancelled() }
         let documentPath = try packageDocumentPath(in: provider, files: files)
         return OpenedPackageDocument(
             provider: provider, files: files, documentPath: documentPath, xml: try text(at: documentPath, in: provider)
@@ -216,16 +217,17 @@ package struct EBraillePackage {
     /// own, read in place, or the ZIP archive's, opened as an EPUB's is (a
     /// password-protected archive is refused in words that say so), with the
     /// file list kept once.
-    /// - Throws: as `openArchive(at:)` throws.
-    private static func makeProvider(for url: URL) throws -> DAISYFileProvider {
+    /// - Throws: as `openArchive(at:)` throws, and, for a `wholeArchive`, as
+    ///   `ArchiveFileProvider.refuseShortListing(damage:)` throws.
+    private static func makeProvider(for url: URL, wholeArchive: Bool) throws -> DAISYFileProvider {
         var isFolder: ObjCBool = false
         FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder)
+        if isFolder.boolValue { return CachingFileProvider(wrapping: DirectoryFileProvider(baseURL: url)) }
         // The package guard admitted the archive by the sizes it records
         // (`PackageGuard`), so no file is read past its own.
-        let base: DAISYFileProvider = isFolder.boolValue
-            ? DirectoryFileProvider(baseURL: url)
-            : ArchiveFileProvider(archive: try openArchive(at: url), holdingToDeclaredSizes: true)
-        return CachingFileProvider(wrapping: base)
+        let provider = ArchiveFileProvider(archive: try openArchive(at: url), holdingToDeclaredSizes: true)
+        if wholeArchive { try provider.refuseShortListing(damage: EPUBParserError.damagedFile) }
+        return CachingFileProvider(wrapping: provider)
     }
 
     /// The ZIP archive at `url`, opened by the EPUB reader's code

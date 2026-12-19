@@ -51,7 +51,7 @@ package enum IWorkPackage {
         if let contents = try contents(of: archive) { return contents }
 
         // A zipped package: the objects are in an archive inside this one.
-        if let inner = entries(of: archive).first(where: { isIndexArchive($0.path) }) {
+        if let inner = try entries(of: archive).first(where: { isIndexArchive($0.path) }) {
             let data = try read(inner, in: archive)
             let nested: Archive
             do {
@@ -67,7 +67,7 @@ package enum IWorkPackage {
     /// What `archive` holds itself, or nil when it holds neither objects
     /// nor an iWork '09 document.
     private static func contents(of archive: Archive) throws -> Contents? {
-        let all = entries(of: archive)
+        let all = try entries(of: archive)
         // The verifier of the document's password.
         if all.contains(where: { lastComponent(of: $0.path) == ".iwpv2" }) { // l10n: no (a name inside the file format)
             throw PasswordProtectedDocument()
@@ -88,13 +88,18 @@ package enum IWorkPackage {
         return .legacy(previewPDF: try preview.map { try read($0, in: archive) })
     }
 
-    /// The file entries of `archive`, at most `maximumEntries` of them.
-    private static func entries(of archive: Archive) -> [Entry] {
+    /// The file entries among the first `maximumEntries` of `archive`.
+    /// - Throws: What `ArchiveListing` throws for an archive that could be
+    ///   read only in part (B76), `IWorkDamage.malformed` for most.
+    private static func entries(of archive: Archive) throws -> [Entry] {
         var entries: [Entry] = []
-        for entry in archive where entry.type == .file {
-            guard entries.count < maximumEntries else { break }
-            entries.append(entry)
+        var listed = 0
+        for entry in archive {
+            listed += 1
+            guard listed <= maximumEntries else { return entries }
+            if entry.type == .file { entries.append(entry) }
         }
+        try ArchiveListing.refuseShortListing(holding: listed, of: archive) { _, _ in IWorkDamage.malformed }
         return entries
     }
 

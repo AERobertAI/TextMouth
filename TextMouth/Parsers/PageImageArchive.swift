@@ -138,8 +138,10 @@ package struct PageImageArchive: PageImageBook {
     /// are capped, but the other entries a hostile archive lists are not, and
     /// each is looked at.
     /// - Throws: `PageImageError.tooManyPictures` at the first picture past
-    ///   `maximumPages`, and `ImportCancelled` once the import running the
-    ///   listing is cancelled.
+    ///   `maximumPages`, `ImportCancelled` once the import running the
+    ///   listing is cancelled, and what `ArchiveListing` throws for an archive
+    ///   that could be read only in part (B76): `.damagedPage` names the first
+    ///   file left out.
     private static func contents(of archive: Archive, maximumPages: Int) throws -> (pictures: [Entry], comicInfo: Entry?) {
         let inNaturalOrder: (Entry, Entry) -> Bool = {
             $0.path.localizedStandardCompare($1.path) == .orderedAscending
@@ -167,6 +169,9 @@ package struct PageImageArchive: PageImageBook {
                 guard pictures.count < maximumPages else { throw PageImageError.tooManyPictures }
                 pictures.append(entry)
             }
+        }
+        try ArchiveListing.refuseShortListing(holding: listed, of: archive) { file, reason in
+            PageImageError.damagedPage(file: file, reason: reason)
         }
         pictures.sortStably(by: inNaturalOrder)
         return (pictures, description)

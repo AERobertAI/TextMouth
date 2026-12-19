@@ -136,6 +136,58 @@ final class ArchiveExtractionTests: XCTestCase {
         }
     }
 
+    /// An archive whose third of six files is damaged is refused before any
+    /// is written, whether the file's own header or its record in the
+    /// directory is lost: ZIPFoundation lists only the two before it (B76).
+    func testAnArchiveDamagedInTheMiddleWritesNothing() throws {
+        let pages = (1...6).map { TestZIPEntry("page\($0).txt", Data("Page \($0)".utf8)) }
+        for header in [ZIPHeaderKind.local, .central] {
+            let archive = try makeArchive(pages)
+            try damageHeader(header, of: "page3.txt", in: archive)
+            XCTAssertEqual(try Archive(url: archive, accessMode: .read).map(\.path), ["page1.txt", "page2.txt"])
+
+            XCTAssertThrowsError(try ArchiveExtractor.extract(archiveAt: archive, into: destination, budget: Self.budget())) { error in
+                XCTAssertEqual(error.localizedDescription, "The archive is damaged, incomplete, or not a ZIP archive.")
+            }
+            XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path), "\(header)")
+        }
+    }
+
+    /// A sound archive extracts whole in every form a writer or a download
+    /// leaves it in, with folders among its files, and an empty one is no
+    /// damaged one.
+    func testASoundArchiveExtractsWholeInEveryForm() throws {
+        for form in SoundZIPForm.allCases {
+            let archive = try makeArchive([
+                .folder("Ferry/"), TestZIPEntry("Ferry/fares.txt", Data("Half fare.".utf8)), TestZIPEntry("notes.txt", Data("Bring a coat.".utf8))
+            ])
+            let empty = try makeArchive([])
+            for url in [archive, empty] { try rewriteArchive(at: url, as: form) }
+            let folder = workspace.appendingPathComponent(form.rawValue, isDirectory: true)
+
+            try ArchiveExtractor.extract(archiveAt: archive, into: folder, budget: Self.budget())
+            XCTAssertNoThrow(try ArchiveExtractor.extract(archiveAt: empty, into: destination, budget: Self.budget()), form.rawValue)
+
+            let extracted = try FileManager.default.subpathsOfDirectory(atPath: folder.path).sorted()
+            XCTAssertEqual(extracted, ["Ferry", "Ferry/fares.txt", "notes.txt"], form.rawValue)
+        }
+    }
+
+    /// An archive of more files than its 16-bit count can say is refused as
+    /// one of too many files, in the words any such archive gets, where it
+    /// once extracted the first 5 of 65,541.
+    func testAnArchiveCountedInSixteenBitsIsRefusedForItsFiles() throws {
+        let archive = try makeCrowdedZip(count: 65_541)
+        addTeardownBlock { try? FileManager.default.removeItem(at: archive) }
+
+        XCTAssertThrowsError(try ArchiveExtractor.extract(archiveAt: archive, into: destination, budget: Self.budget())) { error in
+            XCTAssertEqual(error as? ArchiveBudgetError, .tooManyEntries(
+                count: 65_541, limit: ArchiveLimits.current.maximumEntries, withNestedArchives: false
+            ))
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
+    }
+
     /// A file that is not an archive is told in plain words, and a missing
     /// one as missing.
     func testUnreadableAndMissingArchivesAreToldPlainly() throws {

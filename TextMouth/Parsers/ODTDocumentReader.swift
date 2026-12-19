@@ -208,8 +208,9 @@ package enum ODTDocumentReader {
         ///   whose media type, when it states one, is that of another kind
         ///   of OpenDocument document (a spreadsheet with an `.odt` name,
         ///   say); `PasswordProtectedDocument` for one locked with a
-        ///   password; and what stops a RAR or 7z archive's stand-in
-        ///   (`UnlockedSources.openArchive(at:orThrow:)`).
+        ///   password; what `ArchiveListing` throws for one that could be
+        ///   read only in part; and what stops a RAR or 7z archive's
+        ///   stand-in (`UnlockedSources.openArchive(at:orThrow:)`).
         package init(
             at url: URL,
             mediaType: String? = Package.textMediaType,
@@ -224,6 +225,9 @@ package enum ODTDocumentReader {
                 throw PasswordProtectedDocument()
             }
             archive = IndexedArchive(try UnlockedSources.openArchive(at: url) { _ in unreadable })
+            // A part missing from a damaged package reads as one the
+            // document never had, such as a slide (B76).
+            try ArchiveListing.refuseShortListing(holding: archive.entries.count, of: archive.archive) { _, _ in unreadable }
             // The media type is the first entry of a package, stored
             // uncompressed: only one that names another kind refuses.
             if let mediaType, !allows(kind: mediaType) { throw unreadable }
