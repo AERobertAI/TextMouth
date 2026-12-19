@@ -42,10 +42,11 @@ final class ListeningFlowUITests: TextMouthUITestCase {
         )
         XCTAssertTrue(app.buttons["Use the global setting (Stop)"].isSelected, "The choice in force isn't marked selected")
         keepScreenshot(of: app, named: "Folder Settings sheet")
-        // The choices' header is the audit's known false positive, here as in Reading List Options (`Accepted.firstHeader`).
+        // The header under the bar is the audit's known false positive (`Accepted.firstHeader`). The choices' header is
+        // not: in iOS's own gray, 3.3 to 1 in this sheet's first screenshot, it fails.
         try audit(
             app, screen: "Folder Settings sheet", informing: .dynamicType,
-            accepting: [.navigationTitle(title), .barItem("Done"), .firstHeader("When a book ends")]
+            accepting: [.navigationTitle(title), .barItem("Done"), .firstHeader("Lectures")]
         )
     }
 
@@ -67,6 +68,7 @@ final class ListeningFlowUITests: TextMouthUITestCase {
         assertOrder([title, "Done", name, "Location", "Books"], in: facts)
         XCTAssertEqual(facts.filter { $0.label == "Location" }.compactMap(\.value), ["Library Root"])
         XCTAssertEqual(facts.filter { $0.label == "Books" }.compactMap(\.value), ["0 books"])
+        keepScreenshot(of: app, named: "Folder Settings sheet, largest text")
 
         // The form is lazy. Bring the choices into reach before each press.
         // A new folder follows the global setting, which starts as Stop.

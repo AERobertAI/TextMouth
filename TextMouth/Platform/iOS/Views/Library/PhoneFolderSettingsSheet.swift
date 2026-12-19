@@ -38,6 +38,7 @@ struct PhoneFolderSettingsSheet: View {
                         }
                     } header: {
                         Text(folder.name)
+                            .phoneSecondaryText()
                             .phoneWholeWords()
                             .accessibilityAddTraits(.isHeader)
                     }
@@ -74,6 +75,7 @@ struct PhoneFolderSettingsSheet: View {
             }
         } header: {
             Text(ListeningOptionsWording.continuationLabel(.book))
+                .phoneSecondaryText()
                 .phoneWholeWords()
                 .accessibilityAddTraits(.isHeader)
         }

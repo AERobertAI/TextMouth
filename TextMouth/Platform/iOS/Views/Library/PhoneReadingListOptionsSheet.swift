@@ -56,6 +56,7 @@ struct PhoneReadingListOptionsSheet: View {
                     // A heading VoiceOver's Headings rotor moves by, naming
                     // what the three rows under it choose.
                     Text(ReadingListWording.continuationLabel)
+                        .phoneSecondaryText()
                         .accessibilityAddTraits(.isHeader)
                 }
                 Section {
