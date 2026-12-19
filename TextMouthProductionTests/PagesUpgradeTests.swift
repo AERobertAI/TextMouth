@@ -272,6 +272,26 @@ final class PagesUpgradeTests: XCTestCase {
         assertPlaces(of: row, areAt: Self.ghostsPlaces, in: content)
     }
 
+    /// The previous Kindle reader already used the KF8 half. A change to
+    /// page boundaries must not snap a saved place or a bookmark inside a
+    /// word to that word's start when the text itself is unchanged.
+    func testKindleWordUpgradeKeepsBothPlacesInsideTheirWords() async throws {
+        let world = try makeIntegrationWorld("Kindle Word Upgrade")
+        let places = FixturePlaces(position: "ist still lies heavy over the landscape", bookmark: "éâtre Libre", skippedHeading: nil)
+        let fixture = try makeBookBeforePages(
+            sample: "mobi/pg8121-ghosts-hybrid.mobi", places: places, withPages: true, stamp: "1.1.1", in: world)
+        XCTAssertTrue(PageReaderVersions.isOutdated(fixture.book))
+
+        await runBatch(in: world)
+
+        let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+        XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .mobi))
+        XCTAssertEqual(row.readingPosition?.characterOffset, fixture.book.readingPosition?.characterOffset)
+        XCTAssertEqual(row.bookmarks.first?.characterOffset, fixture.book.bookmarks.first?.characterOffset)
+        assertPlaces(of: row, areAt: places, in: try MarkdownCacheService.loadFromCache(for: row))
+        XCTAssertTrue(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live).isEmpty)
+    }
+
     func testAHybridKindleBookWhoseTextWasEditedIsStillCopied() async throws {
         let world = try makeIntegrationWorld("Pages Upgrade Hybrid Edited")
         let fixture = try makeBookBeforePages(
