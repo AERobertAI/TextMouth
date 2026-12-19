@@ -1201,7 +1201,7 @@ extension LibraryViewModel {
         }
         let why = failure == .missing
             ? "its file is missing" // l10n: no (debug log text)
-            : ErrorLogDescription.logDescription(of: error)
+            : MarkdownCacheService.failureReason(error)
         let next: String
         if update.summary != nil || update.refusal != nil {
             next = "not read again until its reader or its file changes: " // l10n: no (debug log text)

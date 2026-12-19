@@ -414,6 +414,21 @@ final class RefusedRereadTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(lines.first).hasSuffix("\(book.title): "), "the line gives no reason")
     }
 
+    /// An external source path or a parser's excerpt is not part of the book title.
+    /// Neither should escape through the error description. Even a multiline title is one event.
+    func testCacheFailureLogOmitsPathsAndParserExcerpts() throws {
+        let book = try makeBook("Split\nTitle", file: nil)
+        let secret = "/Users/reader/Documents/Private.epub"
+        MarkdownCacheService.logGenerationFailure(EPUBParserError.fileNotFound(secret), for: book)
+        let error = NSError(domain: XMLParser.errorDomain, code: 76, userInfo: [NSLocalizedDescriptionKey: "Private paragraph"])
+        MarkdownCacheService.logGenerationFailure(error, for: book)
+        let title = book.title.replacingOccurrences(of: "\n", with: " ")
+        let lines = debugLogLines(containing: "TEXT_CACHE_FAILED: \(title): ")
+        XCTAssertEqual(lines.count, 2)
+        XCTAssertFalse(lines.contains { $0.contains("Private") })
+        XCTAssertTrue(lines.contains { $0.contains("76") && $0.contains(XMLParser.errorDomain) })
+    }
+
     // MARK: - Helpers
 
     /// Bytes no book has: every byte there is, over and over.

@@ -604,15 +604,34 @@ enum MarkdownCacheService {
     /// of its own, and a file only in the cloud is no failure (FR02).
     static func logGenerationFailure(_ error: Error, for book: Book) {
         guard !(error is EditedTextKept || error is BookTextEditPending || DatalessFiles.isDownloadRefusal(error)) else { return }
-        logGenerationFailure(ErrorLogDescription.logDescription(of: error), for: book)
+        logGenerationFailure(failureReason(error), for: book)
+    }
+
+    /// An arbitrary parser or file-system description can quote book text or a path
+    /// outside the library. Use fixed reasons and otherwise the error domain and code.
+    static func failureReason(_ error: any Error) -> String {
+        if ErrorLogDescription.isOutOfSpace(error) { return ErrorLogDescription.logDescription(of: error) }
+        switch error {
+        case EPUBParserError.fileNotFound, PDFParserError.fileNotFound, DOCXParserError.fileNotFound,
+             DAISYParserError.fileNotFound, CocoaError.fileReadNoSuchFile, POSIXError.ENOENT:
+            return "its file could not be found" // l10n: no (debug log)
+        case EPUBParserError.invalidArchive, DOCXParserError.invalidArchive, DAISYParserError.invalidArchive,
+             EPUBParserError.copyProtected, PDFParserError.cannotOpenPDF, PDFParserError.passwordProtected,
+             PDFParserError.noTextContent, FileImportError.noTextToRead, is PasswordProtectedDocument:
+            return ErrorLogDescription.logDescription(of: error)
+        case is CancellationError, is ImportCancelled:
+            return "cancelled" // l10n: no (debug log)
+        default:
+            let failure = error as NSError
+            return "error \(failure.code) in \(failure.domain)" // l10n: no (debug log)
+        }
     }
 
     /// Record the same line with a `reason` in words, as the pass that reads
     /// the library's books again gives one.
     static func logGenerationFailure(_ reason: String, for book: Book) {
-        // On one line, as every log entry is.
-        let line = reason.components(separatedBy: .newlines).joined(separator: " ")
-        DiagnosticLog.event(.storage, "TEXT_CACHE_FAILED: \(book.title): \(line)")
+        // DiagnosticLog.policed flattens newlines in both the title and the reason.
+        DiagnosticLog.event(.storage, "TEXT_CACHE_FAILED: \(book.title): \(reason)")
     }
 
     /// Record a report that left chapters out as one line in the console and
