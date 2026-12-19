@@ -151,6 +151,26 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(model.description(of: .play)?.value, "It fell by evening.")
     }
 
+    /// At the end of a book, forward stays at the end while backward moves
+    /// back by its own step (and never borrows the forward step).
+    func testEndOfBookUsesBackwardStepIndependently() throws {
+        let (model, reader) = makeModel()
+        let lastChapter = try XCTUnwrap(reader.content?.chapters.last)
+        reader.currentChapterIndex = 2
+        reader.currentCharacterOffset = lastChapter.text.count
+        XCTAssertTrue(reader.cursorRestsAtEnd)
+
+        model.choose(.heading, direction: .forward)
+        model.choose(.sentence, direction: .backward)
+        XCTAssertFalse(model.moveOnScreen(forward: true, source: .command))
+        XCTAssertTrue(reader.cursorRestsAtEnd)
+
+        XCTAssertTrue(model.moveOnScreen(forward: false, source: .command))
+        XCTAssertFalse(reader.cursorRestsAtEnd)
+        XCTAssertEqual(reader.currentChapterIndex, 2)
+        XCTAssertEqual(model.description(of: .play)?.value, "The day was done.")
+    }
+
     // MARK: - Navigation Unit and Speed
 
     /// The unit in force is the kind's default until the book has its own;
