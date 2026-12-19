@@ -200,7 +200,8 @@ final class PlaceSnapshotRecoveryTests: CloudMaintenanceTestCase {
         let held = HeldFileAccess()
         let ended = expectation(description: "The pass ended")
         model?.finishLeftoverPlaceMoves(access: held.access) { ended.fulfill() }
-        XCTAssertTrue(held.waitUntilHeld(), "the pass never reached the book's text")
+        let reached = await eventually(timeout: 10) { held.isHeld }
+        XCTAssertTrue(reached, "the pass never reached the book's text")
 
         model = nil
         let released = eventually(within: 5) { watched == nil }
