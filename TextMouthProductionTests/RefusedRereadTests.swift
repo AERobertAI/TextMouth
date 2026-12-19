@@ -320,6 +320,32 @@ final class RefusedRereadTests: XCTestCase {
 
     // MARK: - Redo Text Extraction (B80)
 
+    /// Remove from Library Only keeps the package. Its old text should still be
+    /// there, and the dropped analysis must not count as a failed extraction.
+    @MainActor
+    func testRedoDoesNotNameABookRemovedDuringExtraction() async throws {
+        let book = try makeBook("Removed during Redo", file: goodFile())
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [book])
+        MarkdownCacheService.extractionObserver = { reading in
+            guard reading.id == book.id else { return }
+            do {
+                _ = try LibraryPersistenceService.retirePackage(of: reading)
+            } catch {
+                XCTFail("Could not retire the package during extraction: \(error)")
+            }
+        }
+        defer {
+            MarkdownCacheService.extractionObserver = nil
+            try? LibraryPersistenceService.reinstatePackage(of: book)
+        }
+        let outcome = await model.redoAllTextExtractionReturningOutcome()
+        XCTAssertTrue(RemovedFromLibraryMarker.retires(book))
+        XCTAssertEqual(outcome, LibraryViewModel.textReextractionOutcome(skippedInCloud: 0, unread: []))
+        XCTAssertEqual(failureLines(of: book), 0)
+        XCTAssertEqual(text(of: book), Self.keptText)
+    }
+
     /// Force a record failure after Redo has written the new text. The user still
     /// owns the old edit, including the copy sync sends to another device.
     @MainActor

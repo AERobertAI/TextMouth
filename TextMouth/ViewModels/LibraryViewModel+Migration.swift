@@ -1342,7 +1342,11 @@ extension LibraryViewModel {
             // How it read its tables (B26), which Redo Text Extraction
             // decides for every book whose text holds one.
             tableReading: generated.tableReading
-        ) else { throw CocoaError(.fileWriteUnknown) }
+        ) else {
+            // The package was retired, changed or moved to the cloud. Roll back
+            // our write quietly. Only a thrown save error belongs in the tally.
+            return .summaryOnly(nil)
+        }
         saved = true
         if let replacedTextCopy {
             // The text read over is beside the new one, under this name.
