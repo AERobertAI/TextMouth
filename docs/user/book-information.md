@@ -198,8 +198,9 @@ The sheet shows why below the form, which VoiceOver reads as "Error: " and the s
 - A book added with Add from URL… has a Web Address row and a Reload from Web button in Book Information, on the Mac and the iPhone.
   The button's hint is "Asks the web address whether this book changed, and updates it if so."
 - Reload asks the address whether the book changed.
-  It says "“Title” hasn't changed" or "“Title” was updated from the web" (and, when you had changed its text, where your earlier text was kept, in the same message), and VoiceOver speaks it.
-  A reload that Cancel stops says "“Title” stays as it was", followed by "Import cancelled."
+  VoiceOver says "“Title” hasn't changed." or "“Title” was updated from the web."
+  When the update keeps a copy of your earlier text, the same message says where.
+  If Cancel stops the import, you hear "“Title” stays as it was. Import cancelled."
 - A reload never replaces your copy with an error.
   A refusal, a lost connection, or a different kind of file leaves the book as it was and says why: "“Title” stays as it was."
   An eBraille .epub counts as a braille book here, as when it was added, so it is not a different kind of file for a braille book.

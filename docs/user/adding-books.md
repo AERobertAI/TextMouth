@@ -285,9 +285,9 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 
 - A picture inside a ZIP of books, an audiobook's tracks, or a DAISY archive is not a book; a ZIP holding only pictures imports nothing (rename it to .cbz to read it as a comic), and a .cbz inside a ZIP of books imports as a comic.
 - A ZIP of several books imports each of them (an .rtfd folder inside is one book, not its separate files), and TextMouth offers to create a folder for them.
-- The progress overlay's Cancel button stops a ZIP import after the book in progress, or at once when that book is, on the Mac, a Word document older than Word 6 that textutil is converting, or a braille file that the braille helper is translating.
-- In that case textutil or the helper is stopped, that book is not imported, and the alert says after how many books the import stopped.
-- A single file's import that Cancel stops ends with "Import cancelled." and no alert.
+- [Cancel Import](import-progress-and-errors.md#cancel-and-speaking-the-overlay) leaves books already imported in the library.
+  For a ZIP stopped partway, the alert says how many books TextMouth got through.
+  For a single file that Cancel stops, VoiceOver says "Import cancelled." without an alert.
 
 ## A TextMouth package inside a ZIP
 <!-- id: textmouth-package-inside-zip; keys: .tmb in a ZIP, mailed package, compressed in Finder, duplicate; src: TextMouth/Services/FileImportService+Packages.swift, TextMouth/Services/FileImportService.swift -->

@@ -169,8 +169,8 @@ Every version of TextMouth, newest first, and what changed for you in each.
 ### When a duplicate finishes importing
 - When you import a duplicate on the Mac or the iPhone, VoiceOver waits to say "Finished importing" until you keep the new copy with Keep Both or Replace Existing.
   Cancel discards the new copy and brings no such announcement.
-- On the Mac, imports lasting ten seconds or more get this announcement, and the iPhone announces even short imports.
-  On both, it comes after any message about where TextMouth kept your earlier text or about a transcript it didn't use.
+- Even for short imports, VoiceOver now gives the result after the last question closes.
+  It includes any message about earlier text, a transcript or chapter names in the same announcement so the next sentence can't cut it off.
 - See [A book that is already in the library](duplicate-books.md#a-book-that-is-already-in-the-library).
 
 ### Cancelling an import
@@ -262,13 +262,17 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - Both apps also recognize word breaks in Lao, Khmer and Burmese.
   See [Pages](reader-pages.md#pages) and [Where Kindle pages begin](#where-kindle-pages-begin).
 
-### Hearing how every import ends
-- On the Mac and the iPhone, every import now ends in words, in an alert, or in a question, however short it was.
-  Before, a refused package, a package picked again on the iPhone, a cancelled import, or a short import on the Mac could end in silence.
-- On the iPhone, alerts and import questions take turns so one never hides the other, and an alert waits while a sheet or editor is open.
-  When VoiceOver is cut off in an import's closing words, TextMouth repeats them up to three times.
-- On both apps, after Keep Both or Replace Existing, what was kept, the finish, and chapter naming come in one announcement once the last question closes, so one sentence never cuts off another.
-  Cancel Import leaves recordings, typed books, and their duplicate questions intact.
+### Hearing how imports end
+- Short imports on the Mac could end in silence.
+  VoiceOver now gives the book's name or a count such as "Imported 12 books."
+  Opening the book or announcing that it joined the Reading List can take the place of that message.
+- Both apps tell you when a TextMouth package adds nothing because the book is already in your library.
+  On the iPhone, the file picker also reports failures that used to leave you waiting.
+- Import alerts now come in turn instead of replacing one another.
+  On the iPhone, alerts and questions wait for an open sheet or editor to close.
+  If VoiceOver is interrupted while announcing the result, TextMouth can try twice more.
+- Cancel Import now stops files still waiting their turn and tells you when the import stops.
+  On both devices it leaves recordings, books made with New from Text and their duplicate questions intact.
 - See [What VoiceOver hears](import-progress-and-errors.md#what-voiceover-hears) and [The Nothing Imported alert](import-progress-and-errors.md#the-nothing-imported-alert).
 
 ### Unreadable books and Redo Text Extraction
