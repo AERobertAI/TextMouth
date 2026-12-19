@@ -174,8 +174,9 @@ Every version of TextMouth, newest first, and what changed for you in each.
 ### Cancelling a comic book or Word import
 - On both the Mac and the iPhone, Cancel Import, on the import's progress overlay, stops a comic book archive or a Word document (.docx, .docm, .dotx or .dotm) even while TextMouth reads the list of files or the book's details.
   The cancelled book stays out of the library and brings no failure alert.
-- Cancel Import also ends an import without an error while a RAR, 7z or tar archive is unpacked under another format's name, while the names in a PowerPoint, Excel, OpenDocument or DAISY file are read, and while a DAISY book's audio is copied.
-- A full disk while a comic or a DAISY book's audio is unpacked is told as one, instead of failing silently or as damage.
+- Cancel Import now works at every stage of reading a presentation, a spreadsheet, an OpenDocument file, or a DAISY book, and no longer ends in an error.
+  Cancel pressed as a short document finishes reading stops it too.
+- A full disk while a comic is unpacked, or a DAISY book's audio is copied, is told as one, instead of failing silently or as damage.
 - See [Cancelling an import](import-progress-and-errors.md#cancel-and-speaking-the-overlay) and [Pictures of pages and comic book archives](reads-text-files.md#pictures-of-pages-and-comic-book-archives).
 
 ### Files added from a web address
