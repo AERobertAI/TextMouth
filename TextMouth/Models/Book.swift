@@ -153,6 +153,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         var tableReading: TableReading? = nil
         var webSource: WebSource? = nil
         var unknownKeys = UnknownKeys()
+        var unreadable = UnreadableFields()
         init(id: UUID, format: BookFormat, dateAdded: Date) {
             self.id = id
             self.format = format
@@ -213,6 +214,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             c.tableReading = tableReading
             c.webSource = webSource
             c.unknownKeys = unknownKeys
+            c.unreadable = unreadable
             return c
         }
     }
@@ -277,6 +279,10 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         set { makeUnique(); storage.readingPosition = newValue }
         _modify { makeUnique(); yield &storage.readingPosition }
     }
+    /// Failed decodes of values this device would otherwise send as
+    /// defaults. A valid choice made later takes their place.
+    var unreadableFields: [String: JSONValue] { storage.unreadable.fields }
+
     var bookmarks: [Bookmark] {
         get { storage.bookmarks }
         set { makeUnique(); storage.bookmarks = newValue }
@@ -327,13 +333,13 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// Per-book WPM override (nil = use global setting)
     var localWPM: Double? {
         get { storage.localWPM }
-        set { makeUnique(); storage.localWPM = newValue }
+        set { makeUnique(); storage.localWPM = newValue; storage.unreadable.fields["localWPM"] = nil }
         _modify { makeUnique(); yield &storage.localWPM }
     }
     /// Per-book pitch multiplier override (nil = use global setting, range 0.5–2.0)
     var localPitch: Double? {
         get { storage.localPitch }
-        set { makeUnique(); storage.localPitch = newValue }
+        set { makeUnique(); storage.localPitch = newValue; storage.unreadable.fields["localPitch"] = nil }
         _modify { makeUnique(); yield &storage.localPitch }
     }
     /// Heading IDs that should be skipped during playback (`Heading.id`):
@@ -357,7 +363,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// the IDs, which every build writes, say which headings are skipped.
     private(set) var skippedHeadings: [SkippedHeading]? {
         get { storage.skippedHeadings }
-        set { makeUnique(); storage.skippedHeadings = newValue }
+        set { makeUnique(); storage.skippedHeadings = newValue; storage.unreadable.fields["skippedHeadings"] = nil }
         _modify { makeUnique(); yield &storage.skippedHeadings }
     }
     /// The headings skipped during playback for which a rebuild of the
@@ -369,7 +375,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// an empty array.
     var waitingSkippedHeadings: [SkippedHeading]? {
         get { storage.waitingSkippedHeadings }
-        set { makeUnique(); storage.waitingSkippedHeadings = newValue }
+        set { makeUnique(); storage.waitingSkippedHeadings = newValue; storage.unreadable.fields["waitingSkippedHeadings"] = nil }
         _modify { makeUnique(); yield &storage.waitingSkippedHeadings }
     }
     /// Per-book end-of-book behavior override (nil = use global)
@@ -526,7 +532,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// row's (`EditableMetadata`).
     var handEdits: HandEdits? {
         get { storage.handEdits }
-        set { makeUnique(); storage.handEdits = newValue }
+        set { makeUnique(); storage.handEdits = newValue; storage.unreadable.fields["handEdits"] = nil }
         _modify { makeUnique(); yield &storage.handEdits }
     }
     /// The feed item this row's book was downloaded from (FR03): set for a
@@ -554,7 +560,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// afterwards. Kept in the row and the record.
     var htmlReading: HTMLReading? {
         get { storage.htmlReading }
-        set { makeUnique(); storage.htmlReading = newValue }
+        set { makeUnique(); storage.htmlReading = newValue; storage.unreadable.fields["htmlReading"] = nil }
         _modify { makeUnique(); yield &storage.htmlReading }
     }
     /// How this book's tables are read (B26): `.commas` once a table in its
@@ -570,7 +576,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// none. Kept in the row and the record.
     var tableReading: TableReading? {
         get { storage.tableReading }
-        set { makeUnique(); storage.tableReading = newValue }
+        set { makeUnique(); storage.tableReading = newValue; storage.unreadable.fields["tableReading"] = nil }
         _modify { makeUnique(); yield &storage.tableReading }
     }
     /// The web address this book was added from with Add from URL…, and
@@ -580,7 +586,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// record, which keeps it when a row lost its own.
     var webSource: WebSource? {
         get { storage.webSource }
-        set { makeUnique(); storage.webSource = newValue }
+        set { makeUnique(); storage.webSource = newValue; storage.unreadable.fields["webSource"] = nil }
         _modify { makeUnique(); yield &storage.webSource }
     }
     /// The braille table this braille book's text was read with (FMT21), by
@@ -597,7 +603,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// record lack one. Kept in the row and the record.
     var brailleTable: String? {
         get { storage.brailleTable }
-        set { makeUnique(); storage.brailleTable = newValue }
+        set { makeUnique(); storage.brailleTable = newValue; storage.unreadable.fields["brailleTable"] = nil }
         _modify { makeUnique(); yield &storage.brailleTable }
     }
     /// The liblouis version of this Mac's tables when this braille book was
@@ -612,7 +618,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// and the removal marker.
     var brailleTableVersion: String? {
         get { storage.brailleTableVersion }
-        set { makeUnique(); storage.brailleTableVersion = newValue }
+        set { makeUnique(); storage.brailleTableVersion = newValue; storage.unreadable.fields["brailleTableVersion"] = nil }
         _modify { makeUnique(); yield &storage.brailleTableVersion }
     }
 
@@ -626,7 +632,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// value that cannot be read, as a later TextMouth's might be, is nil.
     var brailleTableOrigin: BrailleTableOrigin? {
         get { storage.brailleTableOrigin }
-        set { makeUnique(); storage.brailleTableOrigin = newValue }
+        set { makeUnique(); storage.brailleTableOrigin = newValue; storage.unreadable.fields["brailleTableOrigin"] = nil }
         _modify { makeUnique(); yield &storage.brailleTableOrigin }
     }
     /// The braille file characters this BRF or BRL book's file writes its
@@ -655,7 +661,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// record, and the removal marker.
     var brailleFileCode: String? {
         get { storage.brailleFileCode }
-        set { makeUnique(); storage.brailleFileCode = newValue }
+        set { makeUnique(); storage.brailleFileCode = newValue; storage.unreadable.fields["brailleFileCode"] = nil }
         _modify { makeUnique(); yield &storage.brailleFileCode }
     }
     /// The encoding TextMouth guessed this plain-text, Markdown, or HTML
@@ -677,7 +683,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// says who decided it: the two travel together (`textEncodingRecord`).
     var textEncoding: String? {
         get { storage.textEncoding }
-        set { makeUnique(); storage.textEncoding = newValue }
+        set { makeUnique(); storage.textEncoding = newValue; storage.unreadable.fields["textEncoding"] = nil }
         _modify { makeUnique(); yield &storage.textEncoding }
     }
     /// Who decided `textEncoding` (encodingchoice): the listener's choice of
@@ -688,7 +694,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// row, the record, and the removal marker.
     var textEncodingSource: TextEncodingSource? {
         get { storage.textEncodingSource }
-        set { makeUnique(); storage.textEncodingSource = newValue }
+        set { makeUnique(); storage.textEncodingSource = newValue; storage.unreadable.fields["textEncodingSource"] = nil }
         _modify { makeUnique(); yield &storage.textEncodingSource }
     }
     /// The keys of this book's library row that this TextMouth does not know
@@ -757,11 +763,11 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         try container.encodeIfPresent(storage.lastPlaybackStarted, forKey: .lastPlaybackStarted)
         try container.encodeIfPresent(storage.lastPlaybackStopped, forKey: .lastPlaybackStopped)
         try container.encodeIfPresent(storage.localVoiceID, forKey: .localVoiceID)
-        try container.encodeIfPresent(storage.localWPM, forKey: .localWPM)
-        try container.encodeIfPresent(storage.localPitch, forKey: .localPitch)
+        try storage.unreadable.write(storage.localWPM, .localWPM, to: &container)
+        try storage.unreadable.write(storage.localPitch, .localPitch, to: &container)
         try container.encodeIfPresent(storage.skippedHeadingIDs, forKey: .skippedHeadingIDs)
-        try container.encodeIfPresent(storage.skippedHeadings, forKey: .skippedHeadings)
-        try container.encodeIfPresent(storage.waitingSkippedHeadings, forKey: .waitingSkippedHeadings)
+        try storage.unreadable.write(storage.skippedHeadings, .skippedHeadings, to: &container)
+        try storage.unreadable.write(storage.waitingSkippedHeadings, .waitingSkippedHeadings, to: &container)
         try container.encodeIfPresent(storage.localEndOfBookBehavior, forKey: .localEndOfBookBehavior)
         try container.encodeIfPresent(storage.localSkipForwardUnit, forKey: .localSkipForwardUnit)
         try container.encodeIfPresent(storage.localSkipBackwardUnit, forKey: .localSkipBackwardUnit)
@@ -782,17 +788,17 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         try container.encodeIfPresent(storage.editedText, forKey: .editedText)
         try container.encodeIfPresent(storage.pageReaderVersion, forKey: .pageReaderVersion)
         try container.encodeIfPresent(storage.metadataReaderVersion, forKey: .metadataReaderVersion)
-        try container.encodeIfPresent(storage.handEdits, forKey: .handEdits)
+        try storage.unreadable.write(storage.handEdits, .handEdits, to: &container)
         try container.encodeIfPresent(storage.feedLink, forKey: .feedLink)
-        try container.encodeIfPresent(storage.brailleTable, forKey: .brailleTable)
-        try container.encodeIfPresent(storage.brailleTableVersion, forKey: .brailleTableVersion)
-        try container.encodeIfPresent(storage.brailleTableOrigin, forKey: .brailleTableOrigin)
-        try container.encodeIfPresent(storage.brailleFileCode, forKey: .brailleFileCode)
-        try container.encodeIfPresent(storage.textEncoding, forKey: .textEncoding)
-        try container.encodeIfPresent(storage.textEncodingSource, forKey: .textEncodingSource)
-        try container.encodeIfPresent(storage.htmlReading, forKey: .htmlReading)
-        try container.encodeIfPresent(storage.tableReading, forKey: .tableReading)
-        try container.encodeIfPresent(storage.webSource, forKey: .webSource)
+        try storage.unreadable.write(storage.brailleTable, .brailleTable, to: &container)
+        try storage.unreadable.write(storage.brailleTableVersion, .brailleTableVersion, to: &container)
+        try storage.unreadable.write(storage.brailleTableOrigin, .brailleTableOrigin, to: &container)
+        try storage.unreadable.write(storage.brailleFileCode, .brailleFileCode, to: &container)
+        try storage.unreadable.write(storage.textEncoding, .textEncoding, to: &container)
+        try storage.unreadable.write(storage.textEncodingSource, .textEncodingSource, to: &container)
+        try storage.unreadable.write(storage.htmlReading, .htmlReading, to: &container)
+        try storage.unreadable.write(storage.tableReading, .tableReading, to: &container)
+        try storage.unreadable.write(storage.webSource, .webSource, to: &container)
     }
     static func == (lhs: Book, rhs: Book) -> Bool {
         if lhs.storage === rhs.storage { return true }
@@ -1011,7 +1017,17 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     // damaged value is repaired instead of failing the whole library.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        let fields = LenientFields(container, source: SettingsPolicy.bookStateSource)
+        var unreadable = UnreadableFields()
+        let fields = LenientFields(container, source: SettingsPolicy.bookStateSource) { key, raw in
+            // Local caches, counts and feed links keep their usual repair.
+            switch key {
+            case .localWPM, .localPitch, .skippedHeadings, .waitingSkippedHeadings, .handEdits,
+                 .brailleTable, .brailleTableVersion, .brailleFileCode, .brailleTableOrigin,
+                 .textEncoding, .textEncodingSource, .htmlReading, .tableReading, .webSource:
+                unreadable.fields[key.stringValue] = raw
+            default: break
+            }
+        }
         // The box needs an id, a format, and a date to exist; each is
         // overwritten by its decoded value just below.
         storage = Storage(id: UUID(), format: .epub, dateAdded: Date())
@@ -1121,6 +1137,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         storage.tableReading = fields.optionalValue(.tableReading) { $0 }
         // Every member that is none of the keys above is kept as it is, to
         // be written back with the row (V04).
+        storage.unreadable = unreadable
         storage.unknownKeys = UnknownKeys(from: decoder, besides: Self.knownKeyNames)
     }
 
@@ -2377,6 +2394,8 @@ struct ReadingPosition: Codable, Hashable, KeepsUnknownKeys {
     /// place, has none: what a later TextMouth noted about the place it
     /// replaces would describe the wrong place.
     var unknownKeys = UnknownKeys()
+    /// Positions and anchors this version can only display as defaults.
+    private(set) var unreadable = UnreadableFields()
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
         case chapterIndex, headingIndex, characterOffset, globalCharacterOffset, lastUpdated, anchor
@@ -2406,13 +2425,17 @@ struct ReadingPosition: Codable, Hashable, KeepsUnknownKeys {
     /// position is kept as it is (V04).
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        let fields = LenientFields(container, source: SettingsPolicy.bookStateSource)
+        var kept = UnreadableFields()
+        let fields = LenientFields(container, source: SettingsPolicy.bookStateSource) { key, raw in
+            kept.fields[key.stringValue] = raw
+        }
         chapterIndex = fields.position(.chapterIndex)
         headingIndex = fields.optionalPosition(.headingIndex)
         characterOffset = fields.position(.characterOffset)
         globalCharacterOffset = fields.optionalPosition(.globalCharacterOffset)
         lastUpdated = try container.decode(Date.self, forKey: .lastUpdated)
         anchor = fields.optionalValue(.anchor) { $0 }
+        unreadable = kept
         unknownKeys = UnknownKeys(from: decoder, besides: Self.knownKeyNames)
     }
 
@@ -2422,12 +2445,12 @@ struct ReadingPosition: Codable, Hashable, KeepsUnknownKeys {
     func encode(to encoder: Encoder) throws {
         try unknownKeys.write(to: encoder)
         var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(chapterIndex, forKey: .chapterIndex)
-        try container.encodeIfPresent(headingIndex, forKey: .headingIndex)
-        try container.encode(characterOffset, forKey: .characterOffset)
-        try container.encodeIfPresent(globalCharacterOffset, forKey: .globalCharacterOffset)
+        try unreadable.write(chapterIndex, .chapterIndex, to: &container)
+        try unreadable.write(headingIndex, .headingIndex, to: &container)
+        try unreadable.write(characterOffset, .characterOffset, to: &container)
+        try unreadable.write(globalCharacterOffset, .globalCharacterOffset, to: &container)
         try container.encode(lastUpdated, forKey: .lastUpdated)
-        try container.encodeIfPresent(anchor, forKey: .anchor)
+        try unreadable.write(anchor, .anchor, to: &container)
     }
 }
 
@@ -2472,6 +2495,8 @@ struct Bookmark: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// (V04), written back as they were; none in a bookmark made here. A
     /// bookmark renamed or given its words in place keeps them.
     var unknownKeys = UnknownKeys()
+    /// Positions and anchors this version can only display as defaults.
+    private(set) var unreadable = UnreadableFields()
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
         case id, number, chapterIndex, characterOffset, label, dateCreated, anchor
@@ -2508,7 +2533,10 @@ struct Bookmark: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// numbers. Every other key of the bookmark is kept as it is (V04).
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        let fields = LenientFields(container, source: SettingsPolicy.bookStateSource)
+        var kept = UnreadableFields()
+        let fields = LenientFields(container, source: SettingsPolicy.bookStateSource) { key, raw in
+            kept.fields[key.stringValue] = raw
+        }
         id = try container.decode(UUID.self, forKey: .id)
         number = try container.decode(Int.self, forKey: .number)
         chapterIndex = fields.position(.chapterIndex)
@@ -2516,6 +2544,7 @@ struct Bookmark: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         label = try container.decode(String.self, forKey: .label)
         dateCreated = try container.decode(Date.self, forKey: .dateCreated)
         anchor = fields.optionalValue(.anchor) { $0 }
+        unreadable = kept
         unknownKeys = UnknownKeys(from: decoder, besides: Self.knownKeyNames)
     }
 
@@ -2527,11 +2556,11 @@ struct Bookmark: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(id, forKey: .id)
         try container.encode(number, forKey: .number)
-        try container.encode(chapterIndex, forKey: .chapterIndex)
-        try container.encode(characterOffset, forKey: .characterOffset)
+        try unreadable.write(chapterIndex, .chapterIndex, to: &container)
+        try unreadable.write(characterOffset, .characterOffset, to: &container)
         try container.encode(label, forKey: .label)
         try container.encode(dateCreated, forKey: .dateCreated)
-        try container.encodeIfPresent(anchor, forKey: .anchor)
+        try unreadable.write(anchor, .anchor, to: &container)
     }
 
     /// The bookmark's name, by its number, as its row shows it and VoiceOver

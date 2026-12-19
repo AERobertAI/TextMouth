@@ -264,6 +264,41 @@ final class SyncProjectionTests: XCTestCase {
         XCTAssertEqual(savedFolder["listeningOptions"], saved["listeningOptions"])
     }
 
+    /// The array itself can read while an offset, speed or heading
+    /// cannot. A default must not overwrite the value here or remotely.
+    func testPartialReadingStateNeverPublishesFallbacks() throws {
+        var row = Fixtures.book()
+        let mark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 17)
+        row.bookmarks = [mark]
+        row.readingPosition = ReadingPosition(characterOffset: 33)
+        row.localWPM = 230
+        let baseline = recording(Library(books: [row]))
+        let encoder = JSONEncoder(), decoder = JSONDecoder()
+        guard case .object(var object) = try decoder.decode(JSONValue.self, from: encoder.encode(row)),
+              case .object(var position)? = object["readingPosition"],
+              case .object(var bookmark) = try decoder.decode(JSONValue.self, from: encoder.encode(mark)) else {
+            return XCTFail("Expected reading state")
+        }
+        let future: JSONValue = .object(["offset": .integer(19)])
+        position["characterOffset"] = future
+        bookmark["anchor"] = future
+        object["readingPosition"] = .object(position)
+        object["bookmarks"] = .array([.object(bookmark)])
+        object["localWPM"] = future
+        object["skippedHeadings"] = .array([.string("future")])
+        let read = try decoder.decode(Book.self, from: encoder.encode(object))
+        let library = Library(books: [read])
+        let projection = SyncProjection.of(library, contents: [:])
+        XCTAssertTrue(SyncMerge.changes(from: baseline, to: projection, atLaunch: false).isEmpty)
+        let removal = Fixtures.entry(.bookmark(book: row.id, id: mark.id), .null, wall: 100)
+        let applied = SyncMerge.apply(Fixtures.registers([removal]), to: library, voices: nil)
+        XCTAssertFalse(applied.appliedKeys.contains(removal.key))
+        let saved = try decoder.decode(JSONValue.self, from: encoder.encode(XCTUnwrap(applied.library.books.first)))
+        for name in ["readingPosition", "bookmarks", "localWPM", "skippedHeadings"] {
+            XCTAssertEqual(saved[name], object[name], name)
+        }
+    }
+
     // MARK: After the library's index was lost (B98)
 
     /// A library as the sync recorded it: a shelf with a folder inside it, a book in each, a book at the top, and a

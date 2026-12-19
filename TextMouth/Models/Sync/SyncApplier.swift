@@ -171,7 +171,8 @@ private struct SyncApplier {
     private mutating func noteSharedValueUpdates(of book: Book) {
         for shared in BookSharedValues.all {
             let key = SyncKey.bookValue(book.id, name: shared.name)
-            guard let entry = entries[key], entry.value != .null else { continue }
+            guard let entry = entries[key], entry.value != .null,
+                  !shared.rowKeys.contains(where: { book.unreadableFields[$0] != nil }) else { continue }
             if let own = shared.value(book), SyncValueCoding.isSame(own, entry.value, for: key) {
                 appliedKeys.insert(key)
             } else if shared.isUsableHere(entry.value) {
@@ -197,7 +198,7 @@ private struct SyncApplier {
         let id = book.id
         // The details and settings, each only when its value differs.
         for field in SyncBookValues.rowFields {
-            guard let entry = entries[.book(id, field)] else { continue }
+            guard let entry = entries[.book(id, field)], SyncBookValues.canSync(field, in: book) else { continue }
             if field == .voice, let voice = entry.value.stringValue, let voices, !voices.contains(voice) { continue }
             if let local = SyncBookValues.value(of: field, in: book), !SyncValueCoding.isSame(local, entry.value, for: entry.key) {
                 guard SyncBookValues.set(field, to: entry.value, in: &book) else { continue }
@@ -251,8 +252,9 @@ private struct SyncApplier {
         for (place, bookmark) in book.bookmarks.enumerated() { positions[bookmark.id] = place }
         for (key, entry) in entriesOfBook[book.id] ?? [:] {
             guard case .bookmark(_, let bookmarkID) = key else { continue }
-            appliedKeys.insert(key)
             let position = positions[bookmarkID]
+            if let position, !book.bookmarks[position].unreadable.isEmpty { continue }
+            appliedKeys.insert(key)
             if entry.value == .null {
                 if position != nil { removedIDs.insert(bookmarkID); changed = true }
                 continue
