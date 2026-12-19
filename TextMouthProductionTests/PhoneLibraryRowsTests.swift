@@ -205,8 +205,23 @@ final class PhoneLibraryRowsTests: XCTestCase {
         XCTAssertEqual(folderRow.label, "Fiction, 2 books")
         XCTAssertEqual(folderRow.label, FolderRow.accessibilityLabel(name: "Fiction", bookCount: 2, feedCounts: nil))
         XCTAssertEqual(folderRow.detail, "2 books")
-        XCTAssertEqual(folderRow.commands.map(\.title), ["Rename Folder...", "Move Folder...", "Export 2 Books…", "Delete Folder..."])
+        XCTAssertEqual(folderRow.commands.map(\.title), ["Folder Settings", "Rename Folder...", "Move Folder...", "Export 2 Books…", "Delete Folder..."])
         XCTAssertEqual(rows.sections.last?.rows.map(\.title), ["Orchard"])
+    }
+
+    /// The bottom bar and the row offer settings for the same folder.
+    /// A search from a different view still acts on the row.
+    func testFolderSettingsFollowTheScreenOrTheChosenRow() {
+        let folder = BookFolder(name: "Lectures")
+        let model = PhoneLibraryFixture.model(books: [], folders: [folder])
+        let rows = PhoneLibraryFixture.rows(of: model)
+        let target = LibraryFolderSettingsTarget.folder(folderID: folder.id, name: folder.name)
+        XCTAssertNil(rows.settingsTarget())
+        rows.show(LibraryLocation(category: .folders, folderPath: folder.fullPath))
+        XCTAssertEqual(rows.settingsTarget(), target)
+        rows.show(LibraryLocation(category: .allItems, folderPath: ""))
+        XCTAssertNil(rows.settingsTarget())
+        XCTAssertEqual(rows.settingsTarget(for: folder), target)
     }
 
     /// A folder renamed keeps its row's identity, with its new name.

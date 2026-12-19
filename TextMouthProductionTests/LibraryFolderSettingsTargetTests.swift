@@ -85,11 +85,22 @@ final class LibraryFolderSettingsTargetTests: XCTestCase {
         let feed = LibraryFolderSettingsTarget.feed(feedID: feedID, title: "Evening Dispatch")
         XCTAssertEqual(feed.buttonTitle, "Feed Settings")
         XCTAssertEqual(feed.accessibilityLabel, "Feed settings for Evening Dispatch")
+        XCTAssertEqual(feed.accessibilityHint, LibraryFolderSettingsWording.feedHint())
+        XCTAssertEqual(feed.systemImage, "slider.horizontal.3")
+    }
+
+    /// The hint in a feed's folder names only what the device's Feed Info
+    /// offers: the iPhone's has no choice of what happens when an episode
+    /// ends, so its hint doesn't promise one.
+    func testTheFeedHintNamesWhatEachDevicesFeedInfoOffers() {
         XCTAssertEqual(
-            feed.accessibilityHint,
+            LibraryFolderSettingsWording.feedHint(isPhone: false),
             "Opens the feed's settings: where its downloads go, what it lists and downloads, and what happens when an episode ends"
         )
-        XCTAssertEqual(feed.systemImage, "slider.horizontal.3")
+        XCTAssertEqual(
+            LibraryFolderSettingsWording.feedHint(isPhone: true),
+            "Opens the feed's settings: where its downloads go, and what it lists and downloads"
+        )
     }
 
     /// The button's title, label, hint, and symbol in a plain folder.
