@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// `PhoneImportHolding` and `PhoneImportRecord`: files held until the library
 /// has started, whether an opened file's book opens, the moment the scratch
@@ -89,6 +91,79 @@ final class PhoneImportHoldingTests: XCTestCase {
 
         XCTAssertEqual(PhoneImportRecord.load(from: file), record)
         XCTAssertNil(PhoneImportRecord.load(from: folder.appendingPathComponent("missing.json")))
+    }
+
+    /// Simulate a close after publication but before a folder answer.
+    /// Another copy with the same name still needs to be imported.
+    /// Settling the folder retires its report even while that copy waits.
+    @MainActor
+    func testCloseAtFolderReportsTheArchiveAndOnlyRetriesTheUnfinishedCopy() throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        let file = PhoneImportRecord.file(in: try makeSandboxDirectory("folderRecord"))
+        let archive = URL(fileURLWithPath: "/tmp/PhoneImport/A/Notes.zip")
+        let other = PhoneImportRecord.Entry(name: "Notes", copyPath: "/tmp/PhoneImport/B/Notes.zip")
+        let model = modelOfAListenerAway(recordingArchivesIn: file)
+        let request = ImportRequest(appliesAfterImportingBehavior: false, batch: model.importOperationQueue.currentCancellation)
+        try PhoneImportRecord(entries: [other, .init(name: "Notes", copyPath: archive.path)]).save(to: file)
+        let books = ["A", "B"].map { Book(title: $0, format: .txt, filePath: "/Users/reader/\($0).txt", md5Hash: $0) }
+        model.importProgress.showArchive("Notes.zip")
+        model.completeZIPImport(ZipImportResult(books: books, failures: [], skippedDuplicates: 1),
+                                originalURL: archive, folderPath: "", request: request)
+        XCTAssertNotNil(model.importDecisions.current)
+        let reopened = try XCTUnwrap(PhoneImportRecord.load(from: file))
+        XCTAssertEqual(reopened.stoppedNames(importedPaths: []), ["Notes"])
+        let finished = ImportProgressWording.finished(batch: "Notes.zip", imported: 2, skippedDuplicates: 1, failed: 0)
+        let stopped = try XCTUnwrap(PhoneImportWording.stoppedWhenClosed(["Notes"]))
+        XCTAssertEqual(reopened.launchReport(importedPaths: []), SentenceWording.joined([finished, stopped]))
+        XCTAssertEqual(reopened.launchReport(importedPaths: [try XCTUnwrap(other.copyPath)]), finished)
+        XCTAssertTrue(model.answerCurrentImportDecision(.cancel).succeeded)
+        XCTAssertEqual(PhoneImportRecord.load(from: file)?.entries, [other])
+    }
+
+    /// An archive that asks nothing about a folder has its books in too: one that brought in a single book, and one whose
+    /// books the library had. A close while another import runs, or its question waits, says what each brought in, and
+    /// never asks for it again (B121).
+    @MainActor
+    func testCloseAfterAnArchiveThatAskedNothingNeverAsksForItAgain() throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        let file = PhoneImportRecord.file(in: try makeSandboxDirectory("archiveRecord"))
+        let model = modelOfAListenerAway(recordingArchivesIn: file)
+        let archives = ["One.zip", "Known.zip"].map { URL(fileURLWithPath: "/tmp/PhoneImport/A/\($0)") }
+        try PhoneImportRecord(entries: archives.map { .init(name: $0.lastPathComponent, copyPath: $0.path) }).save(to: file)
+        let book = Book(title: "Tide Tables", format: .txt, filePath: "/Users/reader/Tide Tables.txt", md5Hash: "tide")
+        let results = [
+            ZipImportResult(books: [book], failures: []),
+            ZipImportResult(books: [], failures: [], skippedDuplicates: 2),
+        ]
+        for (archive, result) in zip(archives, results) {
+            model.importProgress.showArchive(archive.lastPathComponent)
+            model.completeZIPImport(
+                result, originalURL: archive, folderPath: "", request: ImportRequest(appliesAfterImportingBehavior: false)
+            )
+        }
+
+        XCTAssertNil(model.importDecisions.current, "neither archive asks about a folder")
+        let reopened = try XCTUnwrap(PhoneImportRecord.load(from: file))
+        XCTAssertEqual(reopened.stoppedNames(importedPaths: []), [])
+        XCTAssertEqual(reopened.launchReport(importedPaths: []), SentenceWording.joined([
+            ImportProgressWording.finished(batch: "One.zip", imported: 1, skippedDuplicates: 0, failed: 0),
+            ImportProgressWording.finished(batch: "Known.zip", imported: 0, skippedDuplicates: 2, failed: 0),
+        ]))
+    }
+
+    /// A library of no books whose archives are recorded in `file`, as the iPhone's are. The listener is away, so nothing
+    /// an import tells is said or shown meanwhile.
+    @MainActor
+    private func modelOfAListenerAway(recordingArchivesIn file: URL) -> LibraryViewModel {
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library()
+        model.listenerPlace = { .away }
+        model.archiveReport = { archive, result in
+            PhoneImportRecord.recordArchive(archive, finishedWith: result, in: file)
+        }
+        return model
     }
 
     /// An item whose copy became a book was imported before the close and is

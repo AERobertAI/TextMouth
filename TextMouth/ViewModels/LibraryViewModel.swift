@@ -285,6 +285,8 @@ final class LibraryViewModel: ObservableObject {
     /// comes up over, which the alert then waits for (`waitForCoverToGo()`);
     /// a test says whether.
     var isScreenCovered: @MainActor () -> Bool = { ListenerPlace.isLibraryCovered }
+    /// A hosted unit test has no SwiftUI sheet unless it simulates one.
+    var watchesPhoneImportSheet = !TextMouthRuntime.current.hostsTestBundle
     /// Whether `waitForCoverToGo()` is to look again.
     private var looksForCoverToGo = false
     /// Waits for VoiceOver to be done with the words it was given last, where
@@ -295,6 +297,16 @@ final class LibraryViewModel: ObservableObject {
     /// Whether VoiceOver is saying words of an import now, as far as it tells
     /// (`say(_:)`).
     private var isSayingWords = false
+
+    /// The phone records what an archive brought in as its books are in,
+    /// before any question about them, and retires the report (nil) once
+    /// the question about its folder settles.
+    var archiveReport: ((URL, ZipImportResult?) -> Void)?
+
+    /// On the iPhone, later selections keep their own destinations and
+    /// continuations. The archive question already on screen finishes first.
+    /// Always empty on the Mac (`askForPasswords(of:proceed:)`).
+    var waitingProtectedImports: ArraySlice<ImportPasswordRequest> = []
 
     /// The question about protected books being added, while one waits for
     /// its answer (FR41, `ImportPasswordRequest`); each Library window shows it as a sheet.
@@ -307,7 +319,10 @@ final class LibraryViewModel: ObservableObject {
     /// shown in the same sheet as `importPasswordRequest`, on the Mac and
     /// the iPhone.
     @Published var collectionQuestion: CollectionQuestion? {
-        didSet { importQuestionsChanged() }
+        didSet {
+            if collectionQuestion == nil { advanceProtectedImports() }
+            importQuestionsChanged()
+        }
     }
 
     /// Book removal confirmation (supports single or multi-book removal)
@@ -687,6 +702,27 @@ final class LibraryViewModel: ObservableObject {
     private struct WaitingAlert {
         let message: String
         let title: String?
+        /// An alert with its own buttons stays with its presenter. Only
+        /// its place in this same queue belongs to the library (B101).
+        var presenter: UUID?
+    }
+
+    /// The phone presenter whose alert has the screen until it closes.
+    @Published private(set) var phoneAlertPresenter: UUID?
+
+    /// A screen asks for its alert or goes away. A hidden screen must
+    /// never hold a turn. It can ask again on its next appearance.
+    func requestPhoneAlert(_ id: UUID, showing: Bool) {
+        if showing {
+            guard phoneAlertPresenter != id, !waitingAlerts.contains(where: { $0.presenter == id }) else { return }
+            waitingAlerts.append(WaitingAlert(message: "", title: nil, presenter: id))
+            presentWaiting()
+        } else if phoneAlertPresenter == id {
+            phoneAlertPresenter = nil
+            VoiceOverAnnouncer.afterSheetCloses { [weak self] in self?.alertHasClosed() }
+        } else {
+            waitingAlerts.removeAll { $0.presenter == id }
+        }
     }
 
     /// Says `message` in the library alert, which a Library window, or the
@@ -776,7 +812,7 @@ final class LibraryViewModel: ObservableObject {
     /// Takes the library alert as gone, a moment after it was closed, and
     /// brings what waited for it.
     private func alertHasClosed() {
-        guard !showError else { return }
+        guard !showError, phoneAlertPresenter == nil else { return }
         isAlertUp = false
         bringWhatWaits()
     }
@@ -800,7 +836,12 @@ final class LibraryViewModel: ObservableObject {
     /// line each, as the failures of a ZIP archive are listed: a hundred
     /// files refused together take two presses of OK, not a hundred.
     private func presentWaiting() {
-        guard !isAlertUp, phoneImportSheet == nil else { return }
+        guard !isAlertUp else { return }
+        // Activation also resumes the check for a displaced question.
+        if phoneImportSheet != nil {
+            if watchesPhoneImportSheet { waitForCoverToGo() }
+            return
+        }
         let needsSheet = Self.alertAndQuestionsTakeTurns && isImportAsking
         guard needsSheet || !waitingAlerts.isEmpty else { return }
         if Self.alertAndQuestionsTakeTurns && listenerPlace() == .away { return }
@@ -808,10 +849,19 @@ final class LibraryViewModel: ObservableObject {
         if needsSheet {
             phoneImportSheet = needsPasswordSheet ? .password : .decision
             if needsPasswordSheet { announceCollectionQuestion() }
+            if watchesPhoneImportSheet { waitForCoverToGo() }
             return
         }
         guard let oldest = waitingAlerts.first else { return }
-        let together = waitingAlerts.prefix { $0.title == oldest.title }
+        // A Delete question, for example, cannot join a group of
+        // errors even when both use the default title.
+        if let presenter = oldest.presenter {
+            waitingAlerts.removeFirst()
+            isAlertUp = true
+            phoneAlertPresenter = presenter
+            return
+        }
+        let together = waitingAlerts.prefix { $0.presenter == nil && $0.title == oldest.title }
         waitingAlerts.removeFirst(together.count)
         // Release the slice's backing storage when the queue drains.
         if waitingAlerts.isEmpty { waitingAlerts = [] }
@@ -829,12 +879,22 @@ final class LibraryViewModel: ObservableObject {
     private func waitForCoverToGo() {
         guard !looksForCoverToGo else { return }
         looksForCoverToGo = true
+        let offered = phoneImportSheet
         VoiceOverAnnouncer.afterSheetCloses { [weak self] in
             guard let self else { return }
             looksForCoverToGo = false
             guard !waitingAlerts.isEmpty || hasWaitingImportPresentation else { return }
             if Self.alertAndQuestionsTakeTurns && listenerPlace() == .away { return }
-            if isScreenCovered() { waitForCoverToGo() } else { bringWhatWaitsOnceClosed() }
+            // Give a newly offered sheet its own presentation interval.
+            if offered != phoneImportSheet || isScreenCovered() { return waitForCoverToGo() }
+            // An unanswered sheet is itself a cover. If UIKit declined
+            // it or dismissed it under another presentation, lower only
+            // the binding. The original question and its answer survive
+            // for the next turn, after SwiftUI has seen nil (B115).
+            if watchesPhoneImportSheet, phoneImportSheet != nil {
+                phoneImportSheet = nil
+            }
+            bringWhatWaitsOnceClosed()
         }
     }
 

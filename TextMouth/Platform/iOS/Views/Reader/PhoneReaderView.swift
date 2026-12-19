@@ -62,7 +62,7 @@ struct PhoneReaderView: View {
             .sheet(item: $sheet, onDismiss: sheetClosed) { shown in
                 sheetView(shown)
             }
-            .alert(
+            .phoneAlert(
                 bookmarkToRemove.map(PhoneReaderWording.removeBookmarkTitle) ?? "",
                 isPresented: Binding(
                     get: { bookmarkToRemove != nil },

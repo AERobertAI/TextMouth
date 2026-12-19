@@ -187,12 +187,12 @@ struct PhoneSettingsView: View {
             onCancellation: { finishInterfaceTextExport(.cancelled) }
         )
         // An export that failed is an alert, as the failure of Share Logs is, and not only a sentence VoiceOver speaks.
-        .alert(PhoneSettingsRow.exportInterfaceText.title, isPresented: isShowingExportFailure) {
+        .phoneAlert(PhoneSettingsRow.exportInterfaceText.title, isPresented: isShowingExportFailure) {
         } message: {
             Text(InterfaceTextOverridesWording.exportFailed)
         }
         // With no buttons given, the system gives an alert its standard OK.
-        .alert(PhoneSettingsRow.shareLogs.title, isPresented: isShowingLogsFailure) {
+        .phoneAlert(PhoneSettingsRow.shareLogs.title, isPresented: isShowingLogsFailure) {
         } message: {
             Text(logsFailure ?? "")
         }

@@ -985,14 +985,15 @@ extension LibraryViewModel {
             let outcome = moveBooks(of: batch, intoNewFolderNamed: name)
             guard outcome.succeeded else { return outcome }
         }
-        noteReadingListAdditions(batch, for: decision)
+        finishFolderQuestion(batch, for: decision)
         importDecisions.settleCurrent()
         return .success(nil)
     }
 
-    /// Both an answer and withdrawal settle the folder. Wait for the
-    /// sheet to close, and count only books still on the list at that point.
-    private func noteReadingListAdditions(_ batch: ImportDecision.ZipBatch, for decision: ImportDecision) {
+    /// Both an answer and withdrawal retire the phone's launch report.
+    /// Count only books still on the reading list when the folder settles.
+    private func finishFolderQuestion(_ batch: ImportDecision.ZipBatch, for decision: ImportDecision) {
+        archiveReport?(batch.archiveURL, nil)
         guard decision.request.addsToReadingList else { return }
         let listed = Set(readingList.bookIDs)
         let books = batch.books.filter { listed.contains($0.id) }.compactMap { bookByID($0.id) }
@@ -1032,7 +1033,9 @@ extension LibraryViewModel {
     /// being asked included, as the import overlay's Cancel does for the
     /// batch it stops; the questions of later imports stay in their order.
     func withdrawCancelledImportDecisions() {
-        for decision in importDecisions.withdrawAll(where: { $0.request.isCancelled }) {
+        let withdrawn = importDecisions.withdrawAll(where: { $0.request.isCancelled })
+        importWordsToTell.restoreEnds(for: withdrawn)
+        for decision in withdrawn {
             withdraw(decision)
         }
     }
@@ -1047,7 +1050,7 @@ extension LibraryViewModel {
             discardCopy(duplicate.book)
             decision.request.authoredResult?(.failure(ImportCancelled()))
         case .zipFolder(let batch):
-            noteReadingListAdditions(batch, for: decision)
+            finishFolderQuestion(batch, for: decision)
         case .originalFile, .transcriptionOffer, .textDrafts:
             break
         }
