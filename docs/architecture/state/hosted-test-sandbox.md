@@ -50,6 +50,23 @@ Config saves a test leaves waiting.
   ConfigTestWorldTeardownTests scans the test folders' sources, the iPhone's too, and fails for a service made any other way, however Swift spells it (testEveryOtherConfigServiceComesFromTheHelper).
   The integration world's teardown also waits for the statistics' queue (ReadingStatsService.waitForQueuedSaves()), so that write is made inside the test that asked for it.
 
+## The library the tests share
+<!-- id: library-tests-share; keys: shared index, library.json, leftover book, test order, setUp; src: TextMouthProductionTests/HostedTestObservers.swift, TextMouthProductionTests/HostedTestIsolationTests.swift, TextMouthProductionTests/LibraryIndexTestSupport.swift -->
+
+The library the tests share.
+
+- Owner: SharedLibraryReset, which TextMouthTestBundle registers too.
+  As each test ends, it lets index writes held for a damaged index go on, and writes an empty library in place of a save still waiting.
+  So no library that a test starts holds another test's book, or begins with an alert about it.
+- It writes only when the process hosts tests and the library lies in that process's own sandbox (mayEmptyLibrary(in:of:)).
+- Who else writes the index: every library model a test makes, also one made with initializeServices: false, and a reader, which saves its place as it closes.
+- A test that reads an alert or a question uses a model made with initializeServices: false, since a library that was started can raise alerts of its own.
+- A class whose tests need an index stages it in setUp(), never once for all of them.
+  A test that writes library.json itself then loads it through the service, or puts the old bytes back as LibraryIndexSandbox does.
+  The service does not write bytes again that it remembers as already there.
+- The iPhone's unit test bundle registers no observer, so a library that a test starts there can still hold another test's books.
+  An observer stands in a file of the Mac's bundle alone: in a file the iPhone compiles too, the tools' test counter takes XCTest's callbacks, such as testCaseDidFinish, for lost tests.
+
 ## Redraw counts
 <!-- id: redraw-counts; keys: view redraw, render count, SwiftUI performance, unnecessary redraw, lazy list; src: TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Views/ViewBodyCounter.swift -->
 

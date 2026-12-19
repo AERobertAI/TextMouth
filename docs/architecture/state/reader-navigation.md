@@ -257,7 +257,7 @@ Search in Book on a transcribed audiobook, and Go Back (FR05): what the search r
   The goBack notification reaches the key Library window, for its folders, and the reader that takes it (shouldAcceptPanelCommand), which calls goBack(): returnToSavedPosition() while hasSavedPosition holds, otherwise BookSearchWording.nothingToGoBackTo.
   Return on a result row (an onKeyPress on the row's button, through choose(_:)) chooses the result, for every book.
 - How others observe it: BookSearchView draws a timed result's row with its time as TimeFormatting.format, no Display picker (isTimed), and the field hint BookSearchWording.transcriptFieldHint; SearchResultRow's positionText and accessibilityDescription are internal, so tests read what a row says.
-- Shared with the iPhone's Search in Book (0.4.4; the phone's side is in [The two apps and the platform folders](../platforms-phone-interface.md)), with the Mac's behavior unchanged:
+- Shared with the iPhone's Search in Book (0.4.4; the phone's side is in [The iPhone reader](../platforms-phone-reader.md#search-in-book)), with the Mac's behavior unchanged:
   - The Mac's sheet hands a chosen result to goToSearchResult(chapterIndex:characterOffset:inTranscript:) (ReaderView.swift, searchSheet), which chooses between navigateToTranscriptSearchResult for a transcript and navigateToSearchResult for any other book.
     It is the one place that decides, so the phone's sheet moves the same way.
   - BookSearchWording (Search/BookSearchWording.swift) now holds the sentences of the Mac's search that the phone shares, with their values unchanged: the search field's label and hints, the regular-expression switch's label and hint, the results label, and Back to Book's hint.

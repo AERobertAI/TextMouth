@@ -213,7 +213,7 @@ The iPhone interface is built from research/IOS-INTERFACE-SPEC-2026-11-07.md, in
 This section says how the code is put together.
 It describes the code main holds: the interface of branch `ios/lead-1108`, and the fixes of branch `ios/fix-c-1108`.
 The fixes are the sheet buttons ([PhoneSheetButton: where a sheet's buttons go](platforms-phone-interface.md)) and the full-contrast text ([PhoneTextStyle: the phone's text at full contrast](platforms-phone-interface.md)).
-The Search in Book of branch `ios/search-1109` (see [Search in Book](platforms-phone-interface.md)) is merged into main with 0.4.4, with the focus requests and `PhoneSession.closeBook(id:)`.
+The Search in Book of branch `ios/search-1109` (see [Search in Book](platforms-phone-reader.md)) is merged into main with 0.4.4, with the focus requests and `PhoneSession.closeBook(id:)`.
 
 ### The frame
 <!-- id: iphone-frame; keys: UIApplicationDelegate, scene delegate, magic tap, @main, life cycle, two readers; src: TextMouth/Platform/iOS/App/TextMouthAppDelegate.swift, TextMouth/Platform/iOS/App/TextMouthSceneDelegate.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouth/Phone/PhoneAppModel.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Phone/PhoneLifeCycle.swift, TextMouth/Phone/PhoneChapterNamingLifeCycle.swift, TextMouth/Phone/ReaderPhoneHooks.swift -->

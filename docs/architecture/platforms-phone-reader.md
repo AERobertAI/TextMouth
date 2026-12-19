@@ -111,3 +111,94 @@ The rest of the iPhone interface is in [The iPhone interface: announcements, tex
   - one a running sleep timer goes with (`ReaderViewModel.carriesSleepTimerOnAMove`), since closing the reader that owns the phone's one timer stops it without a word.
 - A feed's or folder's Open the next book in, and the global one, change nothing here: for a reader that cannot switch its window, `NextBookWindowRule.action` always answers `.openANewWindow`, which is the notification, and the session shows the book in place.
 - `PhoneListeningFlowTests` cover each of these on the Mac's test host, with a load a test can hold for the cases that turn on a book still loading.
+
+## Search in Book
+<!-- id: search-book; keys: reader controls, control grid, VoiceOver order, openSearch, gridRows; src: TextMouth/Phone/PhoneReaderState.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneBookSearch.swift, TextMouth/Phone/PhoneLaunchRequest.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouthProductionTests/PhoneReaderControlsTests.swift -->
+
+- `PhoneReaderControl.searchInBook` is the first item of Book Actions (`PhoneReaderControl.bookActionItems`), not a control of the grid.
+  Its label is "Search in Book", the Mac's command (`ShortcutAction.searchInBook.title`), and its hint is "Opens a search of the book's text."
+  (`PhoneBookSearchVocabulary`).
+  It opens `PhoneReaderSheet.search`.
+- `PhoneReaderModel.openSearch()` decides whether it opens, and returns true only when the book has text to search (`ReaderViewModel.canSearchText`).
+  - While the book loads, it says "Loading TITLE" with medium priority and opens nothing.
+  - For an audiobook with no transcript text, it says why, in the Mac's words (`ReaderViewModel.announceNoTextToSearch`), and opens nothing.
+  - For a text book that failed to load, it says nothing: that screen shows the failure in place of the controls.
+- The grid's rows are listed under Moves to another book, in [The iPhone reader's controls](platforms-phone-reader.md).
+  `testTheGridRowsKeepOrderAndPairs` pins their order, at most three to a row, Add bookmark, Bookmarks, and Headings together, each pair of moves in a row of its own, and Show text as last.
+
+### The search sheet and its typing pause
+<!-- id: search-sheet-typing-pause; keys: debounce, typing pause, Braille Screen Input, BookSearchModel, status line, regular expression; src: TextMouth/Platform/iOS/Views/Reader/PhoneSearchSheet.swift, TextMouth/Phone/PhoneBookSearch.swift, TextMouth/ViewModels/BookSearchModel.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Search/BookSearchWording.swift, TextMouth/Search/BookSearchEngine.swift, TextMouthProductionTests/PhoneBookSearchTests.swift, TextMouthProductionTests/BookSearchModelTests.swift -->
+
+- The sheet is `PhoneSearchSheet` (`Platform/iOS/Views/Reader/`), thin over `PhoneBookSearchSource` and over the Mac's `BookSearchModel` and `BookSearchEngine`.
+  - VoiceOver's order is the title, Back to Book, the field, the status line, the Match Case switch, the regular-expression switch, a "Search results" heading, and then the results in the order they lie in the book.
+    Match Case is bound to `BookSearchModel.matchCase`, with the Mac's label and hint (`BookSearchWording.matchCaseLabel`, `matchCaseHint`).
+  - The Mac's words are shared through `BookSearchWording` (`Search/BookSearchWording.swift`): the field's label "Search text" and its two hints, the switch's label "Use regular expression" and its hint, the "Search results" label, and Back to Book's hint "Close search and return to the book".
+    The Mac's sheet reads them from there too, with the values unchanged.
+  - Only what the phone adds is in `PhoneBookSearchVocabulary`: the button's hint, a result row's hint "Goes to this result."
+    (the Mac's "Activate to navigate to this result" names a gesture), and the typing pause.
+  - A text book's results say where the match is as a percent, the Mac's default.
+    There is no Display picker, and there is no clear-search button.
+  - Focus lands in the field 0.35 seconds after the sheet opens, unless VoiceOver has landed on a reader control meanwhile (the tickets, below).
+  - The field turns off capital letters and correction, so the listener's text goes in as typed.
+- A search waits for typing to pause for one second (`PhoneBookSearchVocabulary.typingPause`), as the Library's search does, so that a listener typing with a braille display or Braille Screen Input is not told "No matches" between letters.
+  The Mac waits a quarter second.
+  - `BookSearchModel` has a `debounceInterval` parameter for it, `init(corpus:debounceInterval:announce:)`.
+    `BookSearchModel.debounceInterval` is the default, 250 milliseconds, so the Mac's one call passes none and behaves as before.
+  - `PhoneBookSearchSource.makeModel(announce:)` passes the phone's second.
+  - `testNothingIsSaidUntilTypingHasPausedForASecond` sets the query, waits 0.6 seconds, and requires that the status is still "Searching…" with nothing said.
+    It would fail at 250 milliseconds.
+  - Each completed search says its status once, with low priority (`PhoneAnnouncer`), so typing is never cut off.
+    The status line holds the same words for anyone who flicks to it.
+
+### Going to a result, and the phone's words
+<!-- id: going-result-phone-words; keys: transcript jump, Return place, farewell, noTextToSearch, offersTranscription, isTranscribable; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderSheetContent.swift, TextMouthiOSTests/PhoneSheetFarewellTests.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Search/BookSearchWording.swift, TextMouth/Platform/iOS/Views/Reader/PhoneSearchSheet.swift, TextMouthProductionTests/PhoneReaderModelTests.swift -->
+
+- A result goes to its place with `ReaderViewModel.goToSearchResult(chapterIndex:characterOffset:inTranscript:)`, which the Mac's sheet now calls too, so one place decides the move.
+  A transcript's result moves the audio to the start of the sentence holding the match, and any other book's moves the place to the match.
+  - The Return place is kept, the sheet closes, and the session counts the book as opened (`PhoneReaderModel.noteJumped`).
+  - What the jump says is collected and said after the sheet has closed (`PhoneSheetFarewell`).
+    A transcript jump says "Moved to TIME, HEADING."
+    (`BookSearchWording.movedTo(time:location:)`), and a text book's jump says nothing beyond what the reader says, as on the Mac.
+    It plays on from the result if Auto-play after navigation is on.
+  - Back to Book, and the sheet disappearing any other way, stop a search still running (`cancelSearch()`), so nothing is said for a sheet that is gone.
+- `PhoneSheetFarewell.say` joins a sheet's sentences into one announcement.
+  When playback is waiting, `PhoneAnnouncementWait` watches for VoiceOver to finish those exact words.
+  The book it is asked to start, after the Sleep Timer or a Magic Tap, starts at that finish or at an interruption, or after `PhoneSleepTimerModel.longestWaitBeforePlaying` (four seconds), whichever comes first.
+  Without VoiceOver, or with nothing to say, it starts at once.
+- `offersTranscription` is a parameter of `BookSearchWording.noTextToSearch` and `ReaderViewModel.announceNoTextToSearch`, true by default.
+  The Mac's words name its Book menu, which the phone has not (its Transcribe Audio… is in Book Actions), so `openSearch()` passes false.
+  - An audiobook with no transcript hears "TITLE has no transcript to search." and not the Mac's "Transcribe it first, with Transcribe Audio."
+  - A stale transcript hears its reason without "Transcribe it again, then search the new transcript."
+  - Two tests in `PhoneReaderModelTests` pin it: a packaged audiobook that `isTranscribable` must not mention "ranscribe" on the phone, and the Mac's words must still name the command.
+  - The phone's words for a held edit still mention "your editor" and "content.md".
+    The phone cannot hold an edit, so this is a follow-up only.
+
+### Focus requests and their tickets
+<!-- id: focus-requests-their-tickets; keys: focus ticket, VoiceOver focus, sheet close, focus return, 0.35 seconds; src: TextMouth/Phone/PhoneFocusRequests.swift, TextMouth/Phone/PhoneFocusPolicy.swift, TextMouth/Platform/iOS/Views/PhoneFocusRegistry.swift, TextMouth/Platform/iOS/Views/Reader/PhoneSearchSheet.swift, TextMouthProductionTests/PhoneFocusRequestsTests.swift -->
+
+- The focus requests are `PhoneFocusRequests` (`Phone/PhoneFocusRequests.swift`), a plain value with no clock, which the Mac's tests drive by calls alone, and `PhoneFocusRegistry` (`Platform/iOS/Views/`), which observes VoiceOver's landings.
+  - A request that waits 0.35 seconds takes a ticket (`request()`, through `PhoneFocusRegistry.beginRequest()`), and asks for it back when its time comes (`claim(_:)`, through `claimRequest(_:)`).
+    It posts only if the ticket is still good.
+  - VoiceOver landing on any of the reader's controls (`PhoneControlKind`) spends every ticket still waiting, since that is the listener's own move (`focusLanded(on:)`).
+  - A landing on Back or the title cancels nothing.
+    The spec said "Any focus event cancels a request still waiting", and now says what the code does.
+    `PhoneFocusPolicy` already exempted those two, and cancelling on them could stop focus from ever returning after a sheet closes.
+    This needs a phone to check.
+  - The sheet's focus into its field, the alert's and Speech Stopped's returns, and a sheet's return to its control all go through the tickets.
+    The Library's list-focus helper is not wired to them.
+  - `PhoneFocusRequestsTests` has six cases, including every kind of control, so a control whose landing fails to cancel is named.
+    Nothing tests the iOS posting path.
+  - Unverified: whether VoiceOver lands on another reader control by itself as a sheet finishes closing.
+    If it does, the return of focus is cancelled by VoiceOver rather than the listener.
+
+### Closing one reader, and where tests are
+<!-- id: closing-one-reader-where-tests; keys: closeBook, Remove from Library, Now Playing, leaveReader, testing; src: TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouthProductionTests/PhoneSessionTests.swift -->
+
+- `PhoneSession.closeBook(id:)` closes only that book's reader.
+  A book on screen with another behind it hands the screen to the one behind, as Back does (`leaveReader`), and a book that is not open does nothing.
+  The Library's Remove calls it (`PhoneLibraryView`), so removing the book that plays behind the screen no longer stops the other.
+  - `PhoneSessionTests` pin four cases: the book behind, the book on screen, the only book, and a book not open.
+  - The on-screen case also checks which reader Now Playing follows, but with only two readers it passes with or without the hand-over, so it does not prove it.
+    A third reader would.
+- How the session shows the next book in place, and which books Back leaves open, is under The session's move to another book in place, in [The iPhone reader's controls](platforms-phone-reader.md).
+- The tests are in [Testing the iPhone app](../developer/testing-iphone.md).

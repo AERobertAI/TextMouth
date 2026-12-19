@@ -4,6 +4,44 @@
 Part of [Media playback](media-playback.md).
 An audiobook's pitch is its own, apart from the voice's: how it is set and kept is in [Preferences](preferences.md#the-default-audiobook-speed-and-pitch).
 
+## Audiobook playback and its failures
+<!-- id: audiobook-playback-failures; keys: audio player, M4B, MP3, chapter end, retry, DAISY, stopped responding; src: TextMouth/Services/AudioPlaybackService.swift, TextMouth/Parsers/AudioSegment.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Services/SleepTimerService.swift -->
+
+Audiobook playback, and its failures.
+
+- Owner: each reader's AudioPlaybackService, which plays files with an AVQueuePlayer at a speed held to the steps AudioSpeed.normalized(_:) allows.
+  A chapter is a whole file, a time range within one, or, in a segmented book such as a DAISY audiobook, a section (AudioSegment) holding a list of clips, each a time range of a file.
+  The service's playClips(_:fromChapterTime:) plays a section's clips one after another as one chain (AudioClipChain), timed from the chapter's start whichever clip and file are playing.
+  DAISYAudioConverter (Parsers/DAISYParser+Audio.swift) gathers every clip a heading plays, up to the next heading and across files, when the book is imported, and the content index records and validates every clip.
+  The service's setFileAfterCurrent(_:) names the file that plays after the loaded one, so that at the loaded file's end the player rolls straight on into it rather than starting a new player.
+  The name is forgotten on any load, clip end, stop, or failure, and never queued during a clip chain.
+  A file named with under 0.1 s of real time left in the loaded file is not queued but played by the next chapter's own load on a new player, and one named before that length is known waits for it (`AudioFollowingFilePolicy`, B67).
+  AVFoundation's queue lost a file inserted 7 ms before an item's end, a race Apple documents nothing for; the 0.1 s is a guess, and the policy's comment has the measurements.
+  The reader names the next chapter's file as each chapter's audio starts, and again as this reader's sleep timer is set or cancelled (nameFileAfterCurrentChapter()), in a multi-file audiobook only, whose chapters are whole files, and only while its own chapter's file plays.
+  It names none where playback may have to stop or wait at the chapter's end (fileAfterCurrentChapter):
+  - at the last chapter,
+  - while this reader's sleep timer stops playback at the chapter's end, as one set for the end of the heading does in an audiobook, whose every chapter begins with its heading (SleepTimerService.stopsPlaybackAtChapterEnd(endingTheHeading:endingTheBook:ownedBy:)),
+  - or when the next chapter's file is only in the cloud (chapterHasFileOnlyInCloud(_:)).
+  The reader takes the next chapter in the same turn of the main queue in which the service reports the end and adopts the queued file, and the service ignores that file's clock until then, so the cursor never runs back to the start of the chapter that ended.
+  A file named while it was on this Mac that has gone back to the cloud by its turn is stopped as its chapter begins, and the chapter downloads first, as any chapter only in the cloud does.
+  Every file opens as an AVURLAsset with precise duration and timing (AudioPlaybackService.playerAssetOptions(for:), AVURLAssetPreferPreciseDurationAndTimingKey, ST06): without it,
+  - a variable-bit-rate MP3 made without a Xing header has a duration estimated from its size and its first frames,
+  - and seeks land seconds from where they were asked,
+  - and seekPlayer clamps to the shorter duration, which moved a saved place back.
+  Measured on a 3-hour pink-noise MP3 of that kind, the estimate was 78 seconds short and loaded in 1 to 18 ms, while precise timing loaded in a median 0.13 seconds; with a Xing header the two agree.
+  The url stays a parameter so that a size limit could return, decided in that one place.
+- Who may write it: the reader (playAudioChapter, setAudioSpeed, setAudioPitch, retryAudioPlayback).
+  An audiobook's pitch is made by a tap in each item's audio mix, and costs 93 ms (see [An audiobook's pitch](media-playback-audio-pitch.md)).
+- How others observe it: what plays ends once.
+  Every load, play from a time, seek, stop, and finish begins a new play (AudioPlaybackGeneration), and AudioEndNoticePolicy judges each of AVFoundation's end-of-file notices by the generation and the playhead read when it was posted.
+  - The notice ends the play under way;
+  - or it is held while playback is paused, and finishes the play when it resumes;
+  - or it is ignored, when it was posted during an earlier play;
+  - or, as the late end of an earlier playthrough of the same file, it is ignored while the play under way starts again on a fresh player.
+  onPlaybackFinished is called once for each play that runs to its end, never while paused.
+  A file that cannot be played is reported through one channel, AudioPlaybackService.failure (an AudioPlaybackFailure naming the file) and onPlaybackFailed, and never also as finished.
+  Playback stops where it was, and the reader publishes audioPlaybackFailure, which shows an alert with Retry.
+
 ## The tap that shifts the pitch
 <!-- id: audio-pitch-tap; keys: MTAudioProcessingTap, AUNewTimePitch, real-time thread, AVAudioMix, setPitch, PostEffects, runAtPlaybackSpeed, pitchCents; src: TextMouth/Services/AudioPitchTap.swift, TextMouth/Services/AudioPitch.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/Services/AudioEngineService.swift -->
 

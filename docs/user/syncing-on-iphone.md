@@ -82,7 +82,7 @@ If iCloud Drive can't use cellular data, connect to Wi-Fi."
 Each book fetched is left out of the iPhone's iCloud Backup, since its files are in the sync folder already.
 
 ## Saving space on the iPhone
-<!-- id: iphone-saving-space; keys: Books on this device, Books you open or keep, 7 days, Remove Download, stepper, Keep the reading list's books; src: TextMouth/Views/Settings/SyncSpaceControls.swift, TextMouth/Phone/PhoneReadingListOptions.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSyncSettingsSection.swift, TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift -->
+<!-- id: iphone-saving-space; keys: Books on this device, Books you open or keep, 7 days, Remove Download, stepper, Keep the reading list's books, Remove from Library; src: TextMouth/Views/Settings/SyncSpaceControls.swift, TextMouth/Phone/PhoneReadingListOptions.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSyncSettingsSection.swift, TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Phone/PhoneRowWording.swift, TextMouth/Models/RemovalWording.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/Views/Library/PhoneFolderDeleteSheet.swift -->
 
 The Sync section, once sync is on, has the Mac's two settings with the iPhone's first values: Books on this device is Books you open or keep, and Remove unopened downloads after is 7 days.
 The days are one adjustable element: VoiceOver reads its label, value, and hint, and each step says the new value once.
@@ -96,9 +96,14 @@ Turned off, it stops those downloads and removes nothing, and a book on the list
 Turned on again, it acts at the next sync.
 [Syncing your library](syncing-your-library.md) says what the settings do and when a download is never removed.
 
-Remove Download is a row action and a button in Book Information, for a book whole on the iPhone.
+Remove Download is a row action and a button in Book Information, for a book whole on the iPhone, and is the way to free space on the iPhone without removing the book from your library.
 A refusal is an alert in words, and the iPhone never downloads over cellular data to check a copy: it says the book waits for Wi-Fi.
 Stop Syncing's question counts the books only in iCloud Drive, as the Mac's does.
+
+Delete Permanently in the Remove Book? alert deletes the book and its files from the iPhone.
+With sync off, the alert ends with "Your Mac's library isn't touched."
+With sync on, it ends with "Sync is on, so the book is removed from your Mac's library too."
+With sync on, choosing Delete Everything Permanently under Delete Folder… brings a second question ending with "Sync is on, so what you remove here is also deleted on your other devices."
 
 ## What isn't synced yet on the iPhone
 <!-- id: iphone-not-yet; keys: settings, feeds, text edits, Remove Download; src: TextMouth/Models/Sync/SyncProjection.swift; status: incomplete; issues: FR43 -->

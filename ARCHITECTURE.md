@@ -11,8 +11,8 @@ Each part below is a page of its own under docs/architecture, so an agent can re
 - [The parts of the app](docs/architecture/parts-of-the-app.md)
 - [The libraries](docs/architecture/libraries.md): the six libraries, their layers, and their rules.
 - [The two apps and the platform folders](docs/architecture/platforms.md)
-  - [The iPhone interface: announcements, text, sheets, and search](docs/architecture/platforms-phone-interface.md)
-  - [The iPhone reader's controls: Book Actions, the timer, and the skips](docs/architecture/platforms-phone-reader.md)
+  - [The iPhone interface: announcements, text, and sheets](docs/architecture/platforms-phone-interface.md)
+  - [The iPhone reader's controls: Book Actions, the timer, skips, and search](docs/architecture/platforms-phone-reader.md)
   - [Feeds on the iPhone: rows, the hub, and focus](docs/architecture/platforms-phone-feeds.md)
   - [Recording and the audio editor on the iPhone](docs/architecture/platforms-phone-recording-editing.md)
 - [Launch](docs/architecture/launch.md)
@@ -46,7 +46,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
 - [Media playback](docs/architecture/state/media-playback.md)
   - [Speech starts after a stop or a pause](docs/architecture/state/media-playback-speech-stops.md)
   - [The speech engine's queue](docs/architecture/state/media-playback-engine-queue.md)
-  - [An audiobook's pitch](docs/architecture/state/media-playback-audio-pitch.md)
+  - [Audiobook playback, failures, and pitch](docs/architecture/state/media-playback-audio-pitch.md)
   - [Voices](docs/architecture/state/voices.md)
 - [The formatted Book content](docs/architecture/formatted-text.md): the web page, its map, and focus.
   - [Web links and a text of its own](docs/architecture/formatted-text-links.md)
@@ -60,8 +60,8 @@ Each entry names a kind of state, then its owner, who may write it, how others o
 
 ### Imports
 
-- [Imports](docs/architecture/state/imports.md): the import itself, its progress, questions, and folders.
-  - [Duplicates](docs/architecture/state/imports-duplicates.md): unanswered duplicates, and Replace Existing.
+- [Imports](docs/architecture/state/imports.md): the import itself, its progress, and folders.
+  - [Duplicates](docs/architecture/state/imports-duplicates.md): import questions, duplicates, and Replace Existing.
   - [Web sources](docs/architecture/state/web-sources.md): Add from URL, Reload from Web, and reader mode.
   - [DAISY 3 books](docs/architecture/state/imports-daisy.md): several DTBook files, and SMIL clocks.
   - [Audio](docs/architecture/state/imports-audio.md): manifests, conversion, playlists, Ogg, and chapters.

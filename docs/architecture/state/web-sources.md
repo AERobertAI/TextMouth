@@ -50,7 +50,8 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
 - A reload never replaces the copy with an error: any status but a success, a failed connection, and a file of another kind (a sign-in page, a moved file) keep the book and record why in `lastProblem`.
   A copy's kind is told as the import tells it, so a book kept as braille reloads from an eBraille `.epub` (see [The eBraille import](imports-ebraille.md#the-ebraille-import)).
   A page holding a quarter of the book's words or less (`WebPageText.isFarLess`), or whose title reads as an error's while the book's does not (`readsAsError`), is asked about first (Replace or Keep My Copy), and the copy waits in its folder for the answer.
-- A replacement is Replace Existing's (`replaceBook`): places move to the new text, an Edit Text change is kept beside it as a copy, and no earlier version is kept.
+- A replacement is Replace Existing's (`replaceBook`): places move to the new text, the same announcement reports the update and where any edited text was kept.
+  The previous source file is discarded.
   A page is compared with the book's own copy read the same way.
 - A text book open in a reader is reloaded in place, read again as Redo Text Extraction reads an open book (`reloadInPlace`, `Book.reloadsInPlace`).
   An audiobook open in a reader, a book being transcribed or exported, and a book while storage work is held or its text is read again, wait (`webReloadRefusal(of:)`).
