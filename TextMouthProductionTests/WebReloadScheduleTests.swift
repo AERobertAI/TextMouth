@@ -409,21 +409,54 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
     /// that text beside the new copy, as every reload does, and says
     /// nothing of it aloud: TextMouth's own work is silent.
     func testAScheduledReloadKeepsAnEditWithoutSpeaking() async throws {
+        let (model, book) = try await libraryWithAnEditedPage()
+
+        var outcome: WebReloadOutcome?
+        let heard = await spoken { outcome = await model.reloadFromWeb(bookID: book.id, network: network, origin: .scheduled) }
+
+        let copy = try theKeptCopy(of: book, in: model)
+        XCTAssertEqual(outcome, .updated(updatedKeeping(copy)))
+        XCTAssertEqual(heard, [], "TextMouth's own reload spoke")
+    }
+
+    /// From a menu, a reload that kept an edit says both in one
+    /// announcement: said apart, that the book was updated would cut off
+    /// where the edit is (B85).
+    func testAMenusReloadSaysInOneMessageWhereAnEditWasKept() async throws {
+        let (model, book) = try await libraryWithAnEditedPage()
+
+        let heard = await spoken { await model.reloadFromWebSayingOutcome(bookID: book.id, network: network) }
+
+        let copy = try theKeptCopy(of: book, in: model)
+        XCTAssertEqual(heard, ["Checking the address…", updatedKeeping(copy)])
+    }
+
+    /// A library with the page of "/harbour", its text edited since; a
+    /// reload finds the page changed.
+    private func libraryWithAnEditedPage() async throws -> (model: LibraryViewModel, book: Book) {
         server.serve("/harbour", page(WebTestPages.article()), page(changedArticle))
         let model = makeLibrary()
         let book = try await addPage("/harbour", to: model)
         let cache = MarkdownCacheService.cacheURL(for: book)
         let edited = try String(contentsOf: cache, encoding: .utf8) + "\n\nMy own note: check the winter timetable.\n"
         try edited.write(to: cache, atomically: true, encoding: .utf8)
+        return (model, book)
+    }
 
-        var outcome: WebReloadOutcome?
-        let heard = await spoken { outcome = await model.reloadFromWeb(bookID: book.id, network: network, origin: .scheduled) }
+    /// The one copy of its edited text that a reload kept beside `book`'s
+    /// new text.
+    private func theKeptCopy(of book: Book, in model: LibraryViewModel) throws -> URL {
+        let cache = MarkdownCacheService.cacheURL(for: try current(book, in: model))
+        let copies = LibraryIndexQuarantine.existingCopies(of: cache, marker: TextMouthPaths.keptTextCopyMarker)
+        XCTAssertEqual(copies.count, 1, "the edit was not kept once beside the new text")
+        return try XCTUnwrap(copies.first)
+    }
 
-        XCTAssertEqual(outcome, .updated("“The Morning Ferry - Harbour Gazette” was updated from the web."))
-        XCTAssertEqual(heard, [], "TextMouth's own reload spoke")
-        let after = try current(book, in: model)
-        let copies = LibraryIndexQuarantine.existingCopies(of: MarkdownCacheService.cacheURL(for: after), marker: TextMouthPaths.keptTextCopyMarker)
-        XCTAssertEqual(copies.count, 1, "the edit was not kept beside the new text")
+    /// What a reload of `libraryWithAnEditedPage` says: that the book was
+    /// updated, and that `copy` holds the edit.
+    private func updatedKeeping(_ copy: URL) -> String {
+        "“The Morning Ferry - Harbour Gazette” was updated from the web. "
+            + "Its earlier text was kept as \(copy.lastPathComponent), in the book's package."
     }
 
     // MARK: - The Reload Pop-Up

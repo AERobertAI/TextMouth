@@ -1,0 +1,71 @@
+import XCTest
+
+/// Why a test that turns VoiceOver on stops when VoiceOver does not start, or a press never takes: thrown, so the test
+/// fails with the record's lines.
+struct VoiceOverTestStopped: Error, CustomStringConvertible {
+    /// What did not happen.
+    let what: String
+    /// The record's lines so far.
+    let lines: [String]
+
+    var description: String {
+        "\(what):\n" + lines.joined(separator: "\n")
+    }
+}
+
+/// What the interface tests that turn VoiceOver on share: how a control is pressed under it, and how it is listened to.
+/// Every such test follows the probe's rule to the letter (`VoiceOverProbeUITests`).
+@available(iOS 27.0, *)
+extension TextMouthUITestCase {
+    /// Presses `element` as a VoiceOver user does: a tap, which with VoiceOver on moves VoiceOver to it, then a double
+    /// tap, which presses what VoiceOver is on; waits for `isDone`. A tap that pressed the element by itself is written,
+    /// and no double tap follows it, which would press whatever took its place.
+    func pressUnderVoiceOver(
+        _ element: XCUIElement,
+        called name: String,
+        until isDone: () -> Bool,
+        service: XCUIVoiceOverService,
+        record: VoiceOverProbeRecord
+    ) throws {
+        record.action("tap \(name)") { element.tap() }
+        record.speech("currentSpeech after the tap on \(name)") { try service.currentSpeech() }
+        if wait(1, until: isDone) {
+            record.note("the tap on \(name) pressed it by itself")
+            return
+        }
+        record.action("doubleTap \(name)") { element.doubleTap() }
+        guard wait(10, until: isDone) else {
+            throw VoiceOverTestStopped(what: "The press on \(name) never took", lines: record.lines)
+        }
+    }
+
+    /// Waits at most `seconds` for `isDone`, asking every tenth of a second; returns whether it came.
+    private func wait(_ seconds: TimeInterval, until isDone: () -> Bool) -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        while !isDone() {
+            guard Date() < end else { return false }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        return true
+    }
+
+    /// What VoiceOver says by itself for `seconds` after `what`, asked every `interval`: each answer, in order.
+    /// `currentSpeech` gives the last thing VoiceOver said, so an answer may repeat the one before it.
+    func listen(
+        _ service: XCUIVoiceOverService,
+        record: VoiceOverProbeRecord,
+        after what: String,
+        for seconds: TimeInterval,
+        every interval: TimeInterval = 0.25
+    ) -> [String] {
+        var heard: [String] = []
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end {
+            RunLoop.current.run(until: Date().addingTimeInterval(interval))
+            if let words = record.speech("currentSpeech after \(what)", { try service.currentSpeech() }) {
+                heard.append(words)
+            }
+        }
+        return heard
+    }
+}

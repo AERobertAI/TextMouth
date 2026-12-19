@@ -485,6 +485,35 @@ final class CollectionImportTests: XCTestCase {
         XCTAssertTrue(tried.wasCancelled)
     }
 
+    /// The overlay's Cancel takes an archive's question away, and nothing
+    /// said that the import had ended (B85). The question's own Cancel, which
+    /// the listener presses in its sheet, still adds no words.
+    @MainActor
+    func testTheOverlaysCancelAtAnArchivesQuestionIsToldOf() throws {
+        let zip = try protectedZip(twoBooks, named: "Two Locked Books.zip")
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library()
+
+        /// What is heard of the archive's import, which `cancel` ends as it asks for the password.
+        func heard(after cancel: () -> Void) -> [String] {
+            recordingAnnouncements {
+                model.importZipAsync(from: zip, toFolder: "")
+                XCTAssertTrue(eventually(within: 30) { model.collectionQuestion != nil }, "the archive never asked")
+                cancel()
+                waitForQueuedImports(in: model)
+                waitForWordsAfterAnswers()
+            }.announcements.map(\.message)
+        }
+
+        // The question says its title as it comes up.
+        let asked = "Unlock “Two Locked Books.zip”"
+        XCTAssertEqual(heard { model.cancelCollectionQuestion() }, [asked])
+        XCTAssertEqual(heard { model.cancelImports() }, [asked, "Cancelling...", "Import cancelled."])
+        XCTAssertNil(model.collectionQuestion)
+        XCTAssertFalse(model.showError, model.errorMessage ?? "")
+        XCTAssertTrue(model.library.books.isEmpty)
+    }
+
     @MainActor
     func testTheLargeQuestionAnswersOnceAndCancelAnswersNil() {
         let model = LibraryViewModel(initializeServices: false)

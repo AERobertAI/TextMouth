@@ -10,6 +10,7 @@ final class TextMouthTestBundle: NSObject {
     override init() {
         super.init()
         XCTestObservationCenter.shared.addTestObserver(ConfigSaveFlush.shared)
+        XCTestObservationCenter.shared.addTestObserver(SharedLibraryReset.shared)
         XCTestObservationCenter.shared.addTestObserver(ReaderWindowLeakCheck.shared)
         XCTestObservationCenter.shared.addTestObserver(DataDirectoryLeakCheck.shared)
         XCTestObservationCenter.shared.addTestObserver(HostedSandboxCleanup.shared)

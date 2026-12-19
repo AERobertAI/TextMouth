@@ -386,15 +386,20 @@ extension LibraryViewModel {
             try? FileImportService.deleteBookPackage(copy)
             return .kept("")
         }
-        // TextMouth's own reload keeps an edit beside the new copy as any reload does, but says nothing aloud.
-        let outcome = await replaceBook(
-            book.id, with: copy, whileOpenInReader: isFirstLoad, saysWhereTextWasKept: origin == .listener
-        )
+        let outcome = await replaceBook(book.id, with: copy, whileOpenInReader: isFirstLoad)
         if let reason = outcome.failureMessage {
             return keepCopy(of: book, because: reason, logging: "the new copy could not take its place", host: host, origin: origin) // l10n: no (debug log text)
         }
         DiagnosticLog.event(.storage, "\(Self.webReloadedLogTag): \(book.title) (\(host)): the changed copy took its place")
-        return .updated(WebSourceWording.updated(bookTitle: book.title))
+        return updated(book, adding: outcome.message)
+    }
+
+    /// What a reload that changed `book` came to: that it was updated and,
+    /// in the same message, `clauses`, what the listener needs to know of
+    /// it, such as where an edit was kept. Said apart, one would cut off the
+    /// other (B85).
+    private func updated(_ book: Book, adding clauses: String?) -> WebReloadOutcome {
+        .updated(SentenceWording.joined([WebSourceWording.updated(bookTitle: book.title), clauses].compactMap { $0 }))
     }
 
     /// Whether TextMouth's own reload of `book` (`origin` `.scheduled`)
@@ -437,7 +442,7 @@ extension LibraryViewModel {
             row.webSource = source
             if let checksum, checksumIsFree { row.md5Hash = checksum }
         }
-        return .updated(SentenceWording.joined([WebSourceWording.updated(bookTitle: book.title)] + (clauses.map { [$0] } ?? [])))
+        return updated(book, adding: clauses)
     }
 
     /// Records that `book`'s copy was kept for `reason`, a sentence, in its

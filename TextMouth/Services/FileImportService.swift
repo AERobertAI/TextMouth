@@ -88,8 +88,17 @@ struct ImportedBook {
     var isFromWeb = false
     /// How the naming of a talking book's chapters from its audio went, when
     /// the import tried it (FMT63); nil for every other import. Said once as
-    /// the import ends (`ImportProgress.end(_:chapterNaming:)`).
+    /// the import ends (`ImportProgress.endHoldingAnnouncement`).
     var chapterNaming: ChapterNamingReport?
+    /// Whether the book's package is a copy this import made of a TextMouth
+    /// package, so it may be removed again should the library refuse the
+    /// book (B85). False for every other import, and above all for a package
+    /// Remove from Library Only kept, which its import takes back where it
+    /// lies: that one is the listener's.
+    var packageIsOwnCopy = false
+    /// Directory seen before publication or reinstatement. A new occupant
+    /// of the same path must never be deleted or marked removed on refusal.
+    var packageIdentity: FileIdentity?
 
     /// Whether the original file must stay exactly where it is: an import
     /// that left chapters or pages out never deletes it or offers to,
@@ -564,8 +573,7 @@ struct ZipImportResult {
             sentences.append(InterfaceText.line("zipImportResult.failureSummary.importedCount", "Imported \(number: books.count) books, but \(sections.joined(separator: "\n"))"))
         } else if cancellation != .whileExtracting {
             // A cancellation alone: say what came of the books before it.
-            // Translators: Sentence of the alert about a ZIP batch that was cancelled after it imported some books. %lld is the number of books imported.
-            sentences.append(InterfaceText.line("zipImportResult.failureSummary.imported", "Imported \(number: books.count) books."))
+            sentences.append(ImportProgressWording.imported(books.count))
         }
         let text = SentenceWording.joined(sentences)
         // The original's notice is a paragraph of its own.
