@@ -599,7 +599,7 @@ final class FolderSafetyTests: XCTestCase {
 
             /// Presses OK in the alert, and waits until it has closed, as the
             /// next message would.
-            func closeAlert() async {
+            @MainActor func closeAlert() async {
                 viewModel.showError = false
                 let hasClosed = await eventually(timeout: 10) { !viewModel.isAlertUp }
                 XCTAssertTrue(hasClosed, "the alert never closed")
