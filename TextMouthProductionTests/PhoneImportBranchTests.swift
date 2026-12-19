@@ -158,17 +158,17 @@ final class PhoneImportBranchTests: XCTestCase {
         let end = try Self.iOSBranch(after: "static func announceEnd(_ words: String) {", in: source)
         XCTAssertTrue(end.contains("VoiceOverAnnouncer.announce(words, priority: unaskedPriority)"))
         let isAwaited = "let isAwaited = ranLong || state.isCancelling || chapterNaming != nil"
-        XCTAssertTrue(try Self.iOSBranch(after: isAwaited, in: source).contains("let isSaidAtOnce = true"))
+        XCTAssertTrue(try Self.iOSBranch(after: isAwaited, in: source).contains("let saysOneBookAtOnce = true"))
         // The Mac's lines, in their #else branches.
         XCTAssertTrue(source.contains("    #else\n    static let unaskedPriority = NSAccessibilityPriorityLevel.medium\n    #endif"))
-        XCTAssertTrue(source.contains("        #else\n        let isSaidAtOnce = isAwaited\n        #endif"))
+        XCTAssertTrue(source.contains("        #else\n        let saysOneBookAtOnce = isAwaited\n        #endif"))
     }
 
     /// The phone's alert for a failed import is titled Nothing Imported; the
     /// Mac's has no title, as before.
     func testAFailedImportsAlertIsTitledOnThePhone() throws {
         let source = try Self.source("ViewModels/LibraryViewModel+Import.swift")
-        let branch = try Self.iOSBranch(after: "importProgress.endHoldingAnnouncement(.failure)", in: source)
+        let branch = try Self.iOSBranch(after: "private func presentImportError(_ error: Error) {", in: source)
         XCTAssertTrue(branch.contains("presentAlert(error.localizedDescription, title: ImportProgressWording.nothingImportedTitle)"))
         XCTAssertTrue(source.contains("        #else\n        presentAlert(error.localizedDescription)\n        #endif"))
     }

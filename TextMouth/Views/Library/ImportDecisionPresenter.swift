@@ -24,6 +24,45 @@ extension ImportOrigin {
     }
 }
 
+/// Where the listener is, which says whether the words of an import are
+/// heard, and whether an alert or a question would cut them off (B85).
+enum ListenerPlace {
+    /// Not in TextMouth or, on the Mac, in no window of it: VoiceOver speaks
+    /// nothing that it announces.
+    case away
+    /// Where the library's alert and the import questions come up: anywhere
+    /// on the iPhone; on the Mac, in a Library window or the sheet over it.
+    case library
+    /// In another window of the Mac's, such as a reader's, where the alerts
+    /// and questions of the Library window are not heard.
+    case elsewhere
+
+    /// Where the listener is now. A process hosting tests has no window in
+    /// front, so there it is the library.
+    @MainActor static var current: ListenerPlace {
+        guard !TextMouthRuntime.current.isHostedTest else { return .library }
+        guard PlatformApplication.isActive else { return .away }
+        #if os(macOS)
+        guard (PlatformApplication.keyWindow ?? PlatformApplication.mainWindow) != nil else { return .away }
+        let libraryWindows = LibraryWindowRouter.shared.registeredLibraryWindows
+        return libraryWindows.contains { ImportDecisionPresenter.userIsIn($0) } ? .library : .elsewhere
+        #else
+        return .library
+        #endif
+    }
+
+    /// Posted as the listener comes back to TextMouth or, on the Mac, goes to
+    /// another of its windows. The key window becomes key anew each time the
+    /// Mac's app comes to the front, so its one notification is both.
+    static var arrivalNotification: Notification.Name {
+        #if os(macOS)
+        NSWindow.didBecomeKeyNotification
+        #else
+        PlatformApplication.didBecomeActiveNotification
+        #endif
+    }
+}
+
 extension View {
     /// Asks the import questions (TODO I01) that the Library window `window`
     /// is to ask, one at a time in a sheet (`ImportDecisionPresenter`).

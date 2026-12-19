@@ -97,12 +97,12 @@ extension LibraryViewModel {
     ///   - request: What the book's import was asked to do.
     ///   - finishedWords: What VoiceOver hears as the import ends, held by
     ///     `ImportProgress.endHoldingAnnouncement(_:chapterNaming:)`: told
-    ///     once the book is in the library (`tellEnd(_:isToldOtherwise:)`),
-    ///     now, or when the question's answer keeps the copy; never when the
-    ///     copy is discarded (B69).
+    ///     when the question's answer keeps the copy, and never when the copy
+    ///     is discarded (B69).
     /// - Returns: Whether the library now lists the book
-    ///   (`listImportedBook(_:)`); false when its question was queued instead
-    ///   or the library already held the same row.
+    ///   (`listImportedBook(_:)`), and the caller tells of it; false when its
+    ///   question was queued instead or the library already held the same
+    ///   row.
     @discardableResult
     func addBookCheckingDuplicate(
         _ book: Book,
@@ -127,9 +127,7 @@ extension LibraryViewModel {
             ask(ImportDecision(kind: .duplicate(duplicate), request: request))
             return false
         }
-        guard listImportedBook(book) else { return false }
-        tellEnd(finishedWords, isToldOtherwise: warning != nil || request.opensAfterImport || request.addsToReadingList)
-        return true
+        return listImportedBook(book)
     }
 
     /// Marks the package of `book`, a duplicate's new copy, as waiting for

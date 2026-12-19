@@ -268,6 +268,9 @@ final class LibraryViewModel: ObservableObject {
     /// (`bringWhatWaitsOnceClosed()`). The import and question code adds to
     /// it.
     var importWordsToTell = ImportWordsToTell()
+    /// Where the listener is now, which those words wait for (`wordsWait`);
+    /// a test says where.
+    var listenerPlace: @MainActor () -> ListenerPlace = { .current }
 
     /// The question about protected books being added, while one waits for
     /// its answer (FR41, `ImportPasswordRequest`); each Library window shows it as a sheet.
@@ -600,9 +603,9 @@ final class LibraryViewModel: ObservableObject {
         observeReadingListKeeping()
         // The import overlay follows the import queue (FR10).
         observeImportActivity()
-        // What imports have to tell waits while TextMouth is not in front
-        // (B85).
-        observeTheListenersReturn()
+        // What imports have to tell waits until the listener is where it
+        // is heard (B85).
+        observeTheListenersPlace()
         // Speak Import Progress, from any window (FR10).
         observeImportProgressRequests()
         // Speak Download Progress, from any window (FR10's feed half).
@@ -733,15 +736,22 @@ final class LibraryViewModel: ObservableObject {
     // MARK: - What Imports Have Left to Tell
 
     /// Whether what imports have to tell must wait: for the listener to come
-    /// back to TextMouth, or for a question or the iPhone's alert to be gone,
-    /// since as one comes up or goes VoiceOver moves, which cuts off words.
-    private var wordsWait: Bool { !VoiceOverAnnouncer.isHeard() || isImportAsking || questionsWaitForAlert }
+    /// back to TextMouth, or for the question or the alert where they are to
+    /// be gone. As one comes up or goes VoiceOver moves, which cuts off words,
+    /// and words would cut off what it reads there.
+    private var wordsWait: Bool {
+        switch listenerPlace() {
+        case .away: return true
+        case .library: return isImportAsking || showError || questionsWaitForAlert
+        case .elsewhere: return false
+        }
+    }
 
     /// Has VoiceOver say `sentence`, which the listener needs to hear of a
-    /// book that came in: after the speech under way or, while a question is
-    /// being asked, once the last is answered. The press that answers one
-    /// closes its sheet or brings the next, and either would cut off words
-    /// said with the press (B85), as the iPhone's alert would.
+    /// book that came in: after the speech under way or, while it must wait
+    /// (`wordsWait`), once nothing keeps it. The press that answers a
+    /// question closes its sheet or brings the next, and either would cut off
+    /// words said with the press (B85), as an alert would.
     func tellOfImport(_ sentence: String) {
         guard wordsWait else {
             VoiceOverAnnouncer.announce(sentence, priority: ImportProgress.unaskedPriority)
@@ -752,22 +762,29 @@ final class LibraryViewModel: ObservableObject {
 
     /// Has VoiceOver hear `end`, the end of an import: at once, or with the
     /// others left to tell, once no import is left or what they wait for is
-    /// over. One that would be left is dropped when `isToldOtherwise`, as an
-    /// alert, the reader the book opens in, or the reading list's words tell
-    /// of it.
-    func tellEnd(_ end: ImportEndWords?, isToldOtherwise: Bool) {
+    /// over. One that would be left, and says only that a book came in, is
+    /// dropped when `isToldOtherwise`: the reader the book opens in, or the
+    /// reading list's words, tell of it.
+    ///
+    /// Called once the import has raised its alert and its questions, which
+    /// the words then wait for: the sheet that comes up for them would cut
+    /// off words said before it (B85).
+    func tellEnd(_ end: ImportEndWords?, isToldOtherwise: Bool = false) {
         guard let end else { return }
         if end.isSaidAtOnce, !wordsWait {
             ImportProgress.announceEnd(end.sentence)
-        } else if !isToldOtherwise {
+        } else if !(isToldOtherwise && end.isOneBook) {
             importWordsToTell.add(end)
+            // With no import left, as after a package's move to its folder,
+            // nothing else brings them.
+            if !isImporting { bringWhatWaitsOnceClosed() }
         }
     }
 
     /// Says what imports have left to tell, in one announcement, so that no
     /// part of it cuts off another.
     private func tellWhatImportsLeft() {
-        guard !wordsWait, let words = importWordsToTell.take() else { return }
+        guard !wordsWait, let words = importWordsToTell.take(inLibrary: listenerPlace() == .library) else { return }
         VoiceOverAnnouncer.announce(words, priority: ImportProgress.unaskedPriority)
     }
 

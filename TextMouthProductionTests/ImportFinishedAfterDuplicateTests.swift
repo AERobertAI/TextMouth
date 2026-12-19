@@ -199,22 +199,109 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             omissions: [ExtractionOmission(chapterNumber: 2, member: "Two.txt", reason: .missingMember)]
         )
 
-        /// Whether the end of `name`'s import is left to tell.
-        func isLeftToTell(_ name: String, report: ExtractionReport? = nil, request: ImportRequest = ImportRequest()) -> Bool {
+        /// What the import of `name` leaves to tell a listener in the
+        /// library, who has pressed OK in the alert, if it raised one.
+        func left(_ name: String, report: ExtractionReport? = nil, request: ImportRequest = ImportRequest()) -> String? {
             var imported = ImportedBook(book: Self.bareBook(name))
             if let report { imported.report = report }
-            model.importWordsToTell = ImportWordsToTell()
             model.importProgress.showBook("\(name).txt")
             model.completeSingleImportedBook(imported, originalURL: URL(fileURLWithPath: imported.book.filePath), request: request)
-            return !model.importWordsToTell.isEmpty
+            XCTAssertEqual(model.showError, report != nil, "\(name): \(model.errorMessage ?? "no alert")")
+            model.showError = false
+            return model.importWordsToTell.take(inLibrary: true)
         }
 
-        XCTAssertTrue(isLeftToTell("Rosters"))
-        XCTAssertFalse(isLeftToTell("Partial", report: missing), "the alert tells of it")
-        XCTAssertFalse(isLeftToTell("Opened", request: ImportRequest(opensAfterImport: true)), "its reader opens")
-        XCTAssertFalse(isLeftToTell("Listed", request: ImportRequest(addsToReadingList: true)), "the reading list's words tell of it")
+        XCTAssertEqual(left("Rosters"), ImportProgressWording.finished(book: "Rosters.txt"))
+        XCTAssertNil(left("Partial", report: missing), "the alert tells of it")
+        XCTAssertNil(left("Opened", request: ImportRequest(opensAfterImport: true)), "its reader opens")
+        XCTAssertNil(left("Listed", request: ImportRequest(addsToReadingList: true)), "the reading list's words tell of it")
         XCTAssertEqual(model.library.books.count, 4)
         XCTAssertEqual(opened.ids.count, 1)
+    }
+
+    /// A listener in another window, such as a reader's, hears neither the
+    /// Library window's alert nor its question come up, so each of these
+    /// imports ended in silence there (B85). What either says in the library
+    /// is told there in words: that a package's book is in the library
+    /// already, that a file failed, or something in an archive did, that an
+    /// archive held no new book or several, that Cancel stopped it, and that
+    /// a book came in, with part of it missing.
+    func testAListenerInAnotherWindowIsToldWhatTheLibrarysAlertSays() throws {
+        let package = try makePackageOutside("Tide Tables")
+        let gone = package.deletingLastPathComponent().appendingPathComponent("Gone.txt")
+        let listed = try matchingBook(titled: "Tide Tables", of: package)
+        let books = ["One", "Two", "Three", "Partial"].map { Self.bareBook($0) }
+        let failure = ZipImportFailure(fileName: "Two.docx", message: "Reading its text failed: unreadable")
+        var partial = ImportedBook(book: books[3])
+        partial.report = ExtractionReport(
+            container: "this book", chapterCount: 2,
+            omissions: [ExtractionOmission(chapterNumber: 2, member: "Two.txt", reason: .missingMember)]
+        )
+        let archives = [
+            ("Damaged.zip", ZipImportResult(books: [books[0]], failures: [failure])),
+            ("Held.zip", ZipImportResult(books: [], failures: [], skippedDuplicates: 2)),
+            ("Stopped.zip", ZipImportResult(books: [], failures: [], cancellation: .afterBooks(completed: 1, total: 2))),
+            ("Shelf.zip", ZipImportResult(books: [books[1], books[2]], failures: [])),
+        ]
+
+        /// What a listener in `place` is told in words of one import of each
+        /// kind, also once the question is answered and the alerts are gone.
+        func words(in place: ListenerPlace) throws -> String {
+            heard = []
+            let model = modelWhoseImportsTakeNoTime()
+            model.library = Library(books: [listed])
+            model.listenerPlace = { place }
+            model.openTMBPackage(from: package, opensReader: false)
+            model.importFiles(urls: [gone], toFolder: folderPath)
+            waitForQueuedImports(in: model)
+            for (archive, result) in archives {
+                model.importProgress.showArchive(archive)
+                model.completeZIPImport(result, originalURL: URL(fileURLWithPath: "/Users/reader/\(archive)"), folderPath: folderPath)
+            }
+            model.importProgress.showBook("Partial.txt")
+            model.completeSingleImportedBook(partial, originalURL: URL(fileURLWithPath: partial.book.filePath))
+            waitForWordsAfterAnswers()
+
+            XCTAssertTrue(model.answerCurrentImportDecision(.cancel).succeeded)
+            for _ in 1...10 where model.showError {
+                model.showError = false
+                waitForWordsAfterAnswers()
+            }
+            XCTAssertFalse(model.showError, "the alerts never ended: \(model.errorMessage ?? "")")
+            XCTAssertTrue(heard.allSatisfy { Self.waitsForSpeechUnderWay($0.priority) }, "words cut off others: \(heard.map(\.priority))")
+            return SentenceWording.joined(heard.map(\.words))
+        }
+
+        XCTAssertEqual(try words(in: .elsewhere), SentenceWording.joined([
+            "“Tide Tables” is already in your library.",
+            ImportProgressWording.failed("Gone.txt"),
+            ImportProgressWording.finished(batch: "Damaged.zip", imported: 1, skippedDuplicates: 0, failed: 1),
+            ImportProgressWording.noNewBooks(in: "Held.zip", alreadyInLibrary: 2),
+            "Import cancelled after 1 of 2 books.",
+            ImportProgressWording.finished(batch: "Shelf.zip", imported: 2, skippedDuplicates: 0, failed: 0),
+            ImportProgressWording.finished(book: "Partial.txt")
+        ]))
+        XCTAssertEqual(try words(in: .library), "", "the alert or the question was told again")
+    }
+
+    /// Nor does a question that waits in the Library window, or its alert,
+    /// keep an import's end from a listener in another window: it is said
+    /// there as it comes, where it would cut off neither (B85).
+    func testAnEndIsToldInAnotherWindowWhileTheLibraryAsks() throws {
+        try importFile("Rosters")
+        try importFile("Rosters")
+        model.presentAlert("The drive is full.")
+        XCTAssertNotNil(model.importDecisions.current, "the second copy raised no question")
+        heard = []
+
+        model.listenerPlace = { .elsewhere }
+        try importFile("Shifts")
+        XCTAssertEqual(heard.map(\.words), [ImportProgressWording.finished(book: "Shifts.txt")])
+
+        model.listenerPlace = { .library }
+        try importFile("Tide Tables")
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(heard.count, 1, "said over the alert and the question: \(heard.map(\.words))")
     }
     #endif
 
@@ -563,24 +650,31 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
     /// What is left to tell keeps its order, in one announcement. Single
     /// books are told as a count, an archive keeps its own, and two presses
-    /// of Cancel are told of once.
+    /// of Cancel are told of once. What an alert or a question told of is
+    /// left out for a listener in the library, and not counted.
     func testWhatIsLeftToTellKeepsItsOrder() {
         var left = ImportWordsToTell()
         /// Adds the end of an import, of one book unless it is said otherwise.
-        func add(_ sentence: String, isOneBook: Bool = true) {
-            left.add(ImportEndWords(sentence: sentence, isSaidAtOnce: false, isOneBook: isOneBook))
+        func add(_ sentence: String, isOneBook: Bool = true, isToldInLibrary: Bool = false) {
+            left.add(ImportEndWords(sentence: sentence, isOneBook: isOneBook, isToldInLibrary: isToldInLibrary))
         }
 
         add("Finished importing “Rosters.txt”.")
         left.add(note: "Import cancelled.")
         left.add(note: "Import cancelled.")
-        XCTAssertEqual(left.take(), "Finished importing “Rosters.txt”. Import cancelled.")
-        XCTAssertNil(left.take())
+        XCTAssertEqual(left.take(inLibrary: true), "Finished importing “Rosters.txt”. Import cancelled.")
+        XCTAssertNil(left.take(inLibrary: true))
 
-        add("Finished importing “Rosters.txt”.")
-        add("Finished importing “Shelf.zip”: 3 books imported.", isOneBook: false)
-        add("Finished importing “Shifts.txt”.")
-        XCTAssertEqual(left.take(), "Imported 2 books. Finished importing “Shelf.zip”: 3 books imported.")
+        for inLibrary in [true, false] {
+            add("Finished importing “Rosters.txt”.")
+            add("Finished importing “Shelf.zip”: 3 books imported.", isOneBook: false)
+            add("Finished importing “Shifts.txt”.")
+            add("Finished importing “Partial.txt”.", isToldInLibrary: true)
+            add("Could not import “Missing.txt”.", isOneBook: false, isToldInLibrary: true)
+            XCTAssertEqual(left.take(inLibrary: inLibrary), inLibrary
+                ? "Imported 2 books. Finished importing “Shelf.zip”: 3 books imported."
+                : "Imported 3 books. Finished importing “Shelf.zip”: 3 books imported. Could not import “Missing.txt”.")
+        }
     }
 
     /// "Cancelling after this book..." was the last word of an import that
@@ -632,25 +726,23 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     /// silence (B85). Its end now waits for their return and is told once,
     /// and the ends of several as a count.
     func testEndsInTheBackgroundAreToldOnTheListenersReturn() throws {
-        let wasHeard = VoiceOverAnnouncer.isHeard
-        defer { VoiceOverAnnouncer.isHeard = wasHeard }
         let center = NotificationCenter()
-        model.observeTheListenersReturn(in: center)
+        model.observeTheListenersPlace(in: center)
 
         /// What is said to a listener who was away while the books called
         /// `titles` were imported, and comes back to one window after another.
         func wordsOnReturning(after titles: [String]) throws -> [String] {
             heard = []
-            VoiceOverAnnouncer.isHeard = { false }
+            model.listenerPlace = { .away }
             for title in titles {
                 try importFile(title)
             }
             waitForWordsAfterAnswers()
             XCTAssertTrue(heard.isEmpty, "said to nobody: \(heard.map(\.words))")
 
-            VoiceOverAnnouncer.isHeard = { true }
+            model.listenerPlace = { .library }
             for _ in 1...2 {
-                center.post(name: VoiceOverAnnouncer.isHeardAgainNotification, object: nil)
+                center.post(name: ListenerPlace.arrivalNotification, object: nil)
             }
             XCTAssertTrue(eventually(within: 10) { !self.heard.isEmpty }, "nothing was said on the return after \(titles)")
             waitForWordsAfterAnswers()
@@ -684,10 +776,14 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         let next = Book(title: "Next", format: .txt, filePath: "/Users/reader/Next.txt", md5Hash: "next")
         model.completeSingleImportedBook(ImportedBook(book: next), originalURL: URL(fileURLWithPath: next.filePath))
 
-        XCTAssertEqual(heard.map(\.words), [
-            ImportProgressWording.finished(book: "Partial.tmb"), ImportProgressWording.finished(book: "Next.txt")
-        ])
-        XCTAssertEqual(heard.map(\.packages.count), [1, 2])
+        // The alert alone tells of the package, and the next book's end
+        // waits until OK is pressed in it.
+        XCTAssertTrue(heard.isEmpty, "said over the alert: \(heard.map(\.words))")
+        model.showError = false
+        let wasToldOf = await eventually(timeout: 10) { !self.heard.isEmpty }
+        XCTAssertTrue(wasToldOf, "the next book's end was never told")
+        XCTAssertEqual(heard.map(\.words), [ImportProgressWording.finished(book: "Next.txt")])
+        XCTAssertEqual(heard.map(\.packages.count), [2])
     }
 
     // MARK: - A Package the Library Refuses
@@ -842,15 +938,14 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
     /// Two files that both fail are each told (B85). The second's message
     /// used to take the first's place in the alert, so whoever read the
-    /// alert late heard of one file alone. The first, whose import ran long,
-    /// is also announced as it fails, since nothing is asked or shown then.
+    /// alert late heard of one file alone. The alert names each, and no
+    /// words are said over it, though both imports ran long.
     func testTwoFailedFilesAreEachToldInTheAlert() throws {
         let folder = try makeSandboxDirectory("FailedImports")
         let names = ["Missing One.txt", "Missing Two.txt"]
 
         model.importFiles(urls: names.map(folder.appendingPathComponent), toFolder: folderPath)
         drainImports()
-        XCTAssertEqual(heard.first?.words, names.first.map(ImportProgressWording.failed))
 
         for name in names {
             XCTAssertTrue(
@@ -859,6 +954,8 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             )
             model.showError = false
         }
+        waitForWordsAfterAnswers()
+        XCTAssertTrue(heard.isEmpty, "the alert was told again: \(heard.map(\.words))")
     }
 
     /// A message raised while the alert shows another waits until that one
@@ -885,9 +982,9 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     /// asked for would never be seen or heard (B85). A question that arises
     /// while the alert shows, as one does for an archive with several books
     /// and a file that failed, comes up once the alert has closed. A message
-    /// raised while a question is asked waits for its answer, and what the
-    /// import has to tell comes after both. On the Mac nothing waits for the
-    /// alert, which may be another window's.
+    /// raised while a question is asked waits for its answer. On the Mac each
+    /// comes up at once. On both, what the import has to tell comes after the
+    /// two, which it would cut off.
     func testTheAlertAndAQuestionTakeTurnsOnTheIPhone() throws {
         let takesTurns = Self.alertAndQuestionsTakeTurns
         try importFile("Rosters")
@@ -909,7 +1006,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
         model.answerImportDecision(decision.id, with: .keepBoth)
         XCTAssertTrue(eventually(within: 10) { self.model.showError }, "the message went with the question")
-        XCTAssertEqual(eventually(within: takesTurns ? 1 : 10) { !self.heard.isEmpty }, !takesTurns)
+        XCTAssertFalse(eventually(within: 1) { !self.heard.isEmpty }, "said over the alert: \(heard.map(\.words))")
 
         model.showError = false
         XCTAssertTrue(eventually(within: 10) { !self.heard.isEmpty }, "the import's end was never told")

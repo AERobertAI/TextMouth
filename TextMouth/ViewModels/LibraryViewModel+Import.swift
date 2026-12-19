@@ -473,19 +473,16 @@ extension LibraryViewModel {
             endRefusedPackageImport(imported)
             return
         }
-        tellEnd(
-            importProgress.endHoldingAnnouncement(.book),
-            isToldOtherwise: openAfterImport || imported.warning != nil || request.addsToReadingList
-        )
+        let end = importProgress.endHoldingAnnouncement(.book)
         save()
         guard !folderPath.isEmpty else {
-            finishPackageImport(imported, openAfterImport: openAfterImport, request: request)
+            finishPackageImport(imported, endingWith: end, openAfterImport: openAfterImport, request: request)
             return
         }
         let move = moveBook(imported.book, toFolder: folderPath)
         Task { [weak self] in
             await move.value
-            self?.finishPackageImport(imported, openAfterImport: openAfterImport, request: request)
+            self?.finishPackageImport(imported, endingWith: end, openAfterImport: openAfterImport, request: request)
         }
     }
 
@@ -526,28 +523,44 @@ extension LibraryViewModel {
 
     /// Says in the library's alert that a package brought nothing in: the
     /// library has its book, which the package calls `title`, as `listed`.
-    /// It is an alert, as for a ZIP archive whose books the library has,
-    /// because an announcement made while no window of TextMouth's is in
-    /// front is never spoken.
+    /// It is an alert, as for a ZIP archive whose books the library has, so a
+    /// listener can read it again. One in another window hears it in words.
     private func presentAlreadyInLibrary(_ title: String, listed: Book?) {
-        presentAlert(
-            ImportProgressWording.alreadyInLibrary(title, listedAs: listed?.title ?? title),
-            title: ImportProgressWording.alreadyInLibraryTitle
-        )
+        let sentence = ImportProgressWording.alreadyInLibrary(title, listedAs: listed?.title ?? title)
+        presentAlert(sentence, title: ImportProgressWording.alreadyInLibraryTitle)
+        tellEnd(ImportEndWords(sentence: sentence, isToldInLibrary: true))
     }
 
-    /// The end of a package's import, once the book is where it belongs:
-    /// the book joins the reading list when `request` asks, then a warning
-    /// for a book missing chapters, or else the reader, is shown.
-    private func finishPackageImport(_ imported: ImportedBook, openAfterImport: Bool, request: ImportRequest) {
+    /// The end of a package's import, once the book is where it belongs: a
+    /// warning for a book missing chapters, or else the reader, is shown, and
+    /// the book joins the reading list when `request` asks. VoiceOver hears
+    /// `end`, the import's end, and what joined.
+    private func finishPackageImport(
+        _ imported: ImportedBook,
+        endingWith end: ImportEndWords?,
+        openAfterImport: Bool,
+        request: ImportRequest
+    ) {
         // The book as the library holds it now, in its folder.
         let book = bookByID(imported.book.id) ?? imported.book
-        addImportedBooksToReadingList([book], request: request)
+        var end = end
         if let warning = imported.warning {
             presentAlert(warning, title: ImportProgressWording.bookImportedTitle)
+            end?.isToldInLibrary = true
         } else if openAfterImport {
             readerOpener(book.id)
         }
+        tell(end, of: [book], opensReader: openAfterImport && imported.warning == nil, request: request)
+    }
+
+    /// Ends an import made with `request`, once it has raised its alert and
+    /// its questions: VoiceOver hears `end`, and `books`, which the import
+    /// added, join the reading list when `request` asks. The list's words
+    /// tell of them too, as does the reader when the import `opensReader`
+    /// (`tellEnd(_:isToldOtherwise:)`).
+    private func tell(_ end: ImportEndWords?, of books: [Book], opensReader: Bool = false, request: ImportRequest) {
+        tellEnd(end, isToldOtherwise: opensReader || request.addsToReadingList)
+        addImportedBooksToReadingList(books, request: request)
     }
 
     // MARK: - Async Zip Import
@@ -684,11 +697,11 @@ extension LibraryViewModel {
         }
     }
 
-    /// Starts telling what imports left to tell while VoiceOver spoke
-    /// nothing of TextMouth, once it does again, as `center` posts (B85). The
+    /// Starts telling what imports left to tell as the listener arrives
+    /// where it is heard (`listenerPlace`), which `center` posts (B85). The
     /// library starts it once, with its other observers.
-    func observeTheListenersReturn(in center: NotificationCenter = .default) {
-        center.publisher(for: VoiceOverAnnouncer.isHeardAgainNotification)
+    func observeTheListenersPlace(in center: NotificationCenter = .default) {
+        center.publisher(for: ListenerPlace.arrivalNotification)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 guard let self, !self.importWordsToTell.isEmpty else { return }
@@ -990,7 +1003,7 @@ extension LibraryViewModel {
         // library: a duplicate's new copy is asked about and may be
         // discarded, the old copy staying, so what it says waits for the
         // answer and is lost with a copy that is not kept (B60, B69).
-        let finishedWords = importProgress.endHoldingAnnouncement(.book, chapterNaming: imported.chapterNaming)
+        var finishedWords = importProgress.endHoldingAnnouncement(.book, chapterNaming: imported.chapterNaming)
         // Without an original to offer, a later duplicate answer cannot
         // delete it either.
         let deletableOriginal = imported.mayDeleteOriginal && request.appliesAfterImportingBehavior ? originalURL : nil
@@ -1010,9 +1023,12 @@ extension LibraryViewModel {
         save()
         if let announcement {
             presentAlert(announcement, title: ImportProgressWording.bookImportedTitle)
+            // How its chapters were named is not in the alert.
+            finishedWords?.isToldInLibrary = imported.chapterNaming == nil
         }
-        addImportedBooksToReadingList([book], request: request)
         finishAddedBook(book, originalURL: deletableOriginal, request: request)
+        // After Cancel no reader opens to tell of the book.
+        tell(finishedWords, of: [book], opensReader: request.opensAfterImport && !request.isCancelled, request: request)
     }
 
     /// What an import of `imported` tells the reader once: its warning when
@@ -1068,12 +1084,8 @@ extension LibraryViewModel {
             skippedDuplicates: result.skippedDuplicates + (result.books.count - acceptedBooks.count),
             nonBookFiles: result.nonBookFiles
         )
-        let failureSummary = result.failureSummary
-        tellEnd(
-            importProgress.endHoldingAnnouncement(.batch(progressResult)),
-            isToldOtherwise: failureSummary != nil || request.addsToReadingList
-        )
-        if let failureSummary {
+        let end = importProgress.endHoldingAnnouncement(.batch(progressResult))
+        if let failureSummary = result.failureSummary {
             // Never the bare "Error": the books that came in are in the
             // library, so the title says what the batch left out.
             presentAlert(
@@ -1086,7 +1098,6 @@ extension LibraryViewModel {
                 title: ImportProgressWording.nothingImportedTitle
             )
         }
-        addImportedBooksToReadingList(acceptedBooks, request: request)
         if !result.keepsOriginal, !acceptedBooks.isEmpty, acceptedBooks.count == result.books.count,
            let question = originalFileQuestion(for: originalURL, of: nil, request: request) {
             ask(question)
@@ -1100,12 +1111,12 @@ extension LibraryViewModel {
         for book in acceptedBooks {
             offerTranscription(of: book, request: request)
         }
+        tell(end, of: acceptedBooks, request: request)
     }
 
-    /// Tells the reader why an import failed: VoiceOver hears that it
-    /// failed when it ran long (FR10), and the library's alert says why. The
-    /// alert tells of it alone while an import asks something, as the words
-    /// would cut off the question (B85).
+    /// Tells the reader why an import failed: the library's alert says why,
+    /// and a listener in another window, who does not hear it come up, hears
+    /// that it failed (FR10).
     private func presentImportError(_ error: Error) {
         // An import the reader cancelled (the Cancel button killed the
         // conversion it was waiting on) is no failure, and has nothing to
@@ -1114,13 +1125,13 @@ extension LibraryViewModel {
             endCancelledImport()
             return
         }
-        tellEnd(importProgress.endHoldingAnnouncement(.failure), isToldOtherwise: true)
         #if os(iOS)
         // The phone's alert for a failed import is titled as the spec asks.
         presentAlert(error.localizedDescription, title: ImportProgressWording.nothingImportedTitle)
         #else
         presentAlert(error.localizedDescription)
         #endif
+        tellEnd(importProgress.endHoldingAnnouncement(.failure))
     }
 
     // MARK: - Import
@@ -1167,7 +1178,7 @@ extension LibraryViewModel {
                     let finishedWords = self.importProgress.endHoldingAnnouncement(.book)
                     if self.addBookCheckingDuplicate(imported.book, request: request, finishedWords: finishedWords) {
                         self.save()
-                        self.addImportedBooksToReadingList([imported.book], request: request)
+                        self.tell(finishedWords, of: [imported.book], request: request)
                     }
                 }
             } catch {
