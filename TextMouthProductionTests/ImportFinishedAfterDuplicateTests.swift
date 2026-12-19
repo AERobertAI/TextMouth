@@ -1306,6 +1306,29 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertTrue(eventually(within: 10) { self.heard.last?.words == "Done" })
     }
 
+    /// The index recovery's sheet opens with TextMouth, before iOS shows it
+    /// as a cover. A question and an alert of that moment wait until the
+    /// recovery is closed, and an editor doesn't come back over it.
+    func testQuestionsAndAlertsWaitForTheIndexRecovery() {
+        model.isScreenCovered = { false }
+        model.showIndexRecoveryOptions = true
+        model.presentAlert("Later")
+        model.ask(ImportDecision(kind: .textDrafts([]), request: ImportRequest()))
+        waitForWordsAfterAnswers()
+        XCTAssertNil(model.phoneImportSheet, "asked as the recovery opened")
+        XCTAssertFalse(model.showError, "shown as the recovery opened")
+
+        model.showIndexRecoveryOptions = false
+        XCTAssertTrue(eventually(within: 10) { self.model.phoneImportSheet == .decision }, "the question went with the recovery")
+        XCTAssertTrue(model.answerCurrentImportDecision(.cancel).succeeded)
+        XCTAssertTrue(eventually(within: 10) { self.model.showError }, "the alert went with the recovery")
+
+        model.showError = false
+        XCTAssertTrue(eventually(within: 10) { self.model.canReturnToText })
+        model.showIndexRecoveryOptions = true
+        XCTAssertFalse(model.canReturnToText)
+    }
+
     /// Simulate a presented sheet replaced by another cover. A missing
     /// sheet must receive a fresh turn with the very same decision.
     func testDisplacedQuestionReturnsAndReleasesTheNextAlert() throws {

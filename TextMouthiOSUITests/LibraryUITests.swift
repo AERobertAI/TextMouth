@@ -1,5 +1,19 @@
 import XCTest
 
+extension TextMouthUITestCase {
+    /// The index recovery sheet's button named `name`, scrolled to where a finger reaches it: the sheet is longer than
+    /// the display.
+    func recoveryButton(_ name: String, in app: XCUIApplication) throws -> XCUIElement {
+        let button = app.buttons[name]
+        XCTAssertTrue(button.appears(within: Self.patience), "No \(name) on the sheet:\n\(app.debugDescription)")
+        try Self.repeatUntil(button.isHittable, atMost: 6) {
+            app.swipeUp()
+            try waitUntilStill(app)
+        }
+        return button
+    }
+}
+
 /// The Library, as XCUITest reads it in the simulator: its words, their order
 /// (the spec, under "The Library's top"), and Apple's accessibility audit,
 /// empty, with a book, and with an index that can't be read (B98). Nothing is
@@ -93,18 +107,6 @@ final class LibraryUITests: TextMouthUITestCase {
     /// The first element whose label begins with `start`, whatever its kind: the sheet joins a label and its value.
     private func element(beginning start: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
-    }
-
-    /// The recovery sheet's button named `name`, scrolled to where a finger reaches it: the sheet is longer than the
-    /// display.
-    private func recoveryButton(_ name: String, in app: XCUIApplication) throws -> XCUIElement {
-        let button = app.buttons[name]
-        XCTAssertTrue(button.appears(within: Self.patience), "No \(name) on the sheet:\n\(app.debugDescription)")
-        try Self.repeatUntil(button.isHittable, atMost: 6) {
-            app.swipeUp()
-            try waitUntilStill(app)
-        }
-        return button
     }
 
     /// The recovery sheet is up as the Library first shows, with its words and choices in order. Try Again, which fails

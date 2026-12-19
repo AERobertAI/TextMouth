@@ -11,6 +11,8 @@ final class TextDraftUITests: TextMouthUITestCase {
     /// The text each launch finds, and the title it was typed under (`PhoneLaunchRequest.textLeftBehind(_:)`).
     private static let text = "Coil the line and dry it before stowing."
     private static let title = "Left Behind"
+    /// What has a launch find it.
+    private static let launchVariable = ["TEXTMOUTH_UI_TEXT_DRAFT": text]
     /// The question's heading, and what it asks.
     private static let heading = "New Book from Text"
     private static let question = "Continue editing your unsaved text?"
@@ -50,6 +52,24 @@ final class TextDraftUITests: TextMouthUITestCase {
         XCTAssertFalse(button(beginning: Self.title, in: app).exists, "Not Now made a book:\n\(app.debugDescription)")
     }
 
+    /// A launch that finds the library's index damaged as well (B98) shows the recovery sheet first, and the question once
+    /// that has closed. Neither is lost: iOS shows neither of two sheets asked for at the same moment (B85).
+    func testTheQuestionWaitsForTheIndexRecovery() throws {
+        let app = try launch(
+            sendingBookAt: nil, environment: LibraryUITests.damagedIndex.merging(Self.launchVariable) { _, draft in draft }
+        )
+        let recovery = app.staticTexts[LibraryUITests.recoveryTitle]
+        let question = app.staticTexts[Self.question]
+        XCTAssertTrue(recovery.appears(within: Self.patience), "The recovery sheet never came:\n\(app.debugDescription)")
+        XCTAssertFalse(question.waitForExistence(timeout: 3), "The question didn't wait for the recovery:\n\(app.debugDescription)")
+
+        try recoveryButton("Continue Reading", in: app).tap()
+        XCTAssertTrue(question.appears(within: Self.patience), "The recovery took the question with it:\n\(app.debugDescription)")
+        app.buttons["Not Now"].tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "Not Now left the question up:\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Recovery Options..."].exists, "The Library's notice is gone:\n\(app.debugDescription)")
+    }
+
     /// VoiceOver hears what the question asks as it comes up, wherever iOS puts it (B104). Where it goes as the text then
     /// opens is only written down.
     func testVoiceOverHearsTheQuestionAboutUnsavedText() throws {
@@ -69,7 +89,7 @@ final class TextDraftUITests: TextMouthUITestCase {
 
     /// Launches the app on a text left behind and waits for the question about it.
     private func launchFindingTheText() throws -> XCUIApplication {
-        let app = try launch(sendingBookAt: nil, environment: ["TEXTMOUTH_UI_TEXT_DRAFT": Self.text])
+        let app = try launch(sendingBookAt: nil, environment: Self.launchVariable)
         XCTAssertTrue(
             app.staticTexts[Self.question].appears(within: Self.patience), "The question never came up:\n\(app.debugDescription)"
         )

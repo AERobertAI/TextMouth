@@ -264,7 +264,7 @@ final class LibraryViewModel: ObservableObject {
     /// can show the editor and the reason the save failed.
     var canReturnToText: Bool {
         !isAlertUp && !isImportAsking && phoneImportSheet == nil && dataDirectoryMove == nil
-            && listenerPlace() != .away && !isScreenCovered()
+            && listenerPlace() != .away && !isCoveredOrAboutToBe
     }
 
     /// The questions imports are waiting to ask, one at a time and in the
@@ -288,6 +288,14 @@ final class LibraryViewModel: ObservableObject {
     /// comes up over, which the alert then waits for (`waitForCoverToGo()`);
     /// a test says whether.
     var isScreenCovered: @MainActor () -> Bool = { ListenerPlace.isLibraryCovered }
+    /// Whether something covers the screen or is about to. The sheet of the
+    /// index recovery opens with TextMouth (B98), just when a file another
+    /// app sent or a text left behind can ask something too, and of two
+    /// asked for at the same moment iOS shows neither (B85). The library's
+    /// recovery goes first.
+    private var isCoveredOrAboutToBe: Bool {
+        isScreenCovered() || (Self.alertAndQuestionsTakeTurns && showIndexRecoveryOptions)
+    }
     /// A hosted unit test has no SwiftUI sheet unless it simulates one.
     var watchesPhoneImportSheet = !TextMouthRuntime.current.hostsTestBundle
     /// Whether `waitForCoverToGo()` is to look again.
@@ -855,7 +863,7 @@ final class LibraryViewModel: ObservableObject {
         let needsSheet = Self.alertAndQuestionsTakeTurns && isImportAsking
         guard needsSheet || !waitingAlerts.isEmpty else { return }
         if Self.alertAndQuestionsTakeTurns && listenerPlace() == .away { return }
-        guard !isScreenCovered() else { return waitForCoverToGo() }
+        guard !isCoveredOrAboutToBe else { return waitForCoverToGo() }
         if needsSheet {
             phoneImportSheet = needsPasswordSheet ? .password : .decision
             if needsPasswordSheet { announceCollectionQuestion() }
@@ -896,7 +904,7 @@ final class LibraryViewModel: ObservableObject {
             guard !waitingAlerts.isEmpty || hasWaitingImportPresentation else { return }
             if Self.alertAndQuestionsTakeTurns && listenerPlace() == .away { return }
             // Give a newly offered sheet its own presentation interval.
-            if offered != phoneImportSheet || isScreenCovered() { return waitForCoverToGo() }
+            if offered != phoneImportSheet || isCoveredOrAboutToBe { return waitForCoverToGo() }
             // An unanswered sheet is itself a cover. If UIKit declined
             // it or dismissed it under another presentation, lower only
             // the binding. The original question and its answer survive
