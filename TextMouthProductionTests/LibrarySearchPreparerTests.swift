@@ -398,6 +398,9 @@ final class LibrarySearchPreparerTests: XCTestCase {
         preparer.start([first])
         let outcome = LibrarySearchEngine.search(
             query: "fox", options: TextSearchOptions(), in: [download], store: library.store,
+            // The test's own files, read plainly, as the preparer reads
+            // them: the access is named, not left to what a host installed.
+            fileAccess: MaintenanceFileAccess.live,
             isCancelled: { false }, report: { _, _ in }
         )
         preparer.resume()
