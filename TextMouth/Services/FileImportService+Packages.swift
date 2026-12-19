@@ -166,7 +166,9 @@ extension FileImportService {
         // library would pass it over while the index cannot be read, and the
         // next launch would discard it.
         try DuplicateQuestionMarker.remove(from: staging.directory)
-        return try publishReadableBook(staged, from: staging, run: &run)
+        var imported = try publishReadableBook(staged, from: staging, run: &run)
+        imported.packageIsOwnCopy = true
+        return imported
     }
 
     // MARK: - Retained Packages

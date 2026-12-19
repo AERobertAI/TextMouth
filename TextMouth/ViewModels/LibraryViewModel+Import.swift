@@ -463,8 +463,8 @@ extension LibraryViewModel {
     ) {
         // A matching book can arrive while the package is being copied,
         // after listedBookID checked it. Never announce or open a missing row.
-        guard library.addBook(imported.book) else {
-            importProgress.clear()
+        guard library.addBook(imported.book) || listsPackage(of: imported.book) else {
+            endRefusedPackageImport(imported)
             return
         }
         importProgress.end(.book)
@@ -478,6 +478,49 @@ extension LibraryViewModel {
             await move.value
             self?.finishPackageImport(imported, openAfterImport: openAfterImport, request: request)
         }
+    }
+
+    /// Whether the library lists `book` in the very package that holds it.
+    /// The launch's repair adopts a package it finds unlisted, as one just
+    /// imported is until its import completes on the main thread, and that
+    /// package is then the library's: the import ends as if it had added it.
+    private func listsPackage(of book: Book) -> Bool {
+        library.books.contains { $0.id == book.id && FileImportService.isSameItem($0.tmbDirectory, book.tmbDirectory) }
+    }
+
+    /// Ends the import of a package whose book the library refused, since a
+    /// book with the same content joined it meanwhile (B85). The library's
+    /// alert says so, and the package is left as the import found it:
+    /// - a copy this import made is removed, or it would stay in the library
+    ///   folder unlisted;
+    /// - a package Remove from Library Only kept, which the import took back
+    ///   where it lies, stays. Its removal marker is put back, or the launch
+    ///   after the matching book is removed would list this one again.
+    private func endRefusedPackageImport(_ imported: ImportedBook) {
+        importProgress.clear()
+        let book = imported.book
+        presentAlreadyInLibrary(book.title, listed: bookByID(book.id) ?? duplicateMatch(for: book))
+        if imported.packageIsOwnCopy {
+            discardCopy(book)
+        } else if FileImportService.namesManagedPackage(book) {
+            do {
+                try RemovedFromLibraryMarker(book: book).write(into: book.tmbDirectory)
+            } catch {
+                RemovedFromLibraryMarker.log("could not be marked as removed again: \(error)", for: book)
+            }
+        }
+    }
+
+    /// Says in the library's alert that a package brought nothing in: the
+    /// library has its book, which the package calls `title`, as `listed`.
+    /// It is an alert, as for a ZIP archive whose books the library has,
+    /// because an announcement made while no window of TextMouth's is in
+    /// front is never spoken.
+    private func presentAlreadyInLibrary(_ title: String, listed: Book?) {
+        presentAlert(
+            ImportProgressWording.alreadyInLibrary(title, listedAs: listed?.title ?? title),
+            title: ImportProgressWording.alreadyInLibraryTitle
+        )
     }
 
     /// The end of a package's import, once the book is where it belongs:

@@ -993,8 +993,15 @@ extension LibraryViewModel {
     /// cannot be discarded is reported through the library's alert.
     private func withdraw(_ decision: ImportDecision) {
         guard case .duplicate(let duplicate) = decision.kind else { return }
+        discardCopy(duplicate.book)
+    }
+
+    /// Deletes the package of `copy`, a book an import brought in and the
+    /// library does not list, as the Trash setting says. One that cannot be
+    /// deleted is reported through the library's alert.
+    func discardCopy(_ copy: Book) {
         do {
-            try FileImportService.deleteBookPackage(duplicate.book)
+            try FileImportService.deleteBookPackage(copy)
         } catch {
             presentFilesystemError(Self.discardFailureContext, error: error)
         }

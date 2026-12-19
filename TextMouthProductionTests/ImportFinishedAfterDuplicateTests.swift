@@ -17,6 +17,9 @@ import XCTest
 /// Both ways of importing one book are tested, a file and text typed in
 /// (New from Text), since both end in the same question.
 ///
+/// Also here is what an import says that brings nothing in, or that ends
+/// while another's alert shows, so no import ends in silence (B85).
+///
 /// Shared with the iPhone's unit bundle. Each test imports into a library
 /// folder of its own in the hosted tests' isolated library, with the
 /// library index put back afterwards; a clock that moves a minute at each
@@ -83,7 +86,8 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     }
 
     /// A package is checked before the copy starts. If another import has
-    /// since added the same content, the second completion must stay quiet.
+    /// since added the same content, the second completion must not say it
+    /// finished importing: the library's alert says the book is there.
     func testAPackageSpeaksOnlyAfterTheLibraryAcceptsIt() {
         let book = Book(title: "Rosters", format: .txt, filePath: "/Users/reader/Rosters.txt", md5Hash: "rosters")
         let copy = Book(title: "Copy", format: .txt, filePath: "/Users/reader/Copy.txt", md5Hash: book.md5Hash)
@@ -98,6 +102,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(model.library.books.map(\.id), [book.id])
         XCTAssertTrue(opened.ids.isEmpty)
         XCTAssertEqual(model.importProgress.state, ImportProgressState())
+        assertAlert(says: "“Copy” is already in your library, as “Rosters”.")
     }
 
     /// A ZIP can finish after a matching book joins the library. Only
@@ -341,6 +346,91 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(heard.map(\.packages.count), [1, 2])
     }
 
+    // MARK: - A Package the Library Refuses
+
+    /// A book with the same content can join the library while a package is
+    /// copied into it. The library's alert says the book is there, the copy
+    /// this import made goes, and the package that was chosen stays (B85).
+    /// Until then nothing was said, and the copy stayed in the library
+    /// folder, in no list.
+    func testARefusedPackageIsToldOfAndItsCopyGoes() throws {
+        let package = try makePackageOutside("Tide Tables")
+        let chosen = try FileManager.default.subpathsOfDirectory(atPath: package.path).sorted()
+        let before = try packagesAtTheTop()
+        let match = try matchingBook(titled: "Harbour Tides", of: package)
+        addToLibrary(match, whenTheImportBegins: .copying)
+
+        model.openTMBPackage(from: package)
+        drainImports()
+
+        assertAlert(says: "“Tide Tables” is already in your library, as “Harbour Tides”.")
+        XCTAssertTrue(heard.isEmpty, "a refused package said: \(heard.map(\.words))")
+        XCTAssertEqual(model.library.books.map(\.id), [match.id])
+        XCTAssertEqual(try packagesAtTheTop(), before, "the refused copy stayed in the library folder")
+        XCTAssertEqual(try FileManager.default.subpathsOfDirectory(atPath: package.path).sorted(), chosen)
+        XCTAssertEqual(model.importProgress.state, ImportProgressState())
+    }
+
+    /// A package Remove from Library Only kept is the listener's, never a
+    /// copy to clear away. Its import takes it back where it lies, so when
+    /// the library then refuses its book, it stays with every file it held,
+    /// and marked as removed: once the matching book is gone, the next
+    /// launch does not bring this one back.
+    func testARefusedPackageTheListenerKeptStaysAndStaysRemoved() throws {
+        let kept = try FileImportService.importText(
+            "Coil the line.", title: "Deck Notes", author: "", fileName: "Deck Notes.txt", toFolder: folderPath
+        ).book
+        model.library = Library(books: [kept])
+        model.removeBooksFromLibraryOnly([kept])
+        XCTAssertTrue(RemovedFromLibraryMarker.retires(kept), "the book was not removed as the test needs")
+        let files = try Set(FileManager.default.contentsOfDirectory(atPath: kept.tmbDirectory.path))
+        let match = Book(title: "Rope Work", format: .txt, filePath: "/Users/reader/Rope.txt", md5Hash: kept.md5Hash)
+        addToLibrary(match, whenTheImportBegins: .reinstating)
+        heard = []
+
+        model.openTMBPackage(from: kept.tmbDirectory)
+        drainImports()
+
+        assertAlert(says: "“Deck Notes” is already in your library, as “Rope Work”.")
+        XCTAssertTrue(heard.isEmpty, "a refused package said: \(heard.map(\.words))")
+        XCTAssertEqual(model.library.books.map(\.id), [match.id])
+        let left = try Set(FileManager.default.contentsOfDirectory(atPath: kept.tmbDirectory.path))
+        XCTAssertTrue(files.isSubset(of: left), "a package the listener kept lost \(files.subtracting(left))")
+        XCTAssertTrue(RemovedFromLibraryMarker.retires(kept), "the package is no longer marked as removed")
+        var relaunched = Library()
+        FileImportService.adoptOrphanedTMBPackages(
+            library: &relaunched,
+            libraryDirectory: TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true)
+        )
+        XCTAssertTrue(relaunched.books.isEmpty, "a launch brought back the book the listener removed")
+    }
+
+    /// The launch's repair lists a package it finds in no list, as one just
+    /// copied in is until its import ends. That package is the library's
+    /// then: it stays, and the import ends as one whose book was added.
+    func testAPackageTheLaunchListedMeanwhileStays() throws {
+        let package = try makePackageOutside("Tide Tables")
+        let opened = OpenedBooks(recordingFor: model)
+        let imported = try FileImportService.importTMBPackage(FileImportService.identifyTMBPackage(at: package))
+        let copy = imported.book.tmbDirectory
+        addTeardownBlock { try? FileManager.default.removeItem(at: copy) }
+        XCTAssertTrue(imported.packageIsOwnCopy)
+        // The repair finds every package in the tests' library folder, so
+        // the library takes this one's book only.
+        var repaired = Library()
+        FileImportService.adoptOrphanedTMBPackages(library: &repaired)
+        model.library = Library(books: repaired.books.filter { $0.id == imported.book.id })
+        XCTAssertEqual(model.library.books.map(\.tmbDirectory), [copy], "the repair did not list the package, as the test needs")
+
+        model.importProgress.showBook(package.lastPathComponent)
+        model.completePackageImport(imported, openAfterImport: true)
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: copy.path), "a package the library lists was removed")
+        XCTAssertFalse(model.showError, model.errorMessage ?? "")
+        XCTAssertEqual(heard.map(\.words), [ImportProgressWording.finished(book: package.lastPathComponent)])
+        XCTAssertEqual(opened.ids, [imported.book.id])
+    }
+
     // MARK: - The Library Alert
 
     /// Two files that both fail are each told (B85). The second's message
@@ -404,6 +494,51 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             seconds += 60
             return Date(timeIntervalSince1970: seconds)
         }
+    }
+
+    /// Asserts that the library's alert shows, says `message`, and is titled
+    /// "Already in Library".
+    private func assertAlert(says message: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(model.showError, "nothing was said", file: file, line: line)
+        XCTAssertEqual(model.errorMessage, message, file: file, line: line)
+        XCTAssertEqual(model.errorTitle, "Already in Library", file: file, line: line)
+    }
+
+    /// A TextMouth package of a book titled `title`, outside the library,
+    /// which holds neither the book nor its package: as a package waits in
+    /// the Finder, or in Files, to be chosen.
+    private func makePackageOutside(_ title: String) throws -> URL {
+        let book = try FileImportService.importText(
+            "High water at \(title).", title: title, author: "", fileName: "\(title).txt", toFolder: folderPath
+        ).book
+        let package = try makeSandboxDirectory("Packages").appendingPathComponent("\(title).tmb", isDirectory: true)
+        try FileManager.default.moveItem(at: book.tmbDirectory, to: package)
+        return package
+    }
+
+    /// A book the library could hold under the title `title`, with the
+    /// content of the book in `package`.
+    private func matchingBook(titled title: String, of package: URL) throws -> Book {
+        let hash = try BookInfo.load(from: package).metadata.md5Hash
+        return Book(title: title, format: .txt, filePath: "/Users/reader/\(title).txt", md5Hash: hash)
+    }
+
+    /// Adds `book` to the library as the next import begins `step`, as a
+    /// sync, or an answer to another import's question, can at any moment.
+    private func addToLibrary(_ book: Book, whenTheImportBegins step: ImportStep) {
+        let model = self.model
+        let queue = model.importOperationQueue
+        queue.stepObserver = { reached, _ in
+            guard reached == step else { return }
+            DispatchQueue.main.sync { _ = model.library.addBook(book) }
+        }
+        addTeardownBlock { queue.stepObserver = nil }
+    }
+
+    /// The names of the packages at the library's top level, where a
+    /// package's import puts its copy.
+    private func packagesAtTheTop() throws -> Set<String> {
+        Set(try FileManager.default.contentsOfDirectory(atPath: TextMouthPaths.libraryDir.path).filter { $0.hasSuffix(".tmb") })
     }
 
     /// Makes a book called `title` from typed text, as New from Text does,

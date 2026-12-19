@@ -341065,8 +341065,32 @@
         }
       }
     },
+    "importProgress.alreadyInLibrary" : {
+      "comment" : "What the library's alert says as a TextMouth package (a .tmb file holding one book) was chosen to import and nothing was imported, because the library already has the book. %@ is the book's title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is already in your library."
+          }
+        }
+      }
+    },
+    "importProgress.alreadyInLibrary.listedAs" : {
+      "comment" : "What the library's alert says as a TextMouth package (a .tmb file holding one book) was chosen to import and nothing was imported, because the library already has the book, under another title. %1$@ is the title the package gives the book and %2$@ the title the library lists it under.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” is already in your library, as “%@”."
+          }
+        }
+      }
+    },
     "importProgress.alreadyInLibraryTitle" : {
-      "comment" : "Title of the library's alert as a ZIP batch that found books but added none, because the library already held every one. Title case.",
+      "comment" : "Title of the library's alert as a ZIP batch that found books but added none, or a TextMouth package (a .tmb file holding one book), because the library already held every book. Title case.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {

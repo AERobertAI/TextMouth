@@ -387,12 +387,26 @@ enum ImportProgressWording {
     }
 
     /// The title of the library's alert as a ZIP batch that found books but
-    /// added none ends with something to tell: the library already held
-    /// every one of them, so "Nothing Imported" would be no truer than
-    /// "Book Imported".
+    /// added none ends with something to tell, or a TextMouth package brings
+    /// nothing in: the library already held every book, so "Nothing
+    /// Imported" would be no truer than "Book Imported".
     static var alreadyInLibraryTitle: String {
-        // Translators: Title of the library's alert as a ZIP batch that found books but added none, because the library already held every one. Title case.
+        // Translators: Title of the library's alert as a ZIP batch that found books but added none, or a TextMouth package (a .tmb file holding one book), because the library already held every book. Title case.
         InterfaceText.line("importProgress.alreadyInLibraryTitle", "Already in Library")
+    }
+
+    /// What the library's alert says, under `alreadyInLibraryTitle`, as a
+    /// TextMouth package brings nothing in (B85): "“Dune” is already in your
+    /// library." `title` is the title the package gives its book. Where the
+    /// library lists the book under another, `listedTitle`, that is the name
+    /// to look for: "“Harbor” is already in your library, as “Tide Tables”."
+    static func alreadyInLibrary(_ title: String, listedAs listedTitle: String) -> String {
+        guard title != listedTitle else {
+            // Translators: What the library's alert says as a TextMouth package (a .tmb file holding one book) was chosen to import and nothing was imported, because the library already has the book. %@ is the book's title.
+            return InterfaceText.line("importProgress.alreadyInLibrary", "“\(title)” is already in your library.")
+        }
+        // Translators: What the library's alert says as a TextMouth package (a .tmb file holding one book) was chosen to import and nothing was imported, because the library already has the book, under another title. %1$@ is the title the package gives the book and %2$@ the title the library lists it under.
+        return InterfaceText.line("importProgress.alreadyInLibrary.listedAs", "“\(title)” is already in your library, as “\(listedTitle)”.")
     }
 
     /// The title of the library's alert as a ZIP batch ends with something

@@ -90,6 +90,12 @@ struct ImportedBook {
     /// the import tried it (FMT63); nil for every other import. Said once as
     /// the import ends (`ImportProgress.end(_:chapterNaming:)`).
     var chapterNaming: ChapterNamingReport?
+    /// Whether the book's package is a copy this import made of a TextMouth
+    /// package, so it may be removed again should the library refuse the
+    /// book (B85). False for every other import, and above all for a package
+    /// Remove from Library Only kept, which its import takes back where it
+    /// lies: that one is the listener's.
+    var packageIsOwnCopy = false
 
     /// Whether the original file must stay exactly where it is: an import
     /// that left chapters or pages out never deletes it or offers to,
