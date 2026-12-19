@@ -47,6 +47,16 @@ final class NewFromTextUITests: TextMouthUITestCase {
         )
     }
 
+    /// Drags the screen by its bar to the foot of the iPhone, as a finger closes a sheet.
+    private func swipeScreenAway(in app: XCUIApplication) {
+        app.navigationBars[Self.screenTitle].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
+            forDuration: 0.05,
+            thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)),
+            withVelocity: .fast,
+            thenHoldForDuration: 0
+        )
+    }
+
     /// The button whose label begins with `start`: a book's row says more than its title. Named apart from `FeedUITestSupport`'s `button(beginning:in:)`, which a branch merged beside this one puts on every UI test class.
     private func newBookButton(beginning start: String, in app: XCUIApplication) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
@@ -97,6 +107,28 @@ final class NewFromTextUITests: TextMouthUITestCase {
         XCTAssertTrue(app.textViews[Self.textAreaLabel].waitForNonExistence(timeout: Self.patience), "Cancel did not close the screen:\n\(app.debugDescription)")
         XCTAssertTrue(app.navigationBars["Library"].exists, "Cancel did not return to the Library:\n\(app.debugDescription)")
         XCTAssertFalse(newBookButton(beginning: "Paste 20", in: app).exists, "Cancel made a book")
+    }
+
+    /// A swipe down closes the screen while it holds no text, and leaves it open once it does, with the text (B106):
+    /// only Cancel gives typed text up. Types, so it runs only where nobody listens.
+    func testASwipeDownKeepsTypedText() throws {
+        try requireSound("Typing the book's text")
+        let app = try launch(sendingTheBook: false)
+        let textArea = app.textViews[Self.textAreaLabel]
+
+        openNewFromText(in: app)
+        swipeScreenAway(in: app)
+        XCTAssertTrue(textArea.waitForNonExistence(timeout: Self.patience), "The swipe doesn't close an empty screen:\n\(app.debugDescription)")
+
+        openNewFromText(in: app)
+        try type("Low water came forty minutes late.", intoFieldLabeled: Self.textAreaLabel, isTextArea: true, in: app)
+        let typed = try XCTUnwrap(textArea.value as? String)
+        XCTAssertFalse(typed.isEmpty)
+        swipeScreenAway(in: app)
+        XCTAssertFalse(textArea.waitForNonExistence(timeout: 2), "A swipe threw the text away")
+        XCTAssertEqual(textArea.value as? String, typed)
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(textArea.waitForNonExistence(timeout: Self.patience), "Cancel did not close the screen:\n\(app.debugDescription)")
     }
 
     /// Text typed into the text area becomes a book: Add to Library closes the screen, and the Library lists the book

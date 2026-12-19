@@ -570,7 +570,6 @@ struct TextDraftPresentation: ViewModifier {
                 editor(shown)
                     .onAppear { shown.watch() }
                     .onDisappear { shown.flush() }
-                    .accessibilityAction(.escape) { hub.cancel() }
             }
     }
 

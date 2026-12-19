@@ -12,6 +12,10 @@ import SwiftUI
 /// with the Mac's hint until there is text. Nothing moves the focus after
 /// the screen has opened.
 ///
+/// Typed text goes only by Cancel (B106). No swipe closes the screen over it,
+/// and VoiceOver's two-finger scrub asks first, as the text editor's does
+/// (`PhoneFileEditorView`).
+///
 /// The Mac's Open in Editor and Reload from Editor are not here: they hand
 /// the text to another app's editor through `NSWorkspace`, and iOS lets an
 /// app open no file in another app's editor and read it back.
@@ -30,6 +34,8 @@ struct PhoneNewFromTextSheet: View {
 
     /// Whether VoiceOver's focus is on the Title field, where it lands.
     @AccessibilityFocusState private var isTitleFocused: Bool
+    /// Whether the question a scrub asks about typed text is showing.
+    @State private var isAskingToDiscard = false
 
     /// The least height of the text area, in points: room for several lines
     /// at the default text size. The form scrolls, so a longer text is
@@ -93,6 +99,15 @@ struct PhoneNewFromTextSheet: View {
                 guard !Task.isCancelled else { return }
                 isTitleFocused = true
             }
+            .alert(PhoneFileEditorWording.discardTitle, isPresented: $isAskingToDiscard) {
+                Button(AudioEditorWording.discardButton, role: .destructive, action: onCancel)
+                Button(PhoneAppWording.cancel, role: .cancel) {}
+            }
+        }
+        .interactiveDismissDisabled(model.canAdd)
+        // On the whole sheet, since the bar is no part of the form.
+        .accessibilityAction(.escape) {
+            if model.canAdd { isAskingToDiscard = true } else { onCancel() }
         }
     }
 
