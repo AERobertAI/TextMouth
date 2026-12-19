@@ -16,7 +16,8 @@ final class PhoneSettingsModelTests: XCTestCase {
     /// (FR53, phase F2) after Transcription (FU54), which follows Pictures.
     func testTheSectionsAreInTheSpecsOrderAndWords() {
         XCTAssertEqual(
-            PhoneSettingsSection.allCases.map(\.title),
+            // Text (DR32) is placed by a test of its own, `PhoneTextRulesModelTests.testTheTextSectionFollowsPunctuationPauses`.
+            PhoneSettingsSection.allCases.filter { $0 != .text }.map(\.title),
             [
                 "Voice", "Navigation", "Rewind on Resume", "Punctuation Pauses", "End of Book", "Audiobooks", "Sleep Timer",
                 "Reading", "Braille", "Times", "Pages", "Pictures", "Transcription", "Feeds", "Removal Behavior", "Statistics",

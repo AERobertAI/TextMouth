@@ -200,9 +200,10 @@ Say how many, the default, reads a run of 4 or more as a count, such as "7 aster
 The Symbols field lists the characters that can form runs; Reset to Default restores the standard list of ASCII symbols, bullets, dashes, the ellipsis, and box-drawing lines.
 Only speech changes: the text on screen and on a braille display keeps every symbol.
 A change applies from the next chapter spoken.
+On the iPhone the group is the last section of the Text screen (see Text rules on the iPhone, below).
 
 ## Import and export rules as a pronunciation lexicon
-<!-- id: lexicon-import-export; keys: Import Rules, Export Rules, pronunciation lexicon, PLS, W3C, grapheme, alias, phoneme; src: TextMouth/Views/Settings/SubstitutionsSettingsView.swift, TextMouth/Parsers/PronunciationLexicon.swift, TextMouth/Services/TextSubstitutionService+Lexicon.swift, TextMouth/Parsers/PronunciationLexiconWording.swift; status: incomplete; issues: DR32 -->
+<!-- id: lexicon-import-export; keys: Import Rules, Export Rules, pronunciation lexicon, PLS, W3C, grapheme, alias, phoneme; src: TextMouth/Views/Settings/SubstitutionsSettingsView.swift, TextMouth/Parsers/PronunciationLexicon.swift, TextMouth/Services/TextSubstitutionService+Lexicon.swift, TextMouth/Parsers/PronunciationLexiconWording.swift, TextMouth/Phone/PhoneTextRulesModel.swift, TextMouth/Parsers/PlaylistImportWording.swift -->
 
 The Text tab's Import Rules… reads a W3C pronunciation lexicon (a .pls file) and adds its spelling-to-words entries after your rules, as plain text rules that match a whole word and ignore case.
 Its hint says the entries go after your rules, and that entries giving only phonetic spellings are set aside.
@@ -213,9 +214,10 @@ A file that is not a lexicon, or is larger than 8 MB, ends in an alert titled "I
 Export Rules… saves your plain text rules that are on as a lexicon, named "Substitution Rules.pls" at first.
 Rules that use regular expressions, and rules that are off, are left out.
 Its alert, "Rules Exported", counts the rules written and the ones left out.
-When none can be written, it says "There are no rules to export.
-Only plain text rules that are on can be written in a lexicon."
-The iPhone app has no Text tab, so a .pls lexicon is refused there as "not a playlist" without the advice to import it.
+When none can be written, it says "No rules to export: only plain text rules that are on can be written in a lexicon." and asks for no file.
+On the iPhone the two buttons are on the Text screen and open the Files app, with the same alerts, counts, and limits.
+A .pls lexicon added as a book is refused on both: the Mac says "To use it, choose Import Rules… on the Text tab in Settings.", and the iPhone "To use it, choose Import Rules… in Settings, under Text."
+Text rules stay on each device, so a lexicon exported on one and imported on the other is how they move (see [Syncing your library](syncing-your-library.md)).
 
 ## Reset the text rules
 <!-- id: reset-text-rules; keys: substitutions, substitutions.json, regular expression, $1, Reset to Defaults, pronunciation rules; src: TextMouth/Views/Settings/SubstitutionsSettingsView.swift, TextMouth/Services/TextSubstitutionService.swift -->
@@ -223,6 +225,29 @@ The iPhone app has no Text tab, so a .pls lexicon is refused there as "not a pla
 The Text tab's Reset to Defaults asks first, naming how many rules it replaces, as in "The 15 rules in the list will be replaced by TextMouth's 16 default rules.
 Rules you added or changed will be lost."
 In a regular expression rule's replacement, $1, $2, and so on put back what each group of the pattern matched, as the replacement field's hint says, naming the dollar sign in words.
+The iPhone's Text screen asks the same question, and VoiceOver then says the new count, as in "15 rules (15 enabled)".
+
+## Text rules on the iPhone
+<!-- id: iphone-text-rules; keys: Text row, Text screen, Add Rule, Disable, Enable, Move Up, Move Down, Files app; src: TextMouth/Platform/iOS/Views/Settings/PhoneTextSettingsSection.swift, TextMouth/Platform/iOS/Views/Settings/PhoneTextRulesView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneTextRuleEditorView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneTextRepeatedSymbolsRows.swift, TextMouth/Phone/PhoneTextRulesModel.swift -->
+
+On the iPhone, Settings has a Text section after Punctuation Pauses, with one row.
+VoiceOver reads it as "Text, 15 rules (15 enabled), button", and it opens the Text screen, which holds what the Mac's Text tab holds, in its order and words.
+
+- "Enable text substitutions" is a switch, and Add Rule, Import Rules…, Export Rules…, and Reset to Defaults are buttons under it.
+- Under the heading Rules, each rule is one button.
+  VoiceOver reads the whole rule and then whether it is on, as in "Dr., Pattern: Dr., Replace with: Doctor, Whole word only, On", and a double tap opens its editor.
+  Its actions are Disable or Enable, Move Up, Move Down, and Delete, and VoiceOver says what each did, as in "Dr., Off" or "Dr. moved to position 2 of 15".
+  After Delete, VoiceOver goes to the rule after the deleted one, else the one before it, else Add Rule, and then says the delete.
+  A long press shows the same commands as a menu, and dragging a rule moves it too.
+- The editor is a sheet with the Mac editor's fields, switches, and Test button, and Test speaks its result.
+  Add, or Save, is dimmed while the pattern is empty or is a regular expression that cannot be read; the reason is written under the fields.
+  The pattern and the replacement are taken as typed: no capital is added and nothing is corrected.
+- After Add, VoiceOver says the new count once it is back on Add Rule; the new rule is the last in the list.
+- Under the heading Repeated Symbols, "Repeated symbol style" opens a list of the three styles, and "Collapse runs of at least" is a number field with a stepper beside it, as on the Mac.
+- Import Rules… refuses a file over 8 MB that is still in iCloud Drive without downloading it.
+
+VoiceOver's focus comes back to the button or rule you pressed when an editor, an alert, or the Files app closes.
+The screen has been tried only in the simulator, not yet on an iPhone.
 
 ## Reset sound effects
 <!-- id: reset-sound-effects; keys: soundEffectsEnabled, soundEffectsVolume, soundEffectAssignments, sound assignments, Reset to Defaults; src: TextMouth/Views/Settings/SoundEffectsSettingsView.swift -->

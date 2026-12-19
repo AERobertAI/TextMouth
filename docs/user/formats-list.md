@@ -138,7 +138,7 @@ Details: [Audiobooks](reads-audiobooks.md), [The audiobook manifest](audiobook-m
 
 - M3U and M3U8 playlist (.m3u, .m3u8): one audiobook of the files it lists, a heading for each, in its order; iPhone: yes; Tested with made samples.
 - PLS playlist (.pls) and XSPF playlist (.xspf): the same, PLS in the order of its file numbers and XSPF with the playlist's title naming the book; iPhone: yes; Tested with made samples.
-- A .pls that is a pronunciation lexicon is refused as a playlist; Import Rules… on the Text tab in Settings reads it (see [Settings](settings.md)).
+- A .pls that is a pronunciation lexicon is refused as a playlist; Import Rules… reads it, on the Text tab of the Mac's Settings and under Text in the iPhone's (see [Settings](settings.md#import-and-export-rules-as-a-pronunciation-lexicon)).
 - CUE sheet (.cue): the audio files it names as one book, a heading for each track; iPhone: not checked; Tested with made samples.
 - On the iPhone, a playlist or CUE sheet chosen alone is copied into a folder of its own before it is read, without the files it names; whether it finds them is not checked yet, and Import Folder… or a ZIP archive brings them along.
 - 7z archive (.7z) of books or audio tracks: each book added, or the tracks as one audiobook, as a ZIP or RAR archive of them is; a password is asked for once; a method such as Deflate64 or Brotli is refused by name; iPhone: yes; Tested with real files.

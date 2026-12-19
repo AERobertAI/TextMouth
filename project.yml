@@ -1846,6 +1846,8 @@ targets:
       - TextMouthProductionTests/StoreBackupTests.swift
       - TextMouthProductionTests/StoreFetchTests.swift
       - TextMouthProductionTests/SubstitutionCompositionTests.swift
+      - TextMouthProductionTests/SubstitutionFileSandbox.swift
+      - TextMouthProductionTests/PhoneTextRulesModelTests.swift
       - TextMouthProductionTests/SyncApplyTests.swift
       - TextMouthProductionTests/SyncBaselineTests.swift
       - TextMouthProductionTests/SyncCenterTests.swift

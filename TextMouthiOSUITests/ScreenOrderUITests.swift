@@ -124,6 +124,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             "Voice language", "Select voice", "Preview selected voice", "Default speed", "Default pitch",
             "Navigation unit for text books", "Navigation unit for audiobooks", "Auto-play after navigation",
             "Rewind on resume unit",
+            "Text",
             "End of book behavior",
             "Close sleep timer sheet after setting a timer", "Shake to restart the timer",
             "Move VoiceOver to the spoken paragraph", "Highlight each word", "Play from VoiceOver's place",
@@ -401,25 +402,5 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         ], in: elements)
         XCTAssertTrue(app.buttons["Sentence"].isSelected, "Sentence, the current unit, isn't marked selected")
         try audit(app, screen: "Navigation unit choice", accepting: [.navigationTitle("Navigation unit"), .barItem("Cancel")])
-    }
-
-    // MARK: - Helpers
-
-    /// Every element of a screen longer than the display: the screen as it
-    /// stands, then scrolled a page at a time (a swipe up, which is silent)
-    /// until a page adds nothing new, at most `limit` times. Each new element
-    /// joins at the end, so the whole is in the order the screen was met.
-    private func elementsScrolling(in app: XCUIApplication, limit: Int = 15) throws -> [Element] {
-        var all = try elementsInOrder(of: app)
-        // What has been met, by kind and label (a scrolled screen shows the
-        // same row twice at the edges).
-        var met = Set(all.map { "\($0.type.rawValue)|\($0.label)" })
-        for _ in 0..<limit {
-            app.swipeUp()
-            let fresh = try elementsInOrder(of: app).filter { met.insert("\($0.type.rawValue)|\($0.label)").inserted }
-            if fresh.isEmpty { break }
-            all.append(contentsOf: fresh)
-        }
-        return all
     }
 }
