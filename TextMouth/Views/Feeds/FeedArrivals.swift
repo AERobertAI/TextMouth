@@ -24,21 +24,37 @@ struct FeedArrival: Equatable, Sendable {
     let noun: FeedWording.ItemNoun
     /// The newest new item's title, if the record still keeps it.
     let latestTitle: String?
+    /// For a notification that opens the single item it names.
+    var latestID: FeedItem.ID?
 
     /// What each feed of `summary` brought, by title, leaving out the feeds
     /// that brought nothing; the items are read from `center`'s records.
     @MainActor
     static func arrivals(in summary: FeedRefreshSummary, center: FeedCenter) -> [FeedArrival] {
+        arrivals(in: summary, record: center.store.record(of:))
+    }
+
+    /// Recheck a delayed alert against the current rows on the phone. The
+    /// Mac counts the original report even if a row has since gone.
+    static func arrivals(
+        in summary: FeedRefreshSummary, record: (UUID) -> FeedRecord?,
+        including: ((Feed, FeedItem) -> Bool)? = nil
+    ) -> [FeedArrival] {
         summary.reports.compactMap { report in
-            guard !report.newItemIDs.isEmpty else { return nil }
-            let record = center.store.record(of: report.feedID)
-            let items = report.newItemIDs.compactMap { record?.item($0) }
+            let ids = Set(report.newItemIDs)
+            guard !ids.isEmpty else { return nil }
+            // The record already has newest first. Walk it once per feed.
+            let items = record(report.feedID).map { current in
+                current.items.filter { ids.contains($0.id) && (including?(current.feed, $0) ?? true) }
+            } ?? []
+            if including != nil && items.isEmpty { return nil }
             return FeedArrival(
                 feedID: report.feedID,
                 feedTitle: report.feedTitle,
-                count: report.newItemIDs.count,
+                count: including == nil ? report.newItemIDs.count : items.count,
                 noun: .of(items),
-                latestTitle: items.first?.title
+                latestTitle: items.first?.title,
+                latestID: items.first?.id
             )
         }
     }
@@ -94,6 +110,8 @@ struct FeedNotification: Equatable, Sendable {
     let body: String
     /// The thread it joins in Notification Center: one per feed.
     let threadID: String
+    /// Opaque destination only. Feed titles and addresses stay out of routing.
+    var destination: [String: String] = [:]
 }
 
 /// Posts the feed reader's notifications and asks permission for them: the
@@ -172,6 +190,7 @@ final class SystemFeedNotifier: FeedNotifying {
         content.title = notification.title
         content.body = notification.body
         content.threadIdentifier = notification.threadID
+        content.userInfo = notification.destination
         let request = UNNotificationRequest(identifier: notification.identifier, content: content, trigger: nil)
         try? await UNUserNotificationCenter.current().add(request)
     }
