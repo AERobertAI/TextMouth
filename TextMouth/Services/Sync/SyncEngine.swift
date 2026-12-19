@@ -543,9 +543,13 @@ actor SyncEngine {
     func didApply(_ application: SyncApplication, keys: Set<SyncKey>) throws {
         try stopAfter?(.apply)
         // The baseline takes the winning entry of each applied key, through `absorbApplied` alone.
-        baseline.absorbApplied(keys, from: registers)
+        baseline.absorbApplied(keys, from: registers, survivors: application.survivors)
         try local.saveBaseline(baseline)
-        let folded = application.entriesToRecord.sorted { "\($0.key)" < "\($1.key)" }
+        // A host that deferred the folder change still holds the original
+        // row. Publishing the fold now would forget it in the baseline.
+        let folded = application.entriesToRecord.filter { key, _ in
+            key.folderID == nil || keys.contains(key)
+        }.sorted { "\($0.key)" < "\($1.key)" }
         try append(folded.map { PendingChange(key: $0.key, value: $0.value, byHand: false) }, updatingBaseline: true)
     }
 

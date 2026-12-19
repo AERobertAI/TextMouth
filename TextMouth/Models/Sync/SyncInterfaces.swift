@@ -343,6 +343,8 @@ struct SyncApplication: Sendable {
     var sharedValueUpdates: [SyncSharedValueUpdate] = []
     /// The path changes for this device's sort choices (B111).
     var sortPaths = FolderSortPaths()
+    /// Folder references applied under the survivor's ID, for the baseline.
+    var survivors: [UUID: UUID] = [:]
 }
 
 /// What applying a merge does to the feeds (FR56), for the feed store to

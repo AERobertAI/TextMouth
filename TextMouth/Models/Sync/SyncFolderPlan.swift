@@ -113,6 +113,16 @@ struct SyncFolderPlan {
         return nil
     }
 
+    /// The final ID of each folded folder, including a fold recorded
+    /// earlier on another device. A chain can have more than one link.
+    var survivors: [UUID: UUID] {
+        var resolved: [UUID: UUID] = [:]
+        for node in nodes.values where node.foldedInto != nil {
+            if let id = feedFolder(node.id), pathByID[id] != nil { resolved[node.id] = id }
+        }
+        return resolved
+    }
+
     /// Whether `id` is a folder the plan knows, live or not.
     func knows(_ id: UUID) -> Bool { nodes[id] != nil }
 

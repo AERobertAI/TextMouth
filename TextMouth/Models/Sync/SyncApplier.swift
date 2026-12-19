@@ -89,7 +89,7 @@ private struct SyncApplier {
             library: library, booksToAdd: booksToAdd, booksToRemove: booksToRemove,
             movesPackages: movesPackages, entriesToRecord: entriesToRecord, appliedKeys: appliedKeys,
             feeds: feeds, contentUpdates: contentUpdates, webBooksToAdd: webBooksToAdd,
-            sharedValueUpdates: sharedValueUpdates, sortPaths: plan.sortPaths
+            sharedValueUpdates: sharedValueUpdates, sortPaths: plan.sortPaths, survivors: plan.survivors
         )
     }
 

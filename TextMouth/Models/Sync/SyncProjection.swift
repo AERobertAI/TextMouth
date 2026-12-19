@@ -293,9 +293,21 @@ struct SyncProjection: Equatable, Sendable {
     /// Takes the winning entries of `keys` from `winners`, which an apply
     /// has just put in the library (`SyncApplication.appliedKeys`, or what
     /// the host's `applySync` returned). A key with no winner is left alone.
-    mutating func absorbApplied(_ keys: Set<SyncKey>, from winners: SyncRegisters) {
+    mutating func absorbApplied(
+        _ keys: Set<SyncKey>, from winners: SyncRegisters, survivors: [UUID: UUID] = [:]
+    ) {
         for key in keys.sorted(by: { $0.text < $1.text }) {
-            if let entry = winners.entries[key] { absorb(entry) }
+            guard var entry = winners.entries[key] else { continue }
+            // A fold changes the ID the library holds. Recording that as
+            // a fresh move can revive a deleted book on a third device.
+            switch key {
+            case .book(_, .folder), .folder(_, .parent), .feed(_, .folder):
+                if !survivors.isEmpty, let old = SyncValueCoding.uuid(from: entry.value), let kept = survivors[old] {
+                    entry.value = SyncValueCoding.id(kept)
+                }
+            default: break
+            }
+            absorb(entry)
         }
     }
 

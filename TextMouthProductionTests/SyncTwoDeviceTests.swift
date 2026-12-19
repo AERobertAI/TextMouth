@@ -157,6 +157,37 @@ final class SyncTwoDeviceTests: XCTestCase {
         XCTAssertEqual(phoneAfterwards.library, onMac, "and the iPhone takes it")
     }
 
+    /// A device that folds its folder into another's changes both book
+    /// and child references locally. Neither is a fresh move to publish.
+    func testApplyingAFoldDoesNotStampMovesOrADeferredRemoval() async throws {
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("two-devices-fold"))
+        let macID = await world.mac.engine.deviceID
+        let phoneID = await world.phone.engine.deviceID
+        let keeper = macID < phoneID ? world.mac : world.phone
+        let folding = macID < phoneID ? world.phone : world.mac
+        let theirs = BookFolder(name: "Programs")
+        let mine = BookFolder(name: "programs")
+        let child = BookFolder(name: "Interviews", parentPath: mine.fullPath)
+        let book = SyncTestFixtures.book(folderPath: mine.fullPath)
+        let original = SyncTestFixtures.library(books: [book], folders: [mine, child])
+        try await keeper.engine.record(library: SyncTestFixtures.library(folders: [theirs]))
+        try await folding.engine.record(library: original)
+        _ = try await keeper.engine.exchange(in: world.folder)
+        _ = try await folding.engine.exchange(in: world.folder)
+        let first = await folding.engine.application(for: original, voices: nil)
+        XCTAssertEqual(first.entriesToRecord[.folder(mine.id, .presence)], SyncValueCoding.id(theirs.id))
+        try await folding.engine.didApply(first, keys: [])
+        let waiting = await folding.engine.entry(for: .folder(mine.id, .presence))
+        XCTAssertEqual(waiting?.value, .bool(true))
+        try await folding.engine.didApply(first, keys: first.appliedKeys)
+        for _ in 0..<2 {
+            let replay = await folding.engine.application(for: first.library, voices: nil)
+            try await folding.engine.didApply(replay, keys: replay.appliedKeys)
+            let record = try await folding.engine.record(library: replay.library)
+            XCTAssertEqual(record.recorded, 0)
+        }
+    }
+
     /// A device restarted between exchanges, as after a crash, still ends with the same state.
     func testARestartBetweenExchangesChangesNothing() async throws {
         var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("two-devices-restart"))
