@@ -177,6 +177,12 @@ package enum ArchiveListing {
     /// incomplete: …" for the first entry a listing leaves out.
     package static let leftOutReason = "the archive records it, but it could not be read" // l10n: no (a parser's damage reason)
 
+    /// Whether a listing that ended early refuses the archive. False only
+    /// while a book already in the library is opened with no text of it kept
+    /// here (`BookContentAnalysisService.load`): it is read as far as its
+    /// archive goes, since such a book must never become unreadable.
+    @TaskLocal package static var isEnforced = true
+
     /// Refuses `archive` when its listing left out an entry it holds
     /// (`ZipCentralDirectory.shortfall(ofListing:of:)`). The caller counts
     /// the entries as it reads them, so the archive is not listed again.
@@ -197,6 +203,7 @@ package enum ArchiveListing {
         of archive: Archive,
         damage: (_ file: String, _ reason: String) -> Error
     ) throws {
+        guard isEnforced else { return }
         switch ZipCentralDirectory.shortfall(ofListing: listed, of: archive) {
         case nil:
             return

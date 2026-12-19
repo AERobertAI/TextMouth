@@ -670,6 +670,25 @@ final class ArchiveImportBoundsTests: XCTestCase {
         XCTAssertEqual(try BookInfo.load(from: imported.book.tmbDirectory).contentIndex?.chapters.map(\.title), ["Leadline Readings"])
     }
 
+    // MARK: - Books Already in the Library
+
+    /// A damaged book already in the library, as one imported before archives
+    /// were held to their count, is not refused as an import is. Read again,
+    /// it keeps the text it has, and with none kept here it still opens, as
+    /// far as its archive goes (B76).
+    func testADamagedBookOfTheLibraryStillOpens() throws {
+        let book = try FileImportService.importFile(from: formatSampleURL("odt/headings.odt"), toFolder: folderPath)
+        try damageHeader(.local, of: "styles.xml", in: book.bookFileURL)
+
+        XCTAssertThrowsError(try MarkdownCacheService.generateReportedCacheContent(for: book))
+        for keepsItsText in [true, false] {
+            if !keepsItsText { try FileManager.default.removeItem(at: MarkdownCacheService.cacheURL(for: book)) }
+            let opened = try BookContentAnalysisService.load(book: book).content
+            XCTAssertTrue(opened.chapters.contains { $0.text.contains("Gulls argue over crusts") }, "Keeps its text: \(keepsItsText)")
+            XCTAssertEqual(MarkdownCacheService.cacheExists(for: book), keepsItsText)
+        }
+    }
+
     // MARK: - Fixtures
 
     /// The bytes of a silent WAVE file lasting `seconds`.
