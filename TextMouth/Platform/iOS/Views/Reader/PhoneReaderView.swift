@@ -371,8 +371,6 @@ struct PhoneReaderView: View {
         switch command {
         case .goToSpokenPassage:
             model.goToSpokenPassage()
-        case .moveToLibrary:
-            PhoneFeedsHub.shared.moveFromReader(book, in: library)
         case .editAudio:
             AudioEditorLauncher.edit(book, in: library, from: nil)
         case .transcribe, .retranscribe, .deleteTranscript:
@@ -389,6 +387,8 @@ struct PhoneReaderView: View {
                 VoiceOverAnnouncer.announce(progress, priority: .low)
             }
             VoiceOverAnnouncer.announce(said)
+        case .moveToLibrary:
+            PhoneFeedsHub.shared.moveFromReader(book, in: library)
         case .reloadFromWeb:
             // As the Mac's Book menu runs it: said as it begins, and what came of it (FR69).
             await library.reloadFromWebSayingOutcome(bookID: book.id)

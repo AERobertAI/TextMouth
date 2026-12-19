@@ -30,8 +30,10 @@ final class PhoneReaderControlsTests: XCTestCase {
         XCTAssertEqual(PhoneReaderControl.grid().last, .showTextAs)
     }
 
-    /// Only the row in a feed has a move, for either kind of download.
-    /// Applying the library's new location to the same book removes it.
+    /// Book Actions offers Move to Library… (FR101) once for an episode or
+    /// an article in its feed, under the name its row gives it, after the
+    /// commands for the audio or the text; and no more once the book is the
+    /// library's own.
     func testBookActionsOffersTheFeedMoveUntilTheBookIsInTheLibrary() {
         let move = PhoneBookActionCommand.moveToLibrary
         XCTAssertEqual(move.title, "Move to Library…")
@@ -41,9 +43,8 @@ final class PhoneReaderControlsTests: XCTestCase {
                 tmbDirectoryName: "Transit.tmb", feedLink: FeedBookLink(feedID: UUID(), itemID: "guid:transit")
             )
             XCTAssertEqual(move.title, FeedWording.title(of: .moveToLibrary, isArticle: !format.isAudio))
-            let commands = PhoneBookActionCommand.commands(for: book)
-            XCTAssertEqual(commands.filter { $0 == move }, [move])
-            XCTAssertEqual(commands.first, format.isAudio ? move : .goToSpokenPassage)
+            let others: [PhoneBookActionCommand] = format.isAudio ? [.transcribe, .attachTranscript] : [.goToSpokenPassage]
+            XCTAssertEqual(PhoneBookActionCommand.commands(for: book), others + [move])
             XCTAssertNil(move.audioCommand(for: book))
             book.feedLink = nil
             XCTAssertFalse(PhoneBookActionCommand.commands(for: book).contains(move))
