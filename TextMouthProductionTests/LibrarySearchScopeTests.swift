@@ -5,6 +5,7 @@ import XCTest
 /// Which books a search of Search Library reads (DR02, DR03): the whole
 /// library, one folder with its subfolders, or one view, with or without the
 /// feeds' downloaded items.
+@MainActor
 final class LibrarySearchScopeTests: XCTestCase {
     // MARK: Fixtures
 
