@@ -122,6 +122,19 @@ extension DAISYFileProvider {
     package func copyFile(at path: String, to destination: URL) throws {
         try readFile(at: path).write(to: destination)
     }
+
+    /// Read the file at `path` if the package holds it, returning nil only
+    /// when the provider reports it missing (`DAISYParserError.missingContent`)
+    /// and rethrowing every other error, such as archive damage or a file past
+    /// its size limit. Callers that fall back on a missing file use this
+    /// instead of `try?`, so a damaged member is never taken for a missing one.
+    package func readFileIfPresent(at path: String) throws -> Data? {
+        do {
+            return try readFile(at: path)
+        } catch DAISYParserError.missingContent {
+            return nil
+        }
+    }
 }
 
 /// Wraps a DAISYFileProvider to cache the listFiles() result. DAISY parsing
@@ -337,31 +350,37 @@ package class DirectoryFileProvider: DAISYFileProvider {
         return (try? target.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init)
     }
 
+    /// The bytes of the file at `path`.
+    /// - Throws: as `fileURL(at:)` throws, or the file system's error
+    ///   reading it (one it may not open, say).
     package func readFile(at path: String) throws -> Data {
-        let fullURL = baseURL.appendingPathComponent(path)
-        guard FileManager.default.fileExists(atPath: fullURL.path) else {
-            throw DAISYParserError.missingContent("File not found: \(path)")
-        }
-        return try Data(contentsOf: fullURL)
+        try Data(contentsOf: fileURL(at: path))
     }
 
     /// Copy the file at `path` to `destination` as the file system copies a
     /// file: on APFS a clone, which shares the file's blocks rather than
     /// reading them, so an audio file costs neither time nor memory to copy
     /// (PERF24). A symbolic link is followed, as reading the file follows it.
-    /// - Throws: as `readFile(at:)` throws, or the error copying threw.
+    /// - Throws: as `fileURL(at:)` throws, or the error copying threw.
     package func copyFile(at path: String, to destination: URL) throws {
-        let fullURL = baseURL.appendingPathComponent(path)
+        try FileManager.default.copyItem(at: fileURL(at: path).resolvingSymlinksInPath(), to: destination)
+    }
+
+    /// Where the file at `path` is, following a symbolic link to it.
+    /// - Throws: `DAISYParserError.missingContent` when there is no file
+    ///   there: nothing at all, or a folder, which `listFiles()` never lists
+    ///   as a file either. A link that resolves to a folder (a heading with
+    ///   no link, or a link that is a fragment alone, resolves to the book's
+    ///   own folder) so names a missing file, which a reader passes over,
+    ///   never a file that could not be opened, which refuses the book
+    ///   (`readFileIfPresent(at:)`, B71).
+    private func fileURL(at path: String) throws -> URL {
+        let url = baseURL.appendingPathComponent(path)
         var isFolder: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: fullURL.path, isDirectory: &isFolder) else {
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder), !isFolder.boolValue else {
             throw DAISYParserError.missingContent("File not found: \(path)")
         }
-        guard !isFolder.boolValue else {
-            // A folder is not a file: reading it fails, as it always has.
-            try readFile(at: path).write(to: destination)
-            return
-        }
-        try FileManager.default.copyItem(at: fullURL.resolvingSymlinksInPath(), to: destination)
+        return url
     }
 }
 
@@ -906,7 +925,8 @@ package enum DAISYParser {
     ///     where the reference stood. If its element holds only the page
     ///     number it is not read and counts as read, so a fragment enclosing
     ///     it leaves its number out too; otherwise it is read as any
-    ///     fragment is. A page whose content file cannot be read is dropped.
+    ///     fragment is. A page whose content file is missing is dropped; a
+    ///     damaged content file throws.
     package static func extractDAISY202Fragments(
         from references: [String],
         provider: DAISYFileProvider,
@@ -928,7 +948,7 @@ package enum DAISYParser {
                 doc = cachedDoc
                 html = cachedHTML
             } else {
-                guard let data = try? provider.readFile(at: split.path),
+                guard let data = try provider.readFileIfPresent(at: split.path),
                       let decodedHTML = String(data: data, encoding: .utf8)
                         ?? String(data: data, encoding: .isoLatin1),
                       !decodedHTML.isEmpty else {
@@ -1139,13 +1159,19 @@ private struct DAISY202SMILCache {
         self.provider = provider
     }
 
-    /// What the SMIL file at `path` points at; nil when it cannot be read
+    /// What the SMIL file at `path` points at; nil when the package lacks it
     /// (the book then goes on without it, as it always has).
     /// - Throws: `DAISYParserError.malformedXML` naming the file when it is
-    ///   damaged; a file is never half-read.
+    ///   damaged, whether the provider refused it or its XML breaks off; a
+    ///   file is never half-read.
     mutating func references(at path: String) throws -> DAISYSMILReferences? {
         if let known = filesByPath[path] { return known }
-        let references = try (try? DAISYSMILParser(path: path, in: provider))?.parseReferences()
+        let references: DAISYSMILReferences?
+        if let data = try provider.readFileIfPresent(at: path) {
+            references = try DAISYSMILParser(data: data, file: path).parseReferences()
+        } else {
+            references = nil
+        }
         filesByPath[path] = .some(references)
         return references
     }
