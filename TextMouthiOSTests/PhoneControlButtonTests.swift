@@ -194,10 +194,8 @@ final class PhoneControlButtonTests: XCTestCase {
         XCTAssertEqual(button.changedSkipWords(first, focused: true), [])
     }
 
-    /// Exercise the actual iOS hooks without registering a system command.
-    /// Neither structural move has a destination, so the answer identifies
-    /// both its direction and its step without playing anything.
-    func testRemoteHooksFollowTheReceivingReader() {
+    /// A stopped, single-sentence reader with services off and no destinations.
+    private func makeReader() -> ReaderViewModel {
         let book = Book(title: "Notes", format: .txt, filePath: "/tmp/\(UUID().uuidString)-notes.txt", md5Hash: UUID().uuidString)
         let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: [book])
@@ -209,10 +207,18 @@ final class PhoneControlButtonTests: XCTestCase {
             title: book.title, author: book.author, chapters: [Chapter(title: "One", text: "A single sentence.", headings: [])]
         )
         reader.isLoading = false
+        return reader
+    }
+
+    /// Exercise the actual iOS hooks without registering a system command.
+    /// Neither structural move has a destination, so the answer identifies
+    /// both its direction and its step without playing anything.
+    func testRemoteHooksFollowTheReceivingReader() {
+        let reader = makeReader()
         let store = makeSandboxedPreferences("PhoneSkipCommands")
         var words: [String] = []
         let model = PhoneReaderModel(
-            currentReader: { reader }, readers: Empty<ReaderViewModel?, Never>().eraseToAnyPublisher(),
+            currentReader: { reader }, readers: Just(Optional(reader)).eraseToAnyPublisher(),
             playOrPause: {}, preferences: store, post: { words.append($0.message) },
             schedule: { _, work in work() }
         )
