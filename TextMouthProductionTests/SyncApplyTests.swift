@@ -327,6 +327,29 @@ final class SyncApplyTests: XCTestCase {
         XCTAssertEqual(application.entriesToRecord, [.folder(younger, .presence): SyncValueCoding.id(older)])
     }
 
+    /// A third device's fold can arrive before the survivor's name (B110).
+    /// Losing the old row now would discard both its settings and its child path.
+    func testFoldWaitsForTheSurvivingFolder() {
+        var mine = BookFolder(name: "Talks")
+        mine.listeningOptions = ListeningOptions(continuation: .stop)
+        let child = BookFolder(name: "Interviews", parentPath: "Talks")
+        let book = Fixtures.book(folderPath: child.fullPath)
+        let library = Fixtures.library(books: [book], folders: [mine, child])
+        let survivor = UUID()
+        let fold = Fixtures.entry(.folder(mine.id, .presence), SyncValueCoding.id(survivor), wall: 10)
+        let presence = Fixtures.entry(.folder(survivor, .presence), .bool(true), wall: 1)
+        for partial in [[fold], [fold, presence]] {
+            let waiting = apply(partial, to: library)
+            XCTAssertEqual(waiting.library, library)
+            XCTAssertFalse(waiting.appliedKeys.contains(fold.key))
+            XCTAssertFalse(waiting.appliedKeys.contains(presence.key))
+        }
+        let name = Fixtures.entry(.folder(survivor, .name), .string("TALKS"), wall: 1)
+        let landed = apply([fold, presence, name], to: library)
+        XCTAssertEqual(landed.library.folders.first?.listeningOptions, mine.listeningOptions)
+        XCTAssertEqual(landed.library.books.first?.folderPath, "TALKS/Interviews")
+    }
+
     /// This device's folder that gives way to another device's folder of its name keeps what no device sends: its
     /// listening options, its sort setting, and when it was made. So it does when another device recorded the fold.
     func testAFoldedFolderKeepsItsOwnSettings() {

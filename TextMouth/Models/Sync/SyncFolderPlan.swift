@@ -72,6 +72,7 @@ struct SyncFolderPlan {
     init(library: Library, entries: [SyncKey: SyncEntry]) {
         let index = SyncFolderIndex(library.folders)
         collectNodes(library: library, index: index, entries: entries)
+        waitForMissingSurvivors()
         for id in sortedLiveIDs() { parentOf[id] = nearestLiveAncestor(of: id) }
         cutCycles()
         raiseDeepFolders()
@@ -161,7 +162,30 @@ struct SyncFolderPlan {
             // A folder that no entry names and the library lacks has no name to show: it is not made.
             if node.existing == nil, node.name.isEmpty { node.isLive = false }
             nodes[id] = node
+            // A presence without a usable name cannot land. Absorbing it
+            // would make the next record report that missing row as deleted.
+            guard node.isLive || node.isRemoved else { continue }
             appliedKeys.formUnion([.folder(id, .presence), .folder(id, .name), .folder(id, .parent)].filter { entries[$0] != nil })
+        }
+    }
+
+    /// The device that saw two folders can send their fold before the
+    /// survivor's own device has sent its rows. Keep the local folder,
+    /// children and settings until the chain has a known destination.
+    private mutating func waitForMissingSurvivors() {
+        for node in nodes.values where node.existing != nil && node.foldedInto != nil {
+            var next = node.foldedInto
+            var seen = Set<UUID>()
+            while let id = next, seen.insert(id).inserted {
+                guard let target = nodes[id], target.isLive || target.isRemoved else {
+                    nodes[node.id]?.isLive = true
+                    nodes[node.id]?.isRemoved = false
+                    nodes[node.id]?.foldedInto = nil
+                    appliedKeys.remove(.folder(node.id, .presence))
+                    break
+                }
+                next = target.foldedInto
+            }
         }
     }
 
