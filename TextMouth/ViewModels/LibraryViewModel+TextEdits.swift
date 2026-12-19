@@ -26,6 +26,18 @@ extension LibraryViewModel {
         }
     }
 
+    // MARK: What Redo Text Extraction Replaces
+
+    /// How many of the books that Redo Text Extraction reads again
+    /// (`redoAllTextExtraction`) hold text the listener changed with Edit
+    /// Text (`Book.editedText`), which its question tells of before it is
+    /// replaced (`StorageSettingsWording.redoMessage(editedBooks:isPhone:)`).
+    /// An audiobook's transcript isn't read again, so an edited one isn't
+    /// counted.
+    var editedBooksRedoReplaces: Int {
+        library.books.count { !$0.format.isAudio && !$0.tmbDirectoryName.isEmpty && $0.editedText != nil }
+    }
+
     // MARK: Where an Edit Begins
 
     /// The baseline of `book`'s text as it is now (`BookTextEditSessions.baseline(of:access:)`),

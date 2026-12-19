@@ -753481,6 +753481,666 @@
         }
       }
     },
+    "storageSettings.redoMessage.copies" : {
+      "comment" : "Sentence of the Mac's Redo Text Extraction question, after the one saying that the user's own changes to books' text are replaced. A book's package is the folder in which TextMouth keeps the book.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تُحفظ نسخة من كل نص غيّرته في حزمة كتابه."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আপনার বদলানো প্রতিটি টেক্সটের একটি কপি তার বইয়ের প্যাকেজে রাখা হয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eine Kopie jedes geänderten Texts bleibt im Paket seines Buchs erhalten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A copy of each changed text is kept in its book's package."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se conserva una copia de cada texto que cambiaste en el paquete de su libro."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "از هر متنی که تغییر داده‌اید یک نسخه در بسته‌ی همان کتاب نگه داشته می‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Une copie de chaque texte modifié est conservée dans le paquet de son livre."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "עותק של כל טקסט ששינית נשמר בחבילת הספר שלו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "आपके बदले हुए हर टेक्स्ट की एक कॉपी उसकी पुस्तक के पैकेज में रखी जाती है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Salinan setiap teks yang Anda ubah disimpan di paket bukunya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Una copia di ogni testo modificato viene conservata nel pacchetto del suo libro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "変更した各テキストのコピーは、そのブックのパッケージ内に残されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "변경한 각 텍스트의 사본은 해당 책의 패키지에 보관됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Van elke tekst die je hebt gewijzigd, blijft een kopie bewaard in het pakket van het boek."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kopia każdego zmienionego tekstu zostaje zachowana w pakiecie jego książki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Uma cópia de cada texto alterado é mantida no pacote do respectivo livro."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Копия каждого изменённого текста сохраняется в пакете его книги."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "En kopia av varje ändrad text behålls i dess boks paket."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "สำเนาของข้อความที่คุณเปลี่ยนแต่ละรายการจะถูกเก็บไว้ในแพ็กเกจของหนังสือเล่มนั้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Değiştirdiğiniz her metnin bir kopyası, kendi kitabının paketinde saklanır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Копія кожного зміненого тексту зберігається в пакеті його книги."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آپ کے تبدیل کیے ہوئے ہر متن کی ایک کاپی اس کی کتاب کے پیکیج میں رکھی جاتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Một bản sao của mỗi văn bản bạn đã đổi được giữ lại trong gói của sách đó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "每份更改过的文本都会在其图书包中保留一个副本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "每份更改過的文字都會在其書籍的套件中保留一份副本。"
+          }
+        }
+      }
+    },
+    "storageSettings.redoMessage.edited" : {
+      "comment" : "Sentence of the Redo Text Extraction question, said when the user changed the text of some books. Edit Text is the name of the command they used; write it as that command is written in your language. %lld is how many books. A sentence follows that says whether the changes can be had back.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "التغييرات التي أجريتها باستخدام “تحرير النص” في %lld كتب يحل محلها النص الموجود في ملفات الكتب."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "التغييرات التي أجريتها باستخدام “تحرير النص” في %lld كتابًا يحل محلها النص الموجود في ملفات الكتب."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "التغييرات التي أجريتها باستخدام “تحرير النص” في %lld كتاب يحل محلها النص الموجود في ملف الكتاب."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "التغييرات التي أجريتها باستخدام “تحرير النص” في %lld كتاب يحل محلها النص الموجود في ملفات الكتب."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "التغييرات التي أجريتها باستخدام “تحرير النص” في %lld كتابين يحل محلها النص الموجود في ملفي الكتابين."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "التغييرات التي أجريتها باستخدام “تحرير النص” في %lld كتب يحل محلها النص الموجود في ملفات الكتب."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "“টেক্সট সম্পাদনা করুন” দিয়ে %lldটি বইয়ে আপনার করা পরিবর্তনগুলি বইটির ফাইলের টেক্সট দিয়ে প্রতিস্থাপিত হয়।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "“টেক্সট সম্পাদনা করুন” দিয়ে %lldটি বইয়ে আপনার করা পরিবর্তনগুলি বইগুলির ফাইলের টেক্সট দিয়ে প্রতিস্থাপিত হয়।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Die Änderungen, die du mit „Text bearbeiten“ in %lld Buch gemacht hast, werden durch den Text aus der Datei des Buchs ersetzt."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Die Änderungen, die du mit „Text bearbeiten“ in %lld Büchern gemacht hast, werden durch den Text aus den Dateien der Bücher ersetzt."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The changes you made with Edit Text in %lld book are replaced by the text of the book's file."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The changes you made with Edit Text in %lld books are replaced by the text of the books' files."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Los cambios que hiciste con Editar texto en %lld de libros se reemplazan por el texto de los archivos de los libros."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Los cambios que hiciste con Editar texto en %lld libro se reemplazan por el texto del archivo del libro."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Los cambios que hiciste con Editar texto en %lld libros se reemplazan por el texto de los archivos de los libros."
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تغییراتی که با «ویرایش متن» در %lld کتاب داده‌اید با متن فایل آن کتاب جایگزین می‌شوند."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تغییراتی که با «ویرایش متن» در %lld کتاب داده‌اید با متن فایل‌های آن کتاب‌ها جایگزین می‌شوند."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Les modifications que vous avez faites avec Modifier le texte dans %lld de livres sont remplacées par le texte des fichiers des livres."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Les modifications que vous avez faites avec Modifier le texte dans %lld livre sont remplacées par le texte du fichier du livre."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Les modifications que vous avez faites avec Modifier le texte dans %lld livres sont remplacées par le texte des fichiers des livres."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "השינויים שעשית בעריכת הטקסט של %lld ספר מוחלפים בטקסט שבקובץ הספר."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "השינויים שעשית בעריכת הטקסט של %lld ספרים מוחלפים בטקסט שבקובצי הספרים."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "השינויים שעשית בעריכת הטקסט של %lld ספרים מוחלפים בטקסט שבקובצי הספרים."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "“टेक्स्ट संपादित करें” से %lld पुस्तक में किए गए आपके बदलावों की जगह पुस्तक की फ़ाइल का टेक्स्ट आ जाता है।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "“टेक्स्ट संपादित करें” से %lld पुस्तकों में किए गए आपके बदलावों की जगह पुस्तकों की फ़ाइलों का टेक्स्ट आ जाता है।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Perubahan yang Anda buat dengan Edit Teks di %lld buku diganti dengan teks dari file buku itu sendiri."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Le modifiche che hai fatto con Modifica testo in %lld di libri vengono sostituite dal testo dei file dei libri."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Le modifiche che hai fatto con Modifica testo in %lld libro vengono sostituite dal testo del file del libro."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Le modifiche che hai fatto con Modifica testo in %lld libri vengono sostituite dal testo dei file dei libri."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "「テキストを編集」で%lld冊のブックに加えた変更は、ブックのファイルのテキストに置き換えられます。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "텍스트 편집으로 책 %lld권에서 변경한 내용은 책 파일의 텍스트로 대체됩니다."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Je eigen wijzigingen in de tekst van %lld boek worden vervangen door de tekst uit het bestand van het boek."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Je eigen wijzigingen in de tekst van %lld boeken worden vervangen door de tekst uit de bestanden van de boeken."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Zmiany wprowadzone poleceniem Edytuj tekst w %lld książkach zostaną zastąpione tekstem z plików książek."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Zmiany wprowadzone poleceniem Edytuj tekst w %lld książkach zostaną zastąpione tekstem z plików książek."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Zmiany wprowadzone poleceniem Edytuj tekst w %lld książce zostaną zastąpione tekstem z pliku książki."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Zmiany wprowadzone poleceniem Edytuj tekst w %lld książki zostaną zastąpione tekstem z plików książek."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "As alterações que você fez com Editar texto em %lld de livros são substituídas pelo texto dos arquivos dos livros."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "As alterações que você fez com Editar texto em %lld livro são substituídas pelo texto do arquivo do livro."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "As alterações que você fez com Editar texto em %lld livros são substituídas pelo texto dos arquivos dos livros."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Изменения, внесённые вами командой «Изменить текст» в %lld книги, будут заменены текстом из файлов книг."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Изменения, внесённые вами командой «Изменить текст» в %lld книг, будут заменены текстом из файлов книг."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Изменения, внесённые вами командой «Изменить текст» в %lld книгу, будут заменены текстом из файла книги."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Изменения, внесённые вами командой «Изменить текст» в %lld книги, будут заменены текстом из файлов книг."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Ändringarna du gjorde med ”Redigera text” i %lld bok ersätts av texten i bokens fil."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Ändringarna du gjorde med ”Redigera text” i %lld böcker ersätts av texten i böckernas filer."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "การเปลี่ยนแปลงที่คุณทำด้วยแก้ไขข้อความในหนังสือ %lld เล่มจะถูกแทนที่ด้วยข้อความจากไฟล์ของหนังสือ"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "“Metni Düzenle” ile %lld kitapta yaptığınız değişikliklerin yerini kitabın dosyasındaki metin alır."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "“Metni Düzenle” ile %lld kitapta yaptığınız değişikliklerin yerini kitapların dosyalarındaki metin alır."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Зміни, які ви внесли командою «Редагувати текст» у %lld книги, буде замінено текстом із файлів книг."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Зміни, які ви внесли командою «Редагувати текст» у %lld книг, буде замінено текстом із файлів книг."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Зміни, які ви внесли командою «Редагувати текст» у %lld книгу, буде замінено текстом із файлу книги."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Зміни, які ви внесли командою «Редагувати текст» у %lld книги, буде замінено текстом із файлів книг."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "“متن میں ترمیم کریں” سے %lld کتاب میں کی گئی آپ کی تبدیلیوں کی جگہ کتاب کی فائل کا متن لے لیتا ہے۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "“متن میں ترمیم کریں” سے %lld کتابوں میں کی گئی آپ کی تبدیلیوں کی جگہ کتابوں کی فائلوں کا متن لے لیتا ہے۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Những thay đổi bạn thực hiện bằng Sửa văn bản trong %lld sách sẽ được thay bằng văn bản trong tệp của sách."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "你使用“编辑文本”对 %lld 本图书所做的更改会被图书文件中的文本替换。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "你使用「編輯文字」對 %lld 本書所做的更改會被書籍檔案中的文字取代。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "storageSettings.redoMessage.extracts" : {
       "comment" : "First sentence of the Redo Text Extraction question.",
       "extractionState" : "manual",
@@ -753633,6 +754293,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "這會重新擷取每本書的快取文字，書庫很大時可能需要一些時間。"
+          }
+        }
+      }
+    },
+    "storageSettings.redoMessage.noUndo" : {
+      "comment" : "Sentence of the iPhone's Redo Text Extraction question, after the one saying that the user's own changes to books' text are replaced.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لا يمكنك التراجع عن هذا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আপনি এটি পূর্বাবস্থায় ফেরাতে পারবেন না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Das kannst du nicht widerrufen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can't undo this."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No puedes deshacer esto."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نمی‌توانید این کار را واگرد کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vous ne pouvez pas annuler cette opération."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "אי אפשר לבטל את הפעולה הזו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "आप इसे पूर्ववत नहीं कर सकते।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Anda tidak dapat mengurungkan tindakan ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non puoi annullare questa operazione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "この操作は取り消せません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 작업은 실행 취소할 수 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Je kunt dit niet ongedaan maken."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie można tego cofnąć."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Não é possível desfazer esta ação."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Это действие нельзя отменить."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Du kan inte ångra det här."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "คุณเลิกทำการดำเนินการนี้ไม่ได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu işlemi geri alamazsınız."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Цю дію не можна скасувати."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آپ اسے کالعدم نہیں کر سکتے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bạn không thể hoàn tác việc này."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此操作无法撤销。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此操作無法還原。"
           }
         }
       }

@@ -148,7 +148,32 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
         XCTAssertFalse(progress.isExtracting)
         XCTAssertEqual(library.library.books, [book, audio])
         XCTAssertEqual(StorageSettingsWording.extractionProgressLabel(current: 1, total: 2), "Text extraction progress: 1 of 2")
-        XCTAssertTrue(StorageSettingsWording.phoneRedoConfirmation.contains("If TextMouth quits, run it again."))
+    }
+
+    /// The question before Redo Text Extraction says that it replaces text
+    /// the listener changed with Edit Text, only when there is any: on the
+    /// Mac with where the copy is, and on the iPhone, where nobody can reach
+    /// that copy, that it can't be undone. The iPhone's ends with what
+    /// pauses the work.
+    func testTheRedoQuestionNamesTheTextItReplaces() {
+        let start = "This re-extracts the cached text of every book, which may take a while for a large library. "
+        let places = "Reading positions are kept, but character offsets may shift slightly if the text changes."
+        let pause = " Locking your iPhone or switching apps may pause the work until you return. If TextMouth quits, run it again. "
+            + "Completed books are saved."
+        let one = "The changes you made with Edit Text in 1 book are replaced by the text of the book's file. "
+        let several = "The changes you made with Edit Text in 3 books are replaced by the text of the books' files. "
+        let copies = "A copy of each changed text is kept in its book's package. "
+
+        XCTAssertEqual(StorageSettingsWording.redoMessage(editedBooks: 0, isPhone: false), start + places)
+        XCTAssertEqual(StorageSettingsWording.redoMessage(editedBooks: 1, isPhone: false), start + one + copies + places)
+        XCTAssertEqual(StorageSettingsWording.redoMessage(editedBooks: 3, isPhone: false), start + several + copies + places)
+        XCTAssertEqual(StorageSettingsWording.redoMessage(editedBooks: 0, isPhone: true), start + places + pause)
+        XCTAssertEqual(
+            StorageSettingsWording.redoMessage(editedBooks: 1, isPhone: true), start + one + "You can't undo this. " + places + pause
+        )
+        XCTAssertEqual(
+            StorageSettingsWording.redoMessage(editedBooks: 3, isPhone: true), start + several + "You can't undo this. " + places + pause
+        )
     }
 
     /// The keys are the ones the phone's frame and reader read.

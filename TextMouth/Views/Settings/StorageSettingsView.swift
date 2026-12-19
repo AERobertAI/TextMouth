@@ -399,18 +399,34 @@ enum StorageSettingsWording {
         InterfaceText.line("storageSettings.phoneInterruption", "Locking your iPhone or switching apps may pause the work until you return. If TextMouth quits, run it again. Completed books are saved.")
     }
 
-    /// The common warning followed by the iPhone's background limit.
-    static var phoneRedoConfirmation: String {
-        SentenceWording.joined([redoMessage, phoneInterruption])
-    }
-
-    static var redoMessage: String {
-        SentenceWording.joined([
+    /// What the question before Redo Text Extraction says, in a library
+    /// where `editedBooks` books hold text the listener changed with Edit
+    /// Text (`LibraryViewModel.editedBooksRedoReplaces`): the work replaces
+    /// it, and TextMouth keeps a copy of it in the book's package. The Mac's
+    /// question says where the copy is. The iPhone shows nobody a package's
+    /// files, so its question says that the change is gone for good, and it
+    /// ends with what pauses the work there.
+    /// - Parameter isPhone: Which app asks; a test passes each.
+    static func redoMessage(editedBooks: Int, isPhone: Bool = ThisDevice.isPhone) -> String {
+        var sentences = [
             // Translators: First sentence of the Redo Text Extraction question.
             InterfaceText.line("storageSettings.redoMessage.extracts", "This re-extracts the cached text of every book, which may take a while for a large library."),
-            // Translators: Last sentence of the Redo Text Extraction question.
-            InterfaceText.line("storageSettings.redoMessage.positions", "Reading positions are kept, but character offsets may shift slightly if the text changes."),
-        ])
+        ]
+        if editedBooks > 0 {
+            // Translators: Sentence of the Redo Text Extraction question, said when the user changed the text of some books. Edit Text is the name of the command they used; write it as that command is written in your language. %lld is how many books. A sentence follows that says whether the changes can be had back.
+            sentences.append(InterfaceText.line("storageSettings.redoMessage.edited", "The changes you made with Edit Text in \(number: editedBooks) books are replaced by the text of the books' files."))
+            if isPhone {
+                // Translators: Sentence of the iPhone's Redo Text Extraction question, after the one saying that the user's own changes to books' text are replaced.
+                sentences.append(InterfaceText.line("storageSettings.redoMessage.noUndo", "You can't undo this."))
+            } else {
+                // Translators: Sentence of the Mac's Redo Text Extraction question, after the one saying that the user's own changes to books' text are replaced. A book's package is the folder in which TextMouth keeps the book.
+                sentences.append(InterfaceText.line("storageSettings.redoMessage.copies", "A copy of each changed text is kept in its book's package."))
+            }
+        }
+        // Translators: Last sentence of the Redo Text Extraction question.
+        sentences.append(InterfaceText.line("storageSettings.redoMessage.positions", "Reading positions are kept, but character offsets may shift slightly if the text changes."))
+        if isPhone { sentences.append(phoneInterruption) }
+        return SentenceWording.joined(sentences)
     }
 }
 
@@ -1201,6 +1217,9 @@ private struct StorageExtractionRows: View {
     @ObservedObject private var extraction: TextExtractionProgress
     /// Whether the question is up.
     @State private var asking = false
+    /// How many books hold the listener's own text, counted as the question
+    /// goes up.
+    @State private var editedBooks = 0
 
     /// The rows for `library`, observing its extraction and not all of it.
     init(library: LibraryViewModel, isMovingLibrary: Bool) {
@@ -1211,6 +1230,7 @@ private struct StorageExtractionRows: View {
 
     var body: some View {
         Button(StorageSettingsWording.redoExtractionTitle) {
+            editedBooks = library.editedBooksRedoReplaces
             asking = true
         }
         .disabled(extraction.isExtracting || isMovingLibrary)
@@ -1222,7 +1242,7 @@ private struct StorageExtractionRows: View {
             }
             Button(StorageSettingsWording.cancelTitle, role: .cancel) {}
         } message: {
-            Text(StorageSettingsWording.redoMessage)
+            Text(StorageSettingsWording.redoMessage(editedBooks: editedBooks))
         }
 
         if extraction.isExtracting {

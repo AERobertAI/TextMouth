@@ -46,6 +46,9 @@ struct PhoneLibraryMaintenance: View {
     @State private var isFindingDuplicates = false
     /// Whether the question before Redo Text Extraction is up.
     @State private var isAskingToRedo = false
+    /// How many books hold the listener's own text, counted as the question
+    /// goes up.
+    @State private var editedBooks = 0
     /// VoiceOver's focus, set only as something closes.
     @AccessibilityFocusState private var focus: Target?
 
@@ -93,21 +96,24 @@ struct PhoneLibraryMaintenance: View {
     /// Redo Text Extraction, with its question, whose Cancel is first, so
     /// the safe choice is the one VoiceOver reaches first.
     private var redoButton: some View {
-        PhoneActionButton(title: Words.redoExtractionTitle) { isAskingToRedo = true }
-            .accessibilityLabel(Words.redoExtractionLabel)
-            .accessibilityHint(Words.redoExtractionHint)
-            .accessibilityFocused($focus, equals: .redoExtraction)
-            .disabled(extraction.isExtracting)
-            .alert(Words.redoAlertTitle, isPresented: isAsking) {
-                Button(Words.cancelTitle, role: .cancel) {}
-                Button(Words.reExtractAllTitle) { redo() }
-            } message: {
-                Text(Words.phoneRedoConfirmation)
-            }
-            // The progress goes as the work ends, and focus left on it would go nowhere.
-            .onChange(of: extraction.isExtracting) { _, isExtracting in
-                if !isExtracting, focus == .progress { returnFocus(to: .redoExtraction) }
-            }
+        PhoneActionButton(title: Words.redoExtractionTitle) {
+            editedBooks = library.editedBooksRedoReplaces
+            isAskingToRedo = true
+        }
+        .accessibilityLabel(Words.redoExtractionLabel)
+        .accessibilityHint(Words.redoExtractionHint)
+        .accessibilityFocused($focus, equals: .redoExtraction)
+        .disabled(extraction.isExtracting)
+        .alert(Words.redoAlertTitle, isPresented: isAsking) {
+            Button(Words.cancelTitle, role: .cancel) {}
+            Button(Words.reExtractAllTitle) { redo() }
+        } message: {
+            Text(Words.redoMessage(editedBooks: editedBooks))
+        }
+        // The progress goes as the work ends, and focus left on it would go nowhere.
+        .onChange(of: extraction.isExtracting) { _, isExtracting in
+            if !isExtracting, focus == .progress { returnFocus(to: .redoExtraction) }
+        }
     }
 
     /// How far the work is, as one element that says the books done and the
