@@ -40,7 +40,8 @@ The reading list (FR09): books from any folder, in an order the user arranges, a
 <!-- id: reading-list-imports-removals; keys: import at the Reading List, Replace, Keep Both, finished books, Speak Info, In reading list; src: TextMouth/Models/ReadingList.swift, TextMouth/Models/ReadingListCommand.swift, TextMouth/Models/ReadingListWording.swift, TextMouth/Models/Library.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Views/Library/ReadingListOptionsBar.swift, TextMouth/Views/Library/LibraryView.swift -->
 
   Both apps set `ImportRequest.addsToReadingList` from `addsImportedBooksToReadingList`, including for URL imports.
-  `addImportedBooksToReadingList(_:request:isToldNow:)` appends new books as they join the library, a ZIP batch together; for an archive of several books the words wait for the folder question's answer (`tellOfJoiningTheReadingList(_:)`).
+  `addImportedBooksToReadingList(_:request:isToldNow:)` appends new books as they join the library, a ZIP batch together.
+  When a batch raises a folder question, `tellOfJoiningTheReadingList(_:afterQuestion:)` reports the folder after the answer or withdrawal.
   `ReadingListWording.importedAnnouncement(added:folderPath:)` names the folder or Library Root.
   Entries already on the list stay put, with no announcement if none joins.
   A duplicate's Replace calls ReadingList.replace(_:with:) before removeDeletedBook, so the new copy takes the old one's place before the old one leaves; a Replace at the Reading List of a book not on the list adds the copy to its end, as Keep Both does.

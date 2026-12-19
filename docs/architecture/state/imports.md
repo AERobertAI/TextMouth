@@ -69,7 +69,8 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
   The library follows the import queue's count of imports queued or running through importActivityChanged(to:), which observeImportActivity() starts (REV13).
   It assigns isImporting only when the count changes, so the library model publishes as imports start and end and not with each import queued or done.
   The progress counts those behind the one shown as waiting (noteImportsQueued(_:)).
-  Cancel calls cancel(), and `endHoldingAnnouncement(_:chapterNaming:)` ends the import shown and hands its words (`ImportEndWords`) to `LibraryViewModel.tellEnd(_:isToldOtherwise:)`, which says them at once or adds them to `importWordsToTell` (`ImportWordsToTell`).
+  Cancel calls `cancel()`.
+  `endHoldingAnnouncement(_:chapterNaming:)` clears the progress and returns `ImportEndWords` for the caller to deliver or hold with a duplicate.
   What Cancel says follows the book under way, `ImportProgressState.cancelEffect` (B60), and the overlay and VoiceOver's announcement both word it through `ImportProgressWording.cancelling(_:)`:
   - `.atNextStep`, before any book is under way: "Cancelling...";
   - `.stopsNow`, when `BookUnderWay.cancelStopsIt`: "Cancelling now...";
@@ -87,25 +88,28 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
 - How others observe it: only ProgressObserver, a generic view in Views/ContentView.swift, observes it, as it observes the text cache's progress (PERF12, #1461).
   It draws the overlay in a TimelineView that ticks every 5 seconds from the book's start, so the time on a book keeps up between reports while the library model is never republished.
   ProgressOverlay takes detail lines and a spoken summary from its caller; the text cache overlay keeps its own.
-  ImportProgressWording words every line, the overlay's VoiceOver label, the announcements, and Speak Import Progress, the imports waiting included (waiting(_:), "2 more imports waiting").
+  `ImportProgressWording` supplies the overlay, VoiceOver label, announcements and Speak Import Progress, including `waiting(_:)` ("2 more imports waiting").
   That count is left out once Cancel is pressed: queued files, packages, and web downloads never start after Cancel (`mayStart(_:)`, logging `IMPORT_CANCELLED` "before it started"), while text typed in and recordings still run.
   An import that has run 10 seconds (`ImportProgress.announcedAfter`) announces each quarter of a batch's books once, and its end, at the priority that waits for the speech under way (`announceUnasked(_:)`: medium on the Mac, low on the iPhone).
-  Cancel is announced at once, and `endCancelledImport()` tells "Import cancelled.", once for each press.
+  Cancel is announced at once.
+  `endCancelledImport()` queues "Import cancelled." only while `isCancelling` is set, then further calls find the progress cleared.
   A batch that found no new book and in which nothing failed (`ZipImportResult.foundNoNewBook`) has its words marked `isToldInLibrary`: `ImportWordsToTell.take(inLibrary:)` leaves them out where the listener hears the alert, and `announcement` joins the rest into one.
-  `presentAlert(_:title:)` alone raises the library's alert; messages raised while it is up, or for a moment after (`isAlertUp`), wait in `waitingAlerts`.
-  The alert is titled `ImportProgressWording.nothingImportedTitle` ("Nothing Imported", set in `LibraryViewModel.errorTitle`, which goes back to nil, "Error", whenever `showError` turns false).
+  `presentAlert(_:title:)` queues messages in `waitingAlerts` while `isAlertUp` covers display and dismissal.
+  `presentWaiting()` groups consecutive waiting messages with the same title.
+  For a batch with no new books and no failures the title is `ImportProgressWording.nothingImportedTitle` ("Nothing Imported").
   It says nothingImported(from:result:): the duplicates sentence, noNewBooks(in:alreadyInLibrary:), or, for an archive with no book, noBooksFound(in:holding:).
   After the kinds named comes RefusedFormatAdvice's sentence for each kind that has one, once each (Pages, Keynote, and Numbers files that cannot be read, WordPerfect, Compiled HTML Help, DjVu, XPS, copy-protected audio).
   The one table also serves FileImportError.unsupportedFormat, so a single refused file reads the same.
   The last names what the archive held by kind from ZipImportResult.nonBookFiles, a NonBookFiles that FileImportService.importCandidates counts by extension for every file it passes over, those in archives inside included.
-  A batch with failures or an incomplete book raises the alert under ImportProgressWording.zipAlertTitle(for:addedBooks:), set through `presentAlert(_:title:)`, where addedBooks counts the books the library took (completeZIPImport's acceptedBooks, not result.books):
+  For a failed, cancelled or incomplete batch, `completeZIPImport` passes the count of `acceptedBooks` to `ImportProgressWording.zipAlertTitle(for:addedBooks:)`.
+  The alert and speech count rejected insertions as skipped duplicates.
   - nothingImportedTitle when the batch found no book,
   - alreadyInLibraryTitle ("Already in Library") when it found books and the library took none,
   - someFilesNotImportedTitle ("Some Files Not Imported") when books came in but a file failed or the batch was cancelled, and
   - otherwise bookImportedTitle or, for more than one book, booksImportedTitle ("Books Imported"), so that title never reads "Error" over books that came in.
 
   Every batch also ends with one ZIP_IMPORT_FINISHED event line in the debug log (ZipImportResult.logLine(archiveName:)).
-  The reading list's join after an import made at the Reading List is announced through `addImportedBooksToReadingList(_:request:isToldNow:)`: for an archive of several books the words wait for the folder question's answer (`tellOfJoiningTheReadingList(_:)`).
+  See [import questions](imports-duplicates.md#import-questions) for Reading List additions after a folder question.
   ShortcutAction.speakImportProgress, under Information with no default key, and Library > Speak Import Progress post speakImportProgress, which the library model hears from any window (observeImportProgressRequests()) and answers through VoiceOver.
 
 ### Telling how an import ended
@@ -114,10 +118,13 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
 - `ListenerPlace` (`away`, `library`, `elsewhere`) says where the words are heard.
   `wordsWait` holds them while it is `away`, and, in the `library`, while the alert is up or an import asks.
   `bringWhatWaitsOnceClosed()` brings the next alert and the words 0.6 seconds (`VoiceOverAnnouncer.afterSheetDelay`) after an alert, a question, or the last import has gone, and as the listener arrives (`observeTheListenersPlace(in:)`).
-- `say(_:)` says the words, one announcement at a time.
+- `say(_:)` posts the combined announcement.
   On an iPhone, while VoiceOver runs, `VoiceOverAnnouncer.whenDone(saying:_:)` tells how it ended one, capped at 60 seconds.
-  The next words wait for that (`isSayingWords`), and those it was cut off in go back in front (`ImportWordsToTell.putBack(_:)`), as often as `ImportEndWords.sayingsLeft` allows.
-  The end of a book that its reader or the reading list tells of too is said once.
+  `isSayingWords` holds later messages until completion.
+  `ImportWordsToTell.putBack(_:)` moves interrupted messages to the front while `ImportEndWords.sayingsLeft` permits another attempt.
+- `tellEnd(_:isToldOtherwise:)` skips a deferred single-book announcement when the reader opens or the book joins the Reading List.
+  An immediate one still goes out, with `sayingsLeft` set to one.
+  Otherwise `announcement` groups simple successes into a count and removes repeated sentences.
 - A refused package is deleted only if it is the very directory this import made (`ImportedBook.packageIsOwnCopy`, checking captured directory identity, links, and library ownership).
 
 ## Packages and originals
@@ -239,7 +246,7 @@ ImportFuzzTests.knownIssues, which held the empty Markdown file the first sweep 
 A full disk: ImportFailure.isOutOfSpace(_:) says a volume is full when an error, or one it wraps under NSUnderlyingErrorKey at any depth, is Cocoa's NSFileWriteOutOfSpaceError or POSIX ENOSPC.
 ImportFailure.outOfSpaceDescription ("There isn’t enough free space on the disk.") is then the failed step's reason in place of the system's own sentence, which names the hidden staged package (.import- followed by an ID and .tmb).
 Both reason and reason(for:) word an error this way, so an alert, a ZIP batch's list of failures, the IMPORT_FAILED line, and a feed download's failure (FeedDownloadError.importFailed) say it alike.
-A full disk while a RAR, 7z or tar stand-in is written, or a DAISY book's audio is copied, is told as one.
+This includes running out of space while writing a RAR, 7z or tar stand-in or copying DAISY audio.
 
 ## Pictures and comic book archives
 <!-- id: pictures-comic-archives-import; keys: FMT34, PageImageReader, PageImageArchive, ComicInfo.xml, ImportPageProgress, BookFormat.picture, BookFormat.comic; src: TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/PageImageReader+Formats.swift, TextMouth/Parsers/PageImageDecoder.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Parsers/PageImageText.swift, TextMouth/Parsers/PageImageWording.swift, TextMouth/Parsers/ImportPageProgress.swift, TextMouth/Models/Book.swift -->

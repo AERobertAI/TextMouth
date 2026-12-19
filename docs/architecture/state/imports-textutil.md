@@ -77,7 +77,9 @@ No library package and no folder of an imported file ever receives one.
 
 Cancel: SerialImportQueue.enqueue binds the queue's cancellation as ImportCancellation.current around each import.
 TextutilConverter.html reads it on the import's thread and waits through AsyncBridge.waitForResult(cancelledBy:), which cancels the detached task, and so kills the child, when ImportCancellation.cancel() runs the handlers that whileRunning(_:then:) registered.
-The import throws ImportCancelled, which ImportRun.perform passes on after an IMPORT_CANCELLED line, presentImportError tells as "Import cancelled.", with no alert, and a ZIP batch turns into a cancelled result (.afterBooks) with that book left out.
+`ImportRun.perform` logs `IMPORT_CANCELLED` and passes `ImportCancelled` on.
+For a single file, `presentImportError` calls `endCancelledImport()` without an alert.
+A ZIP batch returns `.afterBooks` with that book left out.
 A conversion outside an import (the reader, startup maintenance, Redo Text Extraction) finds no current cancellation, and no import's Cancel stops it.
 An own reader starts no child, so Cancel reaches it only through ImportCancellation.throwIfCancelled() (Base/ImportCancellation.swift), which throws ImportCancelled as a cancelled textutil conversion ends, and does nothing outside an import.
 The readers that ask it:

@@ -21,11 +21,10 @@ Import questions.
   A second press can never answer the next question, since answerImportDecision(_:with:) acts only on the question being asked, named by its ID.
   An answer that fails, such as a folder name the library refuses, keeps the question open with the reason.
   While the data directory moves (dataDirectoryMove is set), it refuses every answer with DataDirectoryMoveWording.importAnswerRefusal, shown in the sheet and spoken, and the question stays until the move ends, since a window asking one when a move begins keeps that sheet instead of the move's.
-  The progress overlay's Cancel, cancelImports(), withdraws the questions of its batch, those waiting and those raised later:
-  - a duplicate's new copy is discarded,
-  - an original file is kept,
-  - a ZIP archive's books stay where they are, and
-  - an offer to transcribe is dropped.
+  `cancelImports()` withdraws pending and later questions of the cancelled batch.
+  A recording or a book made with New from Text keeps its own request and questions.
+  For cancelled requests, `withdraw` discards the new duplicate, keeps the original file and drops any transcription offer.
+  A ZIP archive's books stay where they are and `noteReadingListAdditions` reports any that joined the list.
 - How others observe it: each Library window's ImportDecisionPresenter watches the queue, and exactly one window asks the question at its front (ImportDecisionQueue.askingWindow).
   It is the window its import started in while that is open, or else the first open Library window, the question waiting while none is open.
   That window shows ImportDecisionSheet, whose words, the screen's and VoiceOver's alike, come from ImportDecisionWording, with a title that gives the question's place when there is more than one, as in "Duplicate Book Found, 2 of 5".
@@ -41,14 +40,15 @@ Import questions.
 
   The choice's hint is ImportDecisionChoiceWording.replaceExisting(acrossKinds:), which across kinds promises only the folder and the place on the reading list.
   The words say what Replace Existing does (replacing a duplicate, below).
+- On the Mac, a question in another window waits without taking focus or being announced.
+  A book opened from Finder opens through `LibraryViewModel.readerOpener` once it is in the library and its questions are answered.
 
 ### Import questions on the iPhone
 <!-- id: import-questions-iphone; keys: alertAndQuestionsTakeTurns, isScreenCovered, isLibraryCovered; src: TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Views/Library/ImportDecisionPresenter.swift -->
 
-- On the iPhone the alert and the questions take turns (`alertAndQuestionsTakeTurns`), since iOS shows neither when both are asked for.
-- The alert also waits while a sheet or an editor covers the screen (`isScreenCovered`, `ListenerPlace.isLibraryCovered`, checking the visible root and resuming on activation), since it would take its place.
-  A question that appears while the user is in another window waits without taking focus or being announced.
-  A book whose import asked to open it, as one opened from Finder does, opens through LibraryViewModel.readerOpener once it is in the library and its questions are answered.
+- The iPhone serializes alerts and import questions (`alertAndQuestionsTakeTurns`) because iOS can drop one or both if presented together.
+  `presentWaiting()` waits for activation and an uncovered screen (`ListenerPlace.isLibraryCovered`).
+  When both are waiting, it offers a question first, with password and collection requests ahead of other decisions.
 
 ## Unanswered duplicates
 <!-- id: unanswered-duplicates; keys: duplicate dialog, pending question, hidden marker file, orphaned package, grace period, abandoned import, iCloud; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/ImportDecision.swift, TextMouthProductionTests/ImportDecisionFlowTests.swift, TextMouthProductionTests/TMBPackageImportTests.swift -->
