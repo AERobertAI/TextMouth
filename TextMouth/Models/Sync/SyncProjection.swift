@@ -466,7 +466,7 @@ extension SyncProjection {
         }
         var result = SyncProjection(values: values, byHand: byHand, leavesFeedsAlone: feeds == nil)
         result.leavesListAlone = !library.readingList.unreadable.isEmpty
-        result.unreadableBooks = Set(library.unreadableRows.compactMap(\.id))
+        result.unreadableBooks = library.unreadableBookIDs
         result.unreadableMarks = unreadableMarks
         return result
     }

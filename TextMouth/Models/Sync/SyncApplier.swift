@@ -293,7 +293,7 @@ private struct SyncApplier {
     private mutating func addNewBooks() {
         // A row with a future bookmark already owns its ID and package.
         // A placeholder for it would duplicate the row on the next save.
-        let known = Set(source.books.map(\.id)).union(source.unreadableRows.compactMap(\.id))
+        let known = Set(source.books.map(\.id)).union(source.unreadableBookIDs)
         let ownHashes = Set(source.books.filter { !$0.isFeedItem }.map(\.md5Hash))
         // A candidate with the keys and records applying it made, which count only if it is offered.
         var candidates: [(new: SyncNewBook, keys: Set<SyncKey>, records: [SyncKey: JSONValue])] = []
@@ -424,7 +424,7 @@ private struct SyncApplier {
     private func withFeedItemsInPlace(_ order: [UUID]) -> [UUID] {
         let feedItems = Set(source.books.filter(\.isFeedItem).map(\.id)).union(source.feedShelf.rows.map(\.id))
         // Keep the list position of a row this reader cannot display.
-        let localOnly = feedItems.union(source.unreadableRows.compactMap(\.id))
+        let localOnly = feedItems.union(source.unreadableBookIDs)
         return source.readingList.keeping(localOnly, in: order)
     }
 

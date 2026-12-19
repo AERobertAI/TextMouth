@@ -478,7 +478,7 @@ extension LibraryViewModel {
         let result = edit(&edited, books)
         if edited != shown {
             // An unrecognized book can still have a place on the list.
-            edited.keepHidden(Set(library.unreadableRows.compactMap(\.id)), from: library.readingList)
+            edited.keepHidden(library.unreadableBookIDs, from: library.readingList)
             library.readingList = edited
             save()
         }

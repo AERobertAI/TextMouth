@@ -310,6 +310,16 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
         unreadableRows.count + feedShelf.unreadableRowCount
     }
 
+    /// Hidden rows in either index still own their IDs and places on
+    /// the Reading List, even when their bookmarks are unreadable.
+    var unreadableBookIDs: Set<UUID> {
+        var ids = Set(unreadableRows.compactMap(\.id))
+        for rows in feedShelf.unreadableRows.values {
+            ids.formUnion(rows.compactMap(\.id))
+        }
+        return ids
+    }
+
     /// The packages the kept rows of library.json own, which every walk of
     /// the library's packages leaves alone (`KeptRowPackages`).
     var keptRowPackages: KeptRowPackages {

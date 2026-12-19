@@ -227,6 +227,22 @@ final class SyncProjectionTests: XCTestCase {
         XCTAssertEqual(saved["books"], index["books"])
     }
 
+    /// A feed index can hold a future episode row just as the main
+    /// index can hold a future book. The list still owns both entries.
+    func testUnreadableEpisodeKeepsItsListPosition() {
+        let episode = Fixtures.book(), book = Fixtures.book()
+        var library = Fixtures.library(books: [book])
+        let hidden = UnreadableLibraryRow(json: .object(["id": .string(episode.id.uuidString)]))
+        library.feedShelf.keepUnreadableRows([hidden], of: UUID())
+        library.readingList = ReadingList(bookIDs: [book.id, episode.id])
+        let entries = Fixtures.registers([Fixtures.entry(.readingList(book: book.id), .string("A"), wall: 10)])
+        let applied = SyncMerge.apply(entries, to: library, voices: nil)
+        XCTAssertEqual(applied.library.readingList.bookIDs, [book.id, episode.id])
+        var edited = ReadingList(bookIDs: [book.id])
+        edited.keepHidden(library.unreadableBookIDs, from: library.readingList)
+        XCTAssertEqual(edited.bookIDs, library.readingList.bookIDs)
+    }
+
     /// One future direction cannot discard the directions this version
     /// knows or be dropped by an unrelated save. Sorts are device-local.
     func testUnknownSortDirectionsSurvive() throws {
