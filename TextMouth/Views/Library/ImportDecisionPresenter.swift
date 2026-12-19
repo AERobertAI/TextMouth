@@ -40,7 +40,7 @@ enum ListenerPlace {
     /// Where the listener is now. A process hosting tests has no window in
     /// front, so there it is the library.
     @MainActor static var current: ListenerPlace {
-        guard !TextMouthRuntime.current.isHostedTest else { return .library }
+        guard !TextMouthRuntime.current.hostsTestBundle else { return .library }
         guard PlatformApplication.isActive else { return .away }
         #if os(macOS)
         guard (PlatformApplication.keyWindow ?? PlatformApplication.mainWindow) != nil else { return .away }

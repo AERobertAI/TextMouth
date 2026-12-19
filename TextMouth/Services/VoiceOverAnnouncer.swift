@@ -43,9 +43,11 @@ enum VoiceOverAnnouncer {
     }
 
     /// The delivery a process with `runtime` starts with: posting in the
-    /// app, recording under hosted tests.
+    /// app, recording in a process that hosts a test bundle. The iPhone app
+    /// that an interface test launched, sandboxed as it is, posts as the app
+    /// does, so a test that turns VoiceOver on hears what a listener would.
     nonisolated static func defaultDelivery(for runtime: TextMouthRuntime) -> Delivery {
-        runtime.isHostedTest ? .record : .post
+        runtime.hostsTestBundle ? .record : .post
     }
 
     /// The poster in use: at first the one this process's runtime calls for

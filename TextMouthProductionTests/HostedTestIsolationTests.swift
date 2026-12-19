@@ -471,7 +471,9 @@ final class HostedTestIsolationTests: XCTestCase {
     // MARK: - VoiceOver Announcements
 
     /// The app posts its announcements to VoiceOver; a process hosting tests
-    /// records them instead.
+    /// records them instead. The iPhone app an interface test launched posts
+    /// too: it only recorded them, so no test that turned VoiceOver on there
+    /// could hear one (B85).
     func testOnlyTheAppPostsAnnouncements() {
         let app = TextMouthRuntime.detect(
             environment: [:],
@@ -479,7 +481,12 @@ final class HostedTestIsolationTests: XCTestCase {
             temporaryDirectory: FileManager.default.temporaryDirectory
         )
 
+        let launchedByAnInterfaceTest = TextMouthRuntime(
+            isHostedTest: true, hostsTestBundle: false, homeDirectory: app.homeDirectory, preferences: app.preferences
+        )
+
         XCTAssertEqual(VoiceOverAnnouncer.defaultDelivery(for: app), .post)
+        XCTAssertEqual(VoiceOverAnnouncer.defaultDelivery(for: launchedByAnInterfaceTest), .post)
         XCTAssertEqual(VoiceOverAnnouncer.defaultDelivery(for: .current), .record)
     }
 
