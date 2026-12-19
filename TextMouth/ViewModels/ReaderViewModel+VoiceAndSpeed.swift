@@ -70,27 +70,7 @@ extension ReaderViewModel {
     /// chapters, so it loads nothing.
     func warmUpVoice() {
         guard !isAudioBook else { return }
-        _ = Self.wordDictionaryWarmUp
         renderScheduler.warmUp(speechService.currentVoice)
-    }
-
-    /// Start once, when the first text reader opens. Waiting until rendered
-    /// playback missed direct speech and a chapter's middle could be in
-    /// another language. A cold lookup took up to 106 ms on the main thread.
-    private static let wordDictionaryWarmUp: Void = warmWordDictionaries { sample in
-        _ = sample.snappedWordStart(at: sample.utf16Length - 1)
-    }
-
-    /// Load each script's dictionary off the main thread. The samples are
-    /// separate because a mixed passage can use a different dictionary.
-    static func warmWordDictionaries(lookup: @escaping @Sendable (String) -> Void) {
-        DispatchQueue.global(qos: .userInitiated).async {
-            let samples = [
-                "他终于明白了", "私は学生です", "ฉันรักประเทศไทย", // l10n: no (dictionary samples)
-                "ຂ້ອຍຮັກປະເທດລາວ", "ខ្ញុំស្រឡាញ់ប្រទេសកម្ពុជា", "ကျွန်တော်မြန်မာစာဖတ်သည်", // l10n: no (dictionary samples)
-            ]
-            for sample in samples { lookup(sample) }
-        }
     }
 
     /// Apply this book's saved voice, speed, and pitch overrides to the speech

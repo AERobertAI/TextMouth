@@ -239,6 +239,33 @@ final class WordStartTests: XCTestCase {
         }
     }
 
+    // MARK: - Loading the Dictionaries
+
+    /// Wait for each scan, including a scan that starts no lookup. Each
+    /// test has its own record of what earlier chapters have loaded.
+    private func lookups(for chapters: [String]) async -> [WordScript] {
+        let calls = OSAllocatedUnfairLock(initialState: [WordScript]())
+        let dictionaries = WordDictionaryWarmUp { script in calls.withLock { $0.append(script) } }
+        for chapter in chapters { await dictionaries.prepare(for: chapter).value }
+        return calls.withLock { $0 }
+    }
+
+    /// Latin letters, accents, symbols, and punctuation need no dictionary.
+    func testLatinTextStartsNoDictionaryLookup() async {
+        let calls = await lookups(for: ["The first chapter.", "Café “déjà vu” – 5㎏, ฿100, 「Tower」."])
+        XCTAssertEqual(calls, [])
+    }
+
+    /// Both scripts can be far from the chapter's middle. Repeated letters
+    /// and chapters need no second lookup, and a later book can add another.
+    func testOnlyTheDictionariesInTheTextLoadOnce() async {
+        let mixed = "𠮷野家 " + String(repeating: "English ", count: 1_000) + "ฉันรักประเทศไทย"
+        let first = await lookups(for: [mixed])
+        XCTAssertEqual(first, [.han, .thai])
+        let later = await lookups(for: [mixed, mixed, "こんにちは", "ປະເທດລາວ", "こんにちは"])
+        XCTAssertEqual(later, [.han, .thai, .kana, .lao])
+    }
+
     // MARK: - The Cost
 
     /// A place deep in a paragraph of 100,000 characters with no space costs a look at the short stretch around it.

@@ -57,6 +57,75 @@ extension String {
     }
 }
 
+/// Scripts for which the system can divide a passage into words. Han
+/// characters occur in Japanese too. Only kana call for the kana sample.
+package enum WordScript: CaseIterable, Sendable {
+    case han, kana, thai, lao, khmer, myanmar
+
+    /// The same Unicode blocks guide the word boundary and the warm-up.
+    /// Leave currency signs with their numbers.
+    fileprivate static func script(of scalar: Unicode.Scalar) -> Self? {
+        switch scalar.value {
+        case 0x0E01...0x0E3A, 0x0E40...0x0E7F: .thai
+        case 0x0E80...0x0EFF: .lao
+        case 0x1000...0x109F, 0xA9E0...0xA9FF, 0xAA60...0xAA7F: .myanmar
+        case 0x1780...0x17DA, 0x17DC...0x17FF: .khmer
+        case 0x3040...0x30FF, 0xFF66...0xFF9F, 0x1AFF0...0x1B16F: .kana
+        case 0x3100...0x312F, 0x3400...0x9FFF, 0xF900...0xFAFF, 0x20000...0x3FFFF: .han
+        default: nil
+        }
+    }
+
+    /// A short phrase in just this script to load its dictionary.
+    package var sample: String {
+        switch self {
+        case .han: "他终于明白了" // l10n: no (dictionary sample)
+        case .kana: "こんにちはありがとう" // l10n: no (dictionary sample)
+        case .thai: "ฉันรักประเทศไทย" // l10n: no (dictionary sample)
+        case .lao: "ຂ້ອຍຮັກປະເທດລາວ" // l10n: no (dictionary sample)
+        case .khmer: "ខ្ញុំស្រឡាញ់ប្រទេសកម្ពុជា" // l10n: no (dictionary sample)
+        case .myanmar: "ကျွန်တော်မြန်မာစာဖတ်သည်" // l10n: no (dictionary sample)
+        }
+    }
+}
+
+/// Load dictionaries once across readers, only for scripts actually met.
+/// The actor serializes the scans without keeping a book or its chapters.
+package actor WordDictionaryWarmUp {
+    package static let shared = WordDictionaryWarmUp { script in
+        let sample = script.sample
+        _ = sample.snappedWordStart(at: sample.utf16Length - 1)
+    }
+
+    private var warmed = Set<WordScript>()
+    private let lookup: @Sendable (WordScript) -> Void
+
+    /// Tests can record the exact lookups independently of earlier books.
+    package init(lookup: @escaping @Sendable (WordScript) -> Void) {
+        self.lookup = lookup
+    }
+
+    /// Neither opening a reader nor starting speech waits for the scan.
+    @discardableResult
+    package nonisolated func prepare(for text: String) -> Task<Void, Never> {
+        Task.detached(priority: .utility) { await self.scan(text) }
+    }
+
+    /// Start each lookup as soon as its first letter appears. Stop even
+    /// looking for letters once all the dictionaries are warm.
+    private func scan(_ text: String) {
+        let count = WordScript.allCases.count
+        guard warmed.count < count else { return }
+        for scalar in text.unicodeScalars where scalar.value >= 0x0E01 {
+            guard let script = WordScript.script(of: scalar), !warmed.contains(script),
+                  scalar.properties.isAlphabetic else { continue }
+            warmed.insert(script)
+            lookup(script)
+            if warmed.count == count { return }
+        }
+    }
+}
+
 /// The words of a short stretch of text in a script that puts no white space
 /// between them, divided by the system's dictionaries.
 private struct UnspacedWords {
@@ -82,7 +151,7 @@ private struct UnspacedWords {
         stretch = first..<last
         let part = text[stretch]
         hasHangul = part.unicodeScalars.contains(where: Self.hangul.holds)
-        starts = part.unicodeScalars.contains(where: Self.letters.holds) ? Self.wordStarts(in: part) : []
+        starts = part.unicodeScalars.contains(where: Self.isLetter) ? Self.wordStarts(in: part) : []
     }
 
     /// Only the block owning this boundary decides. Neither edge of the
@@ -101,15 +170,10 @@ private struct UnspacedWords {
 
     // MARK: The Scripts
 
-    /// The letters of the scripts written without spaces: Thai and Lao,
-    /// Burmese, and Khmer, each without its currency sign, which belongs to
-    /// its number; kana and Bopomofo; Chinese characters; and Yi, which has
-    /// no dictionary, so its words run to the next mark.
-    private static let letters: [ClosedRange<UInt32>] = [
-        0x0E01...0x0E3A, 0x0E40...0x0EFF, 0x1000...0x109F, 0xA9E0...0xA9FF, 0xAA60...0xAA7F,
-        0x1780...0x17DA, 0x17DC...0x17FF, 0x3040...0x312F, 0xFF66...0xFF9F, 0x1AFF0...0x1B16F,
-        0x3400...0x9FFF, 0xF900...0xFAFF, 0x20000...0x3FFFF, 0xA000...0xA4CF,
-    ]
+    /// Yi has no dictionary, so its words run to the next mark.
+    private static func isLetter(_ scalar: Unicode.Scalar) -> Bool {
+        WordScript.script(of: scalar) != nil || (0xA000...0xA4CF).contains(scalar.value)
+    }
 
     /// Their marks and symbols, which other scripts' text may hold too (「,
     /// a full-width comma, ㎏).
@@ -120,7 +184,7 @@ private struct UnspacedWords {
 
     private static func isOfTheirs(_ scalar: Unicode.Scalar) -> Bool {
         // Most text is in scripts below these, and is asked at every letter.
-        scalar.value >= 0x0E01 && (letters.holds(scalar) || marks.holds(scalar))
+        scalar.value >= 0x0E01 && (isLetter(scalar) || marks.holds(scalar))
     }
 
     /// A Korean word can use Chinese characters (大韓民國은). Keep it

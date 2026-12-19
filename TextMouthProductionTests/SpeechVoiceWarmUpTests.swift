@@ -2,6 +2,7 @@ import AVFoundation
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// A voice is loaded into the system synthesizer ahead of the first Play by
@@ -113,14 +114,45 @@ final class SpeechVoiceWarmUpTests: XCTestCase {
 
     /// A cold dictionary lookup must not hold the main thread. Each sample
     /// must actually reach a second word without any intervening space.
-    func testWordDictionariesWarmOffTheMainThread() {
-        let warmed = OSAllocatedUnfairLock(initialState: Set<String>())
-        ReaderViewModel.warmWordDictionaries { sample in
+    func testWordDictionariesWarmOffTheMainThread() async {
+        let warmed = OSAllocatedUnfairLock(initialState: Set<WordScript>())
+        let dictionaries = WordDictionaryWarmUp { script in
+            let sample = script.sample
             guard pthread_main_np() == 0, !sample.contains(where: \.isWhitespace),
                   SpeechService.wordStart(around: sample.utf16.count - 1, in: sample) > 0 else { return }
-            warmed.withLock { _ = $0.insert(sample) }
+            warmed.withLock { _ = $0.insert(script) }
         }
-        XCTAssertTrue(waitUntil(timeout: 10) { warmed.withLock { $0.count == 6 } })
+        let text = WordScript.allCases.map(\.sample).joined(separator: " ")
+        await dictionaries.prepare(for: text).value
+        XCTAssertEqual(warmed.withLock { $0 }, Set(WordScript.allCases))
+    }
+
+    /// The opened chapter is prepared before Play. Jumping to a different
+    /// chapter that is too long to render starts speech directly, without
+    /// a rendered position timer to trigger a second warm-up.
+    func testOpenedChapterAndLaterDirectSpeechWarmTheirOwnDictionaries() throws {
+        try withReader(format: .txt) { reader, _ in
+            let calls = OSAllocatedUnfairLock(initialState: [WordScript]())
+            reader.chapterSpeechCache.wordDictionaries = WordDictionaryWarmUp { script in
+                calls.withLock { $0.append(script) }
+            }
+            let long = "こんにちは " + String(repeating: "one two ", count: SpeechRenderCoordinator.maximumTextLength / 8 + 1)
+            reader.content = DocumentContent(title: "Words", author: "Test", chapters: [
+                Chapter(title: "First", text: "图书馆 ฉันรักประเทศไทย"),
+                Chapter(title: "Second", text: long),
+            ])
+            reader.isLoading = false
+            reader.prepareOpenedChapterSpeech()
+            XCTAssertTrue(waitUntil(timeout: 10) { calls.withLock { $0 == [.han, .thai] } })
+
+            var spokeDirectly = false
+            reader.speechService._directUtteranceRecorderForTesting = { _ in spokeDirectly = true }
+            reader.currentChapterIndex = 1
+            XCTAssertTrue(reader.speakCurrentChapter())
+            reader.speechService.stop()
+            XCTAssertTrue(spokeDirectly)
+            XCTAssertTrue(waitUntil(timeout: 10) { calls.withLock { $0 == [.han, .thai, .kana] } })
+        }
     }
 
     /// A text book's reader asks for its voice to be warmed when it opens.
