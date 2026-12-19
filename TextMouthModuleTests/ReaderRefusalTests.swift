@@ -68,9 +68,9 @@ final class ReaderRefusalTests: XCTestCase {
 
     /// The native reader's refusal of damaged Word data lasts. The same error
     /// from the fallback helper can also mean that no process could run.
-    func testFallbackHelperFailureGetsAnotherTry() {
+    func testFallbackHelperFailureGetsAnotherTry() throws {
         let file = URL(fileURLWithPath: "/Users/reader/Old.doc")
-        TextutilConversion.$distinguishesHelperFailure.withValue(true) {
+        try TextutilConversion.$distinguishesHelperFailure.withValue(true) {
             XCTAssertThrowsError(try TextutilConversion.convert(
                 file, as: .doc, to: .html, workingIn: file.deletingLastPathComponent(), by: nil
             )) { error in
