@@ -32,8 +32,6 @@ extension String {
     /// The reader's snap (`ReaderViewModel.snappedWordStart(in:at:)`) and a
     /// page's first word (`PageBreak`) both ask it, so it lives below both (FR76).
     package func snappedWordStart(at offset: Int) -> Int {
-        let clampedOffset = min(max(0, offset), utf16Length)
-        guard clampedOffset > 0, clampedOffset < utf16Length else { return clampedOffset }
-        return utf16Offset(of: wordRange(at: index(atUTF16Offset: clampedOffset)).lowerBound)
+        utf16Offset(of: wordRange(at: index(atUTF16Offset: offset)).lowerBound)
     }
 }

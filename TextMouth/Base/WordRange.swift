@@ -18,10 +18,12 @@ extension String {
     /// dictionary never divides two letters of other scripts, so a name or a
     /// web address is whole among Chinese words as it is in English.
     ///
-    /// On the white space just after a word the answer is that word, and on
-    /// white space after white space it is empty. A place whose word begins
-    /// more than `reach` Characters before it begins a word itself.
+    /// On the white space just after a word the answer is that word; on
+    /// white space after white space, and at the text's end, it is empty. A
+    /// place whose word begins more than `reach` Characters before it begins
+    /// a word itself.
     package func wordRange(at place: Index, within reach: Int = longestWord) -> Range<Index> {
+        guard place < endIndex else { return endIndex..<endIndex }
         // Read once for both ends, and only in text that needs it.
         var unspaced: UnspacedWords?
         /// Whether a word begins at `index` with no white space before it.

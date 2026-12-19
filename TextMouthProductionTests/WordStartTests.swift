@@ -171,6 +171,19 @@ final class WordStartTests: XCTestCase {
         }
     }
 
+    /// At a text's end there is no word: the place stays, nothing is painted there, and no rule reads past the end.
+    /// Such a reading would trap, so this runs on GitHub alone.
+    func testTheEndOfATextHoldsNoWord() throws {
+        try TestMachine.skipUnlessGitHubRunner("A rule that read past a text's end would trap")
+        for text in ["", "one two", "one two "] + UnspacedParagraph.all.map(\.text) {
+            XCTAssertEqual(text.wordRange(at: text.endIndex), text.endIndex..<text.endIndex, text)
+            XCTAssertEqual(text.snappedWordStart(at: text.utf16.count + 5), text.utf16.count, text)
+            // The sentence painted last may be of a longer text.
+            let longer = FormattedTextFollowPolicy.Ranges(sentence: 0..<1_000, word: 0..<3)
+            XCTAssertTrue(FormattedTextFollowPolicy.ranges(in: text, at: 900, cached: longer).word.isEmpty, text)
+        }
+    }
+
     // MARK: - The Cost
 
     /// A place deep in a paragraph of 100,000 characters with no space costs a look at the short stretch around it.
