@@ -26,6 +26,8 @@ struct FolderSortSetting: Codable, Equatable {
     /// field is chosen (`sortField`'s `didSet` clears this). Only a decoded
     /// setting holds one; every initializer leaves it nil.
     private var unknownSortField: String?
+    /// Future fields and malformed directions stay local to this setting.
+    private var keptDirections = UnreadableFields()
 
     /// A setting that shows `sortField` in the given direction, remembering
     /// `rememberedDirections` for the other fields.
@@ -92,13 +94,18 @@ struct FolderSortSetting: Codable, Equatable {
             unknownSortField = savedField
         }
         sortAscending = try container.decode(Bool.self, forKey: .sortAscending)
-        let saved = (try? container.decodeIfPresent([String: Bool].self, forKey: .rememberedDirections)) ?? [:]
-        rememberedDirections = Dictionary(
-            saved.compactMap { name, ascending in
-                LibrarySortField(rawValue: name).map { ($0, ascending) }
-            },
-            uniquingKeysWith: { first, _ in first }
-        )
+        rememberedDirections = [:]
+        if let saved = try? container.decode([String: JSONValue].self, forKey: .rememberedDirections) {
+            for (name, value) in saved {
+                if let field = LibrarySortField(rawValue: name), case .bool(let ascending) = value {
+                    rememberedDirections[field] = ascending
+                } else {
+                    keptDirections.fields[name] = value
+                }
+            }
+        } else if container.contains(.rememberedDirections) {
+            keptDirections.whole = try container.decode(JSONValue.self, forKey: .rememberedDirections)
+        }
     }
 
     /// Writes the setting with remembered directions keyed by field name,
@@ -107,7 +114,13 @@ struct FolderSortSetting: Codable, Equatable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(unknownSortField ?? sortField.rawValue, forKey: .sortField)
         try container.encode(sortAscending, forKey: .sortAscending)
-        if !rememberedDirections.isEmpty {
+        if let whole = keptDirections.whole {
+            try container.encode(whole, forKey: .rememberedDirections)
+        } else if !keptDirections.fields.isEmpty {
+            var saved = keptDirections.fields
+            for (field, flag) in rememberedDirections { saved[field.rawValue] = .bool(flag) }
+            try container.encode(saved, forKey: .rememberedDirections)
+        } else if !rememberedDirections.isEmpty {
             let byName = Dictionary(
                 uniqueKeysWithValues: rememberedDirections.map { ($0.key.rawValue, $0.value) }
             )

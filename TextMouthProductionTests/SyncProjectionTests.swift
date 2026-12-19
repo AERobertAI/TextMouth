@@ -226,6 +226,17 @@ final class SyncProjectionTests: XCTestCase {
         XCTAssertEqual(saved["books"], index["books"])
     }
 
+    /// One future direction cannot discard the directions this version
+    /// knows or be dropped by an unrelated save. Sorts are device-local.
+    func testUnknownSortDirectionsSurvive() throws {
+        let value = Data(#"{"sortField":"later","sortAscending":true,"rememberedDirections":{"title":false,"later":"x"}}"#.utf8)
+        let decoder = JSONDecoder()
+        let setting = try decoder.decode(FolderSortSetting.self, from: value)
+        XCTAssertEqual(setting.rememberedDirections[.title], false)
+        let saved = try JSONEncoder().encode(setting)
+        XCTAssertEqual(try decoder.decode(JSONValue.self, from: value), try decoder.decode(JSONValue.self, from: saved))
+    }
+
     // MARK: After the library's index was lost (B98)
 
     /// A library as the sync recorded it: a shelf with a folder inside it, a book in each, a book at the top, and a
