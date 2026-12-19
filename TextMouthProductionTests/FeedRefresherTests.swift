@@ -358,7 +358,8 @@ final class FeedRefresherTests: XCTestCase {
         let feed = try await world.subscribe("/feed.xml")
         world.advance(by: 86_400)
         var waits = 0
-        world.center.beforeAutomaticRefresh = { [weak center = world.center] in
+        world.center.beforeAutomaticRefresh = { [weak center = world.center] origin in
+            XCTAssertEqual(origin, .launch)
             waits += 1
             center?.store.update(feed.id) { $0.feed.rememberItems([WebFetcher.digest(ofText: "guid:fresh")]) }
         }
@@ -367,6 +368,18 @@ final class FeedRefresherTests: XCTestCase {
         XCTAssertNotNil(world.center.store.record(of: feed.id)?.item("guid:fresh"))
         await world.center.refreshAll()
         XCTAssertEqual(waits, 1)
+    }
+
+    /// An expiry before the network stage must not start a late request.
+    func testExpiryDuringSyncStopsBeforeTheNetwork() async throws {
+        let world = try FeedTestWorld(self, label: "FeedSyncExpired")
+        let old = FeedXML.Item(guid: "old", title: "Old")
+        world.server.serve("/feed.xml", .feed(FeedXML.rss(items: [old])))
+        _ = try await world.subscribe("/feed.xml")
+        world.center.beforeAutomaticRefresh = { [weak center = world.center] _ in center?.cutRefreshShort() }
+        let end = await world.center.refreshAll(origin: .scheduled)
+        XCTAssertTrue(end.reports.isEmpty)
+        XCTAssertEqual(world.server.requests(to: "/feed.xml").count, 1)
     }
 
     /// A device that knows only an item's digest still lists it on arrival,

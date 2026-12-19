@@ -62,6 +62,25 @@ final class SyncFeedHostTests: XCTestCase {
         }
     }
 
+    /// A refresh landing while sync applied its changes keeps both
+    /// identities. Exercise the actual store as well as the pure merge.
+    func testIncomingReceiptsNeverReplaceConcurrentLocalArrivals() async throws {
+        let world = try FeedTestWorld(self, label: "SyncFeedReceipts")
+        await world.start()
+        let start = try feed(in: world)
+        let local = WebFetcher.digest(ofText: "local")
+        let remote = WebFetcher.digest(ofText: "remote")
+        var here = start
+        here.rememberItems([local])
+        world.center.store.add(FeedRecord(feed: here))
+        var there = start
+        there.rememberItems([remote])
+        let changes = SyncFeedApplication(feedsToChange: [there], startFeeds: [start.id: start])
+        let failed = await world.center.applySync(changes)
+        XCTAssertTrue(failed.isEmpty)
+        XCTAssertEqual(world.center.store.record(of: start.id)?.feed.seenItemDigests, [local, remote])
+    }
+
     /// A synced change of a feed's settings and its subscription lands through the engine.
     func testChangedSettingsLand() async throws {
         let world = try FeedTestWorld(self, label: "SyncFeedHostChange")

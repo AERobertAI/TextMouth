@@ -502,6 +502,7 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
             subscribedDate: Date(timeIntervalSince1970: 1_000)
         )
         show.itemPolicyOverride = FeedItemPolicy(choice: .onlyNewestListed, newestCount: 3)
+        show.rememberItems([WebFetcher.digest(ofText: "guid:prior")])
         try await world.mac.engine.record(library: macLibrary, feeds: [show])
         _ = try await world.mac.engine.exchange(in: world.folder)
 
@@ -514,6 +515,7 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         let arrived = try XCTUnwrap(onPhone.feeds.feedsToAdd.first)
         XCTAssertEqual(arrived.id, show.id)
         XCTAssertEqual(arrived.folderID, folder.id)
+        XCTAssertEqual(arrived.seenItemDigests, show.seenItemDigests)
         XCTAssertEqual(arrived.itemPolicyOverride, show.itemPolicyOverride)
         try await world.phone.engine.didApply(onPhone, keys: onPhone.appliedKeys)
 

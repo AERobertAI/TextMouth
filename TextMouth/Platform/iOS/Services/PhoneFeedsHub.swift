@@ -77,7 +77,10 @@ final class PhoneFeedsHub {
         }
         // Wait for sync already under way, particularly the launch exchange,
         // before deciding which items a discretionary check found first.
-        model.library.feeds.beforeAutomaticRefresh = { await SyncCenter.shared.waitUntilIdle() }
+        model.library.feeds.beforeAutomaticRefresh = { [weak model] origin in
+            guard let settings = model?.library.feeds.settings, settings.refreshAlert || settings.notifications else { return }
+            await SyncCenter.shared.beforeFeedCheck(origin)
+        }
         listen(to: model.library)
         let session = model.session
         // Do not poll the system, or wake at every checkpoint in the book.
