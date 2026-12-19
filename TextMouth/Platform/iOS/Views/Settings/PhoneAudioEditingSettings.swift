@@ -90,7 +90,7 @@ struct PhoneAudioEditingSettings: View {
             .accessibilityHint(Words.presetsHint)
             .accessibilityFocused($focusedRow, equals: .presets)
             .sheet(isPresented: $isShowingPresets, onDismiss: { returnFocus(to: .presets) }) {
-                AudioFilterPresetsView(close: { isShowingPresets = false })
+                PhoneFilterPresetsView()
             }
     }
 

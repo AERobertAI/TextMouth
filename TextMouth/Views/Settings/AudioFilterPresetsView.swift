@@ -19,6 +19,13 @@ enum AudioFilterPresetsWording {
         InterfaceText.line("audioFilterPresets.explanation", "Apply Filter lists these in this order. Each is a chain of filters in ffmpeg's syntax, such as highpass=f=80,volume=3dB. TextMouth runs its own filters, plus every ffmpeg filter when ffmpeg is installed and turned on above.")
     }
 
+    /// What the presets are, on the iPhone, where no ffmpeg program can be
+    /// installed and TextMouth's own filters are all there are.
+    static var phoneExplanation: String {
+        // Translators: Explains the iPhone's filter presets screen. Apply Filter is the audio editor's command. "highpass=f=80,volume=3dB" is filter syntax and stays as it is. ffmpeg is the name of a program.
+        InterfaceText.line("audioFilterPresets.phoneExplanation", "Apply Filter lists these in this order. Each is a chain of TextMouth's own filters, in ffmpeg's syntax, such as highpass=f=80,volume=3dB.")
+    }
+
     /// The button that adds a preset.
     static var addButton: String {
         // Translators: Button in the filter presets sheet that adds a new filter preset.
@@ -133,8 +140,9 @@ enum AudioFilterPresetsWording {
     }
 
     /// What the editor says of a chain: that TextMouth's own filters run
-    /// it, or why they don't (ffmpeg may), or why it isn't a chain at all.
-    static func chainCheck(_ chain: String) -> String {
+    /// it, or why they don't (ffmpeg may, on a Mac), or why it isn't a chain
+    /// at all.
+    static func chainCheck(_ chain: String, isPhone: Bool = ThisDevice.isPhone) -> String {
         let trimmed = chain.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
             // Translators: Shown under a filter preset's chain field while it is empty.
@@ -149,8 +157,11 @@ enum AudioFilterPresetsWording {
             } catch {
                 return SentenceWording.joined([
                     error.localizedDescription,
-                    // Translators: Ends a line under a filter preset's chain field that says why TextMouth's own filters can't run it: only the ffmpeg program can. ffmpeg is the program's name.
-                    InterfaceText.line("audioFilterPresets.chainCheck.through", "It runs only through ffmpeg.")
+                    isPhone
+                        // Translators: Ends a line under a filter preset's chain field on the iPhone that says why TextMouth's own filters can't run it: only the ffmpeg program can, which an iPhone can't have. ffmpeg is the program's name.
+                        ? InterfaceText.line("audioFilterPresets.chainCheck.onAMac", "It runs only through ffmpeg, on a Mac.")
+                        // Translators: Ends a line under a filter preset's chain field that says why TextMouth's own filters can't run it: only the ffmpeg program can. ffmpeg is the program's name.
+                        : InterfaceText.line("audioFilterPresets.chainCheck.through", "It runs only through ffmpeg.")
                 ])
             }
         } catch {
@@ -239,6 +250,30 @@ enum AudioFilterPresetCommand: CaseIterable {
     static func premade(_ preset: AudioFilterPreset) -> AudioFilterPreset? {
         AudioFilterPresetLibrary.standard.first { $0.id == preset.id }
     }
+
+    /// Carries the command out on `preset` in `library`, and returns what to
+    /// say of it: nil for Edit, whose editor the screen opens instead, and
+    /// for a command with nothing to act on.
+    /// - Throws: The library's errors, such as a file that can't be written.
+    func carryOut(on preset: AudioFilterPreset, in library: AudioFilterPresetLibrary) throws -> String? {
+        switch self {
+        case .edit:
+            return nil
+        case .reset:
+            guard let premade = Self.premade(preset) else { return nil }
+            try library.update(premade)
+            return AudioFilterPresetsWording.reset(premade.title)
+        case .moveUp, .moveDown:
+            guard let moveDirection else { return nil }
+            try library.move(preset.id, moveDirection)
+            return library.presets.firstIndex { $0.id == preset.id }.map {
+                AudioFilterPresetsWording.moved(preset.title, to: $0, of: library.presets.count)
+            }
+        case .delete:
+            try library.remove(preset.id)
+            return AudioFilterPresetsWording.deleted(preset.title)
+        }
+    }
 }
 
 // MARK: - The Sheet
@@ -269,65 +304,6 @@ struct AudioFilterPresetsView: View {
         self.close = close
     }
 
-    #if os(iOS)
-    /// A row keeps its identity across moves and renames.
-    private enum Row: Hashable { case add, preset(UUID) }
-    @AccessibilityFocusState private var focus: Row?
-    @State private var returnTo = Row.add
-
-    /// A single scrolling list leaves room for large type. Each menu offers
-    /// the same commands as the Mac buttons and VoiceOver actions.
-    var body: some View {
-        NavigationStack {
-            ScrollViewReader { proxy in
-                List {
-                    addButton
-                        .id(Row.add)
-                        .accessibilityFocused($focus, equals: .add)
-                    resetButton
-                    Text(AudioFilterPresetsWording.resetAllHint).phoneSecondaryText()
-                    if !problem.isEmpty {
-                        Text(AudioEditorWording.problemLabel(problem)).phonePrimaryText()
-                    }
-                    if library.presets.isEmpty {
-                        Text(AudioFilterPresetsWording.noPresets).phonePrimaryText()
-                    }
-                    ForEach(Array(library.presets.enumerated()), id: \.element.id) { index, preset in
-                        let commands = AudioFilterPresetCommand.available(for: preset, at: index, of: library.presets.count)
-                        Menu {
-                            ForEach(commands, id: \.self) { command in
-                                Button(command.title, role: command == .delete ? .destructive : nil) {
-                                    perform(command, on: preset)
-                                }
-                            }
-                        } label: {
-                            Text(AudioFilterPresetsWording.row(preset, isChangedPremade: commands.contains(.reset)))
-                                .phonePrimaryText()
-                        }
-                        .voiceOverActions(commands.map { command in
-                            VoiceOverAction(command.title) { perform(command, on: preset) }
-                        })
-                        .id(Row.preset(preset.id))
-                        .accessibilityFocused($focus, equals: .preset(preset.id))
-                    }
-                }
-                .onAppear { PhoneListFocus.focus(Row.add, state: $focus) }
-                .sheet(item: $draft, onDismiss: {
-                    PhoneListFocus.focus(returnTo, proxy: proxy, state: $focus)
-                }) { draft in
-                    AudioFilterPresetEditor(draft: draft, save: save, cancel: { self.draft = nil })
-                }
-            }
-            .navigationTitle(AudioFilterPresetsWording.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                Button(AudioFilterPresetsWording.doneButton, action: close)
-                    .keyboardShortcut(.cancelAction)
-            }
-        }
-        .accessibilityAction(.escape) { close() }
-    }
-    #else
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(AudioFilterPresetsWording.title)
@@ -338,9 +314,19 @@ struct AudioFilterPresetsView: View {
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
-                addButton.modifier(InitialVoiceOverFocusModifier(isTarget: true))
+                Button(AudioFilterPresetsWording.addButton) {
+                    draft = AudioFilterPresetDraft(id: UUID(), name: "", chain: "", isNew: true)
+                }
+                .modifier(InitialVoiceOverFocusModifier(isTarget: true))
                 Spacer()
-                resetButton
+                Button(AudioFilterPresetsWording.resetAllButton) {
+                    change {
+                        try library.resetToDefaults()
+                        return AudioFilterPresetsWording.resetAll
+                    }
+                }
+                .accessibilityHint(AudioFilterPresetsWording.resetAllHint)
+                .help(AudioFilterPresetsWording.resetAllHint)
             }
             if library.presets.isEmpty {
                 Text(AudioFilterPresetsWording.noPresets)
@@ -384,50 +370,14 @@ struct AudioFilterPresetsView: View {
         }
     }
 
-    #endif
-
-    /// Start a new draft without changing the saved list.
-    private var addButton: some View {
-        Button(AudioFilterPresetsWording.addButton) {
-            #if os(iOS)
-            returnTo = .add
-            #endif
-            draft = AudioFilterPresetDraft(id: UUID(), name: "", chain: "", isNew: true)
-        }
-    }
-
-    /// Restore every premade preset in its original order.
-    private var resetButton: some View {
-        Button(AudioFilterPresetsWording.resetAllButton) {
-            change(saying: AudioFilterPresetsWording.resetAll) { try library.resetToDefaults() }
-        }
-        .accessibilityHint(AudioFilterPresetsWording.resetAllHint)
-        .help(AudioFilterPresetsWording.resetAllHint)
-    }
-
     // MARK: - Commands
 
     /// Carries out `command` on `preset`, whichever control asked for it.
     private func perform(_ command: AudioFilterPresetCommand, on preset: AudioFilterPreset) {
-        switch command {
-        case .edit:
-            #if os(iOS)
-            returnTo = .preset(preset.id)
-            #endif
+        if command == .edit {
             draft = AudioFilterPresetDraft(id: preset.id, name: preset.title, chain: preset.chain, isNew: false)
-        case .reset:
-            guard let premade = AudioFilterPresetCommand.premade(preset) else { return }
-            change(saying: AudioFilterPresetsWording.reset(premade.title)) { try library.update(premade) }
-        case .moveUp, .moveDown:
-            guard let direction = command.moveDirection else { return }
-            change(saying: nil) {
-                try library.move(preset.id, direction)
-                if let index = library.presets.firstIndex(where: { $0.id == preset.id }) {
-                    VoiceOverAnnouncer.announce(AudioFilterPresetsWording.moved(preset.title, to: index, of: library.presets.count))
-                }
-            }
-        case .delete:
-            change(saying: AudioFilterPresetsWording.deleted(preset.title)) { try library.remove(preset.id) }
+        } else {
+            change { try command.carryOut(on: preset, in: library) }
         }
     }
 
@@ -458,11 +408,11 @@ struct AudioFilterPresetsView: View {
         return AudioFilterPresetsWording.saved(draft.name.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
-    /// Makes a change through the library, saying `sentence` once made;
+    /// Makes a change through the library, saying the sentence it returns;
     /// a change that couldn't be made is shown and said.
-    private func change(saying sentence: String?, _ make: () throws -> Void) {
+    private func change(_ make: () throws -> String?) {
         do {
-            try make()
+            let sentence = try make()
             problem = ""
             if let sentence {
                 VoiceOverAnnouncer.announce(sentence)
@@ -555,10 +505,6 @@ struct AudioFilterPresetEditor: View {
     /// Why the last Save failed.
     @State private var problem = ""
 
-    #if os(iOS)
-    @AccessibilityFocusState private var nameFocus: Bool?
-    #endif
-
     /// The editor of `draft`.
     init(draft: AudioFilterPresetDraft, save: @escaping (AudioFilterPresetDraft) -> String?, cancel: @escaping () -> Void) {
         self.draft = draft
@@ -576,15 +522,7 @@ struct AudioFilterPresetEditor: View {
             TextField(AudioFilterPresetsWording.nameLabel, text: $name)
                 .accessibilityLabel(AudioFilterPresetsWording.nameLabel)
                 .modifier(InitialVoiceOverFocusModifier(isTarget: true))
-                #if os(iOS)
-                .accessibilityFocused($nameFocus, equals: true)
-                .onAppear { PhoneListFocus.focus(true, state: $nameFocus) }
-                #endif
             TextField(AudioFilterPresetsWording.chainLabel, text: $chain)
-                #if os(iOS)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                #endif
                 .font(.system(.body, design: .monospaced))
                 .accessibilityLabel(AudioFilterPresetsWording.chainLabel)
                 .accessibilityHint(AudioFilterPresetsWording.chainHint)
@@ -609,9 +547,6 @@ struct AudioFilterPresetEditor: View {
             }
         }
         .padding()
-        .audioEditorSheetFrame(minWidth: 460)
-        #if os(iOS)
-        .accessibilityAction(.escape) { cancel() }
-        #endif
+        .frame(minWidth: 460)
     }
 }

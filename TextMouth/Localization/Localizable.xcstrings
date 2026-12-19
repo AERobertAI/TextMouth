@@ -54649,6 +54649,162 @@
         }
       }
     },
+    "audioFilterPresets.chainCheck.onAMac" : {
+      "comment" : "Ends a line under a filter preset's chain field on the iPhone that says why TextMouth's own filters can't run it: only the ffmpeg program can, which an iPhone can't have. ffmpeg is the program's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يعمل فقط عبر ffmpeg على جهاز Mac."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এটি শুধু Mac-এ ffmpeg দিয়েই চলে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sie läuft nur über ffmpeg auf einem Mac."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It runs only through ffmpeg, on a Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Solo se ejecuta con ffmpeg, en un Mac."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فقط از طریق ffmpeg روی Mac اجرا می‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Elle ne s’exécute qu’avec ffmpeg, sur un Mac."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הוא פועל רק דרך ffmpeg, ב-Mac."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "यह केवल Mac पर ffmpeg से चलता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hanya dapat dijalankan melalui ffmpeg di Mac."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Funziona solo con ffmpeg, su un Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mac の ffmpeg でのみ実行できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mac에서 ffmpeg으로만 실행할 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het draait alleen via ffmpeg, op een Mac."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Działa tylko przez ffmpeg, na Macu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ele só é executado pelo ffmpeg, em um Mac."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Выполняется только через ffmpeg, на Mac."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Det körs bara via ffmpeg, på en Mac."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ทำงานได้ผ่าน ffmpeg บน Mac เท่านั้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Yalnızca bir Mac'te ffmpeg üzerinden çalışır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Працює лише через ffmpeg, на Mac."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "یہ صرف Mac پر ffmpeg کے ذریعے چلتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chuỗi này chỉ chạy qua ffmpeg trên máy Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "它只能在 Mac 上通过 ffmpeg 运行。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "只有 Mac 上的 ffmpeg 能執行它。"
+          }
+        }
+      }
+    },
     "audioFilterPresets.chainCheck.ownRun" : {
       "comment" : "Shown under a filter preset's chain field: every filter in it is one TextMouth runs itself.",
       "extractionState" : "manual",
@@ -56049,6 +56205,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "沒有濾波器預設組合。請加入一個，或重置為預設值。"
+          }
+        }
+      }
+    },
+    "audioFilterPresets.phoneExplanation" : {
+      "comment" : "Explains the iPhone's filter presets screen. Apply Filter is the audio editor's command. \"highpass=f=80,volume=3dB\" is filter syntax and stays as it is. ffmpeg is the name of a program.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يعرض “تطبيق مرشح” هذه الإعدادات بهذا الترتيب. كل إعداد سلسلة من مرشحات TextMouth الخاصة بصيغة ffmpeg، مثل highpass=f=80,volume=3dB."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“ফিল্টার প্রয়োগ” এগুলো এই ক্রমে তালিকাভুক্ত করে। প্রতিটি ffmpeg-এর সিনট্যাক্সে TextMouth-এর নিজের ফিল্টারের একটি চেইন, যেমন highpass=f=80,volume=3dB।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„Filter anwenden“ listet diese in dieser Reihenfolge auf. Jede ist eine Kette aus den eigenen Filtern von TextMouth in der Syntax von ffmpeg, etwa highpass=f=80,volume=3dB."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apply Filter lists these in this order. Each is a chain of TextMouth's own filters, in ffmpeg's syntax, such as highpass=f=80,volume=3dB."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aplicar filtro los muestra en este orden. Cada uno es una cadena de filtros propios de TextMouth con la sintaxis de ffmpeg, como highpass=f=80,volume=3dB."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«اعمال فیلتر» این موارد را به همین ترتیب فهرست می‌کند. هر کدام زنجیره‌ای از فیلترهای خود TextMouth با نحو ffmpeg است، مانند highpass=f=80,volume=3dB."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Appliquer le filtre les propose dans cet ordre. Chacun est une chaîne de filtres propres à TextMouth, en syntaxe ffmpeg, par exemple highpass=f=80,volume=3dB."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“החל מסנן” מציג אותן בסדר הזה. כל אחת היא שרשרת של מסננים של TextMouth בתחביר של ffmpeg, כגון highpass=f=80,volume=3dB."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“फ़िल्टर लागू करें” इन्हें इसी क्रम में सूचीबद्ध करता है। हर एक ffmpeg के सिंटैक्स में TextMouth के अपने फ़िल्टरों की एक शृंखला है, जैसे highpass=f=80,volume=3dB।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Terapkan Filter menampilkan semuanya dalam urutan ini. Masing-masing adalah rangkaian filter TextMouth sendiri dalam sintaks ffmpeg, seperti highpass=f=80,volume=3dB."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il comando Applica filtro li elenca in quest’ordine. Ognuno è una catena di filtri propri di TextMouth, nella sintassi di ffmpeg, come highpass=f=80,volume=3dB."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「フィルタを適用」には、これらがこの順に表示されます。各プリセットは TextMouth 独自のフィルタを ffmpeg の構文で連ねたもので、たとえば highpass=f=80,volume=3dB のようになります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "필터 적용에는 이 목록이 이 순서대로 나타납니다. 각 항목은 ffmpeg 구문으로 쓴 TextMouth 자체 필터의 체인이며, 예를 들면 highpass=f=80,volume=3dB입니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pas filter toe toont deze in deze volgorde. Elk is een keten van TextMouths eigen filters in de syntaxis van ffmpeg, zoals highpass=f=80,volume=3dB."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zastosuj filtr wymienia je w tej kolejności. Każde to łańcuch własnych filtrów TextMouth w składni ffmpeg, na przykład highpass=f=80,volume=3dB."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aplicar filtro lista estas predefinições nesta ordem. Cada uma é uma cadeia de filtros do próprio TextMouth na sintaxe do ffmpeg, como highpass=f=80,volume=3dB."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "В списке «Применить фильтр» они идут в этом порядке. Каждый пресет — цепочка собственных фильтров TextMouth в синтаксисе ffmpeg, например highpass=f=80,volume=3dB."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tillämpa filter listar dessa i den här ordningen. Varje förinställning är en kedja av TextMouths egna filter i ffmpegs syntax, till exempel highpass=f=80,volume=3dB."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "คำสั่ง ใช้ตัวกรอง จะแสดงรายการเหล่านี้ตามลำดับนี้ แต่ละรายการคือลูกโซ่ของตัวกรองของ TextMouth เองในไวยากรณ์ของ ffmpeg เช่น highpass=f=80,volume=3dB"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Filtreyi Uygula bunları bu sırayla listeler. Her biri, TextMouth'un kendi filtrelerinden oluşan ve ffmpeg söz dizimiyle yazılmış bir zincirdir, örneğin highpass=f=80,volume=3dB."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«Застосувати фільтр» показує їх у цьому порядку. Кожен є ланцюжком власних фільтрів TextMouth у синтаксисі ffmpeg, наприклад highpass=f=80,volume=3dB."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“فلٹر لاگو کریں” انہیں اسی ترتیب سے دکھاتا ہے۔ ہر ایک ffmpeg کی نحو میں TextMouth کے اپنے فلٹرز کی ایک زنجیر ہے، جیسے highpass=f=80,volume=3dB۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lệnh Áp dụng bộ lọc liệt kê các mục này theo thứ tự này. Mỗi mục là một chuỗi bộ lọc riêng của TextMouth theo cú pháp của ffmpeg, chẳng hạn highpass=f=80,volume=3dB."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“应用滤波器”按此顺序列出这些预设。每一项都是由 TextMouth 自己的滤波器组成、以 ffmpeg 语法写成的滤波器链，例如 highpass=f=80,volume=3dB。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「套用濾波器」會依此順序列出這些項目。每一項都是由 TextMouth 本身的濾波器組成、以 ffmpeg 語法寫成的濾波器鏈，例如 highpass=f=80,volume=3dB。"
           }
         }
       }
