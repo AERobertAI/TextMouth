@@ -18,10 +18,12 @@ import XCTest
 /// (`VoiceOverProbeRecord`). The service has no rotor, so the actions of a
 /// duplicate's row and of a preset's row stay hand checks.
 final class PhoneLibraryStorageVoiceOverUITests: TextMouthUITestCase {
-    /// How long VoiceOver is listened to after each press: focus is sent
+    /// How long VoiceOver is listened to after each press. Focus is sent
     /// about a third of a second after the change, and what there is to say
-    /// waits behind VoiceOver's reading of the control it lands on.
-    private static let listenSeconds: TimeInterval = 5
+    /// waits behind VoiceOver's reading of the control it lands on, whose
+    /// hint alone takes some seconds. Words that the landing cut off come
+    /// later still, when they are said again (B100).
+    private static let listenSeconds: TimeInterval = 12
 
     // MARK: - Turning VoiceOver On
 
