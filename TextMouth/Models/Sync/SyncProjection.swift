@@ -434,6 +434,42 @@ extension SyncProjection {
 // MARK: - After the library's index was lost
 
 extension SyncProjection {
+    /// A package used in a rebuild can predate the library's last
+    /// checkpoint. Follow Book.readingState(standingAgainst:) for the
+    /// places and settings it carries. Last opened has its own date.
+    func olderReadingKeys(in changes: [SyncKey: JSONValue]) -> Set<SyncKey> {
+        var older = Set<UUID>()
+        var held = Set<SyncKey>()
+        for (key, value) in changes {
+            guard let previous = values[key] else { continue }
+            switch key {
+            case .book(let id, .position):
+                if let saved = SyncValueCoding.decode(ReadingPosition.self, from: previous),
+                   saved.isSavedLater(than: SyncValueCoding.decode(ReadingPosition.self, from: value)) {
+                    older.insert(id)
+                }
+            case .book(_, .lastOpened):
+                if let saved = SyncValueCoding.date(from: previous),
+                   saved > (SyncValueCoding.date(from: value) ?? .distantPast) {
+                    held.insert(key)
+                }
+            default: break
+            }
+        }
+        guard !older.isEmpty else { return held }
+        for key in changes.keys {
+            guard let id = key.bookID, older.contains(id), values[key] != nil else { continue }
+            switch key {
+            case .bookmark, .book(_, .position), .book(_, .skippedHeadings),
+                 .book(_, .voice), .book(_, .rate), .book(_, .pitch),
+                 .book(_, .skipForward), .book(_, .skipBackward), .book(_, .endOfBook):
+                held.insert(key)
+            default: break
+            }
+        }
+        return held
+    }
+
     /// If the index and baseline both failed, the registers still know
     /// folder IDs and list keys. Use them only to rebuild the arrangement,
     /// never as evidence that the library applied other devices' edits.
@@ -564,7 +600,7 @@ struct SyncLaunchHold: Sendable {
     /// The keys held back: presence keys of books, folders, and feeds missing at launch.
     private(set) var held: Set<SyncKey> = []
     /// Whether the launch has been looked at.
-    private var hasObserved = false
+    private(set) var hasObserved = false
     /// Whether the feeds have been looked at (FR56). The host gives them only once its feed
     /// store has loaded, which may be after the first record, so they are looked at, held,
     /// and settled on their own: at the first record and the first settle that have them.

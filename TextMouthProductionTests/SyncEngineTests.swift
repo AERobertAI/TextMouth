@@ -190,6 +190,33 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertFalse(files.loadBaseline().hasLibraryRecord)
     }
 
+    /// A recovery from a package that missed the latest save must not
+    /// send a cleared place, missing bookmark or old speed to the store.
+    func testRecoveryOfAnOlderRecordKeepsItsNewerReadingState() async throws {
+        let files = local(try makeSandboxDirectory("older-record"), "a")
+        let engine = try SyncEngine(local: files, identity: identity())
+        let older = SyncTestFixtures.book()
+        var newer = older
+        var place = ReadingPosition(characterOffset: 89)
+        place.lastUpdated = Date(timeIntervalSince1970: 9_000)
+        newer.readingPosition = place
+        newer.lastOpened = place.lastUpdated
+        newer.localWPM = 275
+        let mark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 12)
+        newer.bookmarks = [mark]
+        try await engine.record(library: SyncTestFixtures.library(books: [newer]))
+        let rebuilt = SyncTestFixtures.library(books: [older])
+        let first = try await engine.record(library: rebuilt, readAgain: true)
+        let second = try await engine.record(library: rebuilt)
+        XCTAssertEqual([first.recorded, second.recorded], [0, 0])
+        let applied = await engine.application(for: rebuilt, voices: nil)
+        let restored = try XCTUnwrap(applied.library.books.first)
+        XCTAssertEqual(restored.readingPosition, place)
+        XCTAssertEqual(restored.lastOpened, newer.lastOpened)
+        XCTAssertEqual(restored.bookmarks.map(\.id), [mark.id])
+        XCTAssertEqual(restored.localWPM, 275)
+    }
+
     // MARK: - A book missing at launch (R7)
 
     /// A book missing at launch is not recorded as removed, however many times the library is recorded

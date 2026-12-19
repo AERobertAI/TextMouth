@@ -58,6 +58,8 @@ private struct PendingChange {
     var byHand: Bool
     /// No complete baseline dates this value (including late-loading feeds).
     var recovering = false
+    /// A package predating this device's recorded checkpoint.
+    var olderCopy = false
 }
 
 /// The sync engine for one store on one device: the device's own files, the
@@ -204,14 +206,14 @@ actor SyncEngine {
         let joinsSharedValues = outbox.device.hasRecordedSharedValues != true
         var localOnly: [SyncEntry] = []
         let outgoing = pairs.compactMap { pair -> SyncEntry? in
-            let stamp = joining || pair.recovering || (joinsSharedValues && pair.key.isSharedValue)
+            let stamp = joining || pair.recovering || pair.olderCopy || (joinsSharedValues && pair.key.isSharedValue)
                 ? SyncMerge.joiningStamp(for: pair.key, value: pair.value, device: deviceID, now: now())
                 : clock.next(at: now())
             let entry = SyncEntry(key: pair.key, value: pair.value, stamp: stamp, byHand: pair.byHand)
             // An undated value can tie the original joining stamp. Device
             // ID, text order or a stale hand-edit flag would then decide.
             // Remember it locally for comparison until the winners land.
-            if pair.recovering, stamp.wall == 0, registers.entries[pair.key] != nil {
+            if pair.olderCopy || (pair.recovering && stamp.wall == 0 && registers.entries[pair.key] != nil) {
                 localOnly.append(entry)
                 return nil
             }
@@ -257,6 +259,7 @@ actor SyncEngine {
         if joining { baseline.keepOnlyContent() }
         let joiningFeeds = feeds != nil && !launchHold.hasObservedFeeds
             && !baseline.values.keys.contains { $0.feedID != nil }
+        let opening = !launchHold.hasObserved
         launchHold.observeLaunch(baseline: baseline, now: projection)
         var changes = SyncMerge.changes(from: baseline, to: projection, hold: launchHold)
 
@@ -276,11 +279,14 @@ actor SyncEngine {
             changes.merge(copies, uniquingKeysWith: { reported, _ in reported })
         }
 
+        // A rebuilt row can lack the saved place and its bookmarks.
+        // Keep these differences local until the register values land.
+        let older = opening ? baseline.olderReadingKeys(in: changes) : []
         let ordered = changes.sorted { "\($0.key)" < "\($1.key)" }
         let recorded = try append(ordered.map { key, value in
             PendingChange(
                 key: key, value: value, byHand: projection.byHand.contains(key),
-                recovering: joining || (joiningFeeds && key.feedID != nil)
+                recovering: joining || (joiningFeeds && key.feedID != nil), olderCopy: older.contains(key)
             )
         }, updatingBaseline: true)
         if outbox.device.hasRecordedLibrary != true {
