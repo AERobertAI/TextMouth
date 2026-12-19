@@ -408,6 +408,24 @@ final class SyncLibraryHostTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: book.tmbDirectory.path))
     }
 
+    /// The library is moved to another place while a merge's new book gets its package. The library there takes nothing
+    /// of the merge: the package stays behind, so the row would name one that isn't there.
+    func testALibraryMovedMeanwhileTakesNothingOfTheMerge() async throws {
+        _ = try makeCurrentDataDirectory("SyncBeforeTheMove")
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library()
+        let newBook = makeNewBook("Left Behind")
+        let application = makeApplication(library: Library(), add: [newBook], keys: [.book(newBook.book.id, .content)])
+        // Both start on the main actor, in this order, so the library moves as soon as the apply waits for the package,
+        // which is made off it.
+        let applying = Task { await model.applySync(application, from: Library()) }
+        let moving = Task { try makeCurrentDataDirectory("SyncAfterTheMove") }
+        let applied = await applying.value
+        _ = try await moving.value
+        XCTAssertEqual(applied, [])
+        XCTAssertNil(model.bookByID(newBook.book.id))
+    }
+
     /// A key left alone lands at the next sync: a row changed meanwhile is
     /// merged again once it is as it was, and an open book is removed once
     /// it is closed (round 2, item 10).
