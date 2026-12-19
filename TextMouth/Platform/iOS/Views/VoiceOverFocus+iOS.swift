@@ -180,10 +180,14 @@ final class VoiceOverLanding: NSObject {
     // MARK: The Place
 
     /// The view of what is on top of the key window: the sheet that is open, else the window's root, with its
-    /// navigation bar. VoiceOver is in the place when the element it stands on is inside this view.
+    /// navigation bar. A sheet that is on its way out is passed over: what is under it is the place then. VoiceOver is
+    /// in the place when the element it stands on is inside this view.
     private static func topView() -> UIView? {
         guard let root = keyWindow()?.rootViewController else { return nil }
-        return Array(sequence(first: root, next: \.presentedViewController)).last?.view
+        let shown = sequence(first: root) { under in
+            under.presentedViewController.flatMap { $0.isBeingDismissed ? nil : $0 }
+        }
+        return Array(shown).last?.view
     }
 
     /// Whether `element` is inside `place`: a view by its superviews, any other element by the first view among its

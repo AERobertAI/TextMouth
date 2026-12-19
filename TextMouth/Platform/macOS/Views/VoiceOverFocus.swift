@@ -186,7 +186,9 @@ final class VoiceOverLanding: NSObject {
 
     /// What moves VoiceOver. A process that hosts tests moves nothing, so a test never takes the VoiceOver of whoever
     /// runs the suite; a test may put a recorder here, and puts the previous value back.
-    static var mover: Mover = TextMouthRuntime.current.hostsTestBundle ? { _, _ in } : placeFocus
+    static var mover: Mover = { target, window in
+        if !TextMouthRuntime.current.hostsTestBundle { placeFocus(on: target, in: window) }
+    }
 
     /// Whether VoiceOver runs. A test answers in its place.
     static var voiceOverRuns: @MainActor () -> Bool = { NSWorkspace.shared.isVoiceOverEnabled }
@@ -246,8 +248,10 @@ final class VoiceOverLanding: NSObject {
     }
 
     /// AppKit says where VoiceOver landed. It hands the dictionary over as the notification's object, with no user info
-    /// (measured by B104's focus bench); both are read. AppKit posts it, and the three below, on the main thread.
+    /// (measured by B104's focus bench); both are read. AppKit posts it, and the three below, on the main thread, as it
+    /// answers VoiceOver there; one that came on another thread is left unread, since nothing here may run off the main.
     @objc private func heardLanding(_ notification: Notification) {
+        guard Thread.isMainThread else { return }
         let carried = (notification.userInfo ?? notification.object as? [AnyHashable: Any]) ?? [:]
         guard let key = SystemLanding.elementKey, let element = carried[key] as? NSObject else { return }
         voiceOverLanded(on: element)
@@ -298,7 +302,7 @@ final class VoiceOverLanding: NSObject {
         if let field = Self.markedElement(in: window) as? NSView {
             window.makeFirstResponder(field)
         }
-        begin(in: window, target: Self.markedElement(in:))
+        begin(in: window) { Self.markedElement(in: $0) }
     }
 
     /// Begins the arrival of VoiceOver in `window` at what `target` finds there, ready from the start.
@@ -325,8 +329,11 @@ final class VoiceOverLanding: NSObject {
         watchListener()
     }
 
-    /// VoiceOver landed on `element`: its window's arrival hears of it.
+    /// VoiceOver landed on `element`: its window's arrival hears of it. A control's cell, which is what VoiceOver lands
+    /// on in an AppKit control, stands for its control here, since the control is what carries a mark and takes the
+    /// keyboard.
     func voiceOverLanded(on element: NSObject) {
+        let element = (element as? NSCell)?.controlView ?? element
         let window = Self.window(of: element)
         lastLanding = (WeakElement(element: element), WeakElement(element: window))
         guard let window, let course = courses[ObjectIdentifier(window)] else { return }
@@ -422,12 +429,15 @@ final class VoiceOverLanding: NSObject {
     }
 
     /// The first element at or under `root` whose accessibility identifier is `identifier`, at most 15 levels down.
+    /// Under a view it looks through the subviews, and through the accessibility children that are no views: SwiftUI's
+    /// elements, which no view stands for. (A plain view's accessibility children are its controls' cells, which don't
+    /// carry their control's identifier: measured in a scratch program, December 19, 2026.)
     private static func element(marked identifier: String, under root: Any, depth: Int) -> Any? {
         guard depth < 15, let object = root as? NSObject else { return nil }
         if Self.identifier(of: object) == identifier { return root }
         let children: [Any]
         if let view = object as? NSView {
-            children = view.accessibilityChildren() ?? []
+            children = view.subviews + (view.accessibilityChildren() ?? []).filter { !($0 is NSView) }
         } else if object.responds(to: AccessibilityGetter.children) {
             children = (object.perform(AccessibilityGetter.children)?.takeUnretainedValue() as? [Any]) ?? []
         } else {
@@ -475,7 +485,7 @@ final class VoiceOverLanding: NSObject {
 /// nil on a system without it.
 private enum SystemLanding {
     /// The notification's name.
-    static let name = text("NSWorkspaceAccessibilityFocusedElementDidChangeNotification").map(Notification.Name.init)
+    static let name = text("NSWorkspaceAccessibilityFocusedElementDidChangeNotification").map { Notification.Name($0) }
     /// The key of the element VoiceOver landed on.
     static let elementKey = text("NSAccessibilityFocusedElementKey")
 
