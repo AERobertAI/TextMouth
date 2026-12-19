@@ -320,6 +320,55 @@ final class RefusedRereadTests: XCTestCase {
 
     // MARK: - Redo Text Extraction (B80)
 
+    /// Force a record failure after Redo has written the new text. The user still
+    /// owns the old edit, including the copy sync sends to another device.
+    @MainActor
+    func testRedoThatCannotSaveItsRecordRestoresTheEditAndPlaces() async throws {
+        var book = try makeBook("Cannot save", file: goodFile())
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let before = try XCTUnwrap(FileFingerprint(of: cache, hasher: .md5))
+        let source = try XCTUnwrap(FileFingerprint(of: book.bookFileURL, hasher: .md5))
+        book.textCacheFingerprint = TextCacheFingerprint(source: source, cache: before)
+        book.readingPosition = ReadingPosition(characterOffset: 3)
+        book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 4)]
+        let taken = Date(timeIntervalSince1970: 10_000)
+        book.editedText = EditedText(cacheDigest: before.digest, takenAt: taken)
+        let envelope = EditedTextEnvelope(takenAt: taken, digest: before.digest, text: Self.keptText)
+        try EditedTextTravel.write(envelope, in: book.tmbDirectory)
+        // A folder in place of bookInfo.json lets the atomic cache write succeed
+        // and prevents the later record write, as in TextEncodingRereadTests.
+        let record = TextMouthPaths.bookInfoPath(in: book.tmbDirectory)
+        try FileManager.default.createDirectory(at: record, withIntermediateDirectories: false)
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [book])
+        let outcome = await model.redoAllTextExtractionReturningOutcome()
+        XCTAssertTrue(outcome.message?.contains(book.title) == true)
+        XCTAssertEqual(failureLines(of: book), 1)
+        XCTAssertEqual(FileFingerprint(of: cache, hasher: .md5), before)
+        XCTAssertEqual(EditedTextTravel.read(in: book.tmbDirectory), envelope)
+        let row = try XCTUnwrap(model.bookByID(book.id))
+        XCTAssertEqual(row.readingPosition, book.readingPosition)
+        XCTAssertEqual(row.bookmarks, book.bookmarks)
+        XCTAssertEqual(row.editedText, book.editedText)
+    }
+
+    /// Stop after the writer returned, before the batch could commit or roll back.
+    /// The normal launch recovery should see the journal and put the old bytes back.
+    @MainActor
+    func testAStoppedBatchLeavesTheOldTextForLaunchRecovery() throws {
+        let book = try makeBook("Interrupted", file: goodFile())
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [book])
+        let batch = MarkdownCacheService.BatchWrite(access: .live)
+        defer { batch.finish(book, committed: false) }
+        let generated = try MarkdownCacheService.generateReportedCacheContent(for: book, batch: batch)
+        XCTAssertNotNil(generated)
+        XCTAssertNotEqual(text(of: book), Self.keptText)
+        RereadJournal.forgetJournalsInUse()
+        XCTAssertEqual(model.settleStoppedRereads(), [.putBack])
+        XCTAssertEqual(text(of: book), Self.keptText)
+    }
+
     /// Redo Text Extraction names the books it couldn't read, in the library's order, leaves each as it was, its stamps too, and logs
     /// one line for each. It reads the good one.
     @MainActor

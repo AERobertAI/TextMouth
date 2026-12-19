@@ -91,6 +91,56 @@ enum MarkdownCacheService {
         var tableReading: TableReading? = nil
     }
 
+    /// A batch worker owns one write until the package record accepts the new analysis.
+    /// Take the backup only after extraction, just before the write, so a refused file
+    /// costs no backup and a save made during a long extraction is kept.
+    final class BatchWrite {
+        private var journal: RereadJournal?
+        private var previous: (text: PackageFileBeforeInstall, index: PackageFileBeforeInstall)?
+        private var written: FileStamp?
+        private var publish: (() -> Void)?
+        private let access: MaintenanceFileAccess
+
+        /// The batch's cloud policy applies to backups as well as source reads.
+        init(access: MaintenanceFileAccess) {
+            self.access = access
+        }
+
+        /// Use the same recovery as a change of encoding. Redo may deliberately
+        /// replace a dataless cache without downloading it (FR02).
+        fileprivate func begin(_ book: Book, cache: URL) throws {
+            guard !access.isInCloud(cache) else { return }
+            let text = PackageFileBeforeInstall(cache)
+            let index = PackageFileBeforeInstall(TextMouthPaths.contentIndexPath(in: book.tmbDirectory))
+            journal = try RereadJournal.begin(for: book, text: text, index: index)
+            previous = (text, index)
+        }
+
+        /// Postpone the editor's baseline and the sync drop until the record is durable.
+        fileprivate func didWrite(_ stamp: FileStamp?, publish: @escaping () -> Void) {
+            written = stamp
+            self.publish = publish
+        }
+
+        /// End the journal on every normal exit. Restore only files that still hold
+        /// our write, leaving an intervening save by the user's editor alone.
+        func finish(_ book: Book, committed: Bool) {
+            if committed {
+                publish?()
+            } else if let previous, let written {
+                PackageFileBeforeInstall.putBack(
+                    [(previous.text, written), (previous.index, FileStamp(of: previous.index.url))],
+                    of: book, after: "the cache update", logTag: RereadJournal.logTag // l10n: no (debug log)
+                )
+                // If the disk filled up or went away during rollback, leave the backup
+                // for launch recovery. A newer save by the editor supersedes the journal.
+                let current = FileStamp(of: previous.text.url)
+                if (current == nil || current == written) && !previous.text.isAsItWas { return }
+            }
+            journal?.finish()
+        }
+    }
+
     // MARK: - Cache Generation
 
     /// Generate and write the content.md cache file for a book.
@@ -180,7 +230,7 @@ enum MarkdownCacheService {
     /// (`Book.recordedBrailleFileCode()`).
     static func generateReportedCacheContent(
         for book: Book, adoptingDocumentNames: Bool = false, replacingEditedText: Bool = false,
-        decidingEncoding: Bool = false, adoptingTableCommas: Bool = false
+        decidingEncoding: Bool = false, adoptingTableCommas: Bool = false, batch: BatchWrite? = nil
     ) throws -> GeneratedCache? {
         guard !book.format.isAudio, !book.tmbDirectoryName.isEmpty else { return nil }
         // A book with a password gets no content.md, from any pass or command
@@ -193,7 +243,7 @@ enum MarkdownCacheService {
                 for: boundary.rebasedToCurrent(book),
                 adoptingDocumentNames: adoptingDocumentNames,
                 replacingEditedText: replacingEditedText,
-                decidingEncoding: decidingEncoding, adoptingTableCommas: adoptingTableCommas
+                decidingEncoding: decidingEncoding, adoptingTableCommas: adoptingTableCommas, batch: batch
             )
         }
     }
@@ -233,7 +283,7 @@ enum MarkdownCacheService {
     ///   is read or written then.
     private static func writeCache(
         for book: Book, adoptingDocumentNames: Bool, replacingEditedText: Bool, decidingEncoding: Bool,
-        adoptingTableCommas: Bool
+        adoptingTableCommas: Bool, batch: BatchWrite?
     ) throws -> GeneratedCache {
         // An automatic re-read never replaces the user's finished edit.
         if !replacingEditedText, BookTextEditSessions.holdsTakenEdit(book, access: BookTextEditSessions.shared.access) {
@@ -291,7 +341,8 @@ enum MarkdownCacheService {
         // never replaced (FR05). Asked only now, after extraction, so a save
         // made while the source was read is not missed.
         let edits = BookTextEditSessions.shared
-        try edits.permitTextRebuild(of: book, writing: bytes)
+        let dropsEdit = try edits.permitTextRebuild(of: book, writing: bytes)
+        try batch?.begin(book, cache: cachePath)
         // The book's places are copied aside with the old text, so they can
         // be moved to the new one; a failed write leaves no copy behind.
         let snapshot = keptPlaceSnapshot(of: book, replacing: cachePath, with: bytes)
@@ -307,8 +358,17 @@ enum MarkdownCacheService {
         ReadingTextCache.shared.remove(bookID: book.id)
         var index = parsed.contentIndex
         index.textCacheFingerprint = fingerprint(source: sourceFingerprint, written: bytes, to: cachePath)
-        // The user's next save is checked against the text just written.
-        edits.textRebuilt(book, writing: bytes, fingerprint: index.textCacheFingerprint)
+        // A failed write must not drop a traveling edit or change an editor's baseline.
+        let writtenFingerprint = index.textCacheFingerprint
+        let publish = {
+            if dropsEdit { EditedTextTravel.noteDropped(in: book.tmbDirectory) }
+            edits.textRebuilt(book, writing: bytes, fingerprint: writtenFingerprint)
+        }
+        if let batch {
+            batch.didWrite(writtenFingerprint?.cache.stamp ?? FileStamp(of: cachePath), publish: publish)
+        } else {
+            publish()
+        }
         let content = DocumentContent(
             title: parsed.title, author: parsed.author, chapters: parsed.chapters, contentIndex: index
         )
@@ -533,11 +593,11 @@ enum MarkdownCacheService {
     ///   `replacingEditedText` is false.
     static func generateReportedCacheAnalyzeAndStamp(
         for book: inout Book, adoptingDocumentNames: Bool = false, replacingEditedText: Bool = false,
-        decidingEncoding: Bool = false, adoptingTableCommas: Bool = false
+        decidingEncoding: Bool = false, adoptingTableCommas: Bool = false, batch: BatchWrite? = nil
     ) throws -> GeneratedCache? {
         guard let generated = try generateReportedCacheContent(
             for: book, adoptingDocumentNames: adoptingDocumentNames, replacingEditedText: replacingEditedText,
-            decidingEncoding: decidingEncoding, adoptingTableCommas: adoptingTableCommas
+            decidingEncoding: decidingEncoding, adoptingTableCommas: adoptingTableCommas, batch: batch
         ) else { return nil }
         book.cacheFormatVersion = currentCacheVersion
         // The content.md just written has its format's pages (PG09).

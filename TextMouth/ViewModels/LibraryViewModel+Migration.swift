@@ -1315,10 +1315,13 @@ extension LibraryViewModel {
             }
         }
         var updatedBook = book
+        let batch = MarkdownCacheService.BatchWrite(access: access)
+        var saved = false
+        defer { batch.finish(book, committed: saved) }
         // Redo Text Extraction reads the book's file over an edit too (B12);
         // no automatic pass does.
         guard let generated = try MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(
-            for: &updatedBook, replacingEditedText: force, adoptingTableCommas: adoptingTableCommas
+            for: &updatedBook, replacingEditedText: force, adoptingTableCommas: adoptingTableCommas, batch: batch
         ) else {
             return .summaryOnly(nil)
         }
@@ -1339,7 +1342,8 @@ extension LibraryViewModel {
             // How it read its tables (B26), which Redo Text Extraction
             // decides for every book whose text holds one.
             tableReading: generated.tableReading
-        ) else { return .summaryOnly(nil) }
+        ) else { throw CocoaError(.fileWriteUnknown) }
+        saved = true
         if let replacedTextCopy {
             // The text read over is beside the new one, under this name.
             DiagnosticLog.event(.storage, "PAGES_REPLACED_TEXT: \(book.title); kept as \(replacedTextCopy.lastPathComponent)")
