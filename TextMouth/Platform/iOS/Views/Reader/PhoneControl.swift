@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthBase
 import UIKit
 
 /// One of the reader's controls: a small UIKit button in the SwiftUI layout
@@ -274,12 +275,20 @@ final class PhoneControlButton: UIButton {
     private var lastSkip: PhoneControlDescription?
 
     /// Return only the changed part, primary first when both changed.
+    /// Second-skip changes name "Second skip" so they never sound like the primary step.
     func changedSkipWords(_ current: PhoneControlDescription, focused: Bool) -> [String] {
         defer { lastSkip = current }
         guard focused, let previous = lastSkip else { return [] }
         var words: [String] = []
         if previous.label != current.label { words.append(current.label) }
-        if previous.actions != current.actions { words += current.actions.map(\.name) }
+        if previous.actions != current.actions {
+            words += current.actions.map { action in
+                if case .secondSkip = action {
+                    return SentenceWording.commaJoined([PhoneSettingsWording.secondSkip, action.name])
+                }
+                return action.name
+            }
+        }
         return words
     }
 

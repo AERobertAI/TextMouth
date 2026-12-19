@@ -187,9 +187,13 @@ final class PhoneControlButtonTests: XCTestCase {
         XCTAssertEqual(button.changedSkipWords(next, focused: true), [])
         shown = PhoneControlDescription(label: next.label, traits: .button,
                                         actions: [.secondSkip(forward: true, unit: .seconds60)])
-        XCTAssertEqual(button.changedSkipWords(shown, focused: true), ["Skip forward: 60 seconds"])
+        XCTAssertEqual(button.changedSkipWords(shown, focused: true), ["Second skip, Skip forward: 60 seconds"])
         XCTAssertEqual(button.accessibilityLabel, next.label)
         XCTAssertEqual(button.accessibilityCustomActions?.first?.name, "Skip forward: 60 seconds")
+        let both = PhoneControlDescription(label: "Skip forward: Paragraph", traits: .button,
+                                           actions: [.secondSkip(forward: true, unit: .seconds15)])
+        XCTAssertEqual(button.changedSkipWords(both, focused: true),
+                       ["Skip forward: Paragraph", "Second skip, Skip forward: 15 seconds"])
         XCTAssertEqual(button.changedSkipWords(first, focused: false), [])
         XCTAssertEqual(button.changedSkipWords(first, focused: true), [])
     }
