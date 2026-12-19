@@ -103,7 +103,8 @@ struct PhoneLibraryMaintenance: View {
         .accessibilityHint(Words.redoExtractionHint)
         .accessibilityFocused($focus, equals: .redoExtraction)
         .disabled(extraction.isExtracting)
-        .alert(Words.redoAlertTitle, isPresented: isAsking) {
+        // Over the Settings screen, so it takes its turn with the questions of an import (B101).
+        .phoneAlert(Words.redoAlertTitle, isPresented: isAsking) {
             Button(Words.cancelTitle, role: .cancel) {}
             Button(Words.reExtractAllTitle) { redo() }
         } message: {
