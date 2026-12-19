@@ -89,6 +89,16 @@ package struct LibrarySearchBookResult: Sendable, Identifiable, Equatable {
     /// The first matches, in reading order, at most the limit kept, each
     /// with its context and the heading or chapter it is in.
     package let matches: [BookSearchResult]
+
+    /// This result with `matches` in place of its own: the same matches,
+    /// in the same order, said otherwise, as when the app gives a
+    /// transcript's matches their audio chapters and times (DR04, DR05).
+    /// The counts stay the search's.
+    package func with(matches: [BookSearchResult]) -> LibrarySearchBookResult {
+        LibrarySearchBookResult(
+            book: book, order: order, matchCount: matchCount, countReachedLimit: countReachedLimit, matches: matches
+        )
+    }
 }
 
 /// What a search has done so far, book by book: how many books it searched,

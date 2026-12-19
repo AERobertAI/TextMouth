@@ -165,13 +165,7 @@ final class LibrarySearchAudioPlaceReader: Sendable {
         fileAccess: any LibrarySearchFileAccess = LibrarySearchFiles.live
     ) -> LibrarySearchBookResult {
         guard case .success(let places) = places(for: result.book, fileAccess: fileAccess) else { return result }
-        return LibrarySearchBookResult(
-            book: result.book,
-            order: result.order,
-            matchCount: result.matchCount,
-            countReachedLimit: result.countReachedLimit,
-            matches: places.placing(result.matches, bookTitle: result.book.title)
-        )
+        return result.with(matches: places.placing(result.matches, bookTitle: result.book.title))
     }
 
     /// What `book`'s stored index says of its transcript, when the book's
