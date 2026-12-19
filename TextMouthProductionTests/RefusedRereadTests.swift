@@ -1,6 +1,7 @@
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthBase
 @testable import TextMouthParsers
 
@@ -224,17 +225,19 @@ final class RefusedRereadTests: XCTestCase {
         XCTAssertEqual(failureLines(of: book), 0)
     }
 
-    /// For every format: a file of garbage its reader refuses is refused, a deleted one is missing, and an empty one, or one whose
-    /// volume is away, may pass, whatever each reader calls them.
+    /// For every format: a file of garbage its reader refuses is refused, for a reason the log gives in words, a deleted one is
+    /// missing, and an empty one, or one whose volume is away, may pass, whatever each reader calls them.
     func testEveryFormatsFailureIsJudgedByItsFile() throws {
         let files = FileManager.default
         var refused: Set<BookFormat> = []
         for format in BookFormat.allCases where !format.isAudio {
             let book = try makeBook("Any \(format.rawValue)", format: format, file: Self.garbage)
             // A text file takes any bytes, so it may read.
-            if let failure = judgement(of: book) {
+            if let (error, judgement) = failure(of: book) {
                 let fingerprint = try XCTUnwrap(FileFingerprint(of: book.bookFileURL, hasher: .md5))
-                XCTAssertEqual(failure, .refused(fingerprint), "\(format.rawValue): garbage")
+                XCTAssertEqual(judgement, .refused(fingerprint), "\(format.rawValue): garbage")
+                let reason = MarkdownCacheService.failureReason(error)
+                XCTAssertFalse(reason.hasPrefix("error ") || reason.contains(book.tmbDirectoryName), "\(format.rawValue): \(reason)")
                 refused.insert(format)
             }
             try files.removeItem(at: book.bookFileURL)
@@ -525,6 +528,25 @@ final class RefusedRereadTests: XCTestCase {
         XCTAssertTrue(lines.contains { $0.contains("76") && $0.contains(XMLParser.errorDomain) })
     }
 
+    /// What TextMouth itself refuses has words of its own in the log, where Redo Text Extraction's message sends the listener. They
+    /// name no place on the disk and quote nothing of the book.
+    func testCacheFailureLogSaysWhyInWords() {
+        let reasons: [(any Error, String)] = [
+            (DAISYPackageError.severalPackages(["One.opf", "Two.opf"]),
+             "The folder holds 2 DAISY books (One.opf, Two.opf). Import each book's .opf file on its own."),
+            (DAISYPackageError.referenceOutsidePackage(reference: "file:///Users/reader/Private.mp3", file: "book.opf"),
+             "one of its files refers to a file outside the book's folder"),
+            (PackageGuardRefusal.tooManyEntries(limit: 10),
+             "The book's package holds more than 10 files, more than TextMouth reads from one book."),
+            (BrailleFileError.notBrailleASCII(.character("é"), line: 3), "Line 3 holds something that is not braille ASCII."),
+            (PageImageError.noText(.archive, pageCount: 2), "No text was found in this comic book archive."),
+            (PhoneImportRefusal.wordOlderThanSix, "It is a Word document older than Word 6, which TextMouth on iPhone does not read."),
+        ]
+        for (error, words) in reasons {
+            XCTAssertEqual(MarkdownCacheService.failureReason(error), words)
+        }
+    }
+
     // MARK: - Helpers
 
     /// Bytes no book has: every byte there is, over and over.
@@ -575,15 +597,20 @@ final class RefusedRereadTests: XCTestCase {
         try? String(contentsOf: MarkdownCacheService.cacheURL(for: book), encoding: .utf8)
     }
 
-    /// How the failure of reading `book`'s file is judged, as the launch's pass judges it; nil when the file reads.
-    private func judgement(of book: Book) -> RereadFailure? {
+    /// Why `book`'s file can't be read, and how the launch's pass judges that; nil when the file reads.
+    private func failure(of book: Book) -> (error: any Error, judgement: RereadFailure)? {
         let stamp = FileStamp(of: book.bookFileURL)
         do {
             _ = try MarkdownCacheService.extractedText(for: book, includesPages: true)
             return nil
         } catch {
-            return RereadFailure(error, reading: book, stampedBefore: stamp, access: .live)
+            return (error, RereadFailure(error, reading: book, stampedBefore: stamp, access: .live))
         }
+    }
+
+    /// The judgement alone.
+    private func judgement(of book: Book) -> RereadFailure? {
+        failure(of: book)?.judgement
     }
 
     /// How many lines of the debug log say that `book`'s text could not be read, with `next` after the title when it is given.

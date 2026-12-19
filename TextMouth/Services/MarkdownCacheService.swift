@@ -669,20 +669,22 @@ enum MarkdownCacheService {
         logGenerationFailure(failureReason(error), for: book)
     }
 
-    /// An arbitrary parser or file-system description can quote book text or a path
-    /// outside the library. Use fixed reasons and otherwise the error domain and code.
+    /// Why a book's text couldn't be made, for that line. An error of TextMouth's own says it in its log words
+    /// (`LogDescribing`), which quote nothing of the book. The few that name a file by its place on the disk, which may be
+    /// outside the library, have fixed words here. Any other error's own words may quote the book or name a path, so it is
+    /// given by its domain and code.
     static func failureReason(_ error: any Error) -> String {
         if ErrorLogDescription.isOutOfSpace(error) { return ErrorLogDescription.logDescription(of: error) }
         switch error {
         case EPUBParserError.fileNotFound, PDFParserError.fileNotFound, DOCXParserError.fileNotFound,
              DAISYParserError.fileNotFound, CocoaError.fileReadNoSuchFile, POSIXError.ENOENT:
             return "its file could not be found" // l10n: no (debug log)
-        case EPUBParserError.invalidArchive, DOCXParserError.invalidArchive, DAISYParserError.invalidArchive,
-             EPUBParserError.copyProtected, PDFParserError.cannotOpenPDF, PDFParserError.passwordProtected,
-             PDFParserError.noTextContent, FileImportError.noTextToRead, is PasswordProtectedDocument:
-            return ErrorLogDescription.logDescription(of: error)
+        case DAISYPackageError.referenceOutsidePackage:
+            return "one of its files refers to a file outside the book's folder" // l10n: no (debug log)
         case is CancellationError, is ImportCancelled:
             return "cancelled" // l10n: no (debug log)
+        case let own as any LogDescribing:
+            return own.logDescription
         default:
             let failure = error as NSError
             return "error \(failure.code) in \(failure.domain)" // l10n: no (debug log)

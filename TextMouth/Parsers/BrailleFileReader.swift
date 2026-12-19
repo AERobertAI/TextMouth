@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - Results
 
@@ -259,7 +260,7 @@ package struct BrailleFilePages: Equatable, Sendable {
 /// Why a braille file is refused (FMT20). Each sentence is read to the
 /// listener after the import's own ("Could not import “book.brf”. Reading
 /// its text failed: "), so none names the file.
-package enum BrailleFileError: LocalizedError, Equatable {
+package enum BrailleFileError: LocalizedError, LogDescribing, Equatable {
     /// What a BRF or BRL file held where a cell of its braille file code
     /// belongs.
     package enum Found: Equatable {
@@ -339,6 +340,18 @@ package enum BrailleFileError: LocalizedError, Equatable {
             return "This file has more than 4,000,000 lines of braille, the most TextMouth reads." // l10n: no (parser damage reason, English by question 3)
         case .fileTooLarge:
             return "This braille file holds more than 32 MB, the most TextMouth reads from one braille file." // l10n: no (parser damage reason, English by question 3)
+        }
+    }
+
+    /// The refusal for the debug log, which quotes nothing of the book: a character out of place is told by its line alone.
+    package var logDescription: String {
+        switch self {
+        case let .notBrailleASCII(_, line):
+            return "Line \(line) holds something that is not \(BrailleFileCode.northAmerican.characterName)." // l10n: no (debug log)
+        case let .notInFileCode(_, line, characters):
+            return "Line \(line) holds something that is not \(characters)." // l10n: no (debug log)
+        case .eightBitBraille, .utf16Text, .unknownFileCode, .damagedPEF, .eightDotBraille, .tooManyPages, .tooManyRows, .fileTooLarge:
+            return errorDescription ?? ""
         }
     }
 
