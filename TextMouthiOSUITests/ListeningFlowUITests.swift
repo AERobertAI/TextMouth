@@ -5,7 +5,8 @@ import XCTest
 /// buttons that move to another book, Previous in Folder, Next in Folder,
 /// Previous in Reading List, and Next in Reading List.
 ///
-/// Every tap here is silent. Nothing presses Play, so a move only opens its
+/// Only creating a folder types, with the runner’s opt-in. Nothing presses
+/// Play, so a move only opens its
 /// book, and with one book in the library no move finds a book to go to:
 /// what a move does between books is tested on the Mac's test host
 /// (`PhoneListeningFlowTests`), which has a library of several.
@@ -17,6 +18,55 @@ final class ListeningFlowUITests: TextMouthUITestCase {
     /// The four buttons that move to another book, in the reader's order for
     /// a book read from the Reading List.
     private static let moves = ["Previous in Folder", "Next in Folder", "Previous in Reading List", "Next in Reading List"]
+
+    // MARK: - Folder Settings
+
+    /// At the largest text size, open an empty folder's settings from its
+    /// menu, change both choices, then read them from inside the folder.
+    func testFolderSettingsFromTheRowAndTheFolderAtLargestText() throws {
+        try requireSound("Typing a folder name")
+        let app = try launch(sendingTheBook: false, textSize: Self.largestText)
+        let name = "Lectures"
+        let row = app.buttons["Lectures, 0 books"]
+        tap(app.buttons["Create new folder"], until: app.textFields["Folder name"], in: app, what: "New Folder")
+        try type(name, intoFieldLabeled: "Folder name", in: app)
+        tap(app.buttons["Create"], until: row, in: app, what: "Create")
+        XCTAssertTrue(app.navigationBars["New Folder"].waitForNonExistence(timeout: Self.patience))
+        try scrollToTheRun(from: row, through: row, in: app)
+
+        let title = "Folder Settings"
+        let sheet = app.navigationBars[title]
+        row.press(forDuration: 1.5)
+        tap(app.buttons[title], until: sheet, in: app, what: title)
+        try waitUntilStill(app)
+        let facts = try elementsOfSheet(titled: title, in: app)
+        assertOrder([title, "Done", name, "Location", "Books"], in: facts)
+        XCTAssertEqual(facts.filter { $0.label == "Location" }.compactMap(\.value), ["Library Root"])
+        XCTAssertEqual(facts.filter { $0.label == "Books" }.compactMap(\.value), ["0 books"])
+
+        // The form is lazy. Bring the choices into reach before each press.
+        let above = app.buttons["Play the book above"]
+        let skip = app.switches["Skip finished books"]
+        try scrollToTheRun(from: above, through: above, in: app)
+        above.tap()
+        try scrollToTheRun(from: skip, through: skip, in: app)
+        XCTAssertEqual(skip.value as? String, "1")
+        press(switch: skip, expecting: false, in: app)
+        app.buttons["Done"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience))
+
+        let settings = app.buttons["Folder settings for Lectures"]
+        tap(row, until: settings, in: app, what: name)
+        tap(settings, until: sheet, in: app, what: title)
+        try scrollToTheRun(from: above, through: above, in: app)
+        XCTAssertTrue(above.isSelected)
+        try scrollToTheRun(from: skip, through: skip, in: app)
+        XCTAssertEqual(skip.value as? String, "0")
+        XCTAssertFalse(app.buttons["Open the next book in"].exists)
+        app.buttons["Done"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience))
+        XCTAssertTrue(settings.exists)
+    }
 
     // MARK: - The Reading List's Options
 
