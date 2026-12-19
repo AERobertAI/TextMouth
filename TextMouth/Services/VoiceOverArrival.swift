@@ -6,8 +6,8 @@ import Foundation
 ///
 /// The system moves VoiceOver by itself when a place opens or closes, and tells the app where it landed. So the app waits
 /// for that landing and never guesses at a time:
-/// - A landing on the control ends the arrival with nothing asked: the system, told the control by
-///   `accessibilityDefaultFocus`, or VoiceOver's own memory of where it was, has done it.
+/// - A landing on the control ends the arrival with nothing asked: VoiceOver's own memory of where it was, or the
+///   keyboard's focus, which it follows, has done it.
 /// - A landing elsewhere, once the place is ready, is answered by one request. One made before the place is ready would
 ///   name a control that isn't there yet, so it waits for `placeIsReady()`.
 /// - Whatever follows a request is the listener's or the system's, and is never answered: an arrival asks once at most.
@@ -72,5 +72,29 @@ struct VoiceOverArrival: Equatable, Sendable {
     private mutating func ask() -> Bool {
         isOver = true
         return true
+    }
+}
+
+/// How a control that SwiftUI draws is told from others and asked for, where VoiceOver's focus is held in an
+/// `AccessibilityFocusState` (the iPhone's screens). Both rules are what round 1 of B104's focus bench disproved the
+/// opposite of, kept apart from the views so that a test holds them.
+enum VoiceOverFocusStateRule {
+    /// Whether VoiceOver, landed on an element whose accessibility identifier is `landedIdentifier`, is on the control
+    /// marked `mark`. Only the landed element says so: the focus state can hold the control's value while VoiceOver
+    /// stands elsewhere, so it is not asked. A control with no mark is never known to be landed on.
+    static func isOnControl(landedIdentifier: String?, mark: String?) -> Bool {
+        mark != nil && landedIdentifier == mark
+    }
+
+    /// Asks for the control bound to `value`: clears the state with `write`, lets a turn pass with `afterATurn`, and
+    /// writes the value. Writing the value alone asks for nothing when the state already holds it.
+    @MainActor
+    static func request<Value>(
+        _ value: Value,
+        write: @escaping @MainActor (Value?) -> Void,
+        afterATurn: (@escaping @MainActor () -> Void) -> Void
+    ) {
+        write(nil)
+        afterATurn { write(value) }
     }
 }

@@ -91,8 +91,6 @@ struct PhoneHeadingsSheet: View {
                 choices(for: choosing)
             }
         }
-        // The system lands VoiceOver on the opening row by itself; `voiceOverLands` above asks only if it didn't.
-        .accessibilityDefaultFocus($focus, openingFocus)
     }
 
     /// Scrolls the list to `row`, if there is one, so that the list makes it.
@@ -207,10 +205,13 @@ struct PhoneHeadingsSheet: View {
         .accessibilityHint(PhoneHeadingsVocabulary.rowHint)
         .accessibilityAddTraits(row.isCurrent ? .isSelected : [])
         .accessibilityAction(named: row.toggleSkipActionName) { toggleSkip(row.heading) }
+        // On the button itself, inside the context menu: bound outside it, the state named an element that wraps the
+        // button, and a request for the row moved VoiceOver nowhere (B104's focus bench: 0 of 27 openings).
+        .accessibilityFocused($focus, equals: .heading(row.id))
+        .modifier(InitialVoiceOverFocusModifier(isTarget: Focus.heading(row.id) == openingFocus))
         .contextMenu {
             Button(row.toggleSkipActionName) { toggleSkip(row.heading) }
         }
-        .accessibilityFocused($focus, equals: .heading(row.id))
     }
 
     // MARK: What the rows do

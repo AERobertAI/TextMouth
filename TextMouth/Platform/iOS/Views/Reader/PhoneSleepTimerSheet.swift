@@ -78,8 +78,6 @@ struct PhoneSleepTimerSheet: View {
                 isActive = running
             }
         }
-        // The system lands VoiceOver on the opening button by itself; `voiceOverLands` above asks only if it didn't.
-        .accessibilityDefaultFocus($focus, openingFocus)
     }
 
     // MARK: The sections
@@ -159,6 +157,7 @@ struct PhoneSleepTimerSheet: View {
         PhoneActionButton(title: title) { set(choice) }
             .accessibilityLabel(PhoneSleepTimerModel.label(of: choice, customMinutes: customMinutes))
             .accessibilityFocused($focus, equals: choice)
+            .modifier(InitialVoiceOverFocusModifier(isTarget: choice == openingFocus))
             .id(choice)
     }
 

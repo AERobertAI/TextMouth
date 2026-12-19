@@ -84,9 +84,6 @@ struct SleepTimerView: View {
     /// attached would create a new focus bridge that could reactivate a sheet
     /// while it was being dismissed.
     @State private var shouldRequestInitialFocus = true
-    /// Whether VoiceOver is on the sheet's first timer button. The sheet's default focus is declared with it, so that
-    /// the system lands there by itself as the sheet opens.
-    @AccessibilityFocusState private var voiceOverIsOnFirstTimer: Bool
 
     var body: some View {
         let _ = ViewBodyCounter.record("SleepTimerView")
@@ -119,7 +116,6 @@ struct SleepTimerView: View {
         }
         .padding()
         .frame(width: 320)
-        .voiceOverDefaultFocus($voiceOverIsOnFirstTimer)
         .navigationTitle(Self.title)
         .onAppear {
             // Once the initial focus attempts have had time to complete,
@@ -209,7 +205,6 @@ struct SleepTimerView: View {
                         minutes: minutes,
                         shouldRequest: shouldRequestInitialFocus
                     ),
-                    defaultFocus: $voiceOverIsOnFirstTimer,
                     returnsVoiceOverOnClose: true
                 ))
             }

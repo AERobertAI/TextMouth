@@ -261,9 +261,6 @@ struct HeadingNavigatorView: View {
     /// new section while the sheet is open, but it must not steal VoiceOver
     /// focus from whichever control the user is currently exploring.
     @State private var initialFocusHeadingID: String?
-    /// Whether VoiceOver is on that row. The sheet's default focus is declared with it, so that the system lands there
-    /// by itself as the sheet opens.
-    @AccessibilityFocusState private var voiceOverIsOnInitialRow: Bool
     /// What each heading's row shows after its name, as the display
     /// picker's segments name it.
     enum HeadingDisplayMode: String, CaseIterable {
@@ -433,7 +430,6 @@ struct HeadingNavigatorView: View {
                                 item: item,
                                 isCurrent: item.heading.id == currentHeadingID,
                                 isInitialFocusTarget: item.id == initialFocusHeadingID,
-                                initialFocus: $voiceOverIsOnInitialRow,
                                 goTo: {
                                     viewModel.navigateToHeading(item.heading)
                                     dismiss()
@@ -464,7 +460,6 @@ struct HeadingNavigatorView: View {
             }
         }
         .frame(width: 550, height: 500)
-        .voiceOverDefaultFocus($voiceOverIsOnInitialRow)
         .navigationTitle(Self.navigationTitle(bookTitle: shown.value.title))
         .onAppear {
             rebuildHeadingItems()
@@ -711,8 +706,6 @@ private struct HeadingNavigatorRow: View, Equatable {
     let isCurrent: Bool
     /// Whether this row takes the sheet's one-time VoiceOver focus request.
     let isInitialFocusTarget: Bool
-    /// The state the sheet declared its default VoiceOver focus with, which that row is bound to.
-    let initialFocus: AccessibilityFocusState<Bool>.Binding
     /// Goes to the heading and closes the sheet.
     let goTo: () -> Void
     /// Skips the heading's section, or includes it again.
@@ -750,9 +743,7 @@ private struct HeadingNavigatorRow: View, Equatable {
         .voiceOverActions(commands)
         // The sheet's one VoiceOver target: the current heading when there
         // is one, and still that row if playback moves on to another.
-        .modifier(InitialVoiceOverFocusModifier(
-            isTarget: isInitialFocusTarget, defaultFocus: initialFocus, returnsVoiceOverOnClose: true
-        ))
+        .modifier(InitialVoiceOverFocusModifier(isTarget: isInitialFocusTarget, returnsVoiceOverOnClose: true))
         .contextMenu {
             ForEach(Array(commands.enumerated()), id: \.offset) { _, command in
                 Button(command.name, action: command.perform)

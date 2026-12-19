@@ -105,35 +105,24 @@ enum VoiceOverFocusDiagnostics {
 
 /// Marks the one element of a window or sheet that VoiceOver should land on first, and begins VoiceOver's arrival there
 /// when the element reaches its window (`VoiceOverLanding`). The caller decides whether that is the first item, the
-/// current one, or another. `defaultFocus` is the state of the window's `voiceOverDefaultFocus(_:)`, when it has one, so
-/// that the system lands there by itself. `returnsVoiceOverOnClose`, on a sheet's control, has VoiceOver go back to
-/// where it stood in the window beneath when the sheet closes.
+/// current one, or another. `returnsVoiceOverOnClose`, on a sheet's control, has VoiceOver go back to where it stood
+/// in the window beneath when the sheet closes.
 struct InitialVoiceOverFocusModifier: ViewModifier {
     /// Whether the modified element is the one.
     let isTarget: Bool
-    /// The focus state the window's root declared its default focus with; nil for none.
-    var defaultFocus: AccessibilityFocusState<Bool>.Binding?
     /// Whether VoiceOver is seen back to where it stood once this control's sheet has closed.
     var returnsVoiceOverOnClose = false
 
     @ViewBuilder
     func body(content: Content) -> some View {
         if isTarget {
-            if let defaultFocus {
-                marked(content.accessibilityFocused(defaultFocus))
-            } else {
-                marked(content)
-            }
+            // The mark `VoiceOverLanding` finds the element by, and the hidden view that tells it the element has come.
+            content
+                .accessibilityIdentifier(voiceOverFocusID)
+                .background(VoiceOverFocus(returnsVoiceOverOnClose: returnsVoiceOverOnClose))
         } else {
             content
         }
-    }
-
-    /// `element` with the mark `VoiceOverLanding` finds it by, and the hidden view that tells it the element has come.
-    private func marked(_ element: some View) -> some View {
-        element
-            .accessibilityIdentifier(voiceOverFocusID)
-            .background(VoiceOverFocus(returnsVoiceOverOnClose: returnsVoiceOverOnClose))
     }
 }
 
@@ -467,16 +456,18 @@ final class VoiceOverLanding: NSObject {
         return element(marked: voiceOverFocusID, under: contentView, depth: 0)
     }
 
-    /// The first element at or under `root` whose accessibility identifier is `identifier`, at most 15 levels down.
-    /// Under a view it looks through the subviews, and through the accessibility children that are no views: SwiftUI's
-    /// elements, which no view stands for. (A plain view's accessibility children are its controls' cells, which don't
-    /// carry their control's identifier: measured in a scratch program, December 19, 2026.)
+    /// The first element at or under `root` whose accessibility identifier is `identifier`, at most 15 levels down the
+    /// accessibility tree, each element looked at once. An AppKit control's cell stands in the tree for its control and
+    /// doesn't carry the control's identifier (measured in a scratch program, December 19, 2026), so a cell is taken
+    /// for its control.
     private static func element(marked identifier: String, under root: Any, depth: Int) -> Any? {
-        guard depth < 15, let object = root as? NSObject else { return nil }
-        if Self.identifier(of: object) == identifier { return root }
+        guard depth < 15, let object = ((root as? NSCell)?.controlView ?? root) as? NSObject else { return nil }
+        if Self.identifier(of: object) == identifier { return object }
+        // A control's only child is its cell again: nothing more is under it.
+        guard !(root is NSCell) else { return nil }
         let children: [Any]
         if let view = object as? NSView {
-            children = view.subviews + (view.accessibilityChildren() ?? []).filter { !($0 is NSView) }
+            children = view.accessibilityChildren() ?? []
         } else if object.responds(to: AccessibilityGetter.children) {
             children = (object.perform(AccessibilityGetter.children)?.takeUnretainedValue() as? [Any]) ?? []
         } else {

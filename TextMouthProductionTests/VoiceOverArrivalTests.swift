@@ -94,6 +94,37 @@ final class VoiceOverArrivalTests: XCTestCase {
         }
     }
 
+    /// Round 1 disproved "the focus state holds the control's value, so VoiceOver is there": only the landed element's
+    /// mark says so, whatever the state holds, and a control without a mark is never taken for landed on.
+    func testOnlyTheLandedElementsMarkSaysThatVoiceOverIsOnTheControl() {
+        XCTAssertTrue(VoiceOverFocusStateRule.isOnControl(landedIdentifier: "vo-focus-target", mark: "vo-focus-target"))
+        XCTAssertFalse(
+            VoiceOverFocusStateRule.isOnControl(landedIdentifier: nil, mark: "vo-focus-target"),
+            "VoiceOver on the sheet's title was taken to be on the control"
+        )
+        XCTAssertFalse(VoiceOverFocusStateRule.isOnControl(landedIdentifier: "other", mark: "vo-focus-target"))
+        XCTAssertFalse(VoiceOverFocusStateRule.isOnControl(landedIdentifier: nil, mark: nil), "No mark, yet landed on")
+    }
+
+    /// Round 1 disproved "setting the state asks for the control": a state that already holds the value changes
+    /// nothing. So the request clears it, and writes the value only a turn later.
+    @MainActor
+    func testARequestClearsTheStateATurnBeforeItSetsTheValue() {
+        let record = RequestRecord()
+        VoiceOverFocusStateRule.request("row", write: { record.written.append($0) }, afterATurn: { record.turns.append($0) })
+        XCTAssertEqual(record.written, [nil], "The value was written at once, which asks for nothing when the state holds it")
+        XCTAssertEqual(record.turns.count, 1)
+        for turn in record.turns { turn() }
+        XCTAssertEqual(record.written, [nil, "row"])
+    }
+
+    /// What a request wrote to its state, and what it put off by a turn.
+    @MainActor
+    private final class RequestRecord {
+        var written: [String?] = []
+        var turns: [@MainActor () -> Void] = []
+    }
+
     /// What can happen to an arrival.
     private enum Event: CaseIterable {
         case ready, landedOnTarget, landedElsewhere, listenerActed, placeLeft, patienceRanOut

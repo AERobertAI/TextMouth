@@ -74,11 +74,11 @@ struct PhoneSearchSheet: View {
                     dismiss()
                 }
             }
-            // A sheet with one field: once the sheet has appeared the field takes the keyboard, and VoiceOver, which
-            // follows the keyboard, is asked only if it landed elsewhere (`VoiceOverLanding`).
+            // A sheet with one field: once the sheet has appeared, the field takes the keyboard and VoiceOver, as it
+            // did a fixed moment after the sheet's first drawing.
             .background(VoiceOverArrivalRunner {
                 fieldHasKeyboard = true
-                VoiceOverLanding.shared.arrive(at: .state($fieldHasVoiceOver, true))
+                fieldHasVoiceOver = true
             }.accessibilityHidden(true))
             // Closing the sheet stops its search, so nothing is said after
             // it is gone.

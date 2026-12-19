@@ -56,10 +56,24 @@ final class VoiceOverLanding: NSObject {
             )
         }
 
-        /// The SwiftUI element bound to `value` of `focus`: asked for by setting the state, which SwiftUI ignores when
-        /// it already holds the value, so VoiceOver is never sent to where it stands.
-        static func state<Value: Hashable>(_ focus: AccessibilityFocusState<Value>.Binding, _ value: Value) -> Target {
-            Target(holds: { _ in focus.wrappedValue == value }, ask: { focus.wrappedValue = value })
+        /// The SwiftUI element bound to `value` of `focus`, and marked `identifier` if it has one.
+        ///
+        /// The state can't say whether VoiceOver is there: it can hold the value while VoiceOver stands elsewhere
+        /// (round 1 of B104's focus bench: every opening of the Sleep Timer). So the landed element's identifier says
+        /// it, and the request clears the state before it sets the value (`VoiceOverFocusStateRule`).
+        static func state<Value: Hashable>(
+            _ focus: AccessibilityFocusState<Value?>.Binding, _ value: Value, marked identifier: String? = nil
+        ) -> Target {
+            Target(
+                holds: { element in
+                    VoiceOverFocusStateRule.isOnControl(landedIdentifier: VoiceOverLanding.identifier(of: element), mark: identifier)
+                },
+                ask: {
+                    VoiceOverFocusStateRule.request(
+                        value, write: { focus.wrappedValue = $0 }, afterATurn: VoiceOverLanding.shared.afterATurn
+                    )
+                }
+            )
         }
 
         /// A button of a bar, marked `identifier` and bound to `value` of `focus`. UIKit draws a bar's buttons itself,
@@ -67,10 +81,10 @@ final class VoiceOverLanding: NSObject {
         /// to UIKit's view where the identifier finds one, and by the state where it doesn't. Unverified until a first
         /// run: that SwiftUI hands the identifier on to the view.
         static func barButton<Value: Hashable>(
-            marked identifier: String, _ focus: AccessibilityFocusState<Value>.Binding, _ value: Value
+            marked identifier: String, _ focus: AccessibilityFocusState<Value?>.Binding, _ value: Value
         ) -> Target {
             let drawn = view { VoiceOverLanding.view(marked: identifier) }
-            let bound = state(focus, value)
+            let bound = state(focus, value, marked: identifier)
             return Target(
                 holds: { drawn.holds($0) || bound.holds($0) },
                 ask: { VoiceOverLanding.view(marked: identifier) == nil ? bound.ask() : drawn.ask() }
@@ -103,8 +117,8 @@ final class VoiceOverLanding: NSObject {
     private var patience: DispatchWorkItem?
     /// Whether VoiceOver's landings are watched.
     private var isWatching = false
-    /// The target of an arrival put off by a turn (`arriveAfterATurn(at:)`).
-    private var waiting: Target?
+    /// What waits for the next turn of the main run loop (`afterATurn(_:)`).
+    private var waiting: [@MainActor () -> Void] = []
 
     private override init() {}
 
@@ -132,18 +146,25 @@ final class VoiceOverLanding: NSObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + VoiceOverArrival.patience, execute: wait)
     }
 
-    /// The same a turn of the main run loop later, for a target that has just been scrolled to: the list has laid its
-    /// row out by then. A second call within the turn takes the first one's place.
-    func arriveAfterATurn(at target: Target) {
-        waiting = target
-        perform(#selector(arriveAtWaiting), with: nil, afterDelay: 0)
+    /// Runs `work` a turn of the main run loop later: by then a list has laid out the row it was scrolled to, and
+    /// SwiftUI has taken in a focus state that was cleared.
+    func afterATurn(_ work: @escaping @MainActor () -> Void) {
+        waiting.append(work)
+        perform(#selector(runWaiting), with: nil, afterDelay: 0)
     }
 
-    /// Begins the arrival `arriveAfterATurn(at:)` put off.
-    @objc private func arriveAtWaiting() {
-        guard let target = waiting else { return }
-        waiting = nil
-        arrive(at: target)
+    /// Runs what `afterATurn(_:)` put off.
+    @objc private func runWaiting() {
+        let due = waiting
+        waiting = []
+        for work in due { work() }
+    }
+
+    /// The accessibility identifier of `element`, a view or one of SwiftUI's elements; nil when it has none.
+    fileprivate static func identifier(of element: NSObject) -> String? {
+        let getter = #selector(getter: UIAccessibilityIdentification.accessibilityIdentifier)
+        guard element.responds(to: getter) else { return nil }
+        return element.perform(getter)?.takeUnretainedValue() as? String
     }
 
     /// Watches VoiceOver's landings, from the first arrival on.
@@ -277,8 +298,6 @@ struct VoiceOverArrivalRunner: UIViewControllerRepresentable {
 struct InitialVoiceOverFocusModifier: ViewModifier {
     /// Whether the modified element is the one.
     let isTarget: Bool
-    /// The Mac's default-focus state; unused on the iPhone.
-    var defaultFocus: AccessibilityFocusState<Bool>.Binding?
     /// Whether the Mac returns VoiceOver to where it stood when this sheet closes; unused on the iPhone.
     var returnsVoiceOverOnClose = false
 
@@ -294,10 +313,13 @@ struct InitialVoiceOverFocusModifier: ViewModifier {
 }
 
 extension View {
-    /// Sees that VoiceOver lands on the control bound to `value` of `focus` as this screen or sheet opens: if the system
-    /// lands it elsewhere, it is asked once, when the screen has appeared (`VoiceOverLanding`). The screen's root names
-    /// the same control with `accessibilityDefaultFocus(focus, value)`, so that the system lands there by itself and
-    /// nothing has to be asked. With no `value` the screen has no such control, and nothing is done.
+    /// Sees that VoiceOver lands on the control bound to `value` of `focus` as this screen or sheet opens: the system
+    /// lands it on the screen's first element, and it is then asked once to move, when the screen has appeared
+    /// (`VoiceOverLanding`). The control carries `voiceOverFocusID`, by which a landing on it is known. With no `value`
+    /// the screen has no such control, and nothing is done.
+    ///
+    /// (`accessibilityDefaultFocus` is not used: in round 1 of B104's focus bench it never brought VoiceOver to the
+    /// control, 0 of 18 on iOS 27.2, and made SwiftUI post a screen change that names the whole sheet.)
     ///
     /// `reveal` scrolls the control into being, for a list that makes only the rows on screen: a control that isn't
     /// made can't be landed on or asked for. It runs once more when the screen has appeared, a turn before the arrival
@@ -310,7 +332,9 @@ extension View {
         background(VoiceOverArrivalRunner {
             guard let value else { return }
             reveal()
-            VoiceOverLanding.shared.arriveAfterATurn(at: .state(focus, value))
+            VoiceOverLanding.shared.afterATurn {
+                VoiceOverLanding.shared.arrive(at: .state(focus, value, marked: voiceOverFocusID))
+            }
         }.accessibilityHidden(true))
     }
 }

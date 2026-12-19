@@ -308,9 +308,6 @@ struct LibraryView: View {
     /// Library window again, for a book opened from Finder: the list comes
     /// back as soon as the window is on screen or key.
     @State private var isWindowClosed = false
-    /// Whether VoiceOver is on the window's first control: Continue, else the time bar, else Add to Library
-    /// (`preferredFocusTarget`). The window's default focus is declared with it, so the system lands there by itself.
-    @AccessibilityFocusState private var voiceOverIsOnFirstControl: Bool
 
     var body: some View {
         Group {
@@ -320,7 +317,6 @@ struct LibraryView: View {
                 libraryContent
             }
         }
-        .voiceOverDefaultFocus($voiceOverIsOnFirstControl)
         // Outside the list, so the window is followed while it is closed too.
         .background(WindowAccessor(
             onWindowFound: { window in
@@ -473,7 +469,6 @@ struct LibraryView: View {
                     booksInCloud: cloudStates.countInTheCloud(allBooks),
                     booksKept: cloudStates.countKept(allBooks, in: keptBooks),
                     takesFirstVoiceOverFocus: focusTarget == .timeSummary,
-                    defaultFocus: $voiceOverIsOnFirstControl,
                     livePositions: libraryViewModel.livePositions,
                     feedSummary: summary,
                     feedCount: summary == nil ? LibraryFeedsSectionRows.feeds(at: location, center: feedFolders.center).count : 0
@@ -1114,7 +1109,7 @@ struct LibraryView: View {
                 for: lastBook, wpm: settingsViewModel.wordsPerMinute, defaultAudioSpeed: settingsViewModel.defaultAudioSpeed
             ))
             .accessibilityHint(LibraryListWording.continueHint)
-            .modifier(InitialVoiceOverFocusModifier(isTarget: true, defaultFocus: $voiceOverIsOnFirstControl))
+            .modifier(InitialVoiceOverFocusModifier(isTarget: true))
         }
     }
 
@@ -2175,10 +2170,7 @@ struct LibraryView: View {
         }
         .accessibilityLabel(AddToLibraryWording.buttonLabel)
         .accessibilityHint(AddToLibraryWording.buttonHint)
-        .modifier(InitialVoiceOverFocusModifier(
-            isTarget: focusTarget == .importButton,
-            defaultFocus: $voiceOverIsOnFirstControl
-        ))
+        .modifier(InitialVoiceOverFocusModifier(isTarget: focusTarget == .importButton))
     }
 
     /// Move the currently selected book up or down in the order the list

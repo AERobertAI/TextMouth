@@ -363,8 +363,6 @@ struct TimeRemainingBar: View {
     /// This summary is part of the content area and shows up reliably in the AX tree,
     /// unlike List section headers in this view hierarchy.
     var takesFirstVoiceOverFocus = false
-    /// The state the window's root declared its default VoiceOver focus with, bound to the bar while it is that target.
-    var defaultFocus: AccessibilityFocusState<Bool>.Binding?
     /// Where readers are between checkpoints (TODO PERF11): the bar adds up
     /// the time left from them and redraws as they move, while the list
     /// around it does not. The inert store, the default, holds none.
@@ -436,7 +434,7 @@ struct TimeRemainingBar: View {
             .background(Color.secondary.opacity(0.08))
             .accessibilityElement(children: .combine)
             .accessibilityLabel(accessibilityLabel(for: sum, counting: counted))
-            .modifier(InitialVoiceOverFocusModifier(isTarget: takesFirstVoiceOverFocus, defaultFocus: defaultFocus))
+            .modifier(InitialVoiceOverFocusModifier(isTarget: takesFirstVoiceOverFocus))
         }
     }
 
