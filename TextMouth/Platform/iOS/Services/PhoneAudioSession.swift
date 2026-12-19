@@ -631,23 +631,28 @@ private final class AttachedReader {
 /// CallKit can block retrieving its initial state. Keep that work and the
 /// observer on one background queue. Until it answers, omit cues. Only a
 /// yes/no answer crosses queues, protected by the lock.
-private final class PhoneCallState: NSObject, CXCallObserverDelegate, @unchecked Sendable {
+private final class PhoneCallState: NSObject, CXCallObserverDelegate, Sendable {
     private let queue = DispatchQueue(label: "TextMouth.callState")
-    private let busy = OSAllocatedUnfairLock(initialState: true)
-    private var observer: CXCallObserver?
+    /// Retain CallKit's observer for the life of the session. All access
+    /// to the observer itself stays on the callback queue.
+    private struct State {
+        var observer: CXCallObserver?
+        var busy = true
+    }
+    private let state = OSAllocatedUnfairLock(uncheckedState: State())
 
     /// Read the initial list and subscribe on the same queue as callbacks.
     override init() {
         super.init()
         queue.async { [self] in
             let calls = CXCallObserver()
-            observer = calls
+            state.withLockUnchecked { $0.observer = calls }
             calls.setDelegate(self, queue: queue)
             update(calls)
         }
     }
 
-    var inCall: Bool { busy.withLock { $0 } }
+    var inCall: Bool { state.withLockUnchecked { $0.busy } }
 
     /// Check all calls, since ending one can leave another on hold.
     func callObserver(_ callObserver: CXCallObserver, callChanged call: CXCall) {
@@ -657,6 +662,6 @@ private final class PhoneCallState: NSObject, CXCallObserverDelegate, @unchecked
     /// Keep no call details and never hold the lock across a system call.
     private func update(_ calls: CXCallObserver) {
         let active = calls.calls.contains { !$0.hasEnded }
-        busy.withLock { $0 = active }
+        state.withLockUnchecked { $0.busy = active }
     }
 }
