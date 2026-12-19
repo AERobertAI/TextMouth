@@ -80,10 +80,10 @@ extension EditedText {
 /// field by its own written-out code; one reference makes each of those a
 /// retain and a release, which is a megabyte less in the app (audit C13).
 ///
-/// The API is the struct's own: every field is a property, and `Codable`,
-/// `Equatable`, and `Hashable` read the fields, so the stored JSON is
-/// exactly what a plain struct of the same fields wrote
-/// (`OnDiskContractTests`).
+/// The API is the struct's own: every field is a property, and `Codable`
+/// and `Equatable` read the fields, so the stored JSON is exactly what a
+/// plain struct of the same fields wrote (`OnDiskContractTests`).
+/// `Hashable` reads the id alone (R07, `hash(into:)`).
 struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// Every stored field of a book, held once and shared by every copy of
     /// the struct until one is written.
@@ -832,61 +832,14 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             && lhs.storage.webSource == rhs.storage.webSource
             && lhs.storage.unknownKeys == rhs.storage.unknownKeys
     }
+    /// Hashes the book's id alone. `==` compares the id among all its other
+    /// fields, so two equal books always share an id and so hash alike, which
+    /// is all `Hashable` asks. Two books with one id and different fields hash
+    /// the same and still compare unequal, so a `Set` or dictionary keeps them
+    /// apart; the id is also the one field no edit changes, so a book's hash
+    /// stays put while its fields change.
     func hash(into hasher: inout Hasher) {
         hasher.combine(storage.id)
-        hasher.combine(storage.title)
-        hasher.combine(storage.author)
-        hasher.combine(storage.format)
-        hasher.combine(storage.filePath)
-        hasher.combine(storage.md5Hash)
-        hasher.combine(storage.folderPath)
-        hasher.combine(storage.dateAdded)
-        hasher.combine(storage.lastOpened)
-        hasher.combine(storage.readingPosition)
-        hasher.combine(storage.bookmarks)
-        hasher.combine(storage.totalWordCount)
-        hasher.combine(storage.totalCharacterCount)
-        hasher.combine(storage.tmbDirectoryName)
-        hasher.combine(storage.sourceFilePath)
-        hasher.combine(storage.lastPlaybackStarted)
-        hasher.combine(storage.lastPlaybackStopped)
-        hasher.combine(storage.localVoiceID)
-        hasher.combine(storage.localWPM)
-        hasher.combine(storage.localPitch)
-        hasher.combine(storage.skippedHeadingIDs)
-        hasher.combine(storage.skippedHeadings)
-        hasher.combine(storage.waitingSkippedHeadings)
-        hasher.combine(storage.localEndOfBookBehavior)
-        hasher.combine(storage.localSkipForwardUnit)
-        hasher.combine(storage.localSkipBackwardUnit)
-        hasher.combine(storage.manualSortOrder)
-        hasher.combine(storage.audioDuration)
-        hasher.combine(storage.audioAlbum)
-        hasher.combine(storage.audioGenre)
-        hasher.combine(storage.audioYear)
-        hasher.combine(storage.epubPublisher)
-        hasher.combine(storage.epubPublicationDate)
-        hasher.combine(storage.epubISBN)
-        hasher.combine(storage.epubLanguage)
-        hasher.combine(storage.epubIdentifier)
-        hasher.combine(storage.epubVersion)
-        hasher.combine(storage.cacheFormatVersion)
-        hasher.combine(storage.contentIndexVersion)
-        hasher.combine(storage.textCacheFingerprint)
-        hasher.combine(storage.editedText)
-        hasher.combine(storage.pageReaderVersion)
-        hasher.combine(storage.metadataReaderVersion)
-        hasher.combine(storage.handEdits)
-        hasher.combine(storage.feedLink)
-        hasher.combine(storage.brailleTable)
-        hasher.combine(storage.brailleTableVersion)
-        hasher.combine(storage.brailleTableOrigin)
-        hasher.combine(storage.brailleFileCode)
-        hasher.combine(storage.textEncoding)
-        hasher.combine(storage.textEncodingSource)
-        hasher.combine(storage.htmlReading)
-        hasher.combine(storage.webSource)
-        // The unknown keys add nothing to a hash (`UnknownKeys.hash(into:)`).
     }
     /// A book is unopened while it has never been opened (`lastOpened` is
     /// nil). It is what the Unopened category lists, and what a row's "New"
