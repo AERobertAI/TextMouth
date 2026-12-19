@@ -1,0 +1,335 @@
+import os
+import XCTest
+@testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
+
+/// Books that can't be read again. A launch reads one once for each version of its reader, and no more, unless what failed may pass by
+/// itself (B79). Real files on both platforms, whose launches do the same.
+final class RefusedRereadTests: XCTestCase {
+    /// The library index as it was before the test, put back afterwards.
+    private var index: LibraryIndexSandbox?
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        index = try LibraryIndexSandbox.capture()
+    }
+
+    override func tearDownWithError() throws {
+        index?.restore()
+        try super.tearDownWithError()
+    }
+
+    // MARK: - The Launch (B79)
+
+    /// A refused book keeps its text, is read at one launch, and is left alone until its reader's version rises, the text reader's or
+    /// the page reader's. The good book beside it is read as ever.
+    @MainActor
+    func testARefusedBookIsReadOnceForEachVersionOfItsReader() async throws {
+        let damaged = try makeBook("Damaged", file: Self.garbage)
+        let good = try makeBook("Good", file: goodFile())
+        LibraryPersistenceService.save(Library(books: [damaged, good]))
+
+        let first = try await launch()
+        XCTAssertEqual(first.read.filter { $0 == damaged.id }.count, 1)
+        XCTAssertEqual(first.read.filter { $0 == good.id }.count, 1)
+        XCTAssertNotEqual(text(of: good), Self.keptText, "the good book was not read")
+        let settled = try XCTUnwrap(first.library.bookByID(damaged.id))
+        assertSettled(settled, "the damaged book")
+        XCTAssertEqual(settled.pageReaderVersion, PageReaderVersions.failedStamp(for: .epub))
+        XCTAssertNil(settled.editedText, "its text was recorded as an edit")
+        XCTAssertEqual(failureLines(of: damaged, next: "not read again until its reader or its file changes"), 1)
+
+        let second = try await launch()
+        XCTAssertEqual(second.read, [], "a later launch read a book")
+
+        // Only one of the two versions is older each time, as after a rise of the other.
+        let saved = try XCTUnwrap(BookInfo.load(from: settled.tmbDirectory).contentIndex)
+        for (cache, pages) in [("3.0.3", settled.pageReaderVersion), (MarkdownCacheService.currentCacheVersion, "0.9.0+failed")] {
+            let risen = try XCTUnwrap(LibraryPersistenceService.saveContentAnalysis(
+                for: settled, index: saved, cacheFormatVersion: cache, pageReaderVersion: .some(pages)
+            ))
+            LibraryPersistenceService.save(Library(books: [risen]))
+            let before = failureLines(of: damaged)
+            let afterRise = try await launch()
+            XCTAssertEqual(failureLines(of: damaged), before + 1, "text \(cache), pages \(pages ?? "none"): not read again")
+            assertSettled(try XCTUnwrap(afterRise.library.bookByID(damaged.id)), "the damaged book, read again")
+            let next = try await launch()
+            XCTAssertEqual(next.read, [])
+            XCTAssertEqual(failureLines(of: damaged), before + 1, "text \(cache), pages \(pages ?? "none"): read at every launch")
+        }
+    }
+
+    /// A book whose file is gone from its folder is looked for at one launch, keeps its text, and is read once the file is back, with
+    /// a copy kept of the text it had meanwhile, which may have been the user's.
+    @MainActor
+    func testABookWhoseFileIsGoneIsReadOnceTheFileIsBack() async throws {
+        let book = try makeBook("Gone", file: nil)
+        LibraryPersistenceService.save(Library(books: [book]))
+
+        let first = try await launch()
+        assertSettled(try XCTUnwrap(first.library.bookByID(book.id)), "the book whose file is gone")
+        XCTAssertEqual(failureLines(of: book, next: "not read again until its reader or its file changes: its file is missing"), 1)
+        let second = try await launch()
+        XCTAssertEqual(second.read, [])
+
+        try goodFile().write(to: book.bookFileURL)
+        let third = try await launch()
+        XCTAssertEqual(third.read, [book.id])
+        XCTAssertNotEqual(text(of: book), Self.keptText, "the file that came back was not read")
+        let copies = LibraryIndexQuarantine.existingCopies(
+            of: MarkdownCacheService.cacheURL(for: book), marker: TextMouthPaths.keptTextCopyMarker
+        )
+        XCTAssertEqual(try copies.map { try String(contentsOf: $0, encoding: .utf8) }, [Self.keptText])
+    }
+
+    /// What may pass by itself is never stamped, whatever the reader called it: each of these books keeps its text and its old
+    /// version, is tried at every launch, and is read once what failed has passed. The EPUB reader calls a file it can't read, and an
+    /// empty one, "not an archive", as it calls damage.
+    @MainActor
+    func testAFailureThatMayPassIsTriedAgainAtEveryLaunch() async throws {
+        let files = FileManager.default
+        let away = try makeSandboxDirectory("Away").appendingPathComponent("Volume")
+        let link = try makeBook("A volume that is away", file: nil)
+        try files.createSymbolicLink(at: link.bookFileURL, withDestinationURL: away.appendingPathComponent("source.epub"))
+        let unreadable = try makeBook("A file the disk won't give", file: goodFile())
+        try files.setAttributes([.posixPermissions: 0o000], ofItemAtPath: unreadable.bookFileURL.path)
+        let empty = try makeBook("A file still arriving", file: Data())
+        let unwritable = try makeBook("A disk that takes nothing", file: goodFile())
+        try files.setAttributes([.posixPermissions: 0o555], ofItemAtPath: unwritable.tmbDirectory.path)
+        let changing = try makeBook("A file changed while it was read", file: Self.garbage)
+        let books = [link, unreadable, empty, unwritable, changing]
+        LibraryPersistenceService.save(Library(books: books))
+
+        for number in 1...2 {
+            let launched = try await launch(whileReading: { book in
+                // Grows as it is read, so its bytes are never those that were there before.
+                if book.id == changing.id, let bytes = try? Data(contentsOf: book.bookFileURL) {
+                    try? (bytes + [0]).write(to: book.bookFileURL)
+                }
+            })
+            for book in books {
+                XCTAssertTrue(launched.read.contains(book.id), "\(book.title): not tried at launch \(number)")
+                let row = try XCTUnwrap(launched.library.bookByID(book.id))
+                XCTAssertEqual(row.cacheFormatVersion, "3.0.3", "\(book.title): stamped at launch \(number)")
+                XCTAssertNil(row.pageReaderVersion, "\(book.title): stamped at launch \(number)")
+                XCTAssertEqual(text(of: book), Self.keptText, book.title)
+                XCTAssertEqual(failureLines(of: book, next: "read again at the next launch"), number, book.title)
+            }
+        }
+
+        try files.createDirectory(at: away, withIntermediateDirectories: true)
+        try goodFile().write(to: away.appendingPathComponent("source.epub"))
+        try files.setAttributes([.posixPermissions: 0o644], ofItemAtPath: unreadable.bookFileURL.path)
+        try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: unwritable.tmbDirectory.path)
+        for book in [empty, changing] { try goodFile().write(to: book.bookFileURL) }
+        let mended = try await launch()
+        for book in books {
+            XCTAssertEqual(mended.library.bookByID(book.id)?.cacheFormatVersion, MarkdownCacheService.currentCacheVersion, book.title)
+            XCTAssertNotEqual(text(of: book), Self.keptText, "\(book.title): not read once it could be")
+        }
+    }
+
+    /// A book whose file went to the cloud while it was read is a book in the cloud, skipped and counted as one, not a refused one.
+    @MainActor
+    func testAFileThatWentToTheCloudWhileItWasReadIsNotRefused() async throws {
+        let book = try makeBook("To The Cloud", file: Self.garbage)
+        LibraryPersistenceService.save(Library(books: [book]))
+        let inCloud = OSAllocatedUnfairLock(initialState: false)
+        let access = MaintenanceFileAccess(isDataless: { url in
+            url.lastPathComponent == "source.epub" && inCloud.withLock { $0 }
+        })
+        let skipped = "MAINTENANCE_SKIPPED_IN_CLOUD: \(MaintenancePass.textCacheUpdate.rawValue): skipped 1 book"
+        let skippedBefore = debugLogLines(containing: skipped).count
+
+        let launched = try await launch(access: access, whileReading: { _ in inCloud.withLock { $0 = true } })
+
+        XCTAssertEqual(launched.read, [book.id])
+        XCTAssertEqual(launched.library.bookByID(book.id)?.cacheFormatVersion, "3.0.3")
+        XCTAssertEqual(debugLogLines(containing: skipped).count, skippedBefore + 1)
+        XCTAssertEqual(failureLines(of: book), 0)
+    }
+
+    /// For every format: a file of garbage its reader refuses is refused, a deleted one is missing, and an empty one, or one whose
+    /// volume is away, may pass, whatever each reader calls them.
+    func testEveryFormatsFailureIsJudgedByItsFile() throws {
+        let files = FileManager.default
+        var refused: Set<BookFormat> = []
+        for format in BookFormat.allCases where !format.isAudio {
+            let book = try makeBook("Any \(format.rawValue)", format: format, file: Self.garbage)
+            // A text file takes any bytes, so it may read.
+            if let failure = judgement(of: book) {
+                XCTAssertEqual(failure, .refused, "\(format.rawValue): garbage")
+                refused.insert(format)
+            }
+            try files.removeItem(at: book.bookFileURL)
+            XCTAssertEqual(judgement(of: book), .missing, "\(format.rawValue): a deleted file")
+            try write(Data(), of: book)
+            if let failure = judgement(of: book) {
+                XCTAssertEqual(failure, .passing, "\(format.rawValue): an empty file")
+            }
+            try files.removeItem(at: book.bookFileURL)
+            let away = URL(fileURLWithPath: "/Volumes/No Such Volume \(UUID().uuidString)/book")
+            try files.createSymbolicLink(at: book.bookFileURL, withDestinationURL: away)
+            XCTAssertEqual(judgement(of: book), .passing, "\(format.rawValue): a volume that is away")
+        }
+        let strict: Set<BookFormat> = [
+            .epub, .docx, .odt, .wordml, .webarchive, .ssml, .braille, .daisy, .pdf, .mobi, .kfx, .picture, .comic, .slides,
+            .spreadsheet, .iworkPages, .iworkKeynote, .iworkNumbers,
+        ]
+        XCTAssertEqual(strict.subtracting(refused), [], "these read garbage as a book, so their refusal was not judged")
+    }
+
+    // MARK: - A Book With No Text Here (B79)
+
+    /// A book that has no content.md yet, as one that came by sync, is read at one launch and no other while its file is refused or
+    /// gone, by the statistics pass too; again once its file is another; and opening it always tries. One whose failure may pass is
+    /// tried at every launch.
+    @MainActor
+    func testARefusedBookWithNoTextIsReadAgainOnlyOnceItsFileIsAnother() async throws {
+        let damaged = try makeBook("No Text", file: Self.garbage, text: nil)
+        let gone = try makeBook("No Text And Gone", file: nil, text: nil)
+        let arriving = try makeBook("No Text And Arriving", file: Data(), text: nil)
+        LibraryPersistenceService.save(Library(books: [damaged, gone, arriving]))
+
+        let first = try await launch()
+        XCTAssertEqual(first.read.filter { $0 == damaged.id }.count, 1, "the statistics pass read it too")
+        XCTAssertEqual(first.read.filter { $0 == gone.id }.count, 1)
+        let second = try await launch()
+        XCTAssertEqual(Set(second.read), [arriving.id])
+        XCTAssertNil(second.library.bookByID(arriving.id)?.pageReaderVersion)
+
+        // Another way of reading the same file may read it.
+        var row = try XCTUnwrap(second.library.bookByID(damaged.id))
+        XCTAssertTrue(row.isRefusedAsItIs)
+        XCTAssertTrue(row.recordsNoReadingHere, "the note counts as a reading, which would keep an edited text of it from arriving")
+        XCTAssertThrowsError(try BookContentAnalysisService.load(book: row), "opening it did not try")
+        row.textEncoding = "windows-1252"
+        XCTAssertFalse(row.isRefusedAsItIs)
+
+        // Other bytes are read once, and the good file's are the book's text.
+        try (Self.garbage + [0]).write(to: damaged.bookFileURL)
+        let third = try await launch()
+        XCTAssertEqual(third.read.filter { $0 == damaged.id }.count, 1)
+        for book in [damaged, gone, arriving] { try goodFile().write(to: book.bookFileURL) }
+        let mended = try await launch()
+        XCTAssertEqual(Set(mended.read), [damaged.id, gone.id, arriving.id])
+        for book in [damaged, gone, arriving] {
+            XCTAssertNotNil(text(of: book), "\(book.title): not read once it could be")
+            XCTAssertEqual(mended.library.bookByID(book.id)?.pageReaderVersion, PageReaderVersions.current(for: .epub), book.title)
+        }
+    }
+
+    // MARK: - The Log (B80)
+
+    /// Writing a text cache that fails leaves one line in the debug log, on one line, naming the book and the reason, where it only
+    /// printed one.
+    func testACacheThatCannotBeWrittenIsLoggedOnce() throws {
+        var book = try makeBook("Unwritten", file: Self.garbage)
+        XCTAssertFalse(MarkdownCacheService.generateCacheAndStampVersion(for: &book))
+        let lines = debugLogLines(containing: "TEXT_CACHE_FAILED: \(book.title): ")
+        XCTAssertEqual(lines.count, 1)
+        XCTAssertFalse(try XCTUnwrap(lines.first).hasSuffix("\(book.title): "), "the line gives no reason")
+    }
+
+    // MARK: - Helpers
+
+    /// Bytes no book has: every byte there is, over and over.
+    private static let garbage = Data((0..<4096).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ 7) })
+
+    /// The text each book was read as before, by an older TextMouth.
+    private static let keptText = "# Kept\n\nThe text it had.\n"
+
+    /// The bytes of an EPUB that reads.
+    private func goodFile() throws -> Data {
+        try Data(contentsOf: formatSampleURL("epub3-pages/page-list.epub"))
+    }
+
+    /// A book of `format`, as an older TextMouth read it: in a package of its own, removed when the test ends, with the row of an older
+    /// cache format, `text` as its content.md (nil for none), and `bytes` as its file (nil for none). Its title is made unique,
+    /// so that its log lines can be counted.
+    private func makeBook(
+        _ title: String, format: BookFormat = .epub, file bytes: Data?, text: String? = RefusedRereadTests.keptText
+    ) throws -> Book {
+        try TextMouthPaths.ensureDirectoryStructure()
+        let name = "RefusedReread-\(UUID().uuidString).tmb"
+        let package = TextMouthPaths.tmbPath(folderPath: "", tmbName: name)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        addTeardownBlock {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: package.path)
+            try? FileManager.default.removeItem(at: package)
+        }
+        // WordML has no extension of its own.
+        let book = Book(
+            title: "\(title) \(UUID().uuidString)", format: format,
+            filePath: package.appendingPathComponent("source.\(format.fileExtensions.first ?? "xml")").path,
+            md5Hash: UUID().uuidString, tmbDirectoryName: name, cacheFormatVersion: text == nil ? nil : "3.0.3"
+        )
+        if let bytes { try write(bytes, of: book) }
+        if let text { try Data(text.utf8).write(to: MarkdownCacheService.cacheURL(for: book)) }
+        return book
+    }
+
+    /// Writes `bytes` as `book`'s file, or, for an RTFD, as the document in its folder.
+    private func write(_ bytes: Data, of book: Book) throws {
+        guard book.format == .rtfd else { return try bytes.write(to: book.bookFileURL) }
+        try FileManager.default.createDirectory(at: book.bookFileURL, withIntermediateDirectories: true)
+        try bytes.write(to: book.bookFileURL.appendingPathComponent("TXT.rtf"))
+    }
+
+    /// What `book`'s content.md holds; nil when there is none.
+    private func text(of book: Book) -> String? {
+        try? String(contentsOf: MarkdownCacheService.cacheURL(for: book), encoding: .utf8)
+    }
+
+    /// How the failure of reading `book`'s file is judged, as the launch's pass judges it; nil when the file reads.
+    private func judgement(of book: Book) -> RereadFailure? {
+        let stamp = FileStamp(of: book.bookFileURL)
+        do {
+            _ = try MarkdownCacheService.extractedText(for: book, includesPages: true)
+            return nil
+        } catch {
+            return RereadFailure(error, reading: book, stampedBefore: stamp, access: .live)
+        }
+    }
+
+    /// How many lines of the debug log say that `book`'s text could not be read, with `next` after the title when it is given.
+    private func failureLines(of book: Book, next: String = "") -> Int {
+        debugLogLines(containing: "TEXT_CACHE_FAILED: \(book.title): \(next)").count
+    }
+
+    /// Asserts that `row` keeps the text it had and is current, in its package's record too, so that no launch reads its file.
+    private func assertSettled(_ row: Book, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(text(of: row), Self.keptText, "\(what) lost its text", file: file, line: line)
+        XCTAssertEqual(row.cacheFormatVersion, MarkdownCacheService.currentCacheVersion, "\(what)'s row is not stamped", file: file, line: line)
+        let record = try? BookInfo.load(from: row.tmbDirectory)
+        XCTAssertEqual(record?.state.cacheFormatVersion, MarkdownCacheService.currentCacheVersion, "\(what)'s record is not stamped", file: file, line: line)
+        XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [], "\(what) is chosen again", file: file, line: line)
+    }
+
+    /// One launch over the library that library.json holds: its cache pass, then its statistics pass.
+    /// - Parameter whileReading: Told each book as its file is about to be read, after the launch looked at the file.
+    /// - Returns: The library afterwards, saved, and the books whose files were read for their text, each as often as it was read.
+    @MainActor
+    private func launch(
+        access: MaintenanceFileAccess = .live, whileReading: (@Sendable (Book) -> Void)? = nil
+    ) async throws -> (library: LibraryViewModel, read: [UUID]) {
+        LibraryPersistenceService.flushPendingSave()
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = try XCTUnwrap(LibraryPersistenceService.load().library)
+        let read = OSAllocatedUnfairLock<[UUID]>(initialState: [])
+        MarkdownCacheService.extractionObserver = { book in
+            read.withLock { $0.append(book.id) }
+            whileReading?(book)
+        }
+        defer { MarkdownCacheService.extractionObserver = nil }
+        let finished = expectation(description: "The launch's passes finished")
+        finished.assertForOverFulfill = false
+        model.extractMissingContentCaches(access: access) {
+            model.calculateMissingBookStats(access: access) { finished.fulfill() }
+        }
+        await fulfillment(of: [finished], timeout: 120)
+        LibraryPersistenceService.flushPendingSave()
+        return (model, read.withLock { $0 })
+    }
+}

@@ -664,14 +664,14 @@ extension LibraryViewModel {
     }
 
     nonisolated static func needsContentAnalysis(_ book: Book) -> Bool {
-        // The cheap checks first; the protection check, which looks at the
-        // file, last (FR41).
+        // The cheap checks first; those that look at the file last: for its
+        // protection (FR41), and for a refusal that still stands (B79).
         (book.contentIndexVersion != BookContentIndex.currentVersion
             || book.totalWordCount == nil
             || book.totalCharacterCount == nil
             || (book.format.isAudio && book.audioDuration == nil)
             || needsTextCacheFingerprint(book))
-            && !book.isPasswordProtected
+            && !book.isPasswordProtected && !book.isRefusedAsItIs
     }
 
     /// Whether `book` has a current text cache that was written before
@@ -753,7 +753,8 @@ extension LibraryViewModel {
                 guard !book.format.isAudio, !book.tmbDirectoryName.isEmpty else { return false }
                 // Needs cache if missing or if the stored version is outdated
                 let needsUpdate: Bool = {
-                    if !MarkdownCacheService.cacheExists(for: book) { return true }
+                    // With none, the file is read unless it was refused as it is now (B79).
+                    if !MarkdownCacheService.cacheExists(for: book) { return !book.isRefusedAsItIs }
                     if MarkdownCacheService.isCacheOutdated(stored: book.cacheFormatVersion) { return true }
                     // Its format gained pages since content.md was written, and
                     // the launch re-read is switched on (PG09).
@@ -1012,7 +1013,15 @@ extension LibraryViewModel {
     /// `atOnce`, for a book the listener is waiting on, the row takes it now
     /// whether or not a reader has the book open, once any summary waiting
     /// for it has gone first, so none lands over it afterwards.
+    ///
+    /// A book with no text here whose file was refused has only its note to
+    /// take (`TextCacheUpdate.refusal`, B79), unless it got a text meanwhile.
     func applyTextCacheUpdate(_ update: TextCacheUpdate, atOnce: Bool = false) {
+        if let refusal = update.refusal {
+            updateBook(id: refusal.bookID) { row in
+                if !MarkdownCacheService.cacheExists(for: row) { row.pageReaderVersion = refusal.note }
+            }
+        }
         guard let summary = update.summary else { return }
         let textForReader = isBookOpenNow(summary.bookID) ? update.textForOpenReader : nil
         if atOnce {
@@ -1052,6 +1061,8 @@ extension LibraryViewModel {
     /// never reaches the book's record. A book whose content.md holds an
     /// edit not taken, which the rebuild refused to replace (FR05), is left
     /// the same way and counted in `held`; its TEXT_EDIT_HELD line says why.
+    /// Any other failure is a book that couldn't be read, or whose new text
+    /// couldn't be saved (`leftUnread`, B79).
     /// What became of a book chosen for its pages is counted in `pages`,
     /// the launch batch's tally (nil for Redo Text Extraction).
     nonisolated private static func updateTextCache(
@@ -1073,8 +1084,11 @@ extension LibraryViewModel {
         // book waits as one whose own file is in the cloud waits, rather than
         // take the new text under places left at the old text's numbers.
         let needed = adoptingTableCommas && book.holdsPlacesToMove ? files.union(.textCache) : files
+        // The file as it is before it is read, which a failure is judged by.
+        var stamp: FileStamp?
         do {
             try access.requireOnThisMac(book, reading: needed)
+            stamp = FileStamp(of: book.bookFileURL)
             return try access.read(book.bookFileURL) {
                 try committedTextCache(
                     of: book, force: force, adoptingTableCommas: adoptingTableCommas,
@@ -1095,10 +1109,58 @@ extension LibraryViewModel {
             pages?.record(.keptChanged)
             return .summaryOnly(nil)
         } catch {
-            MarkdownCacheService.logGenerationFailure(error, for: book)
-            pages?.record(.failed)
-            return .summaryOnly(nil)
+            let failure = RereadFailure(error, reading: book, stampedBefore: stamp, access: access)
+            guard failure != .inCloud else {
+                skips.record(book)
+                pages?.record(.skippedInCloud)
+                return .summaryOnly(nil)
+            }
+            pages?.record(failure == .missing ? .skippedMissing : .failed)
+            return leftUnread(book, after: failure, error: error, stampedBefore: stamp, settling: !force, access: access)
         }
+    }
+
+    /// What becomes of `book`, whose file couldn't be read again, or whose
+    /// new text couldn't be saved, for `error`, judged to be `failure`
+    /// (B79). One `TEXT_CACHE_FAILED` line says why, and what comes next.
+    ///
+    /// With `settling`, as the launch's batch has it, a book whose file was
+    /// refused or is gone is stamped, so that no launch reads it again until
+    /// its reader's next version or until its file is another: content.md is
+    /// kept as it is, committed with the current cache format, and noted as
+    /// a failed read of its pages when the book was due for them
+    /// (`PageReaderVersions.failedStamp(for:)`, PG16); a book with no
+    /// content.md has its refusal noted in its row
+    /// (`Book.refusedReadingNote(stampedBefore:)`). The text is not recorded
+    /// as edited, since nothing says it was. A failure that may pass by
+    /// itself leaves the book to the next launch. Redo Text Extraction
+    /// changes nothing of a book it couldn't read.
+    nonisolated private static func leftUnread(
+        _ book: Book, after failure: RereadFailure, error: any Error, stampedBefore stamp: FileStamp?,
+        settling: Bool, access: MaintenanceFileAccess
+    ) -> TextCacheUpdate {
+        var update = TextCacheUpdate.summaryOnly(nil)
+        if settling, failure.isLasting {
+            if MarkdownCacheService.cacheExists(for: book) {
+                // Nil leaves the record's own page reader, for a book not behind in its pages.
+                let pageReader: String?? = PageReaderVersions.isDueForPages(book)
+                    ? .some(PageReaderVersions.failedStamp(for: book.format)) : nil
+                update = .summaryOnly(settledText(of: book, pageReaderVersion: pageReader, access: access))
+            } else {
+                update.refusal = (book.id, book.refusedReadingNote(stampedBefore: failure == .missing ? nil : stamp))
+            }
+        }
+        let why = failure == .missing
+            ? "its file is missing" // l10n: no (debug log text)
+            : ErrorLogDescription.logDescription(of: error)
+        let next: String
+        if update.summary != nil || update.refusal != nil {
+            next = "not read again until its reader or its file changes: " // l10n: no (debug log text)
+        } else {
+            next = settling ? "read again at the next launch: " : "" // l10n: no (debug log text)
+        }
+        MarkdownCacheService.logGenerationFailure(next + why, for: book)
+        return update
     }
 
     /// The work of `updateTextCache(of:force:reading:access:skips:held:pages:)`
@@ -1109,8 +1171,9 @@ extension LibraryViewModel {
     /// (`editSavedWhileClosed(of:access:)`); or writes the cache from the
     /// source and commits its analysis to the book's record. What it made
     /// of a book chosen for its pages is counted in `pages`.
-    /// - Throws: why no cache could be written, including the refusal of a
-    ///   read that met a file which went to the cloud meanwhile.
+    /// - Throws: why no cache could be written, or its analysis saved,
+    ///   including the refusal of a read that met a file which went to the
+    ///   cloud meanwhile.
     nonisolated private static func committedTextCache(
         of book: Book,
         force: Bool,
@@ -1180,9 +1243,6 @@ extension LibraryViewModel {
                     pages?.record(.failed)
                     logCheckDeferred(of: book)
                     return .summaryOnly(nil)
-                case let .unreadable(why, missingFile):
-                    pages?.record(missingFile ? .skippedMissing : .failed)
-                    return .summaryOnly(unreadableText(of: book, why: why, missingFile: missingFile, access: access))
                 }
             }
             // The record no longer describes content.md: it may hold an
@@ -1213,46 +1273,40 @@ extension LibraryViewModel {
         // A file that went to the cloud while the cache was written may have
         // been read only in part, so nothing is committed from it.
         try access.requireOnThisMac(book, reading: files)
-        do {
-            // `book` is the row as it was when the batch was queued. The
-            // result lands on the book's latest state; a dropped one
-            // leaves the library version unchanged, so a later pass
-            // tries again.
-            guard let committed = try LibraryPersistenceService.saveContentAnalysis(
-                for: updatedBook,
-                index: generated.content.contentIndex,
-                cacheFormatVersion: currentVersion,
-                movedPlaces: generated.movedPlaces,
-                // The content.md just written has its format's pages (PG09).
-                pageReaderVersion: .some(generated.pageReaderVersion),
-                // How it read its tables (B26), which Redo Text Extraction
-                // decides for every book whose text holds one.
-                tableReading: generated.tableReading
-            ) else { return .summaryOnly(nil) }
-            if let replacedTextCopy {
-                // The text read over is beside the new one, under this name.
-                DiagnosticLog.event(.storage, "PAGES_REPLACED_TEXT: \(book.title); kept as \(replacedTextCopy.lastPathComponent)")
-                pages?.record(.replacedText)
-            } else {
-                // A run for the pages that failed gave none (PG16).
-                pages?.record(PageReaderVersions.notesFailure(generated.pageReaderVersion) ? .failed : .gainedPages)
-            }
-            // A reader that has this book open shows the text it loaded, which
-            // this rewrite has replaced (ST01): the new text, already parsed
-            // and indexed, goes to the main actor with the summary, kept only
-            // for a book open in a reader at this moment.
-            let textForOpenReader = isOpenInReader(book.id)
-                ? TextForOpenReader(content: generated.content, movedPlaces: generated.movedPlaces)
-                : nil
-            return TextCacheUpdate(
-                summary: ContentAnalysisSummary(committed: committed, movedPlaces: generated.movedPlaces),
-                textForOpenReader: textForOpenReader
-            )
-        } catch {
-            // Leave the library version unchanged so startup retries
-            // a book whose new index could not be committed.
-            return .summaryOnly(nil)
+        // `book` is the row as it was when the batch was queued. The
+        // result lands on the book's latest state; a dropped one, or one
+        // that can't be saved, leaves the library version unchanged, so a
+        // later pass tries again.
+        guard let committed = try LibraryPersistenceService.saveContentAnalysis(
+            for: updatedBook,
+            index: generated.content.contentIndex,
+            cacheFormatVersion: currentVersion,
+            movedPlaces: generated.movedPlaces,
+            // The content.md just written has its format's pages (PG09).
+            pageReaderVersion: .some(generated.pageReaderVersion),
+            // How it read its tables (B26), which Redo Text Extraction
+            // decides for every book whose text holds one.
+            tableReading: generated.tableReading
+        ) else { return .summaryOnly(nil) }
+        if let replacedTextCopy {
+            // The text read over is beside the new one, under this name.
+            DiagnosticLog.event(.storage, "PAGES_REPLACED_TEXT: \(book.title); kept as \(replacedTextCopy.lastPathComponent)")
+            pages?.record(.replacedText)
+        } else {
+            // A run for the pages that failed gave none (PG16).
+            pages?.record(PageReaderVersions.notesFailure(generated.pageReaderVersion) ? .failed : .gainedPages)
         }
+        // A reader that has this book open shows the text it loaded, which
+        // this rewrite has replaced (ST01): the new text, already parsed
+        // and indexed, goes to the main actor with the summary, kept only
+        // for a book open in a reader at this moment.
+        let textForOpenReader = isOpenInReader(book.id)
+            ? TextForOpenReader(content: generated.content, movedPlaces: generated.movedPlaces)
+            : nil
+        return TextCacheUpdate(
+            summary: ContentAnalysisSummary(committed: committed, movedPlaces: generated.movedPlaces),
+            textForOpenReader: textForOpenReader
+        )
     }
 
     /// Whether `book`'s text cache is current but for its pages: written by
@@ -1296,17 +1350,15 @@ extension LibraryViewModel {
     ///   compared (`stale`): it is read again as any stale cache is. Nor is
     ///   a content.md changed since then, unless it is the text with pages:
     ///   the check for an edit saved while TextMouth was closed decides.
-    /// - A book whose file is missing, or no longer extracts, with pages or
-    ///   without them, has nothing to compare its text with, nor pages to
-    ///   read (`unreadable`).
     /// - When the read with pages could not read them (textutil's run for
     ///   them failed), it is never taken to match: a content.md changed
     ///   since its record is looked at again at the next launch
     ///   (`tryAgainNextLaunch`), and any other is `changed`.
     ///
     /// Internal, not private, for its tests.
-    /// - Throws: why content.md could not be read, and the refusal of a read
-    ///   that met a file only in the cloud.
+    /// - Throws: why content.md could not be read, and why the book's file
+    ///   could not, with pages or without them: one that is missing or no
+    ///   longer extracts gives nothing to compare with, nor pages to read.
     nonisolated static func pageUpgradeCheck(of book: Book, access: MaintenanceFileAccess) throws -> PageUpgradeCheck {
         // The batch's queue hands each update a rebased book already;
         // rebasing here keeps the check right for any caller (ST01), whose
@@ -1316,9 +1368,7 @@ extension LibraryViewModel {
         let cacheURL = MarkdownCacheService.cacheURL(for: book)
         let sourceURL = book.bookFileURL
         guard FileStamp(of: cacheURL) != nil else { return .readAgain }
-        guard FileManager.default.fileExists(atPath: sourceURL.path) else {
-            return .unreadable(why: "its file is missing", missingFile: true) // l10n: no (debug log text)
-        }
+        let sourceStamp = FileStamp(of: sourceURL)
         // Whether content.md holds other bytes than its record describes.
         var contentChanged = false
         // Whether the record's fingerprints say content.md and the book's
@@ -1328,7 +1378,7 @@ extension LibraryViewModel {
             let hasher = access.hasher
             let verification = try recorded.verify(
                 sourceURL: sourceURL,
-                sourceStamp: FileStamp(of: sourceURL),
+                sourceStamp: sourceStamp,
                 cacheStamp: FileStamp(of: cacheURL),
                 cacheDigest: { try hasher.digestOfFile(cacheURL) },
                 hasher: hasher,
@@ -1353,41 +1403,30 @@ extension LibraryViewModel {
         if contentAsRecorded, PageReaderVersions.notesSuccess(book.pageReaderVersion) {
             return .readAgain
         }
+        guard sourceStamp != nil || contentChanged else { throw CocoaError(.fileReadNoSuchFile) }
         let kept = try access.read(cacheURL) { try Data(contentsOf: cacheURL) }
         if !contentChanged {
-            let withoutPages: MarkdownCacheService.ExtractedText?
-            do {
-                withoutPages = try MarkdownCacheService.extractedText(for: book, includesPages: false)
-            } catch where !DatalessFiles.isDownloadRefusal(error) {
-                return .unreadable(why: error.localizedDescription, missingFile: false)
-            }
-            if withoutPages?.bytes == kept {
+            if try MarkdownCacheService.extractedText(for: book, includesPages: false)?.bytes == kept {
                 return .readAgain
             }
             // A Kindle book stored before .mobi had a page reader (it has no stamp) holds what the
             // MOBI 6 half of a hybrid file read, which is not what the KF8 half reads now: the same
             // words, with the book's own headings and pages. Compared with the half it was stored
             // from, it is TextMouth's own text, and is read again without a copy (S6).
-            if book.format == .mobi, book.pageReaderVersion == nil {
-                let storedHalf: MarkdownCacheService.ExtractedText?
-                do {
-                    storedHalf = try MarkdownCacheService.extractedText(for: book, includesPages: false, kindleHalf: .mobi6)
-                } catch where !DatalessFiles.isDownloadRefusal(error) {
-                    return .unreadable(why: error.localizedDescription, missingFile: false)
-                }
-                if storedHalf?.bytes == kept {
-                    return .readAgain
-                }
+            if book.format == .mobi, book.pageReaderVersion == nil,
+               try MarkdownCacheService.extractedText(for: book, includesPages: false, kindleHalf: .mobi6)?.bytes == kept {
+                return .readAgain
             }
         }
         let withPages: MarkdownCacheService.ExtractedText?
         do {
             withPages = try MarkdownCacheService.extractedText(for: book, includesPages: true)
-        } catch where !DatalessFiles.isDownloadRefusal(error) {
-            // A file that reads without pages but not with them can't be read
-            // again with them either: its text stays, as a file's that no
-            // longer reads does, unless the edit check decides.
-            return contentChanged ? .stale : .unreadable(why: error.localizedDescription, missingFile: false)
+        } catch where contentChanged && RereadFailure(error, reading: book, stampedBefore: sourceStamp, access: access).isLasting {
+            // The file, gone or refused, can't say whose text this is, so the
+            // check for an edit decides. A failure that may pass by itself is
+            // thrown instead: TextMouth's own text is never taken for an edit
+            // over one.
+            return .stale
         }
         if withPages?.pageRunFailed == true {
             // The read has no pages, so it can't say whether content.md is
@@ -1423,32 +1462,6 @@ extension LibraryViewModel {
     /// was committed; a later launch tries again.
     nonisolated private static func stampedText(of book: Book, access: MaintenanceFileAccess) -> ContentAnalysisSummary? {
         settledText(of: book, pageReaderVersion: .some(PageReaderVersions.current(for: book.format)), access: access)
-    }
-
-    /// Settles a book whose file is missing (`missingFile`), or could not be
-    /// read, so it could be neither compared nor read for its pages (PG16):
-    /// content.md is kept as it is, without pages, and the row and record
-    /// are stamped with a failure note, so the book is not chosen at every
-    /// launch. A missing file is not looked for again
-    /// (`PageReaderVersions.failedStamp(for:)`); a read may fail only for a
-    /// moment, so it is tried at one more launch first
-    /// (`PageReaderVersions.failureStamp(for:previous:)`). It is not recorded
-    /// as edited, since nothing says it was. One line is logged:
-    /// `PAGES_SKIPPED_UNREADABLE: <title>: <why>`. Nil when nothing was
-    /// committed; a later launch tries again.
-    nonisolated private static func unreadableText(
-        of book: Book,
-        why: String,
-        missingFile: Bool,
-        access: MaintenanceFileAccess
-    ) -> ContentAnalysisSummary? {
-        // The reason on one line, as every log entry is.
-        let reason = why.components(separatedBy: .newlines).joined(separator: " ")
-        DiagnosticLog.event(.storage, "PAGES_SKIPPED_UNREADABLE: \(book.title): \(reason)")
-        let stamp = missingFile
-            ? PageReaderVersions.failedStamp(for: book.format)
-            : PageReaderVersions.failureStamp(for: book.format, previous: book.pageReaderVersion)
-        return settledText(of: book, pageReaderVersion: .some(stamp), access: access)
     }
 
     /// Settles a book whose content.md is kept as it is: its summary, once
@@ -2437,6 +2450,10 @@ struct TextCacheUpdate: Sendable {
     /// The book's new text, when a reader had the book open as the batch
     /// committed it; nil for every other book, so the batch keeps no text.
     let textForOpenReader: TextForOpenReader?
+    /// The note for the row of a book with no text here whose file was
+    /// refused (`Book.refusedReadingNote(stampedBefore:)`, B79); nil for
+    /// every other outcome.
+    var refusal: (bookID: UUID, note: String)?
 
     /// An update with `summary` and no text for a reader: what every outcome
     /// but a rewrite of an open book's text gives.
@@ -2460,8 +2477,9 @@ enum PageUpgradeCheck: Equatable {
     /// the record is stamped.
     case writtenWithPages
     /// The file changed since content.md was written, or content.md did and
-    /// is not the text with pages: the checks every book has decide, as for
-    /// any stale cache, and for an edit saved while TextMouth was closed.
+    /// is not the text with pages, or the file is gone or refused and can't
+    /// say: the checks every book has decide, as for any stale cache, and
+    /// for an edit saved while TextMouth was closed.
     case stale
     /// content.md, whose bytes these are, is not exactly what the file gives:
     /// a copy is kept, and the book is read again with pages.
@@ -2470,9 +2488,6 @@ enum PageUpgradeCheck: Equatable {
     /// failed, so nothing says whose text it is: the book is left as it is
     /// until the next launch.
     case tryAgainNextLaunch
-    /// The file is missing (`missingFile`), or no longer extracts, for
-    /// `why`: content.md is kept as it is, and the check runs once.
-    case unreadable(why: String, missingFile: Bool)
 }
 
 /// What the launch's re-read for pages did with the books it chose (PG09,
@@ -2495,7 +2510,7 @@ private final class PageUpgradeTally: Sendable {
         case skippedInCloud
         /// Kept as it is, and stamped: its file is missing.
         case skippedMissing
-        /// Not given its pages: its file no longer extracts, the run for its
+        /// Not given its pages: its file could not be read, the run for its
         /// pages failed, or its new text could not be written.
         case failed
     }

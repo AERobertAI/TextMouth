@@ -684,7 +684,8 @@ final class BookTextEditSessions: Sendable {
     /// Extraction does that). It is parsed and indexed as the edit was,
     /// fingerprinted with the files as they are now, and committed with the
     /// current cache format, keeping the record of an edit, so the launch's
-    /// batch does not visit the book again. `pageReaderVersion` is the page
+    /// batch does not visit the book again. So is the text of a book whose
+    /// file is refused, or gone (B79). `pageReaderVersion` is the page
     /// reader to record (`LibraryPersistenceService.saveContentAnalysis`):
     /// the current one when the book was outdated by it, so the check runs
     /// once, and nil to leave the record's own. With `recordingEdit`, the
@@ -719,7 +720,12 @@ final class BookTextEditSessions: Sendable {
                 text, bookTitle: current.title, bookAuthor: current.author
             )
             let sourceURL = Self.sourceURL(of: current)
-            let source = access.isInCloud(sourceURL) ? nil : FileFingerprint(of: sourceURL, hasher: access.hasher)
+            // A source that is gone is recorded as no file, so that it is read once it is back (B79).
+            let source: FileFingerprint? = switch access.presence(of: sourceURL) {
+            case .absent: .ofNoFile
+            case .inCloud: nil
+            case .present: access.isDataless(sourceURL) ? nil : FileFingerprint(of: sourceURL, hasher: access.hasher)
+            }
             let cache = FileFingerprint(stamp: cacheStamp, digest: access.hasher.digestOfData(bytes))
             let index = Self.takenIndex(of: parsed, for: current, source: source, cache: cache)
             // The record of the edit this text is travels with the analysis:
@@ -825,11 +831,14 @@ final class BookTextEditSessions: Sendable {
     ///
     /// An edit already taken (`Book.editedText`) is kept too, though its
     /// record describes it: only Redo Text Extraction reads over one
-    /// (B12), and it must not lose the user's text without a copy.
+    /// (B12), and it must not lose the user's text without a copy. So is
+    /// the text a book had while its own file was gone (B79), which nothing
+    /// compared with that file, and which may have been changed by hand
+    /// before such edits were recorded.
     ///
     /// Nothing is kept for a content.md that is gone, only in the cloud,
-    /// holding the bytes about to be written or (an edit taken apart) those
-    /// its record describes, or whose record keeps no fingerprints.
+    /// holding the bytes about to be written or (those two apart) those its
+    /// record describes, or whose record keeps no fingerprints.
     /// content.md is read and digested even when stamped as its record says,
     /// since an edit can keep both its size and its date.
     /// - Throws: `BookTextEditPending` when no copy could be kept, so the
@@ -841,18 +850,24 @@ final class BookTextEditSessions: Sendable {
               let bytes = try? access.read(cacheURL, { try Data(contentsOf: cacheURL) }),
               bytes != newBytes else { return }
         let digest = access.hasher.digestOfData(bytes)
-        guard digest != recorded.cache.digest || digest == Self.recordedEditDigest(of: book, access: access) else { return }
+        let isTakenEdit = digest == Self.recordedEditDigest(of: book, access: access)
+        guard digest != recorded.cache.digest || isTakenEdit || recorded.source == .ofNoFile else { return }
         guard let kept = Self.keepCopy(of: cacheURL, bytes: bytes) else {
             throw holding(book, .failed(BookTextEditWording.noCopyKept), keptCopy: nil)
         }
         // An edit already taken is what Redo Text Extraction replaces here;
-        // anything else is text saved while no session watched.
+        // anything else is text saved while no session watched, or the text
+        // of a file that was gone.
         // An edit that travels is dropped on the listener's other devices too (FU26).
-        if digest == Self.recordedEditDigest(of: book, access: access) {
+        if isTakenEdit {
             EditedTextTravel.noteDropped(in: book.tmbDirectory)
         }
-        let what = digest == recorded.cache.digest
-            ? "the text taken from Edit Text" : "text saved while no edit was open" // l10n: no (debug-log reason)
+        let what: String
+        if digest != recorded.cache.digest {
+            what = "text saved while no edit was open" // l10n: no (debug-log reason)
+        } else {
+            what = isTakenEdit ? "the text taken from Edit Text" : "the text it had while its file was gone" // l10n: no (debug-log reason)
+        }
         Self.logLine(
             "TEXT_EDIT_KEPT",
             about: book,
