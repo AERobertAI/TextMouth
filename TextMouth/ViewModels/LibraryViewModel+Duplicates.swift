@@ -582,28 +582,26 @@ extension LibraryViewModel {
     /// decided (`reloadFromWeb`). The book keeps its ID, its place in the
     /// library, its places moved to the new text, its own settings, its
     /// hand-edited metadata, and a copy of text TextMouth did not write
-    /// (an Edit Text change), which VoiceOver hears of; the old package
-    /// goes as Replace Existing's does. The work runs off the main actor,
-    /// the book marked as being read again meanwhile.
+    /// (an Edit Text change); the old package goes as Replace Existing's
+    /// does. The work runs off the main actor, the book marked as being
+    /// read again meanwhile. Nothing is said aloud: the caller words one
+    /// message of what this returns, as two would cut each other off (B85).
     ///
     /// `whileOpenInReader` lets the replacement go ahead with the book open
     /// in a reader (FR69): only for a book this device has yet to fetch
     /// (`Book.awaitsFirstWebLoad`), whose reader holds no file of it and
-    /// waits for this very copy. `saysWhereTextWasKept` false keeps the copy
-    /// of text TextMouth did not write all the same, but leaves the sentence
-    /// naming it unsaid: TextMouth's own reload, on the book's schedule,
-    /// says nothing aloud (FR69).
+    /// waits for this very copy.
     ///
     /// When nothing is replaced (the book is gone or in use, it changed
     /// meanwhile, or the work failed), the new copy's package is removed
     /// and the book is as it was.
-    /// - Returns: `.success`, or `.failure` with why nothing was replaced, as
-    ///   a reason the caller words its own sentence around.
+    /// - Returns: `.success`, with a sentence that says where text TextMouth
+    ///   did not write was kept, when it was; or `.failure` with why nothing
+    ///   was replaced, as a reason the caller words its own sentence around.
     func replaceBook(
         _ existingID: UUID,
         with copy: Book,
         whileOpenInReader: Bool = false,
-        saysWhereTextWasKept: Bool = true,
         prepare: @escaping ReplacementPreparer = LibraryViewModel.replacementPreparer
     ) async -> OperationOutcome {
         /// Gives the new copy up, and answers `outcome`.
@@ -656,13 +654,7 @@ extension LibraryViewModel {
             return givingUpCopy(.failure(error.localizedDescription))
         }
         removeReplacedPackage(of: current)
-        if let keptText = preparation.keptText, saysWhereTextWasKept {
-            VoiceOverAnnouncer.announce(
-                DuplicateReplacement.keptTextAnnouncement(title: current.title, copy: keptText),
-                priority: ImportProgress.unaskedPriority
-            )
-        }
-        return .success(nil)
+        return .success(preparation.keptText.map(BookTextEditWording.earlierTextKept))
     }
 
     // MARK: Making the New Copy Ready

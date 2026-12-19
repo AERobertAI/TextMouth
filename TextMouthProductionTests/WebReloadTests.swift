@@ -434,7 +434,8 @@ final class WebReloadTests: CloudMaintenanceTestCase {
     }
 
     /// An edit of the text survives a reload: it is kept beside the new
-    /// text as a copy, as Replace Existing keeps one.
+    /// text as a copy, as Replace Existing keeps one, and the outcome's one
+    /// message says where (B85).
     func testAnEditOfTheTextSurvivesAReload() async throws {
         let changed = WebTestPages.article(paragraphs: 7, about: "the night mail boat")
         server.serve("/harbour/ferry", page(WebTestPages.article()), page(changed))
@@ -445,13 +446,17 @@ final class WebReloadTests: CloudMaintenanceTestCase {
 
         let outcome = await model.reloadFromWeb(bookID: book.id, network: network)
 
-        XCTAssertEqual(outcome, .updated("“The Morning Ferry - Harbour Gazette” was updated from the web."))
         let after = try current(book, in: model)
         XCTAssertTrue(try cachedText(of: after).contains("the night mail boat"))
         let copies = LibraryIndexQuarantine.existingCopies(of: MarkdownCacheService.cacheURL(for: after), marker: TextMouthPaths.keptTextCopyMarker)
         XCTAssertEqual(copies.count, 1, "the edit was not kept beside the new text")
-        let kept = try String(contentsOf: try XCTUnwrap(copies.first), encoding: .utf8)
+        let copy = try XCTUnwrap(copies.first)
+        let kept = try String(contentsOf: copy, encoding: .utf8)
         XCTAssertTrue(kept.contains("My own note: check the winter timetable."))
+        XCTAssertEqual(outcome, .updated(
+            "“The Morning Ferry - Harbour Gazette” was updated from the web. "
+                + "Its earlier text was kept as \(copy.lastPathComponent), in the book's package."
+        ))
     }
 
     // MARK: - Reload: Never Replaced
