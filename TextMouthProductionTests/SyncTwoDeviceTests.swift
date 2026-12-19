@@ -202,6 +202,37 @@ final class SyncTwoDeviceTests: XCTestCase {
         XCTAssertEqual(phoneAfterwards.library, onMac, "and the iPhone takes it")
     }
 
+    /// A write made late on the Mac must not beat a place listened to
+    /// later on a phone whose baseline was lost. Each sees its own first.
+    func testLaterOfflinePlaceWinsOverDelayedMacRecord() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("two-devices-late-place"))
+        let row = SyncTestFixtures.book()
+        let initial = SyncTestFixtures.library(books: [row])
+        try await world.mac.engine.record(library: initial)
+        try await world.phone.engine.record(library: initial)
+        try world.phone.files.saveBaseline(SyncProjection())
+        try world.restart(\.phone)
+        var earlier = row
+        var place = ReadingPosition(characterOffset: 50)
+        place.lastUpdated = Date(timeIntervalSince1970: 2_000)
+        earlier.readingPosition = place
+        var later = row
+        place.characterOffset = 12
+        place.lastUpdated = Date(timeIntervalSince1970: 3_000)
+        later.readingPosition = place
+        let mac = SyncTestFixtures.library(books: [earlier])
+        let phone = SyncTestFixtures.library(books: [later])
+        try await world.phone.engine.record(library: phone)
+        try await world.mac.engine.record(library: mac)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        let onMac = await world.mac.engine.application(for: mac, voices: nil)
+        let onPhone = await world.phone.engine.application(for: phone, voices: nil)
+        XCTAssertEqual(onMac.library.books.first?.readingPosition, place)
+        XCTAssertEqual(onPhone.library.books.first?.readingPosition, place)
+    }
+
     /// A device that folds its folder into another's changes both book
     /// and child references locally. Neither is a fresh move to publish.
     func testApplyingAFoldDoesNotStampMovesOrADeferredRemoval() async throws {

@@ -206,9 +206,16 @@ actor SyncEngine {
         let joinsSharedValues = outbox.device.hasRecordedSharedValues != true
         var localOnly: [SyncEntry] = []
         let outgoing = pairs.compactMap { pair -> SyncEntry? in
-            let stamp = joining || pair.recovering || pair.olderCopy || (joinsSharedValues && pair.key.isSharedValue)
-                ? SyncMerge.joiningStamp(for: pair.key, value: pair.value, device: deviceID, now: now())
-                : clock.next(at: now())
+            let time = now()
+            let stamp: SyncStamp
+            if joining || pair.recovering || pair.olderCopy || (joinsSharedValues && pair.key.isSharedValue) {
+                stamp = SyncMerge.joiningStamp(for: pair.key, value: pair.value, device: deviceID, now: time)
+            } else {
+                stamp = SyncMerge.checkpointStamp(
+                    for: pair.key, value: pair.value, previous: registers.entries[pair.key],
+                    recorded: clock.next(at: time), now: time
+                )
+            }
             let entry = SyncEntry(key: pair.key, value: pair.value, stamp: stamp, byHand: pair.byHand)
             // An undated value can tie the original joining stamp. Device
             // ID, text order or a stale hand-edit flag would then decide.

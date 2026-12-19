@@ -741,6 +741,29 @@ extension SyncMerge {
         return changes
     }
 
+    /// A delayed checkpoint must compete with a recovered checkpoint
+    /// by listening time too. Preserve clock order within the same saved
+    /// second and when advancing past an older build's later write stamp.
+    /// Leave the comparison rule and file format shared with 0.6.8 alone.
+    static func checkpointStamp(
+        for key: SyncKey, value: JSONValue, previous: SyncEntry?, recorded: SyncStamp, now: Date
+    ) -> SyncStamp {
+        guard case .book(_, .position) = key, value != .null else { return recorded }
+        let saved = joiningStamp(for: key, value: value, device: recorded.device, now: now)
+        guard saved.wall > 0 else { return recorded }
+        if let previous, previous.stamp.wall >= saved.wall {
+            // Two edits in one stored second are ordered by the clock.
+            // A place known to be older gets no such promotion.
+            if let date = previous.value["lastUpdated"].flatMap({ SyncValueCoding.date(from: $0) }),
+               SyncClock.milliseconds(of: date) > saved.wall { return saved }
+            if previous.stamp.wall == saved.wall, previous.stamp.counter < UInt32.max {
+                return SyncStamp(wall: saved.wall, counter: previous.stamp.counter + 1, device: recorded.device)
+            }
+            return recorded
+        }
+        return saved
+    }
+
     // MARK: The stamp of a joining device
 
     /// The stamp for an entry of a device's first record in a store (a library that joins, or is
