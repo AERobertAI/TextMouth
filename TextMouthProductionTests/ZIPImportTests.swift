@@ -37,7 +37,7 @@ final class ZIPImportTests: XCTestCase {
     func testSingleZIPBookRequestsDuplicateResolution() {
         let existing = Book(title: "Existing", format: .audio, filePath: "/tmp/existing", md5Hash: "same")
         let imported = Book(title: "Imported", format: .audio, filePath: "/tmp/imported", md5Hash: "same")
-        let viewModel = LibraryViewModel()
+        let viewModel = LibraryViewModel(initializeServices: false)
         viewModel.library = Library(books: [existing])
 
         viewModel.completeSingleImportedBook(ImportedBook(book: imported), originalURL: URL(fileURLWithPath: "/tmp/source.zip"))
