@@ -5,11 +5,11 @@ import XCTest
 /// buttons that move to another book, Previous in Folder, Next in Folder,
 /// Previous in Reading List, and Next in Reading List.
 ///
-/// Only creating a folder types, with the runner’s opt-in. Nothing presses
-/// Play, so a move only opens its
-/// book, and with one book in the library no move finds a book to go to:
-/// what a move does between books is tested on the Mac's test host
-/// (`PhoneListeningFlowTests`), which has a library of several.
+/// Nothing presses Play, so a move only opens its book, and with one book in
+/// the library no move finds a book to go to: what a move does between books
+/// is tested on the Mac's test host (`PhoneListeningFlowTests`), which has a
+/// library of several. Only the test of Folder Settings types, a folder's
+/// name, and only where sound is allowed.
 final class ListeningFlowUITests: TextMouthUITestCase {
 
     /// The book's row in a Library list begins with these words.
@@ -43,11 +43,18 @@ final class ListeningFlowUITests: TextMouthUITestCase {
         assertOrder([title, "Done", name, "Location", "Books"], in: facts)
         XCTAssertEqual(facts.filter { $0.label == "Location" }.compactMap(\.value), ["Library Root"])
         XCTAssertEqual(facts.filter { $0.label == "Books" }.compactMap(\.value), ["0 books"])
+        // Each fact is one element: its value is never an element of its own as well.
+        XCTAssertFalse(facts.contains { ["Library Root", "0 books"].contains($0.label) }, Self.describe(facts))
 
         // The form is lazy. Bring the choices into reach before each press.
+        // A new folder follows the global setting, which starts as Stop.
+        let global = app.buttons["Use the global setting (Stop)"]
         let above = app.buttons["Play the book above"]
         let skip = app.switches["Skip finished books"]
+        try scrollToTheRun(from: global, through: global, in: app)
+        XCTAssertTrue(global.isSelected, "The choice in force is not selected")
         try scrollToTheRun(from: above, through: above, in: app)
+        XCTAssertFalse(above.isSelected, "A choice nobody made is selected")
         above.tap()
         try scrollToTheRun(from: skip, through: skip, in: app)
         XCTAssertEqual(skip.value as? String, "1")
