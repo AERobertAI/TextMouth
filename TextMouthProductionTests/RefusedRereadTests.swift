@@ -429,7 +429,8 @@ final class RefusedRereadTests: XCTestCase {
 
             let outcome = await model.redoAllTextExtractionReturningOutcome(access: access)
 
-            XCTAssertEqual(outcome?.message?.contains(book.title), !savesItsRecord, "\(String(describing: outcome))")
+            // A pass that read every book has no message, which Storage settings say as "Done.".
+            XCTAssertEqual(outcome?.message?.contains(book.title) ?? false, !savesItsRecord, "\(String(describing: outcome))")
             XCTAssertEqual(foundNoEdit.withLock { $0 }, true, "\(book.title): the batch's text was taken for an edit, or no check was made")
             XCTAssertTrue(Self.findsNoEdit(of: book), "\(book.title): after the batch")
             XCTAssertEqual(BookTextEditSessions.shared.baseline(of: book.id) == baseline, !savesItsRecord, book.title)
