@@ -49,6 +49,12 @@ enum PageReaderVersions {
     /// is read, so only these two formats are read again: only their text
     /// can change.
     ///
+    /// Copy protection (B28) leaves EPUB at "1.0.3": a chapter TextMouth now
+    /// refuses as encrypted was read as gibberish before, and a book read
+    /// again keeps its text when the reading fails, so a new version would
+    /// read every EPUB again to change no book's text. A protected book is
+    /// refused when it is imported.
+    ///
     /// HTML is at "1.0.5", ahead of EPUB. At "1.0.5" an HTML book can be read
     /// in reader mode, its article alone (`HTMLReading`, FR67): a book that
     /// records no reading is read whole, as before, so each HTML book is
