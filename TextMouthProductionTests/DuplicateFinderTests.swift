@@ -322,6 +322,79 @@ final class DuplicateFinderTests: XCTestCase {
         XCTAssertEqual(cache.isbns, [second.id: "978-1"])
     }
 
+    // MARK: - The Question Before a Removal (FR91)
+
+    /// A selection that takes every copy of a book is told first, by the
+    /// group's heading, and one that empties several groups by their number.
+    /// A group that keeps a copy is never named.
+    func testTheQuestionSaysFirstThatNoCopyStays() throws {
+        let atlas = [makeBook(title: "Atlas", author: "One", hash: "a"), makeBook(title: "Atlas", author: "One", hash: "a")]
+        let primer = [makeBook(title: "Primer", author: "Two", hash: "b"), makeBook(title: "Primer", author: "Two", hash: "b")]
+        let books = atlas + primer
+        let groups = DuplicateFinderEngine.findDuplicates(books: books, filters: [.md5Hash], isbnCache: [:])
+        XCTAssertEqual(groups.map(\.matchKey), ["Atlas", "Primer"])
+
+        /// The question for removing `selected`, on the Mac and on the iPhone.
+        func questions(removing selected: [Book]) -> [String] {
+            let emptied = DuplicateRemoval.emptiedGroups(
+                by: Set(selected.map(\.id)), among: groups, present: Set(books.map(\.id))
+            )
+            return [false, true].map { isPhone in
+                DuplicateRemoval.question(
+                    for: RemovalWording(.deletePermanently, books: selected), emptying: emptied, syncIsOn: false, isPhone: isPhone
+                )
+            }
+        }
+
+        for question in questions(removing: atlas + primer.prefix(1)) {
+            XCTAssertTrue(
+                question.hasPrefix("You selected every book in the group “Atlas”, so none of them stays in your library.\n"),
+                question
+            )
+            XCTAssertFalse(question.contains("Primer"), question)
+        }
+        for question in questions(removing: books) {
+            XCTAssertTrue(
+                question.hasPrefix("You selected every book in 2 groups, so none of them stays in your library.\n"),
+                question
+            )
+        }
+        for question in questions(removing: [try XCTUnwrap(atlas.first), try XCTUnwrap(primer.first)]) {
+            XCTAssertFalse(question.contains("You selected every book"), question)
+        }
+    }
+
+    /// A copy that has left the library since the scan is no copy that
+    /// stays: the one still there is the last.
+    func testACopyRemovedElsewhereDoesNotCountAsOneThatStays() throws {
+        let left = makeBook(title: "Atlas", author: "One", hash: "a")
+        let gone = makeBook(title: "Atlas", author: "One", hash: "a")
+        let groups = DuplicateFinderEngine.findDuplicates(books: [left, gone], filters: [.md5Hash], isbnCache: [:])
+
+        XCTAssertEqual(
+            DuplicateRemoval.emptiedGroups(by: [left.id], among: groups, present: [left.id]).map(\.matchKey),
+            ["Atlas"]
+        )
+        XCTAssertTrue(DuplicateRemoval.emptiedGroups(by: [left.id], among: groups, present: [left.id, gone.id]).isEmpty)
+        // Nothing of a group left in the library, or nothing of it selected: no removal of ours empties it.
+        XCTAssertTrue(DuplicateRemoval.emptiedGroups(by: [left.id], among: groups, present: []).isEmpty)
+        XCTAssertTrue(DuplicateRemoval.emptiedGroups(by: [], among: groups, present: [left.id]).isEmpty)
+    }
+
+    /// The Mac's question says that sync deletes the books elsewhere too,
+    /// as its Remove question does, and is as it was while sync is off.
+    func testTheMacsQuestionNamesTheOtherDevicesWhileSyncIsOn() {
+        let wording = RemovalWording(.moveToTrash, books: [makeBook(title: "Atlas", author: "One"), makeBook(title: "Primer", author: "Two")])
+        XCTAssertEqual(
+            DuplicateRemoval.question(for: wording, emptying: [], syncIsOn: false, isPhone: false),
+            wording.confirmationMessage
+        )
+        XCTAssertEqual(
+            DuplicateRemoval.question(for: wording, emptying: [], syncIsOn: true, isPhone: false),
+            wording.confirmationMessage + " Sync is on, so what you remove here is also deleted on your other devices."
+        )
+    }
+
     private func makeBook(
         title: String,
         author: String,

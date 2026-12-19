@@ -197473,6 +197473,666 @@
         }
       }
     },
+    "duplicateFinder.emptiedGroup" : {
+      "comment" : "First sentence of Find Duplicate Books' question before it removes the selected books, when the listener selected every book of one group, so that no copy is left. %@ is the group's heading, such as a title, \"ISBN: 9780000000000\", or an author.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "حددت كل الكتب في المجموعة “%@”، لذا لن يبقى أي منها في مكتبتك."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আপনি “%@” গ্রুপের সব বই বেছে নিয়েছেন, তাই এগুলোর একটিও আপনার লাইব্রেরিতে থাকবে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Du hast alle Bücher der Gruppe „%@“ ausgewählt, deshalb bleibt keins davon in deiner Bibliothek."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You selected every book in the group “%@”, so none of them stays in your library."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Has seleccionado todos los libros del grupo “%@”, así que ninguno de ellos se queda en tu biblioteca."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "همه کتاب‌های گروه «%@» را انتخاب کرده‌اید، بنابراین هیچ‌کدام از آن‌ها در کتابخانه شما نمی‌ماند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vous avez sélectionné tous les livres du groupe « %@ » : aucun d’eux ne reste donc dans votre bibliothèque."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "בחרת את כל הספרים בקבוצה “%@”, ולכן אף אחד מהם לא יישאר בספרייה שלך."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "आपने “%@” समूह की सभी पुस्तकें चुनी हैं, इसलिए उनमें से कोई भी आपकी लाइब्रेरी में नहीं रहेगी।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Anda memilih semua buku dalam grup “%@”, jadi tidak satu pun dari buku itu tersisa di pustaka Anda."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hai selezionato tutti i libri del gruppo “%@”, quindi nessuno di essi resta nella tua libreria."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "グループ「%@」のブックをすべて選択したため、そのどれもライブラリに残りません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "그룹 “%@”의 책을 모두 선택했으므로 그중 어느 것도 보관함에 남지 않습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Je hebt alle boeken in de groep “%@” geselecteerd, dus geen ervan blijft in je bibliotheek."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zaznaczono wszystkie książki z grupy „%@”, więc żadna z nich nie pozostanie w Twojej bibliotece."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Você selecionou todos os livros do grupo “%@”, então nenhum deles fica na sua biblioteca."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Вы выбрали все книги группы «%@», поэтому ни одна из них не останется в вашей библиотеке."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Du har markerat alla böcker i gruppen ”%@”, så ingen av dem blir kvar i ditt bibliotek."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "คุณเลือกหนังสือทุกเล่มในกลุ่ม “%@” จึงไม่มีเล่มใดในนั้นเหลืออยู่ในไลบรารีของคุณ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” grubundaki tüm kitapları seçtiniz, bu yüzden hiçbiri kitaplığınızda kalmayacak."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ви вибрали всі книги групи «%@», тому жодна з них не залишиться у вашій бібліотеці."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آپ نے گروپ “%@” کی تمام کتابیں منتخب کی ہیں، اس لیے ان میں سے کوئی بھی آپ کی لائبریری میں نہیں رہے گی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bạn đã chọn mọi cuốn sách trong nhóm “%@”, nên không cuốn nào trong số đó còn lại trong thư viện của bạn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "你选择了“%@”组中的所有图书，因此它们都不会留在你的资料库中。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "你選取了「%@」這一組的所有書籍，因此它們都不會留在你的書庫中。"
+          }
+        }
+      }
+    },
+    "duplicateFinder.emptiedGroups" : {
+      "comment" : "First sentence of Find Duplicate Books' question before it removes the selected books, when the listener selected every book of two or more groups, so that no copy is left. %lld is how many groups.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "حددت كل الكتب في %lld مجموعات، لذا لن يبقى أي منها في مكتبتك."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "حددت كل الكتب في %lld مجموعة، لذا لن يبقى أي منها في مكتبتك."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "حددت كل الكتب في %lld مجموعة، لذا لن يبقى أي منها في مكتبتك."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "حددت كل الكتب في %lld مجموعة، لذا لن يبقى أي منها في مكتبتك."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "حددت كل الكتب في %lld مجموعتين، لذا لن يبقى أي منها في مكتبتك."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "حددت كل الكتب في %lld مجموعات، لذا لن يبقى أي منها في مكتبتك."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "আপনি %lldটি গ্রুপের সব বই বেছে নিয়েছেন, তাই এগুলোর একটিও আপনার লাইব্রেরিতে থাকবে না।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "আপনি %lldটি গ্রুপের সব বই বেছে নিয়েছেন, তাই এগুলোর একটিও আপনার লাইব্রেরিতে থাকবে না।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Du hast alle Bücher in %lld Gruppe ausgewählt, deshalb bleibt keins davon in deiner Bibliothek."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Du hast alle Bücher in %lld Gruppen ausgewählt, deshalb bleibt keins davon in deiner Bibliothek."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You selected every book in %lld group, so none of them stays in your library."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You selected every book in %lld groups, so none of them stays in your library."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Has seleccionado todos los libros de %lld de grupos, así que ninguno de ellos se queda en tu biblioteca."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Has seleccionado todos los libros de %lld grupo, así que ninguno de ellos se queda en tu biblioteca."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Has seleccionado todos los libros de %lld grupos, así que ninguno de ellos se queda en tu biblioteca."
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "همه کتاب‌های %lld گروه را انتخاب کرده‌اید، بنابراین هیچ‌کدام از آن‌ها در کتابخانه شما نمی‌ماند."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "همه کتاب‌های %lld گروه را انتخاب کرده‌اید، بنابراین هیچ‌کدام از آن‌ها در کتابخانه شما نمی‌ماند."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Vous avez sélectionné tous les livres de %lld de groupes : aucun d’eux ne reste donc dans votre bibliothèque."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Vous avez sélectionné tous les livres de %lld groupe : aucun d’eux ne reste donc dans votre bibliothèque."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Vous avez sélectionné tous les livres de %lld groupes : aucun d’eux ne reste donc dans votre bibliothèque."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "בחרת את כל הספרים ב-%lld קבוצה, ולכן אף אחד מהם לא יישאר בספרייה שלך."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "בחרת את כל הספרים ב-%lld קבוצות, ולכן אף אחד מהם לא יישאר בספרייה שלך."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "בחרת את כל הספרים ב-%lld קבוצות, ולכן אף אחד מהם לא יישאר בספרייה שלך."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "आपने %lld समूह की सभी पुस्तकें चुनी हैं, इसलिए उनमें से कोई भी आपकी लाइब्रेरी में नहीं रहेगी।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "आपने %lld समूहों की सभी पुस्तकें चुनी हैं, इसलिए उनमें से कोई भी आपकी लाइब्रेरी में नहीं रहेगी।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Anda memilih semua buku dalam %lld grup, jadi tidak satu pun dari buku itu tersisa di pustaka Anda."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Hai selezionato tutti i libri di %lld di gruppi, quindi nessuno di essi resta nella tua libreria."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Hai selezionato tutti i libri di %lld gruppo, quindi nessuno di essi resta nella tua libreria."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Hai selezionato tutti i libri di %lld gruppi, quindi nessuno di essi resta nella tua libreria."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld件のグループのブックをすべて選択したため、そのどれもライブラリに残りません。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "그룹 %lld개의 책을 모두 선택했으므로 그중 어느 것도 보관함에 남지 않습니다."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Je hebt alle boeken in %lld groep geselecteerd, dus geen ervan blijft in je bibliotheek."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Je hebt alle boeken in %lld groepen geselecteerd, dus geen ervan blijft in je bibliotheek."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Zaznaczono wszystkie książki z %lld grup, więc żadna z nich nie pozostanie w Twojej bibliotece."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Zaznaczono wszystkie książki z %lld grup, więc żadna z nich nie pozostanie w Twojej bibliotece."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Zaznaczono wszystkie książki z %lld grupy, więc żadna z nich nie pozostanie w Twojej bibliotece."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Zaznaczono wszystkie książki z %lld grupy, więc żadna z nich nie pozostanie w Twojej bibliotece."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Você selecionou todos os livros de %lld de grupos, então nenhum deles fica na sua biblioteca."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Você selecionou todos os livros de %lld grupo, então nenhum deles fica na sua biblioteca."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Você selecionou todos os livros de %lld grupos, então nenhum deles fica na sua biblioteca."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Вы выбрали все книги из %lld групп, поэтому ни одна из них не останется в вашей библиотеке."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Вы выбрали все книги из %lld групп, поэтому ни одна из них не останется в вашей библиотеке."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Вы выбрали все книги из %lld группы, поэтому ни одна из них не останется в вашей библиотеке."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Вы выбрали все книги из %lld группы, поэтому ни одна из них не останется в вашей библиотеке."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Du har markerat alla böcker i %lld grupp, så ingen av dem blir kvar i ditt bibliotek."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Du har markerat alla böcker i %lld grupper, så ingen av dem blir kvar i ditt bibliotek."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "คุณเลือกหนังสือทุกเล่มใน %lld กลุ่ม จึงไม่มีเล่มใดในนั้นเหลืออยู่ในไลบรารีของคุณ"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld gruptaki tüm kitapları seçtiniz, bu yüzden hiçbiri kitaplığınızda kalmayacak."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld gruptaki tüm kitapları seçtiniz, bu yüzden hiçbiri kitaplığınızda kalmayacak."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Ви вибрали всі книги з %lld груп, тому жодна з них не залишиться у вашій бібліотеці."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Ви вибрали всі книги з %lld груп, тому жодна з них не залишиться у вашій бібліотеці."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Ви вибрали всі книги з %lld групи, тому жодна з них не залишиться у вашій бібліотеці."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Ви вибрали всі книги з %lld групи, тому жодна з них не залишиться у вашій бібліотеці."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "آپ نے %lld گروپ کی تمام کتابیں منتخب کی ہیں، اس لیے ان میں سے کوئی بھی آپ کی لائبریری میں نہیں رہے گی۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "آپ نے %lld گروپوں کی تمام کتابیں منتخب کی ہیں، اس لیے ان میں سے کوئی بھی آپ کی لائبریری میں نہیں رہے گی۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Bạn đã chọn mọi cuốn sách trong %lld nhóm, nên không cuốn nào trong số đó còn lại trong thư viện của bạn."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "你选择了 %lld 组中的所有图书，因此它们都不会留在你的资料库中。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "你選取了 %lld 組中的所有書籍，因此它們都不會留在你的書庫中。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "duplicateFinder.loadingISBNsTitle" : {
       "comment" : "Title of the scan button in Find Duplicate Books while the books' ISBNs are being read first. ISBN stays as written.",
       "extractionState" : "manual",

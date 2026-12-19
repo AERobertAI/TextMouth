@@ -206,6 +206,38 @@ enum DuplicateRemoval {
         ])
     }
 
+    /// The question's message on either platform: what becomes of the books
+    /// and, with sync on, of the other devices' copies. When `emptied` holds
+    /// groups, that none of their books stays comes first: a finder of copies
+    /// that takes every copy is the one thing a listener must not miss, and
+    /// VoiceOver's reading is often cut short by the press.
+    static func question(
+        for wording: RemovalWording,
+        emptying emptied: [DuplicateGroup],
+        syncIsOn: Bool,
+        isPhone: Bool = ThisDevice.isPhone
+    ) -> String {
+        let message = isPhone
+            ? phoneWarning(wording, syncIsOn: syncIsOn)
+            : SentenceWording.joined([wording.confirmationMessage] + RemovalWording.syncSentences(syncIsOn: syncIsOn))
+        return ([DuplicateFinderWording.emptiedGroups(emptied)].compactMap { $0 } + [message]).joined(separator: "\n")
+    }
+
+    /// The groups that keep no book once the books of `selection` are
+    /// removed: every book of theirs still in the library, `present`, is
+    /// selected. A scan's groups outlive its books, so the one copy left
+    /// after another was removed elsewhere counts as a whole group too.
+    static func emptiedGroups(
+        by selection: Set<UUID>,
+        among groups: [DuplicateGroup],
+        present: Set<UUID>
+    ) -> [DuplicateGroup] {
+        groups.filter { group in
+            let left = group.books.lazy.map(\.id).filter(present.contains)
+            return !left.isEmpty && left.allSatisfy(selection.contains)
+        }
+    }
+
     /// A rescan can leave one book of a pair. An invisible selection must
     /// never make the survivor a target on another page.
     static func stillShown(_ selection: Set<UUID>, in groups: [DuplicateGroup]) -> Set<UUID> {
@@ -380,6 +412,17 @@ enum DuplicateFinderWording {
         InterfaceText.line("common.valueByValue", "\(title) by \(author)")
     }
 
+    /// What the removal's question says first when nothing stays of a group,
+    /// or of several; nil when every group keeps a book.
+    static func emptiedGroups(_ groups: [DuplicateGroup]) -> String? {
+        guard let first = groups.first else { return nil }
+        guard groups.count > 1 else {
+            // Translators: First sentence of Find Duplicate Books' question before it removes the selected books, when the listener selected every book of one group, so that no copy is left. %@ is the group's heading, such as a title, "ISBN: 9780000000000", or an author.
+            return InterfaceText.line("duplicateFinder.emptiedGroup", "You selected every book in the group “\(first.matchKey)”, so none of them stays in your library.")
+        }
+        // Translators: First sentence of Find Duplicate Books' question before it removes the selected books, when the listener selected every book of two or more groups, so that no copy is left. %lld is how many groups.
+        return InterfaceText.line("duplicateFinder.emptiedGroups", "You selected every book in \(number: groups.count) groups, so none of them stays in your library.")
+    }
 
     /// A duplicate's row, everything it shows in one label: "Atlas, by
     /// Dorothy Vance, EPUB, in Travel, added October 6, 2026". The date the
@@ -576,9 +619,11 @@ struct DuplicateFinderView: View {
     @State private var removalOutcome: OperationOutcome?
 
     /// A removal waiting for confirmation: the books it captured when it
-    /// was requested, and the words the confirmation shows.
+    /// was requested, the groups it leaves without a book, and the words the
+    /// confirmation shows.
     private struct PendingRemoval {
         let bookIDs: Set<UUID>
+        let emptied: [DuplicateGroup]
         let wording: RemovalWording
     }
 
@@ -596,11 +641,9 @@ struct DuplicateFinderView: View {
                 }
                 Button(DuplicateFinderWording.cancelTitle, role: .cancel) {}
             } message: { removal in
-                #if os(iOS)
-                Text(DuplicateRemoval.phoneWarning(removal.wording, syncIsOn: SyncCenter.shared.status.isOn))
-                #else
-                Text(removal.wording.confirmationMessage)
-                #endif
+                Text(DuplicateRemoval.question(
+                    for: removal.wording, emptying: removal.emptied, syncIsOn: SyncCenter.shared.status.isOn
+                ))
             }
     }
 
@@ -886,7 +929,9 @@ struct DuplicateFinderView: View {
         let bookIDs = Set(books.map(\.id))
         switch DuplicateRemoval.firstStep(removing: books, preferences: removalPreferences) {
         case .confirm(let wording):
-            pendingRemoval = PendingRemoval(bookIDs: bookIDs, wording: wording)
+            let present = Set(libraryViewModel.library.books.map(\.id))
+            let emptied = DuplicateRemoval.emptiedGroups(by: bookIDs, among: scanResults, present: present)
+            pendingRemoval = PendingRemoval(bookIDs: bookIDs, emptied: emptied, wording: wording)
         case .removeNow:
             finishRemoval(of: bookIDs)
         }
