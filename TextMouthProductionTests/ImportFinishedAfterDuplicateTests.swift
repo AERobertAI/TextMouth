@@ -445,22 +445,28 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(heard.map(\.packages.count), [2])
     }
 
-    /// The words an import ends with are held, and said, whole: ending
-    /// the import and holding the words says nothing and clears the
-    /// overlay, and saying them is what `end` does.
-    func testEndingAnImportCanHoldItsWordsInsteadOfSayingThem() {
+    /// An import's end is handed over instead of said, and clears the
+    /// overlay. Only one book's may be told with others as a count of books:
+    /// an archive's end keeps its own count, and a talking book's says how
+    /// its chapters were named.
+    func testEndingAnImportHandsOverItsWordsInsteadOfSayingThem() {
         let progress = model.importProgress
-        progress.showBook("Harbour Talks.zip")
+        let (one, two) = (Self.bareBook("One"), Self.bareBook("Two"))
 
-        let held = progress.endHoldingAnnouncement(.book)?.sentence
+        /// What the end of an archive's import, which ended as `ending`,
+        /// hands over.
+        func words(_ ending: ImportProgress.Ending, chapterNaming: ChapterNamingReport? = nil) -> ImportEndWords? {
+            progress.showArchive("Harbour Talks.zip")
+            defer { XCTAssertEqual(progress.state, ImportProgressState(), "the overlay still shows the import") }
+            return progress.endHoldingAnnouncement(ending, chapterNaming: chapterNaming)
+        }
 
-        XCTAssertEqual(held, ImportProgressWording.finished(book: "Harbour Talks.zip"))
-        XCTAssertTrue(heard.isEmpty, "holding the words said them")
-        XCTAssertEqual(progress.state, ImportProgressState(), "the overlay still shows the import")
-
-        progress.showBook("Harbour Talks.zip")
-        progress.end(.book)
-        XCTAssertEqual(heard.map(\.words), [held])
+        XCTAssertEqual(words(.book)?.sentence, ImportProgressWording.finished(book: "Harbour Talks.zip"))
+        XCTAssertEqual(words(.book)?.isOneBook, true)
+        XCTAssertEqual(words(.book, chapterNaming: ChapterNamingReport(named: 2, heard: 3, stopped: nil))?.isOneBook, false)
+        XCTAssertEqual(words(.batch(ZipImportResult(books: [one], failures: [])))?.isOneBook, true)
+        XCTAssertEqual(words(.batch(ZipImportResult(books: [one, two], failures: [])))?.isOneBook, false)
+        XCTAssertTrue(heard.isEmpty, "handing over the words said them: \(heard.map(\.words))")
     }
 
     // MARK: - After Cancel

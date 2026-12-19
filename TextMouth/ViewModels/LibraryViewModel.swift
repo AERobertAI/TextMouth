@@ -264,9 +264,9 @@ final class LibraryViewModel: ObservableObject {
     @Published var importDecisions = ImportDecisionQueue() {
         didSet { importQuestionsChanged() }
     }
-    /// What imports have left to tell until none is running and no question
-    /// is being asked (`bringWhatWaitsOnceClosed()`). The import and question
-    /// code adds to it.
+    /// What imports have left to tell until the listener can hear it
+    /// (`bringWhatWaitsOnceClosed()`). The import and question code adds to
+    /// it.
     var importWordsToTell = ImportWordsToTell()
 
     /// The question about protected books being added, while one waits for
