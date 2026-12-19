@@ -75,6 +75,12 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         try String(contentsOf: URL(fileURLWithPath: book.filePath), encoding: .utf8)
     }
 
+    /// Everything in this test's library folder, hidden items too.
+    private func packagesInFolder() throws -> [String] {
+        let folder = TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true)
+        return try FileManager.default.contentsOfDirectory(atPath: folder.path)
+    }
+
     /// Save the very same encoding twice. The first package keeps no
     /// original, so before an answer the working take is the only original.
     /// Cancel must not report success. Keep Both returns the indexed copy.
@@ -236,11 +242,55 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         store.drain()
         XCTAssertEqual(try Data(contentsOf: sandbox.indexURL), damaged)
         XCTAssertTrue(FileManager.default.fileExists(atPath: store.file(screen.draftID).path))
-        XCTAssertEqual(screen.saveFailure, DuplicateReplacement.IndexNotSaved().localizedDescription)
+        XCTAssertEqual(
+            screen.saveFailure,
+            "The library index could not be read. This is a temporary library, and library changes are not being saved."
+        )
+        XCTAssertTrue(library.library.books.isEmpty)
+        XCTAssertEqual(try packagesInFolder(), [], "The book nobody has was left in the library's folder")
         library.noteDataDirectoryUnavailable(.folderMissing(folder: "Absent"))
         XCTAssertTrue(library.canReturnToText)
         library.textDrafts.present(in: hub, of: library)
         XCTAssertTrue(hub.model === screen)
+    }
+
+    /// A book the index can't take, as on a full disk, is taken back whole
+    /// and the editor says why. Adding it again once the index can be written
+    /// makes the one book: until then its row stayed in the library, and the
+    /// second try asked whether to replace the first with itself.
+    @MainActor
+    func testABookTheIndexCannotTakeLeavesNothingToAskAboutNextTime() throws {
+        let library = emptyLibrary()
+        let hub = PhoneNewFromTextHub()
+        let screen = NewFromTextModel(folderPath: folderPath)
+        screen.title = "Meeting"
+        screen.text = "Paid in full."
+        hub.model = screen
+        // A folder that is not empty fails every write of the index.
+        let index = TextMouthPaths.libraryIndexFile
+        try? FileManager.default.removeItem(at: index)
+        try FileManager.default.createDirectory(at: index.appendingPathComponent("In the way"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: index) }
+
+        hub.add(screen)
+        XCTAssertTrue(hub.screenClosed(in: library))
+        waitForQueuedImports(in: library)
+
+        let reason = try XCTUnwrap(screen.saveFailure)
+        XCTAssertTrue(reason.hasPrefix("Library changes could not be saved: "), reason)
+        XCTAssertTrue(library.library.books.isEmpty)
+        XCTAssertEqual(try packagesInFolder(), [])
+
+        try FileManager.default.removeItem(at: index)
+        library.textDrafts.present(in: hub, of: library)
+        XCTAssertTrue(hub.model === screen)
+        hub.add(screen)
+        XCTAssertTrue(hub.screenClosed(in: library))
+        waitForQueuedImports(in: library)
+
+        XCTAssertTrue(library.importDecisions.isEmpty, "The second try was taken for a duplicate")
+        XCTAssertEqual(library.library.books.map(\.title), ["Meeting"])
+        XCTAssertEqual(try packagesInFolder(), library.library.books.map(\.tmbDirectoryName))
     }
 
     /// Cancel Import cannot withdraw the typed book's question, and the draft

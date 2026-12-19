@@ -1,6 +1,14 @@
 import SwiftUI
 import TextMouthBase
 
+/// Why a typed book or a recording did not join the library: its index, which
+/// has to name the book before the draft or the take may go, could not be
+/// saved. `reason` is the whole sentence.
+private struct LibraryIndexNotSaved: LocalizedError {
+    let reason: String
+    var errorDescription: String? { reason }
+}
+
 /// The questions imports ask the user (TODO I01): whether to replace or keep
 /// a duplicate, whether to delete an original file, and whether to put a ZIP
 /// archive's books in a new folder.
@@ -133,6 +141,8 @@ extension LibraryViewModel {
     /// A draft or take can go only after the package and its row are
     /// durable. A duplicate transfers the completion to the question, which
     /// may keep a different ID. The import queue never waits for a person.
+    /// When the row can't be saved, the book joins nothing and its package
+    /// goes, since the draft or take comes back and is added again.
     @discardableResult
     func addAuthoredBook(
         _ book: Book,
@@ -148,12 +158,62 @@ extension LibraryViewModel {
             waiting()
             return false
         }
-        guard listImportedBook(book), LibraryPersistenceService.saveAndWait(library) else {
-            completion(.failure(DuplicateReplacement.IndexNotSaved()))
+        // The launch's repair may have listed the package first, as in
+        // `listImportedBook(_:)`: then it is the library's, saved or not.
+        let wasListed = bookByID(book.id) != nil
+        var changed = library
+        if !wasListed { changed.books.append(book) }
+        do {
+            try commitOnceSaved(changed)
+        } catch {
+            if !wasListed { removePackage(ofUnsaved: book) }
+            completion(.failure(error))
             return false
         }
         completion(.success(book))
         return true
+    }
+
+    /// Removes the package of `book`, a typed book or a recording the index
+    /// did not take. Not to the Trash: the text or take is still there, and
+    /// each try on a full disk would leave one more copy. A package that
+    /// can't be removed is logged; the next launch lists it, as it does an
+    /// interrupted import's.
+    private func removePackage(ofUnsaved book: Book) {
+        do {
+            try DuplicateReplacement.removeReplacedPackage(of: book, movesToTrash: false)
+        } catch {
+            DiagnosticLog.event(
+                .storage,
+                "AUTHORED_PACKAGE_LEFT: \(DiagnosticLog.loggablePath(book.tmbDirectory)): "
+                    + ErrorLogDescription.logDescription(of: error)
+            )
+        }
+    }
+
+    /// Makes `changed` the library once its index is on disk
+    /// (`LibraryPersistenceService.saveAndWait(_:)`). A failed write leaves
+    /// the library as it was, and a save of it as it is then settles the
+    /// failure, so no retry writes a row the library does not hold.
+    /// - Throws: `LibraryIndexNotSaved`, saying why.
+    private func commitOnceSaved(_ changed: Library) throws {
+        guard LibraryPersistenceService.saveAndWait(changed) else {
+            let refusal = LibraryIndexNotSaved(reason: reasonIndexWasNotSaved)
+            save()
+            throw refusal
+        }
+        library = changed
+    }
+
+    /// Why the index could not be written just now, as a sentence: it can't
+    /// be read, so nothing replaces it; the library is out of reach; or what
+    /// the system said of the write.
+    private var reasonIndexWasNotSaved: String {
+        if LibraryPersistenceService.areIndexWritesSuspended { return LibraryIndexRecoveryText.banner }
+        if let dataDirectoryUnavailability { return dataDirectoryUnavailability.explanation }
+        let failure = failureCenter.outstandingFailures().last { $0.key == .libraryIndex }
+        return failure?.sentence
+            ?? PersistenceFailure.Subject.libraryIndex.sentence(reason: PersistenceFailure.sentence(""))
     }
 
     /// Marks the package of `book`, a duplicate's new copy, as waiting for
@@ -463,12 +523,12 @@ extension LibraryViewModel {
             // and the package marked. A retry cannot append a second row.
             var both = library
             both.books.append(duplicate.book)
-            guard LibraryPersistenceService.saveAndWait(both) else {
+            do {
+                try commitOnceSaved(both)
+            } catch {
                 markAwaitingAnswer(duplicate.book)
-                save()
                 return .failure(DuplicateReplacement.IndexNotSaved().localizedDescription)
             }
-            library = both
         } else {
             library.books.append(duplicate.book)
             save()
@@ -888,13 +948,11 @@ extension LibraryViewModel {
         } else {
             replaced.books.append(book)
         }
-        guard LibraryPersistenceService.saveAndWait(replaced) else {
-            // A later save of the library as it is settles the failed write,
-            // so its retry never writes the row the library does not hold.
-            save()
+        do {
+            try commitOnceSaved(replaced)
+        } catch {
             throw DuplicateReplacement.IndexNotSaved()
         }
-        library = replaced
         // The new record holds the book's state now: nothing of the old
         // copy's counts as unsaved.
         LibraryPersistenceService.forgetDeletedBook(existing)
