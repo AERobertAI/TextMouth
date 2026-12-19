@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// What the import slice presents over every screen: the Add to Library sheet,
@@ -10,6 +11,10 @@ import SwiftUI
 /// It starts the process's copier as the root first appears, which takes the
 /// files other apps send from then on.
 struct PhoneImportPresentations: ViewModifier {
+    /// Only the screen on top restores focus, and only after the final
+    /// answer. The next alert or question has its own landing.
+    static let passwordSheetClosed = PassthroughSubject<PhoneRoute?, Never>()
+
     /// The app's one model.
     let model: PhoneAppModel
     /// The process's copier, whose requests and questions are presented.
@@ -46,7 +51,11 @@ struct PhoneImportPresentations: ViewModifier {
             })
             // A protected or large archive's question, which its import
             // waits on (FR65, FR66), in the panel the Mac shows.
-            .importPasswordSheet(for: model.library)
+            .importPasswordSheet(for: model.library) {
+                guard !model.library.hasWaitingImportPresentation, !model.library.isAlertUp,
+                      model.library.listenerPlace() == .library else { return }
+                Self.passwordSheetClosed.send(model.path.last)
+            }
             // The Add from URL sheet, when the Add to Library sheet's row chose it (FR67).
             .modifier(PhoneAddFromURLPresentation())
             // The New Book from Text screen, when the Add to Library sheet's row chose it (FR85).

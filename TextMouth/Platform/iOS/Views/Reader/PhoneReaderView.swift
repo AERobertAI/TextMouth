@@ -94,6 +94,12 @@ struct PhoneReaderView: View {
             .task {
                 await arrive()
             }
+            // A shared file can ask while this book keeps playing.
+            // A newly opened locked book needs its own unlock panel.
+            .onReceive(PhoneImportPresentations.passwordSheetClosed) { route in
+                guard route == .reader else { return }
+                returnFocus(to: .play) { [session] in session.reader?.unlockPrompt != nil }
+            }
             // A transcription sheet, question, or file picker of this book closing returns focus to Book Actions,
             // which opened it (DR27): sheets and alerts don't return focus by themselves.
             .onReceive(PhoneTranscriptionHub.shared.closedBooks) { closing in

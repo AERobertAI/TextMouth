@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthBase
 import TextMouthArchives
 import TextMouthParsers
 
@@ -15,6 +16,12 @@ struct UnlockPromptState: Equatable {
     /// Whether an attempt is under way (a large archive takes a moment),
     /// during which Unlock does nothing.
     var isWorking = false
+
+    /// One focus stop names the question (or refusal) and the field.
+    var importFieldLabel: String {
+        if let failure { return SentenceWording.joined([failure, ProtectionWording.passwordLabel]) }
+        return SentenceWording.commaJoined([ProtectionWording.importHeading, ProtectionWording.passwordLabel])
+    }
 }
 
 /// What the person chose in the panel.
@@ -68,7 +75,49 @@ struct UnlockBookPanel: View {
     /// Whether the field has focus.
     @FocusState private var fieldFocused: Bool
 
+    #if os(iOS)
+    @Environment(\.scenePhase) private var scenePhase
+    @AccessibilityFocusState private var passwordFocused: Bool
+    #endif
+
+    /// A long translation, large text and the keyboard must fit together.
     var body: some View {
+        #if os(iOS)
+        ScrollView { panel }
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: scenePhase) { _, phase in
+                // Keep the question but never leave a revealed password
+                // in the switcher's snapshot or on an unattended screen.
+                if phase != .active {
+                    showsPassword = false
+                    typed = ""
+                }
+            }
+            .task(id: scenePhase == .active ? state.wrongAttempts : nil) {
+                guard importLocked != nil, scenePhase == .active else { return }
+                // Repeat even when Return left VoiceOver in the field.
+                passwordFocused = false
+                try? await Task.sleep(for: .milliseconds(state.wrongAttempts == 0 ? 600 : 150))
+                guard !Task.isCancelled else { return }
+                passwordFocused = true
+            }
+        #else
+        panel
+        #endif
+    }
+
+    /// Keep the Mac's row and use a column on the phone, including
+    /// at accessibility text sizes.
+    private var buttonLayout: AnyLayout {
+        #if os(iOS)
+        AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+        #else
+        AnyLayout(HStackLayout())
+        #endif
+    }
+
+    /// The same controls in both apps, in VoiceOver order.
+    private var panel: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(heading ?? ProtectionWording.heading(title: title))
                 .font(.title2)
@@ -97,12 +146,13 @@ struct UnlockBookPanel: View {
                     .accessibilityIdentifier("unlock.remove")
             }
 
-            HStack {
+            buttonLayout {
                 Button(ProtectionWording.cancel, role: .cancel, action: onCancel)
                     .keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("unlock.cancel")
                 if let importLocked {
                     Button(ProtectionWording.importLocked, action: importLocked)
+                        .disabled(state.isWorking)
                         .accessibilityHint(ProtectionWording.importLockedHint)
                         .accessibilityIdentifier("unlock.importLocked")
                 }
@@ -112,6 +162,9 @@ struct UnlockBookPanel: View {
                     .accessibilityIdentifier("unlock.unlock")
             }
         }
+        #if os(iOS)
+        .fixedSize(horizontal: false, vertical: true)
+        #endif
         .padding(20)
         .frame(maxWidth: 480, maxHeight: .infinity, alignment: .center)
         .frame(maxWidth: .infinity)
@@ -151,6 +204,11 @@ struct UnlockBookPanel: View {
         .accessibilityHint(ProtectionWording.passwordHint)
         .accessibilityIdentifier("unlock.password")
         #if os(iOS)
+        // Speak the reason with the field, so a separate announcement
+        // cannot be cut off by focus moving to the keyboard.
+        .accessibilityLabel(importLocked == nil ? ProtectionWording.passwordLabel : state.importFieldLabel)
+        .accessibilityFocused($passwordFocused)
+        .privacySensitive()
         .textContentType(.password)
         .textInputAutocapitalization(.never)
         .autocorrectionDisabled()

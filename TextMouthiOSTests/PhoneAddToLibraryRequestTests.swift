@@ -95,8 +95,10 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         model.listenerPlace = { .library }
         center.post(name: ListenerPlace.arrivalNotification, object: nil)
         XCTAssertTrue(eventually(within: 10) { model.phoneImportSheet == .password })
+        XCTAssertEqual(model.importPasswordRequest?.state.importFieldLabel, "Add protected books, Password")
         model.submitImportPassword(UnlockChoice(password: Secret("wrong"), remember: true, removePassword: false))
         XCTAssertTrue(eventually(within: 30) { model.importPasswordRequest?.state.failure == ProtectionWording.wrongPassword })
+        XCTAssertEqual(model.importPasswordRequest?.state.importFieldLabel, "Wrong password. Try again. Password")
         XCTAssertTrue(CredentialStores.current.rememberedPasswords().isEmpty)
         model.submitImportPassword(UnlockChoice(password: Secret("first-pass"), remember: true, removePassword: false))
         XCTAssertTrue(eventually(within: 30) { model.importPasswordRequest?.state.failure == ProtectionWording.partlyOpened })
