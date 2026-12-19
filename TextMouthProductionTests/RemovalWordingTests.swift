@@ -153,15 +153,33 @@ final class RemovalWordingTests: XCTestCase {
 
         for expected in cases {
             let wording = RemovalChoiceWording(books: expected.books, movesToTrash: expected.movesToTrash)
+            let message = wording.message(syncIsOn: false)
             let name = "\(expected.books.count) book(s), Trash \(expected.movesToTrash ? "on" : "off")"
             XCTAssertEqual(wording.title, expected.title, name)
             XCTAssertEqual(wording.deleteButtonTitle, expected.deleteButton, name)
             XCTAssertEqual(wording.keepButtonTitle, "Remove from Library Only", name)
-            XCTAssertEqual(wording.message, expected.message, name)
+            XCTAssertEqual(message, expected.message, name)
             // Each button is explained by the very name it carries, so what
             // is read aloud matches what is shown.
-            XCTAssertTrue(wording.message.contains("With \(wording.deleteButtonTitle), "), name)
-            XCTAssertTrue(wording.message.contains("With \(wording.keepButtonTitle), "), name)
+            XCTAssertTrue(message.contains("With \(wording.deleteButtonTitle), "), name)
+            XCTAssertTrue(message.contains("With \(wording.keepButtonTitle), "), name)
+        }
+    }
+
+    /// While sync is on, the question ends by saying that the other devices
+    /// delete their copies, whichever button is chosen: Remove from Library
+    /// Only keeps the files on this Mac alone, and an iPhone, which has no
+    /// Trash, deletes its copy for good (B108).
+    func testTheRemoveQuestionNamesTheOtherDevicesWhileSyncIsOn() {
+        for books in [[book("Field Notes")], [book("Atlas"), book("Bestiary")]] {
+            for movesToTrash in [true, false] {
+                let wording = RemovalChoiceWording(books: books, movesToTrash: movesToTrash)
+                XCTAssertEqual(
+                    wording.message(syncIsOn: true),
+                    wording.message(syncIsOn: false) + " Sync is on, so what you remove here is also deleted on your other devices.",
+                    "\(books.count) book(s), Trash \(movesToTrash ? "on" : "off")"
+                )
+            }
         }
     }
 
