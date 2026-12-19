@@ -241,7 +241,8 @@ final class PhoneReaderModel {
             goToPage: reader.hasSeveralPages ? reader.currentPagePosition.label : "",
             goToTime: reader.goToTimeStartingText,
             textShownAs: reader.settingsViewModel.bookContentMode.shown(forAudiobook: reader.isAudioBook),
-            readingListPlace: reader.readingListPlace
+            readingListPlace: reader.readingListPlace,
+            hasReadOnlyBookInfo: PhoneBookInfoKind(of: reader.book) == .readOnly
         )
     }
 

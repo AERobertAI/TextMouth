@@ -1762,6 +1762,7 @@ targets:
       - TextMouthProductionTests/PhoneAudioPaceTests.swift
       - TextMouthProductionTests/PhoneAudioWordingTests.swift
       - TextMouthProductionTests/PhoneBackgroundHoldTests.swift
+      - TextMouthProductionTests/PhoneBookInfoKindTests.swift
       - TextMouthProductionTests/PhoneBookSearchTests.swift
       - TextMouthProductionTests/PhoneBookmarksModelTests.swift
       - TextMouthProductionTests/PhoneBrailleSettingsTests.swift

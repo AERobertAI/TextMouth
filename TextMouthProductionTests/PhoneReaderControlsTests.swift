@@ -536,7 +536,23 @@ final class PhoneReaderControlsTests: XCTestCase {
         XCTAssertEqual(describe(.returnToPlace, in: state()).label, "Return to previous reading position")
         XCTAssertEqual(describe(.returnToPlace, in: state()).hint, "Goes back to where the last jump began.")
         XCTAssertEqual(describe(.bookInfo, in: state()).label, "Book Info")
-        XCTAssertEqual(describe(.bookInfo, in: state()).hint, "Show book information")
+    }
+
+    /// Book Info's hint follows the book, as the Mac's reader button does
+    /// (FU62): a book of the listener's own says it edits, and an episode or
+    /// article in its feed, whose Book Info only shows, says that.
+    func testBookInfoHintFollowsWhetherTheBooksInfoIsReadOnly() {
+        let own = describe(.bookInfo, in: state())
+        XCTAssertEqual(own.hint, "Edit book metadata")
+        XCTAssertEqual(own.hint, FeedItemBookInfoWording.readerButtonLabel(readOnly: false))
+
+        let episode = describe(.bookInfo, in: state { $0.hasReadOnlyBookInfo = true })
+        XCTAssertEqual(episode.hint, "Show book information")
+        XCTAssertEqual(episode.hint, FeedItemBookInfoWording.readerButtonLabel(readOnly: true))
+
+        // Only the hint differs: the label and the trait are one button's.
+        XCTAssertEqual(episode.label, own.label)
+        XCTAssertEqual(episode.traits, own.traits)
     }
 
     /// Book content keeps its twelve lines while they fit in 55 percent of the

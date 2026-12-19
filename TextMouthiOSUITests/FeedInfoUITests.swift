@@ -4,14 +4,15 @@ import XCTest
 /// as XCUITest reads them in the simulator (FR53, phase F4): the order
 /// VoiceOver moves through Feed Info in, what each of its controls says, and
 /// the list of folders its folder row opens; an episode moved into the library
-/// from its row; and the three commands that end Settings' Feeds section, with
-/// what Export OPML… says while there is nothing to export.
+/// from its row; a downloaded episode's read-only Book Information (FU62); and
+/// the three commands that end Settings' Feeds section, with what Export OPML…
+/// says while there is nothing to export.
 ///
 /// **No network.** The feed is the app's own stand-in (`FeedUITestSupport.swift`).
 ///
-/// **Sound.** Subscribing types the feed's address, so the tests of Feed Info
-/// and of Move to Library… run only where nobody is listening
-/// (`requireSound`); neither presses Play. The test of Settings types nothing
+/// **Sound.** Subscribing types the feed's address, so the tests of Feed Info,
+/// of Move to Library…, and of an episode's Book Information run only where
+/// nobody is listening (`requireSound`); none presses Play. The test of Settings types nothing
 /// and plays nothing. None opens the system's file picker, which belongs to
 /// another process.
 final class FeedInfoUITests: TextMouthUITestCase {
@@ -180,14 +181,9 @@ final class FeedInfoUITests: TextMouthUITestCase {
     func testMoveToLibraryMovesADownloadedEpisodeAndItsRowSaysInLibrary() throws {
         try requireSound("Typing the feed's address")
         let app = try launchWithTheStandInFeed()
-        let feed = try subscribeToTheStandInFeed(in: app)
-        feed.tap()
-        let notDownloaded = button(beginning: "\(StandInFeed.newestEpisode), Not Downloaded", in: app)
-        XCTAssertTrue(notDownloaded.waitForExistence(timeout: Self.patience), "No row for the newest episode:\n\(app.debugDescription)")
+        let notDownloaded = try openTheNewestEpisode(in: app)
 
-        // Opening the episode downloads it and opens the reader on it; Back returns to the feed's folder.
-        notDownloaded.tap()
-        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: Self.patience), "The reader never opened on the episode:\n\(app.debugDescription)")
+        // Back returns to the feed's folder, where the episode is downloaded now.
         tap(app.navigationBars.buttons.element(boundBy: 0), until: app.navigationBars[StandInFeed.title], in: app, what: "Back")
         XCTAssertTrue(notDownloaded.waitForNonExistence(timeout: Self.patience), "The episode's row still says Not Downloaded:\n\(app.debugDescription)")
 
@@ -214,6 +210,70 @@ final class FeedInfoUITests: TextMouthUITestCase {
             "The moved episode's row does not say In Library:\n\(app.debugDescription)"
         )
         XCTAssertTrue(button(beginning: "Ridges and valleys, Not Downloaded", in: app).exists, "The other episode changed:\n\(app.debugDescription)")
+    }
+
+    /// Subscribes to the stand-in feed, opens its folder, and opens its newest episode, which downloads it and opens the
+    /// reader on it; Play is never pressed. Returns the episode's row as it was before the download, "Not Downloaded",
+    /// for a test that goes back to the folder to wait for that row to go.
+    private func openTheNewestEpisode(in app: XCUIApplication) throws -> XCUIElement {
+        let feed = try subscribeToTheStandInFeed(in: app)
+        feed.tap()
+        let notDownloaded = button(beginning: "\(StandInFeed.newestEpisode), Not Downloaded", in: app)
+        XCTAssertTrue(notDownloaded.waitForExistence(timeout: Self.patience), "No row for the newest episode:\n\(app.debugDescription)")
+        notDownloaded.tap()
+        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: Self.patience), "The reader never opened on the episode:\n\(app.debugDescription)")
+        return notDownloaded
+    }
+
+    // MARK: - An Episode's Book Information
+
+    /// The line under an episode's read-only Book Information, in the Mac's words: why nothing can be changed, and the
+    /// way out.
+    private static let episodeWhyReadOnly = "An episode's details come from its feed; Move to Library… makes it a book you can edit."
+
+    /// A downloaded episode's Book Information only shows its details, as on the Mac (FU62). From its reader, it reads
+    /// the heading, Done, the line saying why nothing can be changed, then each detail as one element that says the
+    /// detail and its value ("Title, A map you can touch"). It offers no Cancel, no Save, and nothing to type into; it
+    /// passes the audit; and Done closes it, back to the reader. Types the feed's address, so it runs only where nobody
+    /// listens; Play is never pressed.
+    func testADownloadedEpisodesBookInformationOnlyShowsItsDetails() throws {
+        try requireSound("Typing the feed's address")
+        let app = try launchWithTheStandInFeed()
+        _ = try openTheNewestEpisode(in: app)
+
+        let elements = try openReaderSheet("Book Info", titled: "Book Information", waitingFor: "Done", in: app)
+        assertOrder(
+            [
+                "Book Information", "Done", Self.episodeWhyReadOnly,
+                "Title, \(StandInFeed.newestEpisode)", "Feed, \(StandInFeed.title)", "Duration, …", "Format, …", "Added, …",
+            ],
+            in: elements
+        )
+        keepScreenshot(of: app, named: "An episode's Book Information")
+
+        // Nothing to change: no Cancel or Save, and no field takes typing.
+        let editing = elements.filter { element in
+            element.type == .textField || element.type == .textView
+                || (element.type == .button && ["Cancel", "Save"].contains(element.label))
+        }
+        XCTAssertTrue(editing.isEmpty, "An episode's Book Information offers editing: \(Self.describe(editing))")
+
+        // Accepted: only the two findings every sheet of the app is known to draw (the bar's title, which iOS truncates
+        // and VoiceOver reads whole; the bar's Done, which iOS shows in the Large Content Viewer). Dynamic Type is
+        // reported and not failed, as for every sheet.
+        try audit(
+            app,
+            screen: "An episode's Book Information",
+            informing: .dynamicType,
+            accepting: [.navigationTitle("Book Information"), .barItem("Done")]
+        )
+
+        app.buttons["Done"].tap()
+        XCTAssertTrue(
+            app.navigationBars["Book Information"].waitForNonExistence(timeout: Self.patience),
+            "Done left the episode's Book Information open:\n\(app.debugDescription)"
+        )
+        XCTAssertTrue(app.buttons["Play"].exists, "Done did not return to the reader:\n\(app.debugDescription)")
     }
 
     // MARK: - Settings, Feeds: the Commands on Every Feed

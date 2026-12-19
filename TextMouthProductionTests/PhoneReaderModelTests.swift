@@ -532,6 +532,25 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(model.state?.bookmarkCount, 1)
     }
 
+    /// The state says whether the book's Book Info only shows (FU62): not for
+    /// a book of the listener's own, and for the same reader once its book is
+    /// an episode or article in its feed, which the reader's Book Info hint
+    /// follows.
+    func testTheStateSaysWhetherBookInfoIsReadOnly() throws {
+        let (model, reader) = makeModel()
+        XCTAssertEqual(model.state?.hasReadOnlyBookInfo, false)
+
+        reader.book.feedLink = FeedBookLink(feedID: UUID(), itemID: "guid:368")
+        model.invalidate()
+        XCTAssertEqual(model.state?.hasReadOnlyBookInfo, true)
+        let state = try XCTUnwrap(model.state)
+        XCTAssertEqual(PhoneReaderControls.description(of: .bookInfo, in: state).hint, "Show book information")
+
+        reader.book.feedLink = nil
+        model.invalidate()
+        XCTAssertEqual(model.state?.hasReadOnlyBookInfo, false)
+    }
+
     /// The state reads the real cursor and the book: a paused text book at
     /// its first heading, with no timer.
     func testTheStateReadsTheReader() throws {
