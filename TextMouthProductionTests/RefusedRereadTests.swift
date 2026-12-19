@@ -481,8 +481,10 @@ final class RefusedRereadTests: XCTestCase {
                     let context = "\(language), \(count)"
                     XCTAssertTrue(message.contains("Notes ") && message.contains(" Volume XII"), context)
                     XCTAssertLessThan(message.count, 300, context)
-                    XCTAssertEqual(message.contains("دفتر"), count >= 2, context)
-                    XCTAssertEqual(message.contains("יומן"), count >= 3, context)
+                    // Hebrew also uses יומן in the words for the debug log.
+                    // Only a quoted occurrence is a book title.
+                    XCTAssertEqual(message.contains("“دفتر”"), count >= 2, context)
+                    XCTAssertEqual(message.contains("“יומן”"), count >= 3, context)
                     XCTAssertFalse(message.contains("Hidden"), context)
                     XCTAssertEqual(message.contains("couldn't"), language == "en", context)
                     let numbers = message.split { !$0.isNumber }.map { $0.compactMap(\.wholeNumberValue) }
