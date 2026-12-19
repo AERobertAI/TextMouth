@@ -30,8 +30,10 @@ final class PhoneImportCopier: ObservableObject {
     /// What a request's books do once copied.
     private enum Destination {
         /// Picked with Add to Library: imported into the folder the Library
-        /// showed, and not opened, so focus stays where it was.
-        case library(folderPath: String)
+        /// showed, and not opened, so focus stays where it was. Picked while
+        /// the Reading List showed, the books also join that list, as on the
+        /// Mac (FU64).
+        case library(PhoneAddToLibraryRequest)
         /// Sent by another app: imported at the library's top, as the Mac's
         /// opened files are, and opened or not as the route says.
         case opened(PhoneImportHolding.Route)
@@ -170,21 +172,23 @@ final class PhoneImportCopier: ObservableObject {
 
     // MARK: - Arriving
 
-    /// Shows the Add to Library sheet, importing into the folder at
-    /// `folderPath`: the folder the Library shows, as on the Mac.
-    func showAddToLibrary(inFolder folderPath: String) {
-        addToLibraryFolder = PhoneAddToLibraryRequest(folderPath: folderPath)
+    /// Shows the Add to Library sheet over `location`, the Library's: books
+    /// go into the current folder or Library Root outside Folders. At the
+    /// Reading List, they also join the list (FU64).
+    func showAddToLibrary(at location: LibraryLocation) {
+        addToLibraryFolder = PhoneAddToLibraryRequest(location: location)
     }
 
-    /// Copies and imports `urls`, picked in the Add to Library sheet, into
-    /// the folder at `folderPath`. The sheet has closed first, so VoiceOver
-    /// says "Importing Dune" once it has, and the book is not opened.
-    func addPicked(_ urls: [URL], toFolder folderPath: String) {
+    /// Copies and imports `urls`, picked in the Add to Library sheet that
+    /// `request` made, into its folder, and into the reading list when it
+    /// asks (FU64). The sheet has closed first, so VoiceOver says "Importing
+    /// Dune" once it has, and the book is not opened.
+    func addPicked(_ urls: [URL], for request: PhoneAddToLibraryRequest) {
         guard !urls.isEmpty else { return }
         if let sentence = PhoneImportWording.importing(urls.map(PhoneImportWording.displayName(of:))) {
             VoiceOverAnnouncer.afterSheetCloses { PhoneAnnouncer.say(sentence) }
         }
-        enqueue(Request(urls: urls, destination: .library(folderPath: folderPath)))
+        enqueue(Request(urls: urls, destination: .library(request)))
     }
 
     /// Takes `urls`, sent by another app: held until the library has
@@ -274,21 +278,27 @@ final class PhoneImportCopier: ObservableObject {
         case .opened(.importAndOpen):
             library.importAndOpenFiles(urls: copies, from: nil)
         case .opened(.importOnly):
-            importWithoutOpening(copies, toFolder: "")
-        case .library(let folderPath):
-            importWithoutOpening(copies, toFolder: folderPath)
+            Self.importWithoutOpening(copies, into: library, for: nil)
+        case .library(let request):
+            Self.importWithoutOpening(copies, into: library, for: request)
         }
     }
 
-    /// Imports `copies` into the folder at `folderPath`, opening none.
-    private func importWithoutOpening(_ copies: [URL], toFolder folderPath: String) {
+    /// Import the picker's copies without opening a reader. Keep the sheet's
+    /// request intact until here, even while another copy is running. A file
+    /// sent by another app has no request and goes to Library Root alone.
+    static func importWithoutOpening(_ copies: [URL], into library: LibraryViewModel, for request: PhoneAddToLibraryRequest?) {
+        let folderPath = request?.folderPath ?? ""
+        let addingToReadingList = request?.addsToReadingList ?? false
         let packages = copies.filter(FileImportService.isBookPackage)
         for package in packages {
-            library.openTMBPackage(from: package, toFolder: folderPath, opensReader: false)
+            library.openTMBPackage(
+                from: package, toFolder: folderPath, addingToReadingList: addingToReadingList, opensReader: false
+            )
         }
         let others = copies.filter { !FileImportService.isBookPackage($0) }
         if !others.isEmpty {
-            library.importFiles(urls: others, toFolder: folderPath)
+            library.importFiles(urls: others, toFolder: folderPath, addingToReadingList: addingToReadingList)
         }
     }
 
@@ -502,9 +512,22 @@ final class PhoneImportCopier: ObservableObject {
 
 /// A request to show the Add to Library sheet, importing into the folder at
 /// `folderPath`; identified afresh each time, so the sheet shows again for
-/// the same folder.
+/// the same folder. It is made from the Library's location, so the sheet's
+/// every way of adding a book (the Files picker, New from Text…, Add from
+/// URL…) asks the one rule of both apps, `addsImportedBooksToReadingList`
+/// (FU64).
 struct PhoneAddToLibraryRequest: Identifiable, Equatable {
     let id = UUID()
     /// The library folder the books go in.
     let folderPath: String
+    /// Whether the books added also join the end of the reading list: the
+    /// Library showed the Reading List.
+    let addsToReadingList: Bool
+
+    /// The request made over `location`: its folder, and the reading list
+    /// when `location` is the Reading List.
+    init(location: LibraryLocation) {
+        folderPath = location.folderPath
+        addsToReadingList = location.addsImportedBooksToReadingList
+    }
 }

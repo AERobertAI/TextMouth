@@ -44,6 +44,20 @@ extension LibraryViewModel {
 }
 
 extension XCTestCase {
+    /// Wait for the imports already submitted, including a duplicate or a
+    /// refusal that publishes no book. The serial queue finishes each import
+    /// before this block runs. One main-queue turn also delivers any error
+    /// the import posted asynchronously.
+    @MainActor
+    func waitForQueuedImports(in model: LibraryViewModel) {
+        let done = expectation(description: "Queued imports and their main-queue updates finished")
+        done.assertForOverFulfill = false
+        model.importOperationQueue.enqueue {
+            DispatchQueue.main.async { done.fulfill() }
+        }
+        wait(for: [done], timeout: 60)
+    }
+
     /// Sets the "After Importing a Book" preference to `behavior` until the
     /// test ends, then puts back the preference it found. Imports read it as
     /// they finish, and answers read it too, so it holds for the whole test.

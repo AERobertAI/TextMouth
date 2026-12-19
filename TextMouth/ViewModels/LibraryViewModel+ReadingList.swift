@@ -102,14 +102,10 @@ extension LibraryViewModel {
     /// Adds `books`, which an import made with `request` has just put in the
     /// library, to the end of the reading list, in that order, when the
     /// import was made at the Reading List (`ImportRequest.addsToReadingList`,
-    /// FR09): Import Book, Open Book..., Import Folder…, or New from
-    /// Text there. Since the list is no folder, VoiceOver then hears that
-    /// they joined it and where the books themselves went
-    /// (`ReadingListWording.importedAnnouncement`), at medium priority: it
-    /// comes right after the import's own end announcement, at high
-    /// priority, or a ZIP batch's alert, and waits for that speech rather
-    /// than cutting it off, as the import's quarter announcements wait
-    /// (FR10). Books already in the list, as a replaced book's copy that
+    /// FR09): Open Book…, Import Folder…, New from Text… or Add from URL….
+    /// Since the list is no folder, VoiceOver says what joined it and
+    /// where the books went, after the import's own announcement (FR10).
+    /// Books already in the list, as a replaced book's copy that
     /// took the old one's place, stay where they are, and nothing is said
     /// when none joins it. An import made anywhere else changes nothing
     /// here.
@@ -117,9 +113,16 @@ extension LibraryViewModel {
         guard request.addsToReadingList else { return }
         let added = addToReadingList(books.map(\.id))
         guard let folderPath = added.first?.folderPath else { return }
+        // Medium waits on the Mac but interrupts on the phone. Queue
+        // these words behind the phone's “Finished importing…” instead.
+        #if os(iOS)
+        let priority = ImportProgress.unaskedPriority
+        #else
+        let priority = NSAccessibilityPriorityLevel.medium
+        #endif
         VoiceOverAnnouncer.announce(
             ReadingListWording.importedAnnouncement(added: added.map(\.title), folderPath: folderPath),
-            priority: .medium
+            priority: priority
         )
     }
 
