@@ -185,17 +185,27 @@ final class WebFetcherTests: XCTestCase {
     }
 
     /// A web page declared larger than a feed may be is refused before its
-    /// body comes.
+    /// body comes as a page, and a non-page file declared larger than
+    /// `maximumFileBytes` is refused as a file (B45).
     func testAPageOverAFeedsLimitIsTooLarge() async {
         server.serve("/huge", StubResponse(headers: ["Content-Type": "text/html", "Content-Length": "\(FeedParser.maximumBytes + 1)"], body: Self.page))
         let huge = await failure(fetching: "/huge")
         XCTAssertEqual(huge, .fetch(.tooLarge(host: server.host)))
+        XCTAssertEqual(huge?.message(about: server.host), "The page at \(server.host) is larger than TextMouth reads.")
+
+        server.serve("/huge.epub", StubResponse(headers: ["Content-Type": "application/epub+zip", "Content-Length": "\(WebFetcher.maximumFileBytes + 1)"], body: Data(count: 16)))
+        let hugeFile = await failure(fetching: "/huge.epub")
+        XCTAssertEqual(hugeFile, .fileTooLarge(host: server.host))
+        XCTAssertEqual(hugeFile?.message(about: server.host), "The file at \(server.host) is larger than TextMouth reads.")
     }
 
     /// A file larger than the disk has room for, the imports' reserve left
-    /// free, is refused before its body comes, with its size.
+    /// free, is refused before its body comes, with its size; when the
+    /// download's size is unknown and the disk is already inside its reserve,
+    /// it is refused before its body comes without a "(Zero KB)" (B45).
     func testADiskWithoutRoomRefusesTheFileBeforeItsBody() async {
         server.serve("/album.mp3", StubResponse(headers: ["Content-Type": "audio/mpeg", "Content-Length": "5000000"], body: Data(count: 16)))
+        server.serve("/unknown.epub", StubResponse(headers: ["Content-Type": "application/epub+zip", "Content-Length": "-1"], body: Data(count: 16)))
         var limits = ArchiveLimits.standard
         limits.freeSpace = { _ in 6_000_000 }
         limits.freeSpaceReserve = 2_000_000
@@ -207,6 +217,32 @@ final class WebFetcherTests: XCTestCase {
             short?.message(about: "x"),
             "There isn't enough free storage for this file (\(ByteCountFormatter.string(fromByteCount: 5_000_000, countStyle: .file)))."
         )
+
+        var insideReserve = ArchiveLimits.standard
+        insideReserve.freeSpace = { _ in 1_000_000 }
+        insideReserve.freeSpaceReserve = 2_000_000
+
+        let unknown = await ArchiveLimits.$current.withValue(insideReserve) { await failure(fetching: "/unknown.epub") }
+
+        XCTAssertEqual(unknown, .noRoom(bytes: nil))
+        XCTAssertEqual(unknown?.message(about: "x"), "There isn't enough free storage for this file.")
+        XCTAssertFalse(unknown?.message(about: "x").contains("Zero KB") ?? true)
+    }
+
+    /// A file of no declared size that grows past the room on the disk is
+    /// stopped while it comes, and its refusal names no size: the room left
+    /// is not the file's size (B45).
+    func testAFileOfNoDeclaredSizeThatOutgrowsTheRoomNamesNoSize() async {
+        server.serve("/growing.epub", StubResponse(headers: ["Content-Type": "application/epub+zip", "Content-Length": "-1"], body: Data(count: 6_000)))
+        var limits = ArchiveLimits.standard
+        // 2,500 bytes of room beyond the reserve, less than the body brings.
+        limits.freeSpace = { _ in 2_000_000 + 2_500 }
+        limits.freeSpaceReserve = 2_000_000
+
+        let grown = await ArchiveLimits.$current.withValue(limits) { await failure(fetching: "/growing.epub") }
+
+        XCTAssertEqual(grown, .noRoom(bytes: nil))
+        XCTAssertEqual(grown?.message(about: "x"), "There isn't enough free storage for this file.")
     }
 
     /// What an answer is admitted up to before its body comes, row by row:
@@ -223,10 +259,14 @@ final class WebFetcherTests: XCTestCase {
         let reserve = ArchiveLimits.standard.freeSpaceReserve
         let rows: [(type: String, length: Int64?, room: Int64, limit: Int64?, reason: WebFetchError?)] = [
             ("text/html; charset=utf-8", nil, plenty, page, nil),
-            ("application/epub+zip", nil, plenty, file, nil),
+            ("application/epub+zip", nil, plenty, file, .fileTooLarge(host: "news.example")),
             ("text/html", overAPage, plenty, page, nil),
-            ("application/epub+zip", nil, 50_000_000, 50_000_000, .noRoom(bytes: 50_000_000)),
-            ("application/epub+zip", 40_000_000, 50_000_000, file, nil),
+            ("application/epub+zip", file + 1, plenty, file, .fileTooLarge(host: "news.example")),
+            // The room left is not the file's size: its refusal names no size (B45).
+            ("application/epub+zip", nil, 50_000_000, 50_000_000, .noRoom(bytes: nil)),
+            ("application/epub+zip", nil, 0, nil, .noRoom(bytes: nil)),
+            ("text/html", nil, 0, nil, .noRoom(bytes: nil)),
+            ("application/epub+zip", 40_000_000, 50_000_000, file, .fileTooLarge(host: "news.example")),
             ("application/epub+zip", 60_000_000, 50_000_000, nil, .noRoom(bytes: 60_000_000)),
             ("application/x-msdownload", nil, plenty, nil, .unreadableKind("application/x-msdownload")),
         ]

@@ -287,6 +287,8 @@ final class PhoneImportCopier: ObservableObject {
     /// Import the picker's copies without opening a reader. Keep the sheet's
     /// request intact until here, even while another copy is running. A file
     /// sent by another app has no request and goes to Library Root alone.
+    /// `copies` are scratch copies this copier made itself, swept once the
+    /// import is over, so they skip "After Importing a Book" (B43).
     static func importWithoutOpening(_ copies: [URL], into library: LibraryViewModel, for request: PhoneAddToLibraryRequest?) {
         let folderPath = request?.folderPath ?? ""
         let addingToReadingList = request?.addsToReadingList ?? false
@@ -298,7 +300,12 @@ final class PhoneImportCopier: ObservableObject {
         }
         let others = copies.filter { !FileImportService.isBookPackage($0) }
         if !others.isEmpty {
-            library.importFiles(urls: others, toFolder: folderPath, addingToReadingList: addingToReadingList)
+            library.importFiles(
+                urls: others,
+                toFolder: folderPath,
+                addingToReadingList: addingToReadingList,
+                applyingAfterImportingBehavior: false
+            )
         }
     }
 

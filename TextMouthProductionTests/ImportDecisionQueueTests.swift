@@ -1,5 +1,8 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
+@testable import TextMouthBase
+@testable import TextMouthFeeds
 
 /// The queue of import questions and their words (TODO I01): questions are
 /// asked one at a time in the order they arose, a question an answer raises
@@ -396,6 +399,130 @@ final class ImportDecisionQueueTests: XCTestCase {
         XCTAssertTrue(ImportDecisionWording(for: acrossKinds, position: 1, total: 1, movesToTrash: true).replacesAcrossKinds)
         XCTAssertFalse(ImportDecisionWording(for: Self.duplicateQuestion(), position: 1, total: 1, movesToTrash: true).replacesAcrossKinds)
         XCTAssertFalse(ImportDecisionWording(for: Self.originalFileQuestion(), position: 1, total: 1, movesToTrash: true).replacesAcrossKinds)
+    }
+
+    /// A request for a working copy TextMouth made itself skips "After
+    /// Importing a Book" under both Ask Each Time and Delete After Import,
+    /// while a default request for a chosen file keeps both (B43). Runs on
+    /// both Mac and iPhone unit bundles.
+    @MainActor
+    func testWorkingCopyRequestSkipsAfterImportingBehavior() throws {
+        keepDeletionsOutOfTheTrash()
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("WorkingCopyB43-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let file = scratch.appendingPathComponent("Download.zip")
+        try Data("archive".utf8).write(to: file)
+
+        let model = LibraryViewModel(initializeServices: false)
+        let workingCopy = ImportRequest(appliesAfterImportingBehavior: false)
+        XCTAssertTrue(ImportRequest().appliesAfterImportingBehavior)
+
+        useAfterImportingBehavior(.askEachTime)
+        XCTAssertNil(
+            model.originalFileQuestion(for: file, of: nil, request: workingCopy),
+            "working copy should not raise an original-file question under Ask Each Time"
+        )
+        XCTAssertEqual(
+            model.originalFileQuestion(for: file, of: nil, request: ImportRequest())?.originalFile?.url,
+            file,
+            "chosen file should still raise an original-file question under Ask Each Time"
+        )
+
+        useAfterImportingBehavior(.deleteAfterImport)
+        XCTAssertNil(model.originalFileQuestion(for: file, of: nil, request: workingCopy))
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: file.path),
+            "working copy must not be deleted by Delete After Import"
+        )
+        XCTAssertNil(model.originalFileQuestion(for: file, of: nil, request: ImportRequest()))
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: file.path),
+            "chosen file should still be deleted by Delete After Import"
+        )
+    }
+
+    /// Add from URL's size refusal names a web page as a page and any other
+    /// file as a file (B45). Runs on both Mac and iPhone unit bundles.
+    func testWebFetchSizeRefusalNamesAPageOrAFile() throws {
+        let host = "books.example"
+        XCTAssertEqual(
+            WebFetchError.fetch(.tooLarge(host: host)).message(about: host),
+            "The page at books.example is larger than TextMouth reads."
+        )
+        XCTAssertEqual(
+            WebFetchError.fileTooLarge(host: host).message(about: host),
+            "The file at books.example is larger than TextMouth reads."
+        )
+        let address = try XCTUnwrap(URL(string: "https://\(host)/novel.epub"))
+        let folder = MachineLocalPaths.webDownloads.appendingPathComponent("b45-size", isDirectory: true)
+        var limits = ArchiveLimits.standard
+        limits.freeSpace = { _ in 10 * WebFetcher.maximumFileBytes }
+
+        let pageResponse = try XCTUnwrap(HTTPURLResponse(
+            url: address, statusCode: 200, httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": "text/html", "Content-Length": "\(FeedParser.maximumBytes + 1)"]
+        ))
+        if case .admit(_, let overLimit) = WebFetcher.admission(of: pageResponse, savingIn: folder, limits: limits) {
+            XCTAssertNil(overLimit, "a page over the limit uses the feed fetch's page refusal")
+        } else {
+            XCTFail("expected page admission with limit")
+        }
+
+        let fileResponse = try XCTUnwrap(HTTPURLResponse(
+            url: address, statusCode: 200, httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": "application/epub+zip", "Content-Length": "\(WebFetcher.maximumFileBytes + 1)"]
+        ))
+        if case .admit(_, let overLimit) = WebFetcher.admission(of: fileResponse, savingIn: folder, limits: limits) {
+            XCTAssertEqual(overLimit as? WebFetchError, .fileTooLarge(host: host))
+        } else {
+            XCTFail("expected file admission with fileTooLarge overLimit")
+        }
+    }
+
+    /// Add from URL's lack-of-room refusal names a known size, and omits
+    /// "(Zero KB)" when the size is unknown and the disk is already inside
+    /// its reserve (B45). Runs on both Mac and iPhone unit bundles.
+    func testWebFetchRoomRefusalOmitsZeroKBWhenSizeIsUnknown() throws {
+        let formatted = ByteCountFormatter.string(fromByteCount: 5_000_000, countStyle: .file)
+        XCTAssertEqual(
+            WebFetchError.noRoom(bytes: 5_000_000).message(about: "x"),
+            "There isn't enough free storage for this file (\(formatted))."
+        )
+        XCTAssertEqual(
+            WebFetchError.noRoom(bytes: nil).message(about: "x"),
+            "There isn't enough free storage for this file."
+        )
+        XCTAssertEqual(
+            WebSourceWording.noRoom(bytes: 0),
+            "There isn't enough free storage for this file."
+        )
+
+        let address = try XCTUnwrap(URL(string: "https://books.example/novel.epub"))
+        let folder = MachineLocalPaths.webDownloads.appendingPathComponent("b45-room", isDirectory: true)
+        var limits = ArchiveLimits.standard
+        limits.freeSpace = { _ in 1_000_000 }
+        limits.freeSpaceReserve = 2_000_000
+
+        let unknownResponse = try XCTUnwrap(HTTPURLResponse(
+            url: address, statusCode: 200, httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": "application/epub+zip", "Content-Length": "-1"]
+        ))
+        if case .refuse(let reason) = WebFetcher.admission(of: unknownResponse, savingIn: folder, limits: limits) {
+            XCTAssertEqual(reason as? WebFetchError, .noRoom(bytes: nil))
+        } else {
+            XCTFail("expected immediate noRoom refusal when inside reserve with unknown size")
+        }
+
+        let knownResponse = try XCTUnwrap(HTTPURLResponse(
+            url: address, statusCode: 200, httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": "application/epub+zip", "Content-Length": "5000000"]
+        ))
+        if case .refuse(let reason) = WebFetcher.admission(of: knownResponse, savingIn: folder, limits: limits) {
+            XCTAssertEqual(reason as? WebFetchError, .noRoom(bytes: 5_000_000))
+        } else {
+            XCTFail("expected immediate noRoom refusal with known size")
+        }
     }
 
     // MARK: - What Replacing Keeps, as VoiceOver Reads It

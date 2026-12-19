@@ -198,13 +198,17 @@ extension LibraryViewModel {
     /// Imports `item`, one item chosen or opened in the Library window
     /// `origin`, as the book or books it holds (`importSources(for:)`), each
     /// on the import queue; with `addingToReadingList`, each joins the end
-    /// of the reading list once it is in the library (FR09).
+    /// of the reading list once it is in the library (FR09). With
+    /// `applyingAfterImportingBehavior` false, a working copy TextMouth made
+    /// itself is never offered for deletion or deleted by "After Importing a
+    /// Book" (B43).
     private func importBooks(
         in item: URL,
         toFolder folderPath: String,
         origin: ImportOrigin?,
         openAfterImport: Bool = false,
-        addingToReadingList: Bool = false
+        addingToReadingList: Bool = false,
+        applyingAfterImportingBehavior: Bool = true
     ) {
         for (source, asksIfIndexFile) in Self.importPlan(for: item) {
             importSingleFileAsync(
@@ -213,7 +217,8 @@ extension LibraryViewModel {
                 openAfterImport: openAfterImport,
                 origin: origin,
                 addingToReadingList: addingToReadingList,
-                asksIfIndexFile: asksIfIndexFile
+                asksIfIndexFile: asksIfIndexFile,
+                applyingAfterImportingBehavior: applyingAfterImportingBehavior
             )
         }
     }
@@ -243,16 +248,20 @@ extension LibraryViewModel {
     /// `origin`: it joins the batch of every import queued so far, which the
     /// overlay's Cancel stops along with the batch's questions (TODO I05,
     /// I01). With `addingToReadingList`, made at the Reading List, the books
-    /// it adds join the reading list (FR09).
+    /// it adds join the reading list (FR09). With
+    /// `appliesAfterImportingBehavior` false, the "After Importing a Book"
+    /// setting leaves working copies TextMouth made itself alone (B43).
     private func importRequest(
         from origin: ImportOrigin?,
         opensAfterImport: Bool = false,
-        addingToReadingList: Bool = false
+        addingToReadingList: Bool = false,
+        appliesAfterImportingBehavior: Bool = true
     ) -> ImportRequest {
         ImportRequest(
             origin: origin,
             opensAfterImport: opensAfterImport,
             addsToReadingList: addingToReadingList,
+            appliesAfterImportingBehavior: appliesAfterImportingBehavior,
             batch: importOperationQueue.currentCancellation
         )
     }
@@ -600,14 +609,21 @@ extension LibraryViewModel {
     /// stops it while it waits as well as while it runs (TODO I05). The
     /// Library window `origin` that started it asks its questions (TODO I01).
     /// With `addingToReadingList`, as at the Reading List, the books it adds
-    /// join the end of the reading list (FR09).
+    /// join the end of the reading list (FR09). With
+    /// `applyingAfterImportingBehavior` false, the archive is a working copy
+    /// TextMouth made itself and skips "After Importing a Book" (B43).
     func importZipAsync(
         from url: URL,
         toFolder folderPath: String,
         origin: ImportOrigin? = nil,
-        addingToReadingList: Bool = false
+        addingToReadingList: Bool = false,
+        applyingAfterImportingBehavior: Bool = true
     ) {
-        let request = importRequest(from: origin, addingToReadingList: addingToReadingList)
+        let request = importRequest(
+            from: origin,
+            addingToReadingList: addingToReadingList,
+            appliesAfterImportingBehavior: applyingAfterImportingBehavior
+        )
         let cancellation = request.batch
         let progress = importProgress
         let queue = importOperationQueue
@@ -692,19 +708,23 @@ extension LibraryViewModel {
     /// end of the reading list (FR09). `asksIfIndexFile` is whether `url`,
     /// chosen by itself, is asked to be a book's index file
     /// (`FileImportService.importChosenFile`); false for a file found inside
-    /// a folder, which is imported as the file it is.
+    /// a folder, which is imported as the file it is. With
+    /// `applyingAfterImportingBehavior` false, `url` is a working copy
+    /// TextMouth made itself and skips "After Importing a Book" (B43).
     func importSingleFileAsync(
         from url: URL,
         toFolder folderPath: String,
         openAfterImport: Bool = false,
         origin: ImportOrigin? = nil,
         addingToReadingList: Bool = false,
-        asksIfIndexFile: Bool = true
+        asksIfIndexFile: Bool = true,
+        applyingAfterImportingBehavior: Bool = true
     ) {
         let request = importRequest(
             from: origin,
             opensAfterImport: openAfterImport,
-            addingToReadingList: addingToReadingList
+            addingToReadingList: addingToReadingList,
+            appliesAfterImportingBehavior: applyingAfterImportingBehavior
         )
         let queue = importOperationQueue
         let progress = importProgress
@@ -742,9 +762,10 @@ extension LibraryViewModel {
     ///
     /// An archive is imported as an archive chosen in Open Book… is: each
     /// book it holds for itself, none recording the address, since a
-    /// reload could not say which of them it brings. Its folder waits for
-    /// the sweep of stale downloads (`WebFetcher.sweepStaleDownloads(now:)`),
-    /// since the archive's questions may come after its import was queued.
+    /// reload could not say which of them it brings. Its working copy skips
+    /// "After Importing a Book" (B43), and its folder waits for the sweep
+    /// of stale downloads (`WebFetcher.sweepStaleDownloads(now:)`), since
+    /// the archive's questions may come after its import was queued.
     ///
     /// `reading` is how a web page is read: reader mode's article, or, for
     /// an address the library already holds a book of, that book's own
@@ -758,10 +779,20 @@ extension LibraryViewModel {
         addingToReadingList: Bool = false, reading: HTMLReading = .article
     ) {
         guard !download.isArchive else {
-            importFiles(urls: [download.file], toFolder: folderPath, from: origin, addingToReadingList: addingToReadingList)
+            importFiles(
+                urls: [download.file],
+                toFolder: folderPath,
+                from: origin,
+                addingToReadingList: addingToReadingList,
+                applyingAfterImportingBehavior: false
+            )
             return
         }
-        let request = importRequest(from: origin, addingToReadingList: addingToReadingList)
+        let request = importRequest(
+            from: origin,
+            addingToReadingList: addingToReadingList,
+            appliesAfterImportingBehavior: false
+        )
         let queue = importOperationQueue
         let progress = importProgress
         enqueueImport { [weak self] in
@@ -852,11 +883,11 @@ extension LibraryViewModel {
         let finishedWords = importProgress.endHoldingAnnouncement(.book, chapterNaming: imported.chapterNaming)
         // Without an original to offer, a later duplicate answer cannot
         // delete it either.
-        let deletableOriginal = imported.mayDeleteOriginal ? originalURL : nil
+        let deletableOriginal = imported.mayDeleteOriginal && request.appliesAfterImportingBehavior ? originalURL : nil
         // What the import has to tell (what is missing, an original kept
         // that the preference would have deleted, what a playlist skipped)
         // is presented in an alert, so the book is not opened over it.
-        let announcement = imported.announcement(warning: importWarning(for: imported))
+        let announcement = imported.announcement(warning: importWarning(for: imported, request: request))
         var request = request
         if announcement != nil {
             request.opensAfterImport = false
@@ -876,13 +907,15 @@ extension LibraryViewModel {
 
     /// What an import of `imported` tells the reader once: its warning when
     /// it left chapters or pages out, or, when the "After Importing a Book"
-    /// preference would have deleted or asked about an original that may not
-    /// be deleted (an RTFD's, or the archive a DAISY book's audio was taken
-    /// from), that the original was kept and why
-    /// (`ImportedBook.originalKeptNotice`). Nil when there is nothing to tell.
-    private func importWarning(for imported: ImportedBook) -> String? {
+    /// preference applies to `request` and would have deleted or asked about
+    /// an original that may not be deleted (an RTFD's, or the archive a
+    /// DAISY book's audio was taken from), that the original was kept and
+    /// why (`ImportedBook.originalKeptNotice`). Nil when there is nothing
+    /// to tell.
+    private func importWarning(for imported: ImportedBook, request: ImportRequest) -> String? {
         if let warning = imported.warning { return warning }
-        guard configService.config.importDeleteBehavior != .keepOriginal else { return nil }
+        guard request.appliesAfterImportingBehavior,
+              configService.config.importDeleteBehavior != .keepOriginal else { return nil }
         return imported.originalKeptNotice
     }
 
@@ -1050,12 +1083,18 @@ extension LibraryViewModel {
     /// into `folderPath` and, with `addingToReadingList`, the reading list,
     /// as a file is. Of several packages chosen at once, only the first
     /// opens a reader.
+    ///
+    /// Pass `applyingAfterImportingBehavior: false` when `urls` are working
+    /// copies TextMouth made itself (such as Add from URL's downloads or the
+    /// iPhone's scratch copies), so "After Importing a Book" never asks
+    /// about or deletes them (B43).
     func importFiles(
         urls: [URL],
         toFolder folderPath: String = "",
         from origin: ImportOrigin? = nil,
         addingToReadingList: Bool = false,
-        askingForPasswords: Bool = true
+        askingForPasswords: Bool = true,
+        applyingAfterImportingBehavior: Bool = true
     ) {
         // Protected books are asked about first (FR41); the import carries on
         // from the answer.
@@ -1063,7 +1102,8 @@ extension LibraryViewModel {
            askForPasswordsBeforeImporting(urls, proceed: { [weak self] in
                self?.importFiles(
                    urls: urls, toFolder: folderPath, from: origin,
-                   addingToReadingList: addingToReadingList, askingForPasswords: false
+                   addingToReadingList: addingToReadingList, askingForPasswords: false,
+                   applyingAfterImportingBehavior: applyingAfterImportingBehavior
                )
            }) {
             return
@@ -1086,9 +1126,21 @@ extension LibraryViewModel {
                 )
                 hasOpenedPackage = true
             } else if ArchiveInspection.isArchive(named: url.lastPathComponent) {
-                importZipAsync(from: url, toFolder: folderPath, origin: origin, addingToReadingList: addingToReadingList)
+                importZipAsync(
+                    from: url,
+                    toFolder: folderPath,
+                    origin: origin,
+                    addingToReadingList: addingToReadingList,
+                    applyingAfterImportingBehavior: applyingAfterImportingBehavior
+                )
             } else {
-                importBooks(in: url, toFolder: folderPath, origin: origin, addingToReadingList: addingToReadingList)
+                importBooks(
+                    in: url,
+                    toFolder: folderPath,
+                    origin: origin,
+                    addingToReadingList: addingToReadingList,
+                    applyingAfterImportingBehavior: applyingAfterImportingBehavior
+                )
             }
         }
     }

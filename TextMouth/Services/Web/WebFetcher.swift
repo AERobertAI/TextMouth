@@ -16,8 +16,11 @@ enum WebFetchError: Error, Equatable, Sendable {
     /// The address answered with a kind of file TextMouth does not read;
     /// `kind` names it (a MIME type, or an extension), when anything does.
     case unreadableKind(String?)
-    /// The disk lacks room for the file, which is this many bytes.
-    case noRoom(bytes: Int64)
+    /// The address answered with a file (not a web page) larger than
+    /// TextMouth reads (`WebFetcher.maximumFileBytes`), at `host` (B45).
+    case fileTooLarge(host: String)
+    /// The disk lacks room for the file, naming its size in bytes when known (B45).
+    case noRoom(bytes: Int64?)
 
     /// The sentence the sheet shows and VoiceOver speaks; `name` is what a
     /// sentence calls what was being fetched (the book's title, or the
@@ -28,6 +31,8 @@ enum WebFetchError: Error, Equatable, Sendable {
             return error.message(for: .address(name: name))
         case .unreadableKind(let kind):
             return WebSourceWording.unreadableKind(kind)
+        case .fileTooLarge(let host):
+            return WebSourceWording.fileTooLarge(host: host)
         case .noRoom(let bytes):
             return WebSourceWording.noRoom(bytes: bytes)
         }
@@ -47,7 +52,12 @@ enum WebFetchError: Error, Equatable, Sendable {
         switch self {
         case .fetch(let error): return error.logName
         case .unreadableKind(let kind): return "a kind TextMouth does not read (\(kind ?? "unnamed"))" // l10n: no (debug log text)
-        case .noRoom(let bytes): return "no room for \(bytes) bytes" // l10n: no (debug log text)
+        case .fileTooLarge(let host): return "\(host): the file is too large" // l10n: no (debug log text)
+        case .noRoom(let bytes):
+            if let bytes, bytes > 0 {
+                return "no room for \(bytes) bytes" // l10n: no (debug log text)
+            }
+            return "no room" // l10n: no (debug log text)
         }
     }
 }
@@ -173,29 +183,44 @@ enum WebFetcher {
     /// - refused, when its headers already say it is a kind TextMouth does
     ///   not read, or it declares a size the disk holding `folder` has no
     ///   room for, the reserve every import keeps free left free (`limits`,
-    ///   the imports' own);
+    ///   the imports' own), or it declares no size while the disk has no
+    ///   room left at all;
     /// - otherwise admitted up to a web page's size (a feed's,
     ///   `FeedParser.maximumBytes`) when its headers name a page, or any
-    ///   file's (`maximumFileBytes`), before it comes and while it comes;
-    ///   and a body whose size is not declared up to the room on the disk
-    ///   too, so it can never fill the disk.
+    ///   file's (`maximumFileBytes`), before it comes and while it comes,
+    ///   past which a file that is no page is refused as a file
+    ///   (`WebFetchError.fileTooLarge`); and a body whose size is not
+    ///   declared up to the room on the disk too, so it can never fill the
+    ///   disk, past which it is refused for want of room with no size named,
+    ///   since the room left is not the file's size (B45).
     static func admission(of response: HTTPURLResponse, savingIn folder: URL, limits: ArchiveLimits) -> FeedFileAdmission {
         let headers = headers(of: response)
         if WebContentType.isKnownUnreadable(headers) {
             return .refuse(WebFetchError.unreadableKind(WebContentType.describedKind(of: headers)))
         }
-        let kindLimit = WebContentType.extensionFromHeaders(headers) == "html" ? Int64(FeedParser.maximumBytes) : maximumFileBytes
+        let isPage = WebContentType.extensionFromHeaders(headers) == "html"
+        let kindLimit = isPage ? Int64(FeedParser.maximumBytes) : maximumFileBytes
+        // A non-page file past its limit names itself as a file, not a web page (B45).
+        let overKindLimit: (any Error & Sendable)? = isPage ? nil : WebFetchError.fileTooLarge(host: FeedHost.of(headers.finalURL))
         let expected = response.expectedContentLength
         // A body declared larger than its kind's limit is refused as too large, by the fetch.
         guard expected <= kindLimit,
               let available = limits.freeSpace(folder.deletingLastPathComponent().deletingLastPathComponent()) else {
-            return .admit(limit: kindLimit)
+            return .admit(limit: kindLimit, overLimit: overKindLimit)
         }
         let room = max(available - limits.freeSpaceReserve, 0)
         if expected > 0 {
-            return expected > room ? .refuse(WebFetchError.noRoom(bytes: expected)) : .admit(limit: kindLimit)
+            return expected > room ? .refuse(WebFetchError.noRoom(bytes: expected)) : .admit(limit: kindLimit, overLimit: overKindLimit)
         }
-        return room < kindLimit ? .admit(limit: room, overLimit: WebFetchError.noRoom(bytes: room)) : .admit(limit: kindLimit)
+        // A body of no declared size has no size to name when the room runs
+        // out: the room left is not the file's size, so the refusal names
+        // none, not "(Zero KB)" or the room as if it were the file's (B45).
+        let noRoom = WebFetchError.noRoom(bytes: nil)
+        if room == 0 {
+            // Already inside the free-space reserve: refused before any of it comes.
+            return .refuse(noRoom)
+        }
+        return room < kindLimit ? .admit(limit: room, overLimit: noRoom) : .admit(limit: kindLimit, overLimit: overKindLimit)
     }
 
     /// What `response` says of itself, for `WebContentType`.
