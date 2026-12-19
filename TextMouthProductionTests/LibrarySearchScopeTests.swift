@@ -156,3 +156,182 @@ final class LibrarySearchScopeTests: XCTestCase {
         XCTAssertNil(LibrarySearchPlace.shown(at: LibraryLocation(view: feedsView, folderPath: ""), listed: { [oak] }))
     }
 }
+
+// MARK: - The Model
+
+/// What the model asks its app for, as tests record it, and the place the
+/// made-up Library shows, which a test changes between searches.
+@MainActor
+private final class FakeLibrary {
+    /// The place the Library shows now.
+    var place: LibrarySearchPlace?
+    /// The books every request is answered with.
+    var books: [LibrarySearchBook]
+    /// Every request the model made, in order.
+    private(set) var requests: [LibrarySearchRequest] = []
+
+    init(place: LibrarySearchPlace? = nil, books: [LibrarySearchBook]) {
+        self.place = place
+        self.books = books
+    }
+
+    /// The source a model reads this library through.
+    var source: LibrarySearchSource {
+        LibrarySearchSource(
+            shownPlace: { self.place },
+            books: { request in
+                self.requests.append(request)
+                return self.books
+            }
+        )
+    }
+}
+
+/// How Search Library's model searches a place and feeds (DR02, DR03): what
+/// it asks its app for, and what its status and its rows say.
+@MainActor
+final class LibrarySearchScopeModelTests: XCTestCase {
+    /// A made-up book to search; nothing reads its path.
+    private func makeSearchBook(_ title: String, feed: String? = nil) -> LibrarySearchBook {
+        var book = LibrarySearchBook(
+            id: UUID(), title: title, author: "",
+            contentURL: URL(fileURLWithPath: "/nonexistent/LibrarySearchScopeTests/\(title)/content.md"),
+            packageURL: nil, isAudiobook: false
+        )
+        book.feedTitle = feed
+        return book
+    }
+
+    /// A model over `library` whose searches find nothing and end at once,
+    /// announcing into `said`.
+    private func makeModel(_ library: FakeLibrary, said: @escaping @MainActor (String) -> Void = { _ in }) -> LibrarySearchModel {
+        LibrarySearchModel(
+            source: library.source,
+            runner: { _, _, books, _, _, _ in
+                var tally = LibrarySearchTally()
+                tally.booksGiven = books.count
+                tally.booksSearched = books.count
+                return .finished(tally)
+            },
+            sweep: { _ in },
+            opener: { _, _, _ in },
+            debounceInterval: .milliseconds(5),
+            announce: said
+        )
+    }
+
+    /// Waits for the search under way, if any, to end.
+    private func waitForSearch(_ model: LibrarySearchModel) async {
+        await model.searchTask?.value
+    }
+
+    private let trees = LibrarySearchPlace(kind: .folder(path: "Trees"), name: "Trees")
+
+    /// Until the listener chooses, a search reads the whole library without
+    /// feeds, even while the Library shows a folder, and its status says
+    /// what it always has.
+    func testNothingIsNarrowedUntilTheListenerChooses() async {
+        let library = FakeLibrary(place: trees, books: [makeSearchBook("Oak")])
+        let model = makeModel(library)
+        XCTAssertEqual(model.scope, .wholeLibrary)
+        XCTAssertFalse(model.includesFeeds)
+        model.query = "needle"
+        await waitForSearch(model)
+        XCTAssertEqual(library.requests, [LibrarySearchRequest()])
+        XCTAssertEqual(model.status.text, LibrarySearchWording.found(matches: 0, books: 0, isLowerBound: false))
+    }
+
+    /// Choosing the Library's place searches again, kept to that place, and
+    /// the status, which is announced, begins with the place's name.
+    func testChoosingThePlaceSearchesItAndSaysItsName() async {
+        let library = FakeLibrary(place: trees, books: [makeSearchBook("Oak")])
+        var said: [String] = []
+        let model = makeModel(library) { said.append($0) }
+        model.query = "needle"
+        await waitForSearch(model)
+        model.scope = .shownPlace
+        await waitForSearch(model)
+        XCTAssertEqual(library.requests.last, LibrarySearchRequest(place: trees))
+        let expected = LibrarySearchWording.inPlace(
+            "Trees", LibrarySearchWording.found(matches: 0, books: 0, isLowerBound: false)
+        )
+        XCTAssertEqual(model.status.text, expected)
+        XCTAssertEqual(said.last, expected)
+        XCTAssertTrue(expected.hasPrefix("In Trees: "), "Actual: \(expected)")
+    }
+
+    /// A place renamed while it is chosen is searched under its new name.
+    func testARenamedPlaceIsSearchedUnderItsNewName() async {
+        let library = FakeLibrary(place: trees, books: [makeSearchBook("Oak")])
+        let model = makeModel(library)
+        model.scope = .shownPlace
+        model.query = "needle"
+        await waitForSearch(model)
+        let renamed = LibrarySearchPlace(kind: .folder(path: "Forest"), name: "Forest")
+        library.place = renamed
+        model.searchAgain()
+        await waitForSearch(model)
+        XCTAssertEqual(library.requests.last?.place, renamed)
+        XCTAssertEqual(model.shownPlace, renamed)
+        XCTAssertTrue(model.status.text.hasPrefix("In Forest: "), "Actual: \(model.status.text)")
+    }
+
+    /// When the Library no longer shows a place to keep to, the search reads
+    /// the whole library and its status says so first.
+    func testAPlaceThatIsGoneSearchesTheWholeLibraryAndSaysSo() async {
+        let library = FakeLibrary(place: nil, books: [makeSearchBook("Oak")])
+        let model = makeModel(library)
+        model.scope = .shownPlace
+        model.query = "needle"
+        await waitForSearch(model)
+        XCTAssertEqual(library.requests.last, LibrarySearchRequest())
+        XCTAssertTrue(
+            model.status.text.hasPrefix(LibrarySearchWording.placeUnavailable + " "), "Actual: \(model.status.text)"
+        )
+    }
+
+    /// A place with no book to search says so by its name, and that is
+    /// announced.
+    func testAnEmptyPlaceSaysItHoldsNoBookToSearch() async {
+        let library = FakeLibrary(place: trees, books: [])
+        var said: [String] = []
+        let model = makeModel(library) { said.append($0) }
+        model.scope = .shownPlace
+        model.query = "needle"
+        await waitForSearch(model)
+        XCTAssertEqual(model.status.text, LibrarySearchWording.noBooksInPlace("Trees"))
+        XCTAssertEqual(said, [LibrarySearchWording.noBooksInPlace("Trees")])
+    }
+
+    /// Include feeds searches again, asking for the feeds' items.
+    func testIncludingFeedsSearchesAgainWithFeeds() async {
+        let library = FakeLibrary(books: [makeSearchBook("Oak")])
+        let model = makeModel(library)
+        model.query = "needle"
+        await waitForSearch(model)
+        model.includesFeeds = true
+        await waitForSearch(model)
+        XCTAssertEqual(library.requests.map(\.includesFeeds), [false, true])
+    }
+
+    /// A feed item's results name its feed; a book's own say its title alone.
+    func testAFeedItemsResultsNameItsFeed() {
+        let episode = makeSearchBook("Episode 12", feed: "Orchard Radio")
+        XCTAssertEqual(episode.spokenTitle, LibrarySearchWording.titleFromFeed("Episode 12", feed: "Orchard Radio"))
+        XCTAssertEqual(episode.spokenTitle, "Episode 12, from Orchard Radio")
+        XCTAssertEqual(makeSearchBook("Oak").spokenTitle, "Oak")
+        let group = LibrarySearchGroup(
+            LibrarySearchBookResult(book: episode, order: 0, matchCount: 1, countReachedLimit: false, matches: [])
+        )
+        XCTAssertTrue(group.heading.hasPrefix("Episode 12, from Orchard Radio"), "Actual: \(group.heading)")
+    }
+
+    /// The "Search in" choices name the folder or view the Library shows.
+    func testTheChoicesNameThePlaceShown() {
+        let view = LibrarySearchPlace(kind: .view(listed: []), name: "Unopened")
+        XCTAssertEqual(LibrarySearchScope.wholeLibrary.title(showing: trees), "Whole library")
+        XCTAssertEqual(LibrarySearchScope.shownPlace.title(showing: trees), "Folder Trees and its subfolders")
+        XCTAssertEqual(LibrarySearchScope.shownPlace.title(showing: view), "View Unopened")
+        XCTAssertEqual(LibrarySearchScope.shownPlace.title(showing: nil), LibrarySearchWording.shownPlaceChoice)
+    }
+}

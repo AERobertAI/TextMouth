@@ -444265,6 +444265,42 @@
         }
       }
     },
+    "librarySearch.inPlace" : {
+      "comment" : "Status line of a search that was limited to one folder or one library view. %1$@ is the folder's or view's name, and %2$@ is the rest of the status, such as \"12 matches in 3 books\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In %@: %@"
+          }
+        }
+      }
+    },
+    "librarySearch.includeFeeds" : {
+      "comment" : "Label of the checkbox (a switch on the iPhone) in Search Library that also searches the downloaded articles and episodes of feeds.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Include feeds"
+          }
+        }
+      }
+    },
+    "librarySearch.includeFeedsHint" : {
+      "comment" : "VoiceOver hint of the \"Include feeds\" checkbox in Search Library.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Also searches the downloaded articles and episodes of feeds"
+          }
+        }
+      }
+    },
     "librarySearch.invalidPattern" : {
       "comment" : "Status line when the search text is not a valid regular expression. %@ is the reason the system gives, which may be in English.",
       "extractionState" : "manual",
@@ -447181,6 +447217,30 @@
         }
       }
     },
+    "librarySearch.noBooksInPlace" : {
+      "comment" : "Status line of Search Library when the folder or view chosen in \"Search in\" holds no book whose text can be searched. %@ is the folder's or view's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No book in %@ has text to search."
+          }
+        }
+      }
+    },
+    "librarySearch.placeUnavailable" : {
+      "comment" : "Opening of the status line of Search Library when the listener chose to search the folder or view the Library shows, and the Library shows the top of Folders or a list of feeds. The rest of the status follows.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The Library shows no folder or view to search in, so the whole library was searched."
+          }
+        }
+      }
+    },
     "librarySearch.preparing" : {
       "comment" : "Status line of the Search Library window while a search must prepare books' text, which takes longer. %1$@ is the number of books prepared so far, and %2$@ is the count of all the books with its noun, such as \"737 books\".",
       "extractionState" : "manual",
@@ -447957,6 +448017,78 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "結果"
+          }
+        }
+      }
+    },
+    "librarySearch.scope.folder" : {
+      "comment" : "Choice of the \"Search in\" pop-up button in Search Library: search only the folder the Library window shows, and the folders inside it. %@ is the folder's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folder %@ and its subfolders"
+          }
+        }
+      }
+    },
+    "librarySearch.scope.shownPlace" : {
+      "comment" : "Choice of the \"Search in\" pop-up button in Search Library when the Library window shows the top of Folders or a list of feeds, which a search cannot be limited to. Choosing it searches the folder or view the Library shows later.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folder or view the Library shows"
+          }
+        }
+      }
+    },
+    "librarySearch.scope.view" : {
+      "comment" : "Choice of the \"Search in\" pop-up button in Search Library: search only what the library view shown in the Library window lists. %@ is the view's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View %@"
+          }
+        }
+      }
+    },
+    "librarySearch.scope.wholeLibrary" : {
+      "comment" : "Choice of the \"Search in\" pop-up button in Search Library: search every book of the library.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Whole library"
+          }
+        }
+      }
+    },
+    "librarySearch.searchIn" : {
+      "comment" : "Label of the pop-up button in Search Library that chooses where to search: the whole library, or the folder or view the Library shows.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Search in"
+          }
+        }
+      }
+    },
+    "librarySearch.searchInHint" : {
+      "comment" : "VoiceOver hint of the \"Search in\" pop-up button in Search Library.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chooses the whole library, or the folder or view the Library shows"
           }
         }
       }
@@ -451101,6 +451233,18 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "在搜尋 %1$@ 本（共 %2$@）後停止："
+          }
+        }
+      }
+    },
+    "librarySearch.titleFromFeed" : {
+      "comment" : "The title of a feed's article or episode in a search result, with the feed it came from. %1$@ is the article's or episode's title and %2$@ is the feed's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, from %@"
           }
         }
       }
