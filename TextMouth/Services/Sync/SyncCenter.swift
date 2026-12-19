@@ -487,9 +487,16 @@ struct SyncCenterEnvironment {
         }
     }
 
-    /// The timer fired: run what is due, then arm again.
+    /// The timer fired: run what is due. The run arms the timer again as it ends, or as it is refused: what is
+    /// due stays due until then, and a timer armed for it now would fire at once (B102).
     private func fire() {
-        if let reason = scheduler.nextDue(at: environment.now()) { requestRun(reason) }
+        guard let reason = scheduler.nextDue(at: environment.now()) else { return rearm() }
+        requestRun(reason)
+    }
+
+    /// Notes that a sync could not begin, and arms the timer for the next try.
+    private func refuseRun() {
+        scheduler.runRefused(at: environment.now())
         rearm()
     }
 
@@ -653,7 +660,7 @@ struct SyncCenterEnvironment {
     /// One sync: record, open the folder, copy and read, merge, apply, and let the backup go on.
     private func runOnce(_ reason: SyncReason) async {
         // The engine may still be opening; nothing is checked before it has, so two requests meet below.
-        guard let engine = await readyEngine() else { return }
+        guard let engine = await readyEngine() else { return refuseRun() }
         // Two requests made before either began meet here: the later waits for the earlier.
         if isRunning {
             pendingReason = Self.folded(pendingReason, reason)
@@ -661,17 +668,17 @@ struct SyncCenterEnvironment {
         }
         guard await renewBookmarkIfStale() else {
             if reason == .syncNow { environment.announce(SyncStatusLine.text(for: status, isPhone: environment.isPhone, time: Self.timeOfDay)) }
-            return
+            return refuseRun()
         }
         // Another request may have started while the bookmark was looked at.
         if isRunning {
             pendingReason = Self.folded(pendingReason, reason)
             return
         }
-        guard let access, let storeID, let host else { return }
+        guard let access, let storeID, let host else { return refuseRun() }
         guard host.maySyncNow else {
             if reason == .syncNow { environment.announce(SyncStatusLine.text(for: status, isPhone: environment.isPhone, time: Self.timeOfDay)) }
-            return
+            return refuseRun()
         }
         isRunning = true
         status.isSyncing = true

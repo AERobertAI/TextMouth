@@ -51,9 +51,44 @@ final class SyncCenterTests: XCTestCase {
         var spoken: Spoken
     }
 
-    /// Makes a center whose library is at `library` and whose iCloud Drive folder is `drive`, by the answers of `locate`.
+    /// The time of a center whose timers a test lets run. It stands still, and every sleep lasts, until `run(sleeps:)`:
+    /// then that many sleeps are over at once, each moving the time on by its length. The sleep after them lasts again, so
+    /// a timer that never waits can't run on, and a test that has seen it asked for knows that the center is at rest.
+    private final class TimerClock: @unchecked Sendable {
+        // `@unchecked Sendable`: what it holds is read and changed only under `lock`.
+        private let lock = NSLock()
+        private var time = Date(timeIntervalSince1970: 1_700_000_000)
+        private var sleepsToSkip = 0
+        private var asked: [TimeInterval] = []
+        /// The time now.
+        var now: Date { lock.withLock { time } }
+        /// How long each sleep asked for since `run(sleeps:)` was to last, in order.
+        var sleeps: [TimeInterval] { lock.withLock { asked } }
+        /// Lets the next `count` sleeps be over at once.
+        func run(sleeps count: Int) {
+            lock.withLock {
+                sleepsToSkip = count
+                asked = []
+            }
+        }
+        /// Waits `seconds`, which are over at once while the clock runs.
+        func sleep(_ seconds: TimeInterval) async throws {
+            let isOver = lock.withLock {
+                asked.append(seconds)
+                guard sleepsToSkip > 0 else { return false }
+                sleepsToSkip -= 1
+                time += seconds
+                return true
+            }
+            if !isOver { try await Task.sleep(for: .seconds(3600)) }
+        }
+    }
+
+    /// Makes a center whose library is at `library` and whose iCloud Drive folder is `drive`, by the answers of `locate`;
+    /// its time stands still unless `clock` runs.
     private func makeWorld(
         library: StorageLocation = .local, folder: StorageLocation = .cloud(.iCloudDrive),
+        clock: TimerClock = TimerClock(),
         renewedBookmark: @escaping @Sendable (Data) -> Data? = { _ in nil }
     ) throws -> World {
         let sandbox = try makeSandboxDirectory("sync-center")
@@ -69,8 +104,8 @@ final class SyncCenterTests: XCTestCase {
             makeAccess: { PlainSyncFolderAccess(bookmark: $0) },
             locate: { $0.standardizedFileURL.path.hasPrefix(dataPath) ? library : folder },
             makeBookmark: { DataDirectoryPreferences.makeBookmark(of: $0) },
-            reachability: .online, now: { Date(timeIntervalSince1970: 1_700_000_000) },
-            sleep: { _ in try await Task.sleep(for: .seconds(3600)) },
+            reachability: .online, now: { clock.now },
+            sleep: { try await clock.sleep($0) },
             announce: { spoken.lines.append($0) },
             freeSpace: { _ in 100_000_000_000 },
             pauseWhileJoining: { _ in },
@@ -224,6 +259,29 @@ final class SyncCenterTests: XCTestCase {
         world.center.syncNow()
         try await waitUntil { world.spoken.lines.count >= 2 }
         XCTAssertEqual(world.host.appliedCount, before)
+    }
+
+    /// A change waits while the library may not sync, and its sync is tried once a minute: the timer sleeps between the
+    /// tries however long that lasts, and the first try after it syncs (B102).
+    func testASyncThatCannotBeginIsTriedOnceAMinute() async throws {
+        let clock = TimerClock()
+        let world = try makeWorld(clock: clock)
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        world.host.maySyncNow = false
+        clock.run(sleeps: 5)
+        world.center.libraryDidChange()
+        try await waitUntil { clock.sleeps.count == 6 }
+        XCTAssertEqual(clock.sleeps, [180, 60, 60, 60, 60, 60])
+
+        // The library may sync again: the next try sends what waited, and then nothing is due for an hour.
+        world.host.maySyncNow = true
+        clock.run(sleeps: 1)
+        world.center.libraryDidChange()
+        try await waitUntil { clock.sleeps.count == 2 }
+        XCTAssertEqual(clock.sleeps, [60, 3600])
+        XCTAssertEqual(world.center.status.lastSynced, clock.now)
     }
 
     /// Keep on All Devices is stamped and shows in `keptBookIDs`.
