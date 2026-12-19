@@ -93,14 +93,6 @@ struct UnlockBookPanel: View {
                     typed = ""
                 }
             }
-            .task(id: scenePhase == .active ? state.wrongAttempts : nil) {
-                guard importLocked != nil, scenePhase == .active else { return }
-                // Repeat even when Return left VoiceOver in the field.
-                passwordFocused = false
-                try? await Task.sleep(for: .milliseconds(state.wrongAttempts == 0 ? 600 : 150))
-                guard !Task.isCancelled else { return }
-                passwordFocused = true
-            }
         #else
         panel
         #endif
@@ -183,6 +175,16 @@ struct UnlockBookPanel: View {
         .onChange(of: state.wrongAttempts) { _, _ in
             typed = ""
             fieldFocused = true
+            #if os(iOS)
+            // iOS chooses first focus (B104). Return to the field only
+            // after a refusal, once its new label includes the reason.
+            if importLocked != nil {
+                passwordFocused = false
+                DispatchQueue.main.async {
+                    if scenePhase == .active { passwordFocused = true }
+                }
+            }
+            #endif
         }
         // The field is replaced when the password is shown or hidden: keep focus in it.
         .onChange(of: showsPassword) { _, _ in fieldFocused = true }
