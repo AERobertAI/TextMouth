@@ -181,6 +181,12 @@ enum StorageLocationWording {
 /// The words of Storage settings' other controls and alerts, each defined
 /// once for the screen, VoiceOver, and the tests.
 enum StorageSettingsWording {
+    /// Books stored in a TextMouth package, out of all books.
+    static var packagesLabel: String {
+        // Translators: Library Statistics row counting books kept in TextMouth packages. Keep TMB unchanged.
+        InterfaceText.line("storageSettings.packagesLabel", "TMB Packages")
+    }
+
     /// The status after an operation that has nothing more to say.
     static var done: String {
         // Translators: Storage settings status line after an operation finished and has nothing more to say.
@@ -1213,13 +1219,13 @@ struct LibraryStatistics: Equatable {
     /// The statistics of `library`, subscribed to `feedCount` feeds.
     init(library: Library, feedCount: Int) {
         let books = library.libraryBooks
-        var lines = [Line(label: "Books", value: "\(books.count)")]
+        var lines = [Line(label: FolderSettingsWording.booksLabel, value: "\(books.count)")]
         if feedCount > 0 {
-            lines.append(Line(label: "Feeds", value: "\(feedCount)"))
+            lines.append(Line(label: FolderSettingsWording.feedsLabel, value: "\(feedCount)"))
         }
-        lines.append(Line(label: "Folders", value: "\(library.folders.count)"))
+        lines.append(Line(label: LibraryListWording.foldersHeader, value: "\(library.folders.count)"))
         let packaged = books.count { !$0.tmbDirectoryName.isEmpty }
-        lines.append(Line(label: "TMB Packages", value: "\(packaged) of \(books.count)"))
+        lines.append(Line(label: StorageSettingsWording.packagesLabel, value: CountWording.part(packaged, of: String(books.count))))
         self.lines = lines
     }
 }

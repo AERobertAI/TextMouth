@@ -20,7 +20,7 @@ final class PhoneSettingsModelTests: XCTestCase {
             PhoneSettingsSection.allCases.filter { $0 != .text }.map(\.title),
             [
                 "Voice", "Navigation", "Rewind on Resume", "Punctuation Pauses", "End of Book", "Audiobooks", "Sleep Timer",
-                "Reading", "Braille", "Times", "Pages", "Pictures", "Transcription", "Feeds", "Removal Behavior", "Statistics",
+                "Reading", "Braille", "Times", "Pages", "Pictures", "Transcription", "Feeds", "Removal Behavior", "Storage", "Statistics",
                 "Interface Language", "About", "Sync",
             ]
         )

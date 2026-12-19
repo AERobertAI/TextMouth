@@ -288,6 +288,10 @@ struct PhoneSettingsView: View {
             switchRow(.offerTranscriptionAfterImport, isOn: noted(offersTranscriptionAfterImport))
         case .removalBehavior:
             switchRow(.confirmBeforeRemoving, isOn: confirmsBeforeRemoving)
+        case .storage:
+            if let library {
+                PhoneLibraryStatistics(library: library, feeds: library.feeds.store)
+            }
         case .statistics:
             statisticsRow
         case .interfaceLanguage:
@@ -824,5 +828,25 @@ struct PhoneSettingsView: View {
                 returnFocus(to: .shareLogs)
             }
         )
+    }
+}
+
+/// Observe subscriptions separately. A subscription can change without a
+/// change to the book index, even while Settings stays open.
+private struct PhoneLibraryStatistics: View {
+    @ObservedObject var library: LibraryViewModel
+    @ObservedObject var feeds: FeedStore
+
+    /// One swipe per fact, label before value even when large type stacks them.
+    var body: some View {
+        Text(StorageSettingsWording.libraryStatisticsHeader)
+            .phonePrimaryText()
+            .accessibilityAddTraits(.isHeader)
+        ForEach(LibraryStatistics(library: library.library, feedCount: feeds.records.count).lines) { line in
+            PhoneValueRow(name: line.label, value: line.value)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(line.label)
+                .accessibilityValue(line.value)
+        }
     }
 }

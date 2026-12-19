@@ -9,6 +9,19 @@ import XCTest
 /// Each test has a sandboxed preferences store of its own.
 @MainActor
 final class PhoneSettingsDefaultsTests: XCTestCase {
+    /// Library counts belong to Storage, separate from reading statistics.
+    /// A subscription adds a line without changing the number of books.
+    func testStorageCountsBooksAndSubscriptionsSeparately() {
+        XCTAssertEqual(PhoneSettingsSection.storage.title, "Storage")
+        XCTAssertEqual(StorageSettingsWording.libraryStatisticsHeader, "Library Statistics")
+        let book = Book(title: "Packaged", format: .txt, filePath: "/p.txt", md5Hash: "p", tmbDirectoryName: "P.tmb")
+        let library = Library(books: [book], folders: [BookFolder(name: "Shelf")])
+        XCTAssertEqual(LibraryStatistics(library: library, feedCount: 2).lines.map { "\($0.label): \($0.value)" },
+                       ["Books: 1", "Feeds: 2", "Folders: 1", "TMB Packages: 1 of 1"])
+        XCTAssertEqual(LibraryStatistics(library: Library(), feedCount: 0).lines.map { "\($0.label): \($0.value)" },
+                       ["Books: 0", "Folders: 0", "TMB Packages: 0 of 0"])
+    }
+
     /// The keys are the ones the phone's frame and reader read.
     func testTheKeysAreThePhonesOwn() {
         XCTAssertEqual(PhoneDefaults.textNavigationUnitKey, "phoneTextNavigationUnit")
