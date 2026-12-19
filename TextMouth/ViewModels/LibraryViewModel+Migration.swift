@@ -367,7 +367,7 @@ extension LibraryViewModel {
     private func showLegacyMigrationIssues(_ report: LegacyMigrationReport) {
         guard let summary = report.userSummary else { return }
         // After the adoption's alert, if it raised one: both are heard.
-        presentLaunchNotice(titled: nil, summary)
+        presentAlert(summary)
     }
 
     /// Merges folder rows that older versions let share one directory

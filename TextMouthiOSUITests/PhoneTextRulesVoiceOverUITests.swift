@@ -20,71 +20,9 @@ final class PhoneTextRulesVoiceOverUITests: TextMouthUITestCase {
     /// The question's title, the Mac's.
     static let question = "Reset Text Rules to Defaults?"
 
-    /// How long the test listens to what VoiceOver says by itself once the question has closed, and how often it asks
-    /// for its words: the count is said about a second after the close, behind VoiceOver's reading of the button.
+    /// How long the test listens to what VoiceOver says by itself once the question has closed: the count is said about a
+    /// second after the close, behind VoiceOver's reading of the button.
     static let listenSeconds: TimeInterval = 5
-    static let listenInterval: TimeInterval = 0.25
-
-    /// Why the test stops when VoiceOver cannot be turned on, or a press never takes: thrown, so the test fails with the
-    /// record's lines.
-    struct Stopped: Error, CustomStringConvertible {
-        /// What did not happen.
-        let what: String
-        /// The record's lines so far.
-        let lines: [String]
-
-        var description: String {
-            "\(what):\n" + lines.joined(separator: "\n")
-        }
-    }
-
-    /// Presses `element` as a VoiceOver user does: a tap, which with VoiceOver on moves VoiceOver to it, then a double
-    /// tap, which presses what VoiceOver is on; waits for `isDone`. A tap that pressed the element by itself is written,
-    /// and no double tap follows it, which would press whatever took its place.
-    @available(iOS 27.0, *)
-    private func pressUnderVoiceOver(
-        _ element: XCUIElement,
-        called name: String,
-        until isDone: () -> Bool,
-        service: XCUIVoiceOverService,
-        record: VoiceOverProbeRecord
-    ) throws {
-        record.action("tap \(name)") { element.tap() }
-        record.speech("currentSpeech after the tap on \(name)") { try service.currentSpeech() }
-        if Self.wait(1, until: isDone) {
-            record.note("the tap on \(name) pressed it by itself")
-            return
-        }
-        record.action("doubleTap \(name)") { element.doubleTap() }
-        guard Self.wait(10, until: isDone) else {
-            throw Stopped(what: "The press on \(name) never took", lines: record.lines)
-        }
-    }
-
-    /// Waits at most `seconds` for `isDone`, asking every tenth of a second; returns whether it came.
-    private static func wait(_ seconds: TimeInterval, until isDone: () -> Bool) -> Bool {
-        let end = Date().addingTimeInterval(seconds)
-        while !isDone() {
-            guard Date() < end else { return false }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        }
-        return true
-    }
-
-    /// What VoiceOver says by itself for `listenSeconds` after `what`, asked every `listenInterval`: each answer, in
-    /// order. `currentSpeech` gives the last thing VoiceOver said, so an answer may repeat the one before it.
-    @available(iOS 27.0, *)
-    private func listen(_ service: XCUIVoiceOverService, record: VoiceOverProbeRecord, after what: String) -> [String] {
-        var heard: [String] = []
-        let end = Date().addingTimeInterval(Self.listenSeconds)
-        while Date() < end {
-            RunLoop.current.run(until: Date().addingTimeInterval(Self.listenInterval))
-            if let words = record.speech("currentSpeech after \(what)", { try service.currentSpeech() }) {
-                heard.append(words)
-            }
-        }
-        return heard
-    }
 
     /// VoiceOver's words for the element it is on now, read by a move back and a move forward again, since
     /// `currentSpeech` gives only the last thing said, which may be an announcement.
@@ -113,7 +51,7 @@ final class PhoneTextRulesVoiceOverUITests: TextMouthUITestCase {
         XCTAssertTrue(reset.waitForExistence(timeout: Self.patience), "No Reset to Defaults:\n\(app.debugDescription)")
         turnVoiceOverOffAtTheEnd(service, record: record)
         guard record.action("enable", { try service.enable() }) else {
-            throw Stopped(what: "VoiceOver did not start", lines: record.lines)
+            throw VoiceOverTestStopped(what: "VoiceOver did not start", lines: record.lines)
         }
         let lines = { record.lines.joined(separator: "\n") }
         let alert = app.alerts[Self.question]
@@ -122,7 +60,7 @@ final class PhoneTextRulesVoiceOverUITests: TextMouthUITestCase {
         try pressUnderVoiceOver(reset, called: "Reset to Defaults", until: { alert.exists }, service: service, record: record)
         record.speech("currentSpeech at the question") { try service.currentSpeech() }
         try pressUnderVoiceOver(alert.buttons["Cancel"], called: "Cancel", until: { !alert.exists }, service: service, record: record)
-        let afterCancel = listen(service, record: record, after: "Cancel")
+        let afterCancel = listen(service, record: record, after: "Cancel", for: Self.listenSeconds)
         XCTAssertFalse(
             afterCancel.contains { $0.contains(Self.standardRuleCount) },
             "A count was said though nothing was reset:\n\(lines())"
@@ -136,7 +74,7 @@ final class PhoneTextRulesVoiceOverUITests: TextMouthUITestCase {
         // Confirmed: the count is heard after the close, and VoiceOver is back on the button.
         try pressUnderVoiceOver(reset, called: "Reset to Defaults", until: { alert.exists }, service: service, record: record)
         try pressUnderVoiceOver(alert.buttons["Reset"], called: "Reset", until: { !alert.exists }, service: service, record: record)
-        let afterReset = listen(service, record: record, after: "Reset")
+        let afterReset = listen(service, record: record, after: "Reset", for: Self.listenSeconds)
         XCTAssertTrue(
             afterReset.contains { $0.contains(Self.standardRuleCount) },
             "The new count was not heard after the reset:\n\(lines())"

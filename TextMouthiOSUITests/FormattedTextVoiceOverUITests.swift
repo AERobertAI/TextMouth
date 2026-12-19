@@ -315,21 +315,6 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
         }
     }
 
-    /// What VoiceOver says by itself for `listenSeconds` after `what`, asked every `listenInterval`: each answer, in
-    /// order. `currentSpeech` gives the last thing VoiceOver said, so an answer may repeat the one before it.
-    @available(iOS 27.0, *)
-    private func listen(_ service: XCUIVoiceOverService, record: VoiceOverProbeRecord, after what: String) -> [String] {
-        var heard: [String] = []
-        let end = Date().addingTimeInterval(Self.listenSeconds)
-        while Date() < end {
-            RunLoop.current.run(until: Date().addingTimeInterval(Self.listenInterval))
-            if let words = record.speech("currentSpeech after \(what)", { try service.currentSpeech() }) {
-                heard.append(words)
-            }
-        }
-        return heard
-    }
-
     /// Question 83's answer a on the iPhone (B58): while the book is paused its paragraph is marked as the current
     /// location, and while it plays none is. The test plays a book of short paragraphs, presses Pause as a VoiceOver user
     /// does (`pressUnderVoiceOver`), and writes what VoiceOver says by itself as the book rests, then its words for each
@@ -350,7 +335,7 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
         // Paused as a VoiceOver user pauses: what VoiceOver says by itself as the book comes to rest.
         RunLoop.current.run(until: Date().addingTimeInterval(Self.playBeforePauseSeconds))
         try pressUnderVoiceOver("Pause", becoming: "Play", in: app, service: service, record: record)
-        let heardAtPause = listen(service, record: record, after: "Pause")
+        let heardAtPause = listen(service, record: record, after: "Pause", for: Self.listenSeconds, every: Self.listenInterval)
 
         // Back through the text to its first paragraph, each paragraph's words kept.
         var paragraphWords: [Int: String] = [:]
@@ -374,7 +359,7 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
         // the press on are the ones checked for "Current location", so the mark's going counts too: the book plays from it.
         let playing = record.lines.count
         try pressUnderVoiceOver("Play", becoming: "Pause", in: app, service: service, record: record)
-        _ = listen(service, record: record, after: "Play")
+        _ = listen(service, record: record, after: "Play", for: Self.listenSeconds, every: Self.listenInterval)
         let control = try XCTUnwrap(
             wordsWhereVoiceOverIs(service, record: record), "VoiceOver's place after Play could not be read:\n\(lines())"
         )
