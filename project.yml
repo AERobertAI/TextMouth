@@ -1899,6 +1899,7 @@ targets:
       - TextMouthProductionTests/ViewsAndWindowsCloudStatesTests.swift
       - TextMouthProductionTests/WordDocumentComparisonTests.swift
       - TextMouthModuleTests/WordDocumentLegacyComparisonTests.swift
+      - TextMouthProductionTests/WordStartTests.swift
       - TextMouthProductionTests/WordsInOrderSupport.swift
       - TextMouthProductionTests/XLSXReaderTests.swift
       - TextMouthProductionTests/XMLInputGuardTests.swift

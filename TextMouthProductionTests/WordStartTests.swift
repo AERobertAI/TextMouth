@@ -1,0 +1,210 @@
+import XCTest
+import os
+@testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
+
+/// A paragraph in a language that puts no spaces between its words.
+struct UnspacedParagraph {
+    let language: String
+    let text: String
+    /// Words any dictionary of the language holds whole, and where each is in `text`, in UTF-16 units.
+    let words: [(word: String, range: Range<Int>)]
+
+    /// The three languages B81 was found in.
+    static let all = [
+        UnspacedParagraph("Chinese", "他终于明白了。第二页从这里开始，我们一起去图书馆看书，然后回家吃饭。",
+                          ["终于", "明白", "开始", "我们", "图书馆", "回家", "吃饭"]),
+        UnspacedParagraph("Japanese", "私は学生です。昨日、東京の図書館で友達とコンピューターを使いました。",
+                          ["学生", "昨日", "東京", "友達", "コンピューター"]),
+        UnspacedParagraph("Thai", "ฉันรักประเทศไทยเพราะว่าอาหารอร่อยมากและผู้คนใจดี",
+                          ["ประเทศ", "อาหาร", "อร่อย", "ผู้คน", "ใจดี"]),
+    ]
+
+    private init(_ language: String, _ text: String, _ words: [String]) {
+        self.language = language
+        self.text = text
+        self.words = words.map { word in
+            let found = (text as NSString).range(of: word)
+            return (word, found.location..<NSMaxRange(found))
+        }
+    }
+
+    /// The chapter a content.md reads as whose only paragraph is this one, with a page break after the first
+    /// character of each of `words`: page 1 begins inside the first of them, page 2 inside the second, and so on.
+    func chapterWithAPageInsideEachWord() throws -> Chapter {
+        var markdown = text
+        for (index, place) in words.enumerated().reversed() {
+            let inside = markdown.index(after: markdown.index(atUTF16Offset: place.range.lowerBound))
+            markdown.insert(contentsOf: "<!-- page: \(index + 1) -->", at: inside)
+        }
+        return try MarkdownDocParser.parseChapter(markdown: markdown, includeNavigationHeadings: true)
+    }
+}
+
+/// The one rule for where a word begins and ends (`String.wordRange(at:within:)`, B81), and what it gives a page of
+/// a book, a place moved after an edit, and the word painted as it is read. Before it, each took the last white
+/// space for a word's start, which in Chinese, Japanese, and Thai is the paragraph's. What a reader's own moves and
+/// its speech do with it is in `WordStartReaderTests`, on the Mac alone; a Kindle book's pages are in
+/// `KindlePageFileTests`.
+final class WordStartTests: XCTestCase {
+    // MARK: - Chinese, Japanese, and Thai
+
+    /// Every place in a word gives that word and its start, wherever it is in its paragraph.
+    func testEveryPlaceInAWordGivesThatWord() {
+        for paragraph in UnspacedParagraph.all {
+            for (word, range) in paragraph.words {
+                for place in range {
+                    let found = paragraph.text.wordRange(at: paragraph.text.index(atUTF16Offset: place))
+                    XCTAssertEqual(String(paragraph.text[found]), word, "unit \(place - range.lowerBound) of \(word)")
+                    XCTAssertEqual(paragraph.text.snappedWordStart(at: place), range.lowerBound, word)
+                }
+            }
+        }
+    }
+
+    /// Go to Page: a page whose break stands inside a word begins at that word, so each page of a long paragraph has
+    /// a place of its own. The pages are read as a book's are, from its content.md.
+    func testAPageBeginsAtTheWordItsBreakIsIn() throws {
+        for paragraph in UnspacedParagraph.all {
+            let chapter = try paragraph.chapterWithAPageInsideEachWord()
+            XCTAssertEqual(chapter.text, paragraph.text, "a page break changed the text")
+            XCTAssertEqual(chapter.pages.map(\.characterOffset), paragraph.words.map(\.range.lowerBound), paragraph.language)
+        }
+    }
+
+    /// A place whose words an edit took away goes to the start of the word at its share of the chapter; one whose
+    /// chapter is gone too, at its share of the book.
+    func testAPlaceWhoseWordsAreGoneGoesToAWordsStart() {
+        for paragraph in UnspacedParagraph.all {
+            let finder = TextAnchorFinder(texts: [paragraph.text])
+            for (word, range) in paragraph.words {
+                let inside = range.upperBound - 1
+                let share = (Double(inside) + 0.5) / Double(paragraph.text.utf16.count)
+                let gone = TextAnchor(before: "words the edit took", after: "and the ones after them", fraction: share)
+                let start = TextAnchorFinder.Result(
+                    place: TextPlace(chapter: 0, offset: range.lowerBound), finding: .guessed(.sameShare))
+                XCTAssertEqual(finder.find(gone, savedAt: TextPlace(chapter: 0, offset: inside)), start, word)
+                XCTAssertEqual(finder.find(gone, savedAt: TextPlace(chapter: 4, offset: 0)), start, "\(word), by its share")
+            }
+        }
+    }
+
+    /// The word painted as it is read is that word alone, not the rest of its paragraph.
+    func testTheWordPaintedIsTheWordRead() {
+        for paragraph in UnspacedParagraph.all {
+            for (word, range) in paragraph.words {
+                let painted = FormattedTextFollowPolicy.ranges(in: paragraph.text, at: range.lowerBound, cached: nil)
+                XCTAssertEqual(painted.word, range, word)
+            }
+        }
+    }
+
+    /// Lao, Khmer, and Burmese put no spaces between their words either: the end of a phrase is no longer taken to
+    /// the phrase's start.
+    func testLaoKhmerAndBurmeseWordsBeginInsideTheirPhrases() {
+        for phrase in ["ຂ້ອຍຮັກປະເທດລາວ", "ខ្ញុំស្រឡាញ់ប្រទេសកម្ពុជា", "ကျွန်တော်မြန်မာစာဖတ်သည်"] {
+            XCTAssertGreaterThan(phrase.snappedWordStart(at: phrase.utf16.count - 1), 0, phrase)
+        }
+    }
+
+    /// A name, a number, or a web address among such words is whole, as it is in English.
+    func testAWordInOtherLettersIsWholeAmongThem() {
+        let text = "我用iPhone读https://example.com/a-b的网页，共3.14页。"
+        for word in ["iPhone", "https://example.com/a-b", "3.14"] {
+            let range = (text as NSString).range(of: word)
+            for place in range.location..<NSMaxRange(range) {
+                XCTAssertEqual(String(text[text.wordRange(at: text.index(atUTF16Offset: place))]), word)
+            }
+        }
+    }
+
+    // MARK: - Every Text
+
+    /// The start of the word at `offset` by the rule of every place before B81: back to white space or the start.
+    private static func startByWhiteSpace(in text: String, at offset: Int) -> Int {
+        guard offset < text.utf16.count else { return offset }
+        var start = text.index(atUTF16Offset: offset)
+        while start > text.startIndex, !text[text.index(before: start)].isWhitespace { start = text.index(before: start) }
+        return text.utf16Offset(of: start)
+    }
+
+    /// Text with spaces between its words keeps every place it had: names, web addresses, emoji, marks of the
+    /// scripts without spaces (㎏, full-width digits, 「」) among other letters, and Korean words written in Chinese
+    /// characters, which keep their particles. The novel is asked at every 11th unit.
+    func testTextWithSpacesBetweenItsWordsKeepsEveryPlace() throws {
+        let lines = [
+            "Mr.\u{A0}Smith’s “well-known” café—don’t stop: https://example.com/a-b_c?d=e&f#g 👩‍👩‍👧 voila\u{300}.\r\n\r\nNext",
+            "« Où est l’arrêt ? »  Straßenbahnhaltestelle, 5\u{202F}kg, ¿qué tal?\tΚαλημέρα κόσμε. Привет, мир!",
+            "مرحبا بالعالم، كيف الحال؟ שלום עולם. नमस्ते दुनिया, कैसे हैं आप? வணக்கம் உலகம். Xin chào thế giới.",
+            "It weighs 5㎏ and costs ฿100, １００％ of 「Tower」’s price；Full（width）marks。 divide nothing.",
+            "그는 大韓民國은 민주공화국이라 하였고, 한자(漢字)는 어렵지만 『토지』는 쉽다고 말했다. 漢字語의 뜻",
+        ]
+        for line in lines {
+            let moved = (0...line.utf16.count).filter { line.snappedWordStart(at: $0) != Self.startByWhiteSpace(in: line, at: $0) }
+            XCTAssertEqual(moved, [], line)
+        }
+        let novel = try String(contentsOf: requireFile("pride.txt"), encoding: .utf8)
+        let moved = stride(from: 0, through: novel.utf16.count, by: 11).filter {
+            novel.snappedWordStart(at: $0) != Self.startByWhiteSpace(in: novel, at: $0)
+        }
+        XCTAssertEqual(moved, [])
+    }
+
+    /// In text that mixes the scripts no place moves forward, past the white space before it, or into a character
+    /// (a surrogate pair, a kana with its sound mark, a family of emoji).
+    func testNoPlaceMovesForwardOrIntoACharacter() {
+        let text = "\u{20BB7}野家でか\u{3099}っこういいiPhone👩‍👩‍👧を　買った。ก็\u{200B}ไปเที่ยว 한국어、ສະບາຍດີ မြန်မာ។ភាសាខ្មែរ ꆈꌠꉙ"
+        for place in 0...text.utf16.count {
+            let start = text.snappedWordStart(at: place)
+            XCTAssertTrue((Self.startByWhiteSpace(in: text, at: place)...place).contains(start), "\(place) went to \(start)")
+            XCTAssertEqual(text.utf16Offset(of: text.index(atUTF16Offset: start)), start, "inside a character")
+        }
+    }
+
+    /// On the white space just after a word a place gives that word, and after more white space no word.
+    func testAPlaceOnWhiteSpaceGivesTheWordJustBeforeIt() {
+        for (text, word) in [("one two  three", "two"), ("今日は　私　　が", "私")] {
+            let space = text.range(of: word)!.upperBound
+            XCTAssertEqual(String(text[text.wordRange(at: space)]), word)
+            XCTAssertTrue(text.wordRange(at: text.index(after: space)).isEmpty)
+        }
+    }
+
+    // MARK: - The Cost
+
+    /// A place deep in a paragraph of 100,000 characters with no space costs a look at the short stretch around it.
+    /// In a debug build 1,000 places took 0.02 to 0.2 seconds, and 6 to 8 by the rule before B81, which walked each
+    /// back to the paragraph's start.
+    func testAPlaceInAVeryLongParagraphCostsAShortLook() {
+        for paragraph in UnspacedParagraph.all {
+            let text = String(repeating: paragraph.text, count: 100_000 / paragraph.text.count + 1)
+            let started = Date()
+            for place in (text.utf16.count - 1_000)..<text.utf16.count { _ = text.snappedWordStart(at: place) }
+            XCTAssertLessThan(Date().timeIntervalSince(started), TestMachine.allowed(2), paragraph.language)
+        }
+    }
+
+    /// A run of over 1,000 characters with no white space is a file's data, not a word: a place deep in it begins
+    /// a word itself. A Kindle page asks for the whole of it, since it must not stand inside `&amp;`.
+    func testAPlaceDeepInALongRunStaysWhereItIs() {
+        let run = "data: " + String(repeating: "a", count: 3_000) + " end"
+        XCTAssertEqual(run.snappedWordStart(at: 6 + String.longestWord), 6)
+        XCTAssertEqual(run.snappedWordStart(at: 7 + String.longestWord), 7 + String.longestWord)
+        let whole = run.wordRange(at: run.index(atUTF16Offset: 2_000), within: .max)
+        XCTAssertEqual(run[whole].count, 3_000)
+    }
+
+    /// The dictionaries are kept for every thread that asks (a window, a book loading, an import), one at a time:
+    /// threads that ask at once get the places one thread gets.
+    func testThreadsThatAskAtOnceGetTheSamePlaces() {
+        let text = UnspacedParagraph.all.map(\.text).joined()
+        let alone = (0...text.utf16.count).map { text.snappedWordStart(at: $0) }
+        let agreed = OSAllocatedUnfairLock(initialState: 0)
+        DispatchQueue.concurrentPerform(iterations: 8) { _ in
+            let places = (0...text.utf16.count).map { text.snappedWordStart(at: $0) }
+            if places == alone { agreed.withLock { $0 += 1 } }
+        }
+        XCTAssertEqual(agreed.withLock { $0 }, 8)
+    }
+}
