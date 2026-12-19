@@ -78,5 +78,8 @@ package enum ReaderRefusal {
 
     /// The domains of damage that no type here names: what Foundation's XML parser says, which some readers let through as it is, and
     /// ZIPFoundation's error for compressed bytes that don't unpack, a type it keeps to itself.
-    private static let damageDomains = [XMLParser.errorDomain, "(extension in ZIPFoundation):Foundation.Data.CompressionError"]
+    private static let damageDomains = [
+        XMLParser.errorDomain,
+        "(extension in ZIPFoundation):Foundation.Data.CompressionError", // l10n: no (an error's domain)
+    ]
 }
