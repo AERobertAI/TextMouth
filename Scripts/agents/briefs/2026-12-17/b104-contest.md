@@ -60,6 +60,7 @@ Read, in this order:
 
 1. **Take stock.** List every place in both apps that moves VoiceOver's focus: the view, the control, and how it does it today. This list goes into your report.
 2. **Choose one way** and build it. Use it for the measured places. Places that already share their code gain it by themselves. Leave the others as they are, so that the three versions can be compared, and say in your report how yours would take them in.
+   **Add no new place, and change no place's control.** The user, December 19: "I would want the consistant solution first and I would designate the new focuses." Make it easy to add one later: a line or two at the view, naming its control.
 3. **Delete what it replaces**, and say how many lines the change adds and removes.
 4. **Unit tests with teeth** for every decision you can take out of the views: when to move, when to stop, what happens when the control never appears or goes away, and what happens after the listener moves. Each must fail with its rule undone.
 
