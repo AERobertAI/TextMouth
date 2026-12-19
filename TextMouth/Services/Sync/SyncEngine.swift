@@ -85,6 +85,8 @@ actor SyncEngine {
     private var baseline: SyncProjection
     /// The book and folder keys the baseline holds that the library lacked at launch, held until the first apply (R7).
     private var launchHold = SyncLaunchHold()
+    /// Whether the library holds the last merge in memory alone, as it could not be saved.
+    private var isMergeUnsaved = false
     private var cursors: SyncCursors
     /// Whether this device must publish a snapshot at its next exchange: it is new, or restored.
     private var snapshotDue: Bool
@@ -276,6 +278,23 @@ actor SyncEngine {
         let opening = !launchHold.hasObserved
         launchHold.observeLaunch(baseline: baseline, now: projection)
         var changes = SyncMerge.changes(from: baseline, to: projection, hold: launchHold)
+        // The rows the store has and this baseline doesn't: at launch they are copies from before it forgot them.
+        let newRows = Set(changes.keys.filter { isNewToBaseline($0) })
+        if opening || isMergeUnsaved {
+            var measured = baseline
+            measured.absorb(SyncMerge.changesOfAMerge(
+                among: changes, in: library, feeds: feeds, held: heldContents(), winners: registers,
+                isByHand: { projection.byHand.contains($0) }, isNewRow: { newRows.contains($0) }
+            ))
+            changes = SyncMerge.changes(from: measured, to: projection, hold: launchHold)
+            // A library just read from its file holds that merge for good. One that could not be saved can still lose
+            // it, so the baseline, which is saved, must not say it is there: with the older library read at the next
+            // start, the lack of it would be taken for a person's change.
+            if opening, measured != baseline {
+                baseline = measured
+                try local.saveBaseline(baseline)
+            }
+        }
 
         // A mass removal is not a person's: index recovery or a wrong folder empties the library, or the
         // feeds (FR56), at once. Books and feeds are each measured against their own number.
@@ -306,7 +325,8 @@ actor SyncEngine {
         let recorded = try append(ordered.map { key, value in
             PendingChange(
                 key: key, value: value, byHand: projection.byHand.contains(key),
-                recovering: joining || (joiningFeeds && key.feedID != nil), staysHere: staying.contains(key)
+                recovering: joining || (joiningFeeds && key.feedID != nil) || (opening && newRows.contains(key)),
+                staysHere: staying.contains(key)
             )
         }, updatingBaseline: true)
         if outbox.device.hasRecordedLibrary != true {
@@ -318,6 +338,12 @@ actor SyncEngine {
         }
         try stopAfter?(.record)
         return SyncRecordResult(recorded: recorded, heldRemovals: heldBooks.count, heldFeedRemovals: heldFeeds.count)
+    }
+
+    /// Whether `key` is about a row that lives in the store while the baseline knows no such row.
+    private func isNewToBaseline(_ key: SyncKey) -> Bool {
+        guard let presence = key.rowPresence, baseline.values[presence] == nil, let winner = registers.entries[presence] else { return false }
+        return !presence.marksRemoval(winner.value)
     }
 
     /// The removals of one kind (`isKind`: the presence keys of books, or of feeds) that `changes`
@@ -577,6 +603,7 @@ actor SyncEngine {
         }
         // The baseline takes the winning entry of each applied key, through `absorbApplied` alone.
         baseline.absorbApplied(keys, from: registers, own: own)
+        isMergeUnsaved = !application.appliedKeys.isEmpty && application.appliedKeys.isDisjoint(with: keys)
         try local.saveBaseline(baseline)
         // A host that deferred the folder change still holds the original
         // row. Publishing the fold now would forget it in the baseline.

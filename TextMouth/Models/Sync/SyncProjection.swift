@@ -195,6 +195,12 @@ extension SyncKey {
         return nil
     }
 
+    /// The key that says the row this key is about is there: the book's, the folder's, or the feed's own
+    /// `presence`; nil for an option of the reading list.
+    var rowPresence: SyncKey? {
+        bookID.map { .book($0, .presence) } ?? folderID.map { .folder($0, .presence) } ?? feedID.map { .feed($0, .presence) }
+    }
+
     /// Whether `value`, under this key, is a removal mark: of a book or a
     /// bookmark or a place on the reading list or a feed (`.null`), or of a folder
     /// (`.null`, or the ID of the folder it was folded into). Any other
@@ -651,6 +657,45 @@ struct SyncLaunchHold: Sendable {
 // MARK: - What changed
 
 extension SyncMerge {
+    /// Which of `changes`, the differences of `library` from its baseline, a merge made and no person: the merge put
+    /// them in the library, and then the baseline never took them, as TextMouth stopped before that (a merge can wait
+    /// for minutes while books download) or the library could not be saved. They belong in the baseline and are sent to
+    /// nobody. Sent, they would be dated now, so they would win over what another device has changed since, and undo
+    /// a deletion made there.
+    ///
+    /// The merge made of `library` again tells them apart: whatever it leaves as it is, it can have put there.
+    /// - Parameters:
+    ///   - isByHand: whether a person edited the value under a key by hand.
+    ///   - isNewRow: whether a key is about a row that the store has and the baseline doesn't. What such a row lacks is
+    ///     what could not land: a voice this device doesn't have, a folder that has yet to arrive.
+    /// - Returns: what the baseline is to take. Where the library's reading list is the store's, that is the store's
+    ///   order key of each of its books, so a book added since is placed among those.
+    static func changesOfAMerge(
+        among changes: [SyncKey: JSONValue], in library: Library, feeds: [Feed]?, held: [UUID: SyncContent],
+        winners: SyncRegisters, isByHand: (SyncKey) -> Bool, isNewRow: (SyncKey) -> Bool
+    ) -> [SyncEntry] {
+        guard !changes.isEmpty, !winners.entries.isEmpty else { return [] }
+        // Every voice counts as there: one that isn't is found by the row that lacks it.
+        let again = apply(winners, to: library, feeds: feeds, voices: nil, held: held)
+        var made: [SyncEntry] = changes.compactMap { key, value in
+            guard var entry = winners.entries[key], entry.byHand || !isByHand(key) else { return nil }
+            if case .readingList = key { return nil }
+            let isMade = key.marksRemoval(value)
+                ? key.marksRemoval(entry.value)
+                : (value == .null && isNewRow(key))
+                    || (again.appliedKeys.contains(key) && SyncValueCoding.isSame(value, again.ownValues[key] ?? entry.value, for: key))
+            entry.value = value
+            return isMade ? entry : nil
+        }
+        if again.library.readingList.bookIDs == library.readingList.bookIDs {
+            made += winners.entries.values.filter { entry in
+                if case .readingList = entry.key { return again.appliedKeys.contains(entry.key) }
+                return false
+            }
+        }
+        return made
+    }
+
     /// The keys whose values differ between `baseline` (the library as last
     /// recorded or applied) and `now`, with the value each has now: the
     /// entries to stamp. A book or folder gone from `now` is a `.null`

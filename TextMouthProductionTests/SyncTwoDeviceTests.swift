@@ -170,6 +170,80 @@ final class SyncTwoDeviceTests: XCTestCase {
         XCTAssertEqual(entry?.value, SyncValueCoding.id(talks.id), "what the person last chose stands")
     }
 
+    /// The iPhone saves its library with a merge in it, and TextMouth stops before the sync's own record takes that, as
+    /// when it is closed while books download. At the next start nothing of the merge is sent as a change made on the
+    /// iPhone; a change the listener did make there is.
+    func testAMergeIsNotSentBackAfterAStopBeforeTheBaselineHasIt() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("two-devices-stopped-apply"))
+        let talks = BookFolder(name: "Talks")
+        let known = SyncTestFixtures.book(title: "Tide Tables", folderPath: talks.fullPath), other = SyncTestFixtures.book(title: "Harbor Signals")
+        var onMac = SyncTestFixtures.library(books: [known, other], folders: [talks])
+        onMac.readingList.bookIDs = [known.id, other.id]
+        try await world.mac.engine.record(library: onMac)
+        for book in onMac.books { try await world.mac.engine.recordContent(SyncTestFixtures.content(of: book), for: book.id) }
+        _ = try await world.sync(world.mac.engine, holding: onMac)
+        let shared = try await world.sync(world.phone.engine, holding: Library()).library
+
+        // On the Mac: another title, another order, a folder deleted, and a new book with a voice the iPhone lacks.
+        var new = SyncTestFixtures.book(title: "Signal Flags")
+        new.localVoiceID = "only on the Mac"
+        onMac.books[0].title = "Tide Tables, Revised"
+        onMac.books[0].folderPath = ""
+        onMac.folders = []
+        onMac.books.append(new)
+        onMac.readingList.bookIDs = [other.id, new.id, known.id]
+        try await world.mac.engine.record(library: onMac)
+        try await world.mac.engine.recordContent(SyncTestFixtures.content(of: new), for: new.id)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        let application = await world.phone.engine.application(for: shared, voices: ["only on the iPhone"])
+        var merged = application.library
+        merged.books += application.booksToAdd.map(\.book)
+        XCTAssertEqual(merged.readingList.bookIDs, onMac.readingList.bookIDs)
+        try world.restart(\.phone)
+        merged.books[1].author = "Changed on the iPhone"
+        let sent = try await world.phone.engine.record(library: merged)
+        XCTAssertEqual(sent.recorded, 1, "the author alone")
+        let again = try await world.phone.engine.record(library: merged)
+        XCTAssertEqual(again.recorded, 0)
+
+        _ = try await world.sync(world.phone.engine, holding: merged, voices: ["only on the iPhone"])
+        let mac = try await world.sync(world.mac.engine, holding: onMac).library
+        XCTAssertEqual(mac.books.first { $0.id == new.id }?.localVoiceID, "only on the Mac")
+        XCTAssertEqual(mac.books.first { $0.id == merged.books[1].id }?.author, "Changed on the iPhone")
+        XCTAssertEqual(mac.readingList, onMac.readingList)
+        XCTAssertEqual(mac.folders, [])
+    }
+
+    /// A merge that is in the iPhone's library, which then can't be saved, is not sent as changes made there; nor is
+    /// the older library that the next start reads, which would undo the Mac's change.
+    func testAMergeThatCouldNotBeSavedIsNeverSentEitherWay() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("two-devices-unsaved-apply"))
+        let book = SyncTestFixtures.book(title: "Tide Tables")
+        var onMac = SyncTestFixtures.library(books: [book])
+        try await world.mac.engine.record(library: onMac)
+        try await world.mac.engine.recordContent(SyncTestFixtures.content(of: book), for: book.id)
+        _ = try await world.sync(world.mac.engine, holding: onMac)
+        let shared = try await world.sync(world.phone.engine, holding: Library()).library
+        onMac.books[0].title = "Tide Tables, Revised"
+        _ = try await world.sync(world.mac.engine, holding: onMac)
+
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        let application = await world.phone.engine.application(for: shared, voices: nil)
+        XCTAssertEqual(application.library.books.map(\.title), ["Tide Tables, Revised"])
+        try await world.phone.engine.didApply(application, keys: [])
+        for _ in 0..<2 {
+            let sent = try await world.phone.engine.record(library: application.library)
+            XCTAssertEqual(sent.recorded, 0)
+        }
+        try world.restart(\.phone)
+        let sent = try await world.phone.engine.record(library: shared)
+        XCTAssertEqual(sent.recorded, 0)
+        let phone = try await world.sync(world.phone.engine, holding: shared)
+        XCTAssertEqual(phone.library.books.map(\.title), ["Tide Tables, Revised"])
+    }
+
     /// A second device joins with the Reading List's options as TextMouth comes, which are nobody's choice: the first
     /// device keeps the ones a person chose there before it synced, and the second takes them.
     func testAJoiningDeviceKeepsTheReadingListsOptions() async throws {
