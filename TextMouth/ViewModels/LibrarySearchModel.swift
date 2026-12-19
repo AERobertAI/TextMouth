@@ -299,7 +299,7 @@ final class LibrarySearchModel: ObservableObject {
         guard scope == .shownPlace, let shownPlace else { return status.text }
         switch status {
         case .idle:
-            return LibrarySearchWording.inPlace(shownPlace.name, BookSearchWording.fieldLabel)
+            return LibrarySearchWording.idleInPlace(shownPlace.name)
         case .searching:
             return LibrarySearchWording.inPlace(shownPlace.name, status.text)
         default:
@@ -535,11 +535,26 @@ final class LibrarySearchModel: ObservableObject {
     /// the front, the Library's window having moved meanwhile. A new
     /// place must not leave the old place's matches under its name.
     func refreshShownPlace() {
-        let needsRows = scope == .shownPlace && !query.isEmpty
-        let current = (needsRows ? source.shownPlace : source.choice ?? source.shownPlace)()
-        guard current != shownPlace else { return }
+        // The place's kind and name alone (`LibrarySearchSource.choice`): no
+        // view is listed just to name it.
+        let current = (source.choice ?? source.shownPlace)()
+        let isTheSame: Bool
+        switch (current, shownPlace) {
+        case (nil, nil):
+            isTheSame = true
+        case (let current?, let shown?):
+            isTheSame = current.isTheSamePlace(as: shown)
+        default:
+            isTheSame = false
+        }
+        // The same folder or view keeps the results listed, though a view
+        // lists other rows by now: coming back from a book a result opened
+        // changes Unopened and Recently Opened, and the row the listener
+        // left must still be there under VoiceOver (DR01's check). The next
+        // search reads the view's rows anew.
+        guard !isTheSame else { return }
         shownPlace = current
-        if needsRows { changeSelection() }
+        if scope == .shownPlace, !query.isEmpty { changeSelection() }
     }
 
     /// A selection change invalidates even visible results. In particular,

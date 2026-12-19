@@ -339,7 +339,7 @@ final class LibrarySearchScopeModelTests: XCTestCase {
         model.scope = .shownPlace
         XCTAssertEqual(model.fieldPrompt, BookSearchWording.fieldLabel)
         XCTAssertEqual(model.fieldHint, LibrarySearchWording.folderChoice("Trees"))
-        XCTAssertTrue(model.statusLine.hasPrefix("In Trees: "))
+        XCTAssertEqual(model.statusLine, "Type text to find in Trees.")
         model.query = "needle"
         XCTAssertEqual(model.statusLine, LibrarySearchWording.inPlace("Trees", model.status.text))
         await waitForSearch(model)
@@ -363,6 +363,46 @@ final class LibrarySearchScopeModelTests: XCTestCase {
         XCTAssertEqual(model.status.text, expected)
         XCTAssertEqual(said.lines.last, expected)
         XCTAssertTrue(expected.hasPrefix("In Trees: "), "Actual: \(expected)")
+    }
+
+    /// Coming back to the same view keeps the results, though the view
+    /// lists other rows by now, as Unopened and Recently Opened do once a
+    /// result's book was opened: no new search runs, so the row the listener
+    /// left is still there. A view of another name is another place.
+    func testReturningToTheSameViewWithOtherRowsKeepsTheResults() async {
+        let oak = makeSearchBook("Oak")
+        let library = FakeLibrary(
+            place: LibrarySearchPlace(kind: .view(listed: [oak.id]), name: "Unopened"), books: [oak]
+        )
+        let model = makeModel(library)
+        model.scope = .shownPlace
+        model.query = "needle"
+        await waitForSearch(model)
+        let searches = library.requests.count
+        let status = model.status
+
+        library.place = LibrarySearchPlace(kind: .view(listed: []), name: "Unopened")
+        model.refreshShownPlace()
+        await waitForSearch(model)
+        XCTAssertEqual(library.requests.count, searches, "The same view was searched again on return")
+        XCTAssertEqual(model.status, status)
+
+        library.place = LibrarySearchPlace(kind: .view(listed: []), name: "Read Later")
+        model.refreshShownPlace()
+        await waitForSearch(model)
+        XCTAssertEqual(library.requests.count, searches + 1)
+        XCTAssertEqual(library.requests.last?.place?.name, "Read Later")
+    }
+
+    /// The same place is the same folder, or a view of the same name
+    /// whatever it lists; a folder and a view of one name are two places.
+    func testAPlaceIsTheSameWhateverItsViewLists() {
+        let unopened = LibrarySearchPlace(kind: .view(listed: [UUID()]), name: "Unopened")
+        XCTAssertTrue(unopened.isTheSamePlace(as: LibrarySearchPlace(kind: .view(listed: []), name: "Unopened")))
+        XCTAssertFalse(unopened.isTheSamePlace(as: LibrarySearchPlace(kind: .view(listed: []), name: "Recently Opened")))
+        XCTAssertFalse(unopened.isTheSamePlace(as: LibrarySearchPlace(kind: .folder(path: "Unopened"), name: "Unopened")))
+        XCTAssertTrue(trees.isTheSamePlace(as: trees))
+        XCTAssertFalse(trees.isTheSamePlace(as: LibrarySearchPlace(kind: .folder(path: "Shelf/Trees"), name: "Trees")))
     }
 
     /// Returning to a narrowed search after a rename, deletion or view

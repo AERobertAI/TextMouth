@@ -202,6 +202,12 @@ enum LibrarySearchWording {
         InterfaceText.line("librarySearch.inPlace", "In \(name): \(status)")
     }
 
+    /// Said before anything is typed, when the search is kept to a place.
+    static func idleInPlace(_ name: String) -> String {
+        // Translators: Status line of Search Library before anything is typed, when "Search in" is set to one folder or one library view. %@ is the folder's or view's name.
+        InterfaceText.line("librarySearch.idleInPlace", "Type text to find in \(name).")
+    }
+
     /// Said when the place searched holds no book with a text to search.
     static func noBooksInPlace(_ name: String) -> String {
         // Translators: Status line of Search Library when the folder or view chosen in "Search in" holds no book whose text can be searched. %@ is the folder's or view's name.
