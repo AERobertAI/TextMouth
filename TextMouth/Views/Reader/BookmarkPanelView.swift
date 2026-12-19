@@ -880,7 +880,7 @@ private struct RequestedVoiceOverFocus: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .modifier(InitialVoiceOverFocusModifier(isTarget: isTarget, delay: request.voiceOverDelay))
+            .modifier(InitialVoiceOverFocusModifier(isTarget: isTarget))
             .id(isTarget ? request.serial : 0)
     }
 }

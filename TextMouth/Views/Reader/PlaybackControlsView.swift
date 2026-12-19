@@ -6,10 +6,14 @@ struct PlaybackControlsView: View {
     /// Settings are a separate observable object from the reader. Observing
     /// both is required for already-open playback bars to reflect changes.
     @ObservedObject private var settingsViewModel: SettingsViewModel
+    /// The state the window's root declared its default VoiceOver focus with, which Play is bound to; nil in a view
+    /// that stands alone.
+    private let playFocus: AccessibilityFocusState<Bool>.Binding?
 
-    init(viewModel: ReaderViewModel) {
+    init(viewModel: ReaderViewModel, playFocus: AccessibilityFocusState<Bool>.Binding? = nil) {
         self.viewModel = viewModel
         self.settingsViewModel = viewModel.settingsViewModel
+        self.playFocus = playFocus
     }
 
     var body: some View {
@@ -33,8 +37,7 @@ struct PlaybackControlsView: View {
                     .font(.title)
             }
             .accessibilityLabel(playPauseLabel)
-            .accessibilityIdentifier(voiceOverFocusID)
-            .background(StandardVoiceOverFocus())
+            .modifier(InitialVoiceOverFocusModifier(isTarget: true, defaultFocus: playFocus))
             .buttonStyle(.plain)
 
             // Skip forward

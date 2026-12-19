@@ -36,8 +36,7 @@ struct LibrarySearchWindowView: View {
                 .focused($isFieldFocused)
                 .accessibilityLabel(LibrarySearchWording.fieldLabel)
                 .accessibilityHint(LibrarySearchWording.fieldHint)
-                .accessibilityIdentifier(voiceOverFocusID)
-                .background(VoiceOverFocus(delay: 1.2))
+                .modifier(InitialVoiceOverFocusModifier(isTarget: true))
                 // Return takes the keyboard to the first result, ready for
                 // the arrows and Return to open it.
                 .onSubmit(selectFirstResult)

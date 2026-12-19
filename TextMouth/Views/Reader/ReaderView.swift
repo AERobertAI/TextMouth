@@ -22,10 +22,14 @@ struct ReaderView: View {
     @StateObject private var transcription = TranscriptionPresenter()
     /// Closes this reader's window, for Close in the cloud download view.
     @Environment(\.dismissWindow) private var dismissWindow
+    /// Whether VoiceOver is on Play. The window's default focus is declared with it, so that the system lands there
+    /// by itself when the window opens on a book that has loaded.
+    @AccessibilityFocusState private var voiceOverIsOnPlay: Bool
 
     var body: some View {
         let _ = ViewBodyCounter.record("ReaderView")
         readerContent
+            .voiceOverDefaultFocus($voiceOverIsOnPlay)
             .toolbar { toolbarItems }
             .onAppear {
                 viewModel.soundEffectService = soundEffectService
@@ -92,7 +96,7 @@ struct ReaderView: View {
                 Divider()
 
                 // Playback controls
-                PlaybackControlsView(viewModel: viewModel)
+                PlaybackControlsView(viewModel: viewModel, playFocus: $voiceOverIsOnPlay)
             }
         }
     }

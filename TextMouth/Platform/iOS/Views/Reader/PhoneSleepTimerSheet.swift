@@ -24,6 +24,8 @@ struct PhoneSleepTimerSheet: View {
     @State private var customText: String
     /// Where VoiceOver's focus is asked to go.
     @AccessibilityFocusState private var focus: PhoneSleepTimerChoice?
+    /// The button VoiceOver lands on as the sheet opens: the last timer used. Fixed at the opening.
+    private let openingFocus: PhoneSleepTimerChoice
     /// Closes the sheet.
     @Environment(\.dismiss) private var dismiss
 
@@ -34,6 +36,7 @@ struct PhoneSleepTimerSheet: View {
         _isActive = State(initialValue: reader.sleepTimerService.isActive)
         let minutes = PhoneSleepTimerModel.openingCustomMinutes(lastUsed: reader.sleepTimerService.lastUsedDuration)
         _customText = State(initialValue: String(minutes))
+        openingFocus = PhoneSleepTimerModel.openingFocus(lastUsed: reader.sleepTimerService.lastUsedDuration)
     }
 
     /// The timer service, which every reader shares.
@@ -57,10 +60,10 @@ struct PhoneSleepTimerSheet: View {
                     newTimer
                     stopAt
                 }
-                .task {
-                    let target = PhoneSleepTimerModel.openingFocus(lastUsed: service.lastUsedDuration)
-                    PhoneListFocus.focus(target, proxy: proxy, state: $focus)
-                }
+                // The list makes only the rows on screen, so the opening row is scrolled into being before VoiceOver
+                // is to land on it.
+                .onAppear { proxy.scrollTo(openingFocus) }
+                .voiceOverLands(on: openingFocus, $focus) { proxy.scrollTo(openingFocus) }
             }
             .navigationTitle(PhoneSleepTimerVocabulary.title)
             .navigationBarTitleDisplayMode(.inline)
@@ -75,6 +78,8 @@ struct PhoneSleepTimerSheet: View {
                 isActive = running
             }
         }
+        // The system lands VoiceOver on the opening button by itself; `voiceOverLands` above asks only if it didn't.
+        .accessibilityDefaultFocus($focus, openingFocus)
     }
 
     // MARK: The sections

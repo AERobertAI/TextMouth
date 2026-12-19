@@ -107,7 +107,7 @@ struct ImportDecisionSheet: View {
             OperationFailureNotice(message: failureMessage)
             HStack {
                 choiceButton(.keepBoth, shortcut: .defaultAction, answer: .keepBoth)
-                    .firstQuestionControl($firstControlFocused, movingVoiceOver: takesFocus, after: voiceOverDelay)
+                    .firstQuestionControl($firstControlFocused, movingVoiceOver: takesFocus)
                 choiceButton(.replaceExisting(acrossKinds: wording.replacesAcrossKinds), answer: .replaceExisting)
                 Spacer()
                 choiceButton(.cancelDuplicate, shortcut: .cancelAction, answer: .cancel)
@@ -116,7 +116,7 @@ struct ImportDecisionSheet: View {
             OperationFailureNotice(message: failureMessage)
             HStack {
                 choiceButton(.keepOriginal, shortcut: .cancelAction, answer: .cancel)
-                    .firstQuestionControl($firstControlFocused, movingVoiceOver: takesFocus, after: voiceOverDelay)
+                    .firstQuestionControl($firstControlFocused, movingVoiceOver: takesFocus)
                 Spacer()
                 if let deletion = wording.originalFile {
                     choiceButton(.deleteOriginal(deletion), role: .destructive, answer: .deleteOriginal)
@@ -126,7 +126,7 @@ struct ImportDecisionSheet: View {
             TextField(ImportDecisionChoiceWording.folderNameLabel, text: $folderName)
                 .textFieldStyle(.roundedBorder)
                 .accessibilityLabel(ImportDecisionChoiceWording.folderNameLabel)
-                .firstQuestionControl($firstControlFocused, movingVoiceOver: takesFocus, after: voiceOverDelay)
+                .firstQuestionControl($firstControlFocused, movingVoiceOver: takesFocus)
             OperationFailureNotice(message: failureMessage)
             HStack {
                 choiceButton(.createFolder, shortcut: .defaultAction, answer: .createFolder(named: folderName))
@@ -138,7 +138,7 @@ struct ImportDecisionSheet: View {
             OperationFailureNotice(message: failureMessage)
             HStack {
                 choiceButton(.transcribe, shortcut: .defaultAction, answer: .transcribe)
-                    .firstQuestionControl($firstControlFocused, movingVoiceOver: takesFocus, after: voiceOverDelay)
+                    .firstQuestionControl($firstControlFocused, movingVoiceOver: takesFocus)
                 Spacer()
                 choiceButton(.notNow, shortcut: .cancelAction, answer: .cancel)
             }
@@ -340,14 +340,9 @@ extension ImportDecision.ZipBatch {
 
 private extension View {
     /// Marks the sheet's first control: keyboard focus goes to it when a
-    /// question appears, and, when `movesVoiceOver`, VoiceOver moves to it
-    /// after `delay`.
-    func firstQuestionControl(
-        _ focus: FocusState<Bool>.Binding,
-        movingVoiceOver movesVoiceOver: Bool,
-        after delay: TimeInterval
-    ) -> some View {
+    /// question appears, and, when `movesVoiceOver`, VoiceOver lands on it.
+    func firstQuestionControl(_ focus: FocusState<Bool>.Binding, movingVoiceOver movesVoiceOver: Bool) -> some View {
         focused(focus)
-            .modifier(InitialVoiceOverFocusModifier(isTarget: movesVoiceOver, delay: delay))
+            .modifier(InitialVoiceOverFocusModifier(isTarget: movesVoiceOver))
     }
 }

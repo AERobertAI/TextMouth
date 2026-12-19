@@ -308,6 +308,9 @@ struct LibraryView: View {
     /// Library window again, for a book opened from Finder: the list comes
     /// back as soon as the window is on screen or key.
     @State private var isWindowClosed = false
+    /// Whether VoiceOver is on the window's first control: Continue, else the time bar, else Add to Library
+    /// (`preferredFocusTarget`). The window's default focus is declared with it, so the system lands there by itself.
+    @AccessibilityFocusState private var voiceOverIsOnFirstControl: Bool
 
     var body: some View {
         Group {
@@ -317,6 +320,7 @@ struct LibraryView: View {
                 libraryContent
             }
         }
+        .voiceOverDefaultFocus($voiceOverIsOnFirstControl)
         // Outside the list, so the window is followed while it is closed too.
         .background(WindowAccessor(
             onWindowFound: { window in
@@ -468,8 +472,8 @@ struct LibraryView: View {
                     defaultAudioSpeed: settingsViewModel.defaultAudioSpeed,
                     booksInCloud: cloudStates.countInTheCloud(allBooks),
                     booksKept: cloudStates.countKept(allBooks, in: keptBooks),
-                    focusIdentifier: focusTarget == .timeSummary ? voiceOverFocusID : nil,
-                    shouldTriggerFocus: focusTarget == .timeSummary,
+                    takesFirstVoiceOverFocus: focusTarget == .timeSummary,
+                    defaultFocus: $voiceOverIsOnFirstControl,
                     livePositions: libraryViewModel.livePositions,
                     feedSummary: summary,
                     feedCount: summary == nil ? LibraryFeedsSectionRows.feeds(at: location, center: feedFolders.center).count : 0
@@ -1110,8 +1114,7 @@ struct LibraryView: View {
                 for: lastBook, wpm: settingsViewModel.wordsPerMinute, defaultAudioSpeed: settingsViewModel.defaultAudioSpeed
             ))
             .accessibilityHint(LibraryListWording.continueHint)
-            .accessibilityIdentifier(voiceOverFocusID)
-            .background(StandardVoiceOverFocus(delay: 1.2))
+            .modifier(InitialVoiceOverFocusModifier(isTarget: true, defaultFocus: $voiceOverIsOnFirstControl))
         }
     }
 
@@ -2172,23 +2175,10 @@ struct LibraryView: View {
         }
         .accessibilityLabel(AddToLibraryWording.buttonLabel)
         .accessibilityHint(AddToLibraryWording.buttonHint)
-        .modifier(LibraryFocusTargetModifier(
-            isEnabled: focusTarget == .importButton
+        .modifier(InitialVoiceOverFocusModifier(
+            isTarget: focusTarget == .importButton,
+            defaultFocus: $voiceOverIsOnFirstControl
         ))
-    }
-
-    private struct LibraryFocusTargetModifier: ViewModifier {
-        let isEnabled: Bool
-
-        func body(content: Content) -> some View {
-            if isEnabled {
-                content
-                    .accessibilityIdentifier(voiceOverFocusID)
-                    .background(StandardVoiceOverFocus(delay: 1.2))
-            } else {
-                content
-            }
-        }
     }
 
     /// Move the currently selected book up or down in the order the list
