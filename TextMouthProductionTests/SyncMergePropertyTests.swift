@@ -180,8 +180,16 @@ private struct SyncHistory {
             engine = try SyncEngine(local: files, identity: identity, now: { Date(timeIntervalSince1970: time) })
         }
 
-        /// The same winning entries a snapshot would carry.
-        var entries: [SyncEntry] { Array(files.loadRegisters().entries.values) }
+        /// The same winning entries a snapshot would carry: the
+        /// registers' file, with the change files a quit kept out of it,
+        /// which the engine puts back as it opens.
+        var entries: [SyncEntry] {
+            var winners = files.loadRegisters()
+            if let state = files.loadDevice() {
+                winners.merge(SyncOutbox(local: files, device: state).entries(after: winners.throughSeq))
+            }
+            return Array(winners.entries.values)
+        }
 
         /// A quit between the outbox and baseline must survive outbox replay.
         mutating func record(quit: Bool = false) async throws {
@@ -357,9 +365,12 @@ private struct SyncHistory {
             try await device.record()
             let moved = F.entry(.book(row.id, .folder), SyncValueCoding.id(other), wall: 10)
             try await device.receive(F.presence(of: row, wall: 10) + [moved] + (variant ? [presence] : []), time: 110)
-            let waited = device.library.books.isEmpty
+            // The book is in view at once, at the top level, and goes
+            // to its folder when that arrives. Had this device sent the
+            // top level as a move of its own, the book would stay there.
+            let inView = device.library.books.map(\.folderPath) == [""]
             try await device.receive([name, presence], time: 120)
-            return waited && device.library.books.first?.folderPath == name.value.stringValue ? nil : "premature root"
+            return inView && device.library.books.first?.folderPath == name.value.stringValue ? nil : "hidden or misplaced book"
         case .childFirst:
             var device = try Device(3, root: root, library: library, time: 100)
             try await device.record()
