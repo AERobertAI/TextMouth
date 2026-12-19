@@ -272,7 +272,7 @@ struct PhoneLibraryView: View {
         }
         // The removal question, or why Remove Download kept a book's download (FR46), as the Mac shows it: one alert
         // modifier for both, since this screen stays under every screen pushed over it, the reader and its sheets.
-        .alert(
+        .phoneAlert(
             alert?.title ?? "",
             isPresented: Binding(
                 get: { alert != nil },

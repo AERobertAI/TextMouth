@@ -676,6 +676,27 @@ final class LibraryViewModel: ObservableObject {
     private struct WaitingAlert {
         let message: String
         let title: String?
+        /// An alert with its own buttons stays with its presenter. Only
+        /// its place in this same queue belongs to the library (B101).
+        var presenter: UUID?
+    }
+
+    /// The phone presenter whose alert has the screen until it closes.
+    @Published private(set) var phoneAlertPresenter: UUID?
+
+    /// A screen asks for its alert or goes away. A hidden screen must
+    /// never hold a turn. It can ask again on its next appearance.
+    func requestPhoneAlert(_ id: UUID, showing: Bool) {
+        if showing {
+            guard phoneAlertPresenter != id, !waitingAlerts.contains(where: { $0.presenter == id }) else { return }
+            waitingAlerts.append(WaitingAlert(message: "", title: nil, presenter: id))
+            presentWaiting()
+        } else if phoneAlertPresenter == id {
+            phoneAlertPresenter = nil
+            VoiceOverAnnouncer.afterSheetCloses { [weak self] in self?.alertHasClosed() }
+        } else {
+            waitingAlerts.removeAll { $0.presenter == id }
+        }
     }
 
     /// Says `message` in the library alert, which a Library window, or the
@@ -765,7 +786,7 @@ final class LibraryViewModel: ObservableObject {
     /// Takes the library alert as gone, a moment after it was closed, and
     /// brings what waited for it.
     private func alertHasClosed() {
-        guard !showError else { return }
+        guard !showError, phoneAlertPresenter == nil else { return }
         isAlertUp = false
         bringWhatWaits()
     }
@@ -800,7 +821,15 @@ final class LibraryViewModel: ObservableObject {
             return
         }
         guard let oldest = waitingAlerts.first else { return }
-        let together = waitingAlerts.prefix { $0.title == oldest.title }
+        // A Delete question, for example, cannot join a group of
+        // errors even when both use the default title.
+        if let presenter = oldest.presenter {
+            waitingAlerts.removeFirst()
+            isAlertUp = true
+            phoneAlertPresenter = presenter
+            return
+        }
+        let together = waitingAlerts.prefix { $0.presenter == nil && $0.title == oldest.title }
         waitingAlerts.removeFirst(together.count)
         // Release the slice's backing storage when the queue drains.
         if waitingAlerts.isEmpty { waitingAlerts = [] }

@@ -49,10 +49,12 @@ struct PhoneSyncSettingsSection: View {
                         onCancellation: { statusIsFocused = true }
                     )
             }
-            .alert(SyncWording.stopQuestion(isPhone: true, onlyInCloud: steps.onlyInCloud), isPresented: $steps.isAskingToStop) {
+            .phoneAlert(SyncWording.stopQuestion(isPhone: true, onlyInCloud: steps.onlyInCloud), isPresented: $steps.isAskingToStop) {
                 // Cancel is first, so the safe choice is the one VoiceOver reaches first.
                 Button(PhoneAppWording.cancel, role: .cancel) {}
                 Button(SyncWording.stopButton, role: .destructive) { steps.confirmStop() }
+            } message: {
+                EmptyView()
             }
         // The status line and its details are one element, so VoiceOver reads where sync stands in one go.
         VStack(alignment: .leading, spacing: 2) {

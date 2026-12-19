@@ -83,3 +83,62 @@ private struct PhoneLibraryErrorAlert: ViewModifier {
             }
     }
 }
+
+/// An alert over the navigation stack keeps its own data and actions,
+/// but waits for the same turn as the library alert (B101, B115). Alerts
+/// inside a sheet already have the screen through that sheet.
+private struct PhoneAlertTurn<Content: View>: View {
+    @Binding var requested: Bool
+    @ViewBuilder let content: (Binding<Bool>) -> Content
+    @State private var id = UUID()
+    @State private var hasTurn = false
+    @State private var isVisible = false
+
+    /// Subscribe only to changes of presenter. Observing all of the
+    /// library here would redraw every screen at each playback checkpoint.
+    var body: some View {
+        let library = TextMouthAppDelegate.model.library
+        content(Binding(
+            get: { hasTurn && requested },
+            set: { if !$0 && hasTurn { requested = false } }
+        ))
+        .onReceive(library.$phoneAlertPresenter) { owner in
+            hasTurn = owner == id
+        }
+        .onAppear {
+            isVisible = true
+            if requested { library.requestPhoneAlert(id, showing: true) }
+        }
+        .onChange(of: requested) { _, showing in
+            if isVisible { library.requestPhoneAlert(id, showing: showing) }
+        }
+        .onDisappear {
+            isVisible = false
+            library.requestPhoneAlert(id, showing: false)
+        }
+    }
+}
+
+extension View {
+    /// A root alert whose buttons and message use the original payload.
+    func phoneAlert<Item, Actions: View, Message: View>(
+        _ title: String, isPresented: Binding<Bool>, presenting item: Item?,
+        @ViewBuilder actions: @escaping (Item) -> Actions,
+        @ViewBuilder message: @escaping (Item) -> Message
+    ) -> some View {
+        PhoneAlertTurn(requested: isPresented) { turn in
+            self.alert(title, isPresented: turn, presenting: item, actions: actions, message: message)
+        }
+    }
+
+    /// A root alert with no separate payload, such as a Settings failure.
+    func phoneAlert<Actions: View, Message: View>(
+        _ title: String, isPresented: Binding<Bool>,
+        @ViewBuilder actions: @escaping () -> Actions,
+        @ViewBuilder message: @escaping () -> Message
+    ) -> some View {
+        PhoneAlertTurn(requested: isPresented) { turn in
+            self.alert(title, isPresented: turn, actions: actions, message: message)
+        }
+    }
+}

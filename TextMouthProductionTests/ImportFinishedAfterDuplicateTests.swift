@@ -1265,6 +1265,38 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     }
 
     #if os(iOS)
+    /// A Delete alert owns its turn even before UIKit puts it on
+    /// screen. Neither the question nor a playback error can displace
+    /// it. A screen leaving the stack gives up its waiting alert.
+    func testOtherPhoneAlertsAndQuestionsShareOneTurn() {
+        let deletion = UUID(), playback = UUID(), gone = UUID()
+        model.requestPhoneAlert(deletion, showing: true)
+        model.askCollectionPassword(id: UUID(), name: "Locked.zip", failure: nil, answer: CollectionAnswer())
+        model.requestPhoneAlert(gone, showing: true)
+        model.presentAlert("First")
+        model.requestPhoneAlert(playback, showing: true)
+        model.presentAlert("Second")
+        XCTAssertEqual(model.phoneAlertPresenter, deletion)
+        XCTAssertNil(model.phoneImportSheet)
+        XCTAssertTrue(heard.isEmpty)
+        model.requestPhoneAlert(gone, showing: false)
+        model.requestPhoneAlert(deletion, showing: false)
+        XCTAssertTrue(eventually(within: 10) { self.model.phoneImportSheet == .password })
+        XCTAssertNil(model.phoneAlertPresenter)
+        model.cancelCollectionQuestion()
+        XCTAssertTrue(eventually(within: 10) { self.model.showError })
+        XCTAssertEqual(model.errorMessage, "First")
+        model.showError = false
+        XCTAssertTrue(eventually(within: 10) { self.model.phoneAlertPresenter == playback })
+        model.tellOfImport("Done")
+        XCTAssertFalse(heard.contains { $0.words == "Done" })
+        model.requestPhoneAlert(playback, showing: false)
+        XCTAssertTrue(eventually(within: 10) { self.model.showError })
+        XCTAssertEqual(model.errorMessage, "Second")
+        model.showError = false
+        XCTAssertTrue(eventually(within: 10) { self.heard.last?.words == "Done" })
+    }
+
     /// Music or a book can keep the process alive for hours. An alert
     /// with no announcement must sleep until the next activation too.
     func testBackgroundAlertSleepsUntilActivationWithoutSpeech() {
