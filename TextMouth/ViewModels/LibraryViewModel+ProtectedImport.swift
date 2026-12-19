@@ -55,17 +55,39 @@ extension LibraryViewModel {
     /// - Returns: Whether a question was asked, so the caller waits for `proceed`.
     @MainActor
     func askForPasswordsBeforeImporting(_ urls: [URL], proceed: @escaping @MainActor () -> Void) -> Bool {
-        // The iPhone has no Library window to ask in: its books come in
-        // locked, and are unlocked in the reader, which asks.
-        #if os(iOS)
-        return false
-        #else
-        let files = Self.protectedFiles(in: urls)
-        guard !files.isEmpty, importPasswordRequest == nil else { return false }
-        importPasswordRequest = ImportPasswordRequest(remaining: files, proceed: proceed)
-        VoiceOverAnnouncer.announce(ProtectionWording.importHeading)
+        askForPasswords(of: Self.protectedFiles(in: urls), proceed: proceed)
+    }
+
+    /// The phone has already inspected its copies off the main thread.
+    /// Keep a second selection waiting instead of silently adding it locked.
+    func askForPasswords(of files: [ImportPasswordRequest.File], proceed: @escaping @MainActor () -> Void) -> Bool {
+        guard !files.isEmpty else { return false }
+        waitingProtectedImports.append(ImportPasswordRequest(remaining: files, proceed: proceed))
+        advanceProtectedImports()
         return true
+    }
+
+    /// Never replace a question in the shared password sheet. An archive
+    /// can also ask while a book waits, and gets the sheet after that book.
+    func advanceProtectedImports() {
+        guard importPasswordRequest == nil, collectionQuestion == nil,
+              let next = waitingProtectedImports.popFirst() else { return }
+        if waitingProtectedImports.isEmpty { waitingProtectedImports = [] }
+        importPasswordRequest = next
+        #if os(macOS)
+        VoiceOverAnnouncer.announce(ProtectionWording.importHeading)
         #endif
+    }
+
+    /// A question's own Cancel drops just this selection. An archive
+    /// already waiting in the same sheet gets its heading now.
+    private func finishProtectedSelection() {
+        guard importPasswordRequest != nil else { return }
+        importPasswordRequest = nil
+        if collectionQuestion != nil, mayPresentImportSheet(.password) {
+            announceCollectionQuestion()
+        }
+        advanceProtectedImports()
     }
 
     /// Tries the password the person typed against each protected file still
@@ -78,40 +100,51 @@ extension LibraryViewModel {
         request.state.failure = nil
         importPasswordRequest = request
         let files = request.remaining
+        let id = request.id
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             // Opening is the check: a book that opens is let go at once, since
             // nothing is read here.
-            let opened = files.filter { file in
+            // A lost scratch copy cannot be unlocked. Let the ordinary
+            // import report its read failure instead of asking forever.
+            let available = files.filter { FileManager.default.isReadableFile(atPath: $0.url.path) }
+            let opened = available.filter { file in
                 guard (try? UnlockedSources.unlock(fileAt: file.url, format: file.format, password: choice.password)) != nil else { return false }
                 UnlockedSources.release(file.url)
                 return true
             }
             DispatchQueue.main.async {
-                self?.finishImportPassword(choice: choice, opened: opened)
+                self?.finishImportPassword(id: id, choice: choice, available: available, opened: opened)
             }
         }
     }
 
     /// What follows an attempt against the waiting files.
     @MainActor
-    private func finishImportPassword(choice: UnlockChoice, opened: [ImportPasswordRequest.File]) {
+    private func finishImportPassword(
+        id: UUID, choice: UnlockChoice, available: [ImportPasswordRequest.File], opened: [ImportPasswordRequest.File]
+    ) {
         var choice = choice
         defer { choice.password.wipe() }
-        guard var request = importPasswordRequest else { return }
+        // Escape can cancel a check already running. Its password must
+        // neither be saved nor applied to the next selection.
+        guard var request = importPasswordRequest, request.id == id else { return }
         if choice.remember {
             for file in opened { CredentialStores.current.remember(choice.password, forBook: file.key) }
         }
-        request.remaining.removeAll { file in opened.contains(file) }
+        let openedURLs = Set(opened.map(\.url))
+        request.remaining = available.filter { !openedURLs.contains($0.url) }
         request.state.isWorking = false
         guard request.remaining.isEmpty else {
             request.state.wrongAttempts += 1
             request.state.failure = opened.isEmpty ? ProtectionWording.wrongPassword : ProtectionWording.partlyOpened
             importPasswordRequest = request
+            #if os(macOS)
             VoiceOverAnnouncer.announce(request.state.failure ?? "")
+            #endif
             return
         }
-        importPasswordRequest = nil
-        VoiceOverAnnouncer.announce(ProtectionWording.unlocked)
+        finishProtectedSelection()
+        if !opened.isEmpty { tellOfImport(ProtectionWording.unlocked) }
         request.proceed()
     }
 
@@ -119,14 +152,14 @@ extension LibraryViewModel {
     @MainActor
     func importProtectedBooksLocked() {
         guard let request = importPasswordRequest, !request.state.isWorking else { return }
-        importPasswordRequest = nil
+        finishProtectedSelection()
         request.proceed()
     }
 
     /// Cancel: nothing is added.
     @MainActor
     func cancelProtectedImport() {
-        importPasswordRequest = nil
+        finishProtectedSelection()
     }
 
     /// Cancel for whichever question the import password sheet shows: what

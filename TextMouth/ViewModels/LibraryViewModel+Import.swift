@@ -646,6 +646,9 @@ extension LibraryViewModel {
     /// afterwards, and their questions, are not affected.
     func cancelImports() {
         importOperationQueue.cancelEnqueued()
+        // Selections still waiting for passwords have no queued work yet.
+        waitingProtectedImports = []
+        cancelProtectedImport()
         // On the phone Cancel also stops files still being copied, before
         // any import of theirs is queued. No import then ends to say so, or
         // to clear the progress, which would stay cancelling and keep the

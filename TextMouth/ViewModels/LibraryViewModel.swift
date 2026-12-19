@@ -287,6 +287,10 @@ final class LibraryViewModel: ObservableObject {
     /// (`say(_:)`).
     private var isSayingWords = false
 
+    /// Later selections keep their own destinations and continuations.
+    /// The archive question already on screen finishes first.
+    var waitingProtectedImports: ArraySlice<ImportPasswordRequest> = []
+
     /// The question about protected books being added, while one waits for
     /// its answer (FR41, `ImportPasswordRequest`); each Library window shows it as a sheet.
     @Published var importPasswordRequest: ImportPasswordRequest? {
@@ -298,7 +302,10 @@ final class LibraryViewModel: ObservableObject {
     /// shown in the same sheet as `importPasswordRequest`, on the Mac and
     /// the iPhone.
     @Published var collectionQuestion: CollectionQuestion? {
-        didSet { importQuestionsChanged() }
+        didSet {
+            if collectionQuestion == nil { advanceProtectedImports() }
+            importQuestionsChanged()
+        }
     }
 
     /// Book removal confirmation (supports single or multi-book removal)
