@@ -567,8 +567,9 @@ enum SettingsPolicy {
         key: "soundEffectAssignments",
         supportedDescription: "playback events with a sound name or None", // l10n: no (debug log text)
         parse: { name in
-            guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-            return SoundEffectService.availableSounds().first { $0.caseInsensitiveCompare(name) == .orderedSame } ?? name
+            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return nil }
+            return SoundEffectService.availableSounds().first { $0.caseInsensitiveCompare(trimmed) == .orderedSame } ?? trimmed
         },
         format: { $0 }
     )

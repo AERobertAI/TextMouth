@@ -200,8 +200,11 @@ final class SettingsPolicyTests: XCTestCase {
             [.play: "Glass", .pause: "None", .skipForward: "Pope"]
         )
         XCTAssertEqual(rule.validatedConfigValue("PURR"), "Purr")
+        XCTAssertEqual(rule.validatedConfigValue("  glass  "), "Glass")
+        XCTAssertEqual(rule.validatedConfigValue("  none  "), "None")
         XCTAssertEqual(rule.validatedConfigValue("Pope"), "Pope")
         XCTAssertNil(rule.validatedConfigValue(""))
+        XCTAssertNil(rule.validatedConfigValue("   "))
         XCTAssertTrue(rule.names("Where Am I (Start)"))
         XCTAssertFalse(rule.names("where am i (start)"), "event names are case-sensitive")
         XCTAssertEqual(
