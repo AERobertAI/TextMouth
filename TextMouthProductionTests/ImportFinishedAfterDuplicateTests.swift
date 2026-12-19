@@ -206,6 +206,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
         XCTAssertTrue(model.answerCurrentImportDecision(.cancel).succeeded)
         XCTAssertTrue(model.answerCurrentImportDecision(.cancel).succeeded)
+        waitForWordsAfterAnswers()
 
         XCTAssertTrue(model.importDecisions.isEmpty)
         XCTAssertEqual(model.library.books.count, 2, "a skipped copy joined the library")
@@ -214,27 +215,42 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
     // MARK: - A Duplicate Kept
 
-    /// Add Anyway (Keep Both) says the import finished once, as the copy
-    /// joins the library, and not before: not as the question is asked.
+    /// Add Anyway (Keep Both) says the import finished once, after the copy
+    /// has joined the library, and not as the question is asked or as its
+    /// sheet closes, which would cut the words off (B85).
     func testAKeptDuplicateSaysItFinishedOnceAfterTheCopyIsIn() throws {
+        try importFile("Atlas of Tides")
+        heard = []
+        try importFile("Atlas of Tides")
+        XCTAssertTrue(heard.isEmpty, "an import's end was said before its question was answered")
+
+        XCTAssertTrue(model.answerCurrentImportDecision(.keepBoth).succeeded)
+        XCTAssertTrue(heard.isEmpty, "an import's end was said as its question closed")
+        waitForWordsAfterAnswers()
+
+        XCTAssertEqual(heard.map(\.words), [ImportProgressWording.finished(book: "Atlas of Tides.txt")])
+        XCTAssertEqual(heard.map(\.packages.count), [2], "the copy was not in the library when its end was said")
+        XCTAssertTrue(heard.allSatisfy { Self.waitsForSpeechUnderWay($0.priority) }, "words cut off others: \(heard.map(\.priority))")
+    }
+
+    /// While another question follows, the first one's words wait: the next
+    /// sheet, read as it opens, would cut them off (B85). Once the last is
+    /// answered, the two ends are one sentence.
+    func testTwoKeptDuplicatesAreToldOfTogetherAfterTheLastAnswer() throws {
         makeBookFromText("Deck Notes")
         try importFile("Atlas of Tides")
         heard = []
         makeBookFromText("Deck Notes")
         try importFile("Atlas of Tides")
-        XCTAssertTrue(heard.isEmpty, "an import's end was said before its question was answered")
 
         XCTAssertTrue(model.answerCurrentImportDecision(.keepBoth).succeeded)
-        XCTAssertEqual(heard.map(\.words), [ImportProgressWording.finished(book: "Deck Notes")])
-        XCTAssertEqual(heard.map(\.packages.count), [3], "the copy was not in the library when its end was said")
+        waitForWordsAfterAnswers()
+        XCTAssertTrue(heard.isEmpty, "said over the question that followed: \(heard.map(\.words))")
 
         XCTAssertTrue(model.answerCurrentImportDecision(.keepBoth).succeeded)
-        XCTAssertEqual(
-            heard.map(\.words),
-            [ImportProgressWording.finished(book: "Deck Notes"), ImportProgressWording.finished(book: "Atlas of Tides.txt")],
-            "each kept copy says its own end, once"
-        )
-        XCTAssertEqual(heard.map(\.packages.count), [3, 4])
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(heard.map(\.words), ["Imported 2 books."])
+        XCTAssertEqual(heard.map(\.packages.count), [4])
     }
 
     /// Replace Existing keeps the new copy in the old one's place, so it says
@@ -256,17 +272,17 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertTrue(heard.isEmpty)
         model.openBookIDs = []
         XCTAssertTrue(model.answerImportDecision(decision.id, with: .replaceExisting).succeeded)
+        waitForWordsAfterAnswers()
 
         XCTAssertEqual(heard.map(\.words), [ImportProgressWording.finished(book: "Deck Notes")])
         XCTAssertEqual(heard.map(\.packages), [[duplicate.book.tmbDirectoryName]])
     }
 
-    /// Replace Existing first says where it kept the old copy's text, saved
-    /// in another editor, and the import's end, said next, waits for that
-    /// sentence. On the Mac the end said at once is high priority, which
-    /// would cut the sentence off, so the user would never hear where the
-    /// earlier text went. The sentence itself waits for the speech under way
-    /// too, as it did not on the iPhone (B85).
+    /// Replace Existing says where it kept the old copy's text, saved in
+    /// another editor, and then that the import finished, as one
+    /// announcement, which waits for the speech under way (B85). Said one
+    /// after the other, the import's end cut the sentence off, so the user
+    /// never heard where the earlier text went.
     func testAReplacementsOwnWordsAreNotCutOffByTheImportsEnd() throws {
         makeBookFromText("Deck Notes")
         let existing = try XCTUnwrap(model.library.books.first)
@@ -277,24 +293,25 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         makeBookFromText("Deck Notes")
 
         XCTAssertTrue(model.answerCurrentImportDecision(.replaceExisting).succeeded)
+        waitForWordsAfterAnswers()
 
         let package = try XCTUnwrap(model.library.books.first).tmbDirectory
         let keptName = try XCTUnwrap(
             FileManager.default.contentsOfDirectory(atPath: package.path).first(where: TextMouthPaths.isKeptTextCopy),
             "the text saved in another editor was not kept"
         )
-        XCTAssertEqual(heard.map(\.words), [
+        XCTAssertEqual(heard.map(\.words), [SentenceWording.joined([
             DuplicateReplacement.keptTextAnnouncement(title: existing.title, copy: package.appendingPathComponent(keptName)),
             ImportProgressWording.finished(book: "Deck Notes")
-        ])
+        ])])
         XCTAssertTrue(heard.allSatisfy { Self.waitsForSpeechUnderWay($0.priority) }, "words cut off others: \(heard.map(\.priority))")
     }
 
     /// Replace Existing can have two things to say of an audiobook: where
     /// the old copy's text, saved in another editor, was kept, and that the
     /// transcript file beside the new audio was not used. They are one
-    /// announcement, in that order: said one after the other, the second cut
-    /// off the first on the iPhone (B85). The import's end waits behind it.
+    /// announcement with the import's end, in that order: said one after the
+    /// other, the second cut off the first on the iPhone (B85).
     func testWhatAReplacementOfAnAudiobookKeptIsOneAnnouncement() throws {
         let sources = try makeSandboxDirectory("ReplacedAudio")
         try importAudiobook("Earlier Tide", in: sources)
@@ -315,19 +332,18 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         heard = []
 
         XCTAssertTrue(model.answerCurrentImportDecision(.replaceExisting).succeeded)
+        waitForWordsAfterAnswers()
 
         let package = try XCTUnwrap(model.library.books.first).tmbDirectory
         let keptName = try XCTUnwrap(
             FileManager.default.contentsOfDirectory(atPath: package.path).first(where: TextMouthPaths.isKeptTextCopy),
             "the text saved in another editor was not kept"
         )
-        XCTAssertEqual(heard.map(\.words), [
-            SentenceWording.joined([
-                DuplicateReplacement.keptTextAnnouncement(title: existing.title, copy: package.appendingPathComponent(keptName)),
-                TranscriptionWording.broughtTranscriptNotUsed(fileName: "Tide.vtt")
-            ]),
+        XCTAssertEqual(heard.map(\.words), [SentenceWording.joined([
+            DuplicateReplacement.keptTextAnnouncement(title: existing.title, copy: package.appendingPathComponent(keptName)),
+            TranscriptionWording.broughtTranscriptNotUsed(fileName: "Tide.vtt"),
             ImportProgressWording.finished(book: "Tide.wav")
-        ])
+        ])])
         XCTAssertTrue(heard.allSatisfy { Self.waitsForSpeechUnderWay($0.priority) }, "words cut off others: \(heard.map(\.priority))")
     }
 
@@ -351,6 +367,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             model.completeSingleImportedBook(copy, originalURL: source)
             XCTAssertTrue(heard.isEmpty)
             XCTAssertTrue(model.answerCurrentImportDecision(answer).succeeded)
+            waitForWordsAfterAnswers()
             if answer == .cancel { XCTAssertTrue(heard.isEmpty) }
         }
         XCTAssertEqual(heard.map(\.words), [SentenceWording.joined([

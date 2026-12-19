@@ -841166,7 +841166,7 @@
       }
     },
     "zipImportResult.failureSummary.imported" : {
-      "comment" : "Sentence of the alert about a ZIP batch that was cancelled after it imported some books. %lld is the number of books imported.",
+      "comment" : "Sentence: how many books were imported. VoiceOver says it when several imports are told of together, and the alert about a ZIP batch that was cancelled shows it. %lld is the number of books.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {

@@ -58,6 +58,16 @@ extension XCTestCase {
         wait(for: [done], timeout: 60)
     }
 
+    /// Waits until what the last answer left to tell has been said
+    /// (`LibraryViewModel.tellWhatImportsLeft()`): a wait as long as the
+    /// library's own, begun after it, ends after it.
+    @MainActor
+    func waitForWordsAfterAnswers() {
+        let said = expectation(description: "What the answers left to tell was said")
+        VoiceOverAnnouncer.afterSheetCloses { said.fulfill() }
+        wait(for: [said], timeout: 10)
+    }
+
     /// Sets the "After Importing a Book" preference to `behavior` until the
     /// test ends, then puts back the preference it found. Imports read it as
     /// they finish, and answers read it too, so it holds for the whole test.

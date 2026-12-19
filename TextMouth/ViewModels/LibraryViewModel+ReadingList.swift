@@ -113,10 +113,7 @@ extension LibraryViewModel {
         guard request.addsToReadingList else { return }
         let added = addToReadingList(books.map(\.id))
         guard let folderPath = added.first?.folderPath else { return }
-        VoiceOverAnnouncer.announce(
-            ReadingListWording.importedAnnouncement(added: added.map(\.title), folderPath: folderPath),
-            priority: ImportProgress.unaskedPriority
-        )
+        tellOfImport(ReadingListWording.importedAnnouncement(added: added.map(\.title), folderPath: folderPath))
     }
 
     /// `books` as the library holds them now, in their order and each once,

@@ -522,6 +522,13 @@ enum ImportProgressWording {
         InterfaceText.line("importProgress.finished.oneBook", "Finished importing “\(subject)”.")
     }
 
+    /// How many books imports brought in, where naming each would take long
+    /// to hear: "Imported 12 books."
+    static func imported(_ count: Int) -> String {
+        // Translators: Sentence: how many books were imported. VoiceOver says it when several imports are told of together, and the alert about a ZIP batch that was cancelled shows it. %lld is the number of books.
+        InterfaceText.line("zipImportResult.failureSummary.imported", "Imported \(number: count) books.")
+    }
+
     /// What VoiceOver hears as an import ends that named a talking book's
     /// chapters from its audio (FMT63): "Named 15 of 17 chapters from the
     /// audio.", or, when the reader cancelled the naming, or the iPhone app

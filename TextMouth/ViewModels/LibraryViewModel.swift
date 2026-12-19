@@ -255,7 +255,12 @@ final class LibraryViewModel: ObservableObject {
     /// question code in LibraryViewModel+Import and LibraryViewModel+Duplicates
     /// changes it; each Library window's question sheet shows its current
     /// question (`ImportDecisionPresenter`).
-    @Published var importDecisions = ImportDecisionQueue()
+    @Published var importDecisions = ImportDecisionQueue() {
+        didSet { tellWhatImportsLeft() }
+    }
+    /// What imports have left to tell until no question is being asked
+    /// (`tellWhatImportsLeft()`). The import and question code adds to it.
+    var importWordsToTell = ImportWordsToTell()
 
     /// The question about protected books being added, while one waits for
     /// its answer (FR41, `ImportPasswordRequest`); each Library window shows it as a sheet.
@@ -678,6 +683,33 @@ final class LibraryViewModel: ObservableObject {
         errorTitle = oldest.title
         errorMessage = together.map(\.message).joined(separator: "\n")
         showError = true
+    }
+
+    // MARK: - What Imports Have Left to Tell
+
+    /// Has VoiceOver say `sentence`, which the listener needs to hear of a
+    /// book that came in: after the speech under way or, while a question is
+    /// being asked, once the last is answered. The press that answers one
+    /// closes its sheet or brings the next, and either would cut off words
+    /// said with the press (B85).
+    func tellOfImport(_ sentence: String) {
+        guard !importDecisions.isEmpty else {
+            VoiceOverAnnouncer.announce(sentence, priority: ImportProgress.unaskedPriority)
+            return
+        }
+        importWordsToTell.add(note: sentence)
+    }
+
+    /// Says what imports have left to tell, in one announcement, so that no
+    /// part of it cuts off another: a moment after the last question's sheet
+    /// has closed. A question that arises in that moment holds the words
+    /// until it is answered too.
+    func tellWhatImportsLeft() {
+        guard importDecisions.isEmpty, !importWordsToTell.isEmpty else { return }
+        VoiceOverAnnouncer.afterSheetCloses { [weak self] in
+            guard let self, importDecisions.isEmpty, let words = importWordsToTell.take() else { return }
+            VoiceOverAnnouncer.announce(words, priority: ImportProgress.unaskedPriority)
+        }
     }
 
     // MARK: - Book Update Helpers

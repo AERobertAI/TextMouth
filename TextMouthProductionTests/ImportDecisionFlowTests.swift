@@ -936,6 +936,7 @@ final class ImportDecisionFlowTests: XCTestCase {
 
         let recorder = recordingAnnouncements {
             XCTAssertTrue(scene.model.answerCurrentImportDecision(.replaceExisting).succeeded)
+            waitForWordsAfterAnswers()
         }
 
         XCTAssertNil(scene.model.errorMessage)
@@ -1091,6 +1092,7 @@ final class ImportDecisionFlowTests: XCTestCase {
         let recorder = recordingAnnouncements {
             scene.model.answerCurrentImportDecision(.keepBoth)
             scene.model.answerCurrentImportDecision(.replaceExisting)
+            waitForWordsAfterAnswers()
         }
 
         let atlasCopy = try XCTUnwrap(scene.model.library.books.first { $0.title == "Atlas of Tides" })

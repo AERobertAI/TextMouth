@@ -256,6 +256,48 @@ struct ImportProgressState: Equatable {
     }
 }
 
+/// What imports have left to tell while a question of theirs is asked, said
+/// as one announcement once none is (`LibraryViewModel.tellWhatImportsLeft()`,
+/// B85).
+struct ImportWordsToTell {
+    /// One sentence, and whether it says that an import finished.
+    private struct Sentence {
+        let words: String
+        let isEnd: Bool
+    }
+
+    /// What waits, in the order it arose.
+    private var sentences: [Sentence] = []
+
+    /// Whether nothing is left to tell.
+    var isEmpty: Bool { sentences.isEmpty }
+
+    /// Adds what the listener needs to hear of a book that came in, such as
+    /// where Replace Existing kept the old copy's text.
+    mutating func add(note words: String) {
+        sentences.append(Sentence(words: words, isEnd: false))
+    }
+
+    /// Adds the end of an import, such as "Finished importing “Dune.epub”."
+    mutating func add(end words: String) {
+        sentences.append(Sentence(words: words, isEnd: true))
+    }
+
+    /// Takes everything left to tell, as one announcement, or nil when there
+    /// is nothing. Several ends become one count, in the first one's place:
+    /// naming each book would take long to hear.
+    mutating func take() -> String? {
+        defer { sentences = [] }
+        var told = sentences
+        let ends = told.filter(\.isEnd).count
+        if ends > 1, let first = told.firstIndex(where: \.isEnd) {
+            told[first] = Sentence(words: ImportProgressWording.imported(ends), isEnd: false)
+            told.removeAll(where: \.isEnd)
+        }
+        return told.isEmpty ? nil : SentenceWording.joined(told.map(\.words))
+    }
+}
+
 /// The progress of the imports under way, as the Library window's import
 /// overlay shows it (`LibraryWindowView.importProgressOverlay(for:at:)`).
 ///
@@ -454,16 +496,6 @@ final class ImportProgress: ObservableObject {
         #else
         VoiceOverAnnouncer.announce(words)
         #endif
-    }
-
-    /// Says `words`, the end of an import that waited for its duplicate's
-    /// answer (B69), after what the answer itself has just said: where
-    /// Replace Existing kept the old copy's text, a transcript it did not
-    /// use, an Edit Text session it stopped. They wait for it
-    /// (`unaskedPriority`), where the Mac's high priority of an end said at
-    /// once would cut it off.
-    static func announceHeldEnd(_ words: String) {
-        VoiceOverAnnouncer.announce(words, priority: unaskedPriority)
     }
 
     /// What VoiceOver hears as the import shown ends as `ending`, or nil

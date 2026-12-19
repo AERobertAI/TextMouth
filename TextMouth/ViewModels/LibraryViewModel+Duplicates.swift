@@ -456,11 +456,10 @@ extension LibraryViewModel {
         of decision: ImportDecision,
         offeringTranscription: Bool = true
     ) {
-        // The import's end is said now that the book is in the library
-        // (B69), after what the answer said first, which it waits for
-        // rather than cuts off.
+        // The import's end is told now that the book is in the library
+        // (B69), with what the answer did.
         if let finishedWords = duplicate.finishedWords {
-            ImportProgress.announceHeldEnd(finishedWords)
+            importWordsToTell.add(end: finishedWords)
         }
         addImportedBooksToReadingList([book], request: decision.request)
         finishAddedBook(
@@ -762,19 +761,16 @@ extension LibraryViewModel {
             return .failure(Self.replaceFailureContext, error)
         }
         removeReplacedPackage(of: existing)
-        let sentences = [
+        if let keptText = preparation.keptText {
             // Where the old copy's text went is said aloud, as every other
             // path that keeps such a copy says it.
-            preparation.keptText.map { DuplicateReplacement.keptTextAnnouncement(title: existing.title, copy: $0) },
+            tellOfImport(DuplicateReplacement.keptTextAnnouncement(title: existing.title, copy: keptText))
+        }
+        if let unused = preparation.broughtTranscriptNotUsed {
             // The transcript file found beside the new copy's audio, which
             // the old copy's transcript took the place of, as the question
             // said, is named with the way to use it after all (B1).
-            preparation.broughtTranscriptNotUsed.map { TranscriptionWording.broughtTranscriptNotUsed(fileName: $0.fileName) },
-        ].compactMap { $0 }
-        if !sentences.isEmpty {
-            // One announcement, so neither sentence cuts off the other
-            // (B85), after the answer's own words rather than over them.
-            VoiceOverAnnouncer.announce(SentenceWording.joined(sentences), priority: ImportProgress.unaskedPriority)
+            tellOfImport(TranscriptionWording.broughtTranscriptNotUsed(fileName: unused.fileName))
         }
         finishKeeping(preparation.book, from: duplicate, of: decision, offeringTranscription: !preparation.hasTranscript)
         return .success(nil)

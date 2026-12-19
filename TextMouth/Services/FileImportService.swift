@@ -570,8 +570,7 @@ struct ZipImportResult {
             sentences.append(InterfaceText.line("zipImportResult.failureSummary.importedCount", "Imported \(number: books.count) books, but \(sections.joined(separator: "\n"))"))
         } else if cancellation != .whileExtracting {
             // A cancellation alone: say what came of the books before it.
-            // Translators: Sentence of the alert about a ZIP batch that was cancelled after it imported some books. %lld is the number of books imported.
-            sentences.append(InterfaceText.line("zipImportResult.failureSummary.imported", "Imported \(number: books.count) books."))
+            sentences.append(ImportProgressWording.imported(books.count))
         }
         let text = SentenceWording.joined(sentences)
         // The original's notice is a paragraph of its own.
