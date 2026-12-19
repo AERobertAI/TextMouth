@@ -86,10 +86,29 @@ final class PhoneRowWordingTests: XCTestCase {
         XCTAssertEqual(PhoneRowWording.removalDeleteButton, "Delete Permanently")
         XCTAssertEqual(PhoneRowWording.removalDone(title: "Dune"), "Deleted “Dune” permanently.")
         XCTAssertEqual(
-            PhoneRowWording.removalMessage,
+            PhoneRowWording.removalMessage(syncIsOn: false),
             "Permanently deletes the book and its files from this iPhone. Your Mac's library isn't touched."
         )
-        XCTAssertFalse(PhoneRowWording.removalMessage.contains("Trash"))
+        XCTAssertFalse(PhoneRowWording.removalMessage(syncIsOn: false).contains("Trash"))
+    }
+
+    /// Sync carries a removal to the Mac, so with sync on the question says
+    /// that the Mac loses the book too, and never that its library is left
+    /// alone, whether one book goes or several.
+    func testTheRemovalQuestionNamesTheMacsLibraryWhileSyncIsOn() {
+        XCTAssertEqual(
+            PhoneRowWording.removalMessage(syncIsOn: true),
+            "Permanently deletes the book and its files from this iPhone. "
+                + "Sync is on, so the book is removed from your Mac's library too."
+        )
+        XCTAssertEqual(
+            PhoneRowWording.removalReach(count: 3, syncIsOn: true),
+            "Sync is on, so the books are removed from your Mac's library too."
+        )
+        for count in [1, 3] {
+            XCTAssertEqual(PhoneRowWording.removalReach(count: count, syncIsOn: false), "Your Mac's library isn't touched.")
+            XCTAssertFalse(PhoneRowWording.removalReach(count: count, syncIsOn: true).contains("isn't touched"))
+        }
     }
 
     // MARK: - The Reading List and the Bar

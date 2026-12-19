@@ -14,7 +14,9 @@ final class LibraryFeedRemoveTests: XCTestCase {
 
     /// For feed items alone the question is Delete Download's, in each
     /// deleting mode, with no Remove from Library Only; for books, or books
-    /// and feed items together, it is the library's own, as before.
+    /// and feed items together, it is the library's own, as before. Sync adds
+    /// nothing to Delete Download's, since a feed's downloads stay on each
+    /// device.
     func testTheQuestionForFeedItemsAloneIsDeleteDownloads() {
         let episode = Self.feedItem("Ep. 368")
         let article = Self.feedItem("Lamentable Lemmings")
@@ -25,7 +27,7 @@ final class LibraryFeedRemoveTests: XCTestCase {
         XCTAssertEqual(one.deleteButtonTitle, "Delete Download")
         XCTAssertFalse(one.offersLibraryOnly)
         XCTAssertEqual(
-            one.message,
+            one.message(syncIsOn: true),
             "The download of “Ep. 368” will be deleted. Its files go to the Trash, where you can recover them until the Trash is emptied. "
                 + "Its place, bookmarks, and transcript, if it has any, are kept, and it can be downloaded again."
         )
@@ -35,7 +37,7 @@ final class LibraryFeedRemoveTests: XCTestCase {
         XCTAssertEqual(two.deleteButtonTitle, "Delete Downloads")
         XCTAssertFalse(two.offersLibraryOnly)
         XCTAssertEqual(
-            two.message,
+            two.message(syncIsOn: true),
             "2 downloads will be deleted. Their files are deleted permanently and cannot be recovered. "
                 + "Their places, bookmarks, and transcripts, if they have any, are kept, and they can be downloaded again."
         )
