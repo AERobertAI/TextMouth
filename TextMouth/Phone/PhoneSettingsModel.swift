@@ -291,6 +291,18 @@ struct PhoneSettingsAdjustment: Sendable {
         )
     }
 
+    /// The editor and the phone's day stepper use the same whole days.
+    /// Its caption explains when the selected original will be deleted.
+    static func originalAudioDays(_ policy: AudioOriginalPolicy) -> PhoneSettingsAdjustment {
+        PhoneSettingsAdjustment(
+            label: AudioEditingSettingsWording.daysLabel,
+            hint: AudioEditingSettingsWording.explanation(policy),
+            range: SettingsPolicy.recordingOriginalDays.range,
+            step: 1,
+            words: { AudioEditingSettingsWording.days(Int($0.rounded())) }
+        )
+    }
+
     /// "Fade out duration": "Off", or 1 to 10 seconds, as the Mac counts them.
     static var fadeOutDuration: PhoneSettingsAdjustment {
         PhoneSettingsAdjustment(

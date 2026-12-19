@@ -286,6 +286,18 @@ struct AudioEditingSettingsSection: View {
         .accessibilityHint(AudioEditingSettingsWording.policyHint)
         .help(AudioEditingSettingsWording.policyHint)
 
+        #if os(iOS)
+        if settings.choice == .deleteAfterDays {
+            // A plain iOS stepper splits into three stops. Use the same
+            // single adjustable row as the other numbers in Settings.
+            PhoneStepperRow(
+                adjustment: .originalAudioDays(settings.policy),
+                value: Binding(get: { Double(settings.days) }, set: { settings.days = Int($0.rounded()) })
+            )
+        } else {
+            PhoneReadableCaption(AudioEditingSettingsWording.explanation(settings.policy))
+        }
+        #else
         if settings.choice == .deleteAfterDays {
             Stepper(
                 value: Binding(get: { settings.days }, set: { settings.days = $0 }),
@@ -303,7 +315,6 @@ struct AudioEditingSettingsSection: View {
             .foregroundColor(.secondary)
             .fixedSize(horizontal: false, vertical: true)
 
-        #if os(macOS)
         if let ffmpeg = settings.installedFFmpeg {
             Toggle(AudioEditingSettingsWording.ffmpegLabel, isOn: Binding(
                 get: { settings.usesFFmpeg },

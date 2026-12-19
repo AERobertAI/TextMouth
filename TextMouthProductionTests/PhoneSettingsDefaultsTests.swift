@@ -54,6 +54,17 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
         XCTAssertEqual(AudioFilterPresetLibrary(url: url).presets, AudioFilterPresetLibrary.standard)
     }
 
+    /// A swipe changes one day. Neither end can offer a value outside
+    /// the original policy's range, and the spoken unit follows the value.
+    func testOriginalAudioAdjustsInWholeDays() {
+        let days = PhoneSettingsAdjustment.originalAudioDays(.deleteAfter(days: 1))
+        XCTAssertEqual(days.label, "Days to keep an original")
+        XCTAssertEqual(days.words(1), "1 day")
+        XCTAssertEqual(days.words(days.value(after: 1, going: .up)), "2 days")
+        XCTAssertEqual(days.value(after: 1, going: .down), 1)
+        XCTAssertEqual(days.value(after: 365, going: .up), 365)
+    }
+
     /// The sweep uses the new time for an unstamped book. A saved policy
     /// travels with its book, even if this device now deletes immediately.
     func testStorageOriginalAudioDeadlineAndSavedPolicy() {
