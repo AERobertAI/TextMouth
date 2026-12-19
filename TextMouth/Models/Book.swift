@@ -2329,6 +2329,11 @@ extension Book {
             fields = MetadataField.ordered(Set(names.compactMap(MetadataField.init(rawValue:))))
             sinceImport = try container.decodeIfPresent(Bool.self, forKey: .sinceImport) ?? false
             unknownKeys = UnknownKeys(from: decoder, besides: Self.knownKeyNames)
+            // An editor cannot mark a field it cannot name, but saving
+            // the other fields must not remove its hand-edit protection.
+            if names.contains(where: { MetadataField(rawValue: $0) == nil }) {
+                unknownKeys.unreadable["fields"] = .array(names.map(JSONValue.string))
+            }
         }
 
         /// Writes the record as the synthesized encoder wrote it, after the
@@ -2336,8 +2341,21 @@ extension Book {
         func encode(to encoder: Encoder) throws {
             try unknownKeys.write(to: encoder)
             var container = encoder.container(keyedBy: CodingKeys.self)
-            try container.encode(fields, forKey: .fields)
+            if case .array(let original)? = unknownKeys.unreadable["fields"] {
+                let names = original.compactMap(\.stringValue)
+                let known = Set(names)
+                try container.encode(names + fields.map(\.rawValue).filter { !known.contains($0) }, forKey: .fields)
+            } else {
+                try container.encode(fields, forKey: .fields)
+            }
             try container.encode(sinceImport, forKey: .sinceImport)
+        }
+
+        /// Editors compare the choices they can display. Retained names
+        /// outside this version's field set have no effect on that choice.
+        static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.fields == rhs.fields && lhs.sinceImport == rhs.sinceImport
+                && lhs.unknownKeys.members == rhs.unknownKeys.members
         }
 
         /// Whether `field` was edited by hand.

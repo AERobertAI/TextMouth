@@ -306,6 +306,16 @@ final class SyncProjectionTests: XCTestCase {
         }
     }
 
+    /// The newer reader's hand-edit flags must survive an older
+    /// reader marking a different field, in their original order.
+    func testUnknownHandEditedNamesSurviveAnotherEdit() throws {
+        let data = Data(#"{"fields":["future","title"],"sinceImport":true}"#.utf8)
+        var edits = try JSONDecoder().decode(Book.HandEdits.self, from: data)
+        edits.mark([.author])
+        let saved = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(edits))
+        XCTAssertEqual(saved["fields"], .array([.string("future"), .string("title"), .string("author")]))
+    }
+
     // MARK: After the library's index was lost (B98)
 
     /// A library as the sync recorded it: a shelf with a folder inside it, a book in each, a book at the top, and a
