@@ -1601,10 +1601,18 @@ enum LibraryPersistenceService {
     /// looked through for them, row by row, as it is decoded (V04): an
     /// index this TextMouth or an earlier one wrote holds none.
     static func decodeIndex(from data: Data) throws -> Library {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
+        let decoder = makeIndexDecoder()
         decoder.userInfo = StoredKeyScan.userInfo(forDecoding: data, schema: Library.keySchema)
         return try decoder.decode(Library.self, from: data)
+    }
+
+    /// A decoder that reads an index's dates as `encodedIndex(_:)` writes
+    /// them, for a read of the whole index and for one of the parts that an
+    /// unreadable index still holds (`SalvagedLibraryArrangement`).
+    static func makeIndexDecoder() -> JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
     }
 
     // MARK: - Unreadable Index Protection

@@ -671,6 +671,39 @@ final class LibraryIndexRecoveryTests: XCTestCase {
         XCTAssertEqual(written.folderSortSettings[shelf], sessionSort)
     }
 
+    /// A folder's row holds what the disk can't give back: the ID by which
+    /// a feed finds its folder, and the folder's own listening options.
+    /// Rebuild Library Index keeps the rows an unreadable index still holds
+    /// readably, and, when the data directory came back with an index cut
+    /// short, those of this session (B98).
+    @MainActor
+    func testRebuildKeepsTheFoldersRows() throws {
+        let shelf = uniqueFolderName("Feed Shelf")
+        var row = BookFolder(name: shelf, dateCreated: Date(timeIntervalSince1970: 1_700_000_000))
+        row.listeningOptions = ListeningOptions(continuation: .stop)
+        var index = indexHolding(try makePackage(title: "Shelved", inFolder: shelf))
+        index.folders = [row]
+        let model = LibraryViewModel(initializeServices: false)
+        /// Checks that the folder has its own row, and no other, in the
+        /// library shown and in the index a rebuild saves.
+        func assertARebuildKeepsTheRow(_ place: String) throws {
+            XCTAssertNotNil(model.indexRecovery, place)
+            XCTAssertEqual(model.library.folders.filter { $0.fullPath == shelf }, [row], place)
+            model.rebuildLibraryIndex()
+            let written = try XCTUnwrap(LibraryPersistenceService.load().library, place)
+            XCTAssertEqual(written.folders.filter { $0.fullPath == shelf }, [row], place)
+            XCTAssertEqual(model.feedFolderPath(forFolderID: row.id), shelf, place)
+        }
+
+        try sandbox.stage(.unreadableLayout, of: index, at: sandbox.indexURL)
+        model.loadLibraryIndex()
+        try assertARebuildKeepsTheRow("from the unreadable index")
+
+        try sandbox.stage(.truncated, of: index, at: sandbox.indexURL)
+        model.reloadLibraryAfterDataDirectoryReturned()
+        try assertARebuildKeepsTheRow("from this session")
+    }
+
     // MARK: - What the Sync Still Knows (B98)
 
     /// With sync on, Rebuild Library Index of an index cut short saves the
@@ -823,8 +856,8 @@ final class LibraryIndexRecoveryTests: XCTestCase {
     /// The arrangement of an unreadable index is read part by part: a
     /// missing part, or one written as null, loses nothing; a reading list
     /// that is not a list is lost on its own; sort settings keep every
-    /// entry that can be read; and bytes that are not a JSON object, or no
-    /// bytes at all, give neither part.
+    /// entry that can be read, and the folders every row; and bytes that are
+    /// not a JSON object, or no bytes at all, give neither part.
     func testTheArrangementOfAnUnreadableIndexIsReadPartByPart() throws {
         let book = UUID()
         func read(_ json: String) -> SalvagedLibraryArrangement {
@@ -858,6 +891,13 @@ final class LibraryIndexRecoveryTests: XCTestCase {
         let noSorts = read("{ \"folderSortSettings\": [1] }")
         XCTAssertNil(noSorts.sortSettings)
         XCTAssertEqual(noSorts.unread, [.sortSettings])
+
+        let someFolders = read("""
+            { "folders": [{ "name": 3 }, null, { "id": "\(book.uuidString)", "name": "Essays", "parentPath": "",
+              "dateCreated": "2026-11-17T08:00:00Z" }] }
+            """)
+        XCTAssertEqual(someFolders.folders.map(\.id), [book])
+        XCTAssertEqual(someFolders.unread, [])
     }
 
     /// Each part of the arrangement comes from the session when the session

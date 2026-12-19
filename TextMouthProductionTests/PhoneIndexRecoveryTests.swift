@@ -136,7 +136,8 @@ final class PhoneIndexRecoveryTests: XCTestCase {
     }
 
     /// Rebuild uses the arrangement the Mac salvages, including the order
-    /// and options of the Reading List and unknown top-level sections.
+    /// and options of the Reading List, the folders' IDs and unknown
+    /// top-level sections.
     /// The copy must protect the bytes present at the time of replacement.
     func testRebuildKeepsTheArrangementAndBothCopies() throws {
         let sandbox = try LibraryIndexSandbox.capture()
@@ -166,6 +167,7 @@ final class PhoneIndexRecoveryTests: XCTestCase {
         let written = try XCTUnwrap(LibraryPersistenceService.load().library)
         XCTAssertEqual(written.readingList, original.readingList)
         XCTAssertEqual(written.folderSortSettings, original.folderSortSettings)
+        XCTAssertTrue(Set(written.folders.map(\.id)).isSuperset(of: original.folders.map(\.id)), "a feed has lost its folder")
         XCTAssertEqual(written.unknownKeys, original.unknownKeys)
         sheet.choose(.rebuild, in: library)
         XCTAssertEqual(syncs, 1, "A second tap must not repeat recovery")
