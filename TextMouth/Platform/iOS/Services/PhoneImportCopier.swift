@@ -1,5 +1,6 @@
 import Combine
 import SwiftUI
+import TextMouthBase
 import UIKit
 
 /// The iPhone's one step before the shared import, for the whole process
@@ -188,7 +189,7 @@ final class PhoneImportCopier: ObservableObject {
     /// not opened.
     func addPicked(_ urls: [URL], for request: PhoneAddToLibraryRequest) {
         guard !urls.isEmpty else { return }
-        Self.afterPicking(urls) { [weak self] in
+        Self.afterPicking(urls, batch: library.importOperationQueue.currentCancellation) { [weak self] in
             self?.enqueue(Request(urls: urls, destination: .library(request)))
         }
     }
@@ -205,8 +206,11 @@ final class PhoneImportCopier: ObservableObject {
     /// would cut the sentence off. It goes first, and waits for VoiceOver's
     /// own speech, so an import that ends at once, as that of a package the
     /// library already has does, is never heard to end before it began (B85).
-    static func afterPicking(_ urls: [URL], start: @escaping @MainActor () -> Void) {
+    /// The files already belong to the batch while the picker closes, so
+    /// Cancel Import in that interval stops their announcement and copy.
+    static func afterPicking(_ urls: [URL], batch: ImportCancellation, start: @escaping @MainActor () -> Void) {
         VoiceOverAnnouncer.afterSheetCloses {
+            guard !batch.isCancelled else { return }
             if let sentence = PhoneImportWording.importing(urls.map(PhoneImportWording.displayName(of:))) {
                 VoiceOverAnnouncer.announce(sentence, priority: .low)
             }

@@ -124,7 +124,16 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         let started = expectation(description: "the import started")
         started.assertForOverFulfill = false
 
-        PhoneImportCopier.afterPicking([URL(fileURLWithPath: "/Users/reader/Tools.txt")]) {
+        // A first request cancelled while the picker closes must be
+        // silent and never start. Its cancellation must spare the next.
+        let queue = SerialImportQueue()
+        let skipped = URL(fileURLWithPath: "/Users/reader/Skipped.txt")
+        PhoneImportCopier.afterPicking([skipped], batch: queue.currentCancellation) {
+            events.append("started the cancelled copy")
+        }
+        queue.cancelEnqueued()
+        let tools = URL(fileURLWithPath: "/Users/reader/Tools.txt")
+        PhoneImportCopier.afterPicking([tools], batch: queue.currentCancellation) {
             events.append("started")
             started.fulfill()
         }
