@@ -386,6 +386,27 @@ final class LibrarySearchPreparerTests: XCTestCase {
         XCTAssertTrue(library.books.allSatisfy(library.isKept), "a book of the pass lost its text")
     }
 
+    /// A search can prepare a newly downloaded episode while an older
+    /// pass waits. That pass has never seen the episode's ID.
+    func testResumingAnOlderPassKeepsANewSearchText() throws {
+        let library = try makePreparerLibrary(2)
+        let first = try XCTUnwrap(library.books.first)
+        let download = try XCTUnwrap(library.books.last)
+        let reports = PassReports()
+        let preparer = makePreparer(library, reports: reports)
+        preparer.pause()
+        preparer.start([first])
+        let outcome = LibrarySearchEngine.search(
+            query: "fox", options: TextSearchOptions(), in: [download], store: library.store,
+            isCancelled: { false }, report: { _, _ in }
+        )
+        preparer.resume()
+        guard case .finished(let tally) = outcome else { return XCTFail("Search did not finish") }
+        XCTAssertEqual(tally.booksPrepared, 1)
+        XCTAssertTrue(reports.wait(for: 1))
+        XCTAssertTrue(library.isKept(download))
+    }
+
     /// A pass's sweep keeps the text of a row it was told to keep and did
     /// not prepare, as a feed's item is, whose text only a search that
     /// includes feeds prepares (DR03); a row it was not told of still goes.

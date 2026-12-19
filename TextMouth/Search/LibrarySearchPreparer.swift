@@ -308,7 +308,7 @@ package final class LibrarySearchPreparer: Sendable {
     /// its books, then says how the pass went.
     private func end(_ ended: EndedPass) {
         if let bookIDs = ended.bookIDs {
-            store.removeFiles(notFor: bookIDs)
+            store.removeFiles(notFor: bookIDs, preparedBefore: ended.startedAt)
         }
         onPassEnded(PassReport(progress: ended.progress, ending: ended.ending, seconds: ended.seconds))
     }
@@ -512,6 +512,8 @@ private struct EndedPass: Sendable {
     let ending: LibrarySearchPreparer.Ending
     let seconds: TimeInterval
     let bookIDs: Set<UUID>?
+    /// New downloads prepared after this snapshot belong to a later library.
+    let startedAt: Date
 }
 
 /// What a lane does next.
@@ -636,7 +638,8 @@ private struct State: Sendable {
             progress: progress,
             ending: ending,
             seconds: Date().timeIntervalSince(startedAt),
-            bookIDs: ending == .finished ? bookIDs : nil
+            bookIDs: ending == .finished ? bookIDs : nil,
+            startedAt: startedAt
         )
         end()
         return ended
