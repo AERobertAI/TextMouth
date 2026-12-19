@@ -114,7 +114,7 @@ struct MiscellaneousSettingsView: View {
                     .accessibilityHidden(true)
                 Slider(
                     value: $settingsViewModel.restartTimerGestureWindow,
-                    in: 0.5...10,
+                    in: SettingsPolicy.restartTimerGestureWindow.range,
                     step: 0.5
                 ) {
                     Text(MiscellaneousSettingsWording.timeWindowTitle)
@@ -166,102 +166,51 @@ struct MiscellaneousSettingsView: View {
 
 // MARK: - Gesture Pattern Editor
 
-/// Lets the user build the event sequence: a list of pickers, one per
-/// pattern step, plus + / – buttons to grow or shrink the sequence.
-/// Reads/writes the raw comma-separated pattern string the
-/// SettingsViewModel persists, decoding it through MediaGestureDetector
-/// so a malformed config produces a partial-but-functional editor
-/// rather than a crash.
-private struct GesturePatternEditor: View {
+/// The Mac and iPhone edit the same stored sequence. A step's binding can
+/// outlive its row when a picker closes, so read and check the index anew.
+@MainActor
+struct GesturePattern {
     @Binding var patternString: String
 
-    /// Current pattern as a typed array. Decoded on read, encoded on
-    /// every write so the source of truth remains the persisted string.
-    private var pattern: [MediaGestureDetector.EventType] {
-        get { MediaGestureDetector.patternFromString(patternString) }
+    /// Decode on read so an edit always starts with the latest stored steps.
+    var pattern: [MediaGestureDetector.EventType] {
+        MediaGestureDetector.patternFromString(patternString)
     }
 
+    /// Persist the same encoding the media command handlers read.
     private func setPattern(_ next: [MediaGestureDetector.EventType]) {
         patternString = MediaGestureDetector.patternToString(next)
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(pattern.enumerated()), id: \.offset) { index, _ in
-                HStack {
-                    Text(MiscellaneousSettingsWording.stepNumbered(index + 1))
-                        .frame(width: 60, alignment: .leading)
-                        .accessibilityHidden(true)
-                    // The picker's own label is empty: a hidden title would
-                    // be spoken before the accessibility label, so VoiceOver
-                    // would hear "Event for step 1, Step 1" (board #242).
-                    Picker(selection: bindingForStep(index)) {
-                        ForEach(MediaGestureDetector.EventType.allCases, id: \.self) { type in
-                            Text(type.displayName).tag(type)
-                        }
-                    } label: {
-                        EmptyView()
-                    }
-                    .labelsHidden()
-                    .accessibilityLabel(MiscellaneousSettingsWording.stepLabel(index + 1))
-                    .accessibilityValue(pattern[index].displayName)
+    /// Recheck the limit at activation, including two quick presses before a redraw.
+    func addStep() {
+        var next = pattern
+        guard next.count < MediaGestureDetector.maxPatternLength else { return }
+        next.append(.previousTrack)
+        setPattern(next)
+    }
 
-                    Button(role: .destructive) {
-                        var next = pattern
-                        next.remove(at: index)
-                        setPattern(next)
-                    } label: {
-                        Image(systemName: "minus.circle")
-                    }
-                    .accessibilityLabel(MiscellaneousSettingsWording.removeStepLabel(index + 1))
-                    // Don't let the user delete the last step — an
-                    // empty pattern is equivalent to "disabled" but
-                    // less obvious; keep at least one step so they
-                    // see something to work with.
-                    .disabled(pattern.count <= 1)
-                }
-            }
-
-            Button {
-                var next = pattern
-                // Default new step to previousTrack so a 3-step pattern
-                // built by clicking + + + works out of the box without
-                // each picker change.
-                next.append(.previousTrack)
-                setPattern(next)
-            } label: {
-                Label(MiscellaneousSettingsWording.addStepTitle, systemImage: "plus.circle")
-            }
-            .accessibilityLabel(MiscellaneousSettingsWording.addStepLabel)
-            .accessibilityHint(MiscellaneousSettingsWording.addStepHint)
-            // Hard cap matches MediaGestureDetector.maxPatternLength so
-            // the UI and the detector agree. Eight steps is comfortably
-            // beyond any deliberate gesture; the cap mostly defends
-            // against accidental long sequences from a stuck "+" press.
-            .disabled(pattern.count >= MediaGestureDetector.maxPatternLength)
-
-            // Plain-text summary so VoiceOver users can confirm the
-            // pattern at a glance without tabbing through every picker.
-            Text(MiscellaneousSettingsWording.currentPattern(humanReadable))
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .accessibilityLabel(MiscellaneousSettingsWording.currentPattern(humanReadable))
-        }
+    /// Leave one step. An empty pattern would silently disable the gesture.
+    func removeStep(_ index: Int) {
+        var next = pattern
+        guard next.count > 1, next.indices.contains(index) else { return }
+        next.remove(at: index)
+        setPattern(next)
     }
 
     /// Build a SwiftUI Binding<EventType> targeting one step of the
     /// pattern. Reads from the decoded array, writes through the
     /// re-encoder so persistence stays consistent.
-    private func bindingForStep(_ index: Int) -> Binding<MediaGestureDetector.EventType> {
+    func bindingForStep(_ index: Int) -> Binding<MediaGestureDetector.EventType> {
         Binding(
             get: {
                 let p = pattern
-                guard index < p.count else { return .previousTrack }
+                guard p.indices.contains(index) else { return .previousTrack }
                 return p[index]
             },
             set: { newValue in
                 var next = pattern
-                guard index < next.count else { return }
+                guard next.indices.contains(index) else { return }
                 next[index] = newValue
                 setPattern(next)
             }
@@ -272,8 +221,66 @@ private struct GesturePatternEditor: View {
     /// "Previous track, then Previous track, then Play". Empty pattern
     /// returns "(none)" — the editor doesn't normally allow this
     /// state but defensive copy beats showing an empty field.
-    private var humanReadable: String {
+    var humanReadable: String {
         MiscellaneousSettingsWording.steps(pattern.map { $0.displayName })
+    }
+}
+
+/// Mac step pickers. The phone presents each choice in its own sheet.
+private struct GesturePatternEditor: View {
+    @Binding var patternString: String
+
+    /// Each picker speaks only its step number and current event (board #242).
+    var body: some View {
+        let editor = GesturePattern(patternString: $patternString)
+        let steps = editor.pattern
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(steps.enumerated()), id: \.offset) { index, event in
+                HStack {
+                    Text(MiscellaneousSettingsWording.stepNumbered(index + 1))
+                        .frame(width: 60, alignment: .leading)
+                        .accessibilityHidden(true)
+                    Picker(selection: editor.bindingForStep(index)) {
+                        ForEach(MediaGestureDetector.EventType.allCases, id: \.self) { type in
+                            Text(type.displayName).tag(type)
+                        }
+                    } label: {
+                        EmptyView()
+                    }
+                    .labelsHidden()
+                    .accessibilityLabel(MiscellaneousSettingsWording.stepLabel(index + 1))
+                    .accessibilityValue(event.displayName)
+
+                    Button(role: .destructive) { editor.removeStep(index) } label: {
+                        Image(systemName: "minus.circle")
+                    }
+                    .accessibilityLabel(MiscellaneousSettingsWording.removeStepLabel(index + 1))
+                    .disabled(steps.count <= 1)
+                }
+            }
+            GesturePatternSummary(editor: editor)
+        }
+    }
+}
+
+/// The button and the sentence after the steps, shared by both settings screens.
+struct GesturePatternSummary: View {
+    let editor: GesturePattern
+
+    /// The summary confirms the whole sequence without revisiting each control.
+    var body: some View {
+        Button(action: editor.addStep) {
+            Label(MiscellaneousSettingsWording.addStepTitle, systemImage: "plus.circle")
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityLabel(MiscellaneousSettingsWording.addStepLabel)
+        .accessibilityHint(MiscellaneousSettingsWording.addStepHint)
+        .disabled(editor.pattern.count >= MediaGestureDetector.maxPatternLength)
+
+        Text(MiscellaneousSettingsWording.currentPattern(editor.humanReadable))
+            .font(.caption)
+            .foregroundColor(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

@@ -249,6 +249,7 @@ struct PhoneSettingsView: View {
             stepperRow(.fadeOutDuration, value: noted($settings.sleepFadeOutDuration))
             switchRow(.closeSleepTimerSheet, isOn: noted($settings.sleepTimerAutoClose))
             switchRow(.shakeToRestartTimer, isOn: shakeRestartsSleepTimer)
+            restartGestureRows
         case .times:
             switchRow(.includeSpeedWithTimes, isOn: noted($settings.includeSpeedWithTimes))
         case .pages:
@@ -364,6 +365,42 @@ struct PhoneSettingsView: View {
     /// rule).
     private func caption(_ words: String) -> some View {
         readableCaption(words).accessibilityHidden(true)
+    }
+
+    /// Keep the switch in place as the editor appears below it. All three
+    /// bindings notify the open reader through the Mac's settings model.
+    @ViewBuilder private var restartGestureRows: some View {
+        typealias GestureWords = MiscellaneousSettingsWording
+        Text(GestureWords.restartGestureHeader).phonePrimaryText().accessibilityAddTraits(.isHeader)
+        switchRow(
+            PhoneSettingsSwitch(title: GestureWords.restartGestureTitle, hint: GestureWords.restartGestureHint),
+            isOn: noted($settings.restartTimerGestureEnabled)
+        )
+        readableCaption(GestureWords.restartGestureExplanation)
+        if settings.restartTimerGestureEnabled {
+            Text(GestureWords.patternHeading).phonePrimaryText().accessibilityAddTraits(.isHeader)
+            readableCaption(GestureWords.patternExplanation)
+            let editor = gesturePattern
+            let steps = editor.pattern
+            ForEach(Array(steps.enumerated()), id: \.offset) { index, event in
+                choiceRow(.gestureStep(index), value: event.displayName)
+                // Separate rows keep the two buttons independent at every text size.
+                Button(role: .destructive) {
+                    editor.removeStep(index)
+                    returnFocus(to: .gestureStep(min(index, steps.count - 2)))
+                } label: {
+                    Text(GestureWords.removeStepLabel(index + 1)).phonePrimaryText()
+                }
+                .disabled(steps.count <= 1)
+            }
+            GesturePatternSummary(editor: editor)
+            sliderRow(.gestureWindow, value: noted($settings.restartTimerGestureWindow))
+        }
+    }
+
+    /// The row and its sheet use the same binding, including Settings' redraw after an edit.
+    private var gesturePattern: GesturePattern {
+        GesturePattern(patternString: noted($settings.restartTimerGesturePattern))
     }
 
     // MARK: - Feeds (FR53, phases F2 and F3)
@@ -541,6 +578,13 @@ struct PhoneSettingsView: View {
                 PhoneDefaults.setAudioNavigationUnit(unit, in: TextMouthRuntime.current.preferences)
                 noteChange()
             }
+        case .gestureStep(let index):
+            let step = gesturePattern.bindingForStep(index)
+            PhoneChoiceSheet(
+                title: row.title,
+                choices: MediaGestureDetector.EventType.allCases.map { PhoneChoice(id: $0, label: $0.displayName) },
+                selected: step.wrappedValue
+            ) { step.wrappedValue = $0 }
         case .rewindTo:
             PhoneChoiceSheet(
                 title: row.title,

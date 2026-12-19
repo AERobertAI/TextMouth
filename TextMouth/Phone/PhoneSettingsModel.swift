@@ -92,6 +92,8 @@ enum PhoneSettingsRow: Hashable, Identifiable {
     case textNavigationUnit
     case audioNavigationUnit
     case rewindTo
+    /// Zero-based index in the timer pattern. The spoken label starts at one.
+    case gestureStep(Int)
     case endOfBook
     case readingStatistics
     case interfaceLanguage
@@ -116,6 +118,7 @@ enum PhoneSettingsRow: Hashable, Identifiable {
         case .voice: return Words.voice.title
         case .textNavigationUnit: return PhoneSettingsWording.textNavigationUnit
         case .audioNavigationUnit: return PhoneSettingsWording.audioNavigationUnit
+        case .gestureStep(let index): return MiscellaneousSettingsWording.stepLabel(index + 1)
         case .rewindTo: return Words.rewindTo.title
         case .endOfBook: return Words.whenBookEnds.title
         case .readingStatistics: return PhoneSettingsWording.readingStatistics
@@ -138,7 +141,7 @@ enum PhoneSettingsRow: Hashable, Identifiable {
         case .rewindTo: return Words.rewindOnResumeUnit.title
         case .endOfBook: return Words.endOfBookBehavior.title
         case .textNavigationUnit, .audioNavigationUnit, .readingStatistics, .interfaceLanguage, .exportInterfaceText, .shareLogs,
-             .brailleTable, .brailleFileCode, .bookContentHeight, .feedItemPolicy:
+             .brailleTable, .brailleFileCode, .bookContentHeight, .feedItemPolicy, .gestureStep:
             return title
         }
     }
@@ -156,7 +159,7 @@ enum PhoneSettingsRow: Hashable, Identifiable {
         case .brailleFileCode: return BrailleSettingsWording.fileCodeHint
         case .exportInterfaceText: return InterfaceTextOverridesWording.exportHint
         // The "List and download" row's hint is the sentence of the choice in force, which the screen gives it.
-        case .language, .readingStatistics, .bookContentHeight, .feedItemPolicy: return nil
+        case .language, .readingStatistics, .bookContentHeight, .feedItemPolicy, .gestureStep: return nil
         }
     }
 }
@@ -297,6 +300,17 @@ struct PhoneSettingsAdjustment: Sendable {
             range: SettingsPolicy.sleepFadeOutDuration.range,
             step: 1,
             words: { PlaybackSettingsView.fadeOutText($0) }
+        )
+    }
+
+    /// The whole sequence must fit this window, in the Mac slider's half seconds.
+    static var gestureWindow: PhoneSettingsAdjustment {
+        PhoneSettingsAdjustment(
+            label: MiscellaneousSettingsWording.timeWindowLabel,
+            hint: MiscellaneousSettingsWording.timeWindowExplanation,
+            range: SettingsPolicy.restartTimerGestureWindow.range,
+            step: 0.5,
+            words: { CountWording.secondsToTheTenth($0) }
         )
     }
 
