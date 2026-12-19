@@ -150,8 +150,9 @@ struct PhoneLibraryMaintenance: View {
         )
     }
 
-    /// Asks VoiceOver's focus back to `target`, since neither a sheet nor a
-    /// question returns it by itself.
+    /// Asks VoiceOver's focus back to `target`. A sheet that closes doesn't
+    /// return it by itself. iOS 27.2 does after a question (run 50548322853);
+    /// iOS 26 hasn't been measured.
     private func returnFocus(to target: Target) {
         PhoneListFocus.focus(target, state: $focus)
     }

@@ -7,8 +7,10 @@ import TextMouthBase
 /// These used to be four published properties of the library model, so
 /// each finished book published the whole model, which re-rendered every
 /// Library window's list. They are an object of their own now, which only
-/// the views that show them observe (`ProgressObserver`): the overlay over
-/// each Library window and the Storage settings tab.
+/// the views that show them observe: the overlay over each of the Mac's
+/// Library windows (`ProgressObserver`), and Redo Text Extraction's rows in
+/// Settings, the Mac's (`StorageExtractionRows`) and the iPhone's
+/// (`PhoneLibraryMaintenance`).
 @MainActor
 final class TextExtractionProgress: ObservableObject {
     /// What the overlay's count counts, after the books done of the total,
