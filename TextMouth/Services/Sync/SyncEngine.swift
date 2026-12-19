@@ -555,8 +555,15 @@ actor SyncEngine {
     /// meanwhile is still found; and records the entries applying made (same-named folders folded).
     func didApply(_ application: SyncApplication, keys: Set<SyncKey>) throws {
         try stopAfter?(.apply)
+        // Of what the library holds instead of the winners' values, only what landed counts: an applied key's own
+        // value with its key, and a new row's other values once any key of the row has landed, so the row is there.
+        let landedBooks = Set(keys.compactMap(\.bookID)), landedFeeds = Set(keys.compactMap(\.feedID))
+        let own = application.ownValues.filter { key, _ in
+            if application.appliedKeys.contains(key) { return keys.contains(key) }
+            return key.bookID.map(landedBooks.contains) ?? key.feedID.map(landedFeeds.contains) ?? false
+        }
         // The baseline takes the winning entry of each applied key, through `absorbApplied` alone.
-        baseline.absorbApplied(keys, from: registers, survivors: application.survivors)
+        baseline.absorbApplied(keys, from: registers, own: own)
         try local.saveBaseline(baseline)
         // A host that deferred the folder change still holds the original
         // row. Publishing the fold now would forget it in the baseline.

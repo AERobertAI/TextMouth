@@ -38,6 +38,24 @@ struct SyncTwoDevices {
         let old = self[keyPath: keyPath]
         self[keyPath: keyPath].engine = try SyncEngine(local: old.files, identity: old.identity)
     }
+
+    /// One whole sync of `engine`'s device while it holds `library`, as `SyncCenter` goes about one: it records,
+    /// reads the other devices' files, records again, and applies the merge, every key of which lands.
+    /// - Parameter voices: the voices the device has; nil counts every voice as there.
+    /// - Returns: the library the device then holds, and how much its next record sent. That is nothing: no
+    ///   person has changed anything, so whatever it sent was something that had just arrived.
+    func sync(_ engine: SyncEngine, holding library: Library, voices: Set<String>? = nil) async throws -> (library: Library, sentBack: Int) {
+        try await engine.record(library: library)
+        _ = try await engine.exchange(in: folder)
+        try await engine.record(library: library)
+        let application = await engine.application(for: library, voices: voices)
+        var merged = application.library
+        merged.books += application.booksToAdd.map(\.book)
+        try await engine.didApply(application, keys: application.appliedKeys)
+        try await engine.settleLaunch(library: merged)
+        let sentBack = try await engine.record(library: merged).recorded
+        return (merged, sentBack)
+    }
 }
 
 /// What two devices tell each other (FR43, section 11): changes made on both while apart meet in one
@@ -82,9 +100,80 @@ final class SyncTwoDeviceTests: XCTestCase {
         XCTAssertEqual(kept.count, 3)
     }
 
-    /// The third device gets the phone's book before the Mac's folder
-    /// and records once in between. It must never publish a move (B117).
-    func testBookWaitsForAnotherDevicesFolder() async throws {
+    // MARK: What arrives is never sent back
+
+    /// A book's own voice stays where it was chosen when the book reaches a device without that voice: the
+    /// device leaves its copy without one, and doesn't take that for a choice made there.
+    func testABookKeepsItsVoiceWhenAnotherDeviceLacksIt() async throws {
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("two-devices-voice"))
+        var book = SyncTestFixtures.book(title: "Tide Tables")
+        book.localVoiceID = "only on the Mac"
+        let onMac = SyncTestFixtures.library(books: [book])
+        try await world.mac.engine.record(library: onMac)
+        try await world.mac.engine.recordContent(SyncTestFixtures.content(of: book), for: book.id)
+        _ = try await world.sync(world.mac.engine, holding: onMac)
+
+        let phone = try await world.sync(world.phone.engine, holding: Library(), voices: ["only on the iPhone"])
+        XCTAssertEqual(phone.library.books.map(\.id), [book.id])
+        XCTAssertNil(phone.library.books.first?.localVoiceID)
+        XCTAssertEqual(phone.sentBack, 0)
+
+        _ = try await world.sync(world.phone.engine, holding: phone.library, voices: ["only on the iPhone"])
+        let mac = try await world.sync(world.mac.engine, holding: onMac)
+        XCTAssertEqual(mac.library.books.first?.localVoiceID, "only on the Mac")
+        // A voice the iPhone does have is still a choice, which the Mac takes.
+        var chosen = phone.library
+        chosen.books[0].localVoiceID = "only on the iPhone"
+        _ = try await world.sync(world.phone.engine, holding: chosen, voices: ["only on the iPhone"])
+        let after = try await world.sync(world.mac.engine, holding: mac.library)
+        XCTAssertEqual(after.library.books.first?.localVoiceID, "only on the iPhone")
+    }
+
+    /// A folder deleted on one device takes what the other put in it meanwhile to the folder above. Neither
+    /// device sends that landing as a move made there: sent, it was the folder's latest change, and brought
+    /// back a subfolder a person had deleted.
+    func testWhatLandsWhenItsFolderIsDeletedIsNotSentAsAMove() async throws {
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("two-devices-landing"))
+        let talks = BookFolder(name: "Talks")
+        let shared = SyncTestFixtures.library(folders: [talks])
+        _ = try await world.sync(world.mac.engine, holding: shared)
+        let onPhone = try await world.sync(world.phone.engine, holding: Library()).library
+        XCTAssertEqual(onPhone.folders, shared.folders)
+
+        // The Mac makes a folder in Talks, with a book, and sends them; then it deletes the folder, which waits to be sent.
+        let news = BookFolder(name: "News", parentPath: talks.fullPath)
+        let book = SyncTestFixtures.book(folderPath: talks.fullPath)
+        var onMac = shared
+        onMac.folders.append(news)
+        onMac.books = [book]
+        try await world.mac.engine.record(library: onMac)
+        try await world.mac.engine.recordContent(SyncTestFixtures.content(of: book), for: book.id)
+        onMac = try await world.sync(world.mac.engine, holding: onMac).library
+        onMac.folders.removeAll { $0.id == news.id }
+        try await world.mac.engine.record(library: onMac)
+
+        // The iPhone deletes Talks before it has heard of either: they land at the top level there.
+        var phone = onPhone
+        phone.folders = []
+        let landed = try await world.sync(world.phone.engine, holding: phone)
+        XCTAssertEqual(landed.library.folders.map(\.fullPath), ["News"])
+        XCTAssertEqual(landed.library.books.map(\.folderPath), [""])
+        XCTAssertEqual(landed.sentBack, 0)
+        _ = try await world.sync(world.phone.engine, holding: landed.library)
+
+        // The Mac then has neither folder, and its book is at the top level there too.
+        let mac = try await world.sync(world.mac.engine, holding: onMac)
+        XCTAssertEqual(mac.library.folders, [])
+        XCTAssertEqual(mac.library.books.map(\.folderPath), [""])
+        XCTAssertEqual(mac.sentBack, 0)
+        let entry = await world.mac.engine.entry(for: .book(book.id, .folder))
+        XCTAssertEqual(entry?.value, SyncValueCoding.id(talks.id), "what the person last chose stands")
+    }
+
+    /// The third device gets the iPhone's book before the Mac's folder it is in, and records once in between
+    /// (B117). The book is there at once, at the top level, and moves into its folder when that arrives; the
+    /// device never sends the top level as a move.
+    func testABookStaysInViewWhileItsFolderIsOnItsWay() async throws {
         let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("three-devices-folder"))
         let shelf = BookFolder(name: "News")
         try await world.mac.engine.record(library: SyncTestFixtures.library(folders: [shelf]))
@@ -114,15 +203,17 @@ final class SyncTwoDeviceTests: XCTestCase {
         let target = await third.entry(for: key)
         XCTAssertEqual(target?.value, SyncValueCoding.id(shelf.id))
         let waiting = await third.application(for: Library(), voices: nil)
-        XCTAssertTrue(waiting.booksToAdd.isEmpty)
+        XCTAssertEqual(waiting.booksToAdd.map(\.book.folderPath), [""])
+        XCTAssertFalse(waiting.appliedKeys.contains(key))
         try await third.didApply(waiting, keys: waiting.appliedKeys)
         var current = waiting.library
         current.books += waiting.booksToAdd.map(\.book)
-        try await third.record(library: current)
+        let said = try await third.record(library: current)
+        XCTAssertEqual(said.recorded, 0)
         for name in late { world.drive.setNotDownloaded(name, false) }
         _ = try await third.exchange(in: world.folder)
         let arrived = await third.application(for: current, voices: nil)
-        XCTAssertEqual(arrived.booksToAdd.first?.book.folderPath, shelf.fullPath)
+        XCTAssertEqual(arrived.library.books.map(\.folderPath), [shelf.fullPath])
         let after = await third.entry(for: key)
         XCTAssertEqual(after, target)
     }

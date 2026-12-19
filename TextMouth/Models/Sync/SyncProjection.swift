@@ -293,22 +293,19 @@ struct SyncProjection: Equatable, Sendable {
     /// Takes the winning entries of `keys` from `winners`, which an apply
     /// has just put in the library (`SyncApplication.appliedKeys`, or what
     /// the host's `applySync` returned). A key with no winner is left alone.
-    mutating func absorbApplied(
-        _ keys: Set<SyncKey>, from winners: SyncRegisters, survivors: [UUID: UUID] = [:]
-    ) {
+    ///
+    /// `own` gives what the library holds where that is not the winner's value (`SyncApplication.ownValues`), and
+    /// the baseline takes that instead. With the winner's, the next record would find this device's value
+    /// different and send it as a change made here, stamped then: over what another device has chosen since, and
+    /// late enough to bring back a book deleted there.
+    mutating func absorbApplied(_ keys: Set<SyncKey>, from winners: SyncRegisters, own: [SyncKey: JSONValue] = [:]) {
         for key in keys.sorted(by: { $0.text < $1.text }) {
             guard var entry = winners.entries[key] else { continue }
-            // A fold changes the ID the library holds. Recording that as
-            // a fresh move can revive a deleted book on a third device.
-            switch key {
-            case .book(_, .folder), .folder(_, .parent), .feed(_, .folder):
-                if !survivors.isEmpty, let old = SyncValueCoding.uuid(from: entry.value), let kept = survivors[old] {
-                    entry.value = SyncValueCoding.id(kept)
-                }
-            default: break
-            }
+            if let value = own[key] { entry.value = value }
             absorb(entry)
         }
+        // What a new row holds under a key whose winner could not land.
+        for (key, value) in own where !keys.contains(key) { values[key] = value }
     }
 
     /// Takes one entry, as `absorb(_:)` does.

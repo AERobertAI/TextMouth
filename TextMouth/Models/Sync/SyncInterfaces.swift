@@ -343,8 +343,12 @@ struct SyncApplication: Sendable {
     var sharedValueUpdates: [SyncSharedValueUpdate] = []
     /// The path changes for this device's sort choices (B111).
     var sortPaths = FolderSortPaths()
-    /// Folder references applied under the survivor's ID, for the baseline.
-    var survivors: [UUID: UUID] = [:]
+    /// What this device holds once the merge is in it, under each key where that is not the winner's value: the
+    /// folder that a book, a folder, or a feed landed in because the one it names is gone or was folded into
+    /// another, and, for a row new here, what it holds in place of a value that could not land (no voice, where
+    /// this device lacks the one chosen; the top level, until the book's folder has arrived). The baseline takes
+    /// these values (`SyncProjection.absorbApplied`), so none is ever sent as a change made here.
+    var ownValues: [SyncKey: JSONValue] = [:]
 }
 
 /// What applying a merge does to the feeds (FR56), for the feed store to

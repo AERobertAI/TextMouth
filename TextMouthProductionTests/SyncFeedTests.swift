@@ -370,6 +370,26 @@ final class SyncFeedTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(application.feeds.feedsToChange.first).folderID, theirsID)
     }
 
+    /// What the baseline is to hold of feeds where this device ends with another value than the winner's: the
+    /// folder its own was folded into, and, for a feed new here, none of a choice this TextMouth doesn't know.
+    /// Neither is then sent as a change made here, which would replace the other device's choice.
+    func testOwnValuesOfFeeds() {
+        let mine = BookFolder(name: "Show", dateCreated: Date(timeIntervalSince1970: 50_000))
+        let theirs = BookFolder(id: Fixtures.id(60), name: "Show"), other = BookFolder(name: "Other Show")
+        let held = feed(folderID: theirs.id), new = feed(address: "https://example.com/other.xml", folderID: other.id)
+        let mark = Fixtures.entry(.folder(mine.id, .presence), SyncValueCoding.id(theirs.id), wall: 9)
+        let policy = Fixtures.entry(.feed(new.id, .itemPolicy), .object(["choice": .string("later"), "newestCount": .integer(2)]), wall: 8)
+        let application = apply(
+            [mark, Fixtures.entry(.feed(held.id, .folder), SyncValueCoding.id(mine.id), wall: 5)] + entries(of: new, wall: 5) + [policy],
+            to: Fixtures.library(folders: [theirs, other]), feeds: [held]
+        )
+        XCTAssertEqual(application.ownValues[.feed(held.id, .folder)], SyncValueCoding.id(theirs.id))
+        XCTAssertTrue(application.appliedKeys.contains(.feed(held.id, .folder)))
+        XCTAssertEqual(application.feeds.feedsToAdd.map(\.id), [new.id])
+        XCTAssertEqual(application.ownValues[policy.key], .null)
+        XCTAssertFalse(application.appliedKeys.contains(policy.key))
+    }
+
     /// A feed's folder removed on another device (Delete Folder…, or an older TextMouth's Delete
     /// Feed…) leaves the feed without a folder, as on that device: it never takes over the folder
     /// above, which holds a person's books, nor records a move there for every device to follow.

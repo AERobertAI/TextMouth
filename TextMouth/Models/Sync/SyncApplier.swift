@@ -54,6 +54,8 @@ private struct SyncApplier {
     var contentUpdates: [SyncContentUpdate] = []
     var webBooksToAdd: [Book] = []
     var sharedValueUpdates: [SyncSharedValueUpdate] = []
+    /// This device's subscriptions as the merge leaves them, or nil when the host gave none.
+    private var mergedFeeds: [Feed]?
 
     /// The winning entries of each book, by book.
     private let entriesOfBook: [UUID: [SyncKey: SyncEntry]]
@@ -89,8 +91,27 @@ private struct SyncApplier {
             library: library, booksToAdd: booksToAdd, booksToRemove: booksToRemove,
             movesPackages: movesPackages, entriesToRecord: entriesToRecord, appliedKeys: appliedKeys,
             feeds: feeds, contentUpdates: contentUpdates, webBooksToAdd: webBooksToAdd,
-            sharedValueUpdates: sharedValueUpdates, sortPaths: plan.sortPaths, survivors: plan.survivors
+            sharedValueUpdates: sharedValueUpdates, sortPaths: plan.sortPaths, ownValues: ownValues()
         )
+    }
+
+    /// What this device holds once the merge is in it, where that is not the winner's value
+    /// (`SyncApplication.ownValues`): asked of the merged library itself, so that no rule of the merge needs to
+    /// be named here.
+    private func ownValues() -> [SyncKey: JSONValue] {
+        var merged = library
+        let newBooks = booksToAdd.map(\.book) + webBooksToAdd
+        merged.books += newBooks
+        let newBookIDs = Set(newBooks.map(\.id)), newFeedIDs = Set(feeds.feedsToAdd.map(\.id))
+        return SyncProjection.of(merged, contents: [:], feeds: mergedFeeds).values.filter { key, value in
+            // A baseline keeps a book's place on the list as its order key, where a projection has a number.
+            if case .readingList = key { return false }
+            if appliedKeys.contains(key), let winner = entries[key] {
+                return !SyncValueCoding.isSame(value, winner.value, for: key)
+            }
+            // Under a key that did not land, a row this device had keeps what its baseline says already.
+            return key.bookID.map(newBookIDs.contains) ?? key.feedID.map(newFeedIDs.contains) ?? false
+        }
     }
 
     // MARK: - Folders
@@ -297,10 +318,6 @@ private struct SyncApplier {
         var webCandidates: [(book: Book, keys: Set<SyncKey>, records: [SyncKey: JSONValue])] = []
         for (id, group) in entriesOfBook where !known.contains(id) {
             guard let presence = group[.book(id, .presence)], presence.value != .null || !isRemoved(id) else { continue }
-            // A new row made at the top level would publish that path
-            // on its next record and undo the move on every device (B117).
-            if let folder = group[.book(id, .folder)].flatMap({ SyncValueCoding.uuid(from: $0.value) }),
-               !plan.knows(folder) { continue }
             if let source = scheduledSource(in: group, of: id) {
                 // Its files are in no backup, or no longer follow it: this device fetches the address itself.
                 var made = applyAside(to: Book(
@@ -476,6 +493,7 @@ private struct SyncApplier {
         feeds.feedsToRemove = removed.sorted { $0.uuidString < $1.uuidString }
         feeds.feedsToChange.sort { $0.id.uuidString < $1.id.uuidString }
         addNewFeeds(besides: staying, known: Set(sourceFeeds.map(\.id)))
+        mergedFeeds = staying + feeds.feedsToAdd
     }
 
     /// Whether a feed's removal mark stands: it is later than every other entry of the feed.

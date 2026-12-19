@@ -62,6 +62,23 @@ final class SyncApplyTests: XCTestCase {
         XCTAssertEqual(present.library.books.first?.localVoiceID, "theirs")
     }
 
+    /// What the baseline is to hold where the library ends with another value than the winner's: for a new
+    /// book, the voice it goes without and the top level it waits at; for a book here already, nothing under a
+    /// key that did not land, as its baseline holds its own value.
+    func testOwnValuesOfNewAndKnownBooks() {
+        let known = Fixtures.book(), new = Fixtures.book()
+        let theirs = Fixtures.entry(.book(known.id, .voice), .string("theirs"), wall: 2)
+        let entries = Fixtures.presence(of: new, wall: 2) + [
+            theirs, Fixtures.entry(.book(new.id, .voice), .string("theirs"), wall: 2),
+            Fixtures.entry(.book(new.id, .folder), SyncValueCoding.id(UUID()), wall: 2),
+        ]
+        let application = apply(entries, to: Fixtures.library(books: [known]), voices: ["mine"])
+        XCTAssertEqual(application.ownValues[.book(new.id, .voice)], .null)
+        XCTAssertEqual(application.ownValues[.book(new.id, .folder)], .null)
+        XCTAssertNil(application.ownValues[theirs.key])
+        XCTAssertNil(application.ownValues[.book(new.id, .title)], "a value that landed is the winner's")
+    }
+
     /// A detail that a person edited by hand elsewhere is marked as edited by hand here.
     func testHandEditedDetailIsMarked() {
         let book = Fixtures.book()
