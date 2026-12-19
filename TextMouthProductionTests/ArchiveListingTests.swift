@@ -84,8 +84,13 @@ final class ArchiveListingTests: XCTestCase {
             process.currentDirectoryURL = folder
             process.standardOutput = FileHandle.nullDevice
             process.standardError = FileHandle.nullDevice
+            let ended = XCTestExpectation(description: "\(tool) ends")
+            process.terminationHandler = { _ in ended.fulfill() }
             try process.run()
-            process.waitUntilExit()
+            guard XCTWaiter.wait(for: [ended], timeout: 30) == .completed else {
+                process.terminate()
+                return XCTFail("\(tool) \(arguments) did not end in 30 seconds")
+            }
             XCTAssertEqual(process.terminationStatus, 0, "\(tool) \(arguments)")
         }
         try run("/usr/bin/ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", "src", "finder.zip")
