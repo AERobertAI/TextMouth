@@ -1228,10 +1228,13 @@ extension LibraryViewModel {
                         imported.book, request: request, finishedWords: finishedWords
                     ) { [weak self] outcome in
                         switch outcome {
-                        case .success:
+                        case .failure(let error) where !(error is ImportCancelled):
+                            self?.returnText(editor, titled: bookTitle, from: origin, error: error)
+                        case .success, .failure:
+                            // Cancel on the duplicate's question discards
+                            // the copy, as its hint says. The library holds
+                            // the same text, which is what it matched by.
                             editor?.retire()
-                        case .failure(let error):
-                            self?.returnText(editor, from: origin, error: error)
                         }
                     }
                     if added {
@@ -1240,22 +1243,27 @@ extension LibraryViewModel {
                 }
             } catch {
                 DispatchQueue.main.async {
-                    self.importProgress.clear()
-                    self.returnText(editor, from: origin, error: error)
+                    self.returnText(editor, titled: bookTitle, from: origin, error: error)
                 }
             }
         }
     }
 
-    /// Cancel on a duplicate gives up only the published copy. Return to
-    /// the original text just as after a failed write, without a second alert.
-    private func returnText(_ editor: NewFromTextModel?, from origin: ImportOrigin?, error: Error) {
+    /// Gives a text whose book, `title`, could not be made back to its
+    /// editor, which shows the reason and has it said, so no alert does. A
+    /// listener in another window, who sees no editor come back, hears that
+    /// the book failed, as for every import (`presentImportError(_:)`).
+    private func returnText(
+        _ editor: NewFromTextModel?, titled title: String, from origin: ImportOrigin?, error: Error
+    ) {
         guard let editor else {
             presentImportError(error)
             return
         }
+        importProgress.clear()
         editor.saveFailure = error.localizedDescription
         textDrafts.reopen(editor, from: origin, in: self)
+        tellEnd(ImportEndWords(sentence: ImportProgressWording.failed(title), isToldInLibrary: true))
     }
 
     /// Import one or more files from URLs into the specified folder. A

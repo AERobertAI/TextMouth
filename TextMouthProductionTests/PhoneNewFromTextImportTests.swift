@@ -164,10 +164,10 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         XCTAssertTrue(returned === screen)
         let reason = try XCTUnwrap(returned.saveFailure)
         XCTAssertFalse(reason.isEmpty)
-        let timesSaid = { VoiceOverAnnouncer.recordedAnnouncements.dropFirst(saidBefore).filter { $0.message == reason }.count }
-        XCTAssertEqual(timesSaid(), 0, "The reason was said before VoiceOver could have landed in the editor")
-        XCTAssertTrue(eventually(within: Self.patience) { timesSaid() > 0 }, "Nobody was told why the editor is back")
-        XCTAssertEqual(timesSaid(), 1)
+        let said = { VoiceOverAnnouncer.recordedAnnouncements.dropFirst(saidBefore).map(\.message) }
+        XCTAssertFalse(said().contains(reason), "The reason was said before VoiceOver could have landed in the editor")
+        XCTAssertTrue(eventually(within: Self.patience) { said().contains(reason) }, "Nobody was told why the editor is back")
+        XCTAssertEqual(said(), [reason], "The editor's reason is all the library's listener needs")
         XCTAssertEqual(returned.title, "  Meeting  ")
         XCTAssertEqual(returned.author, "R. Patel")
         XCTAssertEqual(returned.text, "Receipt 2\n\nPaid in full.")
@@ -184,6 +184,34 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         XCTAssertEqual(index.books.first?.id, book.id)
         XCTAssertEqual(try writtenText(of: book), returned.text)
         XCTAssertFalse(FileManager.default.fileExists(atPath: store.file(screen.draftID).path))
+    }
+
+    /// A listener in another window of the Mac's, such as a reader's, sees no
+    /// editor come back. They hear that the book failed, as for every import,
+    /// and then why.
+    @MainActor
+    func testAListenerInAnotherWindowHearsThatTheBookFailedAndWhy() throws {
+        let library = emptyLibrary()
+        library.listenerPlace = { .elsewhere }
+        try Data([1]).write(to: TextMouthPaths.libraryDir.appendingPathComponent(folderPath))
+        let hub = PhoneNewFromTextHub()
+        let screen = NewFromTextModel(folderPath: folderPath)
+        screen.title = "Meeting"
+        screen.text = "Paid in full."
+        hub.model = screen
+        let token = library.textDrafts.ready.sink { _ in library.textDrafts.present(in: hub, of: library) }
+        defer { token.cancel() }
+        let saidBefore = VoiceOverAnnouncer.recordedAnnouncements.count
+        let said = { VoiceOverAnnouncer.recordedAnnouncements.dropFirst(saidBefore).map(\.message) }
+
+        hub.add(screen)
+        XCTAssertTrue(hub.screenClosed(in: library))
+        waitForQueuedImports(in: library)
+
+        XCTAssertTrue(eventually(within: Self.patience) { said().count == 2 }, "Said \(said())")
+        let reason = try XCTUnwrap(screen.saveFailure)
+        XCTAssertEqual(said(), ["Could not import “Meeting”.", reason])
+        XCTAssertFalse(library.showError, "The alert says what the editor says")
     }
 
     /// A published package is insufficient when library.json could not
@@ -215,23 +243,27 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         XCTAssertTrue(hub.model === screen)
     }
 
-    /// Cancel Import cannot withdraw the typed book's question. Its own
-    /// Cancel returns the text. Keeping the copy after retry retires it.
+    /// Cancel Import cannot withdraw the typed book's question, and the draft
+    /// stays until its answer. Cancel there does what its hint says,
+    /// "Discards the new copy. The library stays as it was.": the library
+    /// holds the same text, so the draft goes, and no editor comes back to
+    /// say that the import was cancelled. Keep Both makes the second book.
     @MainActor
-    func testDuplicateDraftOutlivesBatchCancelAndQuestionCancel() throws {
+    func testADuplicatesDraftStaysUntilItsAnswer() throws {
         keepDeletionsOutOfTheTrash()
         let library = emptyLibrary()
         let store = TextDraftStore(folder: try makeSandboxDirectory("DuplicateText"))
         let hub = PhoneNewFromTextHub()
-        let screen = NewFromTextModel(folderPath: folderPath)
-        hub.model = screen
-        screen.watch(in: store)
-        screen.text = "A typed duplicate."
-        try addBook(title: "Earlier", text: screen.text, to: library)
-        waitForQueuedImports(in: library)
         let token = library.textDrafts.ready.sink { _ in library.textDrafts.present(in: hub, of: library) }
         defer { token.cancel() }
-        for answer in [ImportDecisionAnswer.cancel, .keepBoth] {
+        let text = "A typed duplicate."
+        try addBook(title: "Earlier", text: text, to: library)
+        waitForQueuedImports(in: library)
+        for (answer, books) in [(ImportDecisionAnswer.cancel, 1), (.keepBoth, 2)] {
+            let screen = NewFromTextModel(folderPath: folderPath)
+            screen.watch(in: store)
+            screen.text = text
+            hub.model = screen
             hub.add(screen)
             XCTAssertTrue(hub.screenClosed(in: library))
             waitForQueuedImports(in: library)
@@ -240,14 +272,15 @@ final class PhoneNewFromTextImportTests: XCTestCase {
             XCTAssertEqual(library.importDecisions.current?.id, question.id)
             store.drain()
             XCTAssertTrue(FileManager.default.fileExists(atPath: store.file(screen.draftID).path))
+
             XCTAssertEqual(library.answerCurrentImportDecision(answer), .success(nil))
-            if answer == .cancel {
-                XCTAssertTrue(eventually(within: Self.patience) { hub.model === screen })
-            }
+
+            store.drain()
+            XCTAssertFalse(FileManager.default.fileExists(atPath: store.file(screen.draftID).path), "\(answer) kept the draft")
+            XCTAssertEqual(library.library.books.count, books)
+            // An editor would be back within a second or so.
+            XCTAssertFalse(eventually(within: 1.5) { hub.model != nil }, "\(answer) brought the editor back")
         }
-        store.drain()
-        XCTAssertEqual(library.library.books.count, 2)
-        XCTAssertFalse(FileManager.default.fileExists(atPath: store.file(screen.draftID).path))
     }
 
     // MARK: - The Book
