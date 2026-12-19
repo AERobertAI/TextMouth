@@ -926,10 +926,11 @@ final class ImportProgressTests: XCTestCase {
     // MARK: - What VoiceOver Hears Unasked
 
     /// A batch that runs long is announced at each quarter of its books it
-    /// reaches, once, with the books processed and the time left, at medium
-    /// priority so it waits for VoiceOver's current speech; a quarter
+    /// reaches, once, with the books processed and the time left; a quarter
     /// reached in its first 10 seconds passes silently, and its end is
-    /// announced on its own.
+    /// announced on its own. All are at medium priority, so they wait for
+    /// VoiceOver's current speech: at high, the end cut off what another
+    /// import's question had just told (B85).
     func testABatchThatRunsLongIsAnnouncedAtEachQuarterAndAtItsEnd() {
         let clock = CommandClock()
         let progress = ImportProgress(now: { clock.now })
@@ -950,7 +951,7 @@ final class ImportProgressTests: XCTestCase {
             "Importing “Library Export.zip”: 6 of 8 books processed, less than a minute left.",
             "Finished importing “Library Export.zip”: 8 books imported."
         ])
-        XCTAssertEqual(recorder.announcements.map(\.priority), [.medium, .medium, .high])
+        XCTAssertEqual(recorder.announcements.map(\.priority), [.medium, .medium, .medium])
         XCTAssertEqual(progress.state, ImportProgressState(), "the end clears the overlay")
     }
 
@@ -1085,10 +1086,9 @@ final class ImportProgressTests: XCTestCase {
     // MARK: - At the Reading List
 
     /// After an import at the Reading List that ran long, VoiceOver hears
-    /// the import end first, at high priority, and the book joining the
-    /// list after it, at medium priority, which waits for the speech before
-    /// it rather than cutting it off, as the import's quarters wait; the
-    /// two are made in this order as an import ends
+    /// the import end first, and the book joining the list after it, both at
+    /// medium priority, which waits for the speech before it rather than
+    /// cutting it off; the two are made in this order as an import ends
     /// (`completeSingleImportedBook`). Until October 10, 2026 both were at
     /// high priority, so the second was spoken over the first.
     func testJoiningTheReadingListIsHeardAfterTheImportsEnd() throws {
@@ -1111,7 +1111,7 @@ final class ImportProgressTests: XCTestCase {
             "Finished importing “Atlas of Tides.txt”.",
             "Added to reading list: Atlas of Tides. The book is in Charts."
         ])
-        XCTAssertEqual(recorder.announcements.map(\.priority), [.high, .medium])
+        XCTAssertEqual(recorder.announcements.map(\.priority), [.medium, .medium])
     }
 
     /// Text made into a book with New from Text at the Reading List, through

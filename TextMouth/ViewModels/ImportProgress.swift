@@ -384,10 +384,16 @@ final class ImportProgress: ObservableObject {
     /// under way (`VoiceOverAnnouncer.postThroughAccessibility`), so two
     /// posted together would leave only the second heard (B85).
     #if os(iOS)
-    static let unaskedPriority = NSAccessibilityPriorityLevel.low
+    private static let unaskedPriority = NSAccessibilityPriorityLevel.low
     #else
-    static let unaskedPriority = NSAccessibilityPriorityLevel.medium
+    private static let unaskedPriority = NSAccessibilityPriorityLevel.medium
     #endif
+
+    /// Has VoiceOver say `words`, what an import tells of itself without
+    /// being asked: a quarter of its books, how it ended, or what it kept.
+    static func announceUnasked(_ words: String) {
+        VoiceOverAnnouncer.announce(words, priority: unaskedPriority)
+    }
 
     /// Shows `message` alone, under a bar that only spins: an import
     /// starting, or waiting for a data-directory move (TODO S04).
@@ -464,10 +470,7 @@ final class ImportProgress: ObservableObject {
         // On the phone a quarter is said only while no book plays.
         guard !isBookPlaying() else { return }
         #endif
-        VoiceOverAnnouncer.announce(
-            ImportProgressWording.quarter(of: subject, done: done, total: total, secondsLeft: state.secondsLeft),
-            priority: Self.unaskedPriority
-        )
+        Self.announceUnasked(ImportProgressWording.quarter(of: subject, done: done, total: total, secondsLeft: state.secondsLeft))
     }
 
     /// Notes that Cancel was pressed while this import runs, which the
@@ -494,17 +497,6 @@ final class ImportProgress: ObservableObject {
         let end = endAnnouncement(for: ending, chapterNaming: chapterNaming)
         clear()
         return end
-    }
-
-    /// Says `words`, what an import's end announces
-    /// (`endHoldingAnnouncement(_:chapterNaming:)`): on the phone as any
-    /// unasked words (`unaskedPriority`), and on the Mac at once.
-    static func announceEnd(_ words: String) {
-        #if os(iOS)
-        VoiceOverAnnouncer.announce(words, priority: unaskedPriority)
-        #else
-        VoiceOverAnnouncer.announce(words)
-        #endif
     }
 
     /// What VoiceOver hears as the import shown ends as `ending`, or nil

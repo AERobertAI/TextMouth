@@ -765,11 +765,11 @@ final class LibraryViewModel: ObservableObject {
     /// question closes its sheet or brings the next, and either would cut off
     /// words said with the press (B85), as an alert would.
     func tellOfImport(_ sentence: String) {
-        guard wordsWait else {
-            VoiceOverAnnouncer.announce(sentence, priority: ImportProgress.unaskedPriority)
-            return
+        if wordsWait {
+            importWordsToTell.add(note: sentence)
+        } else {
+            ImportProgress.announceUnasked(sentence)
         }
-        importWordsToTell.add(note: sentence)
     }
 
     /// Has VoiceOver hear `end`, the end of an import: at once, or with the
@@ -784,7 +784,7 @@ final class LibraryViewModel: ObservableObject {
     func tellEnd(_ end: ImportEndWords?, isToldOtherwise: Bool = false) {
         guard let end else { return }
         if end.isSaidAtOnce, !wordsWait {
-            ImportProgress.announceEnd(end.sentence)
+            ImportProgress.announceUnasked(end.sentence)
         } else if !(isToldOtherwise && end.isOneBook) {
             importWordsToTell.add(end)
             // With no import left, as after a package's move to its folder,
@@ -797,7 +797,7 @@ final class LibraryViewModel: ObservableObject {
     /// part of it cuts off another.
     private func tellWhatImportsLeft() {
         guard !wordsWait, let words = importWordsToTell.take(inLibrary: listenerPlace() == .library) else { return }
-        VoiceOverAnnouncer.announce(words, priority: ImportProgress.unaskedPriority)
+        ImportProgress.announceUnasked(words)
     }
 
     // MARK: - Book Update Helpers

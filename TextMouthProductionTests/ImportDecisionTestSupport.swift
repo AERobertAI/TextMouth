@@ -49,7 +49,7 @@ extension ImportProgress {
     /// (`LibraryViewModel.tellEnd(_:isToldOtherwise:)`).
     func end(_ ending: Ending, chapterNaming: ChapterNamingReport? = nil) {
         if let end = endHoldingAnnouncement(ending, chapterNaming: chapterNaming), end.isSaidAtOnce {
-            Self.announceEnd(end.sentence)
+            Self.announceUnasked(end.sentence)
         }
     }
 }

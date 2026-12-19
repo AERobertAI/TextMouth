@@ -695,8 +695,9 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     /// "Cancelling after this book..." was the last word of an import that
     /// Cancel did not stop, though its books had joined the library (B85).
     /// One that came in whole now says so, a file's or an archive's, however
-    /// soon it ends. One that Cancel stopped says nothing here: its alert
-    /// says where it stopped, as a failure's says why it failed.
+    /// soon it ends, and after those words rather than over them. One that
+    /// Cancel stopped says nothing here: its alert says where it stopped, as
+    /// a failure's says why it failed.
     func testAnImportThatCancelDidNotStopSaysItFinished() {
         let progress = ImportProgress(now: { Date(timeIntervalSince1970: 0) })
         let (one, two) = (Self.bareBook("One"), Self.bareBook("Two"))
@@ -709,6 +710,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             progress.cancel()
             heard = []
             progress.end(ending)
+            XCTAssertTrue(heard.allSatisfy { Self.waitsForSpeechUnderWay($0.priority) }, "it cuts off the press's words")
             return heard.map(\.words)
         }
 
