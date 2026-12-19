@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthArchives
 import TextMouthBase
 
 // MARK: - Audio SMIL Parser
@@ -421,7 +422,7 @@ package enum DAISYAudioConverter {
         )
 
         // Also copy any remaining audio files not yet copied
-        copyRemainingAudioFiles(from: provider, toDirectory: audioDir)
+        try copyRemainingAudioFiles(from: provider, toDirectory: audioDir)
 
         return DAISYAudioConversion(
             manifest: AudioManifest(
@@ -474,7 +475,7 @@ package enum DAISYAudioConverter {
         )
 
         // Copy remaining audio files
-        copyRemainingAudioFiles(from: provider, toDirectory: audioDir)
+        try copyRemainingAudioFiles(from: provider, toDirectory: audioDir)
 
         return DAISYAudioConversion(
             manifest: AudioManifest(
@@ -548,9 +549,9 @@ package enum DAISYAudioConverter {
         let packageFiles = Set(provider.listFiles())
         // Copy the audio file of `clip` into `audioDir`, once, and make the
         // manifest's clip that names the copy.
-        func copiedClip(_ clip: DAISYPlaybackSequence.Clip) -> AudioClip {
+        func copiedClip(_ clip: DAISYPlaybackSequence.Clip) throws -> AudioClip {
             AudioClip(
-                file: copyAudioFile(
+                file: try copyAudioFile(
                     from: clip.audioPath,
                     provider: provider,
                     toDirectory: audioDir,
@@ -564,10 +565,9 @@ package enum DAISYAudioConverter {
         }
         // The audio of `reference`'s label, copied, when it plays something
         // and the package holds its file.
-        func labelClip(of reference: DAISYNavigationReference) -> AudioClip? {
-            reference.labelAudio.flatMap { clip in
-                clip.playsSomething && packageFiles.contains(clip.audioPath) ? copiedClip(clip) : nil
-            }
+        func labelClip(of reference: DAISYNavigationReference) throws -> AudioClip? {
+            guard let clip = reference.labelAudio, clip.playsSomething, packageFiles.contains(clip.audioPath) else { return nil }
+            return try copiedClip(clip)
         }
         // How many headings the book has kept so far, and `title` counted
         // as the next: a heading whose label is audio alone has no title of
@@ -594,7 +594,7 @@ package enum DAISYAudioConverter {
                 // The section's clips as its SMIL files list them, a phrase
                 // of the narration each, before the joining.
                 let phrases = section.filter(\.playsSomething)
-                let clips = joiningContinuousClips(phrases).map(copiedClip)
+                let clips = try joiningContinuousClips(phrases).map(copiedClip)
                 // The clip that speaks the heading's name: its label's audio,
                 // or else the narrator's first phrase at the heading. Every
                 // heading's audio begins there: a DAISY 2.02 SMIL file begins
@@ -604,12 +604,12 @@ package enum DAISYAudioConverter {
                 // `par` can hold its whole section, minutes of phrases joined
                 // into one stretch, of which only the first phrase or two
                 // speak the heading.
-                let nameClip = labelClip(of: reference) ?? phrases.first.map(copiedClip)
+                let nameClip = try labelClip(of: reference) ?? phrases.first.map(copiedClip)
                 // A heading that opens the section is named by its label's
                 // audio alone: the narrator's first phrase at their shared
                 // place is the section's own heading's name clip.
-                let headingsBefore = openingReferences[index, default: []].map { opening in
-                    AudioSectionHeading(title: opening.title, level: opening.level, nameClip: labelClip(of: opening))
+                let headingsBefore = try openingReferences[index, default: []].map { opening in
+                    AudioSectionHeading(title: opening.title, level: opening.level, nameClip: try labelClip(of: opening))
                 }
                 // A section whose every clip lasts no time plays nothing, and
                 // the headings that would open it go with it.
@@ -692,6 +692,7 @@ package enum DAISYAudioConverter {
         )
     }
 
+    /// Copy a clip's file once and reuse the name for its other clips.
     private static func copyAudioFile(
         from sourcePath: String,
         provider: DAISYFileProvider,
@@ -699,7 +700,7 @@ package enum DAISYAudioConverter {
         fileNamesBySourcePath: inout [String: String],
         usedFileNames: inout Set<String>,
         fileManager fm: FileManager
-    ) -> String {
+    ) throws -> String {
         if let existing = fileNamesBySourcePath[sourcePath] {
             return existing
         }
@@ -711,18 +712,25 @@ package enum DAISYAudioConverter {
         usedFileNames.insert(fileName)
         fileNamesBySourcePath[sourcePath] = fileName
 
-        let destPath = audioDir.appendingPathComponent(fileName)
-        if !fm.fileExists(atPath: destPath.path) {
-            do {
-                // Copied, never read whole: one audio file can hold hundreds
-                // of megabytes (PERF24).
-                try provider.copyFile(at: sourcePath, to: destPath)
-            } catch {
-                print("Warning: Failed to copy audio file \(sourcePath): \(error.localizedDescription)")
-            }
-        }
-
+        try copyIfNeeded(sourcePath, from: provider, to: audioDir.appendingPathComponent(fileName), fileManager: fm)
         return fileName
+    }
+
+    /// A missing track need not stop the rest of a talking book. Cancel
+    /// and a full disk must stop both the named and the remaining tracks,
+    /// before the manifest can point to audio we could not write.
+    private static func copyIfNeeded(
+        _ path: String, from provider: DAISYFileProvider, to destination: URL, fileManager: FileManager
+    ) throws {
+        guard !fileManager.fileExists(atPath: destination.path) else { return }
+        try ImportCancellation.throwIfCancelled()
+        do {
+            try provider.copyFile(at: path, to: destination)
+        } catch where error is ImportCancelled || error is ArchiveBudgetError || ErrorLogDescription.isOutOfSpace(error) {
+            throw error
+        } catch {
+            print("Warning: Failed to copy audio file \(path): \(error.localizedDescription)")
+        }
     }
 
     private static func uniqueAudioFileName(
@@ -749,7 +757,7 @@ package enum DAISYAudioConverter {
     private static func copyRemainingAudioFiles(
         from provider: DAISYFileProvider,
         toDirectory audioDir: URL
-    ) {
+    ) throws {
         let audioExtensions: Set<String> = ["mp3", "wav", "aac", "m4a", "ogg"]
         let fm = FileManager.default
 
@@ -758,15 +766,7 @@ package enum DAISYAudioConverter {
             guard audioExtensions.contains(ext) else { continue }
 
             let fileName = (path as NSString).lastPathComponent
-            let destPath = audioDir.appendingPathComponent(fileName)
-
-            if !fm.fileExists(atPath: destPath.path) {
-                do {
-                    try provider.copyFile(at: path, to: destPath)
-                } catch {
-                    print("Warning: Failed to copy remaining audio file \(path): \(error.localizedDescription)")
-                }
-            }
+            try copyIfNeeded(path, from: provider, to: audioDir.appendingPathComponent(fileName), fileManager: fm)
         }
     }
 }

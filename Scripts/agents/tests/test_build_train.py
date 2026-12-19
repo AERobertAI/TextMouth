@@ -9,6 +9,7 @@ anything, so the real queue, trains, lock, and board are never read or changed.
 import importlib.util
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -18,11 +19,13 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 # Importing heavy_lock_case turns the resource guard's lines off (it sets TEXTMOUTH_GUARD_* before any test runs), so the
 # lock tests below never meet this Mac's real disk or memory; without it this file passes only when another file has
 # imported it first (TL37).
 from heavy_lock_case import HeavyLockTestCase  # noqa: E402,F401  (imported for that effect)
+from pbxproj_fixtures import phase, project
 
 AGENTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTS))
@@ -291,6 +294,79 @@ class MergeTests(ThrowawayRepoTestCase):
                   "ERROR ReaderView.swift:4: nope", "ERROR Build input file cannot be found: '/x/ReaderView.swift'",
                   "ERROR no such file as ReaderView.swift. Was it removed?"]
         self.assertEqual(train.errors_in_branch(errors, "main", head), errors[2:])
+
+
+class RegeneratedProjectTests(ThrowawayRepoTestCase):
+    """The project a train regenerates is the one a merge makes, whatever order xcodegen deals its copy phases out in (TL69).
+    The xcodegen on PATH is a stand-in, which lists the checkout's Swift files and swaps its two copy phases each time."""
+
+    PROJECT = "TextMouth.xcodeproj/project.pbxproj"
+    STAND_IN = """#!{python}
+import pathlib
+count = pathlib.Path({folder!r}, "times-run")
+times = int(count.read_text()) if count.exists() else 0
+count.write_text(str(times + 1))
+files = " ".join(sorted(path.name for path in pathlib.Path(".").glob("*.swift")))
+pathlib.Path({project!r}).write_text({orders!r}[times % 2] + "/* files: " + files + " */\\n")
+"""
+
+    def setUp(self):
+        super().setUp()
+        ids = ("A1" * 12, "B2" * 12)
+        # The same two phases twice: the identifiers stay, and trade their destinations and files.
+        orders = [project(phase(ids[i], "Licenses", ["README"]), phase(ids[1 - i], "Tables", ["en.ctb"])) for i in (0, 1)]
+        tools = self.folder / "tools"
+        tools.mkdir()
+        self.xcodegen = tools / "xcodegen"
+        self.xcodegen.write_text(self.STAND_IN.format(python=sys.executable, folder=str(self.folder), project=self.PROJECT,
+                                                      orders=orders))
+        self.xcodegen.chmod(0o755)
+        path = mock.patch.dict(os.environ, PATH=f"{tools}:{os.environ['PATH']}")
+        path.start()
+        self.addCleanup(path.stop)
+        self.project = self.repo / self.PROJECT
+        self.project.parent.mkdir()
+        subprocess.run([str(self.xcodegen)], cwd=self.repo, check=True)
+        self.git("add", self.PROJECT)
+        self.git("commit", "-q", "-m", "Add the project")
+
+    def add_source(self, branch, name):
+        """Adds the Swift file `name` on a branch of its own, with the project regenerated; returns the train's request."""
+        self.git("checkout", "-q", "-b", branch, "main")
+        self.commit(name)
+        train.regenerate_project()
+        self.git("commit", "-q", "-a", "-m", f"List {name} in the project")
+        return {"agent": branch, "branch": branch, "head": self.git("rev-parse", "HEAD")}
+
+    def test_another_order_of_the_copy_phases_is_no_change(self):
+        before = self.project.read_text()
+        self.assertFalse(train.regenerate_project())
+        self.assertEqual(self.project.read_text(), before, "the order of the copy phases changed")
+        self.assertEqual((self.folder / "times-run").read_text(), "2", "the stand-in did not run")
+
+    def test_the_same_branches_make_the_same_tree_each_time_though_the_project_conflicts(self):
+        requests = [self.add_source("one", "One.swift"), self.add_source("two", "Two.swift")]
+        trees, runs_before = [], int((self.folder / "times-run").read_text())
+        for attempt in ("first", "second", "third"):
+            self.git("checkout", "-q", "-b", attempt, "main")
+            log = io.StringIO()
+            merged, conflicts = train.merge_requests(requests, log)
+            self.assertEqual((len(merged), conflicts), (2, {}), log.getvalue())
+            self.assertIn("CONFLICT", log.getvalue(), "the two branches should conflict in the project")
+            self.assertIn("/* files: One.swift Two.swift */", self.project.read_text())
+            trees.append(self.git("rev-parse", "HEAD^{tree}"))
+        # Each attempt regenerates the project once, so the stand-in gave the second another order than the first.
+        self.assertEqual(int((self.folder / "times-run").read_text()) - runs_before, 3)
+        self.assertEqual(len(set(trees)), 1, "a finished run of these branches would not be recognised")
+
+    def test_a_failing_xcodegen_is_told_and_leaves_the_merged_project(self):
+        self.xcodegen.write_text("#!/bin/sh\necho 'no such spec' >&2\nexit 1\n")
+        before, said = self.project.read_text(), io.StringIO()
+        with redirect_stdout(said):
+            self.assertFalse(train.regenerate_project())
+        self.assertIn("the project was not regenerated", said.getvalue())
+        self.assertIn("no such spec", said.getvalue())
+        self.assertEqual(self.project.read_text(), before)
 
 
 class RebuildTests(ThrowawayRepoTestCase):

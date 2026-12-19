@@ -347,6 +347,37 @@ final class SyncApplyTests: XCTestCase {
         XCTAssertTrue(application.library.readingList.skipsFinished, "an option no entry names stays")
     }
 
+    /// Episodes and articles are never synced, so no key names them, and a sync takes none of them off the list: each
+    /// stays behind the book it stood behind, whichever way the books move. One whose file went keeps its place too.
+    func testReadingListKeepsItsFeedItemsInPlace() {
+        let feedID = UUID()
+        func feedItem() -> Book {
+            var item = Fixtures.book()
+            item.feedLink = FeedBookLink(feedID: feedID, itemID: item.id.uuidString)
+            return item
+        }
+        let first = Fixtures.book(), second = Fixtures.book(), dropped = Fixtures.book(), theirs = Fixtures.book()
+        let top = feedItem(), behindFirst = feedItem(), withoutFile = feedItem(), behindDropped = feedItem()
+        var library = Fixtures.library(books: [first, second, dropped, theirs, top, behindFirst, behindDropped])
+        library.feedShelf.put(withoutFile)
+        library.readingList = ReadingList(
+            bookIDs: [top.id, first.id, behindFirst.id, withoutFile.id, dropped.id, behindDropped.id, second.id], continuation: .stop
+        )
+        // Another device moved the second book to the top, took one off, and listed one of its own.
+        let application = apply([
+            Fixtures.entry(.readingList(book: second.id), .string("B"), wall: 2),
+            Fixtures.entry(.readingList(book: first.id), .string("C"), wall: 1),
+            Fixtures.entry(.readingList(book: theirs.id), .string("D"), wall: 2),
+            Fixtures.entry(.readingList(book: dropped.id), .null, wall: 2),
+        ], to: library)
+        XCTAssertEqual(
+            application.library.readingList.bookIDs,
+            [top.id, second.id, first.id, behindFirst.id, withoutFile.id, behindDropped.id, theirs.id]
+        )
+        // A sync that brings nothing leaves the list exactly as it is.
+        XCTAssertEqual(apply([], to: application.library).library.readingList, application.library.readingList)
+    }
+
     /// A new book can be on the list before its row is added.
     func testReadingListNamesNewBooks() {
         let theirs = Fixtures.book()

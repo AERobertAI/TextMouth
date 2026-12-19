@@ -98,8 +98,7 @@ final class DeletionSafetyTests: XCTestCase {
 
     func testFailedPackageDeletionKeepsBookInLibrary() {
         let book = makeBook(title: "Cannot Delete")
-        let viewModel = LibraryViewModel()
-        viewModel.library = Library(books: [book])
+        let viewModel = makeLibrary(holding: [book])
 
         viewModel.performRemoveBooks(
             [book],
@@ -123,8 +122,7 @@ final class DeletionSafetyTests: XCTestCase {
     func testPartialDeletionRemovesOnlySuccessfullyDeletedBooks() {
         let removable = makeBook(title: "Removed")
         let retained = makeBook(title: "Retained")
-        let viewModel = LibraryViewModel()
-        viewModel.library = Library(books: [removable, retained])
+        let viewModel = makeLibrary(holding: [removable, retained])
 
         viewModel.performRemoveBooks(
             [removable, retained],
@@ -135,6 +133,15 @@ final class DeletionSafetyTests: XCTestCase {
         )
 
         XCTAssertEqual(viewModel.library.books.map(\.id), [retained.id])
+    }
+
+    /// A library of `books`, made without the launch's work. A started one
+    /// first reads the library all tests share, and an alert about what it
+    /// finds there stands before the alert a removal raises (B85).
+    private func makeLibrary(holding books: [Book]) -> LibraryViewModel {
+        let viewModel = LibraryViewModel(initializeServices: false)
+        viewModel.library = Library(books: books)
+        return viewModel
     }
 
     private func makeBook(title: String) -> Book {

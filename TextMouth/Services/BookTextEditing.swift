@@ -167,21 +167,22 @@ struct EditedTextKept: LocalizedError, Sendable {
     }
 }
 
-/// The books a text-cache batch left as they were because a rebuild was
-/// refused over an edit not taken (`BookTextEditPending`), counted from
-/// the batch's workers, each book once. Redo Text Extraction says how many.
-final class HeldTextEditTally: Sendable {
-    /// The IDs of the books held, guarded by the lock itself.
-    private let books = OSAllocatedUnfairLock<Set<UUID>>(initialState: [])
+/// The books a text-cache batch left as they were for one reason, noted from
+/// the batch's workers, each book once: over an edit not taken
+/// (`BookTextEditPending`), or because their files couldn't be read (B80).
+/// Redo Text Extraction tells of them.
+final class BookTally: Sendable {
+    /// The IDs of the books, guarded by the lock itself.
+    private let noted = OSAllocatedUnfairLock<Set<UUID>>(initialState: [])
 
-    /// Counts the book `bookID`, once however often it is recorded.
+    /// Notes the book `bookID`, once however often it is recorded.
     func record(_ bookID: UUID) {
-        _ = books.withLock { $0.insert(bookID) }
+        _ = noted.withLock { $0.insert(bookID) }
     }
 
-    /// How many books were held.
-    var count: Int {
-        books.withLock { $0.count }
+    /// The IDs of the books noted so far.
+    var books: Set<UUID> {
+        noted.withLock { $0 }
     }
 }
 
@@ -530,31 +531,27 @@ final class BookTextEditSessions: Sendable {
     /// that storage work.
     /// - Throws: `BookTextEditPending`, saying why and where the edited
     ///   text was kept.
-    func permitTextRebuild(of book: Book, writing newBytes: Data) throws {
+    /// - Returns: Whether to drop a traveling edit once the rebuild commits.
+    func permitTextRebuild(of book: Book, writing newBytes: Data) throws -> Bool {
         guard let session = sessions.withLock({ $0[book.id] }) else {
-            try keepTextSavedWithoutSession(of: book, replacedBy: newBytes)
-            return
+            return try keepTextSavedWithoutSession(of: book, replacedBy: newBytes)
         }
         let cacheURL = MarkdownCacheService.cacheURL(for: book)
-        guard FileStamp(of: cacheURL) != nil else { return }
+        guard FileStamp(of: cacheURL) != nil else { return false }
         guard !access.isInCloud(cacheURL) else {
             throw holding(book, .failed(BookTextEditWording.onlyInCloud), keptCopy: nil)
         }
         let bytes = try? access.read(cacheURL) { try Data(contentsOf: cacheURL) }
-        guard bytes != newBytes else { return }
+        guard bytes != newBytes else { return false }
 
         let kept = Self.keepCopy(of: cacheURL, bytes: bytes)
         let digest = bytes.map { access.hasher.digestOfData($0) }
         let wasTaken = digest != nil && digest == session.baseline.cache.digest
         let mayReplace = wasTaken || Self.hasChanged(session.baseline.source, at: Self.sourceURL(of: book), access: access)
         if let kept, mayReplace {
-            // An edit that travels is dropped on the listener's other devices too (FU26).
-            if digest != nil, digest == Self.recordedEditDigest(of: book, access: access) {
-                EditedTextTravel.noteDropped(in: book.tmbDirectory)
-            }
             sessions.withLock { $0[book.id]?.replacedCopy = kept }
             Self.logLine("TEXT_EDIT_KEPT", about: book, "content.md kept as \(kept.lastPathComponent) before its text was read again from the book's own file")
-            return
+            return digest != nil && digest == Self.recordedEditDigest(of: book, access: access)
         }
         let refusal: BookTextEditRefusal
         if kept == nil {
@@ -573,6 +570,8 @@ final class BookTextEditSessions: Sendable {
     /// is forgotten. A copy kept of text the user had saved there
     /// (`permitTextRebuild(of:writing:)`) is reported, for VoiceOver to say
     /// where it is. `fingerprint` is what the rebuild recorded, when it could.
+    /// A batch that could not save its record tells the session the same way
+    /// of the text it put back (`MarkdownCacheService.BatchWrite`).
     func textRebuilt(_ book: Book, writing bytes: Data, fingerprint: TextCacheFingerprint?) {
         guard isEditing(book.id) else { return }
         // The rebuilt text is the one the next edit taken replaces. An
@@ -684,7 +683,8 @@ final class BookTextEditSessions: Sendable {
     /// Extraction does that). It is parsed and indexed as the edit was,
     /// fingerprinted with the files as they are now, and committed with the
     /// current cache format, keeping the record of an edit, so the launch's
-    /// batch does not visit the book again. `pageReaderVersion` is the page
+    /// batch does not visit the book again. So is the text of a book whose
+    /// file is refused, or gone (B79). `pageReaderVersion` is the page
     /// reader to record (`LibraryPersistenceService.saveContentAnalysis`):
     /// the current one when the book was outdated by it, so the check runs
     /// once, and nil to leave the record's own. With `recordingEdit`, the
@@ -704,6 +704,7 @@ final class BookTextEditSessions: Sendable {
         of book: Book,
         pageReaderVersion: String??,
         recordingEdit: Bool = false,
+        refusedSource: FileFingerprint? = nil,
         access: MaintenanceFileAccess
     ) -> Book? {
         boundary.perform(.contentAnalysis) { _ in
@@ -719,7 +720,9 @@ final class BookTextEditSessions: Sendable {
                 text, bookTitle: current.title, bookAuthor: current.author
             )
             let sourceURL = Self.sourceURL(of: current)
-            let source = access.isInCloud(sourceURL) ? nil : FileFingerprint(of: sourceURL, hasher: access.hasher)
+            // Keep the fingerprint verified at refusal, including the sentinel for a missing file.
+            // Never hash a replacement and associate it with the failed read of its predecessor.
+            let source = refusedSource ?? (access.isInCloud(sourceURL) ? nil : FileFingerprint(of: sourceURL, hasher: access.hasher))
             let cache = FileFingerprint(stamp: cacheStamp, digest: access.hasher.digestOfData(bytes))
             let index = Self.takenIndex(of: parsed, for: current, source: source, cache: cache)
             // The record of the edit this text is travels with the analysis:
@@ -825,40 +828,50 @@ final class BookTextEditSessions: Sendable {
     ///
     /// An edit already taken (`Book.editedText`) is kept too, though its
     /// record describes it: only Redo Text Extraction reads over one
-    /// (B12), and it must not lose the user's text without a copy.
+    /// (B12), and it must not lose the user's text without a copy. So is
+    /// the text a book had while its own file was gone or refused (B79), which nothing
+    /// compared with that file, and which may have been changed by hand
+    /// before such edits were recorded.
     ///
     /// Nothing is kept for a content.md that is gone, only in the cloud,
-    /// holding the bytes about to be written or (an edit taken apart) those
-    /// its record describes, or whose record keeps no fingerprints.
+    /// holding the bytes about to be written or (those two apart) those its
+    /// record describes, or whose record keeps no fingerprints.
     /// content.md is read and digested even when stamped as its record says,
     /// since an edit can keep both its size and its date.
     /// - Throws: `BookTextEditPending` when no copy could be kept, so the
     ///   text is left as it is rather than lost.
-    private func keepTextSavedWithoutSession(of book: Book, replacedBy newBytes: Data) throws {
+    /// - Returns: Whether the replacement will drop a traveling edit.
+    private func keepTextSavedWithoutSession(of book: Book, replacedBy newBytes: Data) throws -> Bool {
         let cacheURL = MarkdownCacheService.cacheURL(for: book)
         guard FileStamp(of: cacheURL) != nil, !access.isInCloud(cacheURL),
               let recorded = Self.recordedTextCacheFingerprint(of: book, access: access),
               let bytes = try? access.read(cacheURL, { try Data(contentsOf: cacheURL) }),
-              bytes != newBytes else { return }
+              bytes != newBytes else { return false }
         let digest = access.hasher.digestOfData(bytes)
-        guard digest != recorded.cache.digest || digest == Self.recordedEditDigest(of: book, access: access) else { return }
+        let isTakenEdit = digest == Self.recordedEditDigest(of: book, access: access)
+        // When due for pages, the page comparison has already kept a copy if needed.
+        // A repaired file at the same reader version bypasses that comparison.
+        let refused = PageReaderVersions.notesFailure(book.pageReaderVersion) && !PageReaderVersions.isDueForPages(book)
+        guard digest != recorded.cache.digest || isTakenEdit || recorded.source == .ofNoFile || refused else { return false }
         guard let kept = Self.keepCopy(of: cacheURL, bytes: bytes) else {
             throw holding(book, .failed(BookTextEditWording.noCopyKept), keptCopy: nil)
         }
         // An edit already taken is what Redo Text Extraction replaces here;
-        // anything else is text saved while no session watched.
-        // An edit that travels is dropped on the listener's other devices too (FU26).
-        if digest == Self.recordedEditDigest(of: book, access: access) {
-            EditedTextTravel.noteDropped(in: book.tmbDirectory)
+        // anything else is text saved while no session watched, or the text
+        // of a file that was gone.
+        let what: String
+        if digest != recorded.cache.digest {
+            what = "text saved while no edit was open" // l10n: no (debug-log reason)
+        } else {
+            what = isTakenEdit ? "the text taken from Edit Text" : "the text it had while its file could not be read" // l10n: no (debug-log reason)
         }
-        let what = digest == recorded.cache.digest
-            ? "the text taken from Edit Text" : "text saved while no edit was open" // l10n: no (debug-log reason)
         Self.logLine(
             "TEXT_EDIT_KEPT",
             about: book,
             "content.md held \(what); kept as \(kept.lastPathComponent) "
                 + "before its text was read again from the book's own file"
         )
+        return isTakenEdit
     }
 
     /// The error that keeps `book`'s text from being rebuilt or read, for

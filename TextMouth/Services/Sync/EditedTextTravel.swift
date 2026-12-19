@@ -207,7 +207,7 @@ enum EditedTextTravel {
         if oldBytes == nil, FileStamp(of: cacheURL) != nil { return .waits }
         if hasNoReadingHere(book, access: access) {
             guard !access.isInCloud(sourceURL), let source = FileFingerprint(of: sourceURL, hasher: access.hasher) else { return .waits }
-            let baseline = BookTextBaseline(source: source, cache: noText)
+            let baseline = BookTextBaseline(source: source, cache: .ofNoFile)
             return install(newBytes, takenAt: takenAt, of: book, against: baseline, placesFrom: nil, keptCopy: nil, putBack: oldBytes, access: access, readingTexts: readingTexts)
         }
         // The text this device read from the book's file, with what both files held then.
@@ -240,9 +240,6 @@ enum EditedTextTravel {
             && BookTextEditSessions.recordedTextCacheFingerprint(of: book, access: access) == nil
             && BookTextEditSessions.recordedEdit(of: book, access: access) == nil
     }
-
-    /// The fingerprint of no text: the baseline of a book with no reading here, which any text differs from.
-    private static let noText = FileFingerprint(stamp: FileStamp(byteCount: -1, modificationTimeNanoseconds: 0), digest: "")
 
     /// Writes `newBytes` as `book`'s content.md and has the check take them as an edit made at `takenAt`
     /// against `baseline` (`BookTextEditSessions.check`), moving the places from `snapshot`. When the check

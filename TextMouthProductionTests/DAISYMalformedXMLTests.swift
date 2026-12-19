@@ -682,6 +682,26 @@ final class DAISYMalformedXMLTests: XCTestCase {
         }
     }
 
+    /// A copy whose file cannot be made gives the system's own reason, so a
+    /// full disk is told as one and never taken for a missing track (B78).
+    /// A test cannot fill a disk: a folder that is not there stands in for
+    /// one. Into a folder that is there, the same file copies.
+    func testACopyWhoseFileCannotBeMadeGivesTheSystemsReason() throws {
+        let zip = try makeTemporaryDAISYZip(entries: Self.daisy202Package())
+        defer { try? FileManager.default.removeItem(at: zip) }
+        let folder = try Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let provider = ArchiveFileProvider(archive: try Archive(url: zip, accessMode: .read))
+
+        let nowhere = folder.appendingPathComponent("absent/text.html")
+        XCTAssertThrowsError(try provider.copyFile(at: "text.html", to: nowhere)) { error in
+            XCTAssertEqual((error as? CocoaError)?.code, .fileNoSuchFile, "\(error)")
+        }
+        let copy = folder.appendingPathComponent("text.html")
+        try provider.copyFile(at: "text.html", to: copy)
+        XCTAssertEqual(try Data(contentsOf: copy), Data(Self.contentHTML.utf8))
+    }
+
     /// The debug-log lines written while `body` runs.
     private func debugLogLinesWritten(during body: () -> Void) -> [String] {
         let log = TextMouthPaths.debugLogFile

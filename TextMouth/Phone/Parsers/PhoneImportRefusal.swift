@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Why the iPhone can't import a file, thrown on iOS where the Mac would
 /// start a helper program the phone doesn't have: textutil for a Word
@@ -23,7 +24,7 @@ import Foundation
 /// throw from: the refusal, its cases, and the braille refusal. Its
 /// sentences (`LocalizedError`) and the audio refusal ask the app's wording
 /// and converters, so they are the app's (`PhoneImportRefusal+App.swift`).
-package enum PhoneImportRefusal: Error, Equatable, Sendable {
+package enum PhoneImportRefusal: LogDescribing, Equatable, Sendable {
     /// A file of a format the Mac hands to Apple's converter (CAF, AIFF-C,
     /// 3GPP, and the rest of `FFmpegContainer.isAppleConverted`), named
     /// `fileName`, whose sound is in a codec TextMouth's FFmpeg does not
@@ -47,6 +48,16 @@ package enum PhoneImportRefusal: Error, Equatable, Sendable {
     /// folder, and the phone is given the file chosen and nothing beside it,
     /// so the book's folder is chosen with Import Folder… instead (FR79).
     case indexFile
+
+    /// The refusal in English for the debug log (FR34).
+    package var logDescription: String {
+        switch self {
+        case .undecodedSound: return "Its sound is in a codec TextMouth on iPhone does not decode." // l10n: no (debug log)
+        case .wordOlderThanSix: return "It is a Word document older than Word 6, which TextMouth on iPhone does not read." // l10n: no (debug log)
+        case let .macBrailleTable(table): return "It needs a Mac's braille table “\(table)”, which the iPhone does not have." // l10n: no (debug log)
+        case .indexFile: return "It is the index file of a book kept unpacked, not the book's folder." // l10n: no (debug log)
+        }
+    }
 
     // MARK: - Braille
 

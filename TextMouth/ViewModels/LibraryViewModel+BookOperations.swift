@@ -72,8 +72,7 @@ extension LibraryViewModel {
             save()
         }
         if let message = Self.libraryOnlyRemovalProblems(refused: refused, recordsLeft: recordsLeft) {
-            errorMessage = message
-            showError = true
+            presentAlert(message)
         }
     }
 
@@ -638,8 +637,7 @@ extension LibraryViewModel {
     /// call this, so their failures never surface a second time elsewhere.
     func presentFailure(of outcome: OperationOutcome) {
         guard let message = outcome.failureMessage else { return }
-        errorMessage = message
-        showError = true
+        presentAlert(message)
     }
 
     /// `outcome` as a workflow may report it once the library's queued
@@ -1292,14 +1290,7 @@ enum LibraryTransitionWording {
     /// your library."; nil for none.
     static func feedItemsLeft(titles: [String]) -> String? {
         guard !titles.isEmpty else { return nil }
-        let shown = titles.prefix(3).map { "“\($0)”" }
-        let rest = titles.count - shown.count
-        // The names: all of them when there are three or fewer, else the
-        // first three and how many more.
-        let names = rest > 0
-            // Translators: The first three titles of the feed items that were left where they are, then how many others there were. %1$@ is the three titles, in quotes, separated by commas. %2$lld is how many more.
-            ? InterfaceText.line("libraryTransition.feedItemsLeft.more", "\(shown.joined(separator: ", ")), and \(number: rest) more")
-            : CountWording.list(Array(shown))
+        let names = quotedTitles(titles)
         let command = ShortcutAction.moveToLibrary.title
         if titles.count == 1 {
             // Translators: VoiceOver announcement when Move to Folder left one feed item where it is. %1$@ is the item's title, in quotes. %2$@ is the name of the Move to Library command, which makes an item a book of the library.
@@ -1307,5 +1298,24 @@ enum LibraryTransitionWording {
         }
         // Translators: VoiceOver announcement when Move to Folder left several feed items where they are. %1$@ is the items' titles, in quotes, such as "A", "B", and 2 more. %2$@ is the name of the Move to Library command, which makes an item a book of the library.
         return InterfaceText.line("libraryTransition.feedItemsLeft.they", "Left \(names) where they are: episodes and articles stay in their feeds; \(command) makes one a book of your library.")
+    }
+
+    /// `titles`, each in quotes, as a message that is heard names them: all
+    /// of three or fewer, else the first three and how many more.
+    static func quotedTitles(_ titles: [String], shorteningLongTitles: Bool = false) -> String {
+        let rightToLeft = InterfaceLanguage.current.isRightToLeft
+        let shown = titles.prefix(3).map { title in
+            // Keep the start and a distinguishing ending such as a volume number in
+            // a long announcement. The debug log still carries the complete title.
+            let name = shorteningLongTitles && title.count > 60
+                ? "\(title.prefix(40))…\(title.suffix(19))" : title
+            // Separate the direction of each title from the next title and the count.
+            return rightToLeft ? "\u{2068}“\(name)”\u{2069}" : "“\(name)”"
+        }
+        let rest = titles.count - shown.count
+        return rest > 0
+            // Translators: The first three titles of feed items, or of books, that were left as they were, then how many others there were. %1$@ is the three titles, in quotes, separated by commas. %2$lld is how many more.
+            ? InterfaceText.line("libraryTransition.feedItemsLeft.more", "\(shown.joined(separator: ", ")), and \(number: rest) more")
+            : CountWording.list(shown)
     }
 }

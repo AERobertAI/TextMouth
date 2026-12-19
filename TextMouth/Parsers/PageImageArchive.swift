@@ -68,23 +68,15 @@ package struct PageImageArchive: PageImageBook {
     ///   in one book, `.noPictures` when it holds none,
     ///   `EncryptedArchiveError` when an entry is protected by a password,
     ///   `RARError` or `SevenZipError` for a comic kept in a RAR or 7z
-    ///   archive that cannot be read, and `ImportCancelled` when the import
-    ///   is cancelled while opening or listing the archive or reading ComicInfo.
+    ///   archive that cannot be read, what else stops its stand-in
+    ///   (`UnlockedSources.openArchive(at:orThrow:)`), and `ImportCancelled`
+    ///   when the import is cancelled while opening or listing the archive or
+    ///   reading ComicInfo.
     package init(url: URL, maximumPages: Int = PageImageWording.maximumPages) throws {
         // A password-protected archive is refused in words that say so (B27).
         try UnlockedSources.refuseIfLocked(at: url)
-        let archive: Archive
-        do {
-            archive = try UnlockedSources.openArchive(at: url)
-        } catch is ImportCancelled, is CancellationError {
-            // A decoder can stop before there is a ZIP to read.
-            throw ImportCancelled()
-        } catch let refusal as any OwnArchiveError {
-            // A comic kept in a RAR or 7z archive (.cbr, FMT58; .cb7, FMT60) says why it cannot be read.
-            throw refusal
-        } catch {
-            throw PageImageError.notAnArchive
-        }
+        // A comic kept in a RAR or 7z archive (.cbr, FMT58; .cb7, FMT60) says why it cannot be read.
+        let archive = try UnlockedSources.openArchive(at: url) { $0 is any OwnArchiveError ? $0 : PageImageError.notAnArchive }
         let contents = try Self.contents(of: archive, maximumPages: maximumPages)
         let comicInfo = try contents.comicInfo.flatMap { try Self.comicInfo(in: $0, of: archive) }
         let pages = contents.pictures.enumerated().compactMap { index, entry -> (entry: Entry, listing: PageImageComicInfo.Page?)? in
@@ -146,8 +138,10 @@ package struct PageImageArchive: PageImageBook {
     /// are capped, but the other entries a hostile archive lists are not, and
     /// each is looked at.
     /// - Throws: `PageImageError.tooManyPictures` at the first picture past
-    ///   `maximumPages`, and `ImportCancelled` once the import running the
-    ///   listing is cancelled.
+    ///   `maximumPages`, `ImportCancelled` once the import running the
+    ///   listing is cancelled, and what `ArchiveListing` throws for an archive
+    ///   that could be read only in part (B76): `.damagedPage` names the first
+    ///   file left out.
     private static func contents(of archive: Archive, maximumPages: Int) throws -> (pictures: [Entry], comicInfo: Entry?) {
         let inNaturalOrder: (Entry, Entry) -> Bool = {
             $0.path.localizedStandardCompare($1.path) == .orderedAscending
@@ -176,6 +170,9 @@ package struct PageImageArchive: PageImageBook {
                 pictures.append(entry)
             }
         }
+        try ArchiveListing.refuseShortListing(holding: listed, of: archive) { file, reason in
+            PageImageError.damagedPage(file: file, reason: reason)
+        }
         pictures.sortStably(by: inNaturalOrder)
         return (pictures, description)
     }
@@ -201,14 +198,7 @@ package struct PageImageArchive: PageImageBook {
     /// book's names never fails an import, so the import's own reading of
     /// the pages says what is wrong. Cancel alone ends the import here.
     package static func metadata(ofArchiveAt url: URL) throws -> (title: String?, author: String?)? {
-        do {
-            guard let info = try PageImageArchive(url: url).comicInfo else { return nil }
-            return (info.bookTitle, info.writer)
-        } catch let cancelled as ImportCancelled {
-            throw cancelled
-        } catch {
-            return nil
-        }
+        try ImportCancellation.attempt { try PageImageArchive(url: url).comicInfo }.map { ($0.bookTitle, $0.writer) }
     }
 }
 

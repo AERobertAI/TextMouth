@@ -410,8 +410,11 @@ final class ImportProgressTests: XCTestCase {
         let copy = Book(title: "Harbour Talks", format: .audio, filePath: "/Users/reader/new", md5Hash: "same")
         let other = Book(title: "Harbour Talks", format: .audio, filePath: "/Users/reader/new", md5Hash: "other")
 
-        XCTAssertTrue(announcements(importing: other, among: [existing]).contains(words), "a book that is kept hears it")
-        XCTAssertFalse(announcements(importing: copy, among: [existing]).contains(words), "a duplicate's copy is not kept as it stands")
+        XCTAssertEqual(
+            announcements(importing: other, among: [existing]), ["Finished importing “Harbour Talks.zip”. " + words],
+            "a book that is kept hears it"
+        )
+        XCTAssertEqual(announcements(importing: copy, among: [existing]), [], "a duplicate's copy is not kept as it stands")
     }
 
     // MARK: - Imports Waiting
@@ -420,7 +423,7 @@ final class ImportProgressTests: XCTestCase {
     /// VoiceOver reads them with the rest; the count outlasts the import
     /// shown, which a new import or its end replaces, and follows the
     /// queue's count down to none. Once Cancel is pressed they are not
-    /// counted, since the ZIP archives among them never start.
+    /// counted, since they never start.
     func testImportsWaitingBehindTheOneShownAreCounted() {
         let clock = CommandClock()
         let progress = ImportProgress(now: { clock.now })
@@ -923,10 +926,11 @@ final class ImportProgressTests: XCTestCase {
     // MARK: - What VoiceOver Hears Unasked
 
     /// A batch that runs long is announced at each quarter of its books it
-    /// reaches, once, with the books processed and the time left, at medium
-    /// priority so it waits for VoiceOver's current speech; a quarter
+    /// reaches, once, with the books processed and the time left; a quarter
     /// reached in its first 10 seconds passes silently, and its end is
-    /// announced on its own.
+    /// announced on its own. All are at medium priority, so they wait for
+    /// VoiceOver's current speech: at high, the end cut off what another
+    /// import's question had just told (B85).
     func testABatchThatRunsLongIsAnnouncedAtEachQuarterAndAtItsEnd() {
         let clock = CommandClock()
         let progress = ImportProgress(now: { clock.now })
@@ -947,12 +951,14 @@ final class ImportProgressTests: XCTestCase {
             "Importing “Library Export.zip”: 6 of 8 books processed, less than a minute left.",
             "Finished importing “Library Export.zip”: 8 books imported."
         ])
-        XCTAssertEqual(recorder.announcements.map(\.priority), [.medium, .medium, .high])
+        XCTAssertEqual(recorder.announcements.map(\.priority), [.medium, .medium, .medium])
         XCTAssertEqual(progress.state, ImportProgressState(), "the end clears the overlay")
     }
 
-    /// An import that ends within 10 seconds is never announced, neither its
-    /// quarters nor its end: its questions and alerts speak for it.
+    /// An import that ends within 10 seconds announces neither its quarters
+    /// nor, as it ends, its end: a question or an alert speaks for it, or the
+    /// library tells of it once no import is left
+    /// (ImportFinishedAfterDuplicateTests).
     func testAShortImportStaysQuiet() {
         let clock = CommandClock()
         let progress = ImportProgress(now: { clock.now })
@@ -1032,8 +1038,7 @@ final class ImportProgressTests: XCTestCase {
     /// what it found (`LibraryViewModel.completeZIPImport`), and VoiceOver
     /// reads it there. A short batch with a failure, whose alert speaks for
     /// it, a short one cancelled, whose alert says where it stopped, and
-    /// one ended after Cancel stay quiet too, as every import's end after
-    /// Cancel does.
+    /// one ended after Cancel stay quiet too.
     func testABatchThatFindsNoNewBookIsLeftToItsAlert() {
         let clock = CommandClock()
         let progress = ImportProgress(now: { clock.now })
@@ -1081,10 +1086,9 @@ final class ImportProgressTests: XCTestCase {
     // MARK: - At the Reading List
 
     /// After an import at the Reading List that ran long, VoiceOver hears
-    /// the import end first, at high priority, and the book joining the
-    /// list after it, at medium priority, which waits for the speech before
-    /// it rather than cutting it off, as the import's quarters wait; the
-    /// two are made in this order as an import ends
+    /// the import end first, and the book joining the list after it, both at
+    /// medium priority, which waits for the speech before it rather than
+    /// cutting it off; the two are made in this order as an import ends
     /// (`completeSingleImportedBook`). Until October 10, 2026 both were at
     /// high priority, so the second was spoken over the first.
     func testJoiningTheReadingListIsHeardAfterTheImportsEnd() throws {
@@ -1107,7 +1111,7 @@ final class ImportProgressTests: XCTestCase {
             "Finished importing “Atlas of Tides.txt”.",
             "Added to reading list: Atlas of Tides. The book is in Charts."
         ])
-        XCTAssertEqual(recorder.announcements.map(\.priority), [.high, .medium])
+        XCTAssertEqual(recorder.announcements.map(\.priority), [.medium, .medium])
     }
 
     /// Text made into a book with New from Text at the Reading List, through

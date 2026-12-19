@@ -1,5 +1,6 @@
 import Combine
 import SwiftUI
+import TextMouthBase
 
 /// Where VoiceOver's focus is sent on a Library screen: a row, or one of the
 /// screen's own controls.
@@ -12,7 +13,7 @@ enum PhoneLibraryFocus: Hashable, Sendable {
     case libraryView
     /// The Reading List Options row, at the Reading List (FR88).
     case readingListOptions
-    /// Settings, in the bottom bar.
+    /// Settings, Folder Settings or Feed Settings in the bottom bar.
     case settings
     /// New Folder, in the bottom bar.
     case newFolder
@@ -36,7 +37,7 @@ enum PhoneLibraryFocus: Hashable, Sendable {
 /// DR01), the search field (titles and authors), the Continue row, Library
 /// view (not in a folder), the folders under "Folders", the books under the
 /// Mac's "Books (743)" and, in a long Title or Author sort, under letters,
-/// the summary, then the bottom bar: Settings (not in a folder), New Folder
+/// the summary, then the bottom bar: Settings (a folder's or feed's inside one), New Folder
 /// (Folders only), Sort, and Add to Library.
 ///
 /// The view is thin: every word, every row, and what each command offers come
@@ -56,7 +57,7 @@ struct PhoneLibraryView: View {
     /// The app's model: the library, the settings, the session, the path.
     private let model: PhoneAppModel
     /// Whether this is a folder's screen, which has Back, no Library view, and
-    /// no Settings.
+    /// its own settings in place of the app's.
     private let isFolderScreen: Bool
 
     /// The list, as values that change only when the list does.
@@ -231,6 +232,9 @@ struct PhoneLibraryView: View {
         .onReceive(PhoneFeedsHub.shared.moveToLibrarySheetClosings) { moved in
             moveToLibrarySheetClosed(moved: moved)
         }
+        // Feed Info's sheet is the root's too. Only the screen that opened it remembers an opener, so the other Library
+        // screens under it do nothing.
+        .onReceive(PhoneFeedsHub.shared.feedInfoClosings) { sheetClosed() }
         .navigationTitle(PhoneRowWording.screenTitle(for: rows.location))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -290,7 +294,7 @@ struct PhoneLibraryView: View {
                 Button(PhoneAppWording.close, role: .cancel) {}
             }
         } message: { shown in
-            Text(shown.message)
+            Text(shown.message(syncIsOn: SyncCenter.shared.status.isOn))
         }
     }
 
@@ -453,6 +457,17 @@ struct PhoneLibraryView: View {
             .accessibilityLabel(PhoneRowWording.settingsTitle)
             .accessibilityHint(PhoneRowWording.settingsHint)
             .accessibilityFocused($focus, equals: .settings)
+        } else if let target = rows.settingsTarget() {
+            // A folder replaces the app's Settings button, keeping all four
+            // icons in reach even at the largest text size.
+            Button {
+                openSettings(rows.settingsTarget(), from: .settings)
+            } label: {
+                Label(target.buttonTitle, systemImage: target.systemImage)
+            }
+            .accessibilityLabel(target.accessibilityLabel)
+            .accessibilityHint(target.accessibilityHint)
+            .accessibilityFocused($focus, equals: .settings)
         }
         if rows.location.view.kind == .folders {
             Button {
@@ -556,6 +571,12 @@ struct PhoneLibraryView: View {
         switch request {
         case .newFolder(let parentPath):
             PhoneFolderSheet(library: library, newFolderIn: parentPath) { _ in }
+        case .settings(let folderID):
+            PhoneFolderSettingsSheet(model: FolderSettingsModel(
+                folderID: folderID, library: library, feedFolders: .following(library.feeds),
+                wordsPerMinute: model.settings.wordsPerMinute, defaultAudioSpeed: model.settings.defaultAudioSpeed,
+                defaults: TextMouthRuntime.current.preferences
+            ))
         case .rename(let folder):
             PhoneFolderSheet(library: library, renaming: folder) { _ in }
         case .move(let folder):
@@ -572,9 +593,25 @@ struct PhoneLibraryView: View {
     /// Shows `shown`, and remembers `opener` for focus to return to, with the
     /// rows as they were, for a row a sheet moves or deletes.
     private func open(_ shown: PhoneLibrarySheet, from opener: PhoneLibraryFocus) {
+        rememberOpener(opener)
+        sheet = shown
+    }
+
+    /// Opens Feed Info for the feed `feedID`, which the root shows, and
+    /// remembers `opener` for focus to return to once it has closed
+    /// (`PhoneFeedsHub.feedInfoClosings`). A feed gone meanwhile opens no
+    /// sheet, so there is nothing to remember.
+    private func openFeedInfo(_ feedID: UUID, from opener: PhoneLibraryFocus) {
+        PhoneFeedsHub.shared.perform(.feedInfo, feedID: feedID, in: library)
+        if PhoneFeedsHub.shared.isShowingFeedInfo {
+            rememberOpener(opener)
+        }
+    }
+
+    /// Remembers `opener`, and the rows as they are, for `sheetClosed()`.
+    private func rememberOpener(_ opener: PhoneLibraryFocus) {
         sheetOpener = opener
         rowsWhenSheetOpened = rows.rowIDs
-        sheet = shown
     }
 
     /// Once a sheet has closed: focus back on what opened it, or, for a row
@@ -754,7 +791,11 @@ struct PhoneLibraryView: View {
         feedFocus = command == .deleteFeed
             ? PhoneFeedFocusRequest(row: .feed(feedID), successor: nil, oldRows: rows.rowIDs)
             : nil
-        PhoneFeedsHub.shared.perform(command, feedID: feedID, in: library)
+        if command == .feedInfo {
+            openFeedInfo(feedID, from: .row(.feed(feedID)))
+        } else {
+            PhoneFeedsHub.shared.perform(command, feedID: feedID, in: library)
+        }
     }
 
     /// Runs a feed item's command from its own row or its downloaded book's,
@@ -913,10 +954,22 @@ struct PhoneLibraryView: View {
             // The commands of the feed item the book was downloaded from (FR53).
             guard let link = book.feedLink else { return }
             perform(action, onItem: link.itemID, of: link.feedID, from: .book(bookID))
-        case .renameFolder, .moveFolder, .deleteFolder, .exportFolder, .feed, .spokenInfo, .spokenInfoFromMenu:
+        case .folderSettings, .renameFolder, .moveFolder, .deleteFolder, .exportFolder, .feed, .spokenInfo, .spokenInfoFromMenu:
             // A folder's and a feed's commands, and the two every row shares (`performing(on:_:)`).
             break
         }
+    }
+
+    /// Opens the settings of `target`, a folder's or a feed's, as the bottom
+    /// bar's button and a folder row's command both ask. Focus returns to
+    /// `opener` once the sheet has closed, whichever of the two it was.
+    private func openSettings(_ target: LibraryFolderSettingsTarget?, from opener: PhoneLibraryFocus) {
+        LibraryFolderSettingsTarget.open(
+            target,
+            showFeedInfo: { openFeedInfo($0, from: opener) },
+            showFolderSettings: { open(.folder(.settings($0)), from: opener) },
+            announce: { PhoneAnnouncer.say($0) }
+        )
     }
 
     /// Runs a folder row's command: each a folder sheet. Delete Folder...
@@ -926,6 +979,9 @@ struct PhoneLibraryView: View {
         guard let folder = libraryFolder(folderID) else { return }
         let shown: PhoneLibraryFolderSheet
         switch action {
+        case .folderSettings:
+            openSettings(rows.settingsTarget(for: folder), from: .row(row.id))
+            return
         case .renameFolder:
             shown = .rename(folder)
         case .moveFolder:

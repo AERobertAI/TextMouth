@@ -5,6 +5,8 @@ import SwiftUI
 enum PhoneLibraryFolderSheet: Hashable {
     /// New Folder, inside the folder at this path ("" is the top).
     case newFolder(parentPath: String)
+    /// A plain folder's listening options and facts.
+    case settings(UUID)
     /// Rename Folder... of this folder.
     case rename(BookFolder)
     /// Move Folder... of this folder.

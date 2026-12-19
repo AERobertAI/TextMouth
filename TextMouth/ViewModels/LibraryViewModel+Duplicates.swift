@@ -23,10 +23,13 @@ extension LibraryViewModel {
 
     /// Asks `decision` once every question queued before it is settled. A
     /// question whose batch was cancelled is withdrawn at once instead,
-    /// unasked (`withdraw(_:)`).
+    /// unasked (`withdraw(_:)`). When it was about a duplicate, its import
+    /// ran to its end and still brought no book in, so it is told of as one
+    /// that Cancel stopped (B85).
     func ask(_ decision: ImportDecision) {
         guard !decision.request.isCancelled else {
             withdraw(decision)
+            if case .duplicate = decision.kind { tellImportCancelled() }
             return
         }
         importDecisions.enqueue(decision)
@@ -93,18 +96,20 @@ extension LibraryViewModel {
     ///     when one is needed.
     ///   - request: What the book's import was asked to do.
     ///   - finishedWords: What VoiceOver hears as the import ends, held by
-    ///     `ImportProgress.endHoldingAnnouncement(_:chapterNaming:)`: said
-    ///     once the book is in the library, now, or when the question's
-    ///     answer keeps the copy; never when the copy is discarded (B69).
-    /// - Returns: Whether the book was added now; false when its question
-    ///   was queued instead or the library already held the same row.
+    ///     `ImportProgress.endHoldingAnnouncement(_:chapterNaming:)`: told
+    ///     when the question's answer keeps the copy, and never when the copy
+    ///     is discarded (B69).
+    /// - Returns: Whether the library now lists the book
+    ///   (`listImportedBook(_:)`), and the caller tells of it; false when its
+    ///   question was queued instead or the library already held the same
+    ///   row.
     @discardableResult
     func addBookCheckingDuplicate(
         _ book: Book,
         originalURL: URL? = nil,
         warning: String? = nil,
         request: ImportRequest = ImportRequest(),
-        finishedWords: String? = nil
+        finishedWords: ImportEndWords? = nil
     ) -> Bool {
         if let existing = duplicateMatch(for: book) {
             let duplicate = ImportDecision.DuplicateBook(
@@ -122,11 +127,7 @@ extension LibraryViewModel {
             ask(ImportDecision(kind: .duplicate(duplicate), request: request))
             return false
         }
-        guard library.addBook(book) else { return false }
-        if let finishedWords {
-            ImportProgress.announceEnd(finishedWords)
-        }
-        return true
+        return listImportedBook(book)
     }
 
     /// Marks the package of `book`, a duplicate's new copy, as waiting for
@@ -332,7 +333,7 @@ extension LibraryViewModel {
         case .originalFile(let original):
             return settle(original, of: decision, with: answer)
         case .zipFolder(let batch):
-            return settle(batch, with: answer)
+            return settle(batch, of: decision, with: answer)
         case .transcriptionOffer(let offer):
             return settle(offer, of: decision, with: answer)
         }
@@ -456,11 +457,10 @@ extension LibraryViewModel {
         of decision: ImportDecision,
         offeringTranscription: Bool = true
     ) {
-        // The import's end is said now that the book is in the library
-        // (B69), after what the answer said first, which it waits for
-        // rather than cuts off.
+        // The import's end is told now that the book is in the library
+        // (B69), with what the answer did.
         if let finishedWords = duplicate.finishedWords {
-            ImportProgress.announceHeldEnd(finishedWords)
+            importWordsToTell.add(finishedWords)
         }
         addImportedBooksToReadingList([book], request: decision.request)
         finishAddedBook(
@@ -583,28 +583,26 @@ extension LibraryViewModel {
     /// decided (`reloadFromWeb`). The book keeps its ID, its place in the
     /// library, its places moved to the new text, its own settings, its
     /// hand-edited metadata, and a copy of text TextMouth did not write
-    /// (an Edit Text change), which VoiceOver hears of; the old package
-    /// goes as Replace Existing's does. The work runs off the main actor,
-    /// the book marked as being read again meanwhile.
+    /// (an Edit Text change); the old package goes as Replace Existing's
+    /// does. The work runs off the main actor, the book marked as being
+    /// read again meanwhile. Nothing is said aloud: the caller words one
+    /// message of what this returns, as two would cut each other off (B85).
     ///
     /// `whileOpenInReader` lets the replacement go ahead with the book open
     /// in a reader (FR69): only for a book this device has yet to fetch
     /// (`Book.awaitsFirstWebLoad`), whose reader holds no file of it and
-    /// waits for this very copy. `saysWhereTextWasKept` false keeps the copy
-    /// of text TextMouth did not write all the same, but leaves the sentence
-    /// naming it unsaid: TextMouth's own reload, on the book's schedule,
-    /// says nothing aloud (FR69).
+    /// waits for this very copy.
     ///
     /// When nothing is replaced (the book is gone or in use, it changed
     /// meanwhile, or the work failed), the new copy's package is removed
     /// and the book is as it was.
-    /// - Returns: `.success`, or `.failure` with why nothing was replaced, as
-    ///   a reason the caller words its own sentence around.
+    /// - Returns: `.success`, with a sentence that says where text TextMouth
+    ///   did not write was kept, when it was; or `.failure` with why nothing
+    ///   was replaced, as a reason the caller words its own sentence around.
     func replaceBook(
         _ existingID: UUID,
         with copy: Book,
         whileOpenInReader: Bool = false,
-        saysWhereTextWasKept: Bool = true,
         prepare: @escaping ReplacementPreparer = LibraryViewModel.replacementPreparer
     ) async -> OperationOutcome {
         /// Gives the new copy up, and answers `outcome`.
@@ -657,13 +655,7 @@ extension LibraryViewModel {
             return givingUpCopy(.failure(error.localizedDescription))
         }
         removeReplacedPackage(of: current)
-        if let keptText = preparation.keptText, saysWhereTextWasKept {
-            VoiceOverAnnouncer.announce(
-                DuplicateReplacement.keptTextAnnouncement(title: current.title, copy: keptText),
-                priority: .medium
-            )
-        }
-        return .success(nil)
+        return .success(preparation.keptText.map(BookTextEditWording.earlierTextKept))
     }
 
     // MARK: Making the New Copy Ready
@@ -764,21 +756,14 @@ extension LibraryViewModel {
         removeReplacedPackage(of: existing)
         if let keptText = preparation.keptText {
             // Where the old copy's text went is said aloud, as every other
-            // path that keeps such a copy says it: after the answer's own
-            // words rather than over them.
-            VoiceOverAnnouncer.announce(
-                DuplicateReplacement.keptTextAnnouncement(title: existing.title, copy: keptText),
-                priority: .medium
-            )
+            // path that keeps such a copy says it.
+            tellOfImport(DuplicateReplacement.keptTextAnnouncement(title: existing.title, copy: keptText))
         }
-        if let brought = preparation.broughtTranscriptNotUsed {
+        if let unused = preparation.broughtTranscriptNotUsed {
             // The transcript file found beside the new copy's audio, which
             // the old copy's transcript took the place of, as the question
             // said, is named with the way to use it after all (B1).
-            VoiceOverAnnouncer.announce(
-                TranscriptionWording.broughtTranscriptNotUsed(fileName: brought.fileName),
-                priority: .medium
-            )
+            tellOfImport(TranscriptionWording.broughtTranscriptNotUsed(fileName: unused.fileName))
         }
         finishKeeping(preparation.book, from: duplicate, of: decision, offeringTranscription: !preparation.hasTranscript)
         return .success(nil)
@@ -939,14 +924,29 @@ extension LibraryViewModel {
     /// Answers a ZIP archive's folder question: moves its books into a new
     /// folder, or leaves them where they are. A folder that cannot be made
     /// keeps the question open, with the reason, so another name can be
-    /// tried.
-    private func settle(_ batch: ImportDecision.ZipBatch, with answer: ImportDecisionAnswer) -> OperationOutcome {
+    /// tried. Books imported at the Reading List are told of only now that
+    /// it is settled which folder they are in.
+    private func settle(
+        _ batch: ImportDecision.ZipBatch,
+        of decision: ImportDecision,
+        with answer: ImportDecisionAnswer
+    ) -> OperationOutcome {
         if case .createFolder(let name) = answer {
             let outcome = moveBooks(of: batch, intoNewFolderNamed: name)
             guard outcome.succeeded else { return outcome }
         }
+        noteReadingListAdditions(batch, for: decision)
         importDecisions.settleCurrent()
         return .success(nil)
+    }
+
+    /// Both an answer and withdrawal settle the folder. Wait for the
+    /// sheet to close, and count only books still on the list at that point.
+    private func noteReadingListAdditions(_ batch: ImportDecision.ZipBatch, for decision: ImportDecision) {
+        guard decision.request.addsToReadingList else { return }
+        let listed = Set(readingList.bookIDs)
+        let books = batch.books.filter { listed.contains($0.id) }.compactMap { bookByID($0.id) }
+        tellOfJoiningTheReadingList(books, afterQuestion: true)
     }
 
     /// Moves the books `batch` added, those still in the library, into a new
@@ -992,9 +992,22 @@ extension LibraryViewModel {
     /// kept, and a ZIP archive's books stay where they are. A copy that
     /// cannot be discarded is reported through the library's alert.
     private func withdraw(_ decision: ImportDecision) {
-        guard case .duplicate(let duplicate) = decision.kind else { return }
+        switch decision.kind {
+        case .duplicate(let duplicate):
+            discardCopy(duplicate.book)
+        case .zipFolder(let batch):
+            noteReadingListAdditions(batch, for: decision)
+        case .originalFile, .transcriptionOffer:
+            break
+        }
+    }
+
+    /// Deletes the package of `copy`, a book an import brought in and the
+    /// library does not list, as the Trash setting says. One that cannot be
+    /// deleted is reported through the library's alert.
+    func discardCopy(_ copy: Book) {
         do {
-            try FileImportService.deleteBookPackage(duplicate.book)
+            try FileImportService.deleteBookPackage(copy)
         } catch {
             presentFilesystemError(Self.discardFailureContext, error: error)
         }
@@ -1040,9 +1053,9 @@ extension LibraryViewModel {
         let trashed = discardUnanswered(unanswered, trashItem: trashItem, now: now)
         // Once, after the repair, so one alert covers every copy.
         if !trashed.isEmpty {
-            presentLaunchNotice(
-                titled: DuplicateCopyWording.unansweredTrashedTitle,
-                DuplicateCopyWording.unansweredTrashed(titles: trashed)
+            presentAlert(
+                DuplicateCopyWording.unansweredTrashed(titles: trashed),
+                title: DuplicateCopyWording.unansweredTrashedTitle
             )
         }
         return adopted
@@ -1121,20 +1134,6 @@ extension LibraryViewModel {
             return title
         }
         return package.deletingPathExtension().lastPathComponent
-    }
-
-    /// Shows the library alert `message`, titled `title`, at a launch. A
-    /// message already showing is kept, and `message` follows it in the
-    /// same alert, so two repairs that each have something to say are both
-    /// heard.
-    func presentLaunchNotice(titled title: String?, _ message: String) {
-        if showError, let shown = errorMessage {
-            errorMessage = "\(shown) \(message)"
-        } else {
-            errorTitle = title
-            errorMessage = message
-            showError = true
-        }
     }
 
     // MARK: - Deleting an Original

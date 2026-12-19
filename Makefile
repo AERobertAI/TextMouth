@@ -139,7 +139,7 @@ RESOLVE_PACKAGES = xcodebuild -resolvePackageDependencies \
 	-scheme $(SCHEME) \
 	-derivedDataPath "$(DERIVED_BUILD_DIR)"
 
-.PHONY: all clean build debug run install release full-build-note uninstall generate set-version bump-patch bump-minor resolve-packages update-packages test check release-goldens check-selftest issues-merge-driver test-area lint-tests lint-a11y lint-ogg lint-layers lint-error-text lint-docs lint-l10n check-ios-plist check-ios-licenses typecheck-ios typecheck-mac typecheck-tests typecheck-ios-tests typecheck-tests-census mac-projection perf-baselines open xcode help signing-identity ios-size install-ios
+.PHONY: all clean build debug run install release full-build-note uninstall generate set-version bump-patch bump-minor resolve-packages update-packages test check release-goldens check-selftest tools-tests issues-merge-driver test-area lint-tests lint-a11y lint-ogg lint-layers lint-error-text lint-docs lint-l10n check-ios-plist check-ios-licenses typecheck-ios typecheck-mac typecheck-tests typecheck-ios-tests typecheck-tests-census mac-projection perf-baselines open xcode help signing-identity ios-size install-ios
 
 ## Build the app when all is requested explicitly
 all: build
@@ -159,6 +159,7 @@ help:
 	@echo "  make check      - Run the reproducibility gate: package pins, Release build, hosted tests, no Swift warnings"
 	@echo "  make release-goldens - Once per release: run the golden tests against a Release build made with testability on, so an optimizer miscompile cannot hide behind the Debug suite (about 15 minutes; pass options through GOLDEN_ARGS)"
 	@echo "  make check-selftest - Test the gate, make install's dSYM keeping, the baseline-recording script, the storage drill script, the version script, the Scripts/test tools, and the l10n tools in seconds, without building"
+	@echo "  make tools-tests - Run the tests of the agents' tools (Scripts/agents/tests), five files at a time, in about two minutes"
 	@echo "  make issues-merge-driver - Define, once, the merge driver .gitattributes names for Issues/*.md (in the repository's config)"
 	@echo "  make l10n-merge-driver - Define, once, the merge driver .gitattributes names for *.xcstrings (in the repository's config)"
 	@echo "  make test-area AREAS=\"feeds bookmarks\" - Run only the hosted tests of some areas, in one build, with a short result"
@@ -388,6 +389,13 @@ check-selftest:
 	@python3 -I -B Scripts/ios/app-size.py --selftest
 	@python3 -I -B -m unittest discover -s Scripts/l10n/tests
 	@python3 -I -B -m unittest discover -s Scripts/packs/tests
+
+## Run the tests of the agents' tools (Scripts/agents/tests): the board's train,
+## the locks, the GitHub runs, and the rules they hold on the Swift tests. Five
+## test files at a time, in about two minutes instead of six; pass options through
+## TOOLS_TESTS_ARGS, for example: make tools-tests TOOLS_TESTS_ARGS="--jobs 2"
+tools-tests:
+	@python3 -I -B Scripts/agents/tools_tests.py $(TOOLS_TESTS_ARGS)
 
 ## Build the iPhone app for a device (Release, unsigned, small code) in its own
 ## derived data folder, build/ios-size-DerivedData (an absolute path, which

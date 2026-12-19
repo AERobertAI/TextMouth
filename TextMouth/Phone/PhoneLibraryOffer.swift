@@ -48,6 +48,8 @@ enum PhoneLibraryOffer {
         case moveDown
         /// Removes the book, asking first when the preference says so.
         case remove
+        /// Opens Folder Settings or the feed's own settings for a feed folder.
+        case folderSettings
         /// Renames the folder.
         case renameFolder
         /// Moves the folder into another.
@@ -224,12 +226,16 @@ enum PhoneLibraryOffer {
         return commands
     }
 
-    /// The commands of a folder's row, in the Mac's order: Rename Folder...,
+    /// The folder's settings, then the file commands in the Mac's order: Rename Folder...,
     /// Move Folder..., Export 12 Books... where the folder holds books (FR31, phase 3), and Delete Folder... where the
     /// Mac offers it (`LibraryViewModel.offersDeleteFolder(_:)`). `bookCount` is the books in the folder and every
     /// folder below it, as the row says them, and names the Mac's own command ("Export…" for one book).
-    static func folderCommands(offersDelete: Bool, bookCount: Int = 0) -> [Command] {
+    static func folderCommands(offersDelete: Bool, bookCount: Int = 0, holdsFeed: Bool = false) -> [Command] {
         var commands = [
+            Command(
+                action: .folderSettings,
+                title: holdsFeed ? LibraryFolderSettingsWording.feedButtonTitle : LibraryFolderSettingsWording.folderButtonTitle
+            ),
             Command(action: .renameFolder, title: PhoneLibraryVocabulary.renameFolder),
             Command(action: .moveFolder, title: PhoneLibraryVocabulary.moveFolder),
         ]
@@ -264,10 +270,11 @@ enum PhoneLibraryAlert: Equatable {
         }
     }
 
-    /// The alert's message.
-    var message: String {
+    /// The alert's message. `syncIsOn` is whether sync is on as it is shown, which decides what the removal question
+    /// says of the Mac's library (`PhoneRowWording.removalReach(count:syncIsOn:)`).
+    func message(syncIsOn: Bool) -> String {
         switch self {
-        case .removal: return PhoneRowWording.removalMessage
+        case .removal: return PhoneRowWording.removalMessage(syncIsOn: syncIsOn)
         case .removeDownloadRefused(let refusal): return refusal.message
         }
     }

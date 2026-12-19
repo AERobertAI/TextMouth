@@ -43,6 +43,17 @@ extension LibraryViewModel {
     }
 }
 
+extension ImportProgress {
+    /// Ends the import shown, and announces the words that are said as it
+    /// ends, as the library does while nothing keeps them waiting
+    /// (`LibraryViewModel.tellEnd(_:isToldOtherwise:)`).
+    func end(_ ending: Ending, chapterNaming: ChapterNamingReport? = nil) {
+        if let end = endHoldingAnnouncement(ending, chapterNaming: chapterNaming), end.isSaidAtOnce {
+            Self.announceUnasked(end.sentence)
+        }
+    }
+}
+
 extension XCTestCase {
     /// Wait for the imports already submitted, including a duplicate or a
     /// refusal that publishes no book. The serial queue finishes each import
@@ -56,6 +67,17 @@ extension XCTestCase {
             DispatchQueue.main.async { done.fulfill() }
         }
         wait(for: [done], timeout: 60)
+    }
+
+    /// Waits until what the last answer left to tell has been said
+    /// (`LibraryViewModel.bringWhatWaitsOnceClosed()`): a wait as long as the
+    /// library's own, begun after it, ends after it.
+    @MainActor
+    func waitForWordsAfterAnswers() {
+        let said = expectation(description: "What the answers left to tell was said")
+        said.assertForOverFulfill = false
+        VoiceOverAnnouncer.afterSheetCloses { said.fulfill() }
+        wait(for: [said], timeout: 10)
     }
 
     /// Sets the "After Importing a Book" preference to `behavior` until the

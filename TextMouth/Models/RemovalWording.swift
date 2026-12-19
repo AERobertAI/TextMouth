@@ -331,6 +331,16 @@ struct RemovalWording: Equatable {
         ])
     }
 
+    /// What a question that removes books or folders says last while sync
+    /// is on, and nothing while it is off: the removal travels, and the other
+    /// devices delete their copies, wherever the files here go. An iPhone has
+    /// no Trash, so there the copy is gone for good (B108).
+    static func syncSentences(syncIsOn: Bool) -> [String] {
+        guard syncIsOn else { return [] }
+        // Translators: Last sentence of a question that removes books or folders, while sync between devices is on. Whatever the listener takes out of the library on this device is deleted on their other devices as well, whichever button of the question they choose.
+        return [InterfaceText.line("removal.syncSentences", "Sync is on, so what you remove here is also deleted on your other devices.")]
+    }
+
     /// The report once the books are removed: "Moved 3 books to the Trash."
     var completionMessage: String {
         mode.completionSentence(subject, plural: isPlural)
@@ -403,21 +413,26 @@ struct RemovalChoiceWording: Equatable {
     /// Explains both choices: "Choose how to remove “Notes” from the
     /// library. With Move to Trash, its files go to the Trash, where you can
     /// recover them until the Trash is emptied. With Remove from Library
-    /// Only, its files stay in the TextMouth library folder." For feed items
-    /// alone, what Delete Download does and keeps
-    /// (`FeedDownloadRemovalWording.confirmationMessage`).
-    var message: String {
+    /// Only, its files stay in the TextMouth library folder." While sync is
+    /// on it ends by saying that the other devices delete their copies
+    /// (`RemovalWording.syncSentences(syncIsOn:)`), since both choices remove
+    /// the book there, and "its files stay" is true of this Mac alone. For
+    /// feed items alone, what Delete Download does and keeps
+    /// (`FeedDownloadRemovalWording.confirmationMessage`), which no other
+    /// device hears of.
+    func message(syncIsOn: Bool) -> String {
         if let feedDownloads {
             return feedDownloads.confirmationMessage
         }
         let plural = deletion.count != 1
         let subject = deletion.subject
-        return SentenceWording.joined([
+        let choices = [
             // Translators: First sentence of the confirmation that asks how to remove books. %@ is what is removed, such as "“Notes”" or "3 books".
             InterfaceText.line("removalChoice.message", "Choose how to remove \(subject) from the library."),
             RemovalChoiceWording.optionSentence(deleteButtonTitle, deletion.mode.filesClause(plural: plural)),
             RemovalChoiceWording.optionSentence(keepButtonTitle, keeping.mode.filesClause(plural: plural)),
-        ])
+        ]
+        return SentenceWording.joined(choices + RemovalWording.syncSentences(syncIsOn: syncIsOn))
     }
 
     /// "With <button>, <what happens>.": one choice of the question and its
@@ -930,6 +945,15 @@ struct FolderRemovalWording: Equatable {
                 : InterfaceText.line("folderRemoval.confirmationMessage.folders", "The feeds \(feeds) stay, with their downloads, without folders until Feed Info gives each another."))
         }
         return SentenceWording.joined(sentences + keptBooksConfirmationSentences)
+    }
+
+    /// The second confirmation's message as both apps show it: while sync is
+    /// on it ends by saying that the other devices delete their copies
+    /// (`RemovalWording.syncSentences(syncIsOn:)`). Said here, where only
+    /// Delete Everything is asked about, and not in the first dialog, whose
+    /// Move Contents Out keeps every book.
+    func confirmationMessage(syncIsOn: Bool) -> String {
+        SentenceWording.joined([confirmationMessage] + RemovalWording.syncSentences(syncIsOn: syncIsOn))
     }
 
     /// What could not be deleted, each item staying in the library: "These

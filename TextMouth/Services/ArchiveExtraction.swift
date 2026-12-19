@@ -32,7 +32,9 @@ enum ArchiveExtractor {
     /// - Throws: Cocoa's "no such file" error when nothing is at `url`,
     ///   `EncryptedArchiveError` when an entry is protected by a password, and
     ///   `FileImportError.unreadableArchive` when ZIPFoundation cannot open
-    ///   it, since its own errors carry no description a listener could use.
+    ///   it, since its own errors carry no description a listener could use;
+    ///   and what stops a RAR or 7z archive's stand-in
+    ///   (`UnlockedSources.openArchive(at:orThrow:)`).
     static func open(_ url: URL) throws -> Archive {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: url.path])
@@ -40,18 +42,13 @@ enum ArchiveExtractor {
         // A password-protected archive is refused in words that say so, since
         // ZIPFoundation would list it empty or short (B27).
         try UnlockedSources.refuseIfLocked(at: url)
-        do {
-            return try UnlockedSources.openArchive(at: url)
-        } catch let refusal as any OwnArchiveError {
-            // A RAR or 7z archive (FMT58, FMT60) says why it cannot be read.
-            throw refusal
-        } catch {
-            throw FileImportError.unreadableArchive
-        }
+        // A RAR or 7z archive (FMT58, FMT60) says why it cannot be read.
+        return try UnlockedSources.openArchive(at: url) { $0 is any OwnArchiveError ? $0 : FileImportError.unreadableArchive }
     }
 
     /// Extracts the ZIP archive at `url` into `directory`, which is created
-    /// if needed. The archive is inspected and admitted to `budget` before
+    /// if needed. The archive is inspected, held to the count of entries it
+    /// records (`ArchiveListing`, B76), and admitted to `budget` before
     /// anything is written; then each entry is extracted in turn, the
     /// cancellation check asked before each one and between the chunks of a
     /// large one, and `progress` told the entries done and the bytes written
@@ -84,6 +81,9 @@ enum ArchiveExtractor {
     ) throws {
         let archive = try open(url)
         let inspection = ArchiveInspection(of: archive)
+        try ArchiveListing.refuseShortListing(holding: inspection.entryCount, of: archive) { _, _ in
+            FileImportError.unreadableArchive
+        }
         try budget.admit(inspection, extractingInto: directory, nestedArchive: nestedArchive)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 
