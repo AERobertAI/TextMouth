@@ -20,11 +20,15 @@ enum LibrarySearchAudioPlacesWithheld: Error, Equatable, Sendable {
     /// The layer is of an older version or is damaged
     /// (`BookContentTranscriptIndex.validationFailure(against:)`).
     case indexNotTrusted
-    /// The source transcript or its reading text changed or disappeared.
+    /// transcript.json or content.md is not what the layer was made from,
+    /// by the reader's own check of the two
+    /// (`TextCacheFingerprint.verify`), or content.md changed while the
+    /// search read it.
     case textChanged
     /// An audio file is not the one that was transcribed: missing, another
     /// size, or another date. A date alone is not settled by reading the
-    /// whole file, as opening the book does: a search only looks.
+    /// whole file, as opening the book does (and then records the new
+    /// date, so the times come back): a search only looks.
     case audioChanged
 }
 
@@ -40,11 +44,11 @@ struct LibrarySearchAudioPlaces: Sendable {
     let timing: BookSearchTiming
     /// The audio chapters' titles, in order.
     let chapterTitles: [String]
-    /// Each audio chapter's duration in seconds, which a sentence must
+    /// Each transcript chapter's length in UTF-16 units, which a match must
     /// lie within to be given a time.
-    let chapterDurations: [TimeInterval]
-    /// content.md as it was when the layer was made.
-    let text: FileFingerprint
+    let chapterLengths: [Int]
+    /// transcript.json and content.md as they were when the layer was made.
+    let text: TextCacheFingerprint
     /// The audio files the transcript describes, as they were then.
     let audioFiles: [TranscriptAudioFile]
     /// The audio files the book plays, by their paths in its audio folder;
@@ -67,29 +71,52 @@ struct LibrarySearchAudioPlaces: Sendable {
                 chapterStarts: BookSearchTiming.chapterStarts(textLengths: index.chapters.map(\.characterCount))
             ),
             chapterTitles: index.chapters.map(\.title),
-            chapterDurations: index.chapters.map { $0.audio?.duration ?? 0 },
-            text: layer.textCacheFingerprint.cache,
+            chapterLengths: layer.chapters.map(\.text.characterCount),
+            text: layer.textCacheFingerprint,
             audioFiles: layer.audioFiles,
             audioPaths: index.audioFilesInPlayingOrder
         ))
     }
 
-    /// Only a redated text can be checked by digest. Search never reads
-    /// audio, so an unavailable or changed track rules out timing.
-    func staleness(
-        text current: FileStamp?,
-        textDigest: () -> String?,
+    /// Why transcript.json and content.md are no longer what the layer was
+    /// made from, or nil when they are: the reader's own check of a text
+    /// cache (`TextCacheFingerprint.verify`), so a search trusts exactly the
+    /// texts opening the book trusts. A file with its recorded size and date
+    /// is not read; one whose date alone moved is read for its digest
+    /// (both are text, and small); a transcript.json only in the cloud, or
+    /// missing, is no change, and a content.md that cannot be examined is.
+    func textStaleness(
+        transcriptAt transcriptURL: URL,
+        transcript: FileStamp?,
+        transcriptIsInCloud: Bool,
+        content: FileStamp?,
+        contentDigest: () throws -> String
+    ) -> LibrarySearchAudioPlacesWithheld? {
+        let verified = try? text.verify(
+            sourceURL: transcriptURL,
+            sourceStamp: transcript,
+            cacheStamp: content,
+            cacheDigest: contentDigest,
+            hasher: .md5,
+            sourceIsDataless: transcriptIsInCloud
+        )
+        if case .current? = verified { return nil }
+        return .textChanged
+    }
+
+    /// Why the audio is no longer the audio transcribed, or nil when it is:
+    /// the book must play exactly the files the transcript describes, and
+    /// each, `audioStamp` giving its size and date now and whether it is
+    /// only in the cloud, must have the size and date recorded. One only in
+    /// the cloud is taken on trust, as opening the book takes it
+    /// (`TranscriptTextLoader.audioCheck`): with iCloud Drive keeping audio
+    /// in the cloud, a rule that asked for the file would give no time at
+    /// all. One whose date alone moved is not trusted here, where opening
+    /// the book reads it whole to settle it and records the new date.
+    func audioStaleness(
         audioAt audioURL: URL,
         audioStamp: (URL) -> (stamp: FileStamp?, isInCloud: Bool)
     ) -> LibrarySearchAudioPlacesWithheld? {
-        switch text.comparison(with: current) {
-        case .same:
-            break
-        case .redated:
-            guard textDigest() == text.digest else { return .textChanged }
-        case .resized, .unexamined, .dataless:
-            return .textChanged
-        }
         let locations = TranscriptionPlan.audioFileLocations(ofBookFileAt: audioURL, paths: audioPaths)
         // Every distinct playing path needs exactly one fingerprint.
         guard !locations.isEmpty, locations.count == audioFiles.count else { return .audioChanged }
@@ -97,15 +124,23 @@ struct LibrarySearchAudioPlaces: Sendable {
         for file in audioFiles {
             guard let url = urls.removeValue(forKey: file.path) else { return .audioChanged }
             let now = audioStamp(url)
-            guard !now.isInCloud, file.fingerprint.comparison(with: now.stamp) == .same else { return .audioChanged }
+            switch file.fingerprint.comparison(with: now.stamp, isDataless: now.isInCloud) {
+            case .same, .dataless:
+                continue
+            case .redated, .resized, .unexamined:
+                return .audioChanged
+            }
         }
         return nil
     }
 
     /// `matches`, a transcript's matches in reading order, each naming its
-    /// audio chapter and saying when it is heard, as Search in Book names
-    /// and times them. A match outside the chapters and lengths the index
-    /// records is left as it was, without a time.
+    /// audio chapter and saying when it is heard, exactly as Search in Book
+    /// names and times the same match (`BookSearchTiming.time`): the start
+    /// of the sentence holding it, and for a match in a chapter's heading
+    /// or between two sentences the start of the sentence after it, which
+    /// is where opening the match lands. A match outside the chapters and
+    /// lengths the index records is left as it was, without a time.
     func placing(_ matches: [BookSearchResult], bookTitle: String) -> [BookSearchResult] {
         let titles = BookSearchEngine.locationTitles(
             of: matches.map { (chapterIndex: $0.chapterIndex, characterOffset: $0.characterOffset) },
@@ -114,16 +149,12 @@ struct LibrarySearchAudioPlaces: Sendable {
             bookTitle: bookTitle
         )
         return zip(matches, titles).map { match, title in
-            // Chapter headings and gaps are searchable too, but no one
-            // spoke them. Never borrow the next sentence's time.
-            guard chapterDurations.indices.contains(match.chapterIndex),
-                  let sentence = timing.transcript.sentence(
-                      containingTextOffset: match.characterOffset, inChapter: match.chapterIndex
-                  ),
-                  Transcript.seconds(sentence.startMilliseconds) < chapterDurations[match.chapterIndex] else { return match }
+            guard chapterLengths.indices.contains(match.chapterIndex),
+                  match.characterOffset >= 0,
+                  match.characterOffset <= chapterLengths[match.chapterIndex] else { return match }
             var placed = match
             placed.locationTitle = title
-            placed.time = timing.chapterStarts[match.chapterIndex] + Transcript.seconds(sentence.startMilliseconds)
+            placed.time = timing.time(chapterIndex: match.chapterIndex, characterOffset: match.characterOffset)
             return placed
         }
     }
@@ -185,41 +216,29 @@ final class LibrarySearchAudioPlaceReader: Sendable {
                   let file = ContentFileIdentity(of: url) else { return .failure(.noIndex) }
             let read = index(of: book.id, at: url, file: file, fileAccess: fileAccess)
             guard case .success(let places) = read else { return read }
-            let source = places.timing.transcript.index.textCacheFingerprint.source
-            let transcriptURL = TextMouthPaths.transcriptPath(in: package)
-            // A new recognition can leave the same words at different
-            // times. Its source must still be the one the layer describes.
-            guard !fileAccess.isInCloud(transcriptURL),
-                  let transcript = ContentFileIdentity(of: transcriptURL),
-                  transcript.statusChangeTimeNanoseconds <= file.modificationTimeNanoseconds,
-                  source.comparison(with: transcript.stamp) == .same,
-                  !fileAccess.isInCloud(book.contentURL),
+            // The very content.md the search read (`searched`), still on
+            // this device: its offsets are the ones the index times.
+            guard !fileAccess.isInCloud(book.contentURL),
                   let content = ContentFileIdentity(of: book.contentURL),
                   searched == nil || searched == content else { return .failure(.textChanged) }
-            let stale = places.staleness(
-                text: content.stamp,
-                textDigest: {
-                    try? fileAccess.read(book.contentURL) { try FingerprintHasher.md5.digestOfFile(book.contentURL) }
-                },
-                audioAt: audioURL,
-                audioStamp: { url in
-                    // Restoring a file's modification date cannot restore
-                    // its status-change time. A newer track might be a
-                    // replacement even if its length and date still match.
-                    guard !fileAccess.isInCloud(url) else { return (nil, true) }
-                    guard let track = ContentFileIdentity(of: url),
-                          track.statusChangeTimeNanoseconds <= source.modificationTimeNanoseconds else { return (nil, false) }
-                    return (track.stamp, false)
+            let transcriptURL = TextMouthPaths.transcriptPath(in: package)
+            let transcriptIsInCloud = fileAccess.isInCloud(transcriptURL)
+            let stale = places.textStaleness(
+                transcriptAt: transcriptURL,
+                transcript: transcriptIsInCloud ? nil : FileStamp(of: transcriptURL),
+                transcriptIsInCloud: transcriptIsInCloud,
+                content: content.stamp,
+                contentDigest: {
+                    try fileAccess.read(book.contentURL) { try FingerprintHasher.md5.digestOfFile(book.contentURL) }
                 }
-            )
+            ) ?? places.audioStaleness(audioAt: audioURL) { url in
+                let isInCloud = fileAccess.isInCloud(url)
+                return (stamp: isInCloud ? nil : FileStamp(of: url), isInCloud: isInCloud)
+            }
             if let stale { return .failure(stale) }
-            // A redated text already passed its digest check. A newer
-            // status with the *original* stamp suggests a replacement.
-            if content.statusChangeTimeNanoseconds > file.modificationTimeNanoseconds,
-               places.text.comparison(with: content.stamp) == .same { return .failure(.textChanged) }
+            // Neither file was replaced while it was looked at.
             guard ContentFileIdentity(of: url) == file,
-                  ContentFileIdentity(of: book.contentURL) == content,
-                  ContentFileIdentity(of: transcriptURL) == transcript else { return .failure(.textChanged) }
+                  ContentFileIdentity(of: book.contentURL) == content else { return .failure(.textChanged) }
             return read
         }
     }
@@ -254,22 +273,13 @@ final class LibrarySearchAudioPlaceReader: Sendable {
               let index = try? decoder.decode(BookContentIndex.self, from: data) else {
             return .failure(.noIndex)
         }
-        // A chapter rebuild can preserve the number of chapters and
-        // files yet move their boundaries. Require a layer written over
-        // these chapters. A transcript edit writes the source last.
-        if let pair = index.transcript?.textCacheFingerprint {
-            let latest = max(pair.source.modificationTimeNanoseconds, pair.cache.modificationTimeNanoseconds)
-            guard index.generatedAt.timeIntervalSince1970 <= Double(latest) / 1_000_000_000 else {
-                return .failure(.indexNotTrusted)
-            }
-        }
         return LibrarySearchAudioPlaces.reading(index)
     }
 }
 
 private extension ContentFileIdentity {
-    /// Compare the same stat result with both the fingerprint and the
-    /// time limit. A second lookup could see a different file.
+    /// The size and date of the same stat result the identity was taken
+    /// from, for the fingerprint: a second lookup could see another file.
     var stamp: FileStamp {
         FileStamp(byteCount: byteCount, modificationTimeNanoseconds: modificationTimeNanoseconds)
     }

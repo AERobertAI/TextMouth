@@ -297,16 +297,6 @@ package struct TranscriptText: Sendable {
         sentence(atMilliseconds: Transcript.milliseconds(seconds), inChapter: chapterIndex)?.characterOffset ?? 0
     }
 
-    /// Only a sentence that actually covers this character can give a
-    /// search match a spoken time. A heading or a gap still has a nearby
-    /// navigation target, which chapterTime supplies separately.
-    package func sentence(containingTextOffset offset: Int, inChapter chapterIndex: Int) -> BookContentSentenceIndex? {
-        guard let sentences = index.chapter(chapterIndex)?.sentences,
-              let holding = Self.lastIndex(in: sentences, where: { $0.characterOffset <= offset }),
-              offset < sentences[holding].characterEnd else { return nil }
-        return sentences[holding]
-    }
-
     /// How far into chapter `chapterIndex`'s audio, in seconds, the place
     /// `offset` in its text was heard: the start of the sentence holding it,
     /// of the sentence after it when it lies between sentences, or of the
