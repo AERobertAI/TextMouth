@@ -119,6 +119,20 @@ enum VoiceOverAnnouncer {
         }
     }
 
+    /// How long an announcement waits as a sheet opens, in seconds: until
+    /// VoiceOver has landed in the sheet and named what it landed on, which
+    /// cuts off whatever is said before. An iPhone takes up to 1.8 seconds
+    /// (measured on iOS 27.2, B85).
+    static let sheetOpeningDelay: TimeInterval = 2
+
+    /// Runs `announce` once VoiceOver has landed in a sheet that opens now
+    /// (`sheetOpeningDelay`).
+    static func afterSheetOpens(_ announce: @escaping @MainActor () -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + sheetOpeningDelay) {
+            announce()
+        }
+    }
+
     /// Asks VoiceOver to speak `message` from `window` once a sheet or
     /// dialog over it has closed (`afterSheetCloses(_:)`), as a Library
     /// window says what a subscription, Move to Folder…, Move to Library…,

@@ -343,8 +343,6 @@ struct TextInputView: View {
     @ObservedObject var model: NewFromTextModel
     let onAdd: () -> Void
     let onCancel: () -> Void
-    @AccessibilityFocusState private var failureFocused: Bool
-    @AccessibilityFocusState private var titleFocused: Bool
 
     @State private var editorTempURL: URL?
     @State private var showReload = false
@@ -362,8 +360,9 @@ struct TextInputView: View {
 
     var body: some View {
         VStack(spacing: 12) {
+            // Why it is back, after a save that failed (B106), which
+            // `TextDraftRecovery.present(in:of:)` has VoiceOver say.
             OperationFailureNotice(message: model.saveFailure)
-                .accessibilityFocused($failureFocused)
             // MARK: - Title and Author Fields
             HStack {
                 Text(TextInputWording.titleCaption)
@@ -371,7 +370,6 @@ struct TextInputView: View {
                 TextField(MetadataEditorWording.titleField, text: $model.title)
                     .textFieldStyle(.roundedBorder)
                     .accessibilityLabel(MetadataEditorWording.titleField)
-                    .accessibilityFocused($titleFocused)
             }
 
             HStack {
@@ -453,11 +451,6 @@ struct TextInputView: View {
         .padding()
         .frame(width: 600, height: 500)
         .navigationTitle(TextInputWording.windowTitle)
-        .task {
-            try? await Task.sleep(for: .milliseconds(600))
-            guard !Task.isCancelled else { return }
-            if model.saveFailure == nil { titleFocused = true } else { failureFocused = true }
-        }
         // A reason that no longer applies is never read beside new input.
         .clearingFailure($failureMessage, whenChanged: model.text)
     }
@@ -566,7 +559,7 @@ struct TextDraftPresentation: ViewModifier {
                 guard let here = ImportOrigin(window: window), window?.attachedSheet == nil,
                       ImportDecisionQueue.askingWindow(for: origin, among: windows) == here else { return }
                 #endif
-                library.textDrafts.present(in: hub)
+                library.textDrafts.present(in: hub, of: library)
             }
             .sheet(item: $hub.model, onDismiss: {
                 hub.screenClosed(in: library, from: ImportOrigin(window: window))

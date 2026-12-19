@@ -131,7 +131,8 @@ final class PhoneNewFromTextImportTests: XCTestCase {
     }
 
     /// A file where the folder should be makes publishing fail even
-    /// under a privileged test host. Retry without retyping anything.
+    /// under a privileged test host. The editor says why, once. Retry
+    /// without retyping anything.
     @MainActor
     func testBlockedFolderReturnsEditorUntilIndexed() throws {
         let library = emptyLibrary()
@@ -145,9 +146,10 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         screen.title = "  Meeting  "
         screen.author = "R. Patel"
         screen.text = "Receipt 2\n\nPaid in full."
-        let token = library.textDrafts.ready.sink { _ in library.textDrafts.present(in: hub) }
+        let token = library.textDrafts.ready.sink { _ in library.textDrafts.present(in: hub, of: library) }
         defer { token.cancel() }
         library.isScreenCovered = { true }
+        let saidBefore = VoiceOverAnnouncer.recordedAnnouncements.count
         hub.add(screen)
         XCTAssertTrue(hub.screenClosed(in: library))
         waitForQueuedImports(in: library)
@@ -160,7 +162,12 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         XCTAssertTrue(eventually(within: Self.patience) { hub.model != nil })
         let returned = try XCTUnwrap(hub.model)
         XCTAssertTrue(returned === screen)
-        XCTAssertFalse(try XCTUnwrap(returned.saveFailure).isEmpty)
+        let reason = try XCTUnwrap(returned.saveFailure)
+        XCTAssertFalse(reason.isEmpty)
+        let timesSaid = { VoiceOverAnnouncer.recordedAnnouncements.dropFirst(saidBefore).filter { $0.message == reason }.count }
+        XCTAssertEqual(timesSaid(), 0, "The reason was said before VoiceOver could have landed in the editor")
+        XCTAssertTrue(eventually(within: Self.patience) { timesSaid() > 0 }, "Nobody was told why the editor is back")
+        XCTAssertEqual(timesSaid(), 1)
         XCTAssertEqual(returned.title, "  Meeting  ")
         XCTAssertEqual(returned.author, "R. Patel")
         XCTAssertEqual(returned.text, "Receipt 2\n\nPaid in full.")
@@ -204,7 +211,7 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         XCTAssertEqual(screen.saveFailure, DuplicateReplacement.IndexNotSaved().localizedDescription)
         library.noteDataDirectoryUnavailable(.folderMissing(folder: "Absent"))
         XCTAssertTrue(library.canReturnToText)
-        library.textDrafts.present(in: hub)
+        library.textDrafts.present(in: hub, of: library)
         XCTAssertTrue(hub.model === screen)
     }
 
@@ -222,7 +229,7 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         screen.text = "A typed duplicate."
         try addBook(title: "Earlier", text: screen.text, to: library)
         waitForQueuedImports(in: library)
-        let token = library.textDrafts.ready.sink { _ in library.textDrafts.present(in: hub) }
+        let token = library.textDrafts.ready.sink { _ in library.textDrafts.present(in: hub, of: library) }
         defer { token.cancel() }
         for answer in [ImportDecisionAnswer.cancel, .keepBoth] {
             hub.add(screen)

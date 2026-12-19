@@ -30,7 +30,6 @@ struct PhoneNewFromTextSheet: View {
 
     /// Whether VoiceOver's focus is on the Title field, where it lands.
     @AccessibilityFocusState private var isTitleFocused: Bool
-    @AccessibilityFocusState private var failureFocused: Bool
 
     /// The least height of the text area, in points: room for several lines
     /// at the default text size. The form scrolls, so a longer text is
@@ -46,8 +45,9 @@ struct PhoneNewFromTextSheet: View {
         NavigationStack {
             Form {
                 Section {
+                    // Why it is back, after a save that failed (B106), which
+                    // `TextDraftRecovery.present(in:of:)` has VoiceOver say.
                     OperationFailureNotice(message: model.saveFailure)
-                        .accessibilityFocused($failureFocused)
                     captioned(TextInputWording.titleCaption) {
                         // On the field itself, not the caption's stack around it, which is no element of VoiceOver's.
                         field(named: MetadataEditorWording.titleField, text: $model.title)
@@ -91,7 +91,7 @@ struct PhoneNewFromTextSheet: View {
                 // A moment for the screen to finish sliding in, then VoiceOver goes to the Title field, the first.
                 try? await Task.sleep(for: .milliseconds(600))
                 guard !Task.isCancelled else { return }
-                if model.saveFailure == nil { isTitleFocused = true } else { failureFocused = true }
+                isTitleFocused = true
             }
         }
     }

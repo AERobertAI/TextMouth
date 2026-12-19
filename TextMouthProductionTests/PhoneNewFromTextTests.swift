@@ -314,17 +314,17 @@ final class PhoneNewFromTextTests: XCTestCase {
             library.answerCurrentImportDecision(answer)
             XCTAssertTrue(library.importDecisions.isEmpty)
             let hub = PhoneNewFromTextHub()
-            library.textDrafts.present(in: hub)
+            library.textDrafts.present(in: hub, of: library)
             if answer == .cancel {
                 XCTAssertNil(hub.model)
             } else {
                 XCTAssertEqual(hub.model?.draftID, second.id)
                 XCTAssertEqual(hub.model?.folderPath, "Notes")
-                library.textDrafts.present(in: hub)
+                library.textDrafts.present(in: hub, of: library)
                 XCTAssertEqual(hub.model?.draftID, second.id)
                 hub.model = nil
                 hub.screenClosed(in: library)
-                library.textDrafts.present(in: hub)
+                library.textDrafts.present(in: hub, of: library)
                 XCTAssertEqual(hub.model?.draftID, first.id)
                 XCTAssertEqual(hub.model?.folderPath, "")
             }

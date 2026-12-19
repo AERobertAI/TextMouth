@@ -11,7 +11,9 @@ import TextMouthBase
 /// Whenever a question appears, the next one in a sheet already open
 /// included, keyboard focus and VoiceOver move to its first control, and
 /// VoiceOver then announces the question, so it is heard in full however the
-/// user answered the one before. A question that appears while the user is
+/// user answered the one before. The launch's question about unsaved text is
+/// announced too, but moves neither: the user names each new place VoiceOver
+/// is sent to (B104). A question that appears while the user is
 /// in another window moves neither, and is not announced
 /// (`ImportDecisionPresenter.userIsIn(_:)`). Return and Escape choose the
 /// marked choices; deleting a file is never on a key. An answer that fails
@@ -137,7 +139,6 @@ struct ImportDecisionSheet: View {
         case .textDrafts:
             HStack {
                 choiceButton(.continueDrafts, shortcut: .defaultAction, answer: .continueDrafts)
-                    .firstQuestionControl($firstControlFocused, movingVoiceOver: takesFocus, after: voiceOverDelay)
                 Spacer()
                 choiceButton(.laterDrafts, shortcut: .cancelAction, answer: .cancel)
             }

@@ -59,8 +59,14 @@ struct PhoneImportQuestion: Equatable, Identifiable {
     /// The Mac's title, with its place among the questions waiting: the
     /// sheet's heading.
     let title: String
-    /// The Mac's question, where focus lands as the sheet appears.
+    /// The Mac's question, where focus lands as the sheet appears
+    /// (`sendsVoiceOver`).
     let message: String
+    /// Whether VoiceOver is sent to the question as its sheet appears, as it
+    /// always was for what an import asks. The launch's question about
+    /// unsaved text is announced instead, and VoiceOver stays where iOS puts
+    /// it: the user names each new place it is sent to (B104).
+    let sendsVoiceOver: Bool
     /// The choices, in the order the list shows them.
     let choices: [Choice]
     /// For a ZIP archive's books, the folder name field's first text, the
@@ -78,6 +84,7 @@ struct PhoneImportQuestion: Equatable, Identifiable {
         decisionID = decision.id
         title = wording.title
         message = wording.message
+        if case .textDrafts = decision.kind { sendsVoiceOver = false } else { sendsVoiceOver = true }
         switch decision.kind {
         case .duplicate(let duplicate):
             duplicateTitle = duplicate.book.title

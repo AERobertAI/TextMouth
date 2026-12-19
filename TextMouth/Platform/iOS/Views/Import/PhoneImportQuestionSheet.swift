@@ -2,8 +2,9 @@ import SwiftUI
 
 /// The import question an import waits on, rebuilt for the phone (the spec's
 /// "Import questions"): the Mac's title in the navigation bar, the Mac's
-/// question, where focus lands, the folder name field for a ZIP archive's
-/// books, then the Mac's choices as a vertical list, each with its hint.
+/// question, where focus lands (`PhoneImportQuestion.sendsVoiceOver`), the
+/// folder name field for a ZIP archive's books, then the Mac's choices as a
+/// vertical list, each with its hint.
 ///
 /// It can't be swiped away: only an answer settles it, and its Cancel is the
 /// question's own (`interactiveDismissDisabled`). What it shows is decided by
@@ -92,10 +93,16 @@ struct PhoneImportQuestionSheet: View {
         .onChange(of: folderName) { failureMessage = nil }
         .task(id: question.decisionID) {
             // A moment for the sheet to slide in, then VoiceOver reads the
-            // question itself rather than the sheet's first element.
-            try? await Task.sleep(for: .milliseconds(600))
+            // question itself rather than the sheet's first element, or,
+            // sent nowhere, has landed and hears the question announced
+            // after the element's own words.
+            try? await Task.sleep(for: .seconds(question.sendsVoiceOver ? 0.6 : VoiceOverAnnouncer.sheetOpeningDelay))
             guard !Task.isCancelled else { return }
-            isMessageFocused = true
+            if question.sendsVoiceOver {
+                isMessageFocused = true
+            } else {
+                VoiceOverAnnouncer.announce(question.message, priority: .low)
+            }
         }
     }
 }
