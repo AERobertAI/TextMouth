@@ -123,6 +123,22 @@ final class PhoneLibrarySearchTests: XCTestCase {
         )
     }
 
+    // MARK: - Search In
+
+    /// The Search in sheet offers the Mac's choices under the Mac's titles:
+    /// the whole library, then the folder or view the Library shows.
+    func testTheSearchInSheetOffersTheWholeLibraryAndThePlaceShown() {
+        let trees = LibrarySearchPlace(kind: .folder(path: "Shelf/Trees"), name: "Trees")
+        let choices = PhoneLibrarySearchChoices.scopes(showing: trees)
+        XCTAssertEqual(choices.map(\.id), [.wholeLibrary, .shownPlace])
+        XCTAssertEqual(choices.map(\.label), ["Whole library", "Folder Trees and its subfolders"])
+        XCTAssertEqual(
+            PhoneLibrarySearchChoices.scopes(showing: nil).map(\.label),
+            [LibrarySearchWording.wholeLibrary, LibrarySearchWording.shownPlaceChoice]
+        )
+        XCTAssertTrue(choices.allSatisfy(\.isEnabled))
+    }
+
     // MARK: - The Words
 
     /// The button and the screen are named by the Mac's window; the button's

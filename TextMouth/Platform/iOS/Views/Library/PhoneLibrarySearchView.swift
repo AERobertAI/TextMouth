@@ -53,6 +53,8 @@ struct PhoneLibrarySearchView: View {
     /// Whether the screen has appeared before: a later appearance is a
     /// return from a book.
     @State private var hasAppeared = false
+    /// Whether the sheet of places to search shows (DR02).
+    @State private var isChoosingScope = false
     /// The result's row left for its book, which focus returns to.
     @State private var rowLeft: String?
     /// The book whose Show All was pressed, with how many matches the list
@@ -100,6 +102,37 @@ struct PhoneLibrarySearchView: View {
         }
     }
 
+    // MARK: Search in
+
+    /// The Search in row: its name and the place searched, said as a
+    /// button's label and value, opening the sheet of places. Focus comes
+    /// back to the row as the sheet goes, which a sheet does not do by
+    /// itself (`PhoneListFocus`).
+    private var searchInRow: some View {
+        let value = model.scope.title(showing: model.shownPlace)
+        return Button {
+            isChoosingScope = true
+        } label: {
+            PhoneValueRow(name: LibrarySearchWording.searchIn, value: value)
+        }
+        .accessibilityLabel(LibrarySearchWording.searchIn)
+        .accessibilityValue(value)
+        .accessibilityHint(LibrarySearchWording.searchInHint)
+        .accessibilityFocused($focus, equals: PhoneLibrarySearchElement.searchIn)
+        .sheet(
+            isPresented: $isChoosingScope,
+            onDismiss: { PhoneListFocus.focus(PhoneLibrarySearchElement.searchIn, state: $focus) }
+        ) {
+            PhoneChoiceSheet(
+                title: LibrarySearchWording.searchIn,
+                choices: PhoneLibrarySearchChoices.scopes(showing: model.shownPlace),
+                selected: model.scope
+            ) { scope in
+                model.scope = scope
+            }
+        }
+    }
+
     // MARK: The field, the status, the switches, and Stop
 
     /// The field, the line that says what the search found, the two
@@ -139,15 +172,10 @@ struct PhoneLibrarySearchView: View {
                 .accessibilityFocused($focus, equals: PhoneLibrarySearchElement.regularExpression)
                 .phonePrimaryText()
             // Where to search (DR02) and whether feeds are searched (DR03):
-            // a menu and a switch, each a row that grows with the text size.
-            Picker(LibrarySearchWording.searchIn, selection: $model.scope) {
-                ForEach(LibrarySearchScope.allCases, id: \.self) { scope in
-                    Text(scope.title(showing: model.shownPlace)).tag(scope)
-                }
-            }
-            .accessibilityHint(LibrarySearchWording.searchInHint)
-            .pickerStyle(.menu)
-            .phonePrimaryText()
+            // a row that opens the phone's sheet of choices (no menu, which
+            // does not give VoiceOver's focus back: `PhoneChoiceSheet`), and
+            // a switch, each growing with the text size.
+            searchInRow
             Toggle(LibrarySearchWording.includeFeeds, isOn: $model.includesFeeds)
                 .accessibilityHint(LibrarySearchWording.includeFeedsHint)
                 .phonePrimaryText()

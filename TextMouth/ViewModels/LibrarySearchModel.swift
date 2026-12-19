@@ -500,12 +500,19 @@ final class LibrarySearchModel: ObservableObject {
     /// what changed since; and a search that leaving cut off runs again.
     func screenOpened(preparation: LibrarySearchPreparation = .shared) {
         preparation.searchWindowOpened()
-        // The "Search in" control names the place the Library shows now.
-        shownPlace = source.shownPlace()
+        refreshShownPlace()
         if searchWasCutOff {
             searchWasCutOff = false
             searchAgain()
         }
+    }
+
+    /// Reads the place the Library shows now, which the "Search in" control
+    /// names (DR02): as the screen opens, and as the Mac's window comes to
+    /// the front, the Library's window having moved meanwhile. The results
+    /// listed stay; their status names the place they were found in.
+    func refreshShownPlace() {
+        shownPlace = source.shownPlace()
     }
 
     /// The window or screen that shows the searches closed, or went under

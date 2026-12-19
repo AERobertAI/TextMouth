@@ -41,6 +41,8 @@ enum PhoneLibrarySearchElement {
     static let matchCase = "control:match-case" // l10n: no (an identifier)
     /// The Regular Expression switch.
     static let regularExpression = "control:regular-expression" // l10n: no (an identifier)
+    /// The Search in row, which opens the sheet of places to search.
+    static let searchIn = "control:search-in" // l10n: no (an identifier)
     /// The progress bar, shown while a search runs.
     static let progress = "control:progress" // l10n: no (an identifier)
     /// Stop, shown while a search runs.
@@ -50,6 +52,16 @@ enum PhoneLibrarySearchElement {
     /// so that it goes from under VoiceOver as the search ends.
     static func goesWhenTheSearchEnds(_ element: String?) -> Bool {
         element == progress || element == stop
+    }
+}
+
+/// The choices of the iPhone's Search in sheet (DR02), made here so the Mac's
+/// test host tests them: the Mac's own choices under the Mac's own titles.
+enum PhoneLibrarySearchChoices {
+    /// The places to search while the Library shows `place`: the whole
+    /// library, then the folder or view shown, by its kind and name.
+    static func scopes(showing place: LibrarySearchPlace?) -> [PhoneChoice<LibrarySearchScope>] {
+        LibrarySearchScope.allCases.map { PhoneChoice(id: $0, label: $0.title(showing: place)) }
     }
 }
 
