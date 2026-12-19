@@ -423,7 +423,7 @@ final class ImportProgressTests: XCTestCase {
     /// VoiceOver reads them with the rest; the count outlasts the import
     /// shown, which a new import or its end replaces, and follows the
     /// queue's count down to none. Once Cancel is pressed they are not
-    /// counted, since the ZIP archives among them never start.
+    /// counted, since they never start.
     func testImportsWaitingBehindTheOneShownAreCounted() {
         let clock = CommandClock()
         let progress = ImportProgress(now: { clock.now })

@@ -339,7 +339,7 @@ extension LibraryViewModel {
         let queue = importOperationQueue
         let progress = importProgress
         enqueueImport { [weak self] in
-            guard let self else { return }
+            guard let self, self.mayStart(url.lastPathComponent) else { return }
             let didAccess = url.startAccessingSecurityScopedResource()
             defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
             let observer = progress.observeBook(url.lastPathComponent, startingAt: .checkingPackage, then: queue.stepObserver)
@@ -596,10 +596,10 @@ extension LibraryViewModel {
         }
     }
 
-    /// Stops the ZIP imports under way and those waiting behind them (TODO
-    /// I05): a running batch stops before its next entry or book, keeps the
-    /// books it already imported, and its summary says where it stopped; a
-    /// waiting ZIP import never starts. The import overlay's Cancel
+    /// Stops the import under way and those waiting behind it (TODO I05): a
+    /// running batch stops before its next entry or book, keeps the books it
+    /// already imported, and its summary says where it stopped; one that
+    /// waits never starts (`mayStart(_:)`). The import overlay's Cancel
     /// button calls this, and the overlay says the imports are cancelling in
     /// place of the time left (FR10). Once they have stopped, VoiceOver hears
     /// that too (`endCancelledImport()`). Every question the stopped imports
@@ -621,10 +621,23 @@ extension LibraryViewModel {
         withdrawCancelledImportDecisions()
     }
 
+    /// Whether the import of the file named `fileName`, whose turn on the
+    /// import queue has come, may start. It may not once Cancel was pressed
+    /// while it waited: Cancel's hint says that it stops the waiting imports
+    /// too, but only ZIP archives stopped, and the files chosen together with
+    /// the one cancelled went on coming in (B85). Text typed in New from Text
+    /// and a recording don't ask, since their import holds the only copy.
+    private nonisolated func mayStart(_ fileName: String) -> Bool {
+        guard ImportCancellation.current?.isCancelled == true else { return true }
+        ImportCancellation.log(fileName, stopped: "before it started")
+        DispatchQueue.main.async { self.endCancelledImport() }
+        return false
+    }
+
     /// Ends an import that Cancel stopped. VoiceOver hears so once for each
     /// press, from the first import to end after it: "Cancelling now..." was
     /// the last word, and nobody heard that it had stopped (B85). That end
-    /// clears the progress, so the others add nothing. Nor is anything
+    /// clears the progress, so those behind it add nothing. Nor is anything
     /// added to what an alert or other words said of an import, since such
     /// an end clears the progress too.
     private func endCancelledImport() {
@@ -716,14 +729,7 @@ extension LibraryViewModel {
         // Read here, on the main actor, for the import queue.
         let chapterNames = self.chapterNames
         enqueueImport { [weak self] in
-            guard let self = self else { return }
-            // A ZIP import cancelled while it waited never starts. The batch
-            // that was running reports the cancel, and with none, this does.
-            guard !cancellation.isCancelled else {
-                ImportCancellation.log(url.lastPathComponent, stopped: "before it started")
-                DispatchQueue.main.async { self.endCancelledImport() }
-                return
-            }
+            guard let self, self.mayStart(url.lastPathComponent) else { return }
             let didAccess = url.startAccessingSecurityScopedResource()
             defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
             DispatchQueue.main.async { progress.showArchive(url.lastPathComponent) }
@@ -818,7 +824,7 @@ extension LibraryViewModel {
         let queue = importOperationQueue
         let progress = importProgress
         enqueueImport { [weak self] in
-            guard let self else { return }
+            guard let self, self.mayStart(url.lastPathComponent) else { return }
             let didAccess = url.startAccessingSecurityScopedResource()
             defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
             do {
@@ -886,7 +892,7 @@ extension LibraryViewModel {
         let progress = importProgress
         enqueueImport { [weak self] in
             defer { WebFetcher.discard(download) }
-            guard let self else { return }
+            guard let self, self.mayStart(download.file.lastPathComponent) else { return }
             do {
                 let imported = try FileImportService.importFileWithReport(
                     from: download.file,
@@ -917,8 +923,10 @@ extension LibraryViewModel {
         return await withCheckedContinuation { continuation in
             enqueueImport {
                 defer { WebFetcher.discard(download) }
-                let imported = Result {
-                    try FileImportService.importFileWithReport(
+                let imported: Result<Book, Error> = Result {
+                    // Cancelled while it waited: its reload says so.
+                    try ImportCancellation.throwIfCancelled()
+                    return try FileImportService.importFileWithReport(
                         from: download.file,
                         checksum: nil,
                         toFolder: folderPath,

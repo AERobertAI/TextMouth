@@ -476,8 +476,8 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
     /// "Cancelling now..." was the last word of an import of one file that
     /// Cancel stopped (B85). It now says that it was cancelled, after the
-    /// speech under way.
-    func testAnImportThatCancelStoppedSaysSo() throws {
+    /// speech under way, and once: the file chosen with it never starts.
+    func testAnImportThatCancelStoppedSaysSoOnce() throws {
         let model = self.model
         whenAnImportBegins(.copying) {
             DispatchQueue.main.sync { model.cancelImports() }
@@ -485,7 +485,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             try ImportCancellation.throwIfCancelled()
         }
 
-        model.importFiles(urls: try makeFiles(["Rosters"]), toFolder: folderPath)
+        model.importFiles(urls: try makeFiles(["Rosters", "Shifts"]), toFolder: folderPath)
         drainImports()
         waitForWordsAfterAnswers()
 
@@ -493,6 +493,41 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertTrue(Self.waitsForSpeechUnderWay(try XCTUnwrap(heard.last).priority), "it cuts off the press's words")
         XCTAssertTrue(model.library.books.isEmpty, "imported: \(model.library.books.map(\.title))")
         XCTAssertFalse(model.showError, model.errorMessage ?? "")
+    }
+
+    /// Cancel's hint says that it stops the waiting imports too, but only
+    /// ZIP archives stopped: the files chosen together with the one cancelled
+    /// went on coming in (B85). A file, a package and a file from the web now
+    /// never start. Text typed in New from Text comes in all the same, since
+    /// its import holds the only copy.
+    func testImportsWaitingAtCancelNeverStart() throws {
+        let files = try makeFiles(["Rosters"]) + makeFiles(["Web Page"])
+        let package = try makePackageOutside("Harbour Talks")
+        let packages = try packagesAtTheTop()
+        let address = try XCTUnwrap(URL(string: "https://example.org/page.txt"))
+        let gate = DispatchSemaphore(value: 0)
+        model.importOperationQueue.enqueue { _ = gate.wait(timeout: .now() + 60) }
+
+        model.importFiles(urls: [files[0]], toFolder: folderPath)
+        model.openTMBPackage(from: package)
+        model.importWebDownload(
+            WebDownload(
+                file: files[1], folder: files[1].deletingLastPathComponent(), source: WebSource(address: address),
+                isPage: false, isArchive: false
+            ),
+            toFolder: folderPath
+        )
+        model.createBookFromText(title: "Deck Notes", author: "", text: "Coil the line and dry it.", toFolder: folderPath)
+        model.cancelImports()
+        gate.signal()
+        drainImports()
+
+        XCTAssertEqual(model.library.books.map(\.title), ["Deck Notes"])
+        XCTAssertEqual(try packagesAtTheTop(), packages)
+        XCTAssertFalse(model.showError, model.errorMessage ?? "")
+        for name in ["Rosters.txt", "Harbour Talks.tmb", "Web Page.txt"] {
+            XCTAssertFalse(debugLogLines(containing: "IMPORT_CANCELLED: \(name): before it started").isEmpty, "\(name) is not in the log")
+        }
     }
 
     /// A book the library already holds, whose import Cancel did not stop, is

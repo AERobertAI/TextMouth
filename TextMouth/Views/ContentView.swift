@@ -661,7 +661,7 @@ extension LibraryWindowView {
     /// The overlay a Library window shows while imports run, as it is at
     /// `now`: their progress, the time on the book under way and the time
     /// left (FR10), and a Cancel button, which Escape presses too, that
-    /// stops the ZIP imports under way and queued
+    /// stops the import under way and those queued
     /// (`LibraryViewModel.cancelImports()`, TODO I05). The window's body
     /// shows exactly this overlay, made here so tests can press the very
     /// button the window shows.

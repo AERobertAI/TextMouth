@@ -322,29 +322,30 @@ final class ImportDecisionFlowTests: XCTestCase {
         XCTAssertEqual(scene.opened.ids, [], "a book of the cancelled batch opened")
     }
 
-    /// An import of the stopped batch that was still waiting when the
-    /// overlay's Cancel was pressed, and that runs to its end because single
-    /// files are not stopped, never asks its question: its duplicate is
-    /// discarded at once.
+    /// An import under way as the overlay's Cancel is pressed, which runs to
+    /// its end because a text file's is not stopped partway, never asks its
+    /// question: its duplicate is discarded at once.
     func testAQuestionTheStoppedBatchRaisesLaterIsNeverAsked() throws {
         let scene = try makeScene()
-        let atlas = try existingBookAndCopy("Atlas of Tides", in: scene)
-        scene.model.library = Library(books: [atlas.existing])
+        let almanac = try existingBookAndCopy("Almanac of Moorings", in: scene)
+        scene.model.library = Library(books: [almanac.existing])
         useAfterImportingBehavior(.keepOriginal)
-        // The queue is held while the import waits and the batch is
-        // cancelled.
-        let gate = DispatchSemaphore(value: 0)
-        scene.model.importOperationQueue.enqueue { gate.wait() }
-        scene.model.importSingleFileAsync(from: atlas.copy, toFolder: scene.folder.path)
+        // Cancel is pressed as the import copies its file.
+        let model = scene.model
+        let queue = model.importOperationQueue
+        queue.stepObserver = { step, _ in
+            if step == .copying { DispatchQueue.main.sync { model.cancelImports() } }
+        }
+        addTeardownBlock { queue.stepObserver = nil }
 
-        scene.model.cancelImports()
-        gate.signal()
-        drainImports(of: scene.model)
+        model.importSingleFileAsync(from: almanac.copy, toFolder: scene.folder.path)
+        drainImports(of: model)
 
-        XCTAssertTrue(scene.model.importDecisions.isEmpty, "the stopped batch's question was asked")
-        XCTAssertEqual(scene.model.library.books.map(\.id), [atlas.existing.id])
+        XCTAssertEqual(debugLogLines(containing: "IMPORT_CANCELLED: \(almanac.copy.lastPathComponent)"), [], "Cancel stopped the import")
+        XCTAssertTrue(model.importDecisions.isEmpty, "the stopped batch's question was asked")
+        XCTAssertEqual(model.library.books.map(\.id), [almanac.existing.id])
         XCTAssertEqual(
-            try scene.folder.entries(), [atlas.existing.tmbDirectoryName],
+            try scene.folder.entries(), [almanac.existing.tmbDirectoryName],
             "the stopped batch's duplicate was left on disk"
         )
     }

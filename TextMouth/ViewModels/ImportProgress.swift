@@ -218,8 +218,8 @@ struct ImportProgressState: Equatable {
     /// then that the import is cancelling, once Cancel is pressed, or else
     /// the time left, once a book of a batch of several is done and while
     /// books are left, and how many imports wait behind this one. Once
-    /// Cancel is pressed the waiting imports are not counted: the ZIP
-    /// archives among them never start.
+    /// Cancel is pressed the waiting imports are not counted: they never
+    /// start.
     func details(at now: Date) -> [String] {
         var details: [String] = []
         if let book, !book.isDone,
