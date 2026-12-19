@@ -338,7 +338,8 @@ final class KindlePageFileTests: XCTestCase {
         /// Where `stretch`'s bytes begin in `text`, found by bytes: a combining mark is no Character of its own.
         func start(of stretch: String) throws -> Int {
             let wanted = Array(stretch.utf8)
-            return try XCTUnwrap((0...(text.count - wanted.count)).first {
+            let last = try XCTUnwrap(wanted.count <= text.count ? text.count - wanted.count : nil, stretch)
+            return try XCTUnwrap((0...last).first {
                 text[$0..<($0 + wanted.count)].elementsEqual(wanted)
             }, stretch)
         }
@@ -350,8 +351,9 @@ final class KindlePageFileTests: XCTestCase {
             let first = try start(of: stretch)
             for offset in first..<(first + stretch.utf8.count) {
                 let anchor = try XCTUnwrap(MOBIMarkup.anchors(for: [offset], in: text, atWordStarts: true).first)
-                XCTAssertTrue(text[anchor.position...].starts(with: Array(place.utf8)),
-                              "byte \(offset - first) of \(stretch): \(String(decoding: text[anchor.position...].prefix(24), as: UTF8.self))")
+                let position = try XCTUnwrap(text.indices.contains(anchor.position) ? anchor.position : nil, stretch)
+                XCTAssertTrue(text[position...].starts(with: Array(place.utf8)),
+                              "byte \(offset - first) of \(stretch): \(String(decoding: text[position...].prefix(24), as: UTF8.self))")
             }
         }
         for (first, second) in [("终于", "明白"), ("友達", "コンピューター"), ("อาหาร", "อร่อย")] {

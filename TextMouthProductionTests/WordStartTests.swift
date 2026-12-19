@@ -21,12 +21,17 @@ struct UnspacedParagraph {
                           ["ประเทศ", "อาหาร", "อร่อย", "ผู้คน", "ใจดี"]),
     ]
 
+    /// Reject a missing or one-character fixture word before placing a
+    /// marker inside it or adding to a missing range's NSNotFound.
     private init(_ language: String, _ text: String, _ words: [String]) {
         self.language = language
         self.text = text
-        self.words = words.map { word in
-            let found = (text as NSString).range(of: word)
-            return (word, found.location..<NSMaxRange(found))
+        self.words = words.compactMap { word in
+            guard word.count > 1, let found = text.range(of: word) else {
+                XCTFail("Missing or too short: \(word)")
+                return nil
+            }
+            return (word, text.utf16Offset(of: found.lowerBound)..<text.utf16Offset(of: found.upperBound))
         }
     }
 
@@ -35,7 +40,8 @@ struct UnspacedParagraph {
     func chapterWithAPageInsideEachWord() throws -> Chapter {
         var markdown = text
         for (index, place) in words.enumerated().reversed() {
-            let inside = markdown.index(after: markdown.index(atUTF16Offset: place.range.lowerBound))
+            let start = markdown.index(atUTF16Offset: place.range.lowerBound)
+            let inside = try XCTUnwrap(markdown.index(start, offsetBy: 1, limitedBy: markdown.endIndex))
             markdown.insert(contentsOf: "<!-- page: \(index + 1) -->", at: inside)
         }
         return try MarkdownDocParser.parseChapter(markdown: markdown, includeNavigationHeadings: true)
