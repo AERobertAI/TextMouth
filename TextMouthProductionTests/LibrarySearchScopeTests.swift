@@ -196,6 +196,10 @@ private final class FakeLibrary {
 @MainActor
 private final class OpenedBooks {
     var ids: [UUID] = []
+
+    /// Made anywhere, since a test case's own properties are set before it
+    /// is on the main actor.
+    nonisolated init() {}
 }
 
 /// The sweeps a model asked for, recorded from the search queue.
