@@ -966,6 +966,9 @@ enum TextPipelineFixtures {
         case "test_book.docx": expected = 10
         case "navigation.epub": expected = 2
         case "alice.docx": expected = 12
+        // One table of eight rows of two cells. Git ignores the book, so only a Mac whose TestData holds it
+        // compares it (optionalTestDataBookNames), and GitHub never does.
+        case "are-you-ready-d3-audio.zip": expected = 8
         case "alice.epub", "frankenstein.html":
             // A contents table can be stripped as duplicate navigation.
             guard try String(contentsOf: url, encoding: .utf8).hasPrefix(ContentMarkdown.tableMarker) else { return fresh }
