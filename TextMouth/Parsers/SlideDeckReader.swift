@@ -50,15 +50,16 @@ package enum SlideDeckReader {
     /// each empty when it names none, read without reading its slides; nil
     /// when the file cannot be read as a deck at all. Reading names never
     /// fails an import: the reading of the slides gives the refusal.
-    package static func names(at url: URL) -> (title: String, author: String)? {
-        guard let held = try? container(at: url) else { return nil }
+    /// - Throws: `ImportCancelled`, and no other error.
+    package static func names(at url: URL) throws -> (title: String, author: String)? {
+        guard let held = try ImportCancellation.attempt({ try container(at: url) }) else { return nil }
         switch held {
         case .package(let package):
             // A PowerPoint package's core properties, or else an
             // OpenDocument package's metadata part.
-            return PPTXDeckReader.names(in: package) ?? ODPDeckReader.names(in: package)
+            return try PPTXDeckReader.names(in: package) ?? ODPDeckReader.names(in: package)
         case .flatDocument(let data):
-            return ODPDeckReader.names(ofFlatDocument: data)
+            return try ODPDeckReader.names(ofFlatDocument: data)
         case .compoundFile(let data):
             return LegacyOfficeNames.names(in: data)
         }
@@ -169,8 +170,9 @@ package enum SlideBookReader {
 
     /// The title and author the deck at `url` names, each empty when it
     /// names none or cannot be read: what an import lists the book by.
-    package static func readMetadata(from url: URL) -> (title: String, author: String) {
-        guard let named = SlideDeckReader.names(at: url) else { return ("", "") }
+    /// - Throws: `ImportCancelled`, and no other error.
+    package static func readMetadata(from url: URL) throws -> (title: String, author: String) {
+        guard let named = try SlideDeckReader.names(at: url) else { return ("", "") }
         return names(title: named.title, author: named.author)
     }
 

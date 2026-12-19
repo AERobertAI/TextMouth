@@ -110,14 +110,18 @@ enum BookContentAnalysisService {
                 // reads them here too, so the places made in that text keep
                 // their words.
                 let tables = book.tableReading == .commas ? TableExtraction() : nil
-                let content = try TableExtraction.$current.withValue(tables) {
-                    try BookParser.parse(
-                        url: url, format: book.format, brailleTable: book.brailleTable,
-                        brailleTableVersion: book.brailleTableVersion,
-                        brailleFileCode: book.brailleFileCodeForReading(),
-                        encodingPolicy: book.recordedTextEncodingRecord().policy,
-                        htmlArticle: book.htmlArticleRequest
-                    )
+                // A damaged archive, which an import refuses and the
+                // generation above did, is read as far as it goes (B76).
+                let content = try ArchiveListing.$isEnforced.withValue(false) {
+                    try TableExtraction.$current.withValue(tables) {
+                        try BookParser.parse(
+                            url: url, format: book.format, brailleTable: book.brailleTable,
+                            brailleTableVersion: book.brailleTableVersion,
+                            brailleFileCode: book.brailleFileCodeForReading(),
+                            encodingPolicy: book.recordedTextEncodingRecord().policy,
+                            htmlArticle: book.htmlArticleRequest
+                        )
+                    }
                 }
                 let index = content.contentIndex.replacingFormat(book.format)
                 return Result(

@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - Spreadsheets as Books
 
@@ -64,7 +65,7 @@ package enum SpreadsheetReader {
     /// - Throws: As `extractMarkdown(from:)`.
     package static func parse(url: URL) throws -> DocumentContent {
         let markdown = try extractMarkdown(from: url)
-        let named = readMetadata(from: url)
+        let named = try readMetadata(from: url)
         let title = named.title ?? url.deletingPathExtension().lastPathComponent
         let content = try MarkdownDocParser.parse(markdown: markdown, title: title)
         return DocumentContent(title: title, author: named.author ?? AuthorPlaceholder.unknownAuthor, chapters: content.chapters)
@@ -74,11 +75,12 @@ package enum SpreadsheetReader {
     /// properties, each nil when it names none. Reading them never fails: a
     /// file that cannot be read names nothing, and the reading of its text
     /// gives the refusal.
-    package static func readMetadata(from url: URL) -> (title: String?, author: String?) {
-        switch try? source(of: url) {
-        case .excel(let package): return XLSXReader.metadata(of: package)
-        case .openDocument(let package): return ODSReader.metadata(of: package)
-        case .flatOpenDocument(let data): return ODSReader.metadata(ofFlat: data)
+    /// - Throws: `ImportCancelled`, and no other error.
+    package static func readMetadata(from url: URL) throws -> (title: String?, author: String?) {
+        switch try ImportCancellation.attempt({ try source(of: url) }) {
+        case .excel(let package): return try XLSXReader.metadata(of: package)
+        case .openDocument(let package): return try ODSReader.metadata(of: package)
+        case .flatOpenDocument(let data): return try ODSReader.metadata(ofFlat: data)
         case .excel97(let data):
             // A compound file names its title and author in its summary information.
             let named = LegacyOfficeNames.names(in: data)
@@ -100,7 +102,7 @@ package enum SpreadsheetReader {
         // in memory, whatever the file on disk begins with.
         if head.starts(with: zipSignature) || UnlockedSources.isUnlocked(url) {
             let package = try ODTDocumentReader.Package(at: url, mediaType: nil, unreadable: unreadable)
-            if XLSXReader.isWorkbook(package) { return .excel(package) }
+            if try XLSXReader.isWorkbook(package) { return .excel(package) }
             guard package.contains(ODTDocumentReader.Package.contentPath) else { throw unreadable }
             // An OpenDocument spreadsheet saved with a password keeps its
             // ZIP plain and encrypts each part, which its manifest says:
