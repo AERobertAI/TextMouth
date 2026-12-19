@@ -271,6 +271,31 @@ final class PhoneNewFromTextTests: XCTestCase {
         XCTAssertEqual(recovered.first?.text, editor.text)
     }
 
+    /// The drafts are on this device alone, beside the recordings left
+    /// behind and outside the library, so no sync, rebuild or comparison of
+    /// libraries meets a text. A draft kept by one version of TextMouth must
+    /// be found by the next, so its file and its keys stay as they are.
+    func testDraftsStayOnThisDeviceAndAreFoundByTheNextVersion() async throws {
+        XCTAssertEqual(MachineLocalPaths.textDrafts, MachineLocalPaths.root.appendingPathComponent("Text Drafts", isDirectory: true))
+        XCTAssertFalse(MachineLocalPaths.textDrafts.path.hasPrefix(TextMouthPaths.root.path + "/"), "A library holds the drafts")
+
+        let store = TextDraftStore(folder: try makeSandboxDirectory("TextDraftFormat"))
+        let name = "6F1C2D3E-4A5B-4C6D-8E9F-0A1B2C3D4E5F"
+        let file = store.file(try XCTUnwrap(UUID(uuidString: name)))
+        XCTAssertEqual(file.lastPathComponent, "\(name).draft")
+        let json = """
+            {"version": 1, "id": "\(name)", "modified": 788400000, "title": "Minutes", "author": "R. Patel",
+             "text": "Paid in full.", "folderPath": "Notes", "addsToReadingList": true}
+            """
+        try Data(json.utf8).write(to: file)
+        let recovered = await store.recover()
+        let draft = try XCTUnwrap(recovered.first)
+        XCTAssertEqual(
+            [draft.title, draft.author, draft.text, draft.folderPath], ["Minutes", "R. Patel", "Paid in full.", "Notes"]
+        )
+        XCTAssertTrue(draft.addsToReadingList)
+    }
+
     /// A second editor has its own file. A newer version is not offered,
     /// overwritten or removed even if another draft is discarded.
     func testDraftVersionsAndIndependentEditors() async throws {
