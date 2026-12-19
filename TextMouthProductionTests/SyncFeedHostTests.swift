@@ -28,6 +28,23 @@ final class SyncFeedHostTests: XCTestCase {
         XCTAssertEqual(world.library.syncFeeds?.map(\.id), [show.id])
     }
 
+    /// An unreadable subscription is neither a deletion nor an invitation
+    /// to replace its local record. A complete reload resumes feed sync.
+    func testUnreadableFeedDefersSyncUntilACompleteRead() async throws {
+        let world = try FeedTestWorld(self, label: "SyncUnreadableFeed")
+        let show = try feed(in: world)
+        let file = FeedPaths.recordFile(of: show.id, in: world.recordsFolder)
+        try FileManager.default.createDirectory(at: world.recordsFolder, withIntermediateDirectories: true)
+        let future = Data(#"{"feed":"future"}"#.utf8)
+        try future.write(to: file)
+        await world.center.store.load()
+        XCTAssertNil(world.center.syncFeeds)
+        XCTAssertEqual(try Data(contentsOf: file), future)
+        try FeedRecordCoding.encoder().encode(FeedRecord(feed: show)).write(to: file)
+        await world.center.store.load()
+        XCTAssertEqual(world.center.syncFeeds?.map(\.id), [show.id])
+    }
+
     /// A feed another device subscribed to gets a record here, its episodes out before it arrived not new.
     func testNewFeedGetsARecord() async throws {
         let world = try FeedTestWorld(self, label: "SyncFeedHostAdd")
