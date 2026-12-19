@@ -372,6 +372,21 @@ final class PlaybackLifecyclePolicyTests: XCTestCase {
         XCTAssertEqual(tracked.speech.currentWordRange, NSRange(location: 8, length: 1))
     }
 
+    /// An estimated frame can fall anywhere in a Character. The reader
+    /// saves the published location, so even the first tick must align it.
+    func testRenderedTicksKeepAWholeCharacterAndReportItOnlyOnce() {
+        for character in ["𠮷", "กิ้", "か\u{3099}", "👩‍👩‍👧"] {
+            let tracked = makePositionTrackedSpeech(text: "a " + character, label: "position-character")
+            let generation = tracked.speech.positionGeneration
+            let length = character.utf16.count
+            for unit in (0..<length).reversed() {
+                XCTAssertEqual(tracked.speech.publishRenderedPosition(2 + unit, generation: generation), unit == length - 1)
+                XCTAssertEqual(tracked.speech.currentWordRange, NSRange(location: 2, length: length))
+            }
+            XCTAssertEqual(tracked.heard(), ["2,\(length):\(character)"])
+        }
+    }
+
     /// A moving offset publishes each position with the range and the word
     /// the timer has always given: the word from the offset to the next
     /// white space; an offset back where an earlier one was publishes again.

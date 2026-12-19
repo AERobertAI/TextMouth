@@ -3088,10 +3088,18 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     func publishRenderedPosition(_ offset: Int, generation: Int) -> Bool {
         guard Self.shouldPublishPosition(capturedGeneration: generation, currentGeneration: positionGeneration),
               offset != lastPublishedPositionOffset else { return false }
-        lastPublishedPositionOffset = offset
-        let range = NSRange(location: offset, length: 1)
+        // The frame map interpolates UTF-16 units. A tick on a tone mark
+        // or a low surrogate belongs to the same character as the tick
+        // before it. Publish that character once, including its full range.
+        var range = NSRange(location: offset, length: 1)
+        if offset >= 0, offset < currentText.utf16Length {
+            let start = currentText.index(atUTF16Offset: offset)
+            range = NSRange(start..<currentText.index(after: start), in: currentText)
+            guard range.location != lastPublishedPositionOffset else { return false }
+        }
+        lastPublishedPositionOffset = range.location
         currentWordRange = range
-        let word = Self.wordStarting(at: offset, in: currentText)
+        let word = Self.wordStarting(at: range.location, in: currentText)
         if !word.isEmpty {
             onWordSpoken?(range, word)
         }
