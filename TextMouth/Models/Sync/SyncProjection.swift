@@ -422,6 +422,28 @@ extension SyncProjection {
 // MARK: - After the library's index was lost
 
 extension SyncProjection {
+    /// If the index and baseline both failed, the registers still know
+    /// folder IDs and list keys. Use them only to rebuild the arrangement,
+    /// never as evidence that the library applied other devices' edits.
+    static func arrangement(from registers: SyncRegisters) -> SyncProjection? {
+        var arrangement = SyncProjection()
+        for (key, entry) in registers.entries {
+            switch key {
+            case .readingList, .readingListOption: arrangement.absorb(entry)
+            default: break
+            }
+        }
+        guard arrangement.hasLibraryRecord else { return nil }
+        // Resolve folds and removals with the original stamps before
+        // keeping the live tree. No book rows or manifests are copied.
+        let plan = SyncFolderPlan(library: Library(), entries: registers.entries)
+        var tree = Library()
+        tree.folders = plan.folders
+        let folders = SyncProjection.of(tree, contents: [:])
+        arrangement.values.merge(folders.values) { recorded, _ in recorded }
+        return arrangement
+    }
+
     /// `library`, whose rows were just made again from the books' own files because its index was lost (B98),
     /// with what this baseline remembers of it and no book's file holds: each folder's ID, by its path, and, when
     /// `readingList` is true, the reading list's books, their order, and its options.

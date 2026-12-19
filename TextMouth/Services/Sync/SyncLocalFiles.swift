@@ -123,8 +123,10 @@ struct SyncLocalFiles: Sendable {
     static func lastRecordedLibrary(in dataDirectory: URL, preferences: UserDefaults) -> SyncProjection? {
         guard SyncPreferences.bookmark.read(from: preferences) != nil,
               let storeID = SyncPreferences.storeID.read(from: preferences) else { return nil }
-        let baseline = SyncLocalFiles(dataDirectory: dataDirectory, storeID: storeID).loadBaseline()
-        return baseline.values.isEmpty ? nil : baseline
+        let files = SyncLocalFiles(dataDirectory: dataDirectory, storeID: storeID)
+        let baseline = files.loadBaseline()
+        if baseline.hasLibraryRecord { return baseline }
+        return SyncProjection.arrangement(from: files.loadRegisters())
     }
     /// Saves the baseline.
     func saveBaseline(_ baseline: SyncProjection) throws { try write(baseline, to: baselineURL) }

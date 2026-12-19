@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The engine over the stand-in drive (FR43, sections 4 and 6): a device's
 /// identity, what it keeps in its outbox, what an exchange copies, and what
@@ -163,6 +164,30 @@ final class SyncEngineTests: XCTestCase {
         try await reopened.record(library: Library(), feeds: [feed])
         let applied = await reopened.application(for: Library(), feeds: [feed], voices: nil)
         XCTAssertEqual(applied.feeds.feedsToRemove, [feed.id])
+    }
+
+    /// With both index and baseline gone, invented folder IDs would
+    /// duplicate a folder renamed elsewhere. Recover the original ID.
+    func testRebuildWithDamagedBaselineUsesTheLocalRegisters() async throws {
+        let root = try makeSandboxDirectory("lost-both")
+        let store = UUID()
+        let preferences = makeSandboxedPreferences("lost-both")
+        SyncPreferences.bookmark.write(Data([1]), to: preferences)
+        SyncPreferences.storeID.write(store, to: preferences)
+        let files = SyncLocalFiles(dataDirectory: root, storeID: store)
+        let engine = try SyncEngine(local: files, identity: identity())
+        let shelf = BookFolder(name: "Talks")
+        let row = SyncTestFixtures.book(folderPath: shelf.fullPath)
+        var original = SyncTestFixtures.library(books: [row], folders: [shelf])
+        original.readingList = ReadingList(bookIDs: [row.id], continuation: .stop)
+        try await engine.record(library: original)
+        try Data([0]).write(to: files.baselineURL)
+        let saved = try XCTUnwrap(SyncLocalFiles.lastRecordedLibrary(in: root, preferences: preferences))
+        let rebuilt = SyncTestFixtures.library(books: [row], folders: [BookFolder(name: shelf.name)])
+        let restored = saved.restoringArrangement(of: rebuilt, readingList: true)
+        XCTAssertEqual(restored.folders.map(\.id), [shelf.id])
+        XCTAssertEqual(restored.readingList, original.readingList)
+        XCTAssertFalse(files.loadBaseline().hasLibraryRecord)
     }
 
     // MARK: - A book missing at launch (R7)
