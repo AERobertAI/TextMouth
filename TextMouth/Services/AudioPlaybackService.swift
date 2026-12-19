@@ -1988,6 +1988,29 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         // Set the file format from the extension
         result.fileFormat = url.pathExtension.uppercased()
 
+        #if os(iOS)
+        // On the iPhone, AVFoundation opens an MPEG-4 file only once
+        // FFmpeg's container check clears it (B66): a single-file import
+        // reads tags before it converts the file. A failed check reads no
+        // tags. A file whose sound the import converts (Opus, Vorbis, or
+        // AC-3), and a 3GPP file under any name, which the import always
+        // converts, have their tags read by FFmpeg. The opening box type and
+        // brand fit in the first twelve bytes.
+        if let head = AudioContentSniffer.firstBytes(of: url, upTo: 12) {
+            switch AudioContentSniffer.kind(of: head) {
+            case .mpeg4:
+                guard let convert = try? await FFmpegAudioConverter.mpeg4NeedsConversion(url, using: ffmpeg) else { return result }
+                if convert {
+                    return await ffmpegMetadata(of: url, container: .mpeg4, using: ffmpeg, fallback: result)
+                }
+            case .threeGPP:
+                return await ffmpegMetadata(of: url, container: .threeGPP, using: ffmpeg, fallback: result)
+            default:
+                break
+            }
+        }
+        #endif
+
         // An Ogg file is never opened by AVFoundation (see `metadataAsset`):
         // its tags and length are read from its own bytes. Nor is a file
         // only FFmpeg reads, whose tags the FFmpeg helper reads in a watched
@@ -2001,13 +2024,8 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
                 result.genre = header.tags.genre
                 result.year = header.tags.date
                 result.duration = durationString(header.duration)
-            } else if let probed = await FFmpegAudioConverter.tags(of: url, using: ffmpeg) {
-                result.title = probed.tags.title
-                result.artist = probed.tags.artist
-                result.album = probed.tags.album
-                result.genre = probed.tags.genre
-                result.year = probed.tags.date
-                result.duration = probed.duration.map(durationString) ?? ""
+            } else {
+                return await ffmpegMetadata(of: url, container: nil, using: ffmpeg, fallback: result)
             }
             return result
         }
@@ -2052,6 +2070,17 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         }
 
         return result
+    }
+
+    /// Map FFmpeg's file tags to the library fields, keeping the file's
+    /// extension even when a damaged file supplies no tags.
+    private static func ffmpegMetadata(
+        of url: URL, container: FFmpegContainer?, using tool: FFmpegAudioConverter.Tool, fallback: AudioMetadata
+    ) async -> AudioMetadata {
+        guard let probed = await FFmpegAudioConverter.tags(of: url, using: tool, container: container) else { return fallback }
+        let tags = probed.tags
+        return AudioMetadata(title: tags.title, artist: tags.artist, album: tags.album, genre: tags.genre,
+                             year: tags.date, duration: probed.duration.map(durationString) ?? "", fileFormat: fallback.fileFormat)
     }
 
     /// `seconds` as the library shows a length: `h:mm:ss` from an hour on,

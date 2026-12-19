@@ -9,11 +9,11 @@ import XCTest
 final class IOSBranchTests: XCTestCase {
     // MARK: - An M4B With No Helper
 
-    /// What an M4B, M4A, or MP4 does on iOS, where afinfo cannot start: `read`
-    /// has no answer, so the file is not listed for conversion, and imports as
-    /// it is. Run here with a tool whose program does not exist, which on the
-    /// Mac too comes back as `.couldNotStart`. On the main actor only so that
-    /// the sandbox folder's tear-down block is added there.
+    /// A Mac whose afinfo cannot start leaves an MPEG-4 file as it is: `read`
+    /// has no answer, so the file is not listed for conversion. The iPhone,
+    /// which starts no afinfo, asks its linked FFmpeg about the tracks
+    /// instead (B66, AppleConvertedInAppTests). On the main actor only so
+    /// that the sandbox folder's tear-down block is added there.
     @MainActor
     func testAnMPEG4FileIsLeftAsItIsWhenItsHelperCannotStart() async throws {
         let folder = try makeSandboxDirectory("IOSBranchMPEG4")
