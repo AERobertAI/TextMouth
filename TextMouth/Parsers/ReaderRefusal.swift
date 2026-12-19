@@ -63,9 +63,11 @@ package enum ReaderRefusal {
              PageImageError.damagedPage, PageImageError.tooManyPages, PageImageError.tooManyPictures, PageImageError.notAnArchive,
              PageImageError.noPictures, PageImageError.noText:
             return true
-        // Only the iPhone: its reader has no older Word's format, which the Mac leaves to textutil.
+        #if os(iOS)
+        // The iPhone reads no Word older than Word 6, which the Mac leaves to textutil.
         case PhoneImportRefusal.wordOlderThanSix:
             return true
+        #endif
         case TextEncodingError.unsupportedDeclaredEncoding, TextEncodingError.invalidForDeclaredEncoding,
              TextEncodingError.invalidForMarkedEncoding, TextEncodingError.invalidForChosenEncoding:
             return true

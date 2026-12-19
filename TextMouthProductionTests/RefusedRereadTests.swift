@@ -179,6 +179,9 @@ final class RefusedRereadTests: XCTestCase {
             .spreadsheet, .iworkPages, .iworkKeynote, .iworkNumbers,
         ]
         XCTAssertEqual(strict.subtracting(refused), [], "these read garbage as a book, so their refusal was not judged")
+        #if os(iOS)
+        XCTAssertTrue(ReaderRefusal.isLasting(PhoneImportRefusal.wordOlderThanSix), "the iPhone has no reader for it")
+        #endif
     }
 
     // MARK: - A Book With No Text Here (B79)

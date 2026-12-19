@@ -26,7 +26,7 @@ final class ReaderRefusalTests: XCTestCase {
             MOBIError.notAKindleBook, MOBIError.copyProtected, KFXError.noFlowingText, SheetReadError(), SlideDeckError.unreadable,
             IWorkDamage.malformed, OLEDamage(reason: "a chain loops"), MarkupRefusal.tooMuchMarkup, PortableXMLError.tooDeep,
             TextutilConverter.Failure.unreadable(.doc), TextEncodingError.invalidForMarkedEncoding(file: "a.txt", encoding: "UTF-16"),
-            BrailleFileError.damagedPEF, EBrailleRefusal.noBraille, PhoneImportRefusal.wordOlderThanSix,
+            BrailleFileError.damagedPEF, EBrailleRefusal.noBraille,
             BrailleTranslation.Failure.changedTable("en-us-g2.ctb", then: "3.33.0", now: "3.35.0"),
             NSError(domain: XMLParser.errorDomain, code: XMLParser.ErrorCode.tagNameMismatchError.rawValue),
         ]
