@@ -102,7 +102,8 @@ final class PhoneLibraryStorageVoiceOverUITests: TextMouthUITestCase {
         try skipUnlessVoiceOverMayStart()
         try requireSound("Typing the books")
         let app = try launch(sendingTheBook: false)
-        let copy = try findTwoBooksByOneAuthor(in: app).element(boundBy: 0)
+        try openTheFinderWithTwoBooksByOneAuthor(in: app)
+        let copy = scanByAuthor(in: app).element(boundBy: 0)
         try swipeThroughTheList(of: app, towardTheEnd: true) { copy.exists && copy.isHittable }
         press(switch: copy, expecting: true, in: app)
         let delete = app.buttons[StorageScreen.deleteSelected]

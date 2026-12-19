@@ -39,16 +39,21 @@ extension TextMouthUITestCase {
         tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
     }
 
+    /// Swipes Settings, which is showing, until `isDone`: toward the list's
+    /// end, and then back toward its start, since the list can stand past
+    /// what is looked for. Apple's audit of a sheet tries every text size,
+    /// and leaves the list behind it at another place (run 50548322853).
+    func swipeThroughSettings(of app: XCUIApplication, until isDone: () -> Bool) throws {
+        for towardTheEnd in [true, false] {
+            try swipeThroughTheList(of: app, towardTheEnd: towardTheEnd, until: isDone)
+        }
+    }
+
     /// Swipes Settings, which is showing, to the button labeled `label`, and
-    /// presses it until `expected` shows. It looks toward the list's end and
-    /// then back toward its start, since the list can stand past the button:
-    /// Apple's audit of a sheet tries every text size, and leaves the list
-    /// behind it at another place (run 50548322853).
+    /// presses it until `expected` shows.
     func pressInSettings(_ label: String, until expected: XCUIElement, in app: XCUIApplication) throws {
         let button = app.buttons[label]
-        for towardTheEnd in [true, false] {
-            try swipeThroughTheList(of: app, towardTheEnd: towardTheEnd) { button.exists && button.isHittable }
-        }
+        try swipeThroughSettings(of: app) { button.exists && button.isHittable }
         tap(button, until: expected, in: app, what: label)
     }
 
@@ -64,16 +69,20 @@ extension TextMouthUITestCase {
         )
     }
 
-    /// Makes two books by one author, opens Find Duplicate Books, and scans
-    /// by author alone, which lists the two as one group; returns their rows.
-    /// It types the books, so the caller first asks whether sound is allowed
+    /// Makes two books by one author and opens Find Duplicate Books. It types
+    /// the books, so the caller first asks whether sound is allowed
     /// (`requireSound`).
-    func findTwoBooksByOneAuthor(in app: XCUIApplication) throws -> XCUIElementQuery {
+    func openTheFinderWithTwoBooksByOneAuthor(in app: XCUIApplication) throws {
         for text in ["Low water came late.", "High water came early."] {
             try addBook(saying: text, byTyping: " Vane", in: app)
         }
         openSettings(in: app)
         try pressInSettings(StorageScreen.findDuplicates, until: app.navigationBars[StorageScreen.finder], in: app)
+    }
+
+    /// Scans by author alone in Find Duplicate Books, which lists those two
+    /// books as one group; returns their rows.
+    func scanByAuthor(in app: XCUIApplication) -> XCUIElementQuery {
         press(switch: app.switches["Identical File (MD5)"], expecting: false, in: app)
         press(switch: app.switches["Same Author"], expecting: true, in: app)
         app.buttons[StorageScreen.scan].tap()
@@ -85,32 +94,31 @@ extension TextMouthUITestCase {
 }
 
 /// Settings' Storage section on the iPhone (FR91, FR93), driven from outside:
-/// Find Duplicate Books, Redo Text Extraction's question, and Filter Presets
-/// each read in the order VoiceOver meets them, pass the audit, and are left
-/// again; a duplicate goes only once its question is answered; and a filter
-/// preset is added and deleted.
+/// Find Duplicate Books and Filter Presets read in the order VoiceOver meets
+/// them and pass the audit; a duplicate goes only once its question is
+/// answered; Redo Text Extraction and Reset All to Defaults ask first; and a
+/// filter preset is added and deleted.
 ///
-/// The app runs in a sandbox of its own (TEXTMOUTH_UI_TEST), with no book but
-/// those a test makes. Nothing here plays; the two tests that type run only
-/// where sound is allowed. Where VoiceOver is as each screen closes is
+/// Each test does all it does in one launch, since Storage is far down in
+/// Settings and the way there takes half a minute. The app runs in a sandbox
+/// of its own (TEXTMOUTH_UI_TEST), with no book but those a test makes.
+/// Nothing here plays. Both tests type, so they run only where sound is
+/// allowed. Where VoiceOver is as each screen closes is
 /// `PhoneLibraryStorageVoiceOverUITests`'.
 final class PhoneLibraryStorageUITests: TextMouthUITestCase {
-    /// What the finder says of a scan that finds nothing.
-    private static let nothingFound = "No duplicates found with the selected criteria"
-
     // MARK: - Library Maintenance
 
     /// Find Duplicate Books reads its title and Done, the Mac's four
     /// criteria under their heading, the scan button, and the line saying
-    /// there has been no scan, and passes the audit. A scan of an empty
-    /// library says it found nothing, with nothing to delete. Done returns to
-    /// Settings, whose Redo Text Extraction asks first.
-    func testTheFinderReadsInOrderAndRedoAsksFirst() throws {
+    /// there has been no scan, and passes the audit. Two books by one author
+    /// are a group. Cancel in the question keeps both and the selection; the
+    /// other answer deletes the book selected and says so, and with the one
+    /// that stays nothing is found, and there is nothing to delete. Settings
+    /// then counts one book, and its Redo Text Extraction asks first.
+    func testADuplicateGoesOnlyOnceTheQuestionIsAnswered() throws {
+        try requireSound("Typing the books")
         let app = try launch(sendingTheBook: false)
-        openSettings(in: app)
-        let finder = app.navigationBars[StorageScreen.finder]
-        try pressInSettings(StorageScreen.findDuplicates, until: finder, in: app)
-
+        try openTheFinderWithTwoBooksByOneAuthor(in: app)
         let criteria = "Match criteria (checked filters are combined):"
         assertOrder([
             StorageScreen.finder, "Done", criteria, "Identical File (MD5)", "Same ISBN", "Same Title", "Same Author",
@@ -121,33 +129,10 @@ final class PhoneLibraryStorageUITests: TextMouthUITestCase {
             .navigationTitle(StorageScreen.finder), .barItem("Done"), .firstHeader(criteria),
         ])
 
-        app.buttons[StorageScreen.scan].tap()
-        XCTAssertTrue(
-            app.staticTexts[Self.nothingFound].waitForExistence(timeout: Self.patience), "The scan said nothing:\n\(app.debugDescription)"
-        )
-        XCTAssertFalse(app.buttons["Delete 0 selected books permanently"].exists, "A delete button is shown with nothing found")
-        app.buttons["Done"].tap()
-        XCTAssertTrue(finder.waitForNonExistence(timeout: Self.patience), "Done left the finder open:\n\(app.debugDescription)")
-
-        let question = app.alerts[StorageScreen.redoQuestion]
-        try pressInSettings(StorageScreen.redoExtraction, until: question, in: app)
-        assertOffersCancel(and: StorageScreen.redoAnswer, in: question)
-        question.buttons["Cancel"].tap()
-        XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "Cancel left the question up")
-    }
-
-    /// Two books by one author are a group. Cancel in the question keeps
-    /// both and the selection; the other answer deletes the book selected and
-    /// says so, and the one that stays is no group any more. Settings then
-    /// counts one book. Types, so it runs only where nobody listens.
-    func testADuplicateGoesOnlyOnceTheQuestionIsAnswered() throws {
-        try requireSound("Typing the books")
-        let app = try launch(sendingTheBook: false)
-        let copies = try findTwoBooksByOneAuthor(in: app)
+        let copies = scanByAuthor(in: app)
         let copy = copies.element(boundBy: 0)
         try swipeThroughTheList(of: app, towardTheEnd: true) { copy.exists && copy.isHittable }
         press(switch: copy, expecting: true, in: app)
-
         let delete = app.buttons[StorageScreen.deleteSelected]
         let question = app.alerts[StorageScreen.deleteQuestion]
         try swipeThroughTheList(of: app, towardTheEnd: false) { delete.exists && delete.isHittable }
@@ -161,7 +146,7 @@ final class PhoneLibraryStorageUITests: TextMouthUITestCase {
         tap(delete, until: question, in: app, what: StorageScreen.deleteSelected)
         question.buttons[StorageScreen.deleteAnswer].tap()
         XCTAssertTrue(
-            app.staticTexts[Self.nothingFound].waitForExistence(timeout: Self.patience),
+            app.staticTexts["No duplicates found with the selected criteria"].waitForExistence(timeout: Self.patience),
             "The book that stays is still listed as a duplicate:\n\(app.debugDescription)"
         )
         XCTAssertEqual(copies.count, 0, "A row stayed:\n\(app.debugDescription)")
@@ -169,6 +154,7 @@ final class PhoneLibraryStorageUITests: TextMouthUITestCase {
             NSPredicate(format: "label BEGINSWITH %@ AND label ENDSWITH %@", "Deleted “Paste 20", "” permanently.")
         ).firstMatch
         XCTAssertTrue(outcome.exists, "Nothing says which book was deleted:\n\(app.debugDescription)")
+        XCTAssertFalse(app.buttons["Delete 0 selected books permanently"].exists, "A delete button is shown with nothing found")
 
         app.buttons["Done"].tap()
         XCTAssertTrue(app.navigationBars[StorageScreen.finder].waitForNonExistence(timeout: Self.patience), "Done left the finder open")
@@ -176,18 +162,27 @@ final class PhoneLibraryStorageUITests: TextMouthUITestCase {
         let oneBook = app.descendants(matching: .any).matching(
             NSPredicate(format: "label == %@ AND value == %@", "Books", "1")
         ).firstMatch
-        try swipeThroughTheList(of: app, towardTheEnd: false) { oneBook.exists }
+        try swipeThroughSettings(of: app) { oneBook.exists }
         XCTAssertTrue(oneBook.exists, "Deleting one copy did not leave the other in the library:\n\(app.debugDescription)")
+
+        let redo = app.alerts[StorageScreen.redoQuestion]
+        try pressInSettings(StorageScreen.redoExtraction, until: redo, in: app)
+        assertOffersCancel(and: StorageScreen.redoAnswer, in: redo)
+        redo.buttons["Cancel"].tap()
+        XCTAssertTrue(redo.waitForNonExistence(timeout: Self.patience), "Cancel left the question up")
     }
 
     // MARK: - Filter Presets
 
     /// Filter Presets reads its title and Done, what the presets are, Add
     /// Preset, Reset All to Defaults, and TextMouth's presets in their order,
-    /// and passes the audit. Add Preset opens an empty editor, in order and
-    /// audited too, which Cancel closes. Reset All to Defaults asks first.
-    /// Done returns to Settings.
-    func testFilterPresetsReadInOrderAndResetAsksFirst() throws {
+    /// and passes the audit, as does the empty editor that Add Preset opens.
+    /// The line under a chain typed there says that TextMouth runs it. The
+    /// preset is listed last, its name and chain in one row exactly as typed,
+    /// and its menu deletes it. Reset All to Defaults asks first. Done
+    /// returns to Settings.
+    func testAFilterPresetIsAddedAsTypedAndDeletedFromItsMenu() throws {
+        try requireSound("Typing the preset")
         let app = try launch(sendingTheBook: false)
         openSettings(in: app)
         let presets = app.navigationBars[StorageScreen.presets]
@@ -209,30 +204,6 @@ final class PhoneLibraryStorageUITests: TextMouthUITestCase {
         try audit(app, screen: "New Filter Preset", informing: .dynamicType, accepting: [
             .navigationTitle(StorageScreen.newPreset), .barItem("Cancel"), .barItem("Save"),
         ])
-        app.buttons["Cancel"].tap()
-        XCTAssertTrue(editor.waitForNonExistence(timeout: Self.patience), "Cancel left the editor open:\n\(app.debugDescription)")
-
-        let question = app.alerts[StorageScreen.resetPresets]
-        tap(app.buttons[StorageScreen.resetPresets], until: question, in: app, what: StorageScreen.resetPresets)
-        assertOffersCancel(and: StorageScreen.resetPresets, in: question)
-        question.buttons["Cancel"].tap()
-        XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "Cancel left the question up")
-        app.buttons["Done"].tap()
-        XCTAssertTrue(presets.waitForNonExistence(timeout: Self.patience), "Done left Filter Presets open:\n\(app.debugDescription)")
-    }
-
-    /// A preset typed into the editor is listed last, its name and chain in
-    /// one row exactly as typed, and its menu deletes it. The line under the
-    /// chain says that TextMouth runs it. Types, so it runs only where nobody
-    /// listens.
-    func testAFilterPresetIsAddedAsTypedAndDeletedFromItsMenu() throws {
-        try requireSound("Typing the preset")
-        let app = try launch(sendingTheBook: false)
-        openSettings(in: app)
-        try pressInSettings(StorageScreen.filterPresets, until: app.navigationBars[StorageScreen.presets], in: app)
-        let editor = app.navigationBars[StorageScreen.newPreset]
-        tap(app.buttons[StorageScreen.addPreset], until: editor, in: app, what: StorageScreen.addPreset)
-
         let chain = "highpass=f=90,volume=3dB"
         try type("Kitchen", intoFieldLabeled: "Name", in: app)
         // The keyboard is up for the name, so the typing helper would not tap the chain's field, which is tapped here.
@@ -253,5 +224,15 @@ final class PhoneLibraryStorageUITests: TextMouthUITestCase {
         XCTAssertTrue(delete.waitForExistence(timeout: Self.patience), "The row's menu has no Delete:\n\(app.debugDescription)")
         delete.tap()
         XCTAssertTrue(added.waitForNonExistence(timeout: Self.patience), "The preset is still listed:\n\(app.debugDescription)")
+
+        let reset = app.buttons[StorageScreen.resetPresets]
+        let question = app.alerts[StorageScreen.resetPresets]
+        try swipeThroughTheList(of: app, towardTheEnd: false) { reset.exists && reset.isHittable }
+        tap(reset, until: question, in: app, what: StorageScreen.resetPresets)
+        assertOffersCancel(and: StorageScreen.resetPresets, in: question)
+        question.buttons["Cancel"].tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "Cancel left the question up")
+        app.buttons["Done"].tap()
+        XCTAssertTrue(presets.waitForNonExistence(timeout: Self.patience), "Done left Filter Presets open:\n\(app.debugDescription)")
     }
 }
