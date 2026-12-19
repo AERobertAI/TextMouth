@@ -717746,157 +717746,157 @@
       }
     },
     "sound.doubleTap" : {
-      "comment" : "Name of a short sound effect in Settings. Describes repeated sounds, not a gesture.",
+      "comment" : "Name of a short sound effect in Settings: two quick identical tones. Never a touch gesture.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "طرقتان"
+            "value" : "صفيرتان"
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "দুইবার টোকা"
+            "value" : "দুটি বিপ"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zweimal Klopfen"
+            "value" : "Zwei Pieptöne"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Double tap"
+            "value" : "Two beeps"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Dos golpes"
+            "value" : "Dos pitidos"
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "دو ضربه"
+            "value" : "دو بوق کوتاه"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Deux coups"
+            "value" : "Deux bips"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "שתי נקישות"
+            "value" : "שני צפצופים"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "दो थपकियाँ"
+            "value" : "दो बीप"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Dua ketukan"
+            "value" : "Dua bunyi bip"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Due colpi"
+            "value" : "Due bip"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "2回の打音"
+            "value" : "ビープ音2回"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "두 번 두드리는 소리"
+            "value" : "짧은 신호음 두 번"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Twee tikken"
+            "value" : "Twee pieptonen"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Dwa stuknięcia"
+            "value" : "Dwa sygnały"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Duas batidas"
+            "value" : "Dois bipes"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Два стука"
+            "value" : "Два коротких сигнала"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Två knackningar"
+            "value" : "Två pip"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "เสียงเคาะสองครั้ง"
+            "value" : "เสียงบี๊บสองครั้ง"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "İki vuruş"
+            "value" : "İki bip sesi"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Два стуки"
+            "value" : "Два короткі сигнали"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "دو تھپکیاں"
+            "value" : "دو بیپ"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Hai tiếng gõ"
+            "value" : "Hai tiếng bíp"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "两声轻敲"
+            "value" : "两声提示音"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "兩聲輕敲"
+            "value" : "兩聲提示音"
           }
         }
       }
@@ -718994,157 +718994,157 @@
       }
     },
     "sound.tripleTap" : {
-      "comment" : "Name of a short sound effect in Settings. Describes repeated sounds, not a gesture.",
+      "comment" : "Name of a short sound effect in Settings: three quick identical tones. Never a touch gesture.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ثلاث طرقات"
+            "value" : "ثلاث صفيرات"
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "তিনবার টোকা"
+            "value" : "তিনটি বিপ"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Dreimal Klopfen"
+            "value" : "Drei Pieptöne"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Triple tap"
+            "value" : "Three beeps"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tres golpes"
+            "value" : "Tres pitidos"
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "سه ضربه"
+            "value" : "سه بوق کوتاه"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Trois coups"
+            "value" : "Trois bips"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "שלוש נקישות"
+            "value" : "שלושה צפצופים"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "तीन थपकियाँ"
+            "value" : "तीन बीप"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tiga ketukan"
+            "value" : "Tiga bunyi bip"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tre colpi"
+            "value" : "Tre bip"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "3回の打音"
+            "value" : "ビープ音3回"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "세 번 두드리는 소리"
+            "value" : "짧은 신호음 세 번"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Drie tikken"
+            "value" : "Drie pieptonen"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Trzy stuknięcia"
+            "value" : "Trzy sygnały"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Três batidas"
+            "value" : "Três bipes"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Три стука"
+            "value" : "Три коротких сигнала"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Tre knackningar"
+            "value" : "Tre pip"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "เสียงเคาะสามครั้ง"
+            "value" : "เสียงบี๊บสามครั้ง"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Üç vuruş"
+            "value" : "Üç bip sesi"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Три стуки"
+            "value" : "Три короткі сигнали"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "تین تھپکیاں"
+            "value" : "تین بیپ"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ba tiếng gõ"
+            "value" : "Ba tiếng bíp"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "三声轻敲"
+            "value" : "三声提示音"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "三聲輕敲"
+            "value" : "三聲提示音"
           }
         }
       }

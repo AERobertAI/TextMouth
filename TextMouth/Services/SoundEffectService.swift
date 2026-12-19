@@ -95,11 +95,11 @@ enum BundledSoundWording {
             // Translators: Name of a short sound effect in Settings. Up means rising pitch and down means falling pitch.
             return InterfaceText.line("sound.highTone", "High tone")
         case .doubleTap:
-            // Translators: Name of a short sound effect in Settings. Describes repeated sounds, not a gesture.
-            return InterfaceText.line("sound.doubleTap", "Double tap")
+            // Translators: Name of a short sound effect in Settings: two quick identical tones. Never a touch gesture.
+            return InterfaceText.line("sound.doubleTap", "Two beeps")
         case .tripleTap:
-            // Translators: Name of a short sound effect in Settings. Describes repeated sounds, not a gesture.
-            return InterfaceText.line("sound.tripleTap", "Triple tap")
+            // Translators: Name of a short sound effect in Settings: three quick identical tones. Never a touch gesture.
+            return InterfaceText.line("sound.tripleTap", "Three beeps")
         case .peak:
             // Translators: Name of a short sound effect in Settings. Up means rising pitch and down means falling pitch.
             return InterfaceText.line("sound.peak", "Up then down")
@@ -187,8 +187,8 @@ protocol SoundEffectPlaying: Actor {
 ///
 /// On iOS, playing through `AVAudioPlayer` uses the app's audio session
 /// (`.playback`, `.spokenAudio`) so cues follow media volume and AirPods or
-/// headphone routing and stay audible in Silent Mode, unlike System Sound
-/// Services (`AudioServicesPlaySystemSound`), and need no temporary files.
+/// headphone routing and stay audible in Silent Mode, unlike iOS System Sound
+/// Services, and need no temporary files.
 /// On the Mac, `AVAudioPlayer` is used because nothing ties it to the main thread.
 /// AppKit's `NSSound`, which played the sounds before, is built on it
 /// (`-[NSSound play]` calls `-[AVAudioPlayer play]`), and AppKit's thread

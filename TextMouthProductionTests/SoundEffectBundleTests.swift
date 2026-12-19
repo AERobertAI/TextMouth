@@ -49,7 +49,9 @@ final class SoundEffectBundleTests: XCTestCase {
             if !bundled.contains(name) { continue }
             #endif
             XCTAssertTrue(file.resolvingSymlinksInPath().path.hasPrefix(root), file.path)
-            XCTAssertNotEqual(SoundEffectService.title(ofSound: name), name)
+            let title = SoundEffectService.title(ofSound: name)
+            XCTAssertNotEqual(title, name)
+            XCTAssertFalse(title.localizedCaseInsensitiveContains("tap"), "\(name) title collides with VoiceOver gesture: \(title)")
         }
     }
 
