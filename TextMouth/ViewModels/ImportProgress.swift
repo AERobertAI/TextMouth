@@ -315,11 +315,18 @@ final class ImportProgress: ObservableObject {
     /// does, the quarters of a batch are not said over it (the spec's
     /// "Progress").
     var isBookPlaying: @MainActor () -> Bool = { false }
+    #endif
 
-    /// How urgent what an import says unasked is on the phone: low, so it
-    /// waits for VoiceOver's own speech and never cuts into it (the
-    /// engineering review's F18).
+    /// How urgent what an import says unasked is: it waits for VoiceOver's
+    /// own speech, and for what was said before it, and never cuts into
+    /// either (the engineering review's F18). Medium does that on the Mac.
+    /// On the phone only low does: iOS speaks medium words over the speech
+    /// under way (`VoiceOverAnnouncer.postThroughAccessibility`), so two
+    /// posted together would leave only the second heard (B85).
+    #if os(iOS)
     static let unaskedPriority = NSAccessibilityPriorityLevel.low
+    #else
+    static let unaskedPriority = NSAccessibilityPriorityLevel.medium
     #endif
 
     /// Shows `message` alone, under a bar that only spins: an import
@@ -394,18 +401,13 @@ final class ImportProgress: ObservableObject {
         quarterReached = quarter
         guard quarter < 4, !state.isCancelling, hasRunLong(at: date), let subject else { return }
         #if os(iOS)
-        // On the phone a quarter is said only while no book plays, softly.
+        // On the phone a quarter is said only while no book plays.
         guard !isBookPlaying() else { return }
+        #endif
         VoiceOverAnnouncer.announce(
             ImportProgressWording.quarter(of: subject, done: done, total: total, secondsLeft: state.secondsLeft),
             priority: Self.unaskedPriority
         )
-        #else
-        VoiceOverAnnouncer.announce(
-            ImportProgressWording.quarter(of: subject, done: done, total: total, secondsLeft: state.secondsLeft),
-            priority: .medium
-        )
-        #endif
     }
 
     /// Notes that Cancel was pressed while this import runs, which the
@@ -444,8 +446,9 @@ final class ImportProgress: ObservableObject {
         return words
     }
 
-    /// Says `words`, what an import's end announces (`end(_:chapterNaming:)`),
-    /// with the priority an unasked announcement has on the phone.
+    /// Says `words`, what an import's end announces (`end(_:chapterNaming:)`):
+    /// on the phone as any unasked words (`unaskedPriority`), and on the Mac
+    /// at once.
     static func announceEnd(_ words: String) {
         #if os(iOS)
         VoiceOverAnnouncer.announce(words, priority: unaskedPriority)
@@ -457,16 +460,11 @@ final class ImportProgress: ObservableObject {
     /// Says `words`, the end of an import that waited for its duplicate's
     /// answer (B69), after what the answer itself has just said: where
     /// Replace Existing kept the old copy's text, a transcript it did not
-    /// use, an Edit Text session it stopped. On the Mac that takes medium
-    /// priority, which waits for the speech under way, where the high
-    /// priority of an end said at once would cut it off; the phone's
-    /// unasked priority waits already.
+    /// use, an Edit Text session it stopped. They wait for it
+    /// (`unaskedPriority`), where the Mac's high priority of an end said at
+    /// once would cut it off.
     static func announceHeldEnd(_ words: String) {
-        #if os(iOS)
-        announceEnd(words)
-        #else
-        VoiceOverAnnouncer.announce(words, priority: .medium)
-        #endif
+        VoiceOverAnnouncer.announce(words, priority: unaskedPriority)
     }
 
     /// What VoiceOver hears as the import shown ends as `ending`, or nil

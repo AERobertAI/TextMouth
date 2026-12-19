@@ -113,16 +113,9 @@ extension LibraryViewModel {
         guard request.addsToReadingList else { return }
         let added = addToReadingList(books.map(\.id))
         guard let folderPath = added.first?.folderPath else { return }
-        // Medium waits on the Mac but interrupts on the phone. Queue
-        // these words behind the phone's “Finished importing…” instead.
-        #if os(iOS)
-        let priority = ImportProgress.unaskedPriority
-        #else
-        let priority = NSAccessibilityPriorityLevel.medium
-        #endif
         VoiceOverAnnouncer.announce(
             ReadingListWording.importedAnnouncement(added: added.map(\.title), folderPath: folderPath),
-            priority: priority
+            priority: ImportProgress.unaskedPriority
         )
     }
 

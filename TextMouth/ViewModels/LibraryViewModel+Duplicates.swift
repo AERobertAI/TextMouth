@@ -660,7 +660,7 @@ extension LibraryViewModel {
         if let keptText = preparation.keptText, saysWhereTextWasKept {
             VoiceOverAnnouncer.announce(
                 DuplicateReplacement.keptTextAnnouncement(title: current.title, copy: keptText),
-                priority: .medium
+                priority: ImportProgress.unaskedPriority
             )
         }
         return .success(nil)
@@ -762,23 +762,19 @@ extension LibraryViewModel {
             return .failure(Self.replaceFailureContext, error)
         }
         removeReplacedPackage(of: existing)
-        if let keptText = preparation.keptText {
+        let sentences = [
             // Where the old copy's text went is said aloud, as every other
-            // path that keeps such a copy says it: after the answer's own
-            // words rather than over them.
-            VoiceOverAnnouncer.announce(
-                DuplicateReplacement.keptTextAnnouncement(title: existing.title, copy: keptText),
-                priority: .medium
-            )
-        }
-        if let brought = preparation.broughtTranscriptNotUsed {
+            // path that keeps such a copy says it.
+            preparation.keptText.map { DuplicateReplacement.keptTextAnnouncement(title: existing.title, copy: $0) },
             // The transcript file found beside the new copy's audio, which
             // the old copy's transcript took the place of, as the question
             // said, is named with the way to use it after all (B1).
-            VoiceOverAnnouncer.announce(
-                TranscriptionWording.broughtTranscriptNotUsed(fileName: brought.fileName),
-                priority: .medium
-            )
+            preparation.broughtTranscriptNotUsed.map { TranscriptionWording.broughtTranscriptNotUsed(fileName: $0.fileName) },
+        ].compactMap { $0 }
+        if !sentences.isEmpty {
+            // One announcement, so neither sentence cuts off the other
+            // (B85), after the answer's own words rather than over them.
+            VoiceOverAnnouncer.announce(SentenceWording.joined(sentences), priority: ImportProgress.unaskedPriority)
         }
         finishKeeping(preparation.book, from: duplicate, of: decision, offeringTranscription: !preparation.hasTranscript)
         return .success(nil)

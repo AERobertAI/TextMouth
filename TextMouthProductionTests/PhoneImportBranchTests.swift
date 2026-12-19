@@ -142,21 +142,24 @@ final class PhoneImportBranchTests: XCTestCase {
 
     // MARK: - What an Import Says
 
-    /// On iOS an import's end and a batch's quarters are said at low priority,
-    /// a quarter only while no book plays, and one book's end however short;
-    /// the Mac's calls are as they were.
+    /// What an import says unasked waits for the speech under way: at low
+    /// priority on iOS, where medium interrupts, and at medium on the Mac. A
+    /// batch's quarters take it on both, on iOS only while no book plays, and
+    /// so does an import's end on iOS, one book's however short.
     func testAnImportSpeaksSoftlyOnThePhone() throws {
         let source = try Self.source("ViewModels/ImportProgress.swift")
-        XCTAssertTrue(source.contains("static let unaskedPriority = NSAccessibilityPriorityLevel.low"))
-        let quarter = try Self.iOSBranch(after: "guard quarter < 4, !state.isCancelling, hasRunLong(at: date), let subject else { return }", in: source)
-        XCTAssertTrue(quarter.contains("guard !isBookPlaying() else { return }"))
+        let phonePriority = try Self.iOSBranch(after: "/// How urgent what an import says unasked is", in: source)
+        XCTAssertTrue(phonePriority.contains("static let unaskedPriority = NSAccessibilityPriorityLevel.low"))
+        let quarterStart = "guard quarter < 4, !state.isCancelling, hasRunLong(at: date), let subject else { return }"
+        XCTAssertTrue(try Self.iOSBranch(after: quarterStart, in: source).contains("guard !isBookPlaying() else { return }"))
+        let quarter = try XCTUnwrap(source.components(separatedBy: quarterStart).last?.components(separatedBy: "\n    }\n").first)
         XCTAssertTrue(quarter.contains("priority: Self.unaskedPriority"))
         let end = try Self.iOSBranch(after: "static func announceEnd(_ words: String) {", in: source)
         XCTAssertTrue(end.contains("VoiceOverAnnouncer.announce(words, priority: unaskedPriority)"))
         let book = try Self.iOSBranch(after: "case .book:", in: source)
         XCTAssertTrue(book.contains("let finished: String? = ImportProgressWording.finished(book: subject)"))
         // The Mac's lines, in their #else branches.
-        XCTAssertTrue(source.contains("            priority: .medium\n        )\n        #endif"))
+        XCTAssertTrue(source.contains("    #else\n    static let unaskedPriority = NSAccessibilityPriorityLevel.medium\n    #endif"))
         XCTAssertTrue(source.contains("let finished = ranLong ? ImportProgressWording.finished(book: subject) : nil"))
     }
 

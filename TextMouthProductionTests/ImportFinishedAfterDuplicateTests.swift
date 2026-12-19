@@ -235,7 +235,8 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     /// in another editor, and the import's end, said next, waits for that
     /// sentence. On the Mac the end said at once is high priority, which
     /// would cut the sentence off, so the user would never hear where the
-    /// earlier text went.
+    /// earlier text went. The sentence itself waits for the speech under way
+    /// too, as it did not on the iPhone (B85).
     func testAReplacementsOwnWordsAreNotCutOffByTheImportsEnd() throws {
         makeBookFromText("Deck Notes")
         let existing = try XCTUnwrap(model.library.books.first)
@@ -256,8 +257,48 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             DuplicateReplacement.keptTextAnnouncement(title: existing.title, copy: package.appendingPathComponent(keptName)),
             ImportProgressWording.finished(book: "Deck Notes")
         ])
-        let end = try XCTUnwrap(heard.last)
-        XCTAssertTrue(Self.waitsForSpeechUnderWay(end.priority), "the import's end cuts off the replacement's words: \(end.priority)")
+        XCTAssertTrue(heard.allSatisfy { Self.waitsForSpeechUnderWay($0.priority) }, "words cut off others: \(heard.map(\.priority))")
+    }
+
+    /// Replace Existing can have two things to say of an audiobook: where
+    /// the old copy's text, saved in another editor, was kept, and that the
+    /// transcript file beside the new audio was not used. They are one
+    /// announcement, in that order: said one after the other, the second cut
+    /// off the first on the iPhone (B85). The import's end waits behind it.
+    func testWhatAReplacementOfAnAudiobookKeptIsOneAnnouncement() throws {
+        let sources = try makeSandboxDirectory("ReplacedAudio")
+        try importAudiobook("Earlier Tide", in: sources)
+        let existing = try XCTUnwrap(model.library.books.first)
+        // A reader opening the book writes its transcript's text and records
+        // it. The save after that is text TextMouth did not write.
+        let index = try XCTUnwrap(BookInfo.load(from: existing.tmbDirectory).contentIndex)
+        model.updateContentIndex(bookID: existing.id, index: TranscriptTextLoader.load(for: existing, audioIndex: index).index)
+        LibraryPersistenceService.flushPendingSave()
+        try Data("A save made in another editor.".utf8).write(to: MarkdownCacheService.cacheURL(for: existing))
+        // The listener's own edit keeps the old transcript over the new file's.
+        guard case .found(var transcript) = TranscriptStore.read(from: existing.tmbDirectory) else {
+            return XCTFail("the transcript beside the audio was not attached")
+        }
+        transcript.editedAt = TranscriptFixtures.date
+        try TranscriptStore.write(transcript, into: existing.tmbDirectory)
+        try importAudiobook("Tide", in: sources)
+        heard = []
+
+        XCTAssertTrue(model.answerCurrentImportDecision(.replaceExisting).succeeded)
+
+        let package = try XCTUnwrap(model.library.books.first).tmbDirectory
+        let keptName = try XCTUnwrap(
+            FileManager.default.contentsOfDirectory(atPath: package.path).first(where: TextMouthPaths.isKeptTextCopy),
+            "the text saved in another editor was not kept"
+        )
+        XCTAssertEqual(heard.map(\.words), [
+            SentenceWording.joined([
+                DuplicateReplacement.keptTextAnnouncement(title: existing.title, copy: package.appendingPathComponent(keptName)),
+                TranscriptionWording.broughtTranscriptNotUsed(fileName: "Tide.vtt")
+            ]),
+            ImportProgressWording.finished(book: "Tide.wav")
+        ])
+        XCTAssertTrue(heard.allSatisfy { Self.waitsForSpeechUnderWay($0.priority) }, "words cut off others: \(heard.map(\.priority))")
     }
 
     // MARK: - What the Import Held
@@ -605,6 +646,19 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         let file = directory.appendingPathComponent("\(title).txt")
         try Data("Notes kept for \(title): coil the line and dry it before stowing.".utf8).write(to: file)
         model.importFiles(urls: [file], toFolder: folderPath)
+        drainImports()
+    }
+
+    /// Imports a second of silence named `name`, written in `directory` with
+    /// a transcript file of the same name beside it, which its import
+    /// attaches (FMT23), and waits for the import to end. The audio is the
+    /// same each time, so a second call imports a copy of the first.
+    private func importAudiobook(_ name: String, in directory: URL) throws {
+        let audio = directory.appendingPathComponent("\(name).wav")
+        try ToneWriting.writeWAVE([.silence(1)], to: audio, sampleRate: 8_000)
+        try Data("WEBVTT\n\n00:00.000 --> 00:00.800\nThe slip is clear.\n".utf8)
+            .write(to: directory.appendingPathComponent("\(name).vtt"))
+        model.importFiles(urls: [audio], toFolder: folderPath)
         drainImports()
     }
 
