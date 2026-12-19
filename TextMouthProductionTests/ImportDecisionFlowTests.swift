@@ -1068,7 +1068,7 @@ final class ImportDecisionFlowTests: XCTestCase {
             XCTAssertEqual(waitingQuestions(of: scene.model), ["folder: Logbooks.zip"])
             XCTAssertEqual(scene.model.readingList.bookIDs, scene.model.library.books.map(\.id))
             waitForWordsAfterAnswers()
-            XCTAssertTrue(scene.model.answerCurrentImportDecision(.createFolder("Logbooks")).succeeded)
+            XCTAssertTrue(scene.model.answerCurrentImportDecision(.createFolder(named: "Logbooks")).succeeded)
             waitForWordsAfterAnswers()
         }
 

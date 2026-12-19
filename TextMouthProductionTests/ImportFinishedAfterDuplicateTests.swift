@@ -1011,13 +1011,12 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     /// waits until it has closed, with those raised meanwhile (B85). It waits
     /// for a second screen that follows the first at once, too.
     func testAMessageWaitsForWhatCoversTheScreen() {
-        var isCovered = true
-        model.isScreenCovered = { isCovered }
+        model.isScreenCovered = { true }
         model.presentAlert("First")
         model.presentAlert("Second")
         XCTAssertFalse(eventually(within: 1.5) { self.model.showError }, "shown over what covers the screen")
 
-        isCovered = false
+        model.isScreenCovered = { false }
         XCTAssertTrue(eventually(within: 10) { self.model.showError }, "the messages went with what covered the screen")
         XCTAssertEqual(model.errorMessage, "First\nSecond")
         model.showError = false
