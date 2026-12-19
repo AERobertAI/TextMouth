@@ -274,6 +274,8 @@ final class LibraryViewModel: ObservableObject {
     /// comes up over, which the alert then waits for (`waitForCoverToGo()`);
     /// a test says whether.
     var isScreenCovered: @MainActor () -> Bool = { ListenerPlace.isLibraryCovered }
+    /// A hosted unit test has no SwiftUI sheet unless it simulates one.
+    var watchesPhoneImportSheet = !TextMouthRuntime.current.hostsTestBundle
     /// Whether `waitForCoverToGo()` is to look again.
     private var looksForCoverToGo = false
     /// Waits for VoiceOver to be done with the words it was given last, where
@@ -810,7 +812,12 @@ final class LibraryViewModel: ObservableObject {
     /// line each, as the failures of a ZIP archive are listed: a hundred
     /// files refused together take two presses of OK, not a hundred.
     private func presentWaiting() {
-        guard !isAlertUp, phoneImportSheet == nil else { return }
+        guard !isAlertUp else { return }
+        // Activation also resumes the check for a displaced question.
+        if phoneImportSheet != nil {
+            if watchesPhoneImportSheet { waitForCoverToGo() }
+            return
+        }
         let needsSheet = Self.alertAndQuestionsTakeTurns && isImportAsking
         guard needsSheet || !waitingAlerts.isEmpty else { return }
         if Self.alertAndQuestionsTakeTurns && listenerPlace() == .away { return }
@@ -818,6 +825,7 @@ final class LibraryViewModel: ObservableObject {
         if needsSheet {
             phoneImportSheet = needsPasswordSheet ? .password : .decision
             if needsPasswordSheet { announceCollectionQuestion() }
+            if watchesPhoneImportSheet { waitForCoverToGo() }
             return
         }
         guard let oldest = waitingAlerts.first else { return }
@@ -847,12 +855,22 @@ final class LibraryViewModel: ObservableObject {
     private func waitForCoverToGo() {
         guard !looksForCoverToGo else { return }
         looksForCoverToGo = true
+        let offered = phoneImportSheet
         VoiceOverAnnouncer.afterSheetCloses { [weak self] in
             guard let self else { return }
             looksForCoverToGo = false
             guard !waitingAlerts.isEmpty || hasWaitingImportPresentation else { return }
             if Self.alertAndQuestionsTakeTurns && listenerPlace() == .away { return }
-            if isScreenCovered() { waitForCoverToGo() } else { bringWhatWaitsOnceClosed() }
+            // Give a newly offered sheet its own presentation interval.
+            if offered != phoneImportSheet || isScreenCovered() { return waitForCoverToGo() }
+            // An unanswered sheet is itself a cover. If UIKit declined
+            // it or dismissed it under another presentation, lower only
+            // the binding. The original question and its answer survive
+            // for the next turn, after SwiftUI has seen nil (B115).
+            if watchesPhoneImportSheet, phoneImportSheet != nil {
+                phoneImportSheet = nil
+            }
+            bringWhatWaitsOnceClosed()
         }
     }
 

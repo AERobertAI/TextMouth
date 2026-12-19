@@ -1297,6 +1297,28 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertTrue(eventually(within: 10) { self.heard.last?.words == "Done" })
     }
 
+    /// Simulate a presented sheet replaced by another cover. A missing
+    /// sheet must receive a fresh turn with the very same decision.
+    func testDisplacedQuestionReturnsAndReleasesTheNextAlert() throws {
+        model.watchesPhoneImportSheet = true
+        var covered = false
+        model.isScreenCovered = { covered }
+        try importFile("Rosters")
+        try importFile("Rosters")
+        let first = try XCTUnwrap(PhoneImportQuestion.toShow(in: model))
+        covered = true
+        model.presentAlert("After")
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(PhoneImportQuestion.toShow(in: model), first)
+        covered = false
+        XCTAssertTrue(eventually(within: 10) { self.model.phoneImportSheet == nil })
+        XCTAssertFalse(model.showError)
+        XCTAssertTrue(eventually(within: 10) { PhoneImportQuestion.toShow(in: self.model) == first })
+        XCTAssertTrue(model.answerCurrentImportDecision(.keepBoth).succeeded)
+        XCTAssertTrue(eventually(within: 10) { self.model.showError })
+        XCTAssertEqual(model.errorMessage, "After")
+    }
+
     /// Music or a book can keep the process alive for hours. An alert
     /// with no announcement must sleep until the next activation too.
     func testBackgroundAlertSleepsUntilActivationWithoutSpeech() {
