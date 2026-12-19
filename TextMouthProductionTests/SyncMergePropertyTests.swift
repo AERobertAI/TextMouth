@@ -272,6 +272,18 @@ private struct SyncHistory {
         try await phone.receive(shared, time: 111)
         try await away?.receive(shared, time: 112)
 
+        // A tied key must not gain a new stamp just by being received.
+        // A recipient recording later could otherwise undo the removal.
+        if tied {
+            for number in [5, 6] {
+                let key = SyncKey.readingList(book: F.id(number))
+                let received = await phone.engine.entry(for: key)
+                guard let sent = shared.first(where: { $0.key == key }), received == sent else {
+                    return "list entry stamped twice"
+                }
+            }
+        }
+
         let victim = F.id(tied ? 5 : 4)
         let delete = events.contains(.removeBook)
         if delete { mac.library.removeBook(id: victim) }
@@ -375,7 +387,7 @@ private struct SyncHistory {
             return parent?.stamp.wall == 0 && folder?.stamp.wall == 0 ? nil : "automatic move published"
         case .stalePackage, .staleTitle, .futureList:
             row.readingPosition = place(200)
-            var mark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 5)
+            var mark = Bookmark(id: F.id(21), number: 1, chapterIndex: 0, characterOffset: 5)
             mark.dateCreated = Date(timeIntervalSince1970: 190)
             row.bookmarks = [mark]
             library.books = [row]
@@ -413,15 +425,26 @@ private struct SyncHistory {
 }
 
 extension SyncMergePropertyTests {
+    /// Compare thrown errors by domain and code. An error description
+    /// can include the sandbox's random path and prevent shrinking.
+    private func failure(in events: [SyncHistory.Event]) async -> String? {
+        do {
+            let root = try makeSandboxDirectory("sync-history")
+            return try await SyncHistory.replay(events, root: root)
+        } catch {
+            let problem = error as NSError
+            return "\(problem.domain) \(problem.code)"
+        }
+    }
+
     /// Search all shorter ordered subsequences by increasing length.
     /// There are at most nine switches. No shrinking runs on a pass.
-    private func shortest(_ events: [SyncHistory.Event], showing failure: String) async throws -> [SyncHistory.Event] {
+    private func shortest(_ events: [SyncHistory.Event], showing problem: String) async -> [SyncHistory.Event] {
         let masks = 0..<(1 << events.count)
         for count in 0..<events.count {
             for mask in masks where mask.nonzeroBitCount == count {
                 let candidate = events.enumerated().compactMap { mask & (1 << $0.offset) == 0 ? nil : $0.element }
-                let root = try makeSandboxDirectory("sync-shrink")
-                if try await SyncHistory.replay(candidate, root: root) == failure { return candidate }
+                if await failure(in: candidate) == problem { return candidate }
             }
         }
         return events
@@ -432,14 +455,9 @@ extension SyncMergePropertyTests {
     func testLibraryRecoveryHistories() async throws {
         for seed in UInt64(98111)..<98143 {
             let events = SyncHistory.events(seed: seed)
-            do {
-                let root = try makeSandboxDirectory("sync-history")
-                if let failure = try await SyncHistory.replay(events, root: root) {
-                    let minimal = try await shortest(events, showing: failure)
-                    return XCTFail("Seed \(seed) \(failure), shortest \(minimal.map(\.rawValue)), original \(events.map(\.rawValue))")
-                }
-            } catch {
-                return XCTFail("Seed \(seed) \(events.map(\.rawValue)) threw \(error)")
+            if let problem = await failure(in: events) {
+                let minimal = await shortest(events, showing: problem)
+                return XCTFail("Seed \(seed) \(problem), shortest \(minimal.map(\.rawValue)), original \(events.map(\.rawValue))")
             }
         }
     }
