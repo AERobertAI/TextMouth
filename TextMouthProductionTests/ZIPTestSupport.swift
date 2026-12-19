@@ -160,7 +160,8 @@ private func littleEndian(_ value: UInt64, count: Int = 8) -> [UInt8] {
 
 /// The little-endian number of `count` bytes at `offset` in `bytes`.
 private func number(at offset: Int, count: Int, in bytes: [UInt8]) -> UInt64 {
-    (0..<count).reduce(0) { $0 | UInt64(bytes[offset + $1]) << (8 * UInt64($1)) }
+    guard offset >= 0, (1...8).contains(count), offset <= bytes.count - count else { return 0 }
+    return (0..<count).reduce(0) { $0 | UInt64(bytes[offset + $1]) << (8 * UInt64($1)) }
 }
 
 /// Where the end record starts in the ZIP `bytes` of the archive at `url`:
@@ -324,8 +325,8 @@ func setRecordedDirectorySize(_ size: UInt64, in url: URL) throws {
 /// A ZIP64 end record and its locator, to go just before the end record at
 /// `end` in `bytes`, whose count and directory offset they repeat, stating
 /// `directorySize` as the directory's size.
-private func zip64Records(directorySize: UInt64, beforeEndRecordAt end: Int, in bytes: [UInt8]) -> [UInt8] {
-    let entries = number(at: end + 10, count: 2, in: bytes)
+private func zip64Records(directorySize: UInt64, beforeEndRecordAt end: Int, in bytes: [UInt8], total: UInt64? = nil) -> [UInt8] {
+    let entries = total ?? number(at: end + 10, count: 2, in: bytes)
     let directoryOffset = number(at: end + 16, count: 4, in: bytes)
     // The ZIP64 end record: its signature, the size of the rest of it (44),
     // the versions that made it and that reading it needs (4.5), this disk
@@ -391,10 +392,15 @@ func rewriteArchive(at url: URL, as form: SoundZIPForm) throws {
         // Each directory record keeps the offset of its entry 42 bytes in, and the end record the directory's.
         var offsets = [end + 16]
         var record = directory
-        while bytes[record..<record + 4].elementsEqual(ZIPHeaderKind.central.signature) {
+        while record < end {
+            guard end - record >= ZIPHeaderKind.central.nameStart,
+                  bytes[record..<record + 4].elementsEqual(ZIPHeaderKind.central.signature) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
             offsets.append(record + 42)
             record += 46 + [28, 30, 32].map { Int(number(at: record + $0, count: 2, in: bytes)) }.reduce(0, +)
         }
+        guard record == end else { throw CocoaError(.fileReadCorruptFile) }
         for offset in offsets {
             let moved = number(at: offset, count: 4, in: bytes) + UInt64(program.count)
             bytes.replaceSubrange(offset..<offset + 4, with: littleEndian(moved, count: 4))
@@ -421,11 +427,16 @@ func rewriteArchive(at url: URL, as form: SoundZIPForm) throws {
 /// does: its end record keeps only the low 16 bits of the count, so 65,541
 /// files are counted as 5. Its bytes are written here, since ZIPFoundation
 /// writes the ZIP64 records. Callers remove the returned file.
-func makeCrowdedZip(count: Int) throws -> URL {
+func makeCrowdedZip(count: Int, zip64: Bool = false) throws -> URL {
+    guard (0...99_999).contains(count) else { throw CocoaError(.fileWriteInvalidFileName) }
     // Both headers of a file are the same for each but for its name, five digits, and its offset.
     var local = ZIPHeaderKind.local.signature + [UInt8](repeating: 0, count: 26)
-    local[ZIPHeaderKind.local.nameLengthField] = 5
     var central = ZIPHeaderKind.central.signature + [UInt8](repeating: 0, count: 42)
+    guard local.indices.contains(ZIPHeaderKind.local.nameLengthField),
+          central.indices.contains(ZIPHeaderKind.central.nameLengthField), central.count >= 46 else {
+        throw CocoaError(.fileReadCorruptFile)
+    }
+    local[ZIPHeaderKind.local.nameLengthField] = 5
     central[ZIPHeaderKind.central.nameLengthField] = 5
     var files: [UInt8] = []
     var directory: [UInt8] = []
@@ -439,6 +450,14 @@ func makeCrowdedZip(count: Int) throws -> URL {
     var end: [UInt8] = [0x50, 0x4B, 0x05, 0x06, 0, 0, 0, 0] + recorded + recorded
     end += littleEndian(UInt64(directory.count), count: 4) + littleEndian(UInt64(files.count), count: 4) + [0, 0]
     let url = FileManager.default.temporaryDirectory.appendingPathComponent("CrowdedZip-\(UUID().uuidString).zip")
-    try Data(files + directory + end).write(to: url)
+    var bytes = files + directory + end
+    if zip64 {
+        // The legacy fields saturate and the ZIP64 record gives the real count.
+        let offset = try endRecordStart(in: bytes, of: url)
+        bytes.replaceSubrange(offset + 8..<offset + 12, with: [0xFF, 0xFF, 0xFF, 0xFF])
+        let records = zip64Records(directorySize: UInt64(directory.count), beforeEndRecordAt: offset, in: bytes, total: UInt64(count))
+        bytes.insert(contentsOf: records, at: offset)
+    }
+    try Data(bytes).write(to: url)
     return url
 }

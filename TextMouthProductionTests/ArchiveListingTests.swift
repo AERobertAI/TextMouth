@@ -50,6 +50,29 @@ final class ArchiveListingTests: XCTestCase {
         }
     }
 
+    /// The same large archive with its true count in ZIP64 lists whole.
+    func testZIP64CountsEveryFileAboveTheLegacyLimit() throws {
+        let url = try makeCrowdedZip(count: 65_541, zip64: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        let archive = try Archive(url: url, accessMode: .read)
+        let count = archive.reduce(0) { total, _ in total + 1 }
+        XCTAssertEqual(count, 65_541)
+        XCTAssertNil(ZipCentralDirectory.shortfall(ofListing: count, of: archive))
+    }
+
+    /// A misplaced directory must fail the fixture instead of subscripting
+    /// past its bytes when adding a prefix.
+    func testPrefixFixtureChecksTheDirectoryOffset() throws {
+        let url = try archive(of: [])
+        var bytes = try Data(contentsOf: url)
+        guard bytes.count == 22 else { return XCTFail("Expected a bare ZIP end record") }
+        // Offset 1 is past the empty directory but still safe to read
+        // even with the check removed.
+        bytes.replaceSubrange(16..<20, with: [1, 0, 0, 0])
+        try bytes.write(to: url)
+        XCTAssertThrowsError(try rewriteArchive(at: url, as: .bytesInFront))
+    }
+
     /// A writer without ZIP64 counts in 16 bits. 65,535 files still fit. 65,541
     /// are counted as 5, which is all that ZIPFoundation then lists, so the
     /// archive is refused for holding too many files, never as a damaged one.

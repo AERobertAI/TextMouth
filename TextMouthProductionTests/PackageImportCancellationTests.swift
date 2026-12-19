@@ -71,7 +71,8 @@ final class PackageImportCancellationTests: XCTestCase {
         let zip = try makeTemporaryZip(prefix: "CancelImport", orderedEntries: entries)
         let file = zip.deletingPathExtension().appendingPathExtension(pathExtension)
         addTeardownBlock { try? FileManager.default.removeItem(at: file) }
-        try FileManager.default.moveItem(at: zip, to: file)
+        // A DAISY audio fixture already has the requested .zip name.
+        if zip != file { try FileManager.default.moveItem(at: zip, to: file) }
         return file
     }
 
