@@ -72,6 +72,8 @@
 "PhoneExportPeakMemoryTests": 39.4,
 "PhoneExportSheetTests": 1.3,
 "PhoneLaunchRequestTests": 0.0,
+"PhoneLibraryStorageUITests": 240.0,
+"PhoneLibraryStorageVoiceOverUITests": 0.7,
 "PhoneLogExportTests": 0.4,
 "PhoneReaderControlsTests": 0.4,
 "PhoneSyncFolderAccessTests": 0.2,
