@@ -552,7 +552,7 @@ struct TextDraftDestination: View {
 /// a very fast failure or duplicate question has somewhere to appear.
 struct TextDraftPresentation: ViewModifier {
     let library: LibraryViewModel
-    @ObservedObject var hub: PhoneNewFromTextHub
+    @ObservedObject var hub: NewFromTextHub
     let window: PlatformWindow?
 
     func body(content: Content) -> some View {
@@ -578,12 +578,22 @@ struct TextDraftPresentation: ViewModifier {
             }
     }
 
+    /// If the drive went away, a retry performs the same availability
+    /// check as Try Again. Never create a library where a volume used to be.
+    private func submit(_ shown: NewFromTextModel) {
+        guard library.retryDataDirectory() else {
+            shown.saveFailure = library.dataDirectoryUnavailability?.explanation
+            return
+        }
+        hub.add(shown)
+    }
+
     /// Keep the platform's own controls, including the Mac's external editor.
     @ViewBuilder private func editor(_ shown: NewFromTextModel) -> some View {
         #if os(macOS)
-        TextInputView(model: shown, onAdd: { hub.add(shown) }, onCancel: { hub.cancel() })
+        TextInputView(model: shown, onAdd: { submit(shown) }, onCancel: { hub.cancel() })
         #else
-        PhoneNewFromTextSheet(model: shown, onAdd: { hub.add(shown) }, onCancel: { hub.cancel() })
+        PhoneNewFromTextSheet(model: shown, onAdd: { submit(shown) }, onCancel: { hub.cancel() })
         #endif
     }
 }

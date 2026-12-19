@@ -216,8 +216,8 @@ struct LibraryView: View {
     /// File > New from Text... can present the sheet through the router
     /// whichever window is key (TODO A05).
     @Binding var showTextInput: Bool
-    /// Each Library window can have an independent text draft.
-    @StateObject private var textHub = PhoneNewFromTextHub()
+    /// The window owns the editor even when the library drive goes away.
+    var textHub = NewFromTextHub()
     let onOpenBook: (Book) -> Void
     /// What VoiceOver calls the View pop-up, whose items are the names of
     /// the views it offers. Until October 30, 2026 it was a segmented picker
@@ -858,7 +858,6 @@ struct LibraryView: View {
             textHub.request(folderPath: currentFolderPath, addsToReadingList: location.addsImportedBooksToReadingList)
             textHub.showRequested()
         }
-        .modifier(TextDraftPresentation(library: libraryViewModel, hub: textHub, window: hostWindow))
         // Rename folder sheet, handed its folder, so it never opens empty.
         .sheet(item: $folderToRename) { folder in
             RenameFolderSheet(

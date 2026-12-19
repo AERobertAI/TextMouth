@@ -44,7 +44,7 @@ final class NewFromTextModel: ObservableObject, Identifiable {
     @Published private(set) var draftFailure: String?
     /// Read first on returning from a failed save. Unlike a paste error
     /// this stays visible until the next attempt.
-    var saveFailure: String?
+    @Published var saveFailure: String?
 
     /// Reopen the same draft, retaining its identity through every retry.
     convenience init(draft: TextDraft) {
@@ -142,6 +142,9 @@ final class NewFromTextModel: ObservableObject, Identifiable {
 /// The original iPhone model name, also used by the shared tests.
 typealias PhoneNewFromTextModel = NewFromTextModel
 
+/// The phone has one hub, and each Mac Library window has its own.
+typealias PhoneNewFromTextHub = NewFromTextHub
+
 /// Opens the New Book from Text screen over the iPhone's one window (FR85),
 /// as `PhoneAddFromURLHub` opens Add from URL: the Add to Library sheet's row
 /// asks for it and closes, and the screen opens in its place once that sheet
@@ -153,7 +156,7 @@ typealias PhoneNewFromTextModel = NewFromTextModel
 /// leaving the screen. The book is made by the Mac's own path
 /// (`LibraryViewModel.createBookFromText`).
 @MainActor
-final class PhoneNewFromTextHub: ObservableObject {
+final class NewFromTextHub: ObservableObject {
     /// The app's hub.
     static let shared = PhoneNewFromTextHub()
 
@@ -228,7 +231,7 @@ final class PhoneNewFromTextHub: ObservableObject {
 @MainActor
 final class TextDraftRecovery {
     private var scanned = false
-    private var pending: [(editor: NewFromTextModel, origin: ImportOrigin?)] = []
+    private var pending: ArraySlice<(editor: NewFromTextModel, origin: ImportOrigin?)> = []
     private weak var showing: PhoneNewFromTextHub?
     private var scheduled = false
     let ready = PassthroughSubject<ImportOrigin?, Never>()
@@ -269,6 +272,7 @@ final class TextDraftRecovery {
     func present(in hub: PhoneNewFromTextHub) {
         guard showing == nil, hub.model == nil, let next = pending.first else { return }
         pending.removeFirst()
+        if pending.isEmpty { pending = [] }
         showing = hub
         hub.model = next.editor
     }

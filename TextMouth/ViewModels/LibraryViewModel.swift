@@ -257,10 +257,11 @@ final class LibraryViewModel: ObservableObject {
     let textDrafts = TextDraftRecovery()
 
     /// A returning editor waits for B85's sheets, including one in the
-    /// process of closing, and for the library to become available.
+    /// process of closing. Even when its drive is absent the window
+    /// can show the editor and the reason the save failed.
     var canReturnToText: Bool {
         !isAlertUp && !isImportAsking && phoneImportSheet == nil && dataDirectoryMove == nil
-            && dataDirectoryUnavailability == nil && listenerPlace() != .away && !isScreenCovered()
+            && listenerPlace() != .away && !isScreenCovered()
     }
 
     /// The questions imports are waiting to ask, one at a time and in the

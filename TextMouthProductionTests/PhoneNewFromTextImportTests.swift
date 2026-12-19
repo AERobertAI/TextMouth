@@ -180,6 +180,35 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: store.file(screen.draftID).path))
     }
 
+    /// A published package is insufficient when library.json could not
+    /// be written. Leave the snapshot, and allow the editor to return
+    /// even if the drive then disconnects.
+    @MainActor
+    func testRefusedIndexKeepsTheDraftAndReturnsTheEditor() throws {
+        let sandbox = try XCTUnwrap(sandbox)
+        let library = emptyLibrary()
+        let store = TextDraftStore(folder: try makeSandboxDirectory("TextIndex"))
+        let hub = PhoneNewFromTextHub()
+        let screen = NewFromTextModel(folderPath: folderPath)
+        screen.watch(in: store)
+        screen.text = "Minutes"
+        hub.model = screen
+        let damaged = try sandbox.stage(.truncated, at: sandbox.indexURL)
+        _ = LibraryPersistenceService.load()
+        XCTAssertTrue(LibraryPersistenceService.areIndexWritesSuspended)
+        hub.add(screen)
+        XCTAssertTrue(hub.screenClosed(in: library))
+        waitForQueuedImports(in: library)
+        store.drain()
+        XCTAssertEqual(try Data(contentsOf: sandbox.indexURL), damaged)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.file(screen.draftID).path))
+        XCTAssertEqual(screen.saveFailure, DuplicateReplacement.IndexNotSaved().localizedDescription)
+        library.noteDataDirectoryUnavailable(.folderMissing(folder: "Absent"))
+        XCTAssertTrue(library.canReturnToText)
+        library.textDrafts.present(in: hub)
+        XCTAssertTrue(hub.model === screen)
+    }
+
     /// Cancel Import cannot withdraw the typed book's question. Its own
     /// Cancel returns the text. Keeping the copy after retry retires it.
     @MainActor
