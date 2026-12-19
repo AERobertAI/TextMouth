@@ -1201,6 +1201,34 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(heard.map(\.words), [ImportProgressWording.finished(book: "Rosters.txt")])
     }
 
+    #if os(iOS)
+    /// A covered root cannot show either question. Once the editor closes,
+    /// one answer at a time must lead to the waiting library alert.
+    func testCoveredQuestionsTakeTurnsBeforeTheNextAlert() throws {
+        model.isScreenCovered = { true }
+        try importFile("Roster")
+        try importFile("Roster")
+        let locked = URL(fileURLWithPath: "/Users/reader/Protected.epub")
+        model.importPasswordRequest = ImportPasswordRequest(
+            remaining: [.init(url: locked, format: .epub, key: "protected")], proceed: {}
+        )
+        model.presentAlert("Later")
+        XCTAssertNil(PhoneImportQuestion.toShow(in: model))
+        XCTAssertFalse(model.mayPresentImportSheet(.password))
+        XCTAssertFalse(model.showError)
+
+        model.isScreenCovered = { false }
+        XCTAssertTrue(eventually(within: 10) { self.model.mayPresentImportSheet(.password) })
+        XCTAssertNil(PhoneImportQuestion.toShow(in: model))
+        model.cancelProtectedImport()
+        XCTAssertTrue(eventually(within: 10) { PhoneImportQuestion.toShow(in: self.model) != nil })
+        XCTAssertFalse(model.showError)
+        XCTAssertTrue(model.answerCurrentImportDecision(.keepBoth).succeeded)
+        XCTAssertTrue(eventually(within: 10) { self.model.showError })
+        XCTAssertEqual(model.errorMessage, "Later")
+    }
+    #endif
+
     /// The question for a protected book's password keeps the iPhone's alert
     /// waiting as the others do.
     func testAMessageWaitsForAPasswordsQuestionOnTheIPhone() {

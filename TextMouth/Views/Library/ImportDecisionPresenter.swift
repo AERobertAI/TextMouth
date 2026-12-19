@@ -61,9 +61,18 @@ enum ListenerPlace {
         return false
         #else
         guard !TextMouthRuntime.current.hostsTestBundle else { return false }
-        return UIApplication.shared.connectedScenes.contains { scene in
-            (scene as? UIWindowScene)?.windows.contains { $0.rootViewController?.presentedViewController != nil } ?? false
+        // A hidden window or a suspended scene may keep a controller
+        // indefinitely. With no visible root yet, hold the presentation
+        // for launch or reactivation instead of losing the request.
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes
+            where scene.activationState == .foregroundActive {
+            for window in scene.windows where !window.isHidden && window.windowLevel == .normal {
+                if let root = window.rootViewController, root.viewIfLoaded?.window != nil {
+                    return root.presentedViewController != nil
+                }
+            }
         }
+        return true
         #endif
     }
 

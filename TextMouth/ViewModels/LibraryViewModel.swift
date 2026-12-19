@@ -694,7 +694,7 @@ final class LibraryViewModel: ObservableObject {
         waitingAlerts.append(WaitingAlert(message: message, title: title))
         // With others ahead of it, the alert they wait for brings it along.
         guard waitingAlerts.count == 1 else { return }
-        showWaitingAlerts()
+        presentWaiting()
     }
 
     /// Whether the alert and the import questions come up one at a time: on
@@ -708,18 +708,50 @@ final class LibraryViewModel: ObservableObject {
     private static let alertAndQuestionsTakeTurns = false
     #endif
 
-    /// Whether an import question must wait for the alert.
-    var questionsWaitForAlert: Bool { Self.alertAndQuestionsTakeTurns && isAlertUp }
+    /// The two presenters share one screen on iPhone. Hold the current
+    /// sheet until it has its answer, even if the other also needs one.
+    enum ImportSheet {
+        case decision
+        case password
+    }
+
+    @Published private(set) var phoneImportSheet: ImportSheet?
+
+    /// On Mac each presenter manages its own window.
+    func mayPresentImportSheet(_ sheet: ImportSheet) -> Bool {
+        !Self.alertAndQuestionsTakeTurns || phoneImportSheet == sheet
+    }
+
+    /// Both the password prompt and the archive question use one sheet.
+    private var needsPasswordSheet: Bool {
+        importPasswordRequest != nil || collectionQuestion != nil
+    }
 
     /// Whether an import asks something now: about a book that came in, or
     /// for the password of one, or a protected or large archive's question.
     private var isImportAsking: Bool {
-        !importDecisions.isEmpty || importPasswordRequest != nil || collectionQuestion != nil
+        !importDecisions.isEmpty || needsPasswordSheet
     }
 
-    /// Brings what waited for the import questions, once none is asked.
+    /// Never ask for two sheets at once. A request lost behind an editor
+    /// would block both the import queue and every subsequent library alert.
     private func importQuestionsChanged() {
-        if !isImportAsking { bringWhatWaitsOnceClosed() }
+        if Self.alertAndQuestionsTakeTurns {
+            switch phoneImportSheet {
+            case .decision where !importDecisions.isEmpty, .password where needsPasswordSheet:
+                return
+            case nil where isImportAsking:
+                presentWaiting()
+                return
+            case nil:
+                break
+            default:
+                phoneImportSheet = nil
+            }
+        } else if isImportAsking {
+            return
+        }
+        bringWhatWaitsOnceClosed()
     }
 
     /// Brings what waits for the alert, a question's sheet, or the last
@@ -741,7 +773,7 @@ final class LibraryViewModel: ObservableObject {
     /// Shows the alert's next message, and says what imports have left to
     /// tell, each unless it must still wait.
     private func bringWhatWaits() {
-        showWaitingAlerts()
+        presentWaiting()
         tellWhatImportsLeft()
     }
 
@@ -750,9 +782,14 @@ final class LibraryViewModel: ObservableObject {
     /// covered. Those right behind it under the same title come with it, a
     /// line each, as the failures of a ZIP archive are listed: a hundred
     /// files refused together take two presses of OK, not a hundred.
-    private func showWaitingAlerts() {
-        guard !isAlertUp, !(Self.alertAndQuestionsTakeTurns && isImportAsking),
-              let oldest = waitingAlerts.first else { return }
+    private func presentWaiting() {
+        guard !isAlertUp, phoneImportSheet == nil else { return }
+        if Self.alertAndQuestionsTakeTurns && isImportAsking {
+            guard !isScreenCovered() else { return waitForCoverToGo() }
+            phoneImportSheet = needsPasswordSheet ? .password : .decision
+            return
+        }
+        guard let oldest = waitingAlerts.first else { return }
         guard !isScreenCovered() else { return waitForCoverToGo() }
         let together = waitingAlerts.prefix { $0.title == oldest.title }
         waitingAlerts.removeFirst(together.count)
