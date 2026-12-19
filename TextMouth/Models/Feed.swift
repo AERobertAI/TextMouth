@@ -106,6 +106,10 @@ struct Feed: Codable, Equatable, Identifiable, Sendable {
     /// Only its digest travels, never a GUID, title, play or deletion state.
     var seenItemDigests: Set<String>?
 
+    /// Two devices can subscribe separately to the same address.
+    /// Use sync's comparison even when the subscription IDs differ.
+    var receiptAddress: String { WebFetcher.digest(ofText: FeedAddress.comparisonKey(feedURL)) }
+
     /// Remember each identity once, including those another device received.
     mutating func rememberItems(_ digests: Set<String>) {
         guard !digests.isEmpty else { return }

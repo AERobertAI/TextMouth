@@ -60,6 +60,9 @@ private struct SyncApplier {
     /// The winning entries of each feed, by feed and field.
     private let entriesOfFeed: [UUID: [SyncFeedField: SyncEntry]]
 
+    /// All devices' receipts grouped once for the subscriptions here.
+    private var seen: [String: Set<String>] = [:]
+
     init(entries: [SyncKey: SyncEntry], source: Library, feeds: [Feed]?, voices: Set<String>?, held: [UUID: SyncContent]) {
         self.entries = entries
         self.source = source
@@ -71,6 +74,9 @@ private struct SyncApplier {
         var grouped: [UUID: [SyncKey: SyncEntry]] = [:]
         var groupedFeeds: [UUID: [SyncFeedField: SyncEntry]] = [:]
         for (key, entry) in entries {
+            if case .feedSeen(let address, let item) = key, entry.value == .bool(true) {
+                seen[address, default: []].insert(item)
+            }
             if let book = key.bookID { grouped[book, default: [:]][key] = entry }
             if case .feed(let feed, let field) = key { groupedFeeds[feed, default: [:]][field] = entry }
         }
@@ -433,7 +439,7 @@ private struct SyncApplier {
     /// any feed key waits.
     private mutating func applyFeeds() {
         guard let sourceFeeds else {
-            feeds.waitsForFeeds = !entriesOfFeed.isEmpty
+            feeds.waitsForFeeds = !entriesOfFeed.isEmpty || !seen.isEmpty
             return
         }
         var removed: [UUID] = []
@@ -447,7 +453,8 @@ private struct SyncApplier {
                 appliedKeys.insert(.feed(feed.id, .presence))
                 continue
             }
-            let updated = apply(group, to: feed)
+            var updated = apply(group, to: feed)
+            takeReceipts(into: &updated)
             if updated != feed {
                 feeds.feedsToChange.append(updated)
                 feeds.startFeeds[feed.id] = feed
@@ -457,6 +464,15 @@ private struct SyncApplier {
         feeds.feedsToRemove = removed.sorted { $0.uuidString < $1.uuidString }
         feeds.feedsToChange.sort { $0.id.uuidString < $1.id.uuidString }
         addNewFeeds(besides: staying, known: Set(sourceFeeds.map(\.id)))
+    }
+
+    /// Take receipts even for a subscription this device already had.
+    private mutating func takeReceipts(into feed: inout Feed) {
+        guard !seen.isEmpty else { return }
+        let address = feed.receiptAddress
+        guard let items = seen[address] else { return }
+        feed.rememberItems(items)
+        for item in items { appliedKeys.insert(.feedSeen(address: address, item: item)) }
     }
 
     /// Whether a feed's removal mark stands: it is later than every other entry of the feed.
@@ -550,6 +566,10 @@ private struct SyncApplier {
             // A later change brought the feed back: say so, so that the removal does not stand.
             if candidate.revives { entriesToRecord[.feed(candidate.feed.id, .presence)] = .bool(true) }
         }
-        feeds.feedsToAdd = offered.map(\.feed)
+        for candidate in offered {
+            var feed = candidate.feed
+            takeReceipts(into: &feed)
+            feeds.feedsToAdd.append(feed)
+        }
     }
 }

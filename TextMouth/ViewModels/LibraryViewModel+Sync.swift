@@ -204,13 +204,15 @@ extension LibraryViewModel: SyncLibraryHost {
 
     /// Tells the sync when a feed's synced values change (FR56), as the
     /// library's `didSet` does for its own: a subscription added or deleted, or
-    /// a setting a person changed. A refresh changes none of those values, so it
-    /// records nothing and schedules no sync. Followed from when the feed engine
+    /// a setting changed or a new identity seen. Only the count of the
+    /// growing set is needed here. Followed from when the feed engine
     /// starts with this library.
     func followFeedsForSync() {
         feeds.store.$records
-            .map { records in SyncFeedValues.values(of: Array(records.values.map(\.feed))) }
-            .removeDuplicates()
+            .map { records in
+                (SyncFeedValues.values(of: records.values.map(\.feed)), records.mapValues { $0.feed.seenItemDigests?.count ?? 0 })
+            }
+            .removeDuplicates(by: { $0 == $1 })
             .dropFirst()
             .sink { _ in SyncCenter.shared.libraryDidChange() }
             .store(in: &cancellables)
