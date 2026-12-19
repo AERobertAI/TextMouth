@@ -195,23 +195,26 @@ struct PhoneCuePolicy {
 
     /// A phone call can already be under way when the app launches, so
     /// there may have been no interruption notification for it.
-    /// Activate once for overlapping idle cues and summaries. A failure
+    /// Configure once for overlapping idle cues and summaries. A failure
     /// creates no borrower and a later request tries again. Borrowing the
     /// book's session gives the cue no right to deactivate it.
     mutating func begin(
         _ id: UUID, recording: Bool, interrupted: Bool, inCall: Bool,
-        activateMix: () -> Bool
+        configureMix: () -> Bool
     ) -> Bool {
         guard !recording, !interrupted, !inCall, pendingExit == nil else { return false }
         if bookActive { return true }
-        guard !borrowers.isEmpty || activateMix() else { return false }
+        guard !borrowers.isEmpty || configureMix() else { return false }
         borrowers.insert(id)
         return true
     }
 
     /// Only the last live borrower gives back a mixing session.
     mutating func ended(_ id: UUID) -> Bool {
-        borrowers.remove(id) != nil && borrowers.isEmpty && pendingExit == nil
+        // An exit owns the whole mix until the stop completes. Keep its
+        // ownership visible even if the timer fires during the stop.
+        guard pendingExit == nil else { return false }
+        return borrowers.remove(id) != nil && borrowers.isEmpty
     }
 
     /// Play takes over even midway through a cue. Its late completion
@@ -234,9 +237,19 @@ struct PhoneCuePolicy {
     mutating func finishExit(_ id: UUID, bookWaiting: Bool) -> Bool {
         guard pendingExit == id else { return false }
         pendingExit = nil
-        guard !bookWaiting else { return false }
+        // Play itself cancels the exit. A queued request that hasn't
+        // activated anything cannot inherit a mix whose players stopped.
+        guard !bookWaiting || !borrowers.isEmpty else { return false }
         reset()
         return true
+    }
+
+    /// A recording must deactivate a live mix after stopping its players,
+    /// before switching to the recorder's nonmixing category.
+    mutating func takeForRecording() -> Bool {
+        let mustDeactivate = !borrowers.isEmpty
+        reset()
+        return mustDeactivate
     }
 
     /// Interruptions, media resets and recording invalidate old callbacks.

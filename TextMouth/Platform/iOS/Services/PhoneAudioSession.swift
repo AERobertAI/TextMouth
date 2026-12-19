@@ -1,7 +1,7 @@
 import AVFAudio
 import CallKit
-import os
 import Combine
+import os
 import TextMouthBase
 import UIKit
 
@@ -20,7 +20,7 @@ final class PhoneAudioSession {
 
     /// What an earlier event means for a later one.
     private var policy = PhoneAudioEventPolicy()
-    /// Whether the category was set: at launch, and again after a media reset.
+    /// True only while configured for a book (plain spoken playback).
     private var isConfigured = false
     /// A reset while recording is being prepared must not bypass the sound queue.
     private var preparingRecording = false
@@ -171,7 +171,7 @@ final class PhoneAudioSession {
         reader.phoneHooks.beginSummary = {
             let audio = PhoneAudioSession.shared
             let id = UUID()
-            guard audio.beginCue(id, allowed: { true }) else {
+            guard audio.beginSummary(id) else {
                 PhoneAnnouncer.important(PhoneAudioWording.cannotPlayNow)
                 return nil
             }
@@ -285,9 +285,23 @@ final class PhoneAudioSession {
         return true
     }
 
-    /// Reserve a cue or an idle Where Am I summary. Category changes
-    /// are serialized here with Play and recording. No player starts if
-    /// either step fails, so it cannot implicitly activate the wrong mode.
+    /// Summary speech has always required explicit activation before
+    /// starting its synthesizer. It may share a mix with a pending preview.
+    private func beginSummary(_ id: UUID) -> Bool {
+        guard beginCue(id, allowed: { true }) else { return false }
+        if cues.bookActive { return true }
+        do {
+            try AVAudioSession.sharedInstance().setActive(true)
+            return true
+        } catch {
+            DiagnosticLog.event(.playback, "AUDIO_SESSION_ACTIVATION_FAILED: summary \(Self.describe(error))")
+            endCue(id)
+            return false
+        }
+    }
+
+    /// Serialize category changes with Play and recording. Leave cue-only
+    /// activation to AVAudioPlayer on its own queue, after mixing is set.
     func beginCue(_ id: UUID, allowed: @Sendable () -> Bool) -> Bool {
         guard allowed() else { return false }
         // If the system has already handed priority to another app but
@@ -298,10 +312,9 @@ final class PhoneAudioSession {
             isConfigured = false
             do {
                 try audio.setCategory(.playback, mode: .default, options: [.mixWithOthers])
-                try audio.setActive(true)
                 return true
             } catch {
-                DiagnosticLog.event(.playback, "AUDIO_SESSION_ACTIVATION_FAILED: mixed cue \(Self.describe(error))")
+                DiagnosticLog.event(.playback, "AUDIO_SESSION_CONFIGURE_FAILED: mixed cue \(Self.describe(error))")
                 // Leave a failed mix alone. Play will retry the ordinary
                 // category before its next activation.
                 return false
@@ -356,7 +369,7 @@ final class PhoneAudioSession {
             try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
             // Restore the plain category only when inactive. Changing a
             // live mix to nonmixing could itself interrupt another app.
-            if !isConfigured { configure() }
+            if !isConfigured && !isHeldForRecording { configure() }
             DiagnosticLog.event(.playback, "AUDIO_SESSION_DEACTIVATED: other apps were told they may resume")
         } catch {
             DiagnosticLog.event(.playback, "AUDIO_SESSION_DEACTIVATION_FAILED: \(Self.describe(error))")
@@ -409,13 +422,14 @@ final class PhoneAudioSession {
     func beginRecordingHold() -> Task<Void, Never> {
         recordingHolds += 1
         if let recordingReady { return recordingReady }
-        cues.reset()
+        let wasMixing = cues.takeForRecording()
         SoundEffectAccess.shared.setHeld(true)
         preparingRecording = true
         let stopped = SoundEffectAccess.shared.stopSounding()
         let ready = Task {
             await stopped.value
             guard isHeldForRecording else { return }
+            if wasMixing { deactivate() }
             preparingRecording = false
             setRecordingCategory()
         }

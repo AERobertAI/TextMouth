@@ -8,7 +8,7 @@ final class PhoneAudioEventPolicyTests: XCTestCase {
 
     /// A preview, summary and closing cue share one mixing activation.
     /// Whichever finishes last releases it, exactly once.
-    func testIdleCuesBorrowOneMixAndRetryFailedActivation() {
+    func testIdleCuesBorrowOneMixAndRetryFailedConfiguration() {
         var policy = PhoneCuePolicy()
         let preview = UUID(), summary = UUID(), closing = UUID()
         XCTAssertFalse(policy.begin(preview, recording: false, interrupted: false, inCall: false) { false })
@@ -48,6 +48,26 @@ final class PhoneAudioEventPolicyTests: XCTestCase {
         XCTAssertTrue(policy.bookActive)
         let idle = try XCTUnwrap(policy.beginExit())
         XCTAssertTrue(policy.finishExit(idle, bookWaiting: false))
+        XCTAssertFalse(policy.bookActive)
+    }
+
+    /// An exit already stopping the last cue can't leave the mix active
+    /// if a book begins waiting, or hand it live to a recorder.
+    func testMixIsReleasedEvenIfAnotherRequestArrivesDuringStop() throws {
+        var policy = PhoneCuePolicy()
+        let id = UUID()
+        XCTAssertTrue(policy.begin(id, recording: false, interrupted: false, inCall: false) { true })
+        let exit = try XCTUnwrap(policy.beginExit())
+        XCTAssertFalse(policy.ended(id))
+        XCTAssertTrue(policy.finishExit(exit, bookWaiting: true))
+        XCTAssertFalse(policy.takeForRecording())
+        XCTAssertTrue(policy.begin(id, recording: false, interrupted: false, inCall: false) { true })
+        let old = try XCTUnwrap(policy.beginExit())
+        XCTAssertTrue(policy.takeForRecording())
+        XCTAssertFalse(policy.finishExit(old, bookWaiting: false))
+        XCTAssertFalse(policy.ended(id))
+        policy.bookBegan()
+        XCTAssertFalse(policy.takeForRecording())
         XCTAssertFalse(policy.bookActive)
     }
 
