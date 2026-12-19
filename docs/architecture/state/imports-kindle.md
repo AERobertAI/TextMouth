@@ -100,7 +100,7 @@ Reading: BookParser and MarkdownCacheService.extractFromKindle call MOBIParser, 
    MOBIMarkup checks no nesting of its own.
    A section's markup reaches SwiftSoup only through MarkupGuard, in HTMLToMarkdownConverter.convert.
    The guard refuses markup nested more than 128 levels deep, with too many tags, too many attributes on one tag, or too much work, by throwing MarkupRefusal before SwiftSoup builds anything.
-   See [Shared helpers: readers and markup guards](../shared-helpers-parsers.md) and, for the sentences, [Import progress and errors](../../user/import-progress-and-errors.md).
+   See [Shared helpers: readers and markup guards](../shared-helpers-parsers.md) and, for the sentences, [Import errors by format](../../user/import-errors-formats.md#kindle-books-that-cant-be-read).
    A section that opens as XML goes to SwiftSoup's XML parser, and a broken declaration in it is rewritten as an empty comment.
    SwiftSoup is the vendored copy in Vendor/SwiftSoup, not a Swift package, and builds the same trees as the package did (SwiftSoupCorpusTests).
 6. Each section's HTML goes to HTMLToMarkdownConverter with its heading targets, and MarkdownDocParser makes it a chapter.
