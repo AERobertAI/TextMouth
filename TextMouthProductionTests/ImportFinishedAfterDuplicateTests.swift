@@ -190,7 +190,9 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     #if os(macOS)
     /// The Mac does not tell of a short import whose book is told of anyway:
     /// in the alert that says what is missing from it, by the reader it
-    /// opens in, or by the reading list's own words.
+    /// opens in, or by the reading list's own words. Told all the same is
+    /// what none of them says: how a talking book's chapters were named, and
+    /// that a book came in whose reader Cancel kept from opening.
     func testAShortImportToldOfOtherwiseIsNotToldOfAgain() {
         let model = modelWhoseImportsTakeNoTime()
         let opened = OpenedBooks(recordingFor: model)
@@ -201,9 +203,12 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
         /// What the import of `name` leaves to tell a listener in the
         /// library, who has pressed OK in the alert, if it raised one.
-        func left(_ name: String, report: ExtractionReport? = nil, request: ImportRequest = ImportRequest()) -> String? {
+        func left(
+            _ name: String, report: ExtractionReport? = nil, naming: ChapterNamingReport? = nil, request: ImportRequest = ImportRequest()
+        ) -> String? {
             var imported = ImportedBook(book: Self.bareBook(name))
             if let report { imported.report = report }
+            imported.chapterNaming = naming
             model.importProgress.showBook("\(name).txt")
             model.completeSingleImportedBook(imported, originalURL: URL(fileURLWithPath: imported.book.filePath), request: request)
             XCTAssertEqual(model.showError, report != nil, "\(name): \(model.errorMessage ?? "no alert")")
@@ -215,7 +220,15 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertNil(left("Partial", report: missing), "the alert tells of it")
         XCTAssertNil(left("Opened", request: ImportRequest(opensAfterImport: true)), "its reader opens")
         XCTAssertNil(left("Listed", request: ImportRequest(addsToReadingList: true)), "the reading list's words tell of it")
-        XCTAssertEqual(model.library.books.count, 4)
+
+        let named = ChapterNamingReport(named: 2, heard: 3, stopped: nil)
+        XCTAssertEqual(left("Lectures", report: missing, naming: named), SentenceWording.joined([
+            ImportProgressWording.finished(book: "Lectures.txt"), ImportProgressWording.chapterNaming(named)
+        ]))
+        let stopped = ImportRequest(opensAfterImport: true)
+        stopped.batch.cancel()
+        XCTAssertEqual(left("Stopped", request: stopped), ImportProgressWording.finished(book: "Stopped.txt"))
+        XCTAssertEqual(model.library.books.count, 6)
         XCTAssertEqual(opened.ids.count, 1)
     }
 
