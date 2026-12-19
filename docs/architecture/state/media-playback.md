@@ -68,6 +68,7 @@ The engine's calls into the audio hardware run on a queue of its own, and a call
 ### How speech is observed
 <!-- id: how-speech-observed; keys: word highlight, cursor, stall, refusal, recovery, sleep fade; src: TextMouth/Services/SpeechService.swift, TextMouth/Services/AudioEngineService.swift, TextMouth/Models/SpeechRefusalReport.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel+VoiceAndSpeed.swift, TextMouth/ViewModels/ReaderViewModel+WhereAmI.swift, TextMouth/Services/SpeechMarkupGuard.swift -->
 
+- Speech's delegate, `SynthesizerKeeper`, forwards reports on the main thread.
 - How others observe it: the reader sets onWordSpoken, which moves its cursor through the offset map, and, for each play, onUtteranceFinished ([The playback generation](reader-playback.md)), and mirrors whether speech is playing or paused and its speed.
   The position timer, every 0.1 s on the main run loop with SpeechService.positionTimerTolerance, 20 ms, publishes the engine's offset in its own turn through publishRenderedPosition(_:generation:).
   It sets currentWordRange and calls onWordSpoken with the word at the offset, which wordStarting(at:in:) reads on the main thread, only when the offset differs from the last one published (lastPublishedPositionOffset).

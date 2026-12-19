@@ -127,6 +127,7 @@ Books kept on this Mac (Keep on This Mac).
 Maintenance in a cloud library.
 
 - Owner: MaintenanceFileAccess, through which the startup repair, the metadata refresh, the text cache batch, Redo Text Extraction, and the statistics pass ask whether a book's files are in the cloud, and read them: live in the app, and a fake in hosted tests, which cannot make real dataless files.
+  Extraction of a MOBI book waits for its matching .apnx file if that file is only in the cloud.
 - Who may write it: each pass checks, before it reads a book, that none of the files it will read is in the cloud (fileInCloud(of:reading:), with the MaintainedFiles it reads), and reads with dataless files left in the cloud.
   It checks again before it saves, so nothing read from a file that went to the cloud meanwhile is committed.
   presence(of:) answers present, absent, or in the cloud, and only an absent file counts as missing.

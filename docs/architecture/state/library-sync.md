@@ -119,7 +119,7 @@ The reading list sorts by key, then ID.
 `BookDataTravel` is the one table of what travels and what stays: every key of a library row, of a package's record, and every file at the top of a package has a verdict: a `Carrier` (a typed register, the bookmarks, a shared value, the content, or the files), or a reason to stay.
 A reason is a path, a cache each device makes again, or this device's own history.
 A key or file the table does not name fails `BookDataTravelTests`, so no one adds per-book data without deciding.
-- A shared value is a choice with no typed field: the key `bookValue/<book id>/<name>`, listed in `BookSharedValues.all`: `textEncoding`, `brailleTable`, `brailleFileCode`, and `htmlReading`.
+- A shared value is a choice with no typed field: the key `bookValue/<book id>/<name>`, listed in `BookSharedValues.all`: `textEncoding`, `brailleTable`, `brailleFileCode`, `htmlReading` and `tableReading`.
   A book that holds none projects no key.
   A name this TextMouth does not know is kept in the registers and applied to nothing, as a later TextMouth's.
 - A book new to a device takes the winners as its first reading (`setSharedValues`).
