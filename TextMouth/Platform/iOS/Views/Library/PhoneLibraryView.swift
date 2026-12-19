@@ -13,8 +13,12 @@ enum PhoneLibraryFocus: Hashable, Sendable {
     case libraryView
     /// The Reading List Options row, at the Reading List (FR88).
     case readingListOptions
-    /// A button of the bottom bar, which SwiftUI's focus state never reaches.
-    case bar(BarButton)
+    /// Settings, Folder Settings or Feed Settings in the bottom bar.
+    case settings
+    /// New Folder, in the bottom bar.
+    case newFolder
+    /// Sort, in the bottom bar.
+    case sort
     /// The title of the export card at the top of the list.
     case exportCard
     /// The Stop button of the export card, which goes when its export ends.
@@ -23,17 +27,6 @@ enum PhoneLibraryFocus: Hashable, Sendable {
     case transcriptionCard
     /// The Cancel button of the transcription card, which goes when its transcription ends.
     case transcriptionCardStop
-
-    /// The bottom bar's buttons that a sheet gives focus back to, each with
-    /// the identifier VoiceOver's focus finds it by (`PhoneBarButtonFocus`).
-    enum BarButton: String, Sendable {
-        /// Settings, Folder Settings or Feed Settings.
-        case settings = "library-bar-settings" // l10n: no (an identifier, never shown or spoken)
-        /// New Folder.
-        case newFolder = "library-bar-new-folder" // l10n: no (an identifier, never shown or spoken)
-        /// Sort.
-        case sort = "library-bar-sort" // l10n: no (an identifier, never shown or spoken)
-    }
 }
 
 /// One iPhone Library screen (the iPhone interface spec, "The Library"): the
@@ -463,36 +456,36 @@ struct PhoneLibraryView: View {
             // makes of the icon.
             .accessibilityLabel(PhoneRowWording.settingsTitle)
             .accessibilityHint(PhoneRowWording.settingsHint)
-            .accessibilityIdentifier(PhoneLibraryFocus.BarButton.settings.rawValue)
+            .accessibilityFocused($focus, equals: .settings)
         } else if let target = rows.settingsTarget() {
             // A folder replaces the app's Settings button, keeping all four
             // icons in reach even at the largest text size.
             Button {
-                openSettings(rows.settingsTarget(), from: .bar(.settings))
+                openSettings(rows.settingsTarget(), from: .settings)
             } label: {
                 Label(target.buttonTitle, systemImage: target.systemImage)
             }
             .accessibilityLabel(target.accessibilityLabel)
             .accessibilityHint(target.accessibilityHint)
-            .accessibilityIdentifier(PhoneLibraryFocus.BarButton.settings.rawValue)
+            .accessibilityFocused($focus, equals: .settings)
         }
         if rows.location.view.kind == .folders {
             Button {
-                open(.folder(.newFolder(parentPath: rows.location.folderPath)), from: .bar(.newFolder))
+                open(.folder(.newFolder(parentPath: rows.location.folderPath)), from: .newFolder)
             } label: {
                 Label(PhoneFolderVocabulary.newFolderTitle, systemImage: "folder.badge.plus")
             }
             .accessibilityLabel(PhoneLibraryVocabulary.newFolderLabel)
-            .accessibilityIdentifier(PhoneLibraryFocus.BarButton.newFolder.rawValue)
+            .accessibilityFocused($focus, equals: .newFolder)
         }
         Button {
-            open(.sort, from: .bar(.sort))
+            open(.sort, from: .sort)
         } label: {
             Label(PhoneLibraryVocabulary.sortTitle, systemImage: "arrow.up.arrow.down")
         }
         .accessibilityLabel(PhoneLibraryChoices.sortLabel(at: rows.location, sort: library.sortState(at: rows.location)))
         .accessibilityHint(PhoneRowWording.sortHint)
-        .accessibilityIdentifier(PhoneLibraryFocus.BarButton.sort.rawValue)
+        .accessibilityFocused($focus, equals: .sort)
         Button {
             // Only a folder screen has a folder path. The Reading List
             // imports at Library Root and adds the books to the list (FU64).
@@ -768,12 +761,7 @@ struct PhoneLibraryView: View {
 
     /// Sends VoiceOver's focus to `target` by the list's one helper
     /// (`PhoneListFocus`): scrolled into being, then asked for a moment later.
-    /// A button of the bottom bar is UIKit's, and has a helper of its own.
     private func requestFocus(_ target: PhoneLibraryFocus) {
-        if case .bar(let button) = target {
-            PhoneBarButtonFocus.focus(on: button.rawValue)
-            return
-        }
         guard let scroller else { return }
         PhoneListFocus.focus(target, proxy: scroller, state: $focus)
     }
