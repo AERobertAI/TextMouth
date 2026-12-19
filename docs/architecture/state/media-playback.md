@@ -276,7 +276,7 @@ AudioPlaybackService.fileProblem(at:) refuses, as a last guard, every format the
 
 AudioPlaybackService.metadataAsset(for:) is the one place the metadata readers (extractChapters(from:), extractFullMetadata(from:), and getDuration(of:)) open an AVURLAsset to probe a file.
 It returns nil for a file of a format the import converts, by extension in any case (ImportAudioConverter.isConvertedAtImport, CAF included, since an import runs these readers on a source before converting it).
-So such audio never reaches AVFoundation's probing in the app's process, where AsyncBridge.waitForResult has only the time limit its caller gives it (audioTagsTimeLimit, audioAnalysisTimeLimit; [Shared helpers](../shared-helpers.md)).
+So such audio never reaches AVFoundation's probing in the app's process, where AsyncBridge.waitForResult has only the time limit its caller gives it (audioTagsTimeLimit, audioAnalysisTimeLimit; [Shared helpers: values and wording](../shared-helpers-values.md#asyncbridge)).
 Each reader then answers without AVFoundation.
 For an Ogg file, extractFullMetadata fills the title, artist, album, genre, year, and length from OggHeaderReader (see [Imports: audio](imports-audio.md)), getDuration gives its length, and extractChapters gives none.
 For a CAF file, extractChapters lists the markers it reads from the file's own bytes (CAFMarkerReader; see [Imports: audio](imports-audio.md)).
