@@ -319,6 +319,8 @@ package struct MOBIBook {
         let scan = MOBIMarkup.scan(text)
         // Where each printed page begins: a page in the head, which is never read, begins with the body.
         let pageOffsets = printPages?.pages.map { max($0.position, scan.bodyStart) } ?? []
+        // The page file is ordered, so only its tail can lie past the text.
+        let pagePlaces = MOBIMarkup.anchors(for: pageOffsets, in: text, atWordStarts: true).map(\.position)
 
         // The contents, when the book has one. An entry past the end of the
         // text names nothing, so it is passed over.
@@ -333,12 +335,10 @@ package struct MOBIBook {
 
         // Every place the book names gets an anchor: the places its links
         // name, the places its contents name, and where its printed pages begin.
-        let offsets = scan.fileposTargets.union(entries.map(\.offset)).union(pageOffsets).sortedStably()
+        let offsets = scan.fileposTargets.union(entries.map(\.offset)).union(pagePlaces).sortedStably()
         let anchors = MOBIMarkup.anchors(for: offsets, in: text)
-        // A page past the end of the text begins nowhere, and is no page.
-        let pages = printPages?.pageTargets(anchorIDs: pageOffsets.map {
-            $0 < text.count ? MOBIMarkup.anchorID(forOffset: $0) : nil
-        }) ?? HTMLPageTargets()
+        let pages = printPages?.pageTargets(anchorIDs: pagePlaces.map { MOBIMarkup.anchorID(forOffset: $0) })
+            ?? HTMLPageTargets()
 
         // Where each section starts, with its title when the contents gives one.
         // The head of the book (its metadata and guide) is not read, so no section begins before the body.

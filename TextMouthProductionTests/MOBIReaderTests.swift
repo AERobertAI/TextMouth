@@ -136,10 +136,10 @@ final class MOBIReaderTests: XCTestCase {
         for name in ["a.mobi", "a.MOBI", "a.prc", "a.azw", "a.azw3", "a.AZW3"] {
             XCTAssertEqual(BookFormat.detect(from: URL(fileURLWithPath: "/tmp/\(name)")), .mobi, name)
         }
-        // A MOBI 6 book has no print pages, a KF8 book (FMT48) has its EPUB's page-break
-        // elements, and both are the format "mobi": its page reader is 1.1.0 (soft hyphens are left out of
-        // a MOBI 6 book's words, and a KF8 book's license begins with its opening words).
-        XCTAssertEqual(PageReaderVersions.current(for: .mobi), "1.1.0")
+        // A MOBI 6 book has print pages only from a page file (.apnx), a KF8 book (FMT48) from its page file
+        // or else its EPUB's page-break elements, and both are the format "mobi": its page reader is 1.1.1, at
+        // which a page file's pages begin at their words and change none of the book's text (B73).
+        XCTAssertEqual(PageReaderVersions.current(for: .mobi), "1.1.1")
     }
 
     func testThePanelOffersKindleBooks() {
@@ -171,7 +171,7 @@ final class MOBIReaderTests: XCTestCase {
         ])
         XCTAssertTrue(spaced(allText(of: content)).contains("It is very seldom that mere ordinary people"))
         XCTAssertTrue(content.pages.breaks.isEmpty, "a Kindle book has no print pages")
-        XCTAssertEqual(imported.book.pageReaderVersion, "1.1.0")
+        XCTAssertEqual(imported.book.pageReaderVersion, PageReaderVersions.current(for: .mobi))
     }
 
     func testAnImportedKindleBookReadsTheSameFromItsSourceAfterItsTextIsRemoved() throws {

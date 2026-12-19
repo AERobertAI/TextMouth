@@ -688,9 +688,10 @@ final class OnDiskContractTests: XCTestCase {
                     // line 1 in a book that shows no print page, Roman
                     // numerals included, and implied where left off (B25).
                     "braille": "1.2.0",
+                    // B73 rebuilds Kindle text changed by a page file.
+                    "mobi": "1.1.1",
                 ]
-                // Kindle books (.mobi and .azw3) are at 1.1.0: soft hyphens left out of MOBI 6 books, and the KF8 chapter rule.
-                return (name, raised[name] ?? (name == "mobi" ? "1.1.0" : "1.0.0"))
+                return (name, raised[name] ?? "1.0.0")
             }),
             Self.because("a page reader's version, or the formats with pages", forces)
         )

@@ -64,10 +64,11 @@ final class KindlePageFileTests: XCTestCase {
         return url
     }
 
-    /// The words of `chapter` from the place where its page `index` begins.
+    /// The words of `chapter` from the place where its page `index` begins: a page's offset counts
+    /// UTF-16 units, which a Character of Thai, or one with a combining mark, holds several of.
     private func words(from index: Int, of chapter: Chapter) -> String {
         guard index < chapter.pages.count else { return "" }
-        return String(chapter.text.dropFirst(chapter.pages[index].characterOffset))
+        return String(decoding: Array(chapter.text.utf16.dropFirst(chapter.pages[index].characterOffset)), as: UTF16.self)
     }
 
     // MARK: - The File
@@ -183,6 +184,225 @@ final class KindlePageFileTests: XCTestCase {
     }
 
     // MARK: - Books Read With Their Page File
+
+    /// Read a fixture with printed pages at `positions` (labeled from 7, in order), or without a page file
+    /// for comparison when there are none. Keep the repeated reads in memory, through the same conversion as an import.
+    private func chapters(of bytes: [UInt8], format: String, pagesAt positions: [Int] = []) throws -> [Chapter] {
+        let pages = try positions.isEmpty ? nil : XCTUnwrap(
+            KindlePageFile(bytes: Self.pageFile(format: format, pageMap: "(1,a,7)", positions: positions)))
+        let book = try MOBIBook(bytes: bytes, printPages: pages)
+        return try MOBIParser.preparedBook(
+            sections: book.sections, metadata: book.metadata, fallbackTitle: "Test book", includesPages: book.includesPages
+        ).chapters.map(\.chapter)
+    }
+
+    /// Try each byte separately so two places that move to the same word cannot hide a lost page.
+    /// The KF8 cuts put part of a word and the middle of a reference in separate fragments.
+    func testAPageAtEveryByteOfAParagraphKeepsItsWordsInBothKindsOfBook() throws {
+        let paragraph = "<p>Привет café—📖 &amp; &#233; &#x2605; again.</p>"
+        var mobi = MOBIFixture()
+        mobi.html = "<html><body>\(paragraph)</body></html>"
+        let kf8 = KF8Fixture(body: paragraph, cutting: ["рив", "amp"])
+        let joined = try XCTUnwrap(kf8.documents.first).html
+        for (format, bytes, html) in [("MOBI_7", mobi.data(), mobi.html), ("MOBI_8", kf8.data(), joined)] {
+            let alone = try XCTUnwrap(chapters(of: bytes, format: format).first)
+            let start = try offset(of: paragraph, in: html)
+            let word = try offset(of: "Привет", in: html)
+            for position in start..<(start + paragraph.utf8.count) {
+                let context = "\(format) byte \(position - start) of \(paragraph)"
+                let chapter = try XCTUnwrap(chapters(of: bytes, format: format, pagesAt: [position]).first, context)
+                XCTAssertEqual(chapter.text, alone.text, context)
+                XCTAssertEqual(chapter.pages.map(\.label), ["7"], context)
+                if (word..<(word + "Привет".utf8.count)).contains(position) {
+                    XCTAssertTrue(words(from: 0, of: chapter).hasPrefix("Привет"), context)
+                }
+            }
+        }
+    }
+
+    /// The declaration must still select XML, and a page anywhere in the
+    /// head or the opening body tag must survive at the first body word.
+    func testAKF8PageAtByteZeroOrInTheHeadBeginsWithTheBody() throws {
+        let body = "<p>Read these words.</p>"
+        let html = #"<?xml version="1.0"?><html><head><title>Hidden title</title></head><body class="opening">"#
+            + body + "</body></html>"
+        let bytes = KF8Fixture(documents: [.init(html: html, cutting: [body])]).data()
+        let alone = try XCTUnwrap(chapters(of: bytes, format: "MOBI_8").first)
+        XCTAssertEqual(alone.text, "Read these words.")
+        for position in try [0, offset(of: "Hidden", in: html), offset(of: "opening", in: html)] {
+            let chapter = try XCTUnwrap(chapters(of: bytes, format: "MOBI_8", pagesAt: [position]).first)
+            XCTAssertEqual(chapter.text, alone.text, "page at byte \(position)")
+            XCTAssertEqual(chapter.pages.map(\.label), ["7"], "page at byte \(position)")
+            XCTAssertEqual(words(from: 0, of: chapter), alone.text, "page at byte \(position)")
+        }
+    }
+
+    /// Even at a word boundary, a page anchor inside this two-word link
+    /// would close it early and leave the generated contents to be read.
+    func testAPageInsideAKF8ContentsLinkDoesNotAddTheContentsToTheBook() throws {
+        let chapter = "<p>Read these words.</p>"
+        let link = #"<a href="kindle:pos:fid:0000:off:0000000000">Chapter One</a>"#
+        let first = "<html><body>\(chapter)</body></html>"
+        let last = "<html><head><title>Contents</title></head><body><h2>Contents</h2>\(link)</body></html>"
+        var fixture = KF8Fixture(documents: [
+            .init(html: first, cutting: [chapter]),
+            .init(html: last, cutting: [link]),
+        ])
+        fixture.entries = [.init(label: "Chapter One", document: 0)]
+        fixture.guide = [(type: "toc", document: 1)]
+        let bytes = fixture.data()
+        let position = try offset(of: "One", in: first + last)
+        let alone = try chapters(of: bytes, format: "MOBI_8")
+        let paged = try chapters(of: bytes, format: "MOBI_8", pagesAt: [position])
+        XCTAssertEqual(alone.map(\.text), ["Read these words."])
+        XCTAssertEqual(paged.map(\.text), alone.map(\.text))
+    }
+
+    /// A page at every byte of a whole document, one at a time, in both kinds of book: in its head, a
+    /// heading, a table's cells, a note's link and the note, its last word, and the tags after it. The
+    /// KF8 document declares XML, whose parser leaves what follows `</body>` outside the body, and cuts a
+    /// word and a character reference each across two fragments. The book always reads as it does
+    /// without its page file, the page is never lost, and a page inside a word begins where the word does
+    /// (inside a heading, before the heading).
+    func testAPageAtEveryByteOfADocumentKeepsItsTextAndItsPageAndBeginsAtItsWord() throws {
+        let body = "<h2>Глава&nbsp;первая</h2><table><tr><td>Ячейка «один»</td><td>два&amp;три</td></tr></table>"
+            + ##"<p>Текст<sup><a href="#n1" id="r1">1</a></sup> после.</p><p id="n1"><a href="#r1">1</a> Сноска здесь.</p>"##
+            + "<p>Последнее слово</p>"
+        var mobi = MOBIFixture()
+        mobi.html = "<html><head><title>Глава</title></head><body>\(body)</body></html>"
+        let xml = #"<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml">"#
+            + "<head><title>Часть</title></head><body>\(body)</body></html>"
+        let kf8 = KF8Fixture(documents: [.init(html: xml, cutting: ["два&am", "p;три", "Сно", "ска"])])
+        // Where a page at any byte of each stretch begins.
+        let landings = [("Глава&nbsp;первая", "Глава"), ("Ячейка", "Ячейка"), ("два&amp;три", "два&три"),
+                        ("Сноска", "Сноска"), ("слово", "слово")]
+        for (format, bytes, html) in [("MOBI_7", mobi.data(), mobi.html), ("MOBI_8", kf8.data(), xml)] {
+            let alone = try chapters(of: bytes, format: format)
+            XCTAssertTrue(alone.map(\.text).joined().hasSuffix("Последнее слово"), format)
+            for position in 0..<html.utf8.count {
+                let context = "\(format) byte \(position) of \(html.utf8.count)"
+                let paged = try chapters(of: bytes, format: format, pagesAt: [position])
+                XCTAssertEqual(paged.map(\.text), alone.map(\.text), context)
+                XCTAssertEqual(paged.flatMap { $0.pages.map(\.label) }, ["7"], context)
+            }
+            for (stretch, landing) in landings {
+                let start = try offset(of: stretch, in: html)
+                for position in start..<(start + stretch.utf8.count) {
+                    let context = "\(format) byte \(position - start) of \(stretch)"
+                    let paged = try chapters(of: bytes, format: format, pagesAt: [position])
+                    let chapter = try XCTUnwrap(paged.first { !$0.pages.isEmpty }, context)
+                    XCTAssertTrue(words(from: 0, of: chapter).hasPrefix(landing), "\(context): \(words(from: 0, of: chapter))")
+                }
+            }
+        }
+    }
+
+    /// A paragraph calibre cut across two KF8 documents (the first half ends with a space before its `</p>`,
+    /// and the second opens with calibre's `calibre_pb_` marker) is read whole, with a page at any byte of
+    /// either document. A page from the first half's `</p>` to the second half's first word, the documents'
+    /// ends and heads between them included, begins with that word.
+    func testAPageAtEveryByteOfAParagraphCalibreCutKeepsItWhole() throws {
+        let firstHalf = "<p>Der Fährmann wartete </p>"
+        let secondHalf = #"<p id="calibre_pb_1" class="calibre">am Ufer.</p>"#
+        let first = "<html><head><title>Ein Kapitel</title></head><body><h2>Ein Kapitel</h2>\(firstHalf)</body></html>"
+        let second = "<html><head><title>Ein Kapitel</title></head><body>\(secondHalf)</body></html>"
+        var fixture = KF8Fixture(documents: [.init(html: first, cutting: [firstHalf]), .init(html: second, cutting: [secondHalf])])
+        fixture.entries = [.init(label: "Ein Kapitel", document: 0)]
+        let bytes = fixture.data()
+        let alone = try chapters(of: bytes, format: "MOBI_8")
+        XCTAssertEqual(alone.count, 1)
+        XCTAssertTrue(try XCTUnwrap(alone.first).text.hasSuffix("Der Fährmann wartete am Ufer."), "\(alone.map(\.text))")
+        for position in 0..<(first + second).utf8.count {
+            let context = "byte \(position) of \((first + second).utf8.count)"
+            let paged = try chapters(of: bytes, format: "MOBI_8", pagesAt: [position])
+            XCTAssertEqual(paged.map(\.text), alone.map(\.text), context)
+            XCTAssertEqual(paged.flatMap { $0.pages.map(\.label) }, ["7"], context)
+        }
+        let cut = try offset(of: "</p>", in: first)
+        for position in try cut..<offset(of: "am Ufer", in: first + second) {
+            let chapter = try XCTUnwrap(chapters(of: bytes, format: "MOBI_8", pagesAt: [position]).first)
+            XCTAssertEqual(words(from: 0, of: chapter), "am Ufer.", "byte \(position) of \((first + second).utf8.count)")
+        }
+    }
+
+    /// Where a page at each byte of a stretch is placed (`MOBIMarkup.anchors(for:in:atWordStarts:)`): at the
+    /// start of its word, never inside a character or a reference. Chinese and Japanese put no spaces between
+    /// their words, so each of their characters is a word of its own; a Latin word among them begins at its first
+    /// letter, and a combining sound mark stays with its kana. Thai puts spaces between its phrases, not its
+    /// words, so a page there begins with its phrase. Two pages in one Chinese run keep two places.
+    func testAPageTakesItsWordsStartAndEachChineseOrJapaneseCharacterIsAWordOfItsOwn() throws {
+        let text = Array("<p>他终于明白了。我用iPhone读か\u{3099}っこう。ภาษาไทยเขียน หน้าใหม่เริ่ม AT&amp;T Привет</p>".utf8)
+        /// Where `stretch`'s bytes begin in `text`, found by bytes: a combining mark is no Character of its own.
+        func start(of stretch: String) throws -> Int {
+            let wanted = Array(stretch.utf8)
+            return try XCTUnwrap((0...(text.count - wanted.count)).first {
+                text[$0..<($0 + wanted.count)].elementsEqual(wanted)
+            }, stretch)
+        }
+        // Each stretch, and the text a page at any of its bytes begins with.
+        let places = [("终", "终于"), ("白", "白了"), ("Phone", "iPhone"), ("\u{3099}", "か\u{3099}"), ("っ", "っこう"),
+                      ("เริ่ม", "หน้าใหม่"), ("mp;T", "AT&amp;T"), ("ивет", "Привет")]
+        for (stretch, place) in places {
+            let first = try start(of: stretch)
+            for offset in first..<(first + stretch.utf8.count) {
+                let anchor = try XCTUnwrap(MOBIMarkup.anchors(for: [offset], in: text, atWordStarts: true).first)
+                XCTAssertTrue(text[anchor.position...].starts(with: Array(place.utf8)),
+                              "byte \(offset - first) of \(stretch): \(String(decoding: text[anchor.position...].prefix(24), as: UTF8.self))")
+            }
+        }
+        let two = MOBIMarkup.anchors(for: [try start(of: "终") + 1, try start(of: "白") + 2], in: text, atWordStarts: true)
+        XCTAssertEqual(two.map(\.position), [try start(of: "终"), try start(of: "白")])
+    }
+
+    /// Two pages in one Chinese paragraph, which has no space between its words, keep two anchors, so neither is
+    /// lost from Go to Page; and a page at any byte of a Chinese, a Japanese, a Latin or a Thai stretch changes no
+    /// word and is kept, in both kinds of book. The KF8 cuts put two characters, and part of a Latin word, in
+    /// fragments of their own.
+    func testEveryPageInAChineseOrJapaneseParagraphIsKeptAndChangesNoWord() throws {
+        let paragraphs = "<p>他终于明白了。第二页从这里开始，我用iPhone读か\u{3099}っこう的书。</p>"
+            + "<p>ภาษาไทยเขียนติดกัน หน้าใหม่เริ่มตรงนี้</p>"
+        var mobi = MOBIFixture()
+        mobi.html = "<html><body>\(paragraphs)</body></html>"
+        let kf8 = KF8Fixture(body: paragraphs, cutting: ["明白", "Pho"])
+        let joined = try XCTUnwrap(kf8.documents.first).html
+        for (format, bytes, html) in [("MOBI_7", mobi.data(), mobi.html), ("MOBI_8", kf8.data(), joined)] {
+            let alone = try XCTUnwrap(chapters(of: bytes, format: format).first)
+            let two = try XCTUnwrap(chapters(
+                of: bytes, format: format, pagesAt: [offset(of: "明白", in: html) + 1, offset(of: "第二页", in: html) + 4]).first)
+            XCTAssertEqual(two.pages.map(\.label), ["7", "8"], format)
+            XCTAssertEqual(two.text, alone.text, format)
+            for stretch in ["终", "明白", "iPhone", "か\u{3099}", "เริ่มตรงนี้"] {
+                let start = try offset(of: stretch, in: html)
+                for position in start..<(start + stretch.utf8.count) {
+                    let context = "\(format) byte \(position - start) of \(stretch)"
+                    let chapter = try XCTUnwrap(chapters(of: bytes, format: format, pagesAt: [position]).first, context)
+                    XCTAssertEqual(chapter.text, alone.text, context)
+                    XCTAssertEqual(chapter.pages.map(\.label), ["7"], context)
+                    // A page never begins after the words it names.
+                    XCTAssertTrue(words(from: 0, of: chapter).contains(stretch), "\(context): \(words(from: 0, of: chapter))")
+                }
+            }
+        }
+    }
+
+    /// A Windows-1252 MOBI 6 book, whose bytes 0x80 to 0xBF are characters of their own and not UTF-8's
+    /// continuation bytes, reads as it does without its page file with a page at every byte, and keeps the page.
+    /// "é’”" is E9 92 94, which UTF-8 would read as one Chinese character.
+    func testAPageAtEveryByteOfAWindows1252BookKeepsItsWords() throws {
+        let html = "<html><body><p>Café “naïve” — don’t &amp; stop. Ça va? Olé’” end</p></body></html>"
+        var mobi = MOBIFixture()
+        mobi.html = html
+        mobi.textBytes = Array(try XCTUnwrap(html.data(using: .windowsCP1252)))
+        mobi.encoding = 1252
+        let bytes = mobi.data()
+        let alone = try XCTUnwrap(chapters(of: bytes, format: "MOBI_7").first)
+        XCTAssertEqual(alone.text, "Café “naïve” — don’t & stop. Ça va? Olé’” end")
+        for position in 0..<mobi.text.count {
+            let chapter = try XCTUnwrap(chapters(of: bytes, format: "MOBI_7", pagesAt: [position]).first, "byte \(position)")
+            XCTAssertEqual(chapter.text, alone.text, "byte \(position)")
+            XCTAssertEqual(chapter.pages.map(\.label), ["7"], "byte \(position)")
+        }
+    }
 
     /// A MOBI 6 book of front matter and a chapter.
     private func harbourBook() -> MOBIFixture {

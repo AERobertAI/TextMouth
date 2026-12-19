@@ -208,7 +208,7 @@ enum PageReaderVersions {
             // A Kindle book of the MOBI family has pages when it is in KF8
             // (FMT48): that format keeps the page-break elements of the EPUB
             // it was made from, and they are read as pages. A MOBI 6 book
-            // has none. A hybrid file is read from its KF8 half from
+            // has pages only with a page file. A hybrid file is read from its KF8 half from
             // "1.0.0", which keeps the headings at the levels the author gave
             // them, so every .mobi book is read again once. At "1.1.0" a soft
             // hyphen is left out of a MOBI 6 book's words and contents too (a
@@ -217,8 +217,17 @@ enum PageReaderVersions {
             // that calibre cut are joined into chapters by a rule that gives
             // an essay after a header its own chapter and a licence's opening
             // words their licence's chapter, so every .mobi book (.azw3
-            // included) is read again once more.
-            return "1.1.0"
+            // included) is read again once more. At "1.1.1" a page from a
+            // page file (.apnx) no longer changes the words around it: its
+            // place in the markup moves to its word's start (each Chinese or
+            // Japanese character a word of its own), never inside a tag, a
+            // character, or a character reference; a page before a
+            // document's first words or after its last is kept; and a page
+            // where calibre cut a paragraph in two leaves it whole. A
+            // KF8 book's generated contents is found before any anchor goes
+            // in, so a page inside one of its links no longer has it read
+            // aloud (B73). Every .mobi book is read again once more.
+            return "1.1.1"
         case .kfx:
             // A KFX book (FMT52) has pages when it carries a print page
             // list; one named APPROXIMATE_PAGE_LIST is a machine's guess and

@@ -66,8 +66,7 @@ package enum MOBIMarkup {
     }
 
     /// A place to put an anchor: the offset the book names, and the place
-    /// the anchor goes, which is the start of the tag that offset lies in
-    /// (an offset in the middle of a tag cannot take an anchor there).
+    /// the anchor goes, which may be the start of a tag or word.
     package struct Anchor: Equatable {
         package var offset: Int
         package var position: Int
@@ -77,7 +76,32 @@ package enum MOBIMarkup {
     }
 
     /// The id of the anchor at byte `offset` of the text.
-    package static func anchorID(forOffset offset: Int) -> String { "filepos-\(offset)" }
+    package static func anchorID(forOffset offset: Int) -> String { anchorIDPrefix + String(offset) }
+
+    /// What an anchor's id holds before its offset.
+    private static let anchorIDPrefix = "filepos-"
+
+    /// Where an anchor the reader wrote at a place begins, when one ends at
+    /// byte `end` of `markup`; nil when none does. Such an anchor is the empty
+    /// link `<a id="filepos-N"></a>` (the id `anchorID(forOffset:)` gives) that
+    /// `html(of:range:anchors:)` and KF8Layout's `bytes(of:in:anchors:)` write.
+    /// A rule that reads the book's own markup around a place passes over it.
+    package static func placeAnchorStart(endingAt end: Int, in markup: [UInt8]) -> Int? {
+        let opening = placeAnchorOpening, closing = placeAnchorClosing
+        // At least one digit between the two.
+        guard end <= markup.count, end - closing.count > opening.count,
+              markup[(end - closing.count)..<end].elementsEqual(closing) else { return nil }
+        let digitsEnd = end - closing.count
+        var digitsStart = digitsEnd
+        while digitsStart > opening.count, isDigit(markup[digitsStart - 1]) { digitsStart -= 1 }
+        let start = digitsStart - opening.count
+        guard digitsStart < digitsEnd, markup[start..<digitsStart].elementsEqual(opening) else { return nil }
+        return start
+    }
+
+    /// A place's anchor before and after its offset, as bytes made once.
+    private static let placeAnchorOpening = Array("<a id=\"\(anchorIDPrefix)".utf8)
+    private static let placeAnchorClosing = Array("\"></a>".utf8)
 
     // MARK: Tags
 
@@ -226,24 +250,144 @@ package enum MOBIMarkup {
 
     // MARK: Anchors
 
-    /// The places the offsets in `offsets` (ascending, without repeats) take
-    /// anchors: each offset itself, unless it lies inside a tag, when it is
-    /// that tag's start. An offset at or past the end of the text names no
-    /// place and is left out.
-    package static func anchors(for offsets: [Int], in text: [UInt8]) -> [Anchor] {
+    /// Places in ascending order, moved out of tags. A page file can name
+    /// any byte, even inside a character, so its places also move to the
+    /// starts of their words (`wordStart(of:in:notBefore:)`). Links and
+    /// contents entries keep their exact text positions. An offset outside
+    /// the text names no place and is left out.
+    package static func anchors(for offsets: [Int], in text: [UInt8], atWordStarts: Bool = false) -> [Anchor] {
         let wanted = offsets.filter { $0 >= 0 && $0 < text.count }
         var anchors = wanted.map { Anchor(offset: $0, position: $0) }
+        guard !anchors.isEmpty else { return [] }
         var next = 0
+        // How far back the next page may move: to the end of the tag before
+        // it, or to the place the page before it names, in the same text.
+        var textStart = 0
+
+        /// Moves each page before `end` that is not on white space to the
+        /// start of its word, no further back than `textStart`. A word that
+        /// reaches back to the page before it began where that page's word
+        /// did, so the two share its start. Each byte is walked over once at
+        /// most, so even a page at every byte costs one pass.
+        func placeInText(before end: Int) {
+            while next < anchors.count, anchors[next].offset < end {
+                let offset = anchors[next].offset
+                if atWordStarts, !isSpace(text[offset]) {
+                    var start = wordStart(of: offset, in: text, notBefore: textStart)
+                    if start == textStart, next > 0, anchors[next - 1].offset == textStart {
+                        start = anchors[next - 1].position
+                    }
+                    anchors[next].position = start
+                    textStart = offset
+                }
+                next += 1
+            }
+        }
+
         forEachTag(in: text, within: 0..<text.count) { tag in
-            // Offsets up to the tag's start are outside it, in the text.
-            while next < anchors.count, anchors[next].position <= tag.lowerBound { next += 1 }
+            placeInText(before: tag.lowerBound)
             // Offsets inside the tag take the tag's start.
             while next < anchors.count, anchors[next].position < tag.upperBound {
                 anchors[next].position = tag.lowerBound
                 next += 1
             }
+            textStart = tag.upperBound
         }
+        placeInText(before: text.count)
         return anchors
+    }
+
+    /// Where the word that holds byte `offset` of `text` begins, between
+    /// tags and never before `floor`: back to the first byte of the
+    /// character the offset lies in, then back over the characters of its
+    /// word to white space, to `floor`, or to where a word begins with no
+    /// space before it (`beginsWord(at:in:)`). A word holds no white space,
+    /// so a place found so never lies inside a character or a character
+    /// reference (`&amp;`, `&#233;`), and a listener sent there hears the
+    /// word from its start.
+    ///
+    /// `floor` when the word reaches back that far: a character that `floor`
+    /// cuts is not stepped into. In a Windows-1252 book every byte is a
+    /// character, and the steps over UTF-8's continuation bytes keep a place
+    /// in its word all the same.
+    private static func wordStart(of offset: Int, in text: [UInt8], notBefore floor: Int) -> Int {
+        var start = offset
+        while start > floor, isContinuation(text[start]) { start -= 1 }
+        while start > floor, !isSpace(text[start - 1]), !beginsWord(at: start, in: text) {
+            start = max(characterStart(before: start, in: text), floor)
+        }
+        return start
+    }
+
+    /// Whether a word begins at byte `index` of `text`, the first byte of a
+    /// character, though no white space comes before it: the character is a
+    /// word of its own (`wordsOfTheirOwn`), or comes after one, unless it is
+    /// a mark that belongs to the character before it (a variation selector,
+    /// a combining sound mark).
+    ///
+    /// Chinese and Japanese put no spaces between their words, so each of
+    /// their characters is taken as one, and a page's anchor in such text is
+    /// at its own character. Moved back to its paragraph's start, it would
+    /// share one anchor with every other page in the paragraph, and all but
+    /// the first would be dropped from the page list. (The reading text's
+    /// word snap, `PageBreak.firstWordStart`, counts only white space, so it
+    /// still begins such a page at its paragraph's start.) Thai, Khmer, and
+    /// the other scripts that put spaces between phrases, though not between
+    /// words, move back to the start of the phrase instead, since a
+    /// character's boundary there can lie inside a syllable.
+    private static func beginsWord(at index: Int, in text: [UInt8]) -> Bool {
+        // Two ASCII characters in a row are inside one word.
+        guard text[index] >= 0x80 || (index > 0 && text[index - 1] >= 0x80),
+              let value = scalarValue(at: index, in: text),
+              Unicode.Scalar(value)?.properties.isGraphemeExtend != true else { return false }
+        if isWordOfItsOwn(value) { return true }
+        guard index > 0, let previous = scalarValue(at: characterStart(before: index, in: text), in: text) else { return false }
+        return isWordOfItsOwn(previous)
+    }
+
+    /// The characters each of which is taken as a word of its own (by
+    /// Unicode block): the zero width space, which marks a word's end in
+    /// text without spaces; the CJK radicals, punctuation, kana, Bopomofo,
+    /// and ideographs up to U+9FFF (Korean's syllables, which are written
+    /// with spaces, come after); Yi; the CJK compatibility ideographs and
+    /// forms; the halfwidth and fullwidth forms; and the ideographs of
+    /// planes 2 and 3.
+    private static let wordsOfTheirOwn: [ClosedRange<UInt32>] = [
+        0x200B...0x200B, 0x2E80...0x9FFF, 0xA000...0xA4CF, 0xF900...0xFAFF, 0xFE30...0xFE4F,
+        0xFF00...0xFFEF, 0x20000...0x3FFFF,
+    ]
+
+    /// Whether the character `value` is a word of its own (`wordsOfTheirOwn`).
+    private static func isWordOfItsOwn(_ value: UInt32) -> Bool {
+        wordsOfTheirOwn.contains { $0.contains(value) }
+    }
+
+    /// The Unicode scalar value of the UTF-8 character that begins at byte
+    /// `index` of `text`, or nil when the bytes there begin none.
+    private static func scalarValue(at index: Int, in text: [UInt8]) -> UInt32? {
+        let lead = text[index]
+        let length = lead < 0x80 ? 1 : lead >= 0xF8 ? 0 : lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC0 ? 2 : 0
+        guard length > 0, index + length <= text.count else { return nil }
+        // The lead byte's own bits of the value, then six from each continuation byte.
+        var value = UInt32(lead & (0xFF >> (length == 1 ? 1 : length + 1)))
+        for byte in text[(index + 1)..<(index + length)] {
+            guard isContinuation(byte) else { return nil }
+            value = value << 6 | UInt32(byte & 0x3F)
+        }
+        return value
+    }
+
+    /// Where the character that ends just before byte `end` of `text`
+    /// begins: back over its UTF-8 continuation bytes, three at most.
+    private static func characterStart(before end: Int, in text: [UInt8]) -> Int {
+        var start = end - 1
+        while start > 0, end - start < 4, isContinuation(text[start]) { start -= 1 }
+        return start
+    }
+
+    /// Whether `byte` continues a UTF-8 character (10xxxxxx) rather than beginning one.
+    private static func isContinuation(_ byte: UInt8) -> Bool {
+        byte & 0xC0 == 0x80
     }
 
     /// The bytes of `text[range]` with an anchor written at each of
