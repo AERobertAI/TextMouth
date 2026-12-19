@@ -1775,6 +1775,7 @@ targets:
       - TextMouthProductionTests/PhoneExportQuestionTests.swift
       - TextMouthProductionTests/PhoneExportSpeechTests.swift
       - TextMouthProductionTests/PhoneFocusRequestsTests.swift
+      - TextMouthProductionTests/PhoneFolderSettingsTests.swift
       - TextMouthProductionTests/PhoneFolderVocabularyTests.swift
       - TextMouthProductionTests/PhoneGoToModelTests.swift
       - TextMouthProductionTests/PhoneHeadingsModelTests.swift
