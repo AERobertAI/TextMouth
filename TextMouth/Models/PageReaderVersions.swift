@@ -226,8 +226,12 @@ enum PageReaderVersions {
             // where calibre cut a paragraph in two leaves it whole. A
             // KF8 book's generated contents is found before any anchor goes
             // in, so a page inside one of its links no longer has it read
-            // aloud (B73). Every .mobi book is read again once more.
-            return "1.1.1"
+            // aloud (B73). At "1.1.2" a page from a page file begins at its
+            // word in Chinese, Japanese, and Thai too, by the rule every
+            // place shares (`String.wordRange(at:within:)`): at "1.1.1" it
+            // could begin inside a word, or at its phrase (B81). Every .mobi
+            // book is read again once more.
+            return "1.1.2"
         case .kfx:
             // A KFX book (FMT52) has pages when it carries a print page
             // list; one named APPROXIMATE_PAGE_LIST is a machine's guess and
