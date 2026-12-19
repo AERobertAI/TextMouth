@@ -144,9 +144,11 @@ final class PhoneReaderModelTests: XCTestCase {
         model.perform(forward)
         XCTAssertEqual(reader.currentChapterIndex, 1)
         XCTAssertEqual(reader.currentCharacterOffset, 0)
-        model.moveOnScreen(forward: true, unit: .sentence, source: .command)
+        // From a chapter start a backward sentence crosses to the prior
+        // chapter's final sentence, while a heading would land at its start.
         model.perform(try XCTUnwrap(model.description(of: .skipBackward)?.actions.first))
-        XCTAssertEqual(reader.currentCharacterOffset, 0)
+        XCTAssertEqual(reader.currentChapterIndex, 0)
+        XCTAssertEqual(model.description(of: .play)?.value, "It fell by evening.")
     }
 
     // MARK: - Navigation Unit and Speed

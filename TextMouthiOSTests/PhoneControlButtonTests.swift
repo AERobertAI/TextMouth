@@ -1,6 +1,8 @@
+import Combine
 import UIKit
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// `PhoneControlButton`, the UIKit button under each of the reader's controls,
 /// in the iPhone app's own process. VoiceOver reads its getters, so each word
@@ -190,6 +192,42 @@ final class PhoneControlButtonTests: XCTestCase {
         XCTAssertEqual(button.accessibilityCustomActions?.first?.name, "Skip forward: 60 seconds")
         XCTAssertEqual(button.changedSkipWords(first, focused: false), [])
         XCTAssertEqual(button.changedSkipWords(first, focused: true), [])
+    }
+
+    /// Exercise the actual iOS hooks without registering a system command.
+    /// Neither structural move has a destination, so the answer identifies
+    /// both its direction and its step without playing anything.
+    func testRemoteHooksFollowTheReceivingReader() {
+        let book = Book(title: "Notes", format: .txt, filePath: "/tmp/\(UUID().uuidString)-notes.txt", md5Hash: UUID().uuidString)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        let reader = ReaderViewModel(
+            book: book, libraryViewModel: library,
+            settingsViewModel: SettingsViewModel(initializeServices: false)
+        )
+        reader.content = DocumentContent(
+            title: book.title, author: book.author, chapters: [Chapter(title: "One", text: "A single sentence.", headings: [])]
+        )
+        reader.isLoading = false
+        let store = makeSandboxedPreferences("PhoneSkipCommands")
+        var words: [String] = []
+        let model = PhoneReaderModel(
+            currentReader: { reader }, readers: Empty<ReaderViewModel?, Never>().eraseToAnyPublisher(),
+            playOrPause: {}, preferences: store, post: { words.append($0.message) },
+            schedule: { _, work in work() }
+        )
+        PhoneDefaults.setStep(.seconds30, isAudio: false, forward: true, secondary: false, in: store)
+        PhoneDefaults.setStep(.seconds10, isAudio: false, forward: false, secondary: false, in: store)
+        XCTAssertEqual(reader.phoneRemoteCommandPolicy.preferredIntervals(for: .skipForward), [30])
+        XCTAssertEqual(reader.phoneRemoteCommandPolicy.preferredIntervals(for: .skipBackward), [10])
+        model.choose(.heading, direction: .forward)
+        XCTAssertFalse(reader.phoneRemoteCommandPolicy.isEnabled(.skipForward))
+        XCTAssertTrue(reader.phoneRemoteCommandPolicy.isEnabled(.nextTrack))
+        XCTAssertEqual(reader.phoneRemoteCommandPolicy.preferredIntervals(for: .skipBackward), [10])
+        model.choose(.subheading, direction: .backward)
+        reader.phoneHooks.moveForward?()
+        reader.phoneHooks.moveBackward?()
+        XCTAssertEqual(words, ["No next heading.", "No previous subheading."])
     }
 
     // MARK: - The Visible Title
