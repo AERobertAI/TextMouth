@@ -230,6 +230,22 @@ final class FeedInfoUITests: TextMouthUITestCase {
         XCTAssertTrue(button(beginning: "Ridges and valleys, Not Downloaded", in: app).exists, "The other episode changed:\n\(app.debugDescription)")
     }
 
+    /// Book Actions reaches the same sheet without leaving the episode.
+    /// A successful move keeps this paused reader open and removes the command.
+    func testMoveFromBookActionsLeavesTheEpisodeOpenAsALibraryBook() throws {
+        try requireSound("Typing the feed's address")
+        let app = try launchWithTheStandInFeed()
+        _ = try openTheNewestEpisode(in: app)
+        let heading = "Move “\(StandInFeed.newestEpisode)” to Library"
+        let sheet = try openReaderSheet("Move to Library…", titled: heading, waitingFor: "Move", in: app)
+        assertOrder([heading, "Cancel", "Move", "Destination folder"], in: sheet)
+        app.buttons["Move"].tap()
+        XCTAssertTrue(app.navigationBars[heading].waitForNonExistence(timeout: Self.patience), app.debugDescription)
+        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: Self.patience), "The paused reader was lost")
+        tap(app.buttons["Book Actions"], until: app.buttons["Book Info"], in: app, what: "Book Actions after moving")
+        XCTAssertFalse(app.buttons["Move to Library…"].exists, "The reader still offers to move a library book")
+    }
+
     /// Subscribes to the stand-in feed, opens its folder, and opens its newest episode, which downloads it and opens the
     /// reader on it; Play is never pressed. Returns the episode's row as it was before the download, "Not Downloaded",
     /// for a test that goes back to the folder to wait for that row to go.

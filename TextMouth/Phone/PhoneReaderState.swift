@@ -279,6 +279,8 @@ enum PhoneBookActionCommand: Hashable, Sendable, CaseIterable {
     /// where it works. For every text book, first of these commands, as the
     /// one used most.
     case goToSpokenPassage
+    /// Move to Library… (FR101) makes a feed download a library book in place.
+    case moveToLibrary
     /// Edit Audio… (FR61): closes the reader and opens its audiobook in the
     /// audio editor, as the command of the book's Library row does.
     case editAudio
@@ -305,6 +307,7 @@ enum PhoneBookActionCommand: Hashable, Sendable, CaseIterable {
     var title: String {
         switch self {
         case .goToSpokenPassage: return ShortcutAction.goToSpokenPassage.title
+        case .moveToLibrary: return ShortcutAction.moveToLibrary.title
         case .editAudio: return AudioEditorWording.editAudioCommand
         case .transcribe: return TranscriptionWording.transcribeCommandTitle
         case .retranscribe: return TranscriptionWording.retranscribeCommandTitle
@@ -330,6 +333,7 @@ enum PhoneBookActionCommand: Hashable, Sendable, CaseIterable {
     func isOffered(for book: Book, isTranscribed: Bool = false) -> Bool {
         switch self {
         case .goToSpokenPassage: return !book.format.isAudio
+        case .moveToLibrary: return book.isFeedItem
         case .editAudio: return LibraryAudioCommand.isAudioEditable(book)
         case .transcribe: return LibraryAudioCommand.isTranscribable(book) && !isTranscribed
         case .retranscribe, .deleteTranscript: return LibraryAudioCommand.isTranscribable(book) && isTranscribed
@@ -340,7 +344,8 @@ enum PhoneBookActionCommand: Hashable, Sendable, CaseIterable {
     }
 
     /// The commands the menu offers for `book`, in its order: for a text
-    /// book, Go to Spoken Passage first (FR78); Edit Audio… right after
+    /// book, Go to Spoken Passage first (FR78), then Move to Library… for a
+    /// feed download (first for an episode). Edit Audio… comes right after
     /// Export this book, as on the Library row, then the transcript
     /// commands in the Mac's Book menu's order (Transcribe Audio… or
     /// Retranscribe Audio…, Attach Transcript…, Delete Transcript…), then
@@ -358,7 +363,7 @@ enum PhoneBookActionCommand: Hashable, Sendable, CaseIterable {
         case .transcribe: return .transcribe([book])
         case .retranscribe: return .retranscribe(book)
         case .deleteTranscript: return .deleteTranscript(book)
-        case .goToSpokenPassage, .attachTranscript, .describePictures, .reloadFromWeb: return nil
+        case .goToSpokenPassage, .moveToLibrary, .attachTranscript, .describePictures, .reloadFromWeb: return nil
         }
     }
 }

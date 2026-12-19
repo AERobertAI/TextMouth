@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
 @testable import TextMouthFeeds
+@testable import TextMouthParsers
 
 /// What the iPhone adds to the feed reader (FR53, phase F1): the hub that opens
 /// the Add Feed sheet once the Add to Library sheet has closed and hands a row's
@@ -244,6 +245,59 @@ final class PhoneFeedsHubTests: XCTestCase {
     }
 
     // MARK: - Move to Library…'s Sheet (Phase F4)
+
+    /// A reader uses the row's request and hears only its own closing.
+    /// A stale menu cannot redirect the move to a replacement download.
+    func testReaderMoveChecksTheOpenBookAndReturnsFocusOnlyToItsOpener() async throws {
+        let model = library(folders: ["Saved"])
+        var environment = FeedEnvironment.app
+        environment.records = .folder(try makeSandboxDirectory("ReaderMove"))
+        environment.finishedBooksSource = nil
+        model.feedEngine = FeedCenter(environment: environment)
+        let feed = Feed(
+            feedURL: try XCTUnwrap(URL(string: "https://feeds.textmouth.test/reader.xml")),
+            folderID: UUID(), subscribedDate: Date()
+        )
+        let link = FeedBookLink(feedID: feed.id, itemID: "guid:fares")
+        let article = Book(
+            title: "Fares", format: .txt, filePath: "/nowhere/Fares.tmb/fares.txt", md5Hash: "fares",
+            tmbDirectoryName: "Fares.tmb", feedLink: link
+        )
+        model.library.books.append(article)
+        let item = FeedItem(id: link.itemID, title: article.title, firstSeen: Date(), state: .downloaded(bookID: article.id))
+        let store = model.feeds.store
+        store.add(FeedRecord(feed: feed, items: [item]))
+        await store.flush()
+
+        let hub = PhoneFeedsHub()
+        var readers: [UUID] = []
+        var rows: [Bool] = []
+        var refusals: [String] = []
+        hub.presenter.announce = { message, _ in refusals.append(message) }
+        let reader = hub.readerMoveClosings.sink { readers.append($0) }
+        let row = hub.moveToLibrarySheetClosings.sink { rows.append($0) }
+        defer { reader.cancel(); row.cancel() }
+
+        hub.moveFromReader(article, in: model)
+        let request = try XCTUnwrap(hub.presenter.moveToLibrary)
+        XCTAssertEqual(request.books.map(\.id), [article.id])
+        XCTAssertEqual(request.hint, FeedWording.moveToLibraryHint(count: 1, noun: .article))
+        XCTAssertTrue(readers.isEmpty, "focus moved before Cancel")
+        hub.presenter.moveToLibrary = nil
+        hub.moveToLibrarySheetClosed()
+        XCTAssertEqual(readers, [article.id])
+        XCTAssertTrue(rows.isEmpty)
+
+        store.updateItem(link.itemID, of: feed.id) { $0.state = .downloaded(bookID: UUID()) }
+        await store.flush()
+        hub.moveFromReader(article, in: model)
+        XCTAssertFalse(hub.isMovingToLibrary)
+        XCTAssertEqual(refusals, [FeedWording.nothingToMoveToLibrary])
+        // The next closing, from a row, must never return focus to the reader.
+        hub.moveToLibrarySheetClosed()
+        XCTAssertEqual(readers, [article.id])
+        XCTAssertEqual(rows, [false])
+    }
 
     /// The hub tells the Library screens of each closing of Move to Library…'s sheet once, and whether the sheet moved
     /// anything; focus follows the moved row on this word, the sheet's own closing, and never on a delay. What the

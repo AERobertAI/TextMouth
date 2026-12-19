@@ -30,6 +30,26 @@ final class PhoneReaderControlsTests: XCTestCase {
         XCTAssertEqual(PhoneReaderControl.grid().last, .showTextAs)
     }
 
+    /// Only the row in a feed has a move, for either kind of download.
+    /// Applying the library's new location to the same book removes it.
+    func testBookActionsOffersTheFeedMoveUntilTheBookIsInTheLibrary() {
+        let move = PhoneBookActionCommand.moveToLibrary
+        XCTAssertEqual(move.title, "Move to Library…")
+        for format in [BookFormat.audio, .txt] {
+            var book = Book(
+                title: "Transit", format: format, filePath: "/nowhere/Transit.tmb/item", md5Hash: "transit",
+                tmbDirectoryName: "Transit.tmb", feedLink: FeedBookLink(feedID: UUID(), itemID: "guid:transit")
+            )
+            XCTAssertEqual(move.title, FeedWording.title(of: .moveToLibrary, isArticle: !format.isAudio))
+            let commands = PhoneBookActionCommand.commands(for: book)
+            XCTAssertEqual(commands.filter { $0 == move }, [move])
+            XCTAssertEqual(commands.first, format.isAudio ? move : .goToSpokenPassage)
+            XCTAssertNil(move.audioCommand(for: book))
+            book.feedLink = nil
+            XCTAssertFalse(PhoneBookActionCommand.commands(for: book).contains(move))
+        }
+    }
+
     // MARK: - Next and Previous in Folder and in Reading List (FR88)
 
     /// A book read from the Reading List has the list's two moves on its

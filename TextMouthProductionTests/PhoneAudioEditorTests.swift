@@ -521,8 +521,9 @@ final class PhoneAudioEditorTests: XCTestCase {
         XCTAssertEqual(PhoneBookActionCommand.goToSpokenPassage.title, ShortcutAction.goToSpokenPassage.title)
         XCTAssertEqual(
             PhoneBookActionCommand.allCases,
-            [.goToSpokenPassage, .editAudio, .transcribe, .retranscribe, .attachTranscript, .deleteTranscript, .describePictures, .reloadFromWeb],
-            "Go to Spoken Passage first, for every text book (FR78); Edit Audio… after it, then the transcript commands (DR27); Reload from Web last (FR69)"
+            [.goToSpokenPassage, .moveToLibrary, .editAudio, .transcribe, .retranscribe, .attachTranscript,
+             .deleteTranscript, .describePictures, .reloadFromWeb],
+            "Go to Spoken Passage first, then Move to Library… or Edit Audio…, then the transcript commands (DR27); Reload from Web last (FR69)"
         )
         XCTAssertEqual(PhoneBookActionCommand.commands(for: PhoneLibraryFixture.book("Emma")), [.goToSpokenPassage])
     }

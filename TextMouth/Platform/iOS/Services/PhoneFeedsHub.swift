@@ -145,6 +145,20 @@ final class PhoneFeedsHub {
 
     // MARK: - Move to Library…'s Sheet
 
+    /// A reader's closing returns focus to Book Actions, even on Cancel.
+    /// Library rows have their own focus requests and never receive this signal.
+    let readerMoveClosings = PassthroughSubject<UUID, Never>()
+    private var readerMoveBookID: UUID?
+
+    /// Enter the Library row's command at the point where it has resolved
+    /// the book. The presenter rechecks the download by book ID, so a stale
+    /// menu cannot move another download of the same feed item.
+    func moveFromReader(_ book: Book, in library: LibraryViewModel) {
+        guard !isMovingToLibrary else { return }
+        presenter.requestMoveToLibrary([book], in: context(in: library))
+        readerMoveBookID = presenter.moveToLibrary?.books.first?.id
+    }
+
     /// Whether Move to Library…'s sheet is open, or was opened by the command just run: a row whose command opened none
     /// (nothing of it was left to move, which the runner says) has no sheet to wait for.
     var isMovingToLibrary: Bool {
@@ -157,12 +171,17 @@ final class PhoneFeedsHub {
     }
 
     /// Once Move to Library…'s sheet has closed, which the root reports from the sheet's `onDismiss`:
-    /// - tells every Library screen, once, with whether the sheet moved anything, so the screen whose row asked sends
+    /// - returns focus to the originating reader, or tells the Library screens whether the sheet moved anything, so the screen whose row asked sends
     ///   VoiceOver's focus after the row (`PhoneFeedFocusRequest`): this closing is the state that focus waits on;
     /// - then says what the move did, a moment later and queued after VoiceOver's own speech (`PhoneAnnouncer`), so
     ///   the row focus lands on is read first and never cuts the sentence off. A cancelled sheet says nothing.
     func moveToLibrarySheetClosed() {
-        moveToLibrarySheetClosings.send(afterMoveToLibrary.pending != nil)
+        if let id = readerMoveBookID {
+            readerMoveBookID = nil
+            readerMoveClosings.send(id)
+        } else {
+            moveToLibrarySheetClosings.send(afterMoveToLibrary.pending != nil)
+        }
         afterMoveToLibrary.sheetDidClose { PhoneAnnouncer.say($0) }
     }
 

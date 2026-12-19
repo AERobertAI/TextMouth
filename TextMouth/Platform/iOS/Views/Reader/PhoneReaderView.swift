@@ -100,6 +100,12 @@ struct PhoneReaderView: View {
                 guard closing.origin == .reader, session.reader?.book.id == closing.bookID else { return }
                 returnFocus(to: PhoneReaderControl.bookActions.focusKind)
             }
+            // Move to Library… belongs to the root. A different book may
+            // have started while the sheet was up, so leave its focus alone.
+            .onReceive(PhoneFeedsHub.shared.readerMoveClosings) { id in
+                guard session.reader?.book.id == id else { return }
+                returnFocus(to: PhoneReaderControl.bookActions.focusKind)
+            }
             // The same reader keeps the same watch on its timer; the next book's is a new one.
             .task(id: session.reader.map(ObjectIdentifier.init)) {
                 timer.watch(session.reader?.sleepTimerService)
@@ -361,6 +367,10 @@ struct PhoneReaderView: View {
         switch command {
         case .goToSpokenPassage:
             model.goToSpokenPassage()
+        case .moveToLibrary:
+            // A book can end between building the menu and dismissing it.
+            guard model.reader === reader else { return }
+            PhoneFeedsHub.shared.moveFromReader(book, in: library)
         case .editAudio:
             AudioEditorLauncher.edit(book, in: library, from: nil)
         case .transcribe, .retranscribe, .deleteTranscript:
