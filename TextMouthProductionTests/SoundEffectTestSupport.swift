@@ -15,5 +15,5 @@ import Foundation
 /// `HeldSoundEffectPlayer`, which records them.
 actor SilentSoundEffectPlayer: SoundEffectPlaying {
     /// Plays nothing.
-    func play(contentsOf url: URL, volume: Float) {}
+    func play(contentsOf url: URL, volume: Float, allowed: @Sendable () -> Bool) {}
 }

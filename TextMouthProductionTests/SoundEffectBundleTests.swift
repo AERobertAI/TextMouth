@@ -72,6 +72,34 @@ final class SoundEffectBundleTests: XCTestCase {
         XCTAssertEqual(sounds.chosenSound(for: .skipForward), "tm-dip")
     }
 
+    /// Pending requests stay cancelled after a recording closes. A
+    /// fresh request after release may sound again.
+    func testRecordingDropsPendingAndNewEffects() throws {
+        let access = SoundEffectAccess()
+        let pending = try XCTUnwrap(access.permission())
+        XCTAssertTrue(pending())
+        access.setHeld(true)
+        XCTAssertFalse(pending())
+        XCTAssertNil(access.permission())
+        access.setHeld(false)
+        XCTAssertFalse(pending())
+        let fresh = try XCTUnwrap(access.permission())
+        XCTAssertTrue(fresh())
+    }
+
+    /// Include both signed extremes and a nonzero header so treating the
+    /// bytes as unsigned or scaling the header cannot pass.
+    func testVolumeScalesOnlyTheSamples() {
+        let header = Data(repeating: 42, count: 44)
+        let wave = header + Data([0, 128, 255, 127, 0, 0])
+        XCTAssertEqual(SoundEffectSamples.scaled(wave, volume: 1), wave)
+        XCTAssertEqual(SoundEffectSamples.scaled(wave, volume: 0.5), header + Data([0, 192, 0, 64, 0, 0]))
+        XCTAssertNil(SoundEffectSamples.scaled(wave, volume: 0))
+        XCTAssertNil(SoundEffectSamples.scaled(wave, volume: .nan))
+        XCTAssertNil(SoundEffectSamples.scaled(header, volume: 0.5))
+        XCTAssertNil(SoundEffectSamples.scaled(wave.dropLast(), volume: 0.5))
+    }
+
     /// Read the app's resources independently of the service's list.
     func testEveryCueFitsAndItsSamplesMatchTheScore() throws {
         var bytes = 0

@@ -125,6 +125,22 @@ final class PhoneRecordingInputsTests: XCTestCase {
         ))
     }
 
+    /// Check the iPhone wiring without calling the sound server. Both
+    /// event and preview use the same handoff, outside the book session.
+    func testEffectsRespectTheEntireRecordingHold() throws {
+        let session = try source("Platform/iOS/Services/PhoneAudioSession.swift")
+        XCTAssertTrue(session.contains("SoundEffectAccess.shared.setHeld(true)\n        setRecordingCategory()"))
+        XCTAssertTrue(session.contains("guard recordingHolds == 0 else { return }\n        configure()\n        SoundEffectAccess.shared.setHeld(false)"))
+        let service = try source("Services/SoundEffectService.swift")
+        XCTAssertTrue(service.contains("guard let allowed = SoundEffectAccess.shared.permission()"))
+        XCTAssertTrue(service.contains("guard allowed() else"))
+        XCTAssertTrue(service.contains("AudioServicesPlaySystemSoundWithCompletion(identifier, cleanup)"))
+        XCTAssertFalse(service.contains("AVAudioSession"))
+        XCTAssertFalse(service.contains("activateForPlayback("))
+        XCTAssertFalse(try source("Platform/iOS/Services/PhoneRecordingAudioSource+System.swift")
+            .contains("setAllowHapticsAndSystemSoundsDuringRecording(true)"))
+    }
+
     /// While the audio session is held for recording, no book may start, the
     /// session is not let go when the app leaves the screen, a media reset
     /// sets the recording category again, and the Record screen hears the

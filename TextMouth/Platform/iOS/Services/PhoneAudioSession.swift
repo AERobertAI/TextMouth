@@ -335,6 +335,9 @@ final class PhoneAudioSession {
     func beginRecordingHold() {
         recordingHolds += 1
         guard recordingHolds == 1 else { return }
+        // Invalidate pending effects before enabling input, even when
+        // setting the category fails and the user retries.
+        SoundEffectAccess.shared.setHeld(true)
         setRecordingCategory()
     }
 
@@ -345,6 +348,7 @@ final class PhoneAudioSession {
         recordingHolds -= 1
         guard recordingHolds == 0 else { return }
         configure()
+        SoundEffectAccess.shared.setHeld(false)
     }
 
     /// Sets the record-and-play category, logging a failure, which leaves

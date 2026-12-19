@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 #else
+import AudioToolbox
 import UIKit
 #endif
 import AVFoundation
@@ -112,19 +113,64 @@ enum BundledSoundWording {
 
 // MARK: - Playing a Sound, Off the Main Thread
 
+/// A recording hold invalidates even requests already handed to the sound
+/// queue. Never hold this lock across file I/O or a system call: a slow
+/// effect cannot delay the recorder. The phone session counts nested holds.
+final class SoundEffectAccess: Sendable {
+    static let shared = SoundEffectAccess()
+    private let state = OSAllocatedUnfairLock(initialState: (held: false, generation: UInt64(0)))
+
+    /// Called on the first hold and last release, including punch-in.
+    func setHeld(_ held: Bool) {
+        state.withLock {
+            $0.held = held
+            if held { $0.generation &+= 1 }
+        }
+    }
+
+    /// Capture the current generation at request time and check it again
+    /// immediately before submission. Nothing waits for a hold to end.
+    func permission() -> (@Sendable () -> Bool)? {
+        let snapshot = state.withLock { $0 }
+        guard !snapshot.held else { return nil }
+        return { [state] in state.withLock { $0.generation == snapshot.generation } }
+    }
+}
+
+/// The system sound server has no volume knob per effect. Scale the
+/// generator's fixed-format 16-bit PCM, leaving the WAVE header intact.
+/// This only sees our bundle resources, never files from the library.
+enum SoundEffectSamples {
+    /// Silence needs neither a temp file nor a call to the sound server.
+    static func scaled(_ wave: Data, volume: Float) -> Data? {
+        let header = 44
+        guard volume.isFinite, volume > 0, wave.count > header, wave.count.isMultiple(of: 2) else { return nil }
+        guard volume < 1 else { return wave }
+        var result = wave
+        result.withUnsafeMutableBytes { (bytes: UnsafeMutableRawBufferPointer) in
+            for offset in stride(from: header, to: bytes.count, by: 2) {
+                let sample = bytes.loadUnaligned(fromByteOffset: offset, as: Int16.self)
+                let scaled = Int16((Float(sample) * volume).rounded())
+                bytes.storeBytes(of: scaled, toByteOffset: offset, as: Int16.self)
+            }
+        }
+        return result
+    }
+}
+
 /// Plays a sound effect's file, on the sound effects' own serial queue
 /// (`SoundEffectService`), never on the main thread. A play may take as long
 /// as the system's audio takes to start it, or never return: only that queue
 /// waits for it.
 protocol SoundEffectPlaying: Actor {
     /// Play the sound in the file at `url` at `volume`, from 0 to 1.
-    func play(contentsOf url: URL, volume: Float)
+    func play(contentsOf url: URL, volume: Float, allowed: @Sendable () -> Bool)
 }
 
-/// Plays sound effects through AVFoundation's `AVAudioPlayer`, on a serial
+/// Plays effects through the iOS UI sound server or the Mac's player on a serial
 /// queue of its own: the actor's executor (B07).
 ///
-/// `AVAudioPlayer` is used because nothing ties it to the main thread.
+/// On the Mac, `AVAudioPlayer` is used because nothing ties it to the main thread.
 /// AppKit's `NSSound`, which played the sounds before, is built on it
 /// (`-[NSSound play]` calls `-[AVAudioPlayer play]`), and AppKit's thread
 /// safety summary names no sound class as safe off the main thread. On
@@ -140,17 +186,54 @@ actor SystemSoundEffectPlayer: SoundEffectPlaying {
         queue.asUnownedSerialExecutor()
     }
 
+    #if os(iOS)
+    /// The reader's nonmixing playback session could interrupt another
+    /// app even for an idle preview. UI sounds respect Silent mode and
+    /// leave the session alone. iOS also suppresses system sounds while
+    /// capturing input (allowHapticsAndSystemSoundsDuringRecording stays
+    /// false), including the boundary after the final permission check.
+    func play(contentsOf url: URL, volume: Float, allowed: @Sendable () -> Bool) {
+        guard allowed(), volume > 0,
+              let wave = try? Data(contentsOf: url),
+              let samples = SoundEffectSamples.scaled(wave, volume: volume) else { return }
+
+        // The server requires a file URL. Give each request its own small
+        // file until completion so a volume change cannot affect a cue.
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".wav")
+        do {
+            try samples.write(to: file, options: .atomic)
+        } catch {
+            return
+        }
+        var identifier: SystemSoundID = 0
+        guard AudioServicesCreateSystemSoundID(file as CFURL, &identifier) == noErr else {
+            try? FileManager.default.removeItem(at: file)
+            return
+        }
+        let cleanup: @Sendable () -> Void = { [identifier] in
+            AudioServicesDisposeSystemSoundID(identifier)
+            try? FileManager.default.removeItem(at: file)
+        }
+        guard allowed() else {
+            cleanup()
+            return
+        }
+        AudioServicesPlaySystemSoundWithCompletion(identifier, cleanup)
+    }
+    #else
     /// The players still sounding. A player released while it plays falls
     /// silent at once, so each is kept until a later play finds it done.
     private var sounding: [AVAudioPlayer] = []
 
-    func play(contentsOf url: URL, volume: Float) {
+    /// Retain each active player until its effect finishes.
+    func play(contentsOf url: URL, volume: Float, allowed: @Sendable () -> Bool) {
         sounding.removeAll { !$0.isPlaying }
         guard let player = try? AVAudioPlayer(contentsOf: url) else { return }
         player.volume = volume
         player.play()
         sounding.append(player)
     }
+    #endif
 }
 
 /// Whether a sound effect's play is under way: handed to the sound queue,
@@ -437,7 +520,8 @@ class SoundEffectService: ObservableObject {
     ///   - name: The sound's name, such as "Tink".
     ///   - purpose: What the sound was for, as the log names it.
     private func hand(_ name: String, for purpose: String) {
-        guard let file = Self.soundFile(named: name) else { return }
+        guard let allowed = SoundEffectAccess.shared.permission(),
+              let file = Self.soundFile(named: name) else { return }
         switch gate.withLock({ $0.ask(at: ProcessInfo.processInfo.systemUptime) }) {
         case .play:
             // Only Sendable values cross to the sound queue: the actor that
@@ -446,7 +530,7 @@ class SoundEffectService: ObservableObject {
             let gate = self.gate
             let volume = self.volume
             Task {
-                await player.play(contentsOf: file, volume: volume)
+                await player.play(contentsOf: file, volume: volume, allowed: allowed)
                 gate.withLock { $0.playReturned() }
             }
         case .drop(let seconds, let isFirstDrop):
