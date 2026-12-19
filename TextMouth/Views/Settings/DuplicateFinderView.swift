@@ -435,6 +435,13 @@ enum DuplicateFinderWording {
         InterfaceText.line("duplicateFinder.bookLabel", "\(book.title), by \(book.author), \(book.format.displayName), in \(book.folderPath.isEmpty ? libraryRoot : book.folderPath), added \(book.dateAdded.interfaceFormatted(date: .long, time: .omitted))")
     }
 
+    /// What a book's switch does on the iPhone, where a switch among books
+    /// to delete could seem to delete at once.
+    static var phoneSelectionHint: String {
+        // Translators: VoiceOver hint of a duplicate book's switch in the iPhone's Find Duplicate Books. The switch only selects the book: a button deletes the selected books, and asks first.
+        InterfaceText.line("duplicateFinder.phoneSelectionHint", "Selects this book for deletion. Nothing is deleted until you confirm.")
+    }
+
     /// What the sheet shows when a scan finds nothing.
     static var noDuplicates: String {
         // Translators: What Find Duplicate Books shows when a scan finds nothing.

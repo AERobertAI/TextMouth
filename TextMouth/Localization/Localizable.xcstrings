@@ -199381,6 +199381,162 @@
         }
       }
     },
+    "duplicateFinder.phoneSelectionHint" : {
+      "comment" : "VoiceOver hint of a duplicate book's switch in the iPhone's Find Duplicate Books. The switch only selects the book: a button deletes the selected books, and asks first.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يحدد هذا الكتاب للحذف. لا يُحذف شيء حتى تؤكد."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই বইটি মুছে ফেলার জন্য নির্বাচন করে। আপনি নিশ্চিত না করা পর্যন্ত কিছুই মুছে ফেলা হয় না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wählt dieses Buch zum Löschen aus. Gelöscht wird erst, wenn du es bestätigst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selects this book for deletion. Nothing is deleted until you confirm."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Selecciona este libro para eliminarlo. No se elimina nada hasta que lo confirmes."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "این کتاب را برای حذف انتخاب می‌کند. تا تأیید نکنید چیزی حذف نمی‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sélectionne ce livre pour le supprimer. Rien n’est supprimé avant votre confirmation."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "בוחר את הספר הזה למחיקה. דבר לא נמחק עד שתאשר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस पुस्तक को मिटाने के लिए चुनता है। आपके पुष्टि करने तक कुछ भी नहीं मिटाया जाता।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Memilih buku ini untuk dihapus. Tidak ada yang dihapus sebelum Anda mengonfirmasi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Seleziona questo libro da eliminare. Non viene eliminato nulla finché non confermi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このブックを削除の対象として選択します。確認するまでは何も削除されません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 책을 삭제 대상으로 선택합니다. 확인하기 전에는 아무것도 삭제되지 않습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Selecteert dit boek om te verwijderen. Er wordt niets verwijderd tot je bevestigt."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zaznacza tę książkę do usunięcia. Nic nie zostanie usunięte, dopóki nie potwierdzisz."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Seleciona este livro para excluir. Nada é excluído até você confirmar."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Выбирает эту книгу для удаления. Ничего не удаляется, пока вы не подтвердите."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Markerar boken för radering. Ingenting raderas förrän du bekräftar."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เลือกหนังสือเล่มนี้เพื่อลบ จะไม่มีอะไรถูกลบจนกว่าคุณจะยืนยัน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu kitabı silinmek üzere seçer. Siz onaylayana kadar hiçbir şey silinmez."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Вибирає цю книгу для видалення. Нічого не видаляється, доки ви не підтвердите."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس کتاب کو حذف کرنے کے لیے منتخب کرتا ہے۔ جب تک آپ تصدیق نہ کریں کچھ حذف نہیں ہوتا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chọn sách này để xóa. Không có gì bị xóa cho đến khi bạn xác nhận."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "选择这本图书以供删除。在你确认之前，不会删除任何内容。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "選取這本書以供刪除。在你確認之前，不會刪除任何內容。"
+          }
+        }
+      }
+    },
     "duplicateFinder.previousPageHint" : {
       "comment" : "VoiceOver hint of the Previous Groups button of Find Duplicate Books.",
       "extractionState" : "manual",

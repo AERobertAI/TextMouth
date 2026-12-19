@@ -869,7 +869,7 @@ private struct PhoneLibraryMaintenance: View {
             .sheet(isPresented: $finding, onDismiss: {
                 PhoneListFocus.focus(true, state: $finderFocus)
             }) {
-                DuplicateFinderView(libraryViewModel: library)
+                PhoneDuplicateFinderView(library: library)
             }
         StorageExtractionRows(library: library)
     }
