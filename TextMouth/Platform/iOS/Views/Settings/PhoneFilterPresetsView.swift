@@ -65,8 +65,7 @@ struct PhoneFilterPresetsView: View {
         .sheet(item: $draft, onDismiss: editorClosed) { draft in
             PhoneFilterPresetEditor(draft: draft, save: save)
         }
-        // A preset the listener made is gone for good after this, so it asks first, as the text rules' reset does. Cancel
-        // is first, so the safe choice is the one VoiceOver reaches first.
+        // A preset the listener made is gone for good after this, so it asks first, as the text rules' reset does.
         .alert(Words.resetAllButton, isPresented: askingToReset) {
             Button(Words.cancelButton, role: .cancel) {}
             Button(Words.resetAllButton, role: .destructive) {

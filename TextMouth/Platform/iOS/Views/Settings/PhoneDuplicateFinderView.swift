@@ -85,7 +85,6 @@ struct PhoneDuplicateFinderView: View {
                 PhoneSheetButton(title: Words.doneTitle) { dismiss() }
             }
         }
-        // Cancel is first, so the safe choice is the one VoiceOver reaches first.
         .alert(
             finder.pendingRemoval?.wording.confirmationTitle ?? "",
             isPresented: isAsking,

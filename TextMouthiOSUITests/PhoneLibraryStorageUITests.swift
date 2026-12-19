@@ -52,6 +52,18 @@ extension TextMouthUITestCase {
         tap(button, until: expected, in: app, what: label)
     }
 
+    /// Checks that `question` offers Cancel and `answer` alone. Their order
+    /// is iOS's own: Cancel comes first where the two are side by side, and
+    /// last where longer words or larger text stack them.
+    func assertOffersCancel(
+        and answer: String, in question: XCUIElement, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        XCTAssertEqual(
+            question.buttons.allElementsBoundByIndex.map { $0.label }.sorted(), ["Cancel", answer].sorted(),
+            "The question's buttons", file: file, line: line
+        )
+    }
+
     /// Makes two books by one author, opens Find Duplicate Books, and scans
     /// by author alone, which lists the two as one group; returns their rows.
     /// It types the books, so the caller first asks whether sound is allowed
@@ -92,8 +104,7 @@ final class PhoneLibraryStorageUITests: TextMouthUITestCase {
     /// criteria under their heading, the scan button, and the line saying
     /// there has been no scan, and passes the audit. A scan of an empty
     /// library says it found nothing, with nothing to delete. Done returns to
-    /// Settings, whose Redo Text Extraction asks first, Cancel before the
-    /// answer that starts it.
+    /// Settings, whose Redo Text Extraction asks first.
     func testTheFinderReadsInOrderAndRedoAsksFirst() throws {
         let app = try launch(sendingTheBook: false)
         openSettings(in: app)
@@ -120,9 +131,7 @@ final class PhoneLibraryStorageUITests: TextMouthUITestCase {
 
         let question = app.alerts[StorageScreen.redoQuestion]
         try pressInSettings(StorageScreen.redoExtraction, until: question, in: app)
-        XCTAssertEqual(
-            question.buttons.allElementsBoundByIndex.map { $0.label }, ["Cancel", StorageScreen.redoAnswer], "The question's buttons"
-        )
+        assertOffersCancel(and: StorageScreen.redoAnswer, in: question)
         question.buttons["Cancel"].tap()
         XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "Cancel left the question up")
     }
@@ -143,9 +152,7 @@ final class PhoneLibraryStorageUITests: TextMouthUITestCase {
         let question = app.alerts[StorageScreen.deleteQuestion]
         try swipeThroughTheList(of: app, towardTheEnd: false) { delete.exists && delete.isHittable }
         tap(delete, until: question, in: app, what: StorageScreen.deleteSelected)
-        XCTAssertEqual(
-            question.buttons.allElementsBoundByIndex.map { $0.label }, ["Cancel", StorageScreen.deleteAnswer], "The question's buttons"
-        )
+        assertOffersCancel(and: StorageScreen.deleteAnswer, in: question)
         keepScreenshot(of: app, named: "Find Duplicate Books, its question")
         question.buttons["Cancel"].tap()
         XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "Cancel left the question up")
@@ -178,8 +185,8 @@ final class PhoneLibraryStorageUITests: TextMouthUITestCase {
     /// Filter Presets reads its title and Done, what the presets are, Add
     /// Preset, Reset All to Defaults, and TextMouth's presets in their order,
     /// and passes the audit. Add Preset opens an empty editor, in order and
-    /// audited too, which Cancel closes. Reset All to Defaults asks first,
-    /// Cancel before the answer that resets. Done returns to Settings.
+    /// audited too, which Cancel closes. Reset All to Defaults asks first.
+    /// Done returns to Settings.
     func testFilterPresetsReadInOrderAndResetAsksFirst() throws {
         let app = try launch(sendingTheBook: false)
         openSettings(in: app)
@@ -207,9 +214,7 @@ final class PhoneLibraryStorageUITests: TextMouthUITestCase {
 
         let question = app.alerts[StorageScreen.resetPresets]
         tap(app.buttons[StorageScreen.resetPresets], until: question, in: app, what: StorageScreen.resetPresets)
-        XCTAssertEqual(
-            question.buttons.allElementsBoundByIndex.map { $0.label }, ["Cancel", StorageScreen.resetPresets], "The question's buttons"
-        )
+        assertOffersCancel(and: StorageScreen.resetPresets, in: question)
         question.buttons["Cancel"].tap()
         XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "Cancel left the question up")
         app.buttons["Done"].tap()

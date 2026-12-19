@@ -93,8 +93,7 @@ struct PhoneLibraryMaintenance: View {
         }
     }
 
-    /// Redo Text Extraction, with its question, whose Cancel is first, so
-    /// the safe choice is the one VoiceOver reaches first.
+    /// Redo Text Extraction, with its question.
     private var redoButton: some View {
         PhoneActionButton(title: Words.redoExtractionTitle) {
             editedBooks = library.editedBooksRedoReplaces
