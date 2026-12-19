@@ -26,6 +26,15 @@ struct SyncStamp: Comparable, Hashable, Codable, Sendable {
     static func < (lhs: SyncStamp, rhs: SyncStamp) -> Bool {
         (lhs.wall, lhs.counter, lhs.device) < (rhs.wall, rhs.counter, rhs.device)
     }
+
+    /// The first stamp after this one, made by `device`: for an entry that is to win over the one stamped with
+    /// this, and over nothing that was made later. The next millisecond takes over from a spent counter (never in
+    /// practice).
+    func next(by device: String) -> SyncStamp {
+        counter < UInt32.max
+            ? SyncStamp(wall: wall, counter: counter + 1, device: device)
+            : SyncStamp(wall: wall + 1, counter: 0, device: device)
+    }
 }
 
 /// A device's hybrid logical clock: stamps its changes, and moves past each
@@ -47,12 +56,9 @@ struct SyncClock: Codable, Sendable {
         if milliseconds > last.wall {
             // The clock moved on: a fresh millisecond starts its counter again.
             last = SyncStamp(wall: milliseconds, counter: 0, device: last.device)
-        } else if last.counter == UInt32.max {
-            // The counter is spent (never in practice): the next millisecond takes over.
-            last = SyncStamp(wall: last.wall + 1, counter: 0, device: last.device)
         } else {
             // The same millisecond, or a clock set back: the counter orders the change.
-            last = SyncStamp(wall: last.wall, counter: last.counter + 1, device: last.device)
+            last = last.next(by: last.device)
         }
         return last
     }
@@ -324,7 +330,9 @@ struct SyncApplication: Sendable {
     var booksToRemove: [UUID]
     /// True when packages move, so the change goes through `performLibraryTransition`.
     var movesPackages: Bool
-    /// Entries to record, as same-named folders are folded.
+    /// Entries to record, the merge's own marks: a same-named folder was folded into another, or a later change
+    /// brought back a book or a feed that was removed. Each is stamped right after what it answers
+    /// (`SyncEngine.didApply`), so it never wins over what a person has done since on another device.
     var entriesToRecord: [SyncKey: JSONValue]
     var appliedKeys: Set<SyncKey>
     /// What the merge does to the feeds (FR56); nothing for a merge made without them.

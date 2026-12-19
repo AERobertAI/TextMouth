@@ -170,6 +170,61 @@ final class SyncTwoDeviceTests: XCTestCase {
         XCTAssertEqual(entry?.value, SyncValueCoding.id(talks.id), "what the person last chose stands")
     }
 
+    /// A folder renamed on the iPhone stays, though the Mac folded it into its own of the old name before it heard of
+    /// the new one: the fold answers the old name, so the new one is later.
+    func testAFoldNeverTakesAFolderRenamedMeanwhile() async throws {
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("two-devices-fold-rename"))
+        let onMac = SyncTestFixtures.library(folders: [BookFolder(name: "Essays")])
+        var onPhone = SyncTestFixtures.library(folders: [BookFolder(name: "Essays")])
+        // Both synced before they made their folders, so these are dated as they are made.
+        _ = try await world.sync(world.mac.engine, holding: Library())
+        _ = try await world.sync(world.phone.engine, holding: Library())
+        _ = try await world.sync(world.mac.engine, holding: onMac)
+        try await world.phone.engine.record(library: onPhone)
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+
+        onPhone.folders[0].name = "Old Essays"
+        try await world.phone.engine.record(library: onPhone)
+        let folded = try await world.sync(world.mac.engine, holding: onMac).library
+        XCTAssertEqual(folded.folders.map(\.id), onMac.folders.map(\.id), "the Mac has heard of two folders of one name")
+
+        let phone = try await world.sync(world.phone.engine, holding: onPhone)
+        _ = try await world.sync(world.phone.engine, holding: phone.library)
+        let mac = try await world.sync(world.mac.engine, holding: folded)
+        for library in [phone.library, mac.library] {
+            XCTAssertEqual(library.folders.map(\.name).sorted(), ["Essays", "Old Essays"])
+        }
+    }
+
+    /// A book deleted on the iPhone for the second time stays deleted, though the Mac, which has yet to hear of that,
+    /// still answers the first time with a change it had made since.
+    func testABookDeletedAgainStaysDeleted() async throws {
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("two-devices-deleted-again"))
+        let book = SyncTestFixtures.book(title: "Harbor Dues")
+        var onMac = SyncTestFixtures.library(books: [book])
+        try await world.mac.engine.record(library: onMac)
+        try await world.mac.engine.recordContent(SyncTestFixtures.content(of: book), for: book.id)
+        _ = try await world.sync(world.mac.engine, holding: onMac)
+        _ = try await world.sync(world.phone.engine, holding: Library())
+
+        // Deleted on the iPhone, and renamed on the Mac before that arrives: so it lives, on both.
+        _ = try await world.sync(world.phone.engine, holding: Library())
+        onMac.books[0].title = "Harbor Dues, Revised"
+        try await world.mac.engine.record(library: onMac)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        let back = try await world.sync(world.phone.engine, holding: Library()).library
+        XCTAssertEqual(back.books.map(\.title), ["Harbor Dues, Revised"])
+
+        // The second deletion waits on the iPhone while the Mac takes the first.
+        try await world.phone.engine.record(library: Library())
+        let mac = try await world.sync(world.mac.engine, holding: onMac).library
+        XCTAssertEqual(mac.books.map(\.id), [book.id])
+        _ = try await world.sync(world.phone.engine, holding: Library())
+        let after = try await world.sync(world.mac.engine, holding: mac)
+        XCTAssertEqual(after.library.books, [])
+    }
+
     /// The third device gets the iPhone's book before the Mac's folder it is in, and records once in between
     /// (B117). The book is there at once, at the top level, and moves into its folder when that arrives; the
     /// device never sends the top level as a move.

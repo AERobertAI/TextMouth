@@ -60,6 +60,8 @@ private struct PendingChange {
     var recovering = false
     /// A package predating this device's recorded checkpoint.
     var olderCopy = false
+    /// For a mark the merge itself makes, the stamp of what it answers: it comes right after that.
+    var answers: SyncStamp?
 }
 
 /// The sync engine for one store on one device: the device's own files, the
@@ -208,7 +210,9 @@ actor SyncEngine {
         let outgoing = pairs.compactMap { pair -> SyncEntry? in
             let time = now()
             let stamp: SyncStamp
-            if joining || pair.recovering || pair.olderCopy || (joinsSharedValues && pair.key.isSharedValue) {
+            if let answered = pair.answers {
+                stamp = answered.next(by: deviceID)
+            } else if joining || pair.recovering || pair.olderCopy || (joinsSharedValues && pair.key.isSharedValue) {
                 stamp = SyncMerge.joiningStamp(for: pair.key, value: pair.value, device: deviceID, now: time)
             } else {
                 stamp = SyncMerge.checkpointStamp(
@@ -567,10 +571,22 @@ actor SyncEngine {
         try local.saveBaseline(baseline)
         // A host that deferred the folder change still holds the original
         // row. Publishing the fold now would forget it in the baseline.
-        let folded = application.entriesToRecord.filter { key, _ in
+        let marks = application.entriesToRecord.filter { key, _ in
             key.folderID == nil || keys.contains(key)
         }.sorted { "\($0.key)" < "\($1.key)" }
-        try append(folded.map { PendingChange(key: $0.key, value: $0.value, byHand: false) }, updatingBaseline: true)
+        try append(marks.map { key, value in
+            PendingChange(key: key, value: value, byHand: false, answers: latestStamp(answeredBy: key))
+        }, updatingBaseline: true)
+    }
+
+    /// The stamp of what a merge's mark under `key` answers: the latest word on a folder that was folded into
+    /// another, and the removal of a book or a feed that a later change brought back. Nil when the registers hold none.
+    /// Stamped with the time instead, the mark would win over what a person has done on another device that this
+    /// one hasn't read yet: a folder renamed there would be folded all the same, and a book deleted there again
+    /// would come back.
+    private func latestStamp(answeredBy key: SyncKey) -> SyncStamp? {
+        guard let folder = key.folderID else { return registers.entries[key]?.stamp }
+        return [SyncFolderField.presence, .name, .parent].compactMap { registers.entries[.folder(folder, $0)]?.stamp }.max()
     }
 
     /// The device ID that wrote the winning entry of each of `keys`.
