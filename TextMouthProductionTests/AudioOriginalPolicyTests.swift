@@ -397,6 +397,23 @@ final class AudioOriginalPolicyTests: XCTestCase {
         XCTAssertEqual(AudioOriginalPolicy.forOlderBooks(in: store), .standard)
     }
 
+    /// In a synced library, a book that records no setting may have been
+    /// saved on a device set to keep originals, so this one's shorter
+    /// setting deletes none of its originals, here and so there. Once
+    /// syncing stops, this device's own settings decide again.
+    func testInASyncedLibraryAnOlderBooksOriginalStays() {
+        let store = makeSandboxedPreferences("older-originals-synced")
+        AudioOriginalPolicy.saveGlobal(.deleteAfter(days: 9), in: store)
+        SyncPreferences.storeID.write(UUID(), to: store)
+        XCTAssertEqual(AudioOriginalPolicy.forOlderBooks(in: store), .keep)
+        AudioOriginalPolicy.saveGlobal(.deleteAfter(days: 1), in: store)
+        XCTAssertEqual(AudioOriginalPolicy.forOlderBooks(in: store), .keep)
+        XCTAssertEqual(AudioOriginalPolicy.global(in: store), .deleteAfter(days: 1), "what is saved now takes the setting")
+
+        SyncPreferences.storeID.write(nil, to: store)
+        XCTAssertEqual(AudioOriginalPolicy.forOlderBooks(in: store), .deleteAfter(days: 9))
+    }
+
     /// Passing through a short time on the way to a longer one deletes
     /// nothing. A listener goes from Keep to a number of days, which begins
     /// at 1, and on to 30, one day at a time; a sweep runs after each step,

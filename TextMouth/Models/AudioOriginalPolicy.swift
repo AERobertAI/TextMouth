@@ -203,7 +203,21 @@ extension AudioOriginalPolicy {
     /// The policy of an original whose book records none, the last of the
     /// three `effective(own:atLastEdit:global:)` looks at: the setting of
     /// this device, or the longer one it had before.
+    ///
+    /// In a synced library it is `keep`. Another device may have saved the
+    /// book, under a setting this one doesn't know, and deleting the original
+    /// here deletes it there too: an iPhone set to 1 day took the originals
+    /// of every older book a Mac set to Keep shared with it. None is deleted
+    /// on a guess. The store this device joined is asked for, not whether
+    /// sync runs, which a launch's sweep comes before.
     static func forOlderBooks(in store: UserDefaults) -> AudioOriginalPolicy {
+        guard SyncPreferences.storeID.read(from: store) == nil else { return .keep }
+        return longest(in: store)
+    }
+
+    /// The longest-keeping setting this device has had: the one it has, or
+    /// the one noted as the setting was shortened.
+    private static func longest(in store: UserDefaults) -> AudioOriginalPolicy {
         let current = global(in: store)
         return olderBooksPreference.read(from: store).map(current.orLonger) ?? current
     }
@@ -214,7 +228,7 @@ extension AudioOriginalPolicy {
     private static func noteForOlderBooks(changingTo new: AudioOriginalPolicy, in store: UserDefaults) {
         let current = global(in: store)
         guard new.daysKept < current.daysKept else { return }
-        let longest = forOlderBooks(in: store)
+        let longest = longest(in: store)
         guard longest != olderBooksPreference.read(from: store) else { return }
         olderBooksPreference.write(longest, to: store)
     }
