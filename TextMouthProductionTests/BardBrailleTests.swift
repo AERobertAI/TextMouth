@@ -455,7 +455,7 @@ final class BardBrailleTests: XCTestCase {
     /// refused from those sizes before any volume is read, as folders are.
     func testZIP64VolumeSizesTogetherPastTheLimitAreRefusedBeforeAnyIsRead() throws {
         let zip = try packageZip()
-        try setRecordedZIP64Sizes(["salt-v1.brf": 1 << 40, "salt-v2.brf": 1 << 40], in: zip)
+        try setRecordedZIP64Values(sizes: ["salt-v1.brf": 1 << 40, "salt-v2.brf": 1 << 40], in: zip)
         XCTAssertThrowsError(try BardBraillePackage.open(at: zip).readPages(code: .northAmerican)) {
             XCTAssertEqual($0 as? BrailleFileError, .fileTooLarge)
         }
@@ -467,7 +467,7 @@ final class BardBrailleTests: XCTestCase {
     func testZIP64VolumeSizesWhoseSumOverflowAreRefusedNotTrapped() throws {
         try TestMachine.skipUnlessGitHubRunner("A sum of sizes that overflows would trap the host")
         let zip = try packageZip()
-        try setRecordedZIP64Sizes(["salt-v1.brf": 1 << 62, "salt-v2.brf": 1 << 62], in: zip)
+        try setRecordedZIP64Values(sizes: ["salt-v1.brf": 1 << 62, "salt-v2.brf": 1 << 62], in: zip)
         XCTAssertThrowsError(try BardBraillePackage.open(at: zip).readPages(code: .northAmerican)) {
             XCTAssertEqual($0 as? BrailleFileError, .fileTooLarge)
         }
@@ -480,7 +480,7 @@ final class BardBrailleTests: XCTestCase {
     func testAZIP64VolumeSizeBeyondAnInt64IsRefusedNotTrapped() throws {
         try TestMachine.skipUnlessGitHubRunner("A size conversion that overflows would trap the host")
         let zip = try packageZip()
-        try setRecordedZIP64Sizes(["salt-v2.brf": 1 << 63], in: zip)
+        try setRecordedZIP64Values(sizes: ["salt-v2.brf": 1 << 63], in: zip)
         let package = try BardBraillePackage.open(at: zip)
         XCTAssertThrowsError(try package.readPages(code: .northAmerican)) {
             XCTAssertEqual($0 as? BrailleFileError, .fileTooLarge)
