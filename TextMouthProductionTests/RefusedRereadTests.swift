@@ -395,6 +395,24 @@ final class RefusedRereadTests: XCTestCase {
         XCTAssertEqual(text(of: book), Self.keptText)
     }
 
+    /// A save outside TextMouth after the interruption belongs to the reader.
+    /// Recovery cannot replace it with the backup made before the batch.
+    @MainActor
+    func testStoppedBatchRecoveryKeepsAnInterveningEdit() throws {
+        let book = try makeBook("Edited after quit", file: goodFile())
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [book])
+        let batch = MarkdownCacheService.BatchWrite(access: .live)
+        defer { batch.finish(book, committed: false) }
+        _ = try MarkdownCacheService.generateReportedCacheContent(for: book, batch: batch)
+        let edit = "A paragraph saved after the app quit."
+        try Data(edit.utf8).write(to: MarkdownCacheService.cacheURL(for: book), options: .atomic)
+        RereadJournal.forgetJournalsInUse()
+        XCTAssertEqual(model.settleStoppedRereads(), [.whole])
+        XCTAssertEqual(text(of: book), edit)
+        XCTAssertEqual(model.settleStoppedRereads(), [])
+    }
+
     /// Redo Text Extraction names the books it couldn't read, in the library's order, leaves each as it was, its stamps too, and logs
     /// one line for each. It reads the good one.
     @MainActor

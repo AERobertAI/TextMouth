@@ -54,6 +54,9 @@ struct RereadJournal: Sendable {
         var text: PackageFileBeforeInstall.Aside
         /// contentIndex.json as it was.
         var index: PackageFileBeforeInstall.Aside
+        /// The text a batch intended to install. Older journals and single-book
+        /// encoding changes do not carry this field.
+        var batchDigest: String?
     }
 
     /// The journal's own folder in the journals folder, named
@@ -71,14 +74,15 @@ struct RereadJournal: Sendable {
     /// Keeps `text` and `index`, `book`'s content.md and contentIndex.json as
     /// a re-read found them, in a new folder of its own in `folder` (made,
     /// with `folder`, as needed), and writes the record last. A failure
-    /// removes the new folder before it throws, and is named in the debug
-    /// log by its code alone.
+    /// removes the new folder before it throws. A batch supplies the digest
+    /// of its intended write and reports the original error itself.
     /// - Throws: `NotBegun` when either file could not be kept: it was only
     ///   in the cloud or unreadable, or the journal could not be written.
     static func begin(
         for book: Book,
         text: PackageFileBeforeInstall,
         index: PackageFileBeforeInstall,
+        batchDigest: String? = nil,
         in folder: URL = MachineLocalPaths.rereadJournals
     ) throws -> RereadJournal {
         let name = "\(book.id.uuidString) \(UUID().uuidString)"
@@ -90,13 +94,16 @@ struct RereadJournal: Sendable {
             try fileManager.createDirectory(at: journalFolder, withIntermediateDirectories: true)
             let record = Record(
                 bookID: book.id, title: book.title, takenAt: Date(),
-                text: try text.keepAside(in: journalFolder), index: try index.keepAside(in: journalFolder)
+                text: try text.keepAside(in: journalFolder), index: try index.keepAside(in: journalFolder),
+                batchDigest: batchDigest
             )
             try JSONEncoder().encode(record).write(to: recordURL(in: journalFolder), options: .atomic)
             return RereadJournal(folder: journalFolder, record: record)
         } catch {
             try? fileManager.removeItem(at: journalFolder)
             inUse.withLock { _ = $0.remove(name) }
+            // A batch reports the original problem once through TEXT_CACHE_FAILED.
+            if batchDigest != nil { throw error }
             // By its domain and code: an error's own words can name a folder by its absolute path.
             let failure = error as NSError
             DiagnosticLog.event(
@@ -157,8 +164,8 @@ struct RereadJournal: Sendable {
 
     /// What a launch made of a journal a stop left (`recover(_:access:)`).
     enum Recovery: Equatable, Sendable {
-        /// The book's record describes the content.md there: the re-read
-        /// was committed, or had replaced nothing yet. Only the journal went.
+        /// The record describes content.md, or a later save superseded
+        /// the batch write. Only the journal went.
         case whole
         /// The text and its index were put back as they were before the
         /// re-read, and the journal went.
@@ -198,9 +205,19 @@ struct RereadJournal: Sendable {
         }
         let cacheURL = MarkdownCacheService.cacheURL(for: book)
         let recorded = (try? BookInfo.load(from: book.tmbDirectory))?.state.textCacheFingerprint?.cache.digest
-        if let recorded, recorded == (try? access.read(cacheURL) { try access.hasher.digestOfFile(cacheURL) }) {
+        let current = try? access.read(cacheURL) { try access.hasher.digestOfFile(cacheURL) }
+        if let recorded, recorded == current {
             finish()
             return .whole
+        }
+        // An editor can save after the app stopped. Only undo the bytes this
+        // batch wrote. If we cannot inspect them, keep the journal for later.
+        if let intended = record.batchDigest, access.presence(of: cacheURL) == .present {
+            guard let current else { return .left }
+            if current != intended {
+                finish()
+                return .whole
+            }
         }
         do {
             let indexURL = TextMouthPaths.contentIndexPath(in: book.tmbDirectory)

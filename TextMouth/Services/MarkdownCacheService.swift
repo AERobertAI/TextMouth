@@ -108,11 +108,11 @@ enum MarkdownCacheService {
 
         /// Use the same recovery as a change of encoding. Redo may deliberately
         /// replace a dataless cache without downloading it (FR02).
-        fileprivate func begin(_ book: Book, cache: URL) throws {
+        fileprivate func begin(_ book: Book, cache: URL, digest: String) throws {
             guard !access.isInCloud(cache) else { return }
             let text = PackageFileBeforeInstall(cache)
             let index = PackageFileBeforeInstall(TextMouthPaths.contentIndexPath(in: book.tmbDirectory))
-            journal = try RereadJournal.begin(for: book, text: text, index: index)
+            journal = try RereadJournal.begin(for: book, text: text, index: index, batchDigest: digest)
             previous = (text, index)
         }
 
@@ -342,7 +342,9 @@ enum MarkdownCacheService {
         // made while the source was read is not missed.
         let edits = BookTextEditSessions.shared
         let dropsEdit = try edits.permitTextRebuild(of: book, writing: bytes)
-        try batch?.begin(book, cache: cachePath)
+        // Recovery and the committed index must describe exactly the same bytes.
+        let digest = FingerprintHasher.md5.digestOfData(bytes)
+        try batch?.begin(book, cache: cachePath, digest: digest)
         // The book's places are copied aside with the old text, so they can
         // be moved to the new one; a failed write leaves no copy behind.
         let snapshot = keptPlaceSnapshot(of: book, replacing: cachePath, with: bytes)
@@ -357,7 +359,7 @@ enum MarkdownCacheService {
         // open, which would find it no longer matches (PERF22).
         ReadingTextCache.shared.remove(bookID: book.id)
         var index = parsed.contentIndex
-        index.textCacheFingerprint = fingerprint(source: sourceFingerprint, written: bytes, to: cachePath)
+        index.textCacheFingerprint = fingerprint(source: sourceFingerprint, digest: digest, at: cachePath)
         // A failed write must not drop a traveling edit or change an editor's baseline.
         let writtenFingerprint = index.textCacheFingerprint
         let publish = {
@@ -522,16 +524,16 @@ enum MarkdownCacheService {
         }
     }
 
-    /// The fingerprint of a cache just written as `bytes` to `cacheURL` from
+    /// The fingerprint of a cache just written with `digest` at `cacheURL` from
     /// a source fingerprinted as `source` before extraction read it. Nil
     /// when either file could not be fingerprinted (the source could not be
     /// read twice, say), so the cache counts as one written before
     /// fingerprints and the next verified load fingerprints it.
-    private static func fingerprint(source: FileFingerprint?, written bytes: Data, to cacheURL: URL) -> TextCacheFingerprint? {
+    private static func fingerprint(source: FileFingerprint?, digest: String, at cacheURL: URL) -> TextCacheFingerprint? {
         guard let source, let stamp = FileStamp(of: cacheURL) else { return nil }
         return TextCacheFingerprint(
             source: source,
-            cache: FileFingerprint(stamp: stamp, digest: FingerprintHasher.md5.digestOfData(bytes))
+            cache: FileFingerprint(stamp: stamp, digest: digest)
         )
     }
 
