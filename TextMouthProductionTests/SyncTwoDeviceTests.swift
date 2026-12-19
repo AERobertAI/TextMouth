@@ -408,6 +408,30 @@ final class SyncTwoDeviceTests: XCTestCase {
         XCTAssertEqual(moves.bookIDs, [late.id], "its package moves too")
     }
 
+    /// A folder deleted on the Mac with its books, while one of them is open on the iPhone: the folder goes there at
+    /// once, and the open book waits. Waiting, it says nothing that would bring it back, and it goes once it is closed.
+    func testABookOpenWhileItsFolderIsDeletedDoesNotComeBack() async throws {
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("two-devices-open-in-deleted-folder"))
+        let talks = BookFolder(name: "Talks")
+        let open = SyncTestFixtures.book(title: "Tide Tables", folderPath: "Talks"), other = SyncTestFixtures.book(title: "Harbor Signals")
+        let onMac = SyncTestFixtures.library(books: [open, other], folders: [talks])
+        try await world.mac.engine.record(library: onMac)
+        for book in onMac.books { try await world.mac.engine.recordContent(SyncTestFixtures.content(of: book), for: book.id) }
+        _ = try await world.sync(world.mac.engine, holding: onMac)
+        let shared = try await world.sync(world.phone.engine, holding: Library()).library
+
+        let left = SyncTestFixtures.library(books: [other])
+        _ = try await world.sync(world.mac.engine, holding: left)
+        let waiting = try await world.sync(world.phone.engine, holding: shared, open: [open.id])
+        XCTAssertEqual(Set(waiting.library.books.map(\.id)), [open.id, other.id])
+        XCTAssertEqual(waiting.library.folders, [])
+        XCTAssertEqual(waiting.sentBack, 0)
+        let closed = try await world.sync(world.phone.engine, holding: waiting.library).library
+        XCTAssertEqual(closed.books.map(\.id), [other.id])
+        let mac = try await world.sync(world.mac.engine, holding: left).library
+        XCTAssertEqual(mac.books.map(\.id), [other.id])
+    }
+
     /// The third device gets the iPhone's book before the Mac's folder it is in, and records once in between
     /// (B117). The book is there at once, at the top level, and moves into its folder when that arrives; the
     /// device never sends the top level as a move.

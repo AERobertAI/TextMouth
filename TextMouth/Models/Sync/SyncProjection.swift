@@ -402,7 +402,11 @@ extension SyncProjection {
             if let content = contents[book.id] {
                 values[.book(book.id, .content)] = SyncValueCoding.json(content, using: encoder)
             }
-            values[.book(book.id, .folder)] = SyncValueCoding.id(index.id(atPath: book.folderPath))
+            // A path that names no folder says nothing of where the book is. A folder deleted on another device goes at
+            // once, while a book of it that is open here stays until its reader closes: "at the top level" would be
+            // sent as a move, made after the deletion, which brings the book back on every device.
+            let folder = index.id(atPath: book.folderPath)
+            if folder != nil || book.folderPath.isEmpty { values[.book(book.id, .folder)] = SyncValueCoding.id(folder) }
             for field in SyncBookValues.rowFields {
                 values[.book(book.id, field)] = SyncBookValues.projectedValue(of: field, in: book, using: encoder)
                 // The details a person edited by hand outrank any other change to them.
