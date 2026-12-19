@@ -757,8 +757,12 @@ struct SyncCenterEnvironment {
             // The flag is set before the library is read, so nothing recorded meanwhile takes applied values for
             // changes. One library is read: it is recorded exactly as it is, the merge is computed from it, and the
             // host gets it as the start, keeping any field changed since.
-            // The library may have stopped being fit to sync during the exchange's awaits (index recovery began).
-            guard host.maySyncNow else { return SyncStatusLine.text(for: status, isPhone: environment.isPhone, time: Self.timeOfDay) }
+            // The library may have stopped being fit to sync during the exchange's awaits (an import or an index recovery
+            // began). What was read waits for the next sync, which finds nothing new in the folder and must apply it anyway.
+            guard host.maySyncNow else {
+                applyAgain = true
+                return SyncStatusLine.text(for: status, isPhone: environment.isPhone, time: Self.timeOfDay)
+            }
             recorder?.isApplying = true
             // Reset however this ends: a record that throws must not leave recording off for good.
             defer { recorder?.isApplying = false }

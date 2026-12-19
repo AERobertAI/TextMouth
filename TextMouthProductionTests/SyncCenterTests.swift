@@ -14,6 +14,12 @@ import XCTest
     var defersEverything = false
     /// A pause a test puts in the apply, to look at what happens while it runs.
     var pauseApply: (@MainActor () async -> Void)?
+    /// What a test does as the center reads the library for a record, once it has looked whether it may.
+    var whileRecording: (@MainActor () -> Void)?
+    var syncFeeds: [Feed]? {
+        whileRecording?()
+        return nil
+    }
     /// How often the center asked for the device's voices, and which it has.
     var voiceReads = 0
     var availableVoiceIDs: Set<String>? {
@@ -602,6 +608,29 @@ final class SyncCenterTests: XCTestCase {
         PhoneIndexRecovery.resumeSync(.active, using: world.center)
         await world.center.waitUntilIdle()
         XCTAssertGreaterThan(world.host.appliedCount, applied)
+    }
+
+    /// What a sync had read when the library stopped being fit to sync is applied by the next one, which finds nothing new.
+    func testWhatWasReadAsTheLibraryStoppedSyncingIsAppliedLater() async throws {
+        let world = try makeWorld()
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        _ = try await writeKeepFromAnotherDevice(in: world)
+        let applied = world.host.appliedCount
+
+        let host = world.host
+        host.whileRecording = { [weak host] in host?.maySyncNow = false }
+        world.center.moment(.active)
+        await world.center.waitUntilIdle()
+        XCTAssertFalse(host.maySyncNow, "the library stopped during the run")
+        XCTAssertEqual(host.appliedCount, applied)
+
+        host.whileRecording = nil
+        host.maySyncNow = true
+        world.center.moment(.active)
+        await world.center.waitUntilIdle()
+        XCTAssertEqual(host.appliedCount, applied + 1)
     }
 
     /// The device that wrote a merged value is named for the host's words.
