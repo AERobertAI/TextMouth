@@ -190,19 +190,28 @@ final class LibraryViewModel: ObservableObject {
     /// instead of changing the library, so a playing reader no longer
     /// publishes this model once a second.
     let livePositions = LiveReadingPositions()
-    @Published var errorMessage: String?
+    /// What the library alert says. Only `presentAlert(_:title:)` sets it and
+    /// the title, so no message takes another's place before it is heard.
+    @Published private(set) var errorMessage: String?
     /// The library alert's title, or nil for "Error", which most of its
     /// messages are. An import that ends without bringing anything in, and
     /// without failing, has a title of its own (October 13, 2026).
-    @Published var errorTitle: String?
+    @Published private(set) var errorTitle: String?
     /// Whether the library alert shows. Once it closes, however it is
     /// closed, the title goes back to "Error", so the next alert, raised
-    /// anywhere, is never given a title meant for another.
+    /// anywhere, is never given a title meant for another, and the messages
+    /// that waited behind this one follow.
     @Published var showError = false {
         didSet {
-            if !showError { errorTitle = nil }
+            guard !showError else { return }
+            errorTitle = nil
+            showWaitingAlertsOnceClosed()
         }
     }
+    /// The messages raised while the library alert showed another, oldest
+    /// first. Published, as the words shown are, so each message raised still
+    /// has every window look at the alert again.
+    @Published private var waitingAlerts: [WaitingAlert] = []
     /// Book IDs currently open in a reader window. A book that leaves it
     /// drops its live position (TODO PERF11): its reader saved its position
     /// to the library as it closed, and the row shows that one again. The
@@ -624,6 +633,51 @@ final class LibraryViewModel: ObservableObject {
             },
             moves: $dataDirectoryMove.map { $0 != nil }.eraseToAnyPublisher()
         )
+    }
+
+    // MARK: - The Library Alert
+
+    /// A message for the library alert, and the title it goes under.
+    private struct WaitingAlert {
+        let message: String
+        let title: String?
+    }
+
+    /// Says `message` in the library alert, which a Library window, or the
+    /// iPhone's root, shows until OK is pressed.
+    ///
+    /// Without a `title` the alert says "Error", which only a failure may
+    /// carry. An import names what came of it instead: what a book brought in
+    /// is missing ("Book Imported"), or why nothing was ("Nothing Imported").
+    ///
+    /// While the alert shows another message, this one waits its turn. Files
+    /// imported together each raise their own, and one put in another's place
+    /// would leave a file whose end nobody heard (B85).
+    func presentAlert(_ message: String, title: String? = nil) {
+        waitingAlerts.append(WaitingAlert(message: message, title: title))
+        // With others ahead of it, the alert they wait for brings it along.
+        guard waitingAlerts.count == 1 else { return }
+        showWaitingAlerts()
+    }
+
+    /// Shows what waits, a moment after the alert was dismissed: a window
+    /// presents no alert while it still closes one.
+    private func showWaitingAlertsOnceClosed() {
+        guard !waitingAlerts.isEmpty else { return }
+        VoiceOverAnnouncer.afterSheetCloses { [weak self] in self?.showWaitingAlerts() }
+    }
+
+    /// Shows the oldest message that waits, unless the alert shows one
+    /// already. Those right behind it under the same title come with it, a
+    /// line each, as the failures of a ZIP archive are listed: a hundred
+    /// files refused together take two presses of OK, not a hundred.
+    private func showWaitingAlerts() {
+        guard !showError, let oldest = waitingAlerts.first else { return }
+        let together = waitingAlerts.prefix { $0.title == oldest.title }
+        waitingAlerts.removeFirst(together.count)
+        errorTitle = oldest.title
+        errorMessage = together.map(\.message).joined(separator: "\n")
+        showError = true
     }
 
     // MARK: - Book Update Helpers

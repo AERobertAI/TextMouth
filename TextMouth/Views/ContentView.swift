@@ -229,8 +229,7 @@ struct LibraryWindowView: View {
                     addingToReadingList: shownView.addsImportedBooksToReadingList
                 )
             case .failure(let error):
-                libraryViewModel.errorMessage = error.localizedDescription
-                libraryViewModel.showError = true
+                libraryViewModel.presentAlert(error.localizedDescription)
             }
         }
         .alert(libraryViewModel.errorTitle ?? LibraryWindowWording.errorTitle, isPresented: $libraryViewModel.showError) {

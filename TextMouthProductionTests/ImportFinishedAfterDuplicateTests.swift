@@ -341,6 +341,47 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(heard.map(\.packages.count), [1, 2])
     }
 
+    // MARK: - The Library Alert
+
+    /// Two files that both fail are each told (B85). The second's message
+    /// used to take the first's place in the alert, so whoever read the
+    /// alert late heard of one file alone.
+    func testTwoFailedFilesAreEachToldInTheAlert() throws {
+        let folder = try makeSandboxDirectory("FailedImports")
+        let names = ["Missing One.txt", "Missing Two.txt"]
+
+        model.importFiles(urls: names.map(folder.appendingPathComponent), toFolder: folderPath)
+        drainImports()
+
+        for name in names {
+            XCTAssertTrue(
+                eventually(within: 10) { self.model.showError && self.model.errorMessage?.contains(name) == true },
+                "\(name) was never told of: \(model.errorMessage ?? "no message")"
+            )
+            model.showError = false
+        }
+    }
+
+    /// A message raised while the alert shows another waits until that one
+    /// is dismissed, and keeps its own title. Messages that wait together
+    /// under one title are shown together, a line each, in their order.
+    func testMessagesWaitForTheAlertAndKeepTheirTitles() {
+        model.presentAlert("First", title: "One")
+        model.presentAlert("Second", title: "Two")
+        model.presentAlert("Third", title: "Two")
+        model.presentAlert("Fourth")
+
+        let alerts: [(title: String?, message: String)] = [("One", "First"), ("Two", "Second\nThird"), (nil, "Fourth")]
+        for (title, message) in alerts {
+            XCTAssertTrue(eventually(within: 10) { self.model.showError }, "\(message) was never shown")
+            XCTAssertEqual(model.errorMessage, message)
+            XCTAssertEqual(model.errorTitle, title)
+            model.showError = false
+            XCTAssertFalse(model.showError, "the next message was shown before the alert had closed")
+        }
+        XCTAssertFalse(eventually(within: 1) { self.model.showError }, "a message was shown twice")
+    }
+
     // MARK: - Helpers
 
     /// Whether VoiceOver says an announcement posted at `priority` after

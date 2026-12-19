@@ -1040,9 +1040,9 @@ extension LibraryViewModel {
         let trashed = discardUnanswered(unanswered, trashItem: trashItem, now: now)
         // Once, after the repair, so one alert covers every copy.
         if !trashed.isEmpty {
-            presentLaunchNotice(
-                titled: DuplicateCopyWording.unansweredTrashedTitle,
-                DuplicateCopyWording.unansweredTrashed(titles: trashed)
+            presentAlert(
+                DuplicateCopyWording.unansweredTrashed(titles: trashed),
+                title: DuplicateCopyWording.unansweredTrashedTitle
             )
         }
         return adopted
@@ -1121,20 +1121,6 @@ extension LibraryViewModel {
             return title
         }
         return package.deletingPathExtension().lastPathComponent
-    }
-
-    /// Shows the library alert `message`, titled `title`, at a launch. A
-    /// message already showing is kept, and `message` follows it in the
-    /// same alert, so two repairs that each have something to say are both
-    /// heard.
-    func presentLaunchNotice(titled title: String?, _ message: String) {
-        if showError, let shown = errorMessage {
-            errorMessage = "\(shown) \(message)"
-        } else {
-            errorTitle = title
-            errorMessage = message
-            showError = true
-        }
     }
 
     // MARK: - Deleting an Original

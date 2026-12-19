@@ -239,7 +239,8 @@ final class PhoneImportCopier: ObservableObject {
     }
 
     /// Takes how `request`'s copy ended: hands the copies to the library, or
-    /// says why nothing was imported; then the next copy starts.
+    /// says why nothing was imported, in the library's alert, titled as the
+    /// spec asks: "Nothing Imported"; then the next copy starts.
     private func copied(_ request: Request, outcome: PhoneImportCopyRun.Outcome) {
         run = nil
         switch outcome {
@@ -253,7 +254,7 @@ final class PhoneImportCopier: ObservableObject {
             let reason = names.count == 1
                 ? ImportFailure(fileName: names[0], step: .copying, underlying: CocoaError(.fileWriteOutOfSpace)).errorDescription
                 : ImportFailure.outOfSpaceDescription
-            presentNothingImported(reason ?? ImportFailure.outOfSpaceDescription)
+            library.presentAlert(reason ?? ImportFailure.outOfSpaceDescription, title: ImportProgressWording.nothingImportedTitle)
         case .stalled(let name):
             PhoneAnnouncer.say(PhoneImportWording.downloadFailed(name))
         case .cancelled:
@@ -264,7 +265,7 @@ final class PhoneImportCopier: ObservableObject {
                 NSLocalizedDescriptionKey: description,
             ])
             let failure = ImportFailure(fileName: name, step: .readingSource, underlying: underlying)
-            presentNothingImported(failure.errorDescription ?? description)
+            library.presentAlert(failure.errorDescription ?? description, title: ImportProgressWording.nothingImportedTitle)
         }
         startNextCopy()
         updateUnderWay()
@@ -307,14 +308,6 @@ final class PhoneImportCopier: ObservableObject {
                 applyingAfterImportingBehavior: false
             )
         }
-    }
-
-    /// Says why nothing was imported in the library's alert, titled as the
-    /// spec asks: "Nothing Imported", with OK.
-    private func presentNothingImported(_ message: String) {
-        library.errorTitle = ImportProgressWording.nothingImportedTitle
-        library.errorMessage = message
-        library.showError = true
     }
 
     /// Stops the copy under way and those waiting, and the shared imports:

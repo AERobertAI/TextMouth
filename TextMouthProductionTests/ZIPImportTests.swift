@@ -381,9 +381,9 @@ final class ZIPImportTests: XCTestCase {
     @MainActor
     func testTheLibraryAlertsTitleIsClearedAsItCloses() {
         let viewModel = LibraryViewModel(initializeServices: false)
-        viewModel.errorMessage = "No books were found in “Radio.zip”. It holds no files."
-        viewModel.errorTitle = ImportProgressWording.nothingImportedTitle
-        viewModel.showError = true
+        viewModel.presentAlert(
+            "No books were found in “Radio.zip”. It holds no files.", title: ImportProgressWording.nothingImportedTitle
+        )
         XCTAssertEqual(viewModel.errorTitle, ImportProgressWording.nothingImportedTitle)
 
         viewModel.showError = false

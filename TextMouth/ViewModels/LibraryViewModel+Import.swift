@@ -488,7 +488,7 @@ extension LibraryViewModel {
         let book = bookByID(imported.book.id) ?? imported.book
         addImportedBooksToReadingList([book], request: request)
         if let warning = imported.warning {
-            presentImportMessage(warning, title: ImportProgressWording.bookImportedTitle)
+            presentAlert(warning, title: ImportProgressWording.bookImportedTitle)
         } else if openAfterImport {
             readerOpener(book.id)
         }
@@ -899,7 +899,7 @@ extension LibraryViewModel {
         }
         save()
         if let announcement {
-            presentImportMessage(announcement, title: ImportProgressWording.bookImportedTitle)
+            presentAlert(announcement, title: ImportProgressWording.bookImportedTitle)
         }
         addImportedBooksToReadingList([book], request: request)
         finishAddedBook(book, originalURL: deletableOriginal, request: request)
@@ -961,12 +961,12 @@ extension LibraryViewModel {
         if let failureSummary = result.failureSummary {
             // Never the bare "Error": the books that came in are in the
             // library, so the title says what the batch left out.
-            presentImportMessage(
+            presentAlert(
                 failureSummary,
                 title: ImportProgressWording.zipAlertTitle(for: result, addedBooks: acceptedBooks.count)
             )
         } else if progressResult.foundNoNewBook {
-            presentImportMessage(
+            presentAlert(
                 ImportProgressWording.nothingImported(from: originalURL.lastPathComponent, result: progressResult),
                 title: ImportProgressWording.nothingImportedTitle
             )
@@ -997,23 +997,10 @@ extension LibraryViewModel {
         importProgress.end(.failure)
         #if os(iOS)
         // The phone's alert for a failed import is titled as the spec asks.
-        presentImportMessage(error.localizedDescription, title: ImportProgressWording.nothingImportedTitle)
+        presentAlert(error.localizedDescription, title: ImportProgressWording.nothingImportedTitle)
         #else
-        presentImportMessage(error.localizedDescription)
+        presentAlert(error.localizedDescription)
         #endif
-    }
-
-    /// Tell the reader about an import through the library's alert: why it
-    /// failed, or, under `title`, what a completed import is missing ("Book
-    /// Imported") or why an import brought nothing in ("Nothing Imported").
-    /// Without a title the alert says "Error", which only a failure, an
-    /// import that added no book, may carry. Each import ends its own
-    /// progress. A package warning can arrive after a folder move, when
-    /// the overlay already belongs to the next file.
-    private func presentImportMessage(_ message: String, title: String? = nil) {
-        errorMessage = message
-        errorTitle = title
-        showError = true
     }
 
     // MARK: - Import
