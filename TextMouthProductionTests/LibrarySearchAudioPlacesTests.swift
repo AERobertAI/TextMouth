@@ -30,7 +30,9 @@ final class LibrarySearchAudioPlacesTests: XCTestCase {
     /// and 30; the second chapter has none.
     private func makeIndex() -> BookContentIndex {
         let text = TranscriptTextTests.timedText
-        var index = BookContentIndex.build(fromChapters: text.chapters, format: .markdown)
+        // The audio chapters count tenths of seconds, not transcript letters.
+        let audio = text.chapters.map { Chapter(title: $0.title, text: String(repeating: " ", count: 60)) }
+        var index = BookContentIndex.build(fromChapters: audio, format: .audio)
         index.transcript = text.index
         return index
     }
@@ -42,7 +44,7 @@ final class LibrarySearchAudioPlacesTests: XCTestCase {
         return LibrarySearchAudioPlaces(
             timing: read.timing,
             chapterTitles: read.chapterTitles,
-            chapterLengths: read.chapterLengths,
+            chapterDurations: read.chapterDurations,
             text: FileFingerprint(stamp: textStamp, digest: "text-digest"),
             audioFiles: [TranscriptAudioFile(path: "Harbor.m4b", fingerprint: FileFingerprint(stamp: audioStamp, digest: "audio-digest"))],
             audioPaths: nil
@@ -82,23 +84,31 @@ final class LibrarySearchAudioPlacesTests: XCTestCase {
     func testACurrentIndexNamesTheAudioChapterAndTheTime() throws {
         let index = makeIndex()
         let places = try LibrarySearchAudioPlaces.reading(index).get()
-        let firstLength = try XCTUnwrap(index.chapters.first?.characterCount)
-
-        let placed = places.placing(
-            [makeMatch(chapter: 0, offset: 20), makeMatch(chapter: 1, offset: 0)], bookTitle: "Harbor Notes"
-        )
-
-        XCTAssertEqual(placed.map(\.locationTitle), ["Title", "Quiet"], "The audio chapters' titles")
+        let placed = places.placing([makeMatch(chapter: 0, offset: 20)], bookTitle: "Harbor Notes")
+        XCTAssertEqual(placed.first?.locationTitle, "Title")
         XCTAssertEqual(placed.first?.time, 4, "The second sentence starts 4 seconds into the first chapter")
-        XCTAssertEqual(
-            placed.last?.time, AudioBookParser.time(forCharacterOffset: firstLength),
-            "The second chapter starts where the first one's length ends, as Search in Book counts it"
-        )
-        XCTAssertEqual(
-            places.timing.chapterStarts,
-            BookSearchTiming.forTranscript(TranscriptTextTests.timedText, audioChapters: TranscriptTextTests.timedText.chapters).chapterStarts,
-            "The stored index and the loaded book share one rule for where chapters start"
-        )
+        XCTAssertEqual(places.timing.chapterStarts, [0, 6])
+    }
+
+    /// A heading, gap, or sentence beyond a shortened chapter has no spoken time.
+    func testOnlyWordsInAnAudibleSentenceGetATime() throws {
+        var index = makeIndex()
+        guard var layer = index.transcript, var first = layer.chapters.first,
+              var last = first.sentences.popLast() else { return XCTFail("Missing timed fixture") }
+        last.startMilliseconds = 6_000
+        first.sentences.append(last)
+        layer.chapters.replaceSubrange(0..<1, with: [first])
+        index.transcript = layer
+        let places = try LibrarySearchAudioPlaces.reading(index).get()
+        let silent = [makeMatch(chapter: 0, offset: 17), makeMatch(chapter: 0, offset: 30), makeMatch(chapter: 1, offset: 0)]
+        XCTAssertEqual(places.placing(silent, bookTitle: "Harbor Notes"), silent)
+    }
+
+    /// A valid transcript layer does not make an old audio index current.
+    func testOldAudioIndexWithCurrentLayerIsRejected() {
+        var index = makeIndex()
+        index.version = "0"
+        XCTAssertEqual(LibrarySearchAudioPlaces.reading(index).failure, .indexNotTrusted)
     }
 
     /// A match the index has no place for (a chapter it does not list, or

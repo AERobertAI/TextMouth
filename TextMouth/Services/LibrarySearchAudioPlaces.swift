@@ -41,9 +41,9 @@ struct LibrarySearchAudioPlaces: Sendable {
     let timing: BookSearchTiming
     /// The audio chapters' titles, in order.
     let chapterTitles: [String]
-    /// Each transcript chapter's length in UTF-16 units, which a match must
+    /// Each audio chapter's duration in seconds, which a sentence must
     /// lie within to be given a time.
-    let chapterLengths: [Int]
+    let chapterDurations: [TimeInterval]
     /// content.md as it was when the layer was made.
     let text: FileFingerprint
     /// The audio files the transcript describes, as they were then.
@@ -56,7 +56,10 @@ struct LibrarySearchAudioPlaces: Sendable {
     /// or why it can say nothing a search may trust.
     static func reading(_ index: BookContentIndex) -> Result<LibrarySearchAudioPlaces, LibrarySearchAudioPlacesWithheld> {
         guard let layer = index.transcript else { return .failure(.noTranscript) }
-        guard layer.validationFailure(against: index) == nil else { return .failure(.indexNotTrusted) }
+        // A current text layer can be attached to an obsolete or damaged
+        // audio index. Check the chapter offsets, paths and lengths too.
+        guard index.kind == .audio, index.validationFailure(for: index.format, audioBaseURL: nil) == nil,
+              layer.validationFailure(against: index) == nil else { return .failure(.indexNotTrusted) }
         return .success(LibrarySearchAudioPlaces(
             timing: BookSearchTiming(
                 // The times come from the layer alone; the chapters' texts
@@ -65,7 +68,7 @@ struct LibrarySearchAudioPlaces: Sendable {
                 chapterStarts: BookSearchTiming.chapterStarts(textLengths: index.chapters.map(\.characterCount))
             ),
             chapterTitles: index.chapters.map(\.title),
-            chapterLengths: layer.chapters.map(\.text.characterCount),
+            chapterDurations: index.chapters.map { $0.audio?.duration ?? 0 },
             text: layer.textCacheFingerprint.cache,
             audioFiles: layer.audioFiles,
             audioPaths: index.audioFilesInPlayingOrder
@@ -121,12 +124,16 @@ struct LibrarySearchAudioPlaces: Sendable {
             bookTitle: bookTitle
         )
         return zip(matches, titles).map { match, title in
-            guard chapterLengths.indices.contains(match.chapterIndex),
-                  match.characterOffset >= 0,
-                  match.characterOffset <= chapterLengths[match.chapterIndex] else { return match }
+            // Chapter headings and gaps are searchable too, but no one
+            // spoke them. Never borrow the next sentence's time.
+            guard chapterDurations.indices.contains(match.chapterIndex),
+                  let sentence = timing.transcript.sentence(
+                      containingTextOffset: match.characterOffset, inChapter: match.chapterIndex
+                  ),
+                  Transcript.seconds(sentence.startMilliseconds) < chapterDurations[match.chapterIndex] else { return match }
             var placed = match
             placed.locationTitle = title
-            placed.time = timing.time(chapterIndex: match.chapterIndex, characterOffset: match.characterOffset)
+            placed.time = timing.chapterStarts[match.chapterIndex] + Transcript.seconds(sentence.startMilliseconds)
             return placed
         }
     }
