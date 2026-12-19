@@ -22,10 +22,11 @@ Both ways, each device keeping the latest change of each thing:
 - how each book is read: its text encoding, its braille code and braille file characters, and, for an HTML book, Article only or Whole page;
 - the web address of a book added from the web, and how often it reloads;
 - folders, and which book is in which;
-- the reading list, its order, and its options (episodes and articles on the Reading List stay on each device's own list, in their places);
+- the books on the Reading List, their order and the list's options;
 - your feeds: each subscription, its folder, and its own settings (List and download, days after playing, listening options), and whether it is unsubscribed.
 
-A feed's downloaded episodes stay on each device, and each device reads the feed itself.
+Each device keeps its own downloads and reads the feed itself.
+An episode or article on its Reading List follows the nearest book above it that stays on the list, or goes to the top if none stays.
 A feed you subscribe to on one device appears on the other with its folder and checks at once.
 Delete Feed… on one device deletes the feed on the other, including a copy that device subscribed to separately, and its downloads there go where that device's own removal setting sends them.
 
@@ -181,10 +182,12 @@ While sync is on, the Sync section has two settings of this Mac alone; they neve
   All stay in iCloud Drive."
 
 Remove Download frees one book or a selection, from a book's context menu and VoiceOver actions, the Library menu, and Book Information.
-Use it to free space on one device: while sync is on, the Mac's Remove from Library questions and Delete Everything's second question on both apps end with "Sync is on, so what you remove here is also deleted on your other devices."
-On the iPhone, a book's removal question ends with "Sync is on, so the book is removed from your Mac's library too."
 The book stays in the library with its place, bookmarks, and details, and its row says In Cloud; opening it downloads it again.
 Under All books, a book you freed stays freed until you open it, and the result says "Opening a book downloads it again."
+
+With sync on, even Remove from Library Only keeps the files on this Mac alone.
+The Mac's question about removing books ends with "Sync is on, so what you remove here is also deleted on your other devices."
+The same warning ends the second question after Delete Folder… when you choose Move Everything to Trash or Delete Everything Permanently.
 
 A download is removed only when the TextMouth Sync folder holds every file of the book.
 TextMouth reads the copy back and checks it against what was backed up, and looks again just before the files go.

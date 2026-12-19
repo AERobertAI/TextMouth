@@ -278,10 +278,11 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - See [Redo Text Extraction](settings-storage.md#redo-text-extraction) and [How the launch that adds pages treats your text](book-packages.md#how-the-launch-that-adds-pages-treats-your-text).
 
 ### Removing books while sync is on
-- Since version 0.6.0, the iPhone's question before deleting a book still said your Mac's library wasn't touched even when sync was on, though deleting the book removed it from your Mac too.
-  With sync on, it now ends "Sync is on, so the book is removed from your Mac's library too." (with sync off, "Your Mac's library isn't touched.").
-  Use Remove Download to free space on one device instead.
-- On the Mac, the Remove from Library questions, and on both apps Delete Everything's second question, now end "Sync is on, so what you remove here is also deleted on your other devices." while sync is on.
+- Since version 0.6.0, the iPhone's Remove Book? question said your Mac's library was untouched even when sync removed the book there too.
+  With sync on, it now warns you that the book also leaves your Mac's library.
+- On the Mac, the question now warns that even Remove from Library Only deletes the other devices' copies when sync is on.
+  To free space on just one device, choose Remove Download on the book's row.
+- On both devices, the second question when deleting a folder and its contents now warns you about the other devices too.
 - See [Saving space on the iPhone](syncing-on-iphone.md#saving-space-on-the-iphone) and [Saving space on this Mac](syncing-your-library.md#saving-space-on-this-mac).
 
 ### Episodes and articles on the Reading List with sync on
