@@ -11,6 +11,36 @@ extension BinaryInteger {
     }
 }
 
+extension InterfaceLanguage {
+    /// `text` as `Int` and `Double` read it, when it was typed as the interface locale writes a decimal, or with a point:
+    /// the locale's decimal mark becomes a point ("2,5" in Germany, "٢٫٥" in Egypt), and each decimal digit of any script
+    /// its ASCII digit. The mark is the one every number the interface writes carries (`interfaceTenths()`, the audio
+    /// editor's clock), so what a field starts with reads back. Every other character stays as it was, so a second mark,
+    /// or a comma where the region groups thousands with one, still fails to read: "1,5" in the United States and "1,500"
+    /// in Mexico are refused, never read as 15 or 1.5. A point stays a point, since one is always typeable, even where
+    /// the region groups thousands with it: "1.500" in Germany reads as one and a half.
+    package static func decimalInput(_ text: String) -> String {
+        let mark = current.locale.decimalSeparator ?? "." // l10n: no (decimal point fallback)
+        let normalized = text.replacingOccurrences(of: mark, with: ".")
+        return String(normalized.map { character in
+            // Only decimal digits, excluding fractions, superscripts and other numeric symbols.
+            guard !character.isASCII, character.unicodeScalars.count == 1,
+                  character.unicodeScalars.first?.properties.numericType == .decimal,
+                  let digit = character.wholeNumberValue else { return character }
+            return Character(String(digit))
+        })
+    }
+}
+
+extension Double {
+    /// This number to one decimal place as the interface locale writes it, with the region's decimal mark and digits:
+    /// "1.2" in the United States, "1,2" in Germany, "١٫٢" in Egypt. A pitch multiplier and a percent through the book
+    /// are written this way, and `InterfaceLanguage.decimalInput(_:)` reads them back.
+    package func interfaceTenths() -> String {
+        formatted(.number.precision(.fractionLength(1)).locale(InterfaceLanguage.current.locale))
+    }
+}
+
 extension Date {
     /// This date, and time of day when `time` asks for one, as the interface language writes them, in the system's time
     /// zone and calendar: what `formatted(date:time:)` gives, in the interface language's locale.

@@ -11,6 +11,9 @@ import Foundation
 final class PhoneNewFromTextModel: ObservableObject, Identifiable {
     /// The library folder the new book goes in: the one the Library showed.
     let folderPath: String
+    /// Whether the book also joins the end of the reading list: the Library
+    /// showed the Reading List (FU64).
+    let addsToReadingList: Bool
     /// The book's title, which starts as the Mac's does: "Paste" and the
     /// date and time the screen opened.
     @Published var title: String
@@ -23,10 +26,12 @@ final class PhoneNewFromTextModel: ObservableObject, Identifiable {
     /// changes and when the next paste begins.
     @Published var failureMessage: String?
 
-    /// A screen whose book goes in the folder at `folderPath`, titled for
-    /// `date`, the moment it opens.
-    init(folderPath: String, openedAt date: Date = Date()) {
+    /// A screen whose book goes in the folder at `folderPath`, and on the
+    /// reading list when `addsToReadingList`, titled for `date`, the moment
+    /// it opens.
+    init(folderPath: String, addsToReadingList: Bool = false, openedAt date: Date = Date()) {
         self.folderPath = folderPath
+        self.addsToReadingList = addsToReadingList
         title = TextImportPolicy.defaultTitle(for: date)
     }
 
@@ -70,25 +75,27 @@ final class PhoneNewFromTextHub: ObservableObject {
 
     /// The screen's fields while the screen shows; nil while it doesn't.
     @Published var model: PhoneNewFromTextModel?
-    /// The library folder a screen asked for and not yet shown puts its book in.
-    private var requestedFolder: String?
+    /// The library folder, and whether the reading list, that a screen asked
+    /// for and not yet shown puts its book in.
+    private var requestedPlace: (folderPath: String, addsToReadingList: Bool)?
     /// The fields of a screen that Add to Library closed, until its book is made.
     private var accepted: PhoneNewFromTextModel?
 
-    /// Asks for the screen, its book going in the folder at `folderPath`,
-    /// for `showRequested()` to open once the Add to Library sheet has gone.
-    func request(folderPath: String) {
-        requestedFolder = folderPath
+    /// Asks for the screen, its book going in the folder at `folderPath` and,
+    /// when `addsToReadingList`, onto the reading list (FU64), for
+    /// `showRequested()` to open once the Add to Library sheet has gone.
+    func request(folderPath: String, addsToReadingList: Bool) {
+        requestedPlace = (folderPath, addsToReadingList)
     }
 
     /// Opens the screen that was asked for, if one was.
     func showRequested() {
-        guard let folderPath = requestedFolder else { return }
-        requestedFolder = nil
+        guard let place = requestedPlace else { return }
+        requestedPlace = nil
         // A turn later, so the sheet that has just closed has finished going.
         DispatchQueue.main.async { [self] in
             guard model == nil else { return }
-            model = PhoneNewFromTextModel(folderPath: folderPath)
+            model = PhoneNewFromTextModel(folderPath: place.folderPath, addsToReadingList: place.addsToReadingList)
         }
     }
 
@@ -120,7 +127,8 @@ final class PhoneNewFromTextHub: ObservableObject {
             title: fields.title,
             author: fields.author,
             text: fields.text,
-            toFolder: fields.folderPath
+            toFolder: fields.folderPath,
+            addingToReadingList: fields.addsToReadingList
         )
         return true
     }

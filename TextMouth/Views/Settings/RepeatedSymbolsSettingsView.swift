@@ -131,28 +131,7 @@ struct RepeatedSymbolsSettingsView: View {
             .accessibilityLabel(Self.resetLabel)
             .accessibilityHint(Self.resetHint)
         }
-        // A moment after the last keystroke, save what was typed. A newer
-        // keystroke cancels the wait.
-        .task(id: symbolsDraft) {
-            try? await Task.sleep(for: Self.symbolsSaveDelay)
-            guard !Task.isCancelled else { return }
-            saveSymbols()
-        }
-        // Leaving the field saves it at once and shows the saved list, from
-        // which spaces, repeats, letters, and digits have gone.
-        .onChange(of: isEditingSymbols) { _, isEditing in
-            guard !isEditing else { return }
-            saveSymbols()
-            symbolsDraft = service.repeatedSymbolSet
-        }
-        // A list changed elsewhere, such as in config.json, shows at once,
-        // unless the user is typing in the field.
-        .onChange(of: service.repeatedSymbolSet) { _, saved in
-            if !isEditingSymbols {
-                symbolsDraft = saved
-            }
-        }
-        .onDisappear(perform: saveSymbols)
+        .modifier(RepeatedSymbolsDraftSaving(service: service, draft: $symbolsDraft, isEditing: isEditingSymbols))
     }
 
     // MARK: - Bindings and actions
@@ -166,26 +145,13 @@ struct RepeatedSymbolsSettingsView: View {
     /// validated as stored ones are, so typing -1 or any negative number
     /// checks Never collapse.
     private var thresholdBinding: Binding<Int> {
-        Binding(
-            get: { displayedThreshold },
-            set: { threshold in
-                service.repeatedSymbolThreshold = threshold
-                if !Self.neverCollapses(service.repeatedSymbolThreshold) {
-                    lastCollapsingThreshold = service.repeatedSymbolThreshold
-                }
-            }
-        )
+        Self.thresholdBinding(for: service, remembering: $lastCollapsingThreshold)
     }
 
     /// The Never collapse checkbox: checked while the threshold is -1.
     /// Checking it stores -1; unchecking it restores the last threshold.
     private var neverCollapseBinding: Binding<Bool> {
-        Binding(
-            get: { Self.neverCollapses(service.repeatedSymbolThreshold) },
-            set: { never in
-                service.repeatedSymbolThreshold = Self.threshold(neverCollapse: never, remembering: lastCollapsingThreshold)
-            }
-        )
+        Self.neverCollapseBinding(for: service, remembering: lastCollapsingThreshold)
     }
 
     /// Saves the symbols as typed, validated; an unchanged list saves and
@@ -233,6 +199,90 @@ extension RepeatedSymbolsSettingsView {
 
     /// How long typing in the symbols field must pause before it is saved.
     static let symbolsSaveDelay: Duration = .milliseconds(700)
+
+    /// The threshold a field or stepper shows and sets in `service`, with
+    /// `remembered` kept as the last threshold that collapsed runs. A value
+    /// set is validated as stored ones are, so typing -1 or any negative
+    /// number checks Never collapse. The Mac's group and the iPhone's rows
+    /// both use it.
+    @MainActor
+    static func thresholdBinding(for service: TextSubstitutionService, remembering remembered: Binding<Int>) -> Binding<Int> {
+        Binding(
+            get: { displayedThreshold(service.repeatedSymbolThreshold, remembering: remembered.wrappedValue) },
+            set: { threshold in
+                service.repeatedSymbolThreshold = threshold
+                if !neverCollapses(service.repeatedSymbolThreshold) {
+                    remembered.wrappedValue = service.repeatedSymbolThreshold
+                }
+            }
+        )
+    }
+
+    /// Never collapse for `service`: on while the threshold is -1. Turning
+    /// it on stores -1; turning it off restores `remembered`.
+    @MainActor
+    static func neverCollapseBinding(for service: TextSubstitutionService, remembering remembered: Int) -> Binding<Bool> {
+        Binding(
+            get: { neverCollapses(service.repeatedSymbolThreshold) },
+            set: { never in
+                service.repeatedSymbolThreshold = threshold(neverCollapse: never, remembering: remembered)
+            }
+        )
+    }
+
+    /// `threshold` moved by `steps`, kept within the range a threshold may
+    /// have (2 to 99): what one step of the iPhone's stepper sets, where
+    /// VoiceOver's flick moves it without the control's own limits.
+    nonisolated static func threshold(_ threshold: Int, movedBy steps: Int) -> Int {
+        let range = SettingsPolicy.repeatedSymbolThreshold.range
+        return min(max(threshold + steps, range.lowerBound), range.upperBound)
+    }
+}
+
+/// Keeps the symbols field's text and the saved list in step, on the Mac's
+/// group and the iPhone's rows alike: what is typed is saved a moment after
+/// the last keystroke, when the field loses the keyboard, and when the field
+/// goes, so typing never saves, and re-renders speech, on every key.
+struct RepeatedSymbolsDraftSaving: ViewModifier {
+    /// The service keeping the saved list.
+    @ObservedObject var service: TextSubstitutionService
+    /// The symbols as typed.
+    @Binding var draft: String
+    /// Whether the field has the keyboard. While it does, the field keeps
+    /// the person's text exactly as typed.
+    let isEditing: Bool
+
+    func body(content: Content) -> some View {
+        content
+            // A moment after the last keystroke, save what was typed. A newer
+            // keystroke cancels the wait.
+            .task(id: draft) {
+                try? await Task.sleep(for: RepeatedSymbolsSettingsView.symbolsSaveDelay)
+                guard !Task.isCancelled else { return }
+                save()
+            }
+            // Leaving the field saves it at once and shows the saved list, from
+            // which spaces, repeats, letters, and digits have gone.
+            .onChange(of: isEditing) { _, isEditing in
+                guard !isEditing else { return }
+                save()
+                draft = service.repeatedSymbolSet
+            }
+            // A list changed elsewhere, such as in config.json, shows at once,
+            // unless the person is typing in the field.
+            .onChange(of: service.repeatedSymbolSet) { _, saved in
+                if !isEditing {
+                    draft = saved
+                }
+            }
+            .onDisappear(perform: save)
+    }
+
+    /// Saves the symbols as typed, validated; an unchanged list saves and
+    /// publishes nothing.
+    private func save() {
+        service.repeatedSymbolSet = draft
+    }
 }
 
 // MARK: - Wording

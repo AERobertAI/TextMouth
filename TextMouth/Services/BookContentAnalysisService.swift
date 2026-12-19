@@ -105,13 +105,20 @@ enum BookContentAnalysisService {
                 return regenerated(generated)
             }
             if !hadExistingCache {
-                let content = try BookParser.parse(
-                    url: url, format: book.format, brailleTable: book.brailleTable,
-                    brailleTableVersion: book.brailleTableVersion,
-                    brailleFileCode: book.brailleFileCodeForReading(),
-                    encodingPolicy: book.recordedTextEncodingRecord().policy,
-                    htmlArticle: book.htmlArticleRequest
-                )
+                // Read straight from the book's file as its content.md reads:
+                // a book that records commas between a table's cells (B26)
+                // reads them here too, so the places made in that text keep
+                // their words.
+                let tables = book.tableReading == .commas ? TableExtraction() : nil
+                let content = try TableExtraction.$current.withValue(tables) {
+                    try BookParser.parse(
+                        url: url, format: book.format, brailleTable: book.brailleTable,
+                        brailleTableVersion: book.brailleTableVersion,
+                        brailleFileCode: book.brailleFileCodeForReading(),
+                        encodingPolicy: book.recordedTextEncodingRecord().policy,
+                        htmlArticle: book.htmlArticleRequest
+                    )
+                }
                 let index = content.contentIndex.replacingFormat(book.format)
                 return Result(
                     content: DocumentContent(

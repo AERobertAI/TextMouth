@@ -211,7 +211,7 @@ Its resolve(inFolder:) uses only a file that realpath(3) puts strictly inside th
 PLS and XSPF files (FMT12, PLSAndXSPFPlaylist.swift) are read into the same M3UPlaylist, so the rest is one path with the same folder rule and web-address refusal.
 PLS is read by file number (FileN, TitleN), a repeated number keeping the first, and names no playlist, so the book takes its file's name.
 XSPF takes each track's first location, resolved against xml:base, and the playlist's title names the book; its creator is ignored.
-A .pls that is a W3C pronunciation lexicon is refused with PlaylistImportWording.pronunciationLexicon(fileName:): "“FILE” is a pronunciation lexicon, not a playlist.", and on the Mac "To use it, choose Import Rules… on the Text tab in Settings."
+A .pls that is a W3C pronunciation lexicon is refused with PlaylistImportWording.pronunciationLexicon(fileName:importedIn:): "“FILE” is a pronunciation lexicon, not a playlist.", then where Import Rules… is: the Text tab of the Mac's Settings, or under Text in the iPhone's.
 With no track left it throws PlaylistImportError.noTrack.
 Each track is copied to the same path in the staged audio folder, with an AudioManifest built in memory from the playlist's order and titles and written there (BookManifestFile.encoded), so the manifest check and the conversion treat the book as any folder of tracks.
 The book is known by folderHash over the tracks' paths and the playlist's own file name, each with the MD5 of its bytes, so the same playlist imported twice is a duplicate.

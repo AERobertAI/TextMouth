@@ -544,6 +544,11 @@ struct FeedInfoValue: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(SentenceWording.commaJoined([label, spokenValue ?? value]))
+        // A combined row with a label of its own has no role on macOS 27: the
+        // accessibility server reports AXUnknown, so VoiceOver gives it none
+        // (B47). The static text trait makes it one text, whose words
+        // ("Address, https://…") VoiceOver reads once, as every other text.
+        .accessibilityAddTraits(.isStaticText)
     }
 }
 

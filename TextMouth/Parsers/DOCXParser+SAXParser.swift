@@ -22,39 +22,6 @@ package class DOCXSAXParser: PackageSAXParser {
             refusedXMLError: DOCXParserError.unsafeXML
         )
     }
-
-    // MARK: - Hearing Cancel
-
-    /// How many elements have been read, to look at whether the import was
-    /// cancelled every so many of them.
-    private var elementsRead = 0
-
-    /// Whether the parse was stopped because the import was cancelled
-    /// (`stopIfCancelled(_:)`): a caller whose parse then fails tells that
-    /// failure, which is no damage, from a damaged part by this.
-    package private(set) var wasCancelled = false
-
-    /// How many elements are read between two looks at whether the import was
-    /// cancelled: a thousand, which costs nothing measurable. Elements of the
-    /// most attributes the guard lets through (1,024 each, 22,865 of them in
-    /// 62 MB) took 8.5 s to read, so 4,096 between looks left Cancel waiting
-    /// 1.5 s; a thousand leaves it under half a second.
-    private static let elementsBetweenCancellationChecks = 1_024
-
-    /// Counts one more element read, and every so many of them looks at
-    /// whether the import running on this thread was cancelled: when it was,
-    /// stops `parser` at once and remembers it (`wasCancelled`), so a very
-    /// large part is not read to its end after Cancel. Call it first in
-    /// `parser(_:didStartElement:...)`.
-    /// - Returns: Whether the parse was stopped, so the caller reads nothing more.
-    package final func stopIfCancelled(_ parser: XMLParser) -> Bool {
-        elementsRead += 1
-        guard elementsRead % Self.elementsBetweenCancellationChecks == 0,
-              ImportCancellation.current?.isCancelled == true else { return false }
-        wasCancelled = true
-        parser.abortParsing()
-        return true
-    }
 }
 
 // MARK: - Pictures in Attributes

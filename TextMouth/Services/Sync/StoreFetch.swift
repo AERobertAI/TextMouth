@@ -4,6 +4,16 @@ import TextMouthParsers
 
 // MARK: - Fetching a Book From the Store (FR43, section 6)
 
+extension StoreManifest {
+    /// The file to open after a fetch or an update. Older backups marked a
+    /// Kindle page file as content too, and Harbour.apnx sorts before
+    /// Harbour.mobi. Fetch both files but never point the row at the pages.
+    var contentPath: String? {
+        files.lazy.filter { $0.role == "content" && !PackageFileNames.isKindlePageFile($0.path) }
+            .map(\.path).min()
+    }
+}
+
 /// Brings a book's files from the store into its package on this device:
 /// the placeholder a device makes for a book it lacks (its record and a
 /// pointer naming a manifest) becomes the whole book. Each blob is fetched
@@ -142,7 +152,7 @@ struct StoreFetch: Sendable {
             progress(completedFiles, completedBytes, manifest.files.count, totalBytes)
         }
         Self.excludeFromBackup(package)
-        return manifest.files.filter { $0.role == "content" }.map(\.path).min()
+        return manifest.contentPath
     }
 
     // MARK: The steps a fetch and an update share

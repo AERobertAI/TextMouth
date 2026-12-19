@@ -268,11 +268,15 @@ enum FeedEpisodeImporter {
                 audioYear: format.isAudio ? item.published.map { String(Calendar(identifier: .gregorian).component(.year, from: $0)) } : nil,
                 feedLink: link
             )
+            // A new download is a new book: an article's tables are read
+            // with a comma between cells, as a file's the listener adds are
+            // (B26). A restored one keeps its book's reading (`restoreBook`).
             return try FileImportService.publishReadableBook(
                 staged,
                 from: staging,
                 run: &run,
-                feedLink: link
+                feedLink: link,
+                adoptingTableCommas: true
             )
         }
     }

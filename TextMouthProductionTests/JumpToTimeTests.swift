@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// Go to Time's one field and Go to Percent's labelled field (P08, REV13): a
@@ -88,6 +89,20 @@ final class JumpToTimeTests: XCTestCase {
         XCTAssertEqual(ReaderTimeWording.wordsAMinute(500), "500 words a minute")
         XCTAssertEqual(ReaderTimeWording.wordsAMinute(.nan), "0 words a minute")
         XCTAssertEqual(ReaderTimeWording.wordsAMinute(.infinity), "0 words a minute")
+    }
+
+    /// Go to Percent's hint writes its example as the field writes a percent, so the example is one the field takes:
+    /// a comma in Germany, and a point in Mexico, where a comma groups thousands, though Spain writes a comma.
+    func testThePercentHintsExampleIsOneTheFieldTakes() {
+        for (language, region, hint, example) in [
+            ("de", "DE", "Gib einen Prozentwert von 0 bis 100 ein, etwa 47,5.", "47,5"),
+            ("es", "MX", "Escribe un porcentaje de 0 a 100, por ejemplo 47.5.", "47.5")
+        ] {
+            InterfaceLanguage.withScope(language: language, region: region) {
+                XCTAssertEqual(ReaderTimeWording.percentFieldHint, hint, "\(language)_\(region)")
+                XCTAssertEqual(JumpInputValidator.percent(example), .value(47.5), "\(language)_\(region)")
+            }
+        }
     }
 
     // MARK: - Through the Reader
@@ -313,6 +328,18 @@ final class JumpToTimeTests: XCTestCase {
         reader.refreshPlaybackUI()
         let starting = reader.goToPercentStartingText
         XCTAssertEqual(starting, "47.0")
+        // In French in France the field, its parser and the announcement agree on the region's comma; in Spanish in
+        // Mexico, on the region's point, though Spain writes a comma.
+        InterfaceLanguage.withScope(language: "fr", region: "FR") {
+            XCTAssertEqual(reader.goToPercentStartingText, "47,0")
+            XCTAssertEqual(JumpInputValidator.percent(reader.goToPercentStartingText), .value(47))
+            XCTAssertEqual(ReaderTimeWording.jumped(toPercent: 47.5), "Saut à 47,5 pour cent.")
+        }
+        InterfaceLanguage.withScope(language: "es", region: "MX") {
+            XCTAssertEqual(reader.goToPercentStartingText, "47.0")
+            XCTAssertEqual(JumpInputValidator.percent(reader.goToPercentStartingText), .value(47))
+            XCTAssertEqual(ReaderTimeWording.jumped(toPercent: 47.5), "Saltó al 47.5 por ciento.")
+        }
         XCTAssertNotEqual(reader.percentComplete, 47.0, "The place is on a tenth of a percent")
 
         assertJumpOnTheStartingValueMovesNothing(reader, startingText: starting, submit: reader.goToPercent(typed:), "Go to Percent")

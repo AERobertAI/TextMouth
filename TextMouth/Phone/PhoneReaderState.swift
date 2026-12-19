@@ -444,4 +444,8 @@ struct PhoneReaderState: Equatable {
     /// (FR88), which Previous in Reading List and Next in Reading List say
     /// as their value; nil for a book not read from the list.
     var readingListPlace: ReadingListPlace?
+    /// Whether the book's Book Info only shows (FU62): the book is an
+    /// episode or article in its feed (`Book.hasReadOnlyBookInfo`), which
+    /// Book Info's hint says, as the Mac's reader button's label does.
+    var hasReadOnlyBookInfo: Bool = false
 }

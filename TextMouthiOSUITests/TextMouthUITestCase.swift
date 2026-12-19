@@ -486,6 +486,24 @@ class TextMouthUITestCase: XCTestCase {
         return found
     }
 
+    /// Every element of a screen longer than the display: the screen as it
+    /// stands, then scrolled a page at a time (a swipe up, which is silent)
+    /// until a page adds nothing new, at most `limit` times. Each new element
+    /// joins at the end, so the whole is in the order the screen was met.
+    func elementsScrolling(in app: XCUIApplication, limit: Int = 15) throws -> [Element] {
+        var all = try elementsInOrder(of: app)
+        // What has been met, by kind and label (a scrolled screen shows the
+        // same row twice at the edges).
+        var met = Set(all.map { "\($0.type.rawValue)|\($0.label)" })
+        for _ in 0..<limit {
+            app.swipeUp()
+            let fresh = try elementsInOrder(of: app).filter { met.insert("\($0.type.rawValue)|\($0.label)").inserted }
+            if fresh.isEmpty { break }
+            all.append(contentsOf: fresh)
+        }
+        return all
+    }
+
     /// The elements as one line: each one's label, with its identifier where
     /// that is not the label (a button iOS names by an identifier alone shows
     /// here), and "(button)" after a button.

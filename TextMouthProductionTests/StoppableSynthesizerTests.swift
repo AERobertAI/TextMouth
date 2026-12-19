@@ -1,0 +1,558 @@
+import AVFoundation
+import XCTest
+@testable import TextMouth
+
+/// FU38: what Where Am I, Speak Info, and the voice previews speak through
+/// (`StoppableSynthesizer`), and the keeper that is its system synthesizers'
+/// delegate (`SynthesizerKeeper`), which the speech service's synthesizers
+/// report to as well.
+///
+/// A real synthesizer refuses a stop sent before it has started what it was
+/// handed, then speaks it to its end (B53). Here the system synthesizers play
+/// nothing (`SilentSystemSynthesizer`): each answers a stop as the test says,
+/// and the test reports starts and ends in the synthesizer's place.
+/// `StoppableSynthesizerSpeechTests` holds the same promises with real
+/// synthesizers, on GitHub's runners only.
+@MainActor
+final class StoppableSynthesizerTests: XCTestCase {
+
+    // MARK: - A Stop Before the Start
+
+    /// A stop sent before the synthesizer has started is refused; the start
+    /// that follows all the same is stopped, and neither it nor the cancel
+    /// reaches the owner. Done with, the synthesizer reports to no one.
+    func testAStopBeforeTheStartIsSentAgainAtTheStart() throws {
+        let systems = SilentSystemSynthesizers()
+        let stoppable = StoppableSynthesizer(makingSystemSynthesizersWith: systems.make)
+        let ears = OwnerEars()
+        stoppable.delegate = ears
+        let first = Self.utterance("first")
+
+        stoppable.speak(first)
+        let system = try XCTUnwrap(systems.made.first)
+        XCTAssertFalse(stoppable.stopSpeaking(at: .immediate), "the synthesizer took a stop before its start")
+        XCTAssertEqual(system.stops, 1)
+
+        // Started, it takes a stop, as a real one does.
+        system.takesStops = true
+        report(.start, of: first, on: system)
+        XCTAssertEqual(system.stops, 2, "the start of what was stopped was not stopped")
+        report(.cancel, of: first, on: system)
+
+        XCTAssertEqual(ears.heard, [], "the owner heard what it had stopped")
+        XCTAssertNil(system.delegate, "the synthesizer still reports after the end of all it held")
+    }
+
+    /// After a stop, the next utterance goes to a fresh synthesizer, which the
+    /// owner hears, so it never waits behind one a refused stop left to speak.
+    func testTheNextUtteranceGoesToAFreshSynthesizerAfterAStop() throws {
+        let systems = SilentSystemSynthesizers()
+        let stoppable = StoppableSynthesizer(makingSystemSynthesizersWith: systems.make)
+        let ears = OwnerEars()
+        stoppable.delegate = ears
+        let first = Self.utterance("first")
+        let second = Self.utterance("second")
+
+        stoppable.speak(first)
+        stoppable.stopSpeaking(at: .immediate)
+        stoppable.speak(second)
+
+        XCTAssertEqual(systems.made.count, 2, "the second utterance went to the synthesizer just stopped")
+        let stopped = try XCTUnwrap(systems.made.first)
+        let fresh = try XCTUnwrap(systems.made.last)
+        XCTAssertEqual(stopped.handed, [first])
+        XCTAssertEqual(fresh.handed, [second])
+        XCTAssertEqual(fresh.stops, 0)
+
+        stopped.takesStops = true
+        report(.start, of: first, on: stopped)
+        report(.start, of: second, on: fresh)
+        XCTAssertEqual(stopped.stops, 2, "the stopped utterance's start was not stopped")
+        XCTAssertEqual(fresh.stops, 0, "the live utterance was stopped")
+        XCTAssertEqual(ears.heard, ["start second"])
+    }
+
+    /// A stop with nothing speaking sends none, and the next utterance goes to
+    /// the same synthesizer: one that spoke to its end is still good.
+    func testAStopWithNothingSpeakingKeepsTheSynthesizer() throws {
+        let systems = SilentSystemSynthesizers()
+        let stoppable = StoppableSynthesizer(makingSystemSynthesizersWith: systems.make)
+        let first = Self.utterance("first")
+        let second = Self.utterance("second")
+
+        XCTAssertFalse(stoppable.stopSpeaking(at: .immediate))
+        XCTAssertEqual(systems.made.count, 0, "a synthesizer was made before anything was spoken")
+
+        stoppable.speak(first)
+        let system = try XCTUnwrap(systems.made.first)
+        report(.start, of: first, on: system)
+        report(.finish, of: first, on: system)
+        XCTAssertFalse(stoppable.stopSpeaking(at: .immediate))
+        stoppable.speak(second)
+
+        XCTAssertEqual(system.stops, 0, "a stop was sent with nothing to stop")
+        XCTAssertEqual(systems.made.count, 1, "a fresh synthesizer was made with nothing stopped")
+        XCTAssertEqual(system.handed, [first, second])
+    }
+
+    /// A stop the synthesizer takes, of an utterance that has started, says
+    /// so, and its cancel reaches no one.
+    func testAStopAfterTheStartIsTaken() throws {
+        let systems = SilentSystemSynthesizers()
+        let stoppable = StoppableSynthesizer(makingSystemSynthesizersWith: systems.make)
+        let ears = OwnerEars()
+        stoppable.delegate = ears
+        let first = Self.utterance("first")
+
+        stoppable.speak(first)
+        let system = try XCTUnwrap(systems.made.first)
+        report(.start, of: first, on: system)
+        system.takesStops = true
+        XCTAssertTrue(stoppable.stopSpeaking(at: .immediate))
+        report(.cancel, of: first, on: system)
+
+        XCTAssertEqual(ears.heard, ["start first"])
+        XCTAssertEqual(system.stops, 1)
+        XCTAssertNil(system.delegate, "the synthesizer still reports after the end of all it held")
+    }
+
+    // MARK: - What the Owner Hears
+
+    /// Everything the synthesizer reports of what the owner holds reaches the
+    /// owner, in order.
+    func testTheOwnerHearsEverythingOfWhatItHolds() throws {
+        let systems = SilentSystemSynthesizers()
+        let stoppable = StoppableSynthesizer(makingSystemSynthesizersWith: systems.make)
+        let ears = OwnerEars()
+        stoppable.delegate = ears
+        let first = Self.utterance("first")
+
+        stoppable.speak(first)
+        let system = try XCTUnwrap(systems.made.first)
+        for report in [Report.start, .word, .pause, .resume, .finish] {
+            self.report(report, of: first, on: system)
+        }
+
+        XCTAssertEqual(ears.heard, ["start first", "word first", "pause first", "continue first", "finish first"])
+        XCTAssertTrue(stoppable.delegate === ears)
+        XCTAssertTrue(system.delegate === stoppable._keeperForTesting, "the synthesizer reports to the owner directly")
+    }
+
+    /// The owner is held weakly: freed, it is told nothing, and nothing
+    /// fails, where a system synthesizer leaves a freed delegate in place,
+    /// which crashes whatever reads it.
+    func testTheOwnerIsHeldWeakly() throws {
+        let systems = SilentSystemSynthesizers()
+        let stoppable = StoppableSynthesizer(makingSystemSynthesizersWith: systems.make)
+        let first = Self.utterance("first")
+        weak var freedEars: OwnerEars?
+        // A pool, so nothing an Objective-C call left in the test's own pool keeps what is freed.
+        autoreleasepool {
+            let ears = OwnerEars()
+            stoppable.delegate = ears
+            freedEars = ears
+        }
+
+        stoppable.speak(first)
+        let system = try XCTUnwrap(systems.made.first)
+        report(.start, of: first, on: system)
+        report(.finish, of: first, on: system)
+
+        XCTAssertNil(freedEars, "the owner's delegate was kept")
+        XCTAssertNil(stoppable.delegate)
+    }
+
+    // MARK: - An Owner Freed
+
+    /// Freed while its synthesizer has yet to start, it stops it; the keeper
+    /// stays, stops the start that comes all the same, and goes on the turn
+    /// after the synthesizer reports the end of all it held.
+    func testFreedBeforeTheStartItsKeeperStaysUntilTheEnd() throws {
+        let systems = SilentSystemSynthesizers()
+        let first = Self.utterance("first")
+        weak var keeper: SynthesizerKeeper?
+        // Pools, so nothing an Objective-C call, such as the synthesizer's
+        // `delegate`, left in the test's own pool keeps the keeper.
+        autoreleasepool {
+            let stoppable = StoppableSynthesizer(makingSystemSynthesizersWith: systems.make)
+            stoppable.speak(first)
+            keeper = stoppable._keeperForTesting
+        }
+        let system = try XCTUnwrap(systems.made.first)
+
+        XCTAssertEqual(system.stops, 1, "freed, it did not stop what it held")
+        guard keeperStayed(keeper, "the keeper went while its synthesizer could still start what it held") else { return }
+        autoreleasepool {
+            XCTAssertTrue(system.delegate === keeper, "the synthesizer no longer reports to the keeper")
+            system.takesStops = true
+            report(.start, of: first, on: system)
+            XCTAssertEqual(system.stops, 2, "the start of what the freed owner held was not stopped")
+            report(.cancel, of: first, on: system)
+            XCTAssertNil(system.delegate, "the synthesizer still reports after the end of all it held")
+        }
+        // A report the synthesizer had begun before its delegate was cleared still finds the keeper.
+        XCTAssertNotNil(keeper, "the keeper went in the turn of the last report")
+
+        waitForMainQueueTurn()
+        XCTAssertNil(keeper, "the keeper stayed after the end of all it held")
+    }
+
+    /// Freed with nothing speaking, it lets go of nothing, and its keeper goes
+    /// with it; one that never spoke made no synthesizer at all.
+    func testFreedWithNothingSpeakingItsKeeperGoesWithIt() throws {
+        let systems = SilentSystemSynthesizers()
+        let first = Self.utterance("first")
+        weak var keeper: SynthesizerKeeper?
+        weak var unused: SynthesizerKeeper?
+        // A pool, so nothing an Objective-C call left in the test's own pool keeps the keepers.
+        try autoreleasepool {
+            let stoppable = StoppableSynthesizer(makingSystemSynthesizersWith: systems.make)
+            stoppable.speak(first)
+            keeper = stoppable._keeperForTesting
+            let system = try XCTUnwrap(systems.made.first)
+            report(.start, of: first, on: system)
+            report(.finish, of: first, on: system)
+            unused = StoppableSynthesizer(makingSystemSynthesizersWith: systems.make)._keeperForTesting
+        }
+
+        XCTAssertNil(keeper, "a keeper holding nothing was kept")
+        XCTAssertNil(unused, "a keeper that never spoke was kept")
+        XCTAssertEqual(systems.made.count, 1, "a synthesizer was made for one that never spoke")
+        XCTAssertEqual(systems.made.first?.stops, 0, "a stop was sent with nothing to stop")
+    }
+
+    /// A report the synthesizer sends after the keeper is done with it, as
+    /// one it had begun before its delegate was cleared, reaches no one.
+    func testAReportFromASynthesizerDoneWithReachesNoOne() throws {
+        let systems = SilentSystemSynthesizers()
+        let stoppable = StoppableSynthesizer(makingSystemSynthesizersWith: systems.make)
+        let ears = OwnerEars()
+        stoppable.delegate = ears
+        let first = Self.utterance("first")
+        stoppable.speak(first)
+        let system = try XCTUnwrap(systems.made.first)
+        system.takesStops = true
+        report(.start, of: first, on: system)
+        stoppable.stopSpeaking(at: .immediate)
+        report(.cancel, of: first, on: system)
+
+        let keeper = stoppable._keeperForTesting
+        keeper.speechSynthesizer(system, didCancel: first)
+        keeper.speechSynthesizer(system, didStart: first)
+
+        XCTAssertEqual(ears.heard, ["start first"])
+        XCTAssertEqual(system.stops, 1, "a synthesizer done with was stopped again")
+    }
+
+    // MARK: - What an Owner Hands and Stops Itself
+
+    /// The speech service as a listener stops it, its window closing later:
+    /// it handed an utterance through the keeper, and one queued behind it,
+    /// and stopped the synthesizer through it once the first had started.
+    /// The stop took the queued one from the synthesizer's queue, which so
+    /// never reports it, and the cancel of the one speaking ends both. Freed
+    /// then, the owner leaves its keeper nothing to keep, and stops nothing
+    /// again.
+    func testAStopTheOwnerSentEndsWhatItTookFromTheQueueAtItsCancel() throws {
+        let system = SilentSystemSynthesizer()
+        let speaking = Self.utterance("speaking")
+        let queued = Self.utterance("queued")
+        let ears = OwnerEars()
+        weak var freedKeeper: SynthesizerKeeper?
+        // A pool, so nothing an Objective-C call left in the test's own pool keeps the keeper.
+        autoreleasepool {
+            let keeper = SynthesizerKeeper()
+            keeper.owner = ears
+            keeper.attach(system)
+            keeper.speak(speaking, on: system)
+            keeper.speak(queued, on: system)
+            report(.start, of: speaking, on: system)
+            system.takesStops = true
+            XCTAssertTrue(keeper.stop(system, at: .immediate), "the synthesizer did not take the owner's stop")
+            report(.cancel, of: speaking, on: system)
+            XCTAssertFalse(keeper.holdsAnything(on: system), "the queued utterance, which the stop took, is still held")
+            keeper.letGoAsTheOwnerGoes()
+            freedKeeper = keeper
+        }
+
+        XCTAssertNil(freedKeeper, "the keeper outlived its owner with nothing left to be reported")
+        XCTAssertEqual(system.handed, [speaking, queued])
+        XCTAssertEqual(system.stops, 1, "a synthesizer with nothing left was stopped again as its owner went")
+        XCTAssertEqual(ears.heard, ["start speaking", "cancel speaking"])
+    }
+
+    /// The speech service freed as it is stopped, as a reader closed on the
+    /// iPhone frees it: the stop it sent through the keeper was taken, and
+    /// the keeper stays until its cancel, which ends both the utterance
+    /// speaking and the one the stop took from the queue.
+    func testAnOwnerFreedAsItStopsKeepsItsKeeperUntilTheCancel() throws {
+        let system = SilentSystemSynthesizer()
+        let speaking = Self.utterance("speaking")
+        let queued = Self.utterance("queued")
+        let ears = OwnerEars()
+        weak var freedKeeper: SynthesizerKeeper?
+        // Pools, so nothing an Objective-C call left in the test's own pool keeps the keeper.
+        autoreleasepool {
+            let keeper = SynthesizerKeeper()
+            keeper.owner = ears
+            keeper.attach(system)
+            keeper.speak(speaking, on: system)
+            keeper.speak(queued, on: system)
+            report(.start, of: speaking, on: system)
+            system.takesStops = true
+            XCTAssertTrue(keeper.stop(system, at: .immediate), "the synthesizer did not take the owner's stop")
+            keeper.letGoAsTheOwnerGoes()
+            freedKeeper = keeper
+        }
+
+        guard keeperStayed(freedKeeper, "the keeper went before the cancel of what its owner stopped") else { return }
+        autoreleasepool {
+            report(.cancel, of: speaking, on: system)
+            XCTAssertNil(system.delegate, "the queued utterance, which the stop took, is still held")
+        }
+        waitForMainQueueTurn()
+
+        XCTAssertNil(freedKeeper, "the keeper stayed after the end of all it held")
+        XCTAssertEqual(ears.heard, ["start speaking"], "the owner was told of what it had let go of")
+    }
+
+    /// The speech service as a listener moves the place: it stopped its
+    /// synthesizer through the keeper once the utterance speaking had
+    /// started, and handed the text from the new place to the same
+    /// synthesizer at once, before the cancel of the one stopped came. That
+    /// cancel ends only what the stop reached: the utterance handed after
+    /// it is held until its own end, so the owner, freed before it starts,
+    /// lets go of the synthesizer, and the keeper stays to stop that start.
+    func testTheCancelOfAStopEndsNothingHandedAfterIt() throws {
+        let system = SilentSystemSynthesizer()
+        let stopped = Self.utterance("stopped")
+        let next = Self.utterance("next")
+        let ears = OwnerEars()
+        weak var freedKeeper: SynthesizerKeeper?
+        // Pools, so nothing an Objective-C call left in the test's own pool keeps the keeper.
+        autoreleasepool {
+            let keeper = SynthesizerKeeper()
+            keeper.owner = ears
+            keeper.attach(system)
+            keeper.speak(stopped, on: system)
+            report(.start, of: stopped, on: system)
+            system.takesStops = true
+            XCTAssertTrue(keeper.stop(system, at: .immediate), "the synthesizer did not take the owner's stop")
+            keeper.speak(next, on: system)
+            report(.cancel, of: stopped, on: system)
+            XCTAssertTrue(keeper.holdsAnything(on: system), "the cancel of what the stop reached ended what was handed after it")
+            // Freed before the synthesizer has started the next utterance, so
+            // the stop sent as the owner goes is refused, as a real one is.
+            system.takesStops = false
+            keeper.letGoAsTheOwnerGoes()
+            freedKeeper = keeper
+        }
+
+        guard keeperStayed(freedKeeper, "the keeper went while its synthesizer could still start what was handed after the stop") else {
+            return
+        }
+        autoreleasepool {
+            system.takesStops = true
+            report(.start, of: next, on: system)
+            XCTAssertEqual(system.stops, 3, "the start of what was handed after the stop was not stopped")
+            report(.cancel, of: next, on: system)
+            XCTAssertNil(system.delegate, "the synthesizer still reports after the end of all it held")
+        }
+        waitForMainQueueTurn()
+
+        XCTAssertNil(freedKeeper, "the keeper stayed after the end of all it held")
+        XCTAssertEqual(system.handed, [stopped, next])
+        XCTAssertEqual(ears.heard, ["start stopped", "cancel stopped"], "the owner was told of what it had let go of")
+    }
+
+    /// A cancel the system made, of an utterance no stop reached, as when the
+    /// engine refuses its text: such a synthesizer never speaks again, so the
+    /// utterance queued behind it ends too, and the owner, told of the
+    /// cancel, leaves its keeper nothing to keep as it goes.
+    func testACancelTheSystemMadeEndsEverythingTheSynthesizerHeld() throws {
+        let system = SilentSystemSynthesizer()
+        let refused = Self.utterance("refused")
+        let queued = Self.utterance("queued")
+        let ears = OwnerEars()
+        weak var freedKeeper: SynthesizerKeeper?
+        // A pool, so nothing an Objective-C call left in the test's own pool keeps the keeper.
+        autoreleasepool {
+            let keeper = SynthesizerKeeper()
+            keeper.owner = ears
+            keeper.attach(system)
+            keeper.speak(refused, on: system)
+            keeper.speak(queued, on: system)
+            report(.start, of: refused, on: system)
+            report(.cancel, of: refused, on: system)
+            XCTAssertFalse(keeper.holdsAnything(on: system), "what a synthesizer the system cancelled never speaks is still held")
+            keeper.letGoAsTheOwnerGoes()
+            freedKeeper = keeper
+        }
+
+        XCTAssertNil(freedKeeper, "the keeper outlived its owner, holding what a cancelled synthesizer never speaks")
+        XCTAssertEqual(system.stops, 0, "a synthesizer was stopped with nothing left to stop")
+        XCTAssertEqual(ears.heard, ["start refused", "cancel refused"])
+    }
+
+    /// A finish reported after the owner let go, of an utterance that ended
+    /// before the stop, ends only that one: the one after it, which the stop
+    /// ended, is held until its own cancel, and its start is stopped should
+    /// it come.
+    func testAFinishFromBeforeTheStopEndsOnlyWhatCameBefore() throws {
+        let system = SilentSystemSynthesizer()
+        let speaking = Self.utterance("speaking")
+        let queued = Self.utterance("queued")
+        let keeper = SynthesizerKeeper()
+        keeper.attach(system)
+        keeper.speak(speaking, on: system)
+        keeper.speak(queued, on: system)
+        system.takesStops = true
+        keeper.letGoAsTheOwnerGoes()
+
+        report(.finish, of: speaking, on: system)
+        XCTAssertTrue(keeper.holdsAnything(on: system), "the utterance the stop ended was forgotten at an earlier finish")
+        report(.start, of: queued, on: system)
+        XCTAssertEqual(system.stops, 2, "the start of the queued utterance was not stopped")
+        report(.cancel, of: queued, on: system)
+
+        XCTAssertFalse(keeper.holdsAnything(on: system))
+        XCTAssertNil(system.delegate)
+    }
+
+    /// Reports of a synthesizer the owner never handed through the keeper,
+    /// as the speech service's while it lives, reach the owner, all of them.
+    func testReportsOfWhatTheKeeperDoesNotHoldReachTheOwner() throws {
+        let system = SilentSystemSynthesizer()
+        let first = Self.utterance("first")
+        let keeper = SynthesizerKeeper()
+        let ears = OwnerEars()
+        keeper.owner = ears
+        keeper.attach(system)
+
+        for report in [Report.start, .word, .pause, .resume, .cancel] {
+            self.report(report, of: first, on: system)
+        }
+
+        XCTAssertEqual(ears.heard, ["start first", "word first", "pause first", "continue first", "cancel first"])
+        XCTAssertEqual(system.stops, 0)
+        XCTAssertTrue(system.delegate === keeper)
+    }
+
+    // MARK: - Helpers
+
+    /// Whether `keeper` is still there, failing the test with `message` when
+    /// it is not. A test that frees the keeper's owner ends at that failure,
+    /// before it reads the synthesizer's delegate: a system synthesizer does
+    /// not clear a delegate that has been freed, and reading it then crashed
+    /// the process (SIGSEGV, in a check outside the suite on macOS 27.2,
+    /// December 18, 2026), which would take the test host and the tests
+    /// after this one with it.
+    private func keeperStayed(
+        _ keeper: SynthesizerKeeper?,
+        _ message: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) -> Bool {
+        XCTAssertNotNil(keeper, message, file: file, line: line)
+        return keeper != nil
+    }
+
+    /// What a synthesizer reports of an utterance.
+    private enum Report {
+        case start, word, pause, resume, finish, cancel
+    }
+
+    /// Tell `system`'s delegate that `utterance` did `report`, as the
+    /// synthesizer does, on the main thread. A synthesizer whose delegate was
+    /// cleared tells no one.
+    private func report(_ report: Report, of utterance: AVSpeechUtterance, on system: AVSpeechSynthesizer) {
+        let delegate = system.delegate
+        switch report {
+        case .start: delegate?.speechSynthesizer?(system, didStart: utterance)
+        case .word:
+            delegate?.speechSynthesizer?(system, willSpeakRangeOfSpeechString: NSRange(location: 0, length: 1), utterance: utterance)
+        case .pause: delegate?.speechSynthesizer?(system, didPause: utterance)
+        case .resume: delegate?.speechSynthesizer?(system, didContinue: utterance)
+        case .finish: delegate?.speechSynthesizer?(system, didFinish: utterance)
+        case .cancel: delegate?.speechSynthesizer?(system, didCancel: utterance)
+        }
+    }
+
+    /// An utterance of `text`, which the reports name it by.
+    private static func utterance(_ text: String) -> AVSpeechUtterance {
+        AVSpeechUtterance(string: text)
+    }
+}
+
+// MARK: - Synthesizers That Play Nothing
+
+/// A system synthesizer that plays nothing: it keeps what it is handed and
+/// counts the stops it is sent, each answered as the test says, as a real
+/// one refuses a stop sent before its start and takes one sent after.
+final class SilentSystemSynthesizer: AVSpeechSynthesizer {
+    /// Every utterance it was handed, in order.
+    private(set) var handed: [AVSpeechUtterance] = []
+    /// How many stops it was sent.
+    private(set) var stops = 0
+    /// Whether it takes each stop sent: false, as before a start, by default.
+    var takesStops = false
+
+    override func speak(_ utterance: AVSpeechUtterance) {
+        handed.append(utterance)
+    }
+
+    override func stopSpeaking(at boundary: AVSpeechBoundary) -> Bool {
+        stops += 1
+        return takesStops
+    }
+}
+
+/// Makes the silent system synthesizers a `StoppableSynthesizer` speaks
+/// through, and keeps each.
+private final class SilentSystemSynthesizers {
+    /// Every synthesizer made, in order.
+    private(set) var made: [SilentSystemSynthesizer] = []
+
+    /// A fresh silent synthesizer.
+    func make() -> AVSpeechSynthesizer {
+        let synthesizer = SilentSystemSynthesizer()
+        made.append(synthesizer)
+        return synthesizer
+    }
+}
+
+/// The owner's delegate: what it hears, in order, each as the report's kind
+/// and the utterance's text ("start first"). `@unchecked Sendable`, as a
+/// synthesizer's delegate must be: it is used on the main thread only.
+private final class OwnerEars: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable {
+    /// Everything heard, oldest first.
+    private(set) var heard: [String] = []
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {
+        heard.append("start \(utterance.speechString)")
+    }
+
+    func speechSynthesizer(
+        _ synthesizer: AVSpeechSynthesizer,
+        willSpeakRangeOfSpeechString characterRange: NSRange,
+        utterance: AVSpeechUtterance
+    ) {
+        heard.append("word \(utterance.speechString)")
+    }
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didPause utterance: AVSpeechUtterance) {
+        heard.append("pause \(utterance.speechString)")
+    }
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didContinue utterance: AVSpeechUtterance) {
+        heard.append("continue \(utterance.speechString)")
+    }
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        heard.append("finish \(utterance.speechString)")
+    }
+
+    func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        heard.append("cancel \(utterance.speechString)")
+    }
+}

@@ -660,6 +660,10 @@ def remote_run_tests(merged, train_dir):
                                      pending=TRAIN_DIR / PENDING_RUN_NAME)
     (train_dir / "remote.json").write_text(json.dumps(result, indent=2) + "\n")
     if result["conclusion"] in UNFINISHED_RUNS:
+        # Keep both runs in the failure record and in each agent's result.
+        if result.get("cancelled_by"):
+            raise github_run.RemoteFailure(f"run {result['url']} was cancelled by a newer push to {github_run.BRANCH} "
+                                           f"after {result['minutes']} minutes (new run {result['cancelled_by']})")
         raise github_run.RemoteFailure(f"the run ended {result['conclusion']} after {result['minutes']} minutes: "
                                        f"{result['url']}")
     if not result["downloaded"] or not (folder / "run-summary.txt").exists():

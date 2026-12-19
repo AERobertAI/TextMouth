@@ -233,7 +233,9 @@ enum ArchiveExtractor {
             at: destination.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        let checksum = try archive.extract(entry, to: destination, skipCRC32: false, allowUncontainedSymlinks: false)
+        // `symlinksValidWithin` is left at its default, the folder that holds the link, so a link that
+        // resolves outside it is refused (ZIPFoundation 0.9.21 replaced `allowUncontainedSymlinks: false`).
+        let checksum = try archive.extract(entry, to: destination, skipCRC32: false)
         guard checksum == entry.checksum else { throw FileImportError.unreadableArchive }
         try budget.charge(Int64(clamping: entry.uncompressedSize))
     }

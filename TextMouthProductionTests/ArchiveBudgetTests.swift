@@ -39,6 +39,99 @@ final class ArchiveBudgetTests: XCTestCase {
         XCTAssertNotNil(ArchiveLimits.standard.freeSpace(notYetMade))
     }
 
+    // MARK: - Reclaiming temporary archive space at launch (B46)
+
+    /// The name an earlier launch left in the temporary folder.
+    private func standInFile(in folder: URL) -> URL {
+        folder.appendingPathComponent("rar-\(UUID().uuidString).zip")
+    }
+
+    /// Exercise the library's background startup sweep in the hosted
+    /// sandbox, without starting unrelated library maintenance.
+    @MainActor
+    func testStartupRemovesAnAbandonedStandIn() throws {
+        let file = standInFile(in: HostedTestSandbox.home)
+        try FileManager.default.createDirectory(at: HostedTestSandbox.home, withIntermediateDirectories: true)
+        try Data([1]).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+
+        LibraryViewModel(initializeServices: false).removeLeftoverArchiveExtractions()
+
+        XCTAssertTrue(eventually(within: 20) { !FileManager.default.fileExists(atPath: file.path) },
+                      "The startup sweep left \(file.lastPathComponent) behind")
+    }
+
+    /// Each stand-in the sweep removes is logged once, by TextMouth's own
+    /// name for it and its size, as the extraction directories' sweep logs
+    /// each of its own; one it keeps is not logged.
+    func testStandInSweepLogsWhatItRemoves() throws {
+        let folder = try makeSandboxDirectory("stand-in-log")
+        let abandoned = standInFile(in: folder)
+        try Data(count: 3).write(to: abandoned)
+        let writing = standInFile(in: folder)
+        let output = try FileArchiveOutput(creatingLockedFileAt: writing)
+        defer { output.close() }
+
+        ArchiveStandIn.removeLeftovers(in: folder)
+
+        XCTAssertEqual(
+            debugLogLines(containing: "ARCHIVE_STAND_IN_REMOVED: \(abandoned.lastPathComponent): 3 bytes left by an earlier launch").count,
+            1
+        )
+        XCTAssertEqual(debugLogLines(containing: writing.lastPathComponent), [], "a stand-in being written was logged")
+        XCTAssertEqual(debugLogLines(containing: folder.path), [], "the log named the temporary folder by its absolute path")
+    }
+
+    /// A ZIP of another name, a lookalike folder and a link are never
+    /// stand-ins. A matching file inside the folder is outside the sweep.
+    func testStandInSweepKeepsOtherTemporaryItems() throws {
+        let folder = try makeSandboxDirectory("stand-ins")
+        let manager = FileManager.default
+        let id = UUID().uuidString
+        let otherNames = ["rar-not-a-uuid.zip", "rar-\(id).zip.bak", "book-\(id).zip", "rar-\(id).ZIP"]
+        for name in otherNames { try Data([1]).write(to: folder.appendingPathComponent(name)) }
+        let directory = standInFile(in: folder)
+        try manager.createDirectory(at: directory, withIntermediateDirectories: false)
+        let nested = standInFile(in: directory)
+        try Data([2]).write(to: nested)
+        let link = standInFile(in: folder)
+        try manager.createSymbolicLink(at: link, withDestinationURL: nested)
+        let abandoned = standInFile(in: folder)
+        try Data().write(to: abandoned)
+
+        ArchiveStandIn.removeLeftovers(in: folder)
+
+        let expected = otherNames + [directory.lastPathComponent, link.lastPathComponent]
+        XCTAssertEqual(try manager.contentsOfDirectory(atPath: folder.path).sorted(), expected.sorted())
+        XCTAssertEqual(try Data(contentsOf: nested), Data([2]))
+    }
+
+    /// A writer owns its file even before the first byte and before it can
+    /// enter the cache. Closing without unlinking simulates a quick quit.
+    func testStandInSweepSkipsAWriterUntilItCloses() throws {
+        let folder = try makeSandboxDirectory("stand-in-writer")
+        let file = standInFile(in: folder)
+        let output = try FileArchiveOutput(creatingLockedFileAt: file)
+        ArchiveStandIn.removeLeftovers(in: folder)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "Removed a ZIP being written")
+        output.close()
+        ArchiveStandIn.removeLeftovers(in: folder)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "Kept a ZIP after its writer closed")
+    }
+
+    /// The lock must survive the handoff from the writer to the cache.
+    /// Reopen by name as the second read of a comic does. An already open
+    /// descriptor would still work after an erroneous removal.
+    func testStandInSweepKeepsTheArchiveAnImportWillReopen() throws {
+        for sample in ["rar/stored.rar", "7z/tar-ppmd.7z", "tar/ustar.tar", "tar/books.tar.gz"] {
+            let url = try copyOfFormatSample(sample)
+            let source = try XCTUnwrap(ArchiveStandIn.RecentStandIn.Source(of: url))
+            _ = try ArchiveStandIn.temporaryArchive(ofFileAt: url)
+            ArchiveStandIn.removeLeftovers()
+            XCTAssertNotNil(ArchiveStandIn.RecentStandIn.reopen(made: source), sample)
+        }
+    }
+
     // MARK: - Inspection
 
     /// Inspection counts every entry, folders included, and adds up the

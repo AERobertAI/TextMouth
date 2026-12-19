@@ -17,8 +17,8 @@ extension PhoneImportRefusal: LocalizedError {
         switch self {
         case let .undecodedSound(fileName):
             return PhoneImportWording.undecodedSoundRefusal(fileName: fileName)
-        case .wordSixOrNinetyFive:
-            return PhoneImportWording.wordSixOrNinetyFiveRefusal(name)
+        case .wordOlderThanSix:
+            return PhoneImportWording.wordOlderThanSixRefusal(name)
         case let .macBrailleTable(table):
             return PhoneImportWording.macBrailleTableRefusal(name, table: table)
         case .indexFile:

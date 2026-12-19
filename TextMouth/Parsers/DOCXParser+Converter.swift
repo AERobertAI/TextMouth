@@ -324,9 +324,6 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         do {
             try parseDocument()
             return DOCXConversion(references: references, markdown: normalizeWhitespace(markdown), diagnostic: nil)
-        } catch where wasCancelled {
-            // The import was cancelled and the parse stopped for it
-            throw ImportCancelled()
         } catch let damage as DOCXParserError where producedText {
             closeOpenElements()
             return DOCXConversion(references: references, markdown: normalizeWhitespace(markdown), diagnostic: damage)
@@ -1358,6 +1355,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// A table that holds tables, as paragraphs (see `rowParagraphs(of:)`)
     /// separated by blank lines; nil when it holds no words.
     private static func paragraphMarkdown(of table: ReadTable) -> String? {
+        TableExtraction.current?.noteTable()
         let paragraphs = rowParagraphs(of: table)
         guard !paragraphs.isEmpty else { return nil }
         return "\n" + paragraphs.map { $0 + "\n" }.joined(separator: "\n") + "\n"
@@ -1365,7 +1363,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
 
     /// The paragraphs `table` reads as, by the rule HTML tables are read by
     /// (TODO T03), applied at every depth: each row is one paragraph of its
-    /// cells' words joined by spaces, so no two cells' words run together. A
+    /// cells' words joined by commas or, for an older book, spaces. A
     /// table nested in a cell puts its own rows, each a paragraph, between
     /// the words of its row that come before it and those after it, so all
     /// of it reads in source order and its rows stay apart from the row
@@ -1374,24 +1372,27 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         var paragraphs: [String] = []
         for row in table.rows {
             var words: [String] = []
-            for content in row.joined() {
-                switch content {
-                case .text(let text):
-                    let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-                    if !trimmed.isEmpty {
-                        words.append(trimmed)
-                    }
-                case .table(let nested):
-                    if !words.isEmpty {
-                        paragraphs.append(words.joined(separator: " "))
+            let separator = TableExtraction.current == nil ? " " : SheetBookWriter.cellSeparator
+            // Paragraphs within a cell stay space-separated. A nested
+            // table interrupts the row and starts paragraphs of its own.
+            for cell in row {
+                var parts: [String] = []
+                for content in cell {
+                    switch content {
+                    case .text(let text):
+                        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if !trimmed.isEmpty { parts.append(trimmed) }
+                    case .table(let nested):
+                        if !parts.isEmpty { words.append(parts.joined(separator: " ")) }
+                        if !words.isEmpty { paragraphs.append(words.joined(separator: separator)) }
+                        parts = []
                         words = []
+                        paragraphs += rowParagraphs(of: nested)
                     }
-                    paragraphs += rowParagraphs(of: nested)
                 }
+                if !parts.isEmpty { words.append(parts.joined(separator: " ")) }
             }
-            if !words.isEmpty {
-                paragraphs.append(words.joined(separator: " "))
-            }
+            if !words.isEmpty { paragraphs.append(words.joined(separator: separator)) }
         }
         return paragraphs
     }

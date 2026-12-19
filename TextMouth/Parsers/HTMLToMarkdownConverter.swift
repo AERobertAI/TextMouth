@@ -380,6 +380,12 @@ package enum HTMLToMarkdownConverter {
             }
             appendSpaced(HTMLReadingText.inlineText(of: element), to: &result, context: context, codeSpan(_:after:))
 
+        // Convert a cell on its own so the paragraph wrappers Word and
+        // rich text put inside it do not put every cell on another line.
+        case "tr" where TableExtraction.current != nil:
+            TableExtraction.current?.noteTable()
+            convertRow(element, into: &result, context: context)
+
         // Horizontal rules
         case "hr":
             result += "---\n\n"
@@ -393,6 +399,28 @@ package enum HTMLToMarkdownConverter {
         }
 
         separate(at: boundary, in: &result, context: context)
+    }
+
+    /// Write one row of a table read with commas (B26). Each cell is
+    /// converted on its own, into Markdown with marker offsets of its own,
+    /// and joined to the row as the direct reader joins its words
+    /// (`TableRowMarkdown`, `HTMLReadingText.cellReading(of:)`): a cell of
+    /// words after the separator, a cell with none not at all, and a cell
+    /// holding a block needing lines of its own apart from the row's words
+    /// before and after it.
+    private static func convertRow(_ row: Element, into result: inout String, context: Context) {
+        var joined = TableRowMarkdown()
+        for child in row.getChildNodes() {
+            var cell = ""
+            var local = context
+            local.trailing = TrailingMarkers()
+            convertChild(child, into: &cell, context: local)
+            let reading = HTMLReadingText.cellReading(of: child)
+            joined.append(cell, readsWords: reading.holdsWords, standsApart: reading.standsApart, to: &result)
+        }
+        joined.finish(&result)
+        // What the row wrote is no run of page markers this conversion tracks.
+        context.trailing.length = -1
     }
 
     // MARK: - Navigation Annotations

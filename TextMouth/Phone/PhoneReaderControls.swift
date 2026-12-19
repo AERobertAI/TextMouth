@@ -111,9 +111,11 @@ enum PhoneReaderControls {
         case .bookInfo:
             return PhoneControlDescription(
                 label: PhoneLibraryVocabulary.bookInfo,
-                // The phone's library holds no feed items, so a book's
-                // information is always its own to read.
-                hint: FeedItemBookInfoWording.readerButtonLabel(readOnly: true),
+                // As the Mac's reader button says it: "Show book information"
+                // for an episode or article in its feed, whose Book Info only
+                // shows (FU62), and "Edit book metadata" for a book the
+                // listener can edit.
+                hint: FeedItemBookInfoWording.readerButtonLabel(readOnly: state.hasReadOnlyBookInfo),
                 traits: .button
             )
         case .export:

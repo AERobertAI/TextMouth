@@ -162,10 +162,17 @@ final class CountWordingTests: XCTestCase {
     }
 
     /// Whole seconds are counted as every count is; a decimal is written
-    /// with the region's decimal separator.
+    /// with the region's decimal separator: "0,5" in Spain, "0.5" in
+    /// Mexico.
     func testTenthsOfASecondUseTheRegionsDecimalSeparator() {
         let half = 0.5.formatted(.number.precision(.fractionLength(1)))
         XCTAssertEqual(CountWording.secondsToTheTenth(0.5), "\(half) seconds")
         XCTAssertEqual(CountWording.secondsToTheTenth(3), CountWording.seconds(3))
+        InterfaceLanguage.withScope(language: "es", region: "ES") {
+            XCTAssertEqual(CountWording.secondsToTheTenth(0.5), "0,5 segundos")
+        }
+        InterfaceLanguage.withScope(language: "es", region: "MX") {
+            XCTAssertEqual(CountWording.secondsToTheTenth(0.5), "0.5 segundos")
+        }
     }
 }

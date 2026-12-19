@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 @MainActor
@@ -60,6 +61,27 @@ final class PlaybackPolicyProductionTests: XCTestCase {
         XCTAssertEqual(JumpInputValidator.percent("0"), .value(0))
         XCTAssertEqual(JumpInputValidator.percent("100"), .value(100))
         XCTAssertEqual(JumpInputValidator.percent(" 47.5 "), .value(47.5))
+    }
+
+    /// One percent sign before or after the number reads as people write a percent, with their region's mark and
+    /// spacing ("12,5 %" in Germany, Turkish "%12,5", "١٢٫٥٪" in Egypt); a sign in the middle, or a second one, is no
+    /// number, and the refusal quotes what was typed.
+    func testPercentValidationAcceptsOnePercentSign() {
+        XCTAssertEqual(JumpInputValidator.percent("47.5%"), .value(47.5))
+        for (language, region, typed) in [
+            ("de", "DE", "12,5 %"),
+            ("fr", "FR", "12,5\u{202F}%"),
+            ("tr", "TR", "%12,5"),
+            ("ar", "EG", "١٢٫٥٪")
+        ] {
+            InterfaceLanguage.withScope(language: language, region: region) {
+                XCTAssertEqual(JumpInputValidator.percent(typed), .value(12.5), "\(language)_\(region)")
+            }
+        }
+        for typed in ["%", "12%5", "12.5%%", "%12.5%"] {
+            XCTAssertEqual(JumpInputValidator.percent(typed), .error(JumpInputValidator.notANumber(typed)), typed)
+        }
+        XCTAssertEqual(JumpInputValidator.percent("101 %"), .error(JumpInputValidator.percentOutOfRange))
     }
 
     // Go to Time's one field (P08) is tested in JumpToTimeTests.

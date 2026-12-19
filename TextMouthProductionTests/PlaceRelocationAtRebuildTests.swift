@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A rebuild of a book's text moves the book's saved places from the old
 /// text to the new one (T06's branch D, TEXT-ANCHORS-ADDENDUM-2026-10-10.md,
@@ -7,6 +8,340 @@ import XCTest
 /// writes the new text, and moves the places, which the caller commits with
 /// the book's analysis.
 final class PlaceRelocationAtRebuildTests: CloudMaintenanceTestCase {
+    // MARK: - An existing table (B26)
+
+    /// Both places are deliberately unanchored. Only the old reading of
+    /// the table can tell a rebuild which words they named.
+    private static let afterTable = "All passengers take the lower ramp and collect tickets from the clerk."
+    private static let spaced = "Port Fee\n\nAlder Quay 4.2\n\n" + afterTable
+    private static let punctuated = "Port, Fee\n\nAlder Quay, 4.2\n\n" + afterTable
+
+    /// Build a package as a previous release did, with a matching index
+    /// and, unless `withPlaces` is false, a position and bookmark saved
+    /// after the unmarked table.
+    private func oldTableBook(html: Bool = false, withPlaces: Bool = true) throws -> Book {
+        let source = html
+            ? "<table><tr><th>Port</th><th>Fee</th></tr><tr><td>Alder Quay</td><td>4.2</td></tr></table><p>\(Self.afterTable)</p>"
+            : "| Port | Fee |\n| --- | --- |\n| Alder Quay | 4.2 |\n\n" + Self.afterTable
+        var book = try makePackagedBook(title: "Quay \(UUID().uuidString)", text: source)
+        if html { book.format = .html }
+        book = try commitCache(of: book)
+        guard withPlaces else { return book }
+        let offset = (Self.spaced as NSString).range(of: "lower").location
+        book.readingPosition = ReadingPosition(characterOffset: offset, globalCharacterOffset: offset)
+        book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: (Self.spaced as NSString).range(of: "tickets").location)]
+        let index = try XCTUnwrap(book.storedBookInfo()?.contentIndex)
+        try book.saveBookInfoThrowing(contentIndex: index)
+        return try recordedBook(like: book)
+    }
+
+    /// Opening the book twice and running the launch check must preserve
+    /// the original words, bytes and coordinates, including on a cache hit.
+    @MainActor
+    func testAnExistingTableKeepsItsReadingAndPlacesOnBothOpens() throws {
+        let book = try oldTableBook()
+        let bytes = try Data(contentsOf: book.bookFileURL)
+        let model = makeModel(with: [book])
+        XCTAssertTrue(LibraryViewModel.booksNeedingCacheUpdate([book], access: .live).isEmpty)
+        for _ in 0..<2 {
+            let reader = openReader(on: try XCTUnwrap(model.bookByID(book.id)), in: model)
+            waitForReaderToLoad(reader)
+            XCTAssertEqual(reader.content?.chapters.first?.text, Self.spaced)
+            XCTAssertEqual(reader.currentCharacterOffset, book.readingPosition?.characterOffset)
+            XCTAssertEqual(reader.bookmarks.first?.characterOffset, book.bookmarks.first?.characterOffset)
+            reader.close()
+            XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: book)), bytes)
+            let saved = try recordedBook(like: book)
+            XCTAssertEqual(saved.readingPosition?.characterOffset, book.readingPosition?.characterOffset)
+            XCTAssertEqual(saved.bookmarks.first?.characterOffset, book.bookmarks.first?.characterOffset)
+        }
+    }
+
+    /// `book` as an older TextMouth left it: `older` changes its row and its
+    /// record, which keeps its content index.
+    private func olderReading(of book: Book, _ older: (inout Book) -> Void) throws -> Book {
+        var book = book
+        older(&book)
+        try book.saveBookInfoThrowing(contentIndex: try XCTUnwrap(book.storedBookInfo()?.contentIndex))
+        return try recordedBook(like: book)
+    }
+
+    /// A table book read before B26 reads as it did whatever has the launch's
+    /// cache batch read its file again: its content.md lost, written by an
+    /// older cache version, or read before its format's page reader was
+    /// raised (PG09). Each keeps one space between its cells, its content.md
+    /// byte for byte as it was, and its places at their words, and records
+    /// no table reading.
+    @MainActor
+    func testAnExistingTableReadsAsBeforeWhenTheLaunchReadsItAgain() async throws {
+        let lost = try oldTableBook()
+        let outdated = try olderReading(of: oldTableBook()) { $0.cacheFormatVersion = "3.0.3" }
+        let unpaged = try olderReading(of: oldTableBook(html: true)) { $0.pageReaderVersion = "1.0.4" }
+        let books = [lost, outdated, unpaged]
+        let bytes = try books.map { try Data(contentsOf: MarkdownCacheService.cacheURL(for: $0)) }
+        MarkdownCacheService.deleteCache(for: lost)
+        XCTAssertEqual(
+            LibraryViewModel.booksNeedingCacheUpdate(books, access: cloud.access).map(\.id), books.map(\.id),
+            "each book must be read again, or this proves nothing"
+        )
+        let model = makeModel(with: books)
+        let finished = expectation(description: "The cache batch finished")
+        finished.assertForOverFulfill = false
+
+        model.extractMissingContentCaches(access: cloud.access) { finished.fulfill() }
+        await fulfillment(of: [finished], timeout: 20)
+
+        let lower = (Self.spaced as NSString).range(of: "lower").location
+        let tickets = (Self.spaced as NSString).range(of: "tickets").location
+        for (book, before) in zip(books, bytes) {
+            XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: book)), before, book.title)
+            XCTAssertEqual(try MarkdownCacheService.loadFromCache(for: book).chapters.first?.text, Self.spaced, book.title)
+            for saved in [try XCTUnwrap(model.bookByID(book.id)), try recordedBook(like: book)] {
+                XCTAssertNil(saved.tableReading, book.title)
+                XCTAssertEqual(saved.cacheFormatVersion, MarkdownCacheService.currentCacheVersion, book.title)
+                XCTAssertFalse(PageReaderVersions.isOutdated(saved), book.title)
+                XCTAssertEqual(saved.readingPosition?.characterOffset, lower, book.title)
+                XCTAssertEqual(saved.bookmarks.first?.characterOffset, tickets, book.title)
+            }
+            XCTAssertFalse(snapshotsHoldACopy(of: book), book.title)
+        }
+    }
+
+    /// What a book's file gives read without pages, which the launch
+    /// compares with content.md to tell TextMouth's own text from an edit
+    /// (PG09, PG16), is read with the book's own table reading (B26): a
+    /// book read before B26 with spaces, and one read since with commas and
+    /// the marker, each its content.md byte for byte. Read with spaces, a
+    /// book read since whose run for its pages failed would be taken for one
+    /// changed by hand at the next launch, and its text copied aside.
+    func testAReadingWithoutPagesFollowsTheBooksTableReading() throws {
+        var books = [try oldTableBook(withPlaces: false), try oldTableBook(html: true, withPlaces: false)]
+        let sources: [(text: String, format: BookFormat)] = [
+            ("| Port | Fee |\n| --- | --- |\n| Alder Quay | 4.2 |\n", .markdown),
+            ("<table><tr><th>Port</th><th>Fee</th></tr><tr><td>Alder Quay</td><td>4.2</td></tr></table>", .html),
+        ]
+        for source in sources {
+            var new = try makePackagedBook(title: "New Quay \(UUID().uuidString)", text: source.text)
+            new.format = source.format
+            _ = try XCTUnwrap(MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(for: &new, adoptingTableCommas: true))
+            XCTAssertEqual(new.tableReading, .commas, "the book must read as an import reads it, or this proves nothing")
+            books.append(new)
+        }
+        for book in books {
+            let written = try Data(contentsOf: MarkdownCacheService.cacheURL(for: book))
+            XCTAssertEqual(
+                try MarkdownCacheService.extractedText(for: book, includesPages: false)?.bytes, written,
+                "\(book.format), \(book.tableReading.map(\.rawValue) ?? "read before B26")"
+            )
+        }
+    }
+
+    /// A change of the comment alone is enough to retain the old bytes.
+    /// Snapshot recovery must read each copy with its own rule, even
+    /// after the package has already switched to commas.
+    func testTableSnapshotReadsTheRuleOfItsOwnCopy() throws {
+        let book = try oldTableBook()
+        let generated = try XCTUnwrap(MarkdownCacheService.generateReportedCacheContent(for: book, adoptingTableCommas: true))
+        let moved = try XCTUnwrap(generated.movedPlaces)
+        defer { moved.discardSnapshot() }
+        let snapshot = try XCTUnwrap(moved.snapshot)
+        XCTAssertEqual(try snapshot.oldText().chapters.first?.text, Self.spaced)
+        XCTAssertEqual(try MarkdownCacheService.loadFromCache(for: book).chapters.first?.text, Self.punctuated)
+        XCTAssertEqual(moved.moved.position?.characterOffset, (Self.punctuated as NSString).range(of: "lower").location)
+    }
+
+    /// Redo changes both a pipe table and an already flattened HTML row.
+    /// Keep the previous temporary cache alive to exercise the digest check.
+    @MainActor
+    func testStorageRedoChangesTableReadingOnceAndKeepsBothPlaces() async throws {
+        let books = try [oldTableBook(), oldTableBook(html: true)]
+        let model = makeModel(with: books)
+        let cache = ReadingTextCache(folder: try makeSandboxDirectory("B26"), minimumContentByteCount: 0)
+        defer { ReadingTextCache.waitForBackgroundWork() }
+        for book in books {
+            let old = try BookContentAnalysisService.load(book: book, readingTexts: cache)
+            XCTAssertEqual(old.content.chapters.first?.text, Self.spaced)
+            ReadingTextCache.waitForBackgroundWork()
+            XCTAssertTrue(try BookContentAnalysisService.load(book: book, readingTexts: cache).readFromReadingTextCache)
+        }
+        let finished = expectation(description: "Storage finished Redo Text Extraction")
+        finished.assertForOverFulfill = false
+        guard model.redoAllTextExtraction(completion: { _ in finished.fulfill() }) else {
+            return XCTFail("Storage refused Redo Text Extraction")
+        }
+        await fulfillment(of: [finished], timeout: 20)
+        for book in books {
+            let row = try XCTUnwrap(model.bookByID(book.id))
+            let record = try recordedBook(like: book)
+            for saved in [row, record] {
+                let offset = (Self.punctuated as NSString).range(of: "lower").location
+                XCTAssertEqual(saved.readingPosition?.characterOffset, offset)
+                XCTAssertEqual(saved.readingPosition?.globalCharacterOffset, offset)
+                XCTAssertEqual(saved.bookmarks.first?.characterOffset, (Self.punctuated as NSString).range(of: "tickets").location)
+            }
+            let result = try BookContentAnalysisService.load(book: record, readingTexts: cache)
+            XCTAssertFalse(result.readFromReadingTextCache)
+            XCTAssertTrue(result.usedPersistedIndex)
+            XCTAssertEqual(result.content.chapters.first?.text, Self.punctuated)
+            XCTAssertEqual(result.index.totalCharacterCount, Self.punctuated.utf16.count)
+            ReadingTextCache.waitForBackgroundWork()
+            let again = try BookContentAnalysisService.load(book: record, readingTexts: cache)
+            XCTAssertTrue(again.readFromReadingTextCache)
+            XCTAssertEqual(again.content.chapters.first?.text, Self.punctuated)
+            XCTAssertFalse(snapshotsHoldACopy(of: book))
+        }
+    }
+
+    /// A Markdown book with a place of every kind around its table and in
+    /// it: the reading position in the first row's third cell ("water"),
+    /// bookmarks before the table ("north"), in the second row's first cell
+    /// after its first word ("Point"), and after the table ("tickets"), each
+    /// with a label, and the heading after the table skipped.
+    private static let tableAmidPlaces = """
+        Ferries leave the north pier at dawn.
+
+        | Port | Fee | Crossing |
+        | --- | --- | --- |
+        | Alder Quay | 4.2 | Calm water |
+        | Birch Point | 6.0 | Open sea |
+
+        ## Tickets
+
+        All passengers take the lower ramp and collect tickets from the clerk.
+        """
+
+    /// `tableAmidPlaces` packaged as a previous release read it, its cells
+    /// joined by spaces, with its places saved there without their words, so
+    /// only the old reading of the table can say which words they named; and
+    /// that reading.
+    private func oldBookWithPlacesAroundATable() throws -> (book: Book, oldText: String) {
+        var book = try commitCache(of: try makePackagedBook(title: "Crossings \(UUID().uuidString)", text: Self.tableAmidPlaces))
+        let old = try MarkdownCacheService.loadFromCache(for: book)
+        XCTAssertEqual(old.chapters.count, 1)
+        let text = try XCTUnwrap(old.chapters.first?.text)
+        XCTAssertTrue(text.contains("Alder Quay 4.2 Calm water"), "the old reading, or this proves nothing: \(text)")
+        let offset = { (word: String) in (text as NSString).range(of: word).location }
+        book.readingPosition = ReadingPosition(characterOffset: offset("water"), globalCharacterOffset: offset("water"))
+        book.bookmarks = [
+            Bookmark(number: 1, chapterIndex: 0, characterOffset: offset("north"), label: "Before the table"),
+            Bookmark(number: 2, chapterIndex: 0, characterOffset: offset("Point"), label: "In a cell"),
+            Bookmark(number: 3, chapterIndex: 0, characterOffset: offset("tickets"), label: "After the table"),
+        ]
+        book.setSkippedHeadings([SkippedHeading(try XCTUnwrap(old.allHeadings.first { $0.text == "Tickets" }))])
+        try book.saveBookInfoThrowing(contentIndex: try XCTUnwrap(book.storedBookInfo()?.contentIndex))
+        return (try recordedBook(like: book), text)
+    }
+
+    /// Redo Text Extraction moves a table to commas with every place the
+    /// book keeps (B26): the position inside a cell, the bookmarks before
+    /// the table, in a cell, and after it, with their labels, and the
+    /// skipped heading after it are each at their own words in the new text,
+    /// in the row and in the record, and the book records its reading.
+    @MainActor
+    func testStorageRedoKeepsPlacesBeforeInsideAndAfterATable() async throws {
+        let (book, oldText) = try oldBookWithPlacesAroundATable()
+        let model = makeModel(with: [book])
+
+        _ = await model.redoAllTextExtractionReturningOutcome()
+
+        let new = try MarkdownCacheService.loadFromCache(for: book)
+        let text = try XCTUnwrap(new.chapters.first?.text)
+        XCTAssertTrue(text.contains("Port, Fee, Crossing\n\nAlder Quay, 4.2, Calm water\n\nBirch Point, 6.0, Open sea"), text)
+        XCTAssertNotEqual(text, oldText)
+        let offset = { (word: String) in (text as NSString).range(of: word).location }
+        let tickets = try XCTUnwrap(new.allHeadings.first { $0.text == "Tickets" })
+        for saved in [try XCTUnwrap(model.bookByID(book.id)), try recordedBook(like: book)] {
+            XCTAssertEqual(saved.tableReading, .commas)
+            XCTAssertEqual(saved.readingPosition?.characterOffset, offset("water"))
+            XCTAssertEqual(saved.readingPosition?.globalCharacterOffset, offset("water"))
+            XCTAssertEqual(saved.bookmarks.map(\.characterOffset), [offset("north"), offset("Point"), offset("tickets")])
+            XCTAssertEqual(saved.bookmarks.map(\.label), ["Before the table", "In a cell", "After the table"])
+            XCTAssertEqual(saved.skippedHeadingIDs, [tickets.id])
+        }
+        XCTAssertFalse(snapshotsHoldACopy(of: book))
+    }
+
+    /// Redo Text Extraction leaves a table book whose content.md is only in
+    /// the cloud as it was while the book has places to move (B26): only its
+    /// old text can move them, and it is never downloaded for that, so the
+    /// book waits, counted with the books left in the cloud, as one whose own
+    /// file is there waits. A book with no place to move is read with commas.
+    @MainActor
+    func testStorageRedoLeavesATableBookWithPlacesWhoseTextIsInTheCloud() async throws {
+        let book = try oldTableBook()
+        let bare = try oldTableBook(withPlaces: false)
+        XCTAssertFalse(bare.holdsPlacesToMove)
+        let cacheURL = MarkdownCacheService.cacheURL(for: book)
+        let bytes = try Data(contentsOf: cacheURL)
+        cloud.markDataless(cacheURL, MarkdownCacheService.cacheURL(for: bare))
+        let skipped = skipLine(.textReextraction, count: 1)
+        let skipsBefore = logLineCount(skipped)
+        let model = makeModel(with: [book, bare])
+
+        _ = await model.redoAllTextExtractionReturningOutcome(access: cloud.access)
+
+        let row = try XCTUnwrap(model.bookByID(book.id))
+        XCTAssertNil(row.tableReading)
+        XCTAssertEqual(row.relocatablePlaces, book.relocatablePlaces)
+        XCTAssertEqual(try Data(contentsOf: cacheURL), bytes)
+        XCTAssertEqual(logLineCount(skipped), skipsBefore + 1)
+        XCTAssertFalse(snapshotsHoldACopy(of: book))
+        XCTAssertEqual(try MarkdownCacheService.loadFromCache(for: bare).chapters.first?.text, Self.punctuated)
+        XCTAssertEqual(model.bookByID(bare.id)?.tableReading, .commas)
+    }
+
+    /// Redo Text Extraction on another device reaches this one (B26): the
+    /// book's table reading travels as a shared value, and a book read here
+    /// is read again with commas, quietly, its places moving with their
+    /// words as Redo moves them where it ran, so both devices read the same
+    /// text with the places at the same words.
+    @MainActor
+    func testATableReadingFromAnotherDeviceReadsTheBookAgainWithItsPlaces() async throws {
+        let book = try oldTableBook()
+        let model = makeModel(with: [book])
+        let update = SyncSharedValueUpdate(bookID: book.id, name: "tableReading", value: .string("commas"))
+
+        let outcome = await model.syncApplySharedValue(update)
+
+        XCTAssertEqual(outcome, .landed)
+        XCTAssertEqual(try MarkdownCacheService.loadFromCache(for: book).chapters.first?.text, Self.punctuated)
+        for saved in [try XCTUnwrap(model.bookByID(book.id)), try recordedBook(like: book)] {
+            XCTAssertEqual(saved.tableReading, .commas)
+            XCTAssertEqual(saved.readingPosition?.characterOffset, (Self.punctuated as NSString).range(of: "lower").location)
+            XCTAssertEqual(saved.bookmarks.first?.characterOffset, (Self.punctuated as NSString).range(of: "tickets").location)
+        }
+        XCTAssertFalse(snapshotsHoldACopy(of: book))
+    }
+
+    /// The same file added again and answered Replace Existing is a new
+    /// import (B26): the copy taking the book's place reads its table with
+    /// commas, records that reading, and the places the book kept follow
+    /// their words from the old copy's reading into it.
+    @MainActor
+    func testReplaceExistingReadsTheCopysTableWithCommasAndCarriesThePlaces() throws {
+        keepDeletionsOutOfTheTrash()
+        let existing = try oldTableBook()
+        var copy = try makePackagedBook(
+            title: "Second Quay \(UUID().uuidString)",
+            text: "| Port | Fee |\n| --- | --- |\n| Alder Quay | 4.2 |\n\n" + Self.afterTable
+        )
+        copy.md5Hash = existing.md5Hash
+        let generated = try XCTUnwrap(MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(for: &copy, adoptingTableCommas: true))
+        try copy.saveBookInfoThrowing(contentIndex: generated.content.contentIndex)
+        XCTAssertEqual(copy.tableReading, .commas, "the copy must read as an import reads it, or this proves nothing")
+        let model = makeModel(with: [existing])
+
+        XCTAssertFalse(model.addBookCheckingDuplicate(copy), "the copy was not asked about as a duplicate")
+        XCTAssertEqual(model.answerCurrentImportDecision(.replaceExisting), .success(nil))
+
+        let row = try XCTUnwrap(model.bookByID(existing.id))
+        XCTAssertEqual(row.tmbDirectoryName, copy.tmbDirectoryName, "the copy did not take the book's place")
+        XCTAssertEqual(row.tableReading, .commas)
+        XCTAssertEqual(try MarkdownCacheService.loadFromCache(for: row).chapters.first?.text, Self.punctuated)
+        XCTAssertEqual(row.readingPosition?.characterOffset, (Self.punctuated as NSString).range(of: "lower").location)
+        XCTAssertEqual(row.bookmarks.first?.characterOffset, (Self.punctuated as NSString).range(of: "tickets").location)
+    }
+
     // MARK: Generation
 
     /// A book with places, rebuilt from an older text, gets its places moved

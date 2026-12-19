@@ -323,6 +323,27 @@ final class FormattedMarkdownWriterTests: XCTestCase {
         )
     }
 
+    /// A table read with commas (B26), as a book added since reads its
+    /// pipe tables, is written as the same table: the comma and space
+    /// between two cells stand between their blocks, as the one space of a
+    /// book read before does, so no cell shows the comma, and the document
+    /// keeps the invariant.
+    func testATableReadWithCommasShowsNoCommaInItsCells() throws {
+        let table = """
+        | Name | Port |
+        | --- | --- |
+        | Ada |  |
+        |  | 22 |
+        | Bo | 7 |
+        """
+        let spaces = try written(table)
+        let commas = try written(ContentMarkdown.tableMarker + table)
+        XCTAssertEqual(commas.chapter.text, "Name, Port\n\nAda\n\n22\n\nBo, 7")
+        XCTAssertEqual(texts(commas), ["Name", "Port", "Ada", "22", "Bo", "7"])
+        XCTAssertEqual(commas.page.blocks.map(\.kind), spaces.page.blocks.map(\.kind))
+        XCTAssertEqual(body(commas.page), body(spaces.page))
+    }
+
     /// A cell that takes two columns says so, and the cell its span covers
     /// is not written.
     func testACellThatSpansTwoColumns() throws {

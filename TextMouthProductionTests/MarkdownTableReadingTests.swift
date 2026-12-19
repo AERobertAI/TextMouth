@@ -6,16 +6,20 @@ import XCTest
 /// HTML table is read (`HTMLReadingText`, TODO T03). Each row, the header row
 /// included, is a paragraph of its own, which speech pauses after; within a
 /// row, each cell's words are kept apart from the words of the cell before
-/// them by a space; and the table stands apart from the paragraphs before and
-/// after it. The reader used to write no boundary anywhere in a table or
-/// before it, so the DOCX fixture's table was heard as "Reading
-/// (hPa)TrendExpected Conditions1013-1023Steady…".
+/// them, by a comma and a space in a book imported since B26 or read again
+/// by Redo Text Extraction, and by one space in a book read before; and the
+/// table stands apart from the paragraphs before and after it. The reader
+/// used to write no boundary anywhere in a table or before it, so the DOCX
+/// fixture's table was heard as "Reading (hPa)TrendExpected
+/// Conditions1013-1023Steady…".
 ///
 /// DOCX books keep their tables as Markdown tables in content.md, and
-/// Markdown books are cached as written, so the fix is in the reading text
-/// derived from content.md, not in content.md itself: no cache rebuild is
-/// needed. An index saved from the old reading no longer matches the text,
-/// so the next load replaces it.
+/// Markdown books are cached as written, so the reading is decided where
+/// content.md is read: a content.md that begins with the table marker
+/// (`ContentMarkdown.tableMarker`) reads its tables with commas, and the
+/// book records that reading (`Book.tableReading`), so a content.md written
+/// again reads them alike. An index saved from an older reading no longer
+/// matches the text, so the next load replaces it.
 ///
 /// A DAISY 3 (DTBook) table reaches the reader as the same paragraphs, but
 /// through its content.md: the DTBook converter writes each row as a
@@ -239,6 +243,335 @@ final class MarkdownTableReadingTests: XCTestCase {
 
     // MARK: - Through the Cache
 
+    /// A new Markdown file remains a pipe table in the package. Its
+    /// first reading and an ordinary regeneration use the same rule.
+    func testNewMarkdownImportKeepsCommasAcrossRebuilds() throws {
+        let source = """
+        | Port | Fee | Time |
+        | --- | --- | --- |
+        | Alder Quay | | 4.2! |
+        | | Closed | |
+        """
+        let book = try importBook(writingMarkdown: source)
+        let expected = "Port, Fee, Time\n\nAlder Quay, 4.2!\n\nClosed"
+        let first = try BookContentAnalysisService.load(book: book)
+        XCTAssertEqual(first.content.chapters.first?.text, expected)
+        XCTAssertTrue(first.usedPersistedIndex)
+        let bytes = try Data(contentsOf: MarkdownCacheService.cacheURL(for: book))
+        XCTAssertEqual(bytes, Data((ContentMarkdown.tableMarker + source).utf8))
+        let rebuilt = try XCTUnwrap(MarkdownCacheService.generateReportedCacheContent(for: book))
+        XCTAssertEqual(rebuilt.content.chapters.first?.text, expected)
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: book)), bytes)
+    }
+
+    /// A new import's tables read with commas whatever becomes of its
+    /// content.md (B26): lost or emptied, the text is read again from the
+    /// book's file with commas, byte for byte as before, since the book
+    /// records its reading, as a lost cache of a text file is read again in
+    /// its recorded encoding (FMT16). A Markdown book keeps its pipe table,
+    /// and an HTML book's rows are flattened; both read alike.
+    func testANewImportsCommasOutliveItsContentMarkdown() throws {
+        let markdown = try importBook(writingMarkdown: "| Port | Fee |\n| --- | --- |\n| Alder Quay | 4.2 |\n")
+        let html = try importBookFile(
+            Data("<table><tr><td>Port</td><td>Fee</td></tr><tr><td>Alder Quay</td><td>4.2</td></tr></table>".utf8),
+            named: "Quays \(UUID().uuidString.prefix(8)).html"
+        )
+        for book in [markdown, html] {
+            let cacheURL = MarkdownCacheService.cacheURL(for: book)
+            let written = try Data(contentsOf: cacheURL)
+            XCTAssertTrue(written.starts(with: Data(ContentMarkdown.tableMarker.utf8)), "\(book.format)")
+            // Lost, as a content.md deleted, or never brought, is.
+            MarkdownCacheService.deleteCache(for: book)
+            let rebuilt = try XCTUnwrap(MarkdownCacheService.generateReportedCacheContent(for: book))
+            XCTAssertEqual(rebuilt.content.chapters.first?.text, "Port, Fee\n\nAlder Quay, 4.2", "\(book.format)")
+            XCTAssertEqual(try Data(contentsOf: cacheURL), written, "\(book.format)")
+            // Emptied, as a failed write can leave it.
+            try Data().write(to: cacheURL)
+            let refilled = try XCTUnwrap(MarkdownCacheService.generateReportedCacheContent(for: book))
+            XCTAssertEqual(refilled.content.chapters.first?.text, "Port, Fee\n\nAlder Quay, 4.2", "\(book.format)")
+            XCTAssertEqual(try Data(contentsOf: cacheURL), written, "\(book.format)")
+        }
+    }
+
+    /// A book read straight from its file, as a book is while its content.md
+    /// is gone and cannot be written again, reads its tables as its
+    /// content.md did (B26): with commas, for a book that records them, so
+    /// the places made in that text keep their words. A Markdown book and a
+    /// Word book, whose tables stay Markdown tables, and an HTML book, which
+    /// the direct reader reads as running text, a space at every boundary.
+    func testABookReadStraightFromItsFileReadsItsTablesAsItRecords() throws {
+        let books = [
+            (try importBook(writingMarkdown: "| Port | Fee |\n| --- | --- |\n| Alder Quay | 4.2 |\n"), "Port, Fee\n\nAlder Quay, 4.2"),
+            (try importBookFile(
+                Data("<table><tr><td>Port</td><td>Fee</td></tr><tr><td>Alder Quay</td><td>4.2</td></tr></table>".utf8),
+                named: "Quays \(UUID().uuidString.prefix(8)).html"
+            ), "Port, Fee Alder Quay, 4.2"),
+            (try importBook(requireFile("test_book.docx")),
+             "Reading (hPa), Trend, Expected Conditions\n\n1013-1023, Steady, Fair weather, light winds"),
+        ]
+        for (book, rows) in books {
+            XCTAssertEqual(book.tableReading, .commas, "\(book.format)")
+            MarkdownCacheService.deleteCache(for: book)
+            // The package cannot be written, so no content.md is written again.
+            let restore = makeReadOnly(book.tmbDirectory)
+            let read = try BookContentAnalysisService.load(book: book)
+            restore()
+            XCTAssertFalse(MarkdownCacheService.cacheExists(for: book), "\(book.format) was not read from its file")
+            let text = read.content.chapters.map(\.text).joined(separator: "\n\n")
+            XCTAssertTrue(text.contains(rows), "\(book.format): \(text)")
+        }
+    }
+
+    /// A table read inline, as the words of a heading that holds it are, is
+    /// read with commas too, and the book records that it was (B26), as for
+    /// a table of its own: its content.md is marked, and lost, it is read
+    /// again byte for byte, the heading's words with their commas.
+    func testATableInAHeadingIsRecordedAsReadWithCommas() throws {
+        let book = try importBookFile(
+            Data("<h2>Fares<table><tr><td>Port</td><td>Fee</td></tr></table></h2><p>Ferries leave at dawn.</p>".utf8),
+            named: "Fares \(UUID().uuidString.prefix(8)).html"
+        )
+        let cacheURL = MarkdownCacheService.cacheURL(for: book)
+        let written = try Data(contentsOf: cacheURL)
+        let opened = try BookContentAnalysisService.load(book: book)
+        XCTAssertTrue(opened.content.chapters.first?.text.contains("Port, Fee") == true, "\(opened.content.chapters)")
+        XCTAssertTrue(written.starts(with: Data(ContentMarkdown.tableMarker.utf8)))
+        XCTAssertEqual(book.tableReading, .commas)
+
+        MarkdownCacheService.deleteCache(for: book)
+        _ = try XCTUnwrap(MarkdownCacheService.generateReportedCacheContent(for: book))
+        XCTAssertEqual(try Data(contentsOf: cacheURL), written)
+    }
+
+    /// A feed's new article is a new book (B26): its table is read with
+    /// commas, as a file the listener adds is, and the book records that it
+    /// was.
+    func testAFeedsNewArticleReadsItsTableWithCommas() throws {
+        let feed = Feed(
+            feedURL: try XCTUnwrap(URL(string: "https://example.com/harbour-notices.xml")),
+            folderID: UUID(),
+            subscribedDate: Date(timeIntervalSince1970: 1_790_000_000)
+        )
+        let item = FeedItem(id: "fares-winter", title: "Winter Fares", firstSeen: Date(timeIntervalSince1970: 1_790_000_000))
+        // A feed's downloads go to a folder of the feed's own (FR11).
+        addTeardownBlock { try? FileManager.default.removeItem(at: FeedPaths.itemsFolder(of: feed.id, in: TextMouthPaths.root)) }
+        let table = "<table><tr><td>Port</td><td>Fee</td></tr><tr><td>Alder Quay</td><td>4.2</td></tr></table>"
+
+        let article = try FeedEpisodeImporter.importArticle(
+            html: FeedEpisodeImporter.articleHTML(for: item, of: feed, body: table),
+            item: item,
+            of: feed,
+            dateAdded: Date()
+        ).book
+
+        XCTAssertEqual(article.tableReading, .commas)
+        let text = try MarkdownCacheService.loadFromCache(for: article).chapters.map(\.text).joined(separator: "\n\n")
+        XCTAssertTrue(text.contains("Port, Fee\n\nAlder Quay, 4.2"), text)
+    }
+
+    /// The reading a new import records (B26): in its row and its record,
+    /// written only for a book whose text held a table, so every other row
+    /// and record is exactly as before. A row that lost it takes the
+    /// record's back, a row made from the record has it, and a value a later
+    /// TextMouth wrote reads as none without failing the row.
+    func testANewImportRecordsItsTableReadingInItsRowAndRecord() throws {
+        let book = try importBook(writingMarkdown: "| Port | Fee |\n| --- | --- |\n| Alder Quay | 4.2 |\n")
+        let plain = try importBook(writingMarkdown: "Ferries leave the north pier at dawn.\n")
+        XCTAssertEqual(book.tableReading, .commas)
+        XCTAssertNil(plain.tableReading, "a book with no table records a reading")
+        let info = try BookInfo.load(from: book.tmbDirectory)
+        XCTAssertEqual(info.metadata.tableReading, .commas)
+        XCTAssertNil(try BookInfo.load(from: plain.tmbDirectory).metadata.tableReading)
+
+        var lost = book
+        lost.tableReading = nil
+        let stored = StoredBookRecord(info: info, keepsContentIndex: true)
+        XCTAssertEqual(lost.bookInfo(replacing: stored, contentIndex: nil).metadata.tableReading, .commas)
+        let fromRecord = Book(record: info, filePath: book.filePath, folderPath: "", tmbDirectoryName: book.tmbDirectoryName)
+        XCTAssertEqual(fromRecord.tableReading, .commas)
+        var caughtUp = lost
+        ContentAnalysisSummary(recovered: lost, record: fromRecord).apply(to: &caughtUp)
+        XCTAssertEqual(caughtUp.tableReading, .commas)
+
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        var row = try XCTUnwrap(JSONSerialization.jsonObject(with: encoder.encode(book)) as? [String: Any])
+        XCTAssertEqual(row["tableReading"] as? String, "commas")
+        XCTAssertNil(try XCTUnwrap(JSONSerialization.jsonObject(with: encoder.encode(plain)) as? [String: Any])["tableReading"])
+        row["tableReading"] = "tabs"
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let later = try decoder.decode(Book.self, from: JSONSerialization.data(withJSONObject: row))
+        XCTAssertNil(later.tableReading)
+        XCTAssertEqual(later.title, book.title)
+    }
+
+    /// A new HTML import flattens cells once. Empty cells and the
+    /// paragraph wrappers used by rich text do not add separators.
+    func testNewHTMLImportSeparatesOnlyCellsThatHaveWords() throws {
+        let html = "<table><tr><td><p>Alder Quay</p></td><td></td><td>4.2!</td><td hidden>5</td></tr>"
+            + "<tr><td>Closed</td></tr></table>"
+        let book = try importBookFile(Data(html.utf8), named: "Quays.html")
+        let opened = try BookContentAnalysisService.load(book: book)
+        XCTAssertEqual(opened.content.chapters.first?.text, "Alder Quay, 4.2!\n\nClosed")
+        XCTAssertTrue(opened.usedPersistedIndex)
+    }
+
+    // MARK: - Joining Cells With Commas
+
+    /// A cell holding a block that needs lines of its own (a heading, a
+    /// list) stands apart from its row's words before and after it (B26,
+    /// `TableRowMarkdown`), as every cell's blocks did before B26, so the
+    /// row reads as it did then. Joined to the row with commas, a heading in
+    /// a middle cell was read "Ferry, ### Timetable" and left the list of
+    /// headings, a heading in a first cell took the rest of its row into its
+    /// label ("Kit, Oilskins"), and a list's first dash was read as a word.
+    /// The direct reading of the table agrees.
+    func testACellHoldingABlockOfItsOwnStandsApartFromItsRow() throws {
+        let html = "<table>"
+            + "<tr><td>Ferry</td><td><h3>Timetable</h3><p>Daily</p></td><td>Weather permitting</td></tr>"
+            + "<tr><td><h4>Kit</h4></td><td>Oilskins</td></tr>"
+            + "<tr><td>Bring</td><td><ul><li>Boots</li><li>Rope</li></ul></td><td>Always</td></tr>"
+            + "</table>"
+
+        let markdown = try commaMarkdown(html)
+        let cached = try MarkdownDocParser.parseChapter(markdown: markdown, title: "", includeNavigationHeadings: true)
+
+        XCTAssertEqual(cached.text, """
+            Ferry
+
+            Timetable
+
+            Daily
+
+            Weather permitting
+
+            Kit
+
+            Oilskins
+
+            Bring
+
+            Boots
+
+            Rope
+
+            Always
+            """, markdown)
+        XCTAssertEqual(cached.headings.map(\.text), ["Timetable", "Kit"])
+        XCTAssertEqual(
+            cached.headings.map(\.characterOffset), ["Timetable", "Kit"].map { utf16Offset(of: $0, in: cached.text) }
+        )
+        XCTAssertEqual(cached.text, try read(HTMLToMarkdownConverter.convert(html)), "as before B26")
+        let direct = try commaDirectReading(html)
+        assertSameHTMLReading(cached: cached, direct: direct)
+    }
+
+    /// A table in a heading's label is read as the label's plain words, one
+    /// line with no paragraph for a cell to stand apart in, so a cell holding
+    /// a block of its own (a list) joins its row with a comma there (B26), as
+    /// the direct reading of the heading joins it. Set apart, the label read
+    /// "Fares Port Fee" where the direct reading's words were "Port, Fee".
+    func testACellHoldingABlockInAHeadingsTableJoinsItsRow() throws {
+        let html = "<h2>Fares<table><tr><td>Port</td><td><ul><li>Fee</li></ul></td></tr></table></h2><p>Ferries leave at dawn.</p>"
+
+        let markdown = try commaMarkdown(html)
+        let cached = try MarkdownDocParser.parseChapter(markdown: markdown, title: "", includeNavigationHeadings: true)
+
+        XCTAssertEqual(cached.text, "Fares Port, Fee\n\nFerries leave at dawn.", markdown)
+        XCTAssertEqual(cached.headings.map(\.text), ["Fares Port, Fee"])
+        assertSameHTMLReading(cached: cached, direct: try commaDirectReading(html))
+    }
+
+    /// A page that begins at a cell's first word, and a destination that a
+    /// cell holds alone, keep their row one paragraph, with one comma
+    /// between each two cells (B26). A cell's Markdown is written apart, so
+    /// a marker it begins with was a block of its own, which ended the row's
+    /// paragraph ("Alder Quay," and then "4.2, Open"), and a destination
+    /// alone counted as a cell's words ("Birch Quay, , Closed"). The page
+    /// begins at the cell's words, and the destination at the next cell's.
+    func testAPageOrDestinationInACellKeepsItsRowOneParagraph() throws {
+        let html = "<table>"
+            + "<tr><td>Alder Quay</td><td><span epub:type=\"pagebreak\" title=\"7\"></span>4.2</td><td>Open</td></tr>"
+            + "<tr><td>Birch Quay</td><td id=\"dock\"></td><td>Closed</td></tr>"
+            + "</table>"
+
+        let markdown = try TableExtraction.$current.withValue(TableExtraction()) {
+            try HTMLToMarkdownConverter.convert(
+                html, headingTargets: ["dock": MarkdownHeadingAnnotation(level: 2, text: "Dock")]
+            )
+        }
+        let chapter = try MarkdownDocParser.parseChapter(markdown: markdown, title: "", includeNavigationHeadings: true)
+
+        XCTAssertEqual(chapter.text, "Alder Quay, 4.2, Open\n\nBirch Quay, Closed", markdown)
+        XCTAssertEqual(chapter.pages.map(\.label), ["7"])
+        XCTAssertEqual(chapter.pages.map(\.characterOffset), [utf16Offset(of: "4.2", in: chapter.text)])
+        XCTAssertEqual(chapter.headings.map(\.text), ["Dock"])
+        XCTAssertEqual(chapter.headings.map(\.characterOffset), [utf16Offset(of: "Closed", in: chapter.text)])
+    }
+
+    /// A cell of an HTML book's table that reads as no words, one holding
+    /// only a no-break space or a picture with no description, is no cell
+    /// (B26): it added a second comma ("Alder Quay, , 4.2"). The direct
+    /// reading of the HTML agrees.
+    func testAnHTMLCellReadingAsNoWordsAddsNoComma() throws {
+        let html = "<table><tr><td>Alder Quay</td><td>&nbsp;</td><td><img src=\"gull.png\"/></td><td>4.2</td></tr></table>"
+
+        let cached = try MarkdownDocParser.parseChapter(markdown: commaMarkdown(html), title: "")
+
+        XCTAssertEqual(cached.text, "Alder Quay, 4.2")
+        XCTAssertEqual(try commaDirectReading(html).text, "Alder Quay, 4.2")
+    }
+
+    /// A cell of a Markdown book's table that holds only a no-break space
+    /// is no cell when the table is read with commas (B26), as in an HTML
+    /// book's table: it added a second comma ("Alder Quay, , 4.2").
+    func testAPipeTableCellOfOnlyANoBreakSpaceAddsNoComma() throws {
+        let pipes = "| Port | Space | Fee |\n| --- | --- | --- |\n| Alder Quay | &nbsp; | 4.2 |"
+
+        let chapter = try MarkdownDocParser.parseChapter(markdown: pipes, usesTableCommas: true)
+
+        XCTAssertEqual(chapter.text, "Port, Space, Fee\n\nAlder Quay, 4.2")
+    }
+
+    /// A DTBook table read with commas joins its cells as an HTML table's
+    /// are (B26, `TableRowMarkdown`): a page number at a cell's first word
+    /// keeps its row one paragraph, and a list or a table in a cell stands
+    /// apart from its row's words before and after it, so no list's dash is
+    /// read and the table's rows stay rows of their own.
+    func testADTBookTableReadWithCommasJoinsItsCellsAsHTMLDoes() throws {
+        let markdown = try TableExtraction.$current.withValue(TableExtraction()) {
+            try dtbookMarkdown(body: """
+                <table>
+                  <tr><td>Alder Quay</td><td><pagenum>7</pagenum>4.2</td><td>Open</td></tr>
+                  <tr><td>Bring</td><td><list type="ul"><li>Boots</li><li>Rope</li></list></td><td>Always</td></tr>
+                  <tr><td>Ferry</td><td><table><tr><td>Monday</td><td>9:00</td></tr></table></td><td>Weather permitting</td></tr>
+                </table>
+                """)
+        }
+        let chapter = try MarkdownDocParser.parseChapter(markdown: markdown, title: "", includeNavigationHeadings: true)
+
+        XCTAssertEqual(chapter.text, """
+            Alder Quay, 4.2, Open
+
+            Bring
+
+            Boots
+
+            Rope
+
+            Always
+
+            Ferry
+
+            Monday, 9:00
+
+            Weather permitting
+            """, markdown)
+        XCTAssertEqual(chapter.pages.map(\.label), ["7"])
+        XCTAssertEqual(chapter.pages.map(\.characterOffset), [utf16Offset(of: "4.2", in: chapter.text)])
+    }
+
     /// The DOCX fixture's table, read through its cache as the reader reads
     /// it, is heard row by row: the header row and each reading are
     /// paragraphs of their own, between the heading before the table and
@@ -259,15 +592,15 @@ final class MarkdownTableReadingTests: XCTestCase {
         XCTAssertTrue(reading.contains("""
         Barometer Readings Reference
 
-        Reading (hPa) Trend Expected Conditions
+        Reading (hPa), Trend, Expected Conditions
 
-        1013-1023 Steady Fair weather, light winds
+        1013-1023, Steady, Fair weather, light winds
 
-        1003-1013 Falling Clouds increasing, rain likely
+        1003-1013, Falling, Clouds increasing, rain likely
 
-        993-1003 Falling rapidly Storm approaching, high winds
+        993-1003, Falling rapidly, Storm approaching, high winds
 
-        Below 993 Very low Severe storm, seek shelter
+        Below 993, Very low, Severe storm, seek shelter
 
         Chapter 3: Communication
         """), reading)
@@ -302,9 +635,9 @@ final class MarkdownTableReadingTests: XCTestCase {
         XCTAssertTrue(reading.contains("""
         The first ferry leaves the north pier at ten past six.
 
-        Pier Departs
+        Pier, Departs
 
-        North 6:10
+        North, 6:10
 
         The Evening Return
         """), reading)
@@ -325,7 +658,7 @@ final class MarkdownTableReadingTests: XCTestCase {
         After the table.
         """)
         let fused = "Before the table.ReadingTrend1013Steady\n\nAfter the table."
-        let separated = "Before the table.\n\nReading Trend\n\n1013 Steady\n\nAfter the table."
+        let separated = "Before the table.\n\nReading, Trend\n\n1013, Steady\n\nAfter the table."
         let imported = try XCTUnwrap(book.storedBookInfo()?.contentIndex)
         var fusedIndex = BookContentIndex.build(
             fromChapters: [Chapter(title: book.title, text: fused, headings: [])],
@@ -362,6 +695,22 @@ final class MarkdownTableReadingTests: XCTestCase {
     /// The reading text of `markdown` as one chapter.
     private func read(_ markdown: String) throws -> String {
         try MarkdownDocParser.parseChapter(markdown: markdown).text
+    }
+
+    /// The Markdown the HTML converter writes for `html` in an extraction
+    /// that reads tables with commas (B26), as a new import's does.
+    private func commaMarkdown(_ html: String) throws -> String {
+        try TableExtraction.$current.withValue(TableExtraction()) {
+            try HTMLToMarkdownConverter.convert(html)
+        }
+    }
+
+    /// The direct reading of `html` (`HTMLParser`), as one chapter, in an
+    /// extraction that reads tables with commas.
+    private func commaDirectReading(_ html: String) throws -> Chapter {
+        try TableExtraction.$current.withValue(TableExtraction()) {
+            try XCTUnwrap(HTMLParser.parse(html: html).chapters.first)
+        }
     }
 
     /// The Markdown the DAISY 3 converter writes for a DTBook file whose one

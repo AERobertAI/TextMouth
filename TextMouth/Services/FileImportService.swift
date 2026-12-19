@@ -296,6 +296,21 @@ struct ImportedFileMetadata {
         readingTextutilNames: Bool = true,
         brailleReading: (table: String, fileCode: String?)? = nil
     ) -> ImportedFileMetadata {
+        // Refresh and reconstruction can always fall back to the file name.
+        let title = fallbackTitle ?? url.deletingPathExtension().lastPathComponent
+        return (try? readForImport(
+            from: url, format: format, fallbackTitle: title,
+            readingTextutilNames: readingTextutilNames, brailleReading: brailleReading
+        )) ?? ImportedFileMetadata(title: title)
+    }
+
+    /// Read the same optional names during import, letting ImportCancelled
+    /// reach the queue before a package is created or the book copied.
+    static func readForImport(
+        from url: URL, format: BookFormat, fallbackTitle: String?,
+        readingTextutilNames: Bool = false,
+        brailleReading: (table: String, fileCode: String?)? = nil
+    ) throws -> ImportedFileMetadata {
         var metadata = ImportedFileMetadata(title: fallbackTitle ?? url.deletingPathExtension().lastPathComponent)
         /// Adopts the title and author a format's metadata names, keeping
         /// the defaults for any it leaves empty.
@@ -312,7 +327,7 @@ struct ImportedFileMetadata {
             }
         case .docx:
             // Title and author from the document's core properties.
-            if let core = try? DOCXParser.readMetadata(from: url) {
+            if let core = try DOCXParser.readMetadata(from: url) {
                 adopt(title: core.title, author: core.author)
             }
         case .rtf, .rtfd, .doc, .odt, .wordml:
@@ -394,7 +409,7 @@ struct ImportedFileMetadata {
         case .comic:
             // Title and writer from the archive's ComicInfo.xml (FMT34), when
             // it names them; an archive without one keeps its file's name.
-            if let named = PageImageArchive.metadata(ofArchiveAt: url) {
+            if let named = try PageImageArchive.metadata(ofArchiveAt: url) {
                 adopt(title: named.title ?? "", author: named.author ?? "")
             }
         case .slides:
@@ -1172,13 +1187,14 @@ enum FileImportService {
             // A textutil format is listed by its file's name until its text
             // is read: that one conversion names its title and author
             // (`publishReadableBook`), so none is run here.
-            let metadata = ImportedFileMetadata.read(
+            let metadata = try ImportedFileMetadata.readForImport(
                 from: package?.entryURL ?? sourceURL,
                 format: format,
                 fallbackTitle: package?.untitledName ?? webPageTitle(of: sourceURL, format: format, web: web),
-                readingTextutilNames: false,
                 brailleReading: brailleReading.map { (table: $0.table, fileCode: $0.fileCode) }
             )
+            // A small part may have ended before the next periodic check.
+            if format == .comic || format == .docx { try ImportCancellation.throwIfCancelled() }
             let bookID = UUID()
             let dateAdded = Date()
             try refuseProtectedKindleBook(at: sourceURL, format: format)
@@ -1265,7 +1281,7 @@ enum FileImportService {
             // An audio file's transcript beside it is attached (FMT23).
             var imported = try publishReadableBook(
                 staged, from: staging, run: &run, refusingBlankText: true, adoptingDocumentNames: true,
-                guessingEncoding: true, pairingTranscripts: format.isAudio ? .besideFile(sourceURL) : nil
+                guessingEncoding: true, adoptingTableCommas: true, pairingTranscripts: format.isAudio ? .besideFile(sourceURL) : nil
             )
             // A DAISY package is copied file by file from its folder; an RTFD
             // is a folder, whole, which no import deletes.
@@ -2050,7 +2066,9 @@ enum FileImportService {
     /// of a file lists it by its file name until its text is read.
     /// `guessingEncoding` is passed on to
     /// `readableContent(of:run:refusingBlankText:adoptingDocumentNames:guessingEncoding:)`
-    /// and set by that import alone (FMT16). With `pairingTranscripts`, which
+    /// and set by that import alone (FMT16). It also sets
+    /// adoptingTableCommas. A package brought from another device
+    /// keeps the rule of its own content.md. With `pairingTranscripts`, which
     /// the imports of a file, a folder of tracks, a playlist, and an audio
     /// ZIP give, an audiobook's transcript files found beside its audio are
     /// attached once its content reads (`TranscriptPairing.attach`, FMT23),
@@ -2066,6 +2084,7 @@ enum FileImportService {
         refusingBlankText: Bool = false,
         adoptingDocumentNames: Bool = false,
         guessingEncoding: Bool = false,
+        adoptingTableCommas: Bool = false,
         pairingTranscripts pairing: TranscriptPairing? = nil,
         publish: (ImportStaging) throws -> Void = { try $0.publish() }
     ) throws -> ImportedBook {
@@ -2078,7 +2097,7 @@ enum FileImportService {
         )
         let content = try readableContent(
             of: &staged, run: &run, refusingBlankText: refusingBlankText, adoptingDocumentNames: adoptingDocumentNames,
-            guessingEncoding: guessingEncoding
+            guessingEncoding: guessingEncoding, adoptingTableCommas: adoptingTableCommas
         )
         // A transcript beside the audio goes into the staged package before
         // its record is written; attaching one never fails the import.
@@ -2181,7 +2200,8 @@ enum FileImportService {
         run: inout ImportRun,
         refusingBlankText: Bool = false,
         adoptingDocumentNames: Bool = false,
-        guessingEncoding: Bool = false
+        guessingEncoding: Bool = false,
+        adoptingTableCommas: Bool = false
     ) throws -> ReadableContent {
         if book.format.isAudio {
             try run.begin(.readingAudio, in: book.tmbDirectory)
@@ -2208,7 +2228,8 @@ enum FileImportService {
                 try observer?(.readingPages(done: done, of: total), package)
             }) {
                 try MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(
-                    for: &book, adoptingDocumentNames: adoptingDocumentNames, decidingEncoding: guessingEncoding
+                    for: &book, adoptingDocumentNames: adoptingDocumentNames, decidingEncoding: guessingEncoding,
+                    adoptingTableCommas: adoptingTableCommas
                 )
             }
             guard let written = reading else {

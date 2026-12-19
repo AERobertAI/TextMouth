@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthExport
 @testable import TextMouthParsers
 
@@ -125,6 +126,34 @@ final class PhoneExportSpeechTests: XCTestCase {
             notes(in: rows).first?.label,
             SpeechExportError.personalVoice(name: "Ottilie").description(onPhone: SpeechRefusalWording.runsOnPhone)
         )
+    }
+
+    /// Pitch in the reader, Settings and export is written as the person's language and region write a decimal, the
+    /// normal pitch and any other alike: a comma in France, Germany and Brazil, Arabic-Indic digits in Egypt, and a
+    /// point in Mexico and Switzerland, though Spain and Germany write a comma; Persian in Germany keeps Latin digits.
+    func testPitchUsesTheInterfaceLanguagesDecimalMark() {
+        // Foundation may isolate an interpolated number in right-to-left text differently on each platform.
+        func withoutIsolates(_ label: String) -> String {
+            String(label.unicodeScalars.filter { !(0x2066...0x2069).contains($0.value) })
+        }
+
+        for (language, region, normal, raised) in [
+            ("fr", "FR", "Normale (1,0×)", "1,2×"),
+            ("de", "DE", "Normal (1,0-fach)", "1,2-fach"),
+            ("pt-BR", "BR", "Normal (1,0x)", "1,2x"),
+            ("ar", "EG", "عادي (١٫٠×)", "١٫٢×"),
+            ("es", "MX", "Normal (1.0x)", "1.2x"),
+            ("de", "CH", "Normal (1.0-fach)", "1.2-fach"),
+            ("fa", "DE", "عادی (1,0 برابر)", "1,2 برابر")
+        ] {
+            InterfaceLanguage.withScope(language: language, region: region) {
+                // The export sheet's own wording, which is SpeechService's pitch label: the iPhone's unit tests
+                // may not name SpeechService itself (ios_ui_tests.py's sound rule), and this says the same text.
+                XCTAssertEqual(withoutIsolates(SpeechExportWording.pitchValue(1.04)), normal, "\(language)_\(region)")
+                let rows = PhoneExportOffer.speechRows(makeState(pitch: 1.2))
+                XCTAssertEqual(withoutIsolates(row(.pitch, in: rows)?.value ?? ""), raised, "\(language)_\(region)")
+            }
+        }
     }
 
     /// The pitch steps as the reader's and Settings' pitch sliders do.

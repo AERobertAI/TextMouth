@@ -26,9 +26,11 @@ package class DOCXRelationshipsParser: DOCXSAXParser {
         return relationships
     }
 
+    /// Count even elements this part ignores so a long part hears Cancel.
     package func parser(_ parser: XMLParser, didStartElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?,
                 attributes: [String: String] = [:]) {
+        if stopIfCancelled(parser) { return }
         let localName = ParserUtilities.stripNamespacePrefix(elementName)
         if localName == "Relationship" { // l10n: no (an XML element name, not interface text)
             if let id = attributes["Id"], let target = attributes["Target"] { // l10n: no (an XML element name, not interface text)

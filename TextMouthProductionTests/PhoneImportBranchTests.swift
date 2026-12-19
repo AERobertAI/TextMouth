@@ -103,11 +103,11 @@ final class PhoneImportBranchTests: XCTestCase {
         XCTAssertFalse(source.contains("PhoneImportWording.ffmpeg"), "the iPhone still has words of its own for FFmpeg's files")
     }
 
-    /// A Word 6 or Word 95 document is refused on iOS where it would go to
+    /// A Word document older than Word 6 is refused on iOS where it would go to
     /// textutil: after TextMouth's own readers, before the converter.
-    func testWordSixOrNinetyFiveIsRefusedBeforeTextutil() throws {
+    func testWordOlderThanSixIsRefusedBeforeTextutil() throws {
         let source = try Self.source("Parsers/TextutilDocumentReader.swift")
-        let refusal = try XCTUnwrap(source.range(of: "if format == .doc { throw PhoneImportRefusal.wordSixOrNinetyFive }"))
+        let refusal = try XCTUnwrap(source.range(of: "if format == .doc { throw PhoneImportRefusal.wordOlderThanSix }"))
         let own = try XCTUnwrap(source.range(of: "if let own = try OwnDocumentReaders.html(of: url, as: format, includesPages: includesPages) {"))
         let textutil = try XCTUnwrap(source.range(of: "let html = try TextutilConversion.convert(url, as: format, to: .html, workingIn: folder)"))
         XCTAssertLessThan(own.lowerBound, refusal.lowerBound)
@@ -151,8 +151,8 @@ final class PhoneImportBranchTests: XCTestCase {
         let quarter = try Self.iOSBranch(after: "guard quarter < 4, !state.isCancelling, hasRunLong(at: date), let subject else { return }", in: source)
         XCTAssertTrue(quarter.contains("guard !isBookPlaying() else { return }"))
         XCTAssertTrue(quarter.contains("priority: Self.unaskedPriority"))
-        let end = try Self.iOSBranch(after: "if let words = endAnnouncement(for: ending, chapterNaming: chapterNaming) {", in: source)
-        XCTAssertTrue(end.contains("VoiceOverAnnouncer.announce(words, priority: Self.unaskedPriority)"))
+        let end = try Self.iOSBranch(after: "static func announceEnd(_ words: String) {", in: source)
+        XCTAssertTrue(end.contains("VoiceOverAnnouncer.announce(words, priority: unaskedPriority)"))
         let book = try Self.iOSBranch(after: "case .book:", in: source)
         XCTAssertTrue(book.contains("let finished: String? = ImportProgressWording.finished(book: subject)"))
         // The Mac's lines, in their #else branches.

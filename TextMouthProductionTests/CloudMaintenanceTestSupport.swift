@@ -8,9 +8,13 @@ import XCTest
 /// its last reference to the library while the pass is under way and see
 /// whether the pass holds the library alive (FU12). Every wait has a limit,
 /// so a test that never lets go ends its pass anyway.
+///
+/// A test waits for the pass to reach its file by asking `isHeld` while it
+/// suspends (`eventually(timeout:_:)`), never on a semaphore: the pass runs at
+/// utility QoS, as the app's maintenance passes do, so a test's main thread
+/// blocked on it waited on lower-priority work, which the Thread Performance
+/// Checker reported as a priority inversion (B39).
 final class HeldFileAccess: @unchecked Sendable {
-    /// Signaled by the pass's thread when it reaches its first file.
-    private let reached = DispatchSemaphore(value: 0)
     /// Signaled by the test to let the held pass go on.
     private let letGo = DispatchSemaphore(value: 0)
     /// Guards `held`.
@@ -30,17 +34,16 @@ final class HeldFileAccess: @unchecked Sendable {
                 return !held
             }
             if isFirst {
-                reached.signal()
                 _ = letGo.wait(timeout: .now() + Self.longestHold)
             }
             return false
         })
     }
 
-    /// Waits up to `timeout` seconds for the pass to reach its first file,
-    /// and returns whether it did.
-    func waitUntilHeld(timeout: TimeInterval = 10) -> Bool {
-        reached.wait(timeout: .now() + timeout) == .success
+    /// Whether the pass has reached its first file, where it waits for
+    /// `release()`.
+    var isHeld: Bool {
+        lock.withLock { held }
     }
 
     /// Lets the held pass go on.

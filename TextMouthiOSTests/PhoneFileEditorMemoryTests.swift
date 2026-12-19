@@ -25,7 +25,9 @@ import XCTest
 /// 2. **Edit:** a sentence is typed in the middle of the text and another
 ///    at its end, which the view scrolls to, so every line before it is
 ///    placed or estimated; then the unsaved text is kept as the editor keeps
-///    it (`PhoneFileEditorDrafts.keepNow`).
+///    it (`PhoneFileEditorDrafts.keepNow`). The scroll is animated, as a
+///    person's is, and ends only when the run loop turns, after the run's
+///    figures: the layout UIKit does at its end is not in them (Q68).
 /// 3. **Save**, as the editor's Save and `PhoneBookTextEditing.save` do,
 ///    while the view still holds the text: the text is read back from the
 ///    view, compared with the one it opened with, written to content.md, and
@@ -52,7 +54,9 @@ import XCTest
 /// opens, over the whole of an edit; the seconds are logged and never failed
 /// on, since a runner's speed varies, and a text past the limit that cannot
 /// be measured is logged and never failed on. Whoever reads the lines sets
-/// the limit and the text system from them.
+/// the limit and the text system from them. It also fails when a run's
+/// text view outlives the run, since whatever still holds it does its work
+/// in a later test (Q68).
 ///
 /// Nothing here plays or speaks; the keyboard is never shown; the books go
 /// to a folder of the test's own in the test host's library.
@@ -89,7 +93,8 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
 
     /// Every run's peaks are written to the log; the test fails only when
     /// the editor's own text system is over its budget at the largest text
-    /// the editor opens, over opening, editing, and saving it.
+    /// the editor opens, over opening, editing, and saving it, or when a run
+    /// leaves work behind for a later test (`measure`).
     func testOpeningEditingAndSavingTheLargestTextStaysWithinTheBudget() throws {
         try TestMachine.skipUnlessGitHubRunner("it fills hundreds of megabytes of memory")
         var lines: [String] = []
@@ -170,6 +175,8 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
             stepBegan = now
         }
 
+        // The run's text view, looked at once the run is over (see the end).
+        weak var shownView: UITextView?
         try autoreleasepool {
             // Open.
             let bytes = try Data(contentsOf: cacheURL)
@@ -181,6 +188,7 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
             defer { window?.isHidden = true }
             let host: UIView = window ?? UIView(frame: Self.screen)
             let view = PhoneEditorTextView.make(text: text, usingTextKit2: usingTextKit2)
+            shownView = view
             view.frame = host.bounds
             host.addSubview(view)
             window?.isHidden = false
@@ -194,7 +202,8 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
             Self.type(Self.typed, at: middle.location == NSNotFound ? whole.length : middle.location + 2, into: view)
             view.layoutIfNeeded()
             let end = (view.text as NSString).length
-            // The end of the text, as a person reaches it: every line before it is placed or estimated on the way.
+            // The end of the text, as a person reaches it: every line before it is placed or estimated on the way. The
+            // animated scroll ends at a turn of the run loop, after the run's figures (see the run's end).
             view.scrollRangeToVisible(NSRange(location: max(0, end - 1), length: min(1, end)))
             Self.type(Self.typed, at: end, into: view)
             view.layoutIfNeeded()
@@ -224,6 +233,15 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
             measured.save = untilSaved.stop()
             endStep()
         }
+        // Nothing of the run outlives it. The scroll's animation holds the view and its whole text until the run loop
+        // turns; then UIKit ends it and lays out the text the scroll passed (all of it with TextKit 1), and lets the
+        // view go a turn later. Left to a later test, that work held its first turn of the run loop for up to 42
+        // seconds and timed it out (Q68). The run loop turns here until the view is gone; the limit leaves room for
+        // the layout of the largest text on a busy runner.
+        XCTAssertTrue(
+            eventually(within: 120) { shownView == nil },
+            "The run's text view outlived the run: something still holds it, and its text, and will work on it later"
+        )
         return measured
     }
 

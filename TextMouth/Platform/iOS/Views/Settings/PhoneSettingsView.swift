@@ -99,6 +99,32 @@ struct PhoneSettingsView: View {
         self.library = library
     }
 
+    #if DEBUG
+    /// Only the sandboxed language picker tests start partway through this long form.
+    private static let testingLanguagePicker: Bool = {
+        let environment = ProcessInfo.processInfo.environment
+        return PhoneLaunchRequest.runsInSandbox(environment) && environment["TEXTMOUTH_UI_LANGUAGE_PICKER"] == "1" // l10n: no (test launch flag)
+    }()
+
+    /// Read the direction inside the form. A layout override on the form would leave Back on
+    /// the correct side, even while its rows went the wrong way. Keep the spoken heading intact.
+    private struct HeadingDirection: ViewModifier {
+        let section: PhoneSettingsSection
+        @Environment(\.layoutDirection) private var direction
+
+        /// Expose only the two headings the picker test reads, through their test identifiers.
+        func body(content: Content) -> some View {
+            if PhoneSettingsView.testingLanguagePicker && (section == .times || section == .about) {
+                let side = direction == .rightToLeft ? "rtl" : "ltr" // l10n: no (test identifier)
+                let heading = section == .times ? "times" : "about" // l10n: no (test identifier)
+                content.accessibilityIdentifier("\(heading)-\(side)") // l10n: no (test identifier)
+            } else {
+                content
+            }
+        }
+    }
+    #endif
+
     var body: some View {
         // See `changeCount`.
         let _ = changeCount
@@ -113,9 +139,21 @@ struct PhoneSettingsView: View {
                         Text(section.title)
                             .phoneSecondaryText()
                             .accessibilityAddTraits(.isHeader)
+                            #if DEBUG
+                            .modifier(HeadingDirection(section: section))
+                            #endif
                     }
                 }
             }
+            #if DEBUG
+            // Save the six or seven initial swipes on the runner. Only position the list on entry.
+            // The test still opens the row, chooses a language and returns to the row itself.
+            .onAppear {
+                if Self.testingLanguagePicker {
+                    proxy.scrollTo(PhoneSettingsRow.interfaceLanguage, anchor: .top)
+                }
+            }
+            #endif
             // A row may not have been made by the list when focus is asked
             // for, so the shared helper scrolls it into being first (the
             // engineering review's F12), then asks after VoiceOver has landed.
@@ -195,6 +233,9 @@ struct PhoneSettingsView: View {
             )
         case .punctuationPauses:
             stepperRow(.punctuationPauseLevel, value: noted($settings.punctuationPauseLevel))
+        case .text:
+            // Its own view, as Sync is: the row that pushes the text rules, and the focus that comes back to it (DR32).
+            PhoneTextSettingsSection()
         case .endOfBook:
             choiceRow(.endOfBook, value: settings.endOfBookBehavior.title)
             // Left where VoiceOver and braille can read it, as on the Mac: the

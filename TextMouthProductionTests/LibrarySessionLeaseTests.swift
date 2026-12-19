@@ -122,6 +122,38 @@ final class LibrarySessionLeaseTests: XCTestCase {
     /// at a quit while the Sessions folder waits on the network, removes the
     /// file that work writes, once it is written, and the refresh publishes
     /// nothing: no file is left, none is held, and no warning comes.
+    func testALeaseEndedDuringARefreshKeepsNoFile() async throws {
+        let harness = try await endDuringAHeldRefresh(RecordingItemStatus())
+
+        XCTAssertNil(try harness.ownRecord(), "the lease written as the lease ended was left")
+        XCTAssertNil(harness.lease.heldRoot)
+        XCTAssertEqual(harness.warnings, [], "a refresh begun before the end warned after it")
+    }
+
+    /// The removal at quit runs at the priority of the main thread that
+    /// waits for it, and lends that priority to a refresh's disk work still
+    /// under way ahead of it on the lease's queue, which GCD raises until the
+    /// removal has run (B39). Until then the removal ran at the queue's
+    /// utility QoS behind the work, and the main thread waited on both, a
+    /// priority inversion the Thread Performance Checker reported at every
+    /// end of these tests. The held disk work says its thread's base
+    /// priority before the lease ended and after.
+    func testTheWorkAheadOfTheRemovalAtQuitRunsAtTheWaitingThreadsPriority() async throws {
+        let itemStatus = RecordingItemStatus()
+        _ = try await endDuringAHeldRefresh(itemStatus)
+
+        let held = try XCTUnwrap(itemStatus.heldPriorities.first, "the held disk work never said its priority")
+        // A failed first measurement (-1) would make unchanged work look promoted.
+        XCTAssertGreaterThanOrEqual(held.before, 0, "could not read the priority before quit")
+        XCTAssertGreaterThanOrEqual(held.after, 0, "could not read the priority during quit")
+        XCTAssertGreaterThan(held.after, held.before, "the work ahead of the removal kept its utility priority while the main thread waited")
+    }
+
+    /// Ends the lease while a refresh's disk work is held at its question of
+    /// where the library lives, as at a quit while the Sessions folder waits
+    /// on the network, with another Mac active in the library, so a refresh
+    /// that went on to publish would warn. The disk work goes on a moment
+    /// after the end begins; returns the harness once the refresh has ended.
     ///
     /// The test waits for the refresh's own events, not for a time: its disk
     /// work's question, and its end. The end comes once the disk work's
@@ -130,8 +162,7 @@ final class LibrarySessionLeaseTests: XCTestCase {
     /// actor has run the refresh's last steps, which GitHub's runner once
     /// took longer than the 5 seconds this test used to allow. The test
     /// suspends meanwhile, leaving the main actor free for those steps.
-    func testALeaseEndedDuringARefreshKeepsNoFile() async throws {
-        let itemStatus = RecordingItemStatus()
+    private func endDuringAHeldRefresh(_ itemStatus: RecordingItemStatus) async throws -> LeaseHarness {
         let gate = DispatchSemaphore(value: 0)
         // Opened when the test ends too, so no thread is left waiting.
         addTeardownBlock { gate.signal() }
@@ -156,10 +187,7 @@ final class LibrarySessionLeaseTests: XCTestCase {
         DispatchQueue.global().asyncAfter(deadline: .now() + 0.2) { gate.signal() }
         harness.lease.end()
         await fulfillment(of: [ended], timeout: Self.hangLimit)
-
-        XCTAssertNil(try harness.ownRecord(), "the lease written as the lease ended was left")
-        XCTAssertNil(harness.lease.heldRoot)
-        XCTAssertEqual(harness.warnings, [], "a refresh begun before the end warned after it")
+        return harness
     }
 
     /// How long a wait for one of a refresh's events may last: long enough
@@ -385,20 +413,36 @@ final class LeaseHarness {
 /// A sync service saying every folder is in iCloud Drive, which records
 /// whether each question of where a folder lives came on the main thread,
 /// and can hold each answer until a gate opens, as one waiting on the
-/// network does. Every variable is guarded by a lock, since the lease asks
+/// network does, noting the base priority of the asking thread before and
+/// after the gate. Every variable is guarded by a lock, since the lease asks
 /// from its own queue.
 private final class RecordingItemStatus: CloudItemStatusProviding {
+    /// The base priority of a thread whose answer was held at the gate: as
+    /// it was asked, and as the gate opened.
+    struct HeldPriority: Sendable {
+        let before: Int32
+        let after: Int32
+    }
+
     /// Whether each question came on the main thread, in order.
     private let questions = OSAllocatedUnfairLock<[Bool]>(initialState: [])
     /// The gate each answer waits at, if any.
     private let gate = OSAllocatedUnfairLock<DispatchSemaphore?>(initialState: nil)
     /// What each question calls before its answer waits at the gate, if any.
     private let questionHandler = OSAllocatedUnfairLock<(@Sendable () -> Void)?>(initialState: nil)
+    /// The priorities of each answer held at the gate, in order.
+    private let held = OSAllocatedUnfairLock<[HeldPriority]>(initialState: [])
 
     /// Whether each question of where a folder lives came on the main
     /// thread, in order.
     var askedOnTheMainThread: [Bool] {
         questions.withLock { $0 }
+    }
+
+    /// The base priorities of the threads whose answers were held at the
+    /// gate, in order.
+    var heldPriorities: [HeldPriority] {
+        held.withLock { $0 }
     }
 
     /// Has each answer wait until `gate` opens.
@@ -413,10 +457,37 @@ private final class RecordingItemStatus: CloudItemStatusProviding {
     }
 
     func location(of folder: URL) -> StorageLocation {
+        // Read before the handler, which lets the test end the lease.
+        let before = Self.basePriority()
         questions.withLock { $0.append(pthread_main_np() != 0) }
         questionHandler.withLock { $0 }?()
-        gate.withLock { $0 }?.wait()
+        if let heldAt = gate.withLock({ $0 }) {
+            _ = heldAt.wait(timeout: .now() + Self.longestHold)
+            held.withLock { $0.append(HeldPriority(before: before, after: Self.basePriority())) }
+        }
         return .cloud(.iCloudDrive)
+    }
+
+    /// The longest an answer waits at the gate, in seconds: longer than any
+    /// wait of a test's own (`hangLimit`), so it decides no test, and only an
+    /// answer whose test never opens the gate meets it.
+    private static let longestHold: TimeInterval = 60
+
+    /// The calling thread's base priority as the kernel has it now, with any
+    /// QoS override GCD has applied (`pth_priority`), or -1 when it can't be
+    /// read. Its requested QoS (`qos_class_self()`) says nothing of an
+    /// override.
+    private static func basePriority() -> Int32 {
+        var info = thread_extended_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<thread_extended_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let thread = mach_thread_self()
+        defer { mach_port_deallocate(mach_task_self_, thread) }
+        let result = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                thread_info(thread, thread_flavor_t(THREAD_EXTENDED_INFO), $0, &count)
+            }
+        }
+        return result == KERN_SUCCESS ? info.pth_priority : -1
     }
 
     func status(of file: URL) -> CloudItemStatus {

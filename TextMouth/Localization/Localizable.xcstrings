@@ -148418,7 +148418,7 @@
       }
     },
     "common.off" : {
-      "comment" : "A setting that is turned off.\nThe word for a setting that is turned off, as a slider's or stepper's value says it, such as the sleep timer's fade out.\nVoiceOver value of the iPhone reader's Sleep Timer button while no sleep timer runs.",
+      "comment" : "A setting that is turned off.\nThe word for a setting that is turned off, as a slider's or stepper's value says it, such as the sleep timer's fade out.\nValue of a substitution rule's row on the iPhone, and the word shown beside the rule: the rule is turned off.\nVoiceOver value of the iPhone reader's Sleep Timer button while no sleep timer runs.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -148725,6 +148725,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "好"
+          }
+        }
+      }
+    },
+    "common.on" : {
+      "comment" : "Value of a substitution rule's row on the iPhone, and the word shown beside the rule: the rule is turned on.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تشغيل"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "চালু"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ein"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Activado"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "روشن"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Activé"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מופעל"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "चालू"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nyala"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Attivato"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "オン"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "켬"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aan"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Włączone"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ativado"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Вкл."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "På"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เปิด"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Açık"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Увімкнено"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آن"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bật"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "打开"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "開啟"
           }
         }
       }
@@ -161054,7 +161210,7 @@
       }
     },
     "common.valuePeriod" : {
-      "comment" : "A spoken clause of an announcement ended with a full stop. %@ is the clause. English adds a full stop; change only the mark.\nEnds a line about waiting downloads as a sentence of its own. %@ is the line, such as \"2 waiting for room on this Mac\".\nEnds a line of a progress display with its full stop, so VoiceOver reads the lines as sentences. %@ is the line.\nEnds a sentence with its full stop. %@ is the sentence without it. Chinese and Japanese use their own full stop here.\nEnds a title with a full stop so it reads as a sentence before the question that follows. %@ is the title.\nEnds the notifications setting's hint with a full stop, before the sentence that says notifications are refused. %@ is the hint, without its full stop.\nLibrary view editor: ends a filter's description with a full stop. %@ is the whole description.\nLibrary view editor: the note shown in place of the sort choice while the view lists feeds alone. %@ is a sentence without its full stop, saying feeds are always listed by title; this adds the full stop.\nMakes a clause into a whole sentence by adding its full stop. %@ is the clause, already starting with a capital letter.\nVoiceOver announcement of Next in Folder or Previous in Folder when no item lies that way. %@ is a sentence without its full stop, such as \"No more books in folder\"; this adds the full stop.",
+      "comment" : "%@ is the Unsubscribe announcement, with or without the clause about downloads. End it as a sentence.\nA spoken clause of an announcement ended with a full stop. %@ is the clause. English adds a full stop; change only the mark.\nEnds a line about waiting downloads as a sentence of its own. %@ is the line, such as \"2 waiting for room on this Mac\".\nEnds a line of a progress display with its full stop, so VoiceOver reads the lines as sentences. %@ is the line.\nEnds a sentence with its full stop. %@ is the sentence without it. Chinese and Japanese use their own full stop here.\nEnds a title with a full stop so it reads as a sentence before the question that follows. %@ is the title.\nEnds the notifications setting's hint with a full stop, before the sentence that says notifications are refused. %@ is the hint, without its full stop.\nLibrary view editor: ends a filter's description with a full stop. %@ is the whole description.\nLibrary view editor: the note shown in place of the sort choice while the view lists feeds alone. %@ is a sentence without its full stop, saying feeds are always listed by title; this adds the full stop.\nMakes a clause into a whole sentence by adding its full stop. %@ is the clause, already starting with a capital letter.\nVoiceOver announcement of Next in Folder or Previous in Folder when no item lies that way. %@ is a sentence without its full stop, such as \"No more books in folder\"; this adds the full stop.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -207993,6 +208149,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "它沒有圖片、聲音或影片，圖片說明的文字則保留為文字。"
+          }
+        }
+      }
+    },
+    "epubParserError.copyProtected" : {
+      "comment" : "Why an EPUB book could not be imported. Use the Kindle copy-protection refusal with EPUB as the format.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "كتاب EPUB هذا محمي من النسخ، ولا يستطيع TextMouth قراءة الكتب المحمية من النسخ."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই EPUB বইটি কপি-সুরক্ষিত, এবং TextMouth কপি-সুরক্ষিত বই পড়তে পারে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dieses EPUB-Buch ist kopiergeschützt, und TextMouth kann kopiergeschützte Bücher nicht lesen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This EPUB book is copy-protected, and TextMouth can't read copy-protected books."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este libro EPUB tiene protección contra copia, y TextMouth no puede leer libros con protección contra copia."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "این کتاب EPUB حفاظت از کپی دارد و TextMouth نمی‌تواند کتاب‌های دارای حفاظت از کپی را بخواند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ce livre EPUB est protégé contre la copie, et TextMouth ne peut pas lire les livres protégés contre la copie."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ספר EPUB זה מוגן מפני העתקה, ו-TextMouth אינו יכול לקרוא ספרים מוגנים מפני העתקה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "यह EPUB पुस्तक कॉपी-सुरक्षित है, और TextMouth कॉपी-सुरक्षित पुस्तकें नहीं पढ़ सकता।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Buku EPUB ini dilindungi dari penyalinan, dan TextMouth tidak dapat membaca buku yang dilindungi dari penyalinan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Questo libro EPUB è protetto da copia e TextMouth non può leggere i libri protetti da copia."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "この EPUB ブックはコピー防止されており、TextMouth はコピー防止されたブックを読み取れません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 EPUB 책은 복사 방지가 되어 있으며, TextMouth는 복사 방지된 책을 읽을 수 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dit EPUB-boek is kopieerbeveiligd, en TextMouth kan geen kopieerbeveiligde boeken lezen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ta książka EPUB jest zabezpieczona przed kopiowaniem, a TextMouth nie potrafi odczytywać takich książek."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este livro EPUB tem proteção contra cópia, e o TextMouth não consegue ler livros com proteção contra cópia."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Эта книга EPUB защищена от копирования, а TextMouth не читает книги с такой защитой."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Den här EPUB-boken är kopieringsskyddad, och TextMouth kan inte läsa kopieringsskyddade böcker."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "หนังสือ EPUB เล่มนี้มีการป้องกันการคัดลอก และ TextMouth อ่านหนังสือที่มีการป้องกันการคัดลอกไม่ได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu EPUB kitabı kopya korumalı ve TextMouth kopya korumalı kitapları okuyamaz."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ця книга EPUB захищена від копіювання, а TextMouth не може читати книги із захистом від копіювання."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "یہ EPUB کتاب کاپی سے محفوظ ہے، اور TextMouth کاپی سے محفوظ کتابیں نہیں پڑھ سکتا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sách EPUB này được bảo vệ chống sao chép, và TextMouth không thể đọc sách được bảo vệ chống sao chép."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此 EPUB 图书受复制保护，TextMouth 无法读取受复制保护的图书。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此 EPUB 書籍受拷貝保護，TextMouth 無法讀取受拷貝保護的書籍。"
           }
         }
       }
@@ -274201,158 +274513,314 @@
         }
       }
     },
-    "feed.unsubscribed.articles" : {
-      "comment" : "What VoiceOver says once Unsubscribe is done, for a feed of articles. The first %@ is the feed's title; the second is a clause about the downloads that stay, which may be empty.",
+    "feed.unsubscribed.downloadStays" : {
+      "comment" : "Second clause after Unsubscribe. %@ is the one download, such as \"its downloaded episode\". The app adds the punctuation.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "تم إلغاء الاشتراك في %1$@: لم يعد TextMouth يفحص المقالات الجديدة فيه%2$@."
+            "value" : "ويبقى %@"
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@-এর সাবস্ক্রিপশন বাতিল করা হয়েছে: TextMouth আর নতুন নিবন্ধের জন্য এটি চেক করে না%2$@।"
+            "value" : "%@ থেকে যায়"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ abbestellt: TextMouth prüft ihn nicht mehr auf neue Artikel%2$@."
+            "value" : "%@ bleibt erhalten"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unsubscribed from %@: TextMouth no longer checks it for new articles%@."
+            "value" : "%@ stays"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Se canceló la suscripción a %1$@: TextMouth ya no lo revisa en busca de artículos nuevos%2$@."
+            "value" : "%@ se queda"
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "اشتراک %1$@ لغو شد: TextMouth دیگر آن را برای مقاله‌های جدید بررسی نمی‌کند%2$@."
+            "value" : "%@ می‌ماند"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Désabonné de %1$@ : TextMouth n’y recherche plus de nouveaux articles%2$@."
+            "value" : "%@ reste"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ביטלת את ההרשמה ל-%1$@: TextMouth כבר אינו בודק אם יש בו כתבות חדשות%2$@."
+            "value" : "%@ עדיין בספרייה"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ की सदस्यता रद्द की गई: TextMouth अब उसमें नए लेख नहीं जाँचता%2$@।"
+            "value" : "%@ बना रहता है"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Berhenti berlangganan %1$@: TextMouth tidak lagi memeriksa artikel baru%2$@."
+            "value" : "%@ tetap ada"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Annullata l’iscrizione a %1$@: TextMouth non controlla più se ha nuovi articoli%2$@."
+            "value" : "%@ resta"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@の購読を解除しました：TextMouth は新しい記事を確認しなくなります%2$@。"
+            "value" : "%@は残ります"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ 구독을 해제했습니다. TextMouth가 더 이상 새 기사를 확인하지 않습니다%2$@."
+            "value" : "%@은(는) 그대로 유지됩니다"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Abonnement op %1$@ opgezegd: TextMouth controleert de feed niet meer op nieuwe artikelen%2$@."
+            "value" : "%@ blijft"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Anulowano subskrypcję kanału %1$@: TextMouth nie sprawdza go już pod kątem nowych artykułów%2$@."
+            "value" : "zostaje %@"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Assinatura de %1$@ cancelada: o TextMouth não o verifica mais em busca de novos artigos%2$@."
+            "value" : "%@ permanece"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Вы отписались от %1$@: TextMouth больше не проверяет её на новые статьи%2$@."
+            "value" : "%@ остаётся"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Prenumerationen på %1$@ är avslutad: TextMouth kontrollerar inte längre flödet efter nya artiklar%2$@."
+            "value" : "%@ finns kvar"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "เลิกติดตาม %1$@ แล้ว: TextMouth จะไม่ตรวจสอบบทความใหม่ของฟีดนี้อีก%2$@"
+            "value" : "%@ ยังอยู่"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Abonelikten çıkıldı: %1$@. TextMouth artık yeni makale denetlemiyor%2$@."
+            "value" : "%@ kalır"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Підписку на %1$@ скасовано: TextMouth більше не перевіряє цю стрічку на нові статті%2$@."
+            "value" : "%@ залишається"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ کی سبسکرپشن منسوخ کر دی گئی: TextMouth اب اسے نئے مضامین کے لیے چیک نہیں کرتا%2$@۔"
+            "value" : "%@ رہتا ہے"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Đã hủy đăng ký %1$@: TextMouth không còn kiểm tra bài viết mới của nó%2$@."
+            "value" : "%@ vẫn được giữ lại"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "已取消订阅 %1$@：TextMouth 不再检查它是否有新文章%2$@。"
+            "value" : "%@仍保留"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "已取消訂閱 %1$@：TextMouth 不再檢查它是否有新文章%2$@。"
+            "value" : "%@仍保留"
+          }
+        }
+      }
+    },
+    "feed.unsubscribed.downloadsStay" : {
+      "comment" : "Second clause after Unsubscribe. %@ names the downloads, such as \"its 5 downloaded episodes\". The app adds the punctuation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "وتبقى %@"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ থেকে যায়"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ bleiben erhalten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ stay"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ se quedan"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ می‌مانند"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ restent"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ עדיין בספרייה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ बने रहते हैं"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ tetap ada"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ restano"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@は残ります"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@은(는) 그대로 유지됩니다"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ blijven"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "zachowano %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ permanecem"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ остаются"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ finns kvar"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ ยังอยู่"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ kalır"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ залишаються"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ رہتے ہیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ vẫn được giữ lại"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@仍保留"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@仍保留"
           }
         }
       }
@@ -274861,626 +275329,470 @@
         }
       }
     },
-    "feed.unsubscribed.episodes" : {
-      "comment" : "What VoiceOver says once Unsubscribe is done, for a feed of episodes. The first %@ is the feed's title; the second is a clause about the downloads that stay, which may be empty.",
+    "feed.unsubscribed.stoppedArticles" : {
+      "comment" : "First clause after Unsubscribe for an article feed. %@ is its title. The app adds the punctuation.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "تم إلغاء الاشتراك في %1$@: لم يعد TextMouth يفحص الحلقات الجديدة فيه%2$@."
+            "value" : "تم إلغاء الاشتراك في %@: لم يعد TextMouth يفحص المقالات الجديدة فيه"
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@-এর সাবস্ক্রিপশন বাতিল করা হয়েছে: TextMouth আর নতুন পর্বের জন্য এটি চেক করে না%2$@।"
+            "value" : "%@-এর সাবস্ক্রিপশন বাতিল করা হয়েছে: TextMouth আর নতুন নিবন্ধের জন্য এটি চেক করে না"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ abbestellt: TextMouth prüft ihn nicht mehr auf neue Folgen%2$@."
+            "value" : "%@ abbestellt: TextMouth prüft ihn nicht mehr auf neue Artikel"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unsubscribed from %@: TextMouth no longer checks it for new episodes%@."
+            "value" : "Unsubscribed from %@: TextMouth no longer checks it for new articles"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Se canceló la suscripción a %1$@: TextMouth ya no lo revisa en busca de episodios nuevos%2$@."
+            "value" : "Se canceló la suscripción a %@: TextMouth ya no lo revisa en busca de artículos nuevos"
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "اشتراک %1$@ لغو شد: TextMouth دیگر آن را برای قسمت‌های جدید بررسی نمی‌کند%2$@."
+            "value" : "اشتراک %@ لغو شد: TextMouth دیگر آن را برای مقاله‌های جدید بررسی نمی‌کند"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Désabonné de %1$@ : TextMouth n’y recherche plus de nouveaux épisodes%2$@."
+            "value" : "Désabonné de %@ : TextMouth n’y recherche plus de nouveaux articles"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ביטלת את ההרשמה ל-%1$@: TextMouth כבר אינו בודק אם יש בו אפיזודות חדשות%2$@."
+            "value" : "ביטלת את ההרשמה ל-%@: TextMouth כבר אינו בודק אם יש בו כתבות חדשות"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ की सदस्यता रद्द की गई: TextMouth अब उसमें नए एपिसोड नहीं जाँचता%2$@।"
+            "value" : "%@ की सदस्यता रद्द की गई: TextMouth अब उसमें नए लेख नहीं जाँचता"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Berhenti berlangganan %1$@: TextMouth tidak lagi memeriksa episode baru%2$@."
+            "value" : "Berhenti berlangganan %@: TextMouth tidak lagi memeriksa artikel baru"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Annullata l’iscrizione a %1$@: TextMouth non controlla più se ha nuovi episodi%2$@."
+            "value" : "Annullata l’iscrizione a %@: TextMouth non controlla più se ha nuovi articoli"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@の購読を解除しました：TextMouth は新しいエピソードを確認しなくなります%2$@。"
+            "value" : "%@の購読を解除しました：TextMouth は新しい記事を確認しなくなります"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ 구독을 해제했습니다. TextMouth가 더 이상 새 에피소드를 확인하지 않습니다%2$@."
+            "value" : "%@ 구독을 해제했습니다. TextMouth가 더 이상 새 기사를 확인하지 않습니다"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Abonnement op %1$@ opgezegd: TextMouth controleert de feed niet meer op nieuwe afleveringen%2$@."
+            "value" : "Abonnement op %@ opgezegd: TextMouth controleert de feed niet meer op nieuwe artikelen"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Anulowano subskrypcję kanału %1$@: TextMouth nie sprawdza go już pod kątem nowych odcinków%2$@."
+            "value" : "Anulowano subskrypcję kanału %@: TextMouth nie sprawdza go już pod kątem nowych artykułów"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Assinatura de %1$@ cancelada: o TextMouth não o verifica mais em busca de novos episódios%2$@."
+            "value" : "Assinatura de %@ cancelada: o TextMouth não o verifica mais em busca de novos artigos"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Вы отписались от %1$@: TextMouth больше не проверяет её на новые выпуски%2$@."
+            "value" : "Вы отписались от %@: TextMouth больше не проверяет её на новые статьи"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Prenumerationen på %1$@ är avslutad: TextMouth kontrollerar inte längre flödet efter nya avsnitt%2$@."
+            "value" : "Prenumerationen på %@ är avslutad: TextMouth kontrollerar inte längre flödet efter nya artiklar"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "เลิกติดตาม %1$@ แล้ว: TextMouth จะไม่ตรวจสอบตอนใหม่ของฟีดนี้อีก%2$@"
+            "value" : "เลิกติดตาม %@ แล้ว: TextMouth จะไม่ตรวจสอบบทความใหม่ของฟีดนี้อีก"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Abonelikten çıkıldı: %1$@. TextMouth artık yeni podcast bölümü denetlemiyor%2$@."
+            "value" : "Abonelikten çıkıldı: %@. TextMouth artık yeni makale denetlemiyor"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Підписку на %1$@ скасовано: TextMouth більше не перевіряє цю стрічку на нові епізоди%2$@."
+            "value" : "Підписку на %@ скасовано: TextMouth більше не перевіряє цю стрічку на нові статті"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ کی سبسکرپشن منسوخ کر دی گئی: TextMouth اب اسے نئے ایپی سوڈ کے لیے چیک نہیں کرتا%2$@۔"
+            "value" : "%@ کی سبسکرپشن منسوخ کر دی گئی: TextMouth اب اسے نئے مضامین کے لیے چیک نہیں کرتا"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Đã hủy đăng ký %1$@: TextMouth không còn kiểm tra tập mới của nó%2$@."
+            "value" : "Đã hủy đăng ký %@: TextMouth không còn kiểm tra bài viết mới của nó"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "已取消订阅 %1$@：TextMouth 不再检查它是否有新单集%2$@。"
+            "value" : "已取消订阅 %@：TextMouth 不再检查它是否有新文章"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "已取消訂閱 %1$@：TextMouth 不再檢查它是否有新單集%2$@。"
+            "value" : "已取消訂閱 %@：TextMouth 不再檢查它是否有新文章"
           }
         }
       }
     },
-    "feed.unsubscribed.items" : {
-      "comment" : "What VoiceOver says once Unsubscribe is done, for a feed of episodes and articles. The first %@ is the feed's title; the second is a clause about the downloads that stay, which may be empty.",
+    "feed.unsubscribed.stoppedEpisodes" : {
+      "comment" : "First clause after Unsubscribe for an episode feed. %@ is its title. The app adds the punctuation.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "تم إلغاء الاشتراك في %1$@: لم يعد TextMouth يفحص العناصر الجديدة فيه%2$@."
+            "value" : "تم إلغاء الاشتراك في %@: لم يعد TextMouth يفحص الحلقات الجديدة فيه"
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@-এর সাবস্ক্রিপশন বাতিল করা হয়েছে: TextMouth আর নতুন আইটেমের জন্য এটি চেক করে না%2$@।"
+            "value" : "%@-এর সাবস্ক্রিপশন বাতিল করা হয়েছে: TextMouth আর নতুন পর্বের জন্য এটি চেক করে না"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ abbestellt: TextMouth prüft ihn nicht mehr auf neue Einträge%2$@."
+            "value" : "%@ abbestellt: TextMouth prüft ihn nicht mehr auf neue Folgen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unsubscribed from %@: TextMouth no longer checks it for new items%@."
+            "value" : "Unsubscribed from %@: TextMouth no longer checks it for new episodes"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Se canceló la suscripción a %1$@: TextMouth ya no lo revisa en busca de elementos nuevos%2$@."
+            "value" : "Se canceló la suscripción a %@: TextMouth ya no lo revisa en busca de episodios nuevos"
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "اشتراک %1$@ لغو شد: TextMouth دیگر آن را برای موردهای جدید بررسی نمی‌کند%2$@."
+            "value" : "اشتراک %@ لغو شد: TextMouth دیگر آن را برای قسمت‌های جدید بررسی نمی‌کند"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Désabonné de %1$@ : TextMouth n’y recherche plus de nouveaux éléments%2$@."
+            "value" : "Désabonné de %@ : TextMouth n’y recherche plus de nouveaux épisodes"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ביטלת את ההרשמה ל-%1$@: TextMouth כבר אינו בודק אם יש בו פריטים חדשים%2$@."
+            "value" : "ביטלת את ההרשמה ל-%@: TextMouth כבר אינו בודק אם יש בו אפיזודות חדשות"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ की सदस्यता रद्द की गई: TextMouth अब उसमें नए आइटम नहीं जाँचता%2$@।"
+            "value" : "%@ की सदस्यता रद्द की गई: TextMouth अब उसमें नए एपिसोड नहीं जाँचता"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Berhenti berlangganan %1$@: TextMouth tidak lagi memeriksa item baru%2$@."
+            "value" : "Berhenti berlangganan %@: TextMouth tidak lagi memeriksa episode baru"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Annullata l’iscrizione a %1$@: TextMouth non controlla più se ha nuovi elementi%2$@."
+            "value" : "Annullata l’iscrizione a %@: TextMouth non controlla più se ha nuovi episodi"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@の購読を解除しました：TextMouth は新しい項目を確認しなくなります%2$@。"
+            "value" : "%@の購読を解除しました：TextMouth は新しいエピソードを確認しなくなります"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ 구독을 해제했습니다. TextMouth가 더 이상 새 항목을 확인하지 않습니다%2$@."
+            "value" : "%@ 구독을 해제했습니다. TextMouth가 더 이상 새 에피소드를 확인하지 않습니다"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Abonnement op %1$@ opgezegd: TextMouth controleert de feed niet meer op nieuwe onderdelen%2$@."
+            "value" : "Abonnement op %@ opgezegd: TextMouth controleert de feed niet meer op nieuwe afleveringen"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Anulowano subskrypcję kanału %1$@: TextMouth nie sprawdza go już pod kątem nowych pozycji%2$@."
+            "value" : "Anulowano subskrypcję kanału %@: TextMouth nie sprawdza go już pod kątem nowych odcinków"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Assinatura de %1$@ cancelada: o TextMouth não o verifica mais em busca de novos itens%2$@."
+            "value" : "Assinatura de %@ cancelada: o TextMouth não o verifica mais em busca de novos episódios"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Вы отписались от %1$@: TextMouth больше не проверяет её на новые элементы%2$@."
+            "value" : "Вы отписались от %@: TextMouth больше не проверяет её на новые выпуски"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Prenumerationen på %1$@ är avslutad: TextMouth kontrollerar inte längre flödet efter nya objekt%2$@."
+            "value" : "Prenumerationen på %@ är avslutad: TextMouth kontrollerar inte längre flödet efter nya avsnitt"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "เลิกติดตาม %1$@ แล้ว: TextMouth จะไม่ตรวจสอบรายการใหม่ของฟีดนี้อีก%2$@"
+            "value" : "เลิกติดตาม %@ แล้ว: TextMouth จะไม่ตรวจสอบตอนใหม่ของฟีดนี้อีก"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Abonelikten çıkıldı: %1$@. TextMouth artık yeni öğe denetlemiyor%2$@."
+            "value" : "Abonelikten çıkıldı: %@. TextMouth artık yeni podcast bölümü denetlemiyor"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Підписку на %1$@ скасовано: TextMouth більше не перевіряє цю стрічку на нові елементи%2$@."
+            "value" : "Підписку на %@ скасовано: TextMouth більше не перевіряє цю стрічку на нові епізоди"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ کی سبسکرپشن منسوخ کر دی گئی: TextMouth اب اسے نئے آئٹمز کے لیے چیک نہیں کرتا%2$@۔"
+            "value" : "%@ کی سبسکرپشن منسوخ کر دی گئی: TextMouth اب اسے نئے ایپی سوڈ کے لیے چیک نہیں کرتا"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Đã hủy đăng ký %1$@: TextMouth không còn kiểm tra mục mới của nó%2$@."
+            "value" : "Đã hủy đăng ký %@: TextMouth không còn kiểm tra tập mới của nó"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "已取消订阅 %1$@：TextMouth 不再检查它是否有新项目%2$@。"
+            "value" : "已取消订阅 %@：TextMouth 不再检查它是否有新单集"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "已取消訂閱 %1$@：TextMouth 不再檢查它是否有新項目%2$@。"
+            "value" : "已取消訂閱 %@：TextMouth 不再檢查它是否有新單集"
           }
         }
       }
     },
-    "feed.unsubscribed.stay" : {
-      "comment" : "A clause that ends the announcement of Unsubscribe: the feed's downloads stay. %@ is the downloads, such as \"its 5 downloaded episodes\". Starts with a semicolon.",
+    "feed.unsubscribed.stoppedItems" : {
+      "comment" : "First clause after Unsubscribe for a mixed feed. %@ is its title. The app adds the punctuation.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "؛ وتبقى %@"
+            "value" : "تم إلغاء الاشتراك في %@: لم يعد TextMouth يفحص العناصر الجديدة فيه"
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ থেকে যায়"
+            "value" : "%@-এর সাবস্ক্রিপশন বাতিল করা হয়েছে: TextMouth আর নতুন আইটেমের জন্য এটি চেক করে না"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ bleiben erhalten"
+            "value" : "%@ abbestellt: TextMouth prüft ihn nicht mehr auf neue Einträge"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "; %@ stay"
+            "value" : "Unsubscribed from %@: TextMouth no longer checks it for new items"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ se quedan"
+            "value" : "Se canceló la suscripción a %@: TextMouth ya no lo revisa en busca de elementos nuevos"
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "؛ %@ می‌مانند"
+            "value" : "اشتراک %@ لغو شد: TextMouth دیگر آن را برای موردهای جدید بررسی نمی‌کند"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ restent"
+            "value" : "Désabonné de %@ : TextMouth n’y recherche plus de nouveaux éléments"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ עדיין בספרייה"
+            "value" : "ביטלת את ההרשמה ל-%@: TextMouth כבר אינו בודק אם יש בו פריטים חדשים"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ बने रहते हैं"
+            "value" : "%@ की सदस्यता रद्द की गई: TextMouth अब उसमें नए आइटम नहीं जाँचता"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ tetap ada"
+            "value" : "Berhenti berlangganan %@: TextMouth tidak lagi memeriksa item baru"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ restano"
+            "value" : "Annullata l’iscrizione a %@: TextMouth non controlla più se ha nuovi elementi"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "。%@は残ります"
+            "value" : "%@の購読を解除しました：TextMouth は新しい項目を確認しなくなります"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : ". %@은(는) 그대로 유지됩니다"
+            "value" : "%@ 구독을 해제했습니다. TextMouth가 더 이상 새 항목을 확인하지 않습니다"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ blijven"
+            "value" : "Abonnement op %@ opgezegd: TextMouth controleert de feed niet meer op nieuwe onderdelen"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; zachowano %@"
+            "value" : "Anulowano subskrypcję kanału %@: TextMouth nie sprawdza go już pod kątem nowych pozycji"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ permanecem"
+            "value" : "Assinatura de %@ cancelada: o TextMouth não o verifica mais em busca de novos itens"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ остаются"
+            "value" : "Вы отписались от %@: TextMouth больше не проверяет её на новые элементы"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ finns kvar"
+            "value" : "Prenumerationen på %@ är avslutad: TextMouth kontrollerar inte längre flödet efter nya objekt"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ ยังอยู่"
+            "value" : "เลิกติดตาม %@ แล้ว: TextMouth จะไม่ตรวจสอบรายการใหม่ของฟีดนี้อีก"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ kalır"
+            "value" : "Abonelikten çıkıldı: %@. TextMouth artık yeni öğe denetlemiyor"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ залишаються"
+            "value" : "Підписку на %@ скасовано: TextMouth більше не перевіряє цю стрічку на нові елементи"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "؛ %@ رہتے ہیں"
+            "value" : "%@ کی سبسکرپشن منسوخ کر دی گئی: TextMouth اب اسے نئے آئٹمز کے لیے چیک نہیں کرتا"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ vẫn được giữ lại"
+            "value" : "Đã hủy đăng ký %@: TextMouth không còn kiểm tra mục mới của nó"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "；%@仍保留"
+            "value" : "已取消订阅 %@：TextMouth 不再检查它是否有新项目"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "；%@仍保留"
-          }
-        }
-      }
-    },
-    "feed.unsubscribed.stays" : {
-      "comment" : "A clause that ends the announcement of Unsubscribe: the one download the feed kept stays. %@ is the download, such as \"its downloaded episode\". Starts with a semicolon.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "؛ ويبقى %@"
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ থেকে যায়"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ bleibt erhalten"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "; %@ stays"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ se queda"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "؛ %@ می‌ماند"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ reste"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ עדיין בספרייה"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ बना रहता है"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ tetap ada"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ resta"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "。%@は残ります"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : ". %@은(는) 그대로 유지됩니다"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ blijft"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; zostaje %@"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ permanece"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ остаётся"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ finns kvar"
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ ยังอยู่"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ kalır"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ залишається"
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "؛ %@ رہتا ہے"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ vẫn được giữ lại"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "；%@仍保留"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "；%@仍保留"
+            "value" : "已取消訂閱 %@：TextMouth 不再檢查它是否有新項目"
           }
         }
       }
@@ -276489,6 +276801,162 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "feed.unsubscribed.withDownloads" : {
+      "comment" : "After Unsubscribe, %1$@ says checking stopped and %2$@ names the downloads that stay. Supply the separator between them, including any spaces.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@؛ %2$@"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@; %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@؛ %2$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ ; %2$@"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@。%2$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@. %2$@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@؛ %2$@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@；%2$@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@；%2$@"
           }
         }
       }
@@ -561757,158 +562225,158 @@
         }
       }
     },
-    "phoneImport.wordSixOrNinetyFiveRefusal" : {
-      "comment" : "First sentence of the refusal of a Word 6 or Word 95 document, which the iPhone can't read. %@ is the file's quoted name, or \"This file\".",
+    "phoneImport.wordOlderThanSixRefusal" : {
+      "comment" : "First sentence of the refusal of a Word document older than Word 6, which the iPhone can't read. %@ is the file's quoted name, or \"This file\".",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ مستند Word 6 أو Word 95، ولا يستطيع TextMouth على iPhone قراءته بعد."
+            "value" : "%@ مستند Word أقدم من Word 6، ولا يستطيع TextMouth على iPhone قراءته."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ একটি Word 6 বা Word 95 নথি, যা iPhone-এ TextMouth এখনও পড়তে পারে না।"
+            "value" : "%@ Word 6-এর চেয়ে পুরনো একটি Word নথি, যা iPhone-এ TextMouth পড়তে পারে না।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ ist ein Word-6- oder Word-95-Dokument, das TextMouth auf dem iPhone noch nicht lesen kann."
+            "value" : "%@ ist ein Word-Dokument aus einer Version vor Word 6, das TextMouth auf dem iPhone nicht lesen kann."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ is a Word 6 or Word 95 document, which TextMouth on iPhone can't read yet."
+            "value" : "%@ is a Word document older than Word 6, which TextMouth on iPhone can't read."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ es un documento de Word 6 o Word 95, que TextMouth en el iPhone aún no puede leer."
+            "value" : "%@ es un documento de Word anterior a Word 6, que TextMouth en el iPhone no puede leer."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ سند Word 6 یا Word 95 است که TextMouth در iPhone هنوز نمی‌تواند بخواند."
+            "value" : "%@ سند Word قدیمی‌تر از Word 6 است که TextMouth در iPhone نمی‌تواند بخواند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ est un document Word 6 ou Word 95, que TextMouth sur iPhone ne peut pas encore lire."
+            "value" : "%@ est un document Word antérieur à Word 6, que TextMouth sur iPhone ne peut pas lire."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ הוא מסמך Word 6 או Word 95, ש-TextMouth ב-iPhone עדיין לא יכול לקרוא."
+            "value" : "%@ הוא מסמך Word ישן יותר מ-Word 6, ש-TextMouth ב-iPhone לא יכול לקרוא."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ Word 6 या Word 95 दस्तावेज़ है, जिसे iPhone पर TextMouth अभी नहीं पढ़ सकता।"
+            "value" : "%@ Word 6 से पुराना Word दस्तावेज़ है, जिसे iPhone पर TextMouth नहीं पढ़ सकता।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ adalah dokumen Word 6 atau Word 95, yang belum dapat dibaca TextMouth di iPhone."
+            "value" : "%@ adalah dokumen Word yang lebih lama dari Word 6, yang tidak dapat dibaca TextMouth di iPhone."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ è un documento Word 6 o Word 95, che TextMouth su iPhone non può ancora leggere."
+            "value" : "%@ è un documento Word precedente a Word 6, che TextMouth su iPhone non può leggere."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@は Word 6 または Word 95 のドキュメントで、iPhone 版の TextMouth ではまだ読み込めません。"
+            "value" : "%@は Word 6 より古い Word ドキュメントで、iPhone 版の TextMouth では読み込めません。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@은(는) Word 6 또는 Word 95 문서이며, iPhone용 TextMouth는 아직 읽을 수 없습니다."
+            "value" : "%@은(는) Word 6보다 이전 버전의 Word 문서이며, iPhone용 TextMouth는 읽을 수 없습니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ is een Word 6- of Word 95-document, dat TextMouth op de iPhone nog niet kan lezen."
+            "value" : "%@ is een Word-document ouder dan Word 6, dat TextMouth op de iPhone niet kan lezen."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ to dokument programu Word 6 lub Word 95, którego TextMouth na urządzeniu iPhone jeszcze nie potrafi odczytać."
+            "value" : "%@ to dokument programu Word starszy niż Word 6, którego TextMouth na urządzeniu iPhone nie potrafi odczytać."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ é um documento do Word 6 ou Word 95, que o TextMouth no iPhone ainda não consegue ler."
+            "value" : "%@ é um documento do Word anterior ao Word 6, que o TextMouth no iPhone não consegue ler."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ — документ Word 6 или Word 95, который TextMouth на iPhone пока не может прочитать."
+            "value" : "%@ — документ Word более ранней версии, чем Word 6, который TextMouth на iPhone не может прочитать."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ är ett Word 6- eller Word 95-dokument, som TextMouth på iPhone inte kan läsa än."
+            "value" : "%@ är ett Word-dokument som är äldre än Word 6 och som TextMouth på iPhone inte kan läsa."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ เป็นเอกสาร Word 6 หรือ Word 95 ซึ่ง TextMouth บน iPhone ยังอ่านไม่ได้"
+            "value" : "%@ เป็นเอกสาร Word รุ่นเก่ากว่า Word 6 ซึ่ง TextMouth บน iPhone อ่านไม่ได้"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ bir Word 6 veya Word 95 belgesi ve iPhone'daki TextMouth bunu henüz okuyamıyor."
+            "value" : "%@ Word 6'dan daha eski bir Word belgesi ve iPhone'daki TextMouth bunu okuyamıyor."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ — документ Word 6 або Word 95, який TextMouth на iPhone поки не може прочитати."
+            "value" : "%@ — документ Word версії, ранішої за Word 6, який TextMouth на iPhone не може прочитати."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ ایک Word 6 یا Word 95 دستاویز ہے، جسے iPhone پر TextMouth ابھی نہیں پڑھ سکتا۔"
+            "value" : "%@ Word 6 سے پرانی ایک Word دستاویز ہے، جسے iPhone پر TextMouth نہیں پڑھ سکتا۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ là tài liệu Word 6 hoặc Word 95, mà TextMouth trên iPhone chưa thể đọc."
+            "value" : "%@ là tài liệu Word cũ hơn Word 6, mà TextMouth trên iPhone không thể đọc."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ 是 Word 6 或 Word 95 文稿，iPhone 版 TextMouth 暂时无法读取。"
+            "value" : "%@ 是早于 Word 6 的 Word 文稿，iPhone 版 TextMouth 无法读取。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@是 Word 6 或 Word 95 文件，iPhone 版 TextMouth 目前還無法讀取。"
+            "value" : "%@是早於 Word 6 的 Word 文件，iPhone 版 TextMouth 無法讀取。"
           }
         }
       }
@@ -575245,6 +575713,318 @@
         }
       }
     },
+    "phoneSettings.textRowHint" : {
+      "comment" : "VoiceOver hint of the Text row in iPhone Settings, which opens the screen of text substitution rules. Names what that screen holds.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "قواعد النص والرموز المتكررة وقواميس النطق"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "টেক্সট নিয়ম, পুনরাবৃত্ত চিহ্ন এবং উচ্চারণ লেক্সিকন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Textregeln, wiederholte Symbole und Aussprachelexika"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text rules, repeated symbols, and pronunciation lexicons"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Reglas de texto, símbolos repetidos y léxicos de pronunciación"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "قاعده‌های متن، نمادهای تکراری و واژه‌نامه‌های تلفظ"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Règles de texte, symboles répétés et lexiques de prononciation"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "כללי טקסט, סמלים חוזרים ומילוני הגייה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "टेक्स्ट नियम, दोहराए गए प्रतीक और उच्चारण लेक्सिकन"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aturan teks, simbol berulang, dan leksikon pelafalan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Regole di testo, simboli ripetuti e lessici di pronuncia"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "テキストルール、繰り返される記号、発音辞書"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "텍스트 규칙, 반복 기호 및 발음 어휘집"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tekstregels, herhaalde symbolen en uitspraaklexicons"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Reguły tekstu, powtarzane symbole i leksykony wymowy"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Regras de texto, símbolos repetidos e léxicos de pronúncia"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Правила текста, повторяющиеся символы и лексиконы произношения"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Textregler, upprepade symboler och uttalslexikon"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "กฎข้อความ สัญลักษณ์ซ้ำ และพจนานุกรมการออกเสียง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Metin kuralları, tekrarlanan simgeler ve telaffuz sözlükleri"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Правила тексту, повторювані символи та словники вимови"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "متن کے اصول، دہرائی گئی علامات اور تلفظ کی لغات"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Quy tắc văn bản, ký hiệu lặp lại và từ điển phát âm"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "文本规则、重复符号和发音词典"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "文字規則、重複符號和發音詞典"
+          }
+        }
+      }
+    },
+    "phoneSettings.textRulesHeading" : {
+      "comment" : "Heading over the list of text substitution rules on the iPhone's Text screen, which VoiceOver's Headings rotor stops at.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "القواعد"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "নিয়ম"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Regeln"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rules"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Reglas"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "قاعده‌ها"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Règles"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "כללים"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "नियम"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aturan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Regole"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ルール"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "규칙"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Regels"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Reguły"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Regras"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Правила"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Regler"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "กฎ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kurallar"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Правила"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اصول"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Quy tắc"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "规则"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "規則"
+          }
+        }
+      }
+    },
     "phoneSettings.transcriptionLanguageHint" : {
       "comment" : "Hint of the Transcription language row in iPhone Settings, which opens the list of languages. \"needs download\" is the status word a language shows when its speech model is not on this iPhone; Download is the name of a button.",
       "extractionState" : "manual",
@@ -584445,6 +585225,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "「%@」是發音詞典，不是播放列表。"
+          }
+        }
+      }
+    },
+    "playlistImport.pronunciationLexicon.phone" : {
+      "comment" : "Advice after the refusal of a pronunciation lexicon on the iPhone. %@ is the title of the import button, which is another string of the app. Text is the name of the row in iPhone Settings that opens the screen with that button: use this language's name of the Text tab of Settings.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لاستخدامه، اختر %@ في الإعدادات، ضمن النص."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এটি ব্যবহার করতে সেটিংসে টেক্সটের অধীনে %@ বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Um es zu verwenden, wähle %@ in den Einstellungen unter „Text“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To use it, choose %@ in Settings, under Text."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Para usarlo, elige %@ en Ajustes, en Texto."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "برای استفاده از آن، %@ را در تنظیمات، زیر متن انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pour l’utiliser, choisissez %@ dans les Réglages, sous Texte."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "כדי להשתמש בו, בחר “%@” בהגדרות, תחת טקסט."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इसका उपयोग करने के लिए सेटिंग में टेक्स्ट के अंतर्गत “%@” चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Untuk memakainya, pilih %@ di Pengaturan, di bawah Teks."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Per usarlo, scegli %@ in Impostazioni, sotto Testo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "使用するには、設定の「テキスト」で「%@」を選択してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "사용하려면 설정의 텍스트에서 %@을(를) 선택하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kies %@ in Instellingen, onder Tekst, om het te gebruiken."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aby go użyć, wybierz %@ w Ustawieniach, w sekcji Tekst."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Para usá-lo, escolha %@ em Ajustes, em Texto."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Чтобы использовать его, выберите %@ в Настройках, в разделе «Текст»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Om du vill använda det väljer du %@ i Inställningar, under Text."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "หากต้องการใช้ ให้เลือก %@ ในการตั้งค่า ภายใต้ข้อความ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kullanmak için Ayarlar'da, Metin altında şunu seçin: %@."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Щоб ним скористатися, виберіть «%@» у налаштуваннях, у розділі «Текст»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اسے استعمال کرنے کے لیے ترتیبات میں متن کے تحت %@ منتخب کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Để dùng nó, hãy chọn %@ trong Cài đặt, ở mục Văn bản."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "要使用它，请在“设置”的“文本”中选取“%@”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "若要使用，請在「設定」的「文字」中選擇「%@」。"
           }
         }
       }
@@ -610514,157 +611450,157 @@
       }
     },
     "readerTime.percentFieldHint" : {
-      "comment" : "Hint of the Go to Percent field: what the user may type. 47.5 is an example number; write it as the language writes numbers.",
+      "comment" : "Hint of the Go to Percent field: what the user may type. %@ is an example percent, such as 47.5, already written with the decimal mark of the person's region.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "اكتب نسبة مئوية من 0 إلى 100، مثل 47.5."
+            "value" : "اكتب نسبة مئوية من 0 إلى 100، مثل %@."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "0 থেকে 100-এর মধ্যে একটি শতাংশ লিখুন, যেমন 47.5।"
+            "value" : "0 থেকে 100-এর মধ্যে একটি শতাংশ লিখুন, যেমন %@।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Gib einen Prozentwert von 0 bis 100 ein, etwa 47,5."
+            "value" : "Gib einen Prozentwert von 0 bis 100 ein, etwa %@."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Type a percent from 0 to 100, such as 47.5."
+            "value" : "Type a percent from 0 to 100, such as %@."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Escribe un porcentaje de 0 a 100, por ejemplo 47,5."
+            "value" : "Escribe un porcentaje de 0 a 100, por ejemplo %@."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "درصدی از 0 تا 100 بنویسید، مانند 47.5."
+            "value" : "درصدی از 0 تا 100 بنویسید، مانند %@."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Saisissez un pourcentage de 0 à 100, par exemple 47,5."
+            "value" : "Saisissez un pourcentage de 0 à 100, par exemple %@."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "הקלד אחוז בין 0 ל-100, כגון 47.5."
+            "value" : "הקלד אחוז בין 0 ל-100, כגון %@."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "0 से 100 तक का प्रतिशत टाइप करें, जैसे 47.5।"
+            "value" : "0 से 100 तक का प्रतिशत टाइप करें, जैसे %@।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ketik persentase dari 0 sampai 100, misalnya 47.5."
+            "value" : "Ketik persentase dari 0 sampai 100, misalnya %@."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Digita una percentuale da 0 a 100, ad esempio 47,5."
+            "value" : "Digita una percentuale da 0 a 100, ad esempio %@."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "0から100までのパーセントを入力します。例：47.5。"
+            "value" : "0から100までのパーセントを入力します。例：%@。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "0에서 100 사이의 퍼센트를 입력하십시오(예: 47.5)."
+            "value" : "0에서 100 사이의 퍼센트를 입력하십시오(예: %@)."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Typ een percentage van 0 tot 100, zoals 47,5."
+            "value" : "Typ een percentage van 0 tot 100, zoals %@."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Wpisz wartość procentową od 0 do 100, na przykład 47,5."
+            "value" : "Wpisz wartość procentową od 0 do 100, na przykład %@."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Digite uma porcentagem de 0 a 100, como 47,5."
+            "value" : "Digite uma porcentagem de 0 a 100, como %@."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Введите процент от 0 до 100, например 47,5."
+            "value" : "Введите процент от 0 до 100, например %@."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Skriv en procentsats från 0 till 100, till exempel 47.5."
+            "value" : "Skriv en procentsats från 0 till 100, till exempel %@."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "พิมพ์เปอร์เซ็นต์ตั้งแต่ 0 ถึง 100 เช่น 47.5"
+            "value" : "พิมพ์เปอร์เซ็นต์ตั้งแต่ 0 ถึง 100 เช่น %@"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "0 ile 100 arasında bir yüzde yazın, örneğin 47.5."
+            "value" : "0 ile 100 arasında bir yüzde yazın, örneğin %@."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Введіть відсоток від 0 до 100, наприклад 47,5."
+            "value" : "Введіть відсоток від 0 до 100, наприклад %@."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "0 سے 100 تک فیصد لکھیں، جیسے 47.5۔"
+            "value" : "0 سے 100 تک فیصد لکھیں، جیسے %@۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Nhập phần trăm từ 0 đến 100, chẳng hạn 47.5."
+            "value" : "Nhập phần trăm từ 0 đến 100, chẳng hạn %@."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "请输入 0 到 100 之间的百分比，如 47.5。"
+            "value" : "请输入 0 到 100 之间的百分比，如 %@。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "請輸入 0 到 100 的百分比，例如 47.5。"
+            "value" : "請輸入 0 到 100 的百分比，例如 %@。"
           }
         }
       }
@@ -733909,158 +734845,158 @@
         }
       }
     },
-    "speechService.pitchLabel.normal" : {
-      "comment" : "The voice pitch when it is the normal one, as the pitch sliders say it. 1.0x means the voice's own pitch, unchanged.",
+    "speechService.pitchLabel.normalValue" : {
+      "comment" : "The voice pitch slider at normal pitch. %@ is the localized number 1.0, meaning the voice's own pitch.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "عادي (1.0×)"
+            "value" : "عادي (%@×)"
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "স্বাভাবিক (1.0x)"
+            "value" : "স্বাভাবিক (%@x)"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Normal (1,0-fach)"
+            "value" : "Normal (%@-fach)"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Normal (1.0x)"
+            "value" : "Normal (%@x)"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Normal (1.0x)"
+            "value" : "Normal (%@x)"
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "عادی (1.0 برابر)"
+            "value" : "عادی (%@ برابر)"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Normale (1,0×)"
+            "value" : "Normale (%@×)"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "רגיל (פי 1.0)"
+            "value" : "רגיל (פי %@)"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "सामान्य (1.0 गुना)"
+            "value" : "सामान्य (%@ गुना)"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Normal (1.0x)"
+            "value" : "Normal (%@x)"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Normale (1,0x)"
+            "value" : "Normale (%@x)"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "標準（1.0倍）"
+            "value" : "標準（%@倍）"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "보통 (1.0배)"
+            "value" : "보통 (%@배)"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Normaal (1,0x)"
+            "value" : "Normaal (%@x)"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Normalna (1,0x)"
+            "value" : "Normalna (%@x)"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Normal (1,0x)"
+            "value" : "Normal (%@x)"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Обычная (1,0×)"
+            "value" : "Обычная (%@×)"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Normal (1.0x)"
+            "value" : "Normal (%@x)"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ปกติ (1.0 เท่า)"
+            "value" : "ปกติ (%@ เท่า)"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Normal (1.0x)"
+            "value" : "Normal (%@x)"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Звичайна (1,0×)"
+            "value" : "Звичайна (%@×)"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "نارمل (1.0x)"
+            "value" : "نارمل (%@x)"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bình thường (1.0x)"
+            "value" : "Bình thường (%@x)"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "正常（1.0 倍）"
+            "value" : "正常（%@ 倍）"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "正常（1.0 倍）"
+            "value" : "正常（%@ 倍）"
           }
         }
       }
@@ -834361,6 +835297,162 @@
         }
       }
     },
+    "webSource.fileTooLarge" : {
+      "comment" : "Why a web address could not be added or reloaded: the file (not a web page) is larger than TextMouth reads. %@ is the server's host name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "الملف على %@ أكبر مما يقرؤه TextMouth."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@-এর ফাইলটি TextMouth যা পড়ে তার চেয়ে বড়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Datei unter %@ ist größer, als TextMouth liest."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file at %@ is larger than TextMouth reads."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El archivo de %@ supera el tamaño que TextMouth lee."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فایل در %@ بزرگ‌تر از آن است که TextMouth بخواند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le fichier de %@ est plus volumineux que ce que TextMouth lit."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הקובץ ב-%@ גדול ממה ש-TextMouth קורא."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ पर मौजूद फ़ाइल उस सीमा से बड़ी है जिसे TextMouth पढ़ता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File di %@ lebih besar dari yang dibaca TextMouth."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il file su %@ supera le dimensioni che TextMouth legge."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@のファイルは、TextMouth が読み取れる大きさを超えています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@의 파일이 TextMouth가 읽을 수 있는 크기보다 큽니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het bestand op %@ is groter dan TextMouth kan lezen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Plik z serwera %@ jest większy, niż TextMouth odczytuje."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O arquivo em %@ é maior do que o TextMouth consegue ler."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файл на %@ больше, чем TextMouth может прочитать."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Filen på %@ är större än vad TextMouth läser."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์ที่ %@ ใหญ่กว่าที่ TextMouth อ่านได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dosya (%@), TextMouth'un okuyabileceğinden büyük."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файл на %@ більший, ніж може прочитати TextMouth."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ پر موجود فائل اس سے بڑی ہے جتنا TextMouth پڑھتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp tại %@ lớn hơn mức TextMouth đọc."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ 上的文件大于 TextMouth 可读取的大小。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ 的檔案大於 TextMouth 可讀取的大小。"
+          }
+        }
+      }
+    },
     "webSource.keepButton" : {
       "comment" : "Button of the alert that asks before a reloaded web page replaces a book: keeps the book as it is.",
       "extractionState" : "manual",
@@ -834825,6 +835917,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "沒有足夠的可用儲存空間來存放此檔案（%@）。"
+          }
+        }
+      }
+    },
+    "webSource.noRoomUnknownSize" : {
+      "comment" : "Why a web address could not be added or reloaded: the device's storage lacks room, and the file's size is unknown.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لا توجد مساحة تخزين كافية لهذا الملف."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই ফাইলের জন্য যথেষ্ট খালি জায়গা নেই।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Für diese Datei ist nicht genug Speicherplatz frei."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There isn't enough free storage for this file."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No hay suficiente almacenamiento libre para este archivo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فضای خالی کافی برای این فایل نیست."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il n’y a pas assez d’espace de stockage libre pour ce fichier."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "אין מספיק שטח אחסון פנוי לקובץ הזה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस फ़ाइल के लिए पर्याप्त ख़ाली स्टोरेज नहीं है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Penyimpanan kosong tidak cukup untuk file ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non c’è abbastanza spazio libero per questo file."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このファイルのための空き領域が足りません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 파일을 저장할 여유 공간이 부족합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Er is niet genoeg vrije opslagruimte voor dit bestand."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Brakuje wolnego miejsca na ten plik."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Não há armazenamento livre suficiente para este arquivo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Недостаточно свободного места для этого файла."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Det finns inte tillräckligt med ledigt lagringsutrymme för den här filen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "พื้นที่จัดเก็บข้อมูลว่างไม่พอสำหรับไฟล์นี้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu dosya için yeterli boş saklama alanı yok."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Недостатньо вільного місця для цього файлу."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس فائل کے لیے کافی خالی اسٹوریج نہیں ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Không đủ dung lượng trống cho tệp này."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "没有足够的可用储存空间来存放此文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "沒有足夠的可用儲存空間來存放此檔案。"
           }
         }
       }

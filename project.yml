@@ -24,7 +24,7 @@ options:
 packages:
   ZIPFoundation:
     url: https://github.com/weichsel/ZIPFoundation.git
-    exactVersion: "0.9.20"
+    exactVersion: "0.9.21"
 
 # Every target compiles in the Swift 6 language mode and checks Swift
 # concurrency completely, so Xcode, make build, make test, make check, and CI
@@ -1657,6 +1657,7 @@ targets:
       - TextMouthProductionTests/FFmpegMetadataTests.swift
       - TextMouthProductionTests/FFmpegTestSupport.swift
       - TextMouthProductionTests/FileDigestTests.swift
+      - TextMouthProductionTests/FileNameLengthTests.swift
       - TextMouthProductionTests/FinishedBookModelTests.swift
       - TextMouthProductionTests/FolderDuplicateRepairTests.swift
       - TextMouthProductionTests/FolderPathEquivalenceTests.swift
@@ -1675,6 +1676,7 @@ targets:
       - TextMouthProductionTests/ImportConcurrencyTests.swift
       - TextMouthProductionTests/ImportDecisionQueueTests.swift
       - TextMouthProductionTests/ImportDecisionTestSupport.swift
+      - TextMouthProductionTests/ImportFinishedAfterDuplicateTests.swift
       - TextMouthProductionTests/ImportFuzzMutator.swift
       - TextMouthModuleTests/ImportFuzzMutatorTests.swift
       - TextMouthProductionTests/ImportProgressWordingTests.swift
@@ -1746,6 +1748,7 @@ targets:
       - TextMouthModuleTests/PPTXDeckReaderTests.swift
       - TextMouthModuleTests/PDFExtractionDiagnosticsTests.swift
       - TextMouthProductionTests/PackContainerTests.swift
+      - TextMouthProductionTests/PackageImportCancellationTests.swift
       - TextMouthProductionTests/PackageNavigationAuditTests.swift
       - TextMouthProductionTests/PageModelTests.swift
       - TextMouthProductionTests/ParserContentFidelityTests.swift
@@ -1760,6 +1763,7 @@ targets:
       - TextMouthProductionTests/PhoneAudioPaceTests.swift
       - TextMouthProductionTests/PhoneAudioWordingTests.swift
       - TextMouthProductionTests/PhoneBackgroundHoldTests.swift
+      - TextMouthProductionTests/PhoneBookInfoKindTests.swift
       - TextMouthProductionTests/PhoneBookSearchTests.swift
       - TextMouthProductionTests/PhoneBookmarksModelTests.swift
       - TextMouthProductionTests/PhoneBrailleSettingsTests.swift
@@ -1815,6 +1819,7 @@ targets:
       - TextMouthProductionTests/PreferenceStoreTests.swift
       - TextMouthProductionTests/PublicationFolderFixtures.swift
       - TextMouthProductionTests/RTFExportWriterTests.swift
+      - TextMouthProductionTests/ReadingListImportRuleTests.swift
       - TextMouthProductionTests/ReadingStatsDayAttributionTests.swift
       - TextMouthProductionTests/ReadingTextCacheTests.swift
       - TextMouthProductionTests/RealSpeechTestSupport.swift
@@ -1845,6 +1850,8 @@ targets:
       - TextMouthProductionTests/StoreBackupTests.swift
       - TextMouthProductionTests/StoreFetchTests.swift
       - TextMouthProductionTests/SubstitutionCompositionTests.swift
+      - TextMouthProductionTests/SubstitutionFileSandbox.swift
+      - TextMouthProductionTests/PhoneTextRulesModelTests.swift
       - TextMouthProductionTests/SyncApplyTests.swift
       - TextMouthProductionTests/SyncBaselineTests.swift
       - TextMouthProductionTests/SyncCenterTests.swift

@@ -16,8 +16,11 @@ enum WebFetchError: Error, Equatable, Sendable {
     /// The address answered with a kind of file TextMouth does not read;
     /// `kind` names it (a MIME type, or an extension), when anything does.
     case unreadableKind(String?)
-    /// The disk lacks room for the file, which is this many bytes.
-    case noRoom(bytes: Int64)
+    /// The address answered with a file (not a web page) larger than
+    /// TextMouth reads (`WebFetcher.maximumFileBytes`), at `host` (B45).
+    case fileTooLarge(host: String)
+    /// The disk lacks room for the file, naming its size in bytes when known (B45).
+    case noRoom(bytes: Int64?)
 
     /// The sentence the sheet shows and VoiceOver speaks; `name` is what a
     /// sentence calls what was being fetched (the book's title, or the
@@ -28,6 +31,8 @@ enum WebFetchError: Error, Equatable, Sendable {
             return error.message(for: .address(name: name))
         case .unreadableKind(let kind):
             return WebSourceWording.unreadableKind(kind)
+        case .fileTooLarge(let host):
+            return WebSourceWording.fileTooLarge(host: host)
         case .noRoom(let bytes):
             return WebSourceWording.noRoom(bytes: bytes)
         }
@@ -47,7 +52,12 @@ enum WebFetchError: Error, Equatable, Sendable {
         switch self {
         case .fetch(let error): return error.logName
         case .unreadableKind(let kind): return "a kind TextMouth does not read (\(kind ?? "unnamed"))" // l10n: no (debug log text)
-        case .noRoom(let bytes): return "no room for \(bytes) bytes" // l10n: no (debug log text)
+        case .fileTooLarge(let host): return "\(host): the file is too large" // l10n: no (debug log text)
+        case .noRoom(let bytes):
+            if let bytes, bytes > 0 {
+                return "no room for \(bytes) bytes" // l10n: no (debug log text)
+            }
+            return "no room" // l10n: no (debug log text)
         }
     }
 }
@@ -173,29 +183,44 @@ enum WebFetcher {
     /// - refused, when its headers already say it is a kind TextMouth does
     ///   not read, or it declares a size the disk holding `folder` has no
     ///   room for, the reserve every import keeps free left free (`limits`,
-    ///   the imports' own);
+    ///   the imports' own), or it declares no size while the disk has no
+    ///   room left at all;
     /// - otherwise admitted up to a web page's size (a feed's,
     ///   `FeedParser.maximumBytes`) when its headers name a page, or any
-    ///   file's (`maximumFileBytes`), before it comes and while it comes;
-    ///   and a body whose size is not declared up to the room on the disk
-    ///   too, so it can never fill the disk.
+    ///   file's (`maximumFileBytes`), before it comes and while it comes,
+    ///   past which a file that is no page is refused as a file
+    ///   (`WebFetchError.fileTooLarge`); and a body whose size is not
+    ///   declared up to the room on the disk too, so it can never fill the
+    ///   disk, past which it is refused for want of room with no size named,
+    ///   since the room left is not the file's size (B45).
     static func admission(of response: HTTPURLResponse, savingIn folder: URL, limits: ArchiveLimits) -> FeedFileAdmission {
         let headers = headers(of: response)
         if WebContentType.isKnownUnreadable(headers) {
             return .refuse(WebFetchError.unreadableKind(WebContentType.describedKind(of: headers)))
         }
-        let kindLimit = WebContentType.extensionFromHeaders(headers) == "html" ? Int64(FeedParser.maximumBytes) : maximumFileBytes
+        let isPage = WebContentType.extensionFromHeaders(headers) == "html"
+        let kindLimit = isPage ? Int64(FeedParser.maximumBytes) : maximumFileBytes
+        // A non-page file past its limit names itself as a file, not a web page (B45).
+        let overKindLimit: (any Error & Sendable)? = isPage ? nil : WebFetchError.fileTooLarge(host: FeedHost.of(headers.finalURL))
         let expected = response.expectedContentLength
         // A body declared larger than its kind's limit is refused as too large, by the fetch.
         guard expected <= kindLimit,
               let available = limits.freeSpace(folder.deletingLastPathComponent().deletingLastPathComponent()) else {
-            return .admit(limit: kindLimit)
+            return .admit(limit: kindLimit, overLimit: overKindLimit)
         }
         let room = max(available - limits.freeSpaceReserve, 0)
         if expected > 0 {
-            return expected > room ? .refuse(WebFetchError.noRoom(bytes: expected)) : .admit(limit: kindLimit)
+            return expected > room ? .refuse(WebFetchError.noRoom(bytes: expected)) : .admit(limit: kindLimit, overLimit: overKindLimit)
         }
-        return room < kindLimit ? .admit(limit: room, overLimit: WebFetchError.noRoom(bytes: room)) : .admit(limit: kindLimit)
+        // A body of no declared size has no size to name when the room runs
+        // out: the room left is not the file's size, so the refusal names
+        // none, not "(Zero KB)" or the room as if it were the file's (B45).
+        let noRoom = WebFetchError.noRoom(bytes: nil)
+        if room == 0 {
+            // Already inside the free-space reserve: refused before any of it comes.
+            return .refuse(noRoom)
+        }
+        return room < kindLimit ? .admit(limit: room, overLimit: noRoom) : .admit(limit: kindLimit, overLimit: overKindLimit)
     }
 
     /// What `response` says of itself, for `WebContentType`.
@@ -268,37 +293,38 @@ enum WebFetcher {
     /// own title is read: the stem of the file name its answer suggests
     /// (its Content-Disposition's, else the last part of its address),
     /// else its server's host; made a plain file name
-    /// (`plainFileNameStem(_:)`), then `fileExtension`.
+    /// (`plainFileNameStem(_:before:)`), then `fileExtension`.
     static func fileName(headers: WebContentType.Headers, fileExtension: String) -> String {
         let suggested = WebContentType.dispositionFilename(headers.contentDisposition)
             ?? headers.finalURL.lastPathComponent.removingPercentEncoding
             ?? ""
-        var stem = plainFileNameStem((suggested as NSString).deletingPathExtension)
+        let suffix = "." + fileExtension
+        var stem = plainFileNameStem((suggested as NSString).deletingPathExtension, before: suffix)
         if stem.isEmpty {
-            stem = plainFileNameStem(headers.finalURL.host ?? "Web Page") // l10n: no (a file name made when an address names none)
+            stem = plainFileNameStem(headers.finalURL.host ?? "Web Page", before: suffix) // l10n: no (a file name made when an address names none)
         }
-        return stem + "." + fileExtension
+        return stem + suffix
     }
 
-    /// `name` as a file name's stem: without what a file name can't hold
-    /// (control and format characters, slashes, colons, backslashes), the
-    /// white space around it, or the dots it starts with (a hidden file,
-    /// which a package's reader passes over, and "." and ".."), and cut,
-    /// at whole characters, to 80 characters and `longestNameStemBytes`
-    /// bytes. Empty when nothing is left.
-    private static func plainFileNameStem(_ name: String) -> String {
+    /// `name` as the stem of a file name that ends in `suffix`: without what
+    /// a file name can't hold (control and format characters, slashes,
+    /// colons, backslashes, and marks past the most it holds in a row, B44),
+    /// the white space around it, or the dots it starts with (a hidden file,
+    /// which a package's reader passes over, and "." and ".."), and cut, at
+    /// whole characters, to 80 characters, `longestNameStemBytes` bytes, and
+    /// what `suffix` leaves of a file name's limit (`FileNameLength`), which
+    /// only a name its decomposition lengthens can reach. Empty when nothing
+    /// is left.
+    private static func plainFileNameStem(_ name: String, before suffix: String) -> String {
         var kept = String(String.UnicodeScalarView(name.unicodeScalars.filter {
             !CharacterSet.controlCharacters.contains($0) && !"/:\\".unicodeScalars.contains($0)
-        })).trimmingCharacters(in: .whitespaces)
+        })).droppingMarksAFileNameRefuses().trimmingCharacters(in: .whitespaces)
         while kept.hasPrefix(".") {
             kept.removeFirst()
         }
-        var stem = ""
-        for character in kept.prefix(80) {
-            guard stem.utf8.count + character.utf8.count <= longestNameStemBytes else { break }
-            stem.append(character)
-        }
-        return stem.trimmingCharacters(in: .whitespaces)
+        var room = FileNameLength.limit - FileNameLength(of: suffix)
+        room.bytes = min(room.bytes, longestNameStemBytes)
+        return kept.prefix(80).fileNamePrefix(within: room).trimmingCharacters(in: .whitespaces)
     }
 
     /// The SHA-256 digest of the file at `url`, in hexadecimal, read in

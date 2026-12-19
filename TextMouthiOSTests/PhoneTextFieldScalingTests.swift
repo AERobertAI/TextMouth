@@ -22,6 +22,10 @@ import XCTest
 /// - a canary says SwiftUI's switch is still off. If a later iOS turns it on,
 ///   the canary fails, and the accepted findings can go.
 ///
+/// The same hosting shows what an episode's or article's Book Information
+/// leaves out (FU62): the read-only sheet draws no text input and no switch,
+/// where the editor of a book of the listener's own draws both.
+///
 /// Nothing here plays, types, or speaks. The sheets are the real ones, over a
 /// reader of a text book held in memory.
 @MainActor
@@ -47,17 +51,19 @@ final class PhoneTextFieldScalingTests: XCTestCase {
         try await super.tearDown()
     }
 
-    /// Shows `view` in a phone-sized window of the app's scene (the bundle is
+    /// Shows `view` in a phone-wide window of the app's scene (the bundle is
     /// hosted in the app, which always has one), and waits for SwiftUI to make
-    /// its UIKit views.
-    private func host(_ view: some View) throws -> UIHostingController<AnyView> {
+    /// its UIKit views. A form makes the views of the rows its window shows
+    /// only, so a test that counts a row near a long form's end gives a
+    /// `height` taller than a phone's 844 points.
+    private func host(_ view: some View, height: CGFloat = 844) throws -> UIHostingController<AnyView> {
         let scene = try XCTUnwrap(
             UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first,
             "The test host has no window scene"
         )
         let controller = UIHostingController(rootView: AnyView(view))
         let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: height)
         window.rootViewController = controller
         window.isHidden = false
         windows.append(window)
@@ -74,15 +80,27 @@ final class PhoneTextFieldScalingTests: XCTestCase {
         }
     }
 
-    /// Every UITextField and UITextView under `root`.
-    private func textInputs(in root: UIView) -> [UIView] {
+    /// Every view under `root`, `root` too, that `matches`, walked with a
+    /// stack of its own.
+    private func views(in root: UIView, where matches: (UIView) -> Bool) -> [UIView] {
         var found: [UIView] = []
         var pending: [UIView] = [root]
         while let view = pending.popLast() {
             pending.append(contentsOf: view.subviews)
-            if view is UITextField || view is UITextView { found.append(view) }
+            if matches(view) { found.append(view) }
         }
         return found
+    }
+
+    /// Every UITextField and UITextView under `root`.
+    private func textInputs(in root: UIView) -> [UIView] {
+        views(in: root) { $0 is UITextField || $0 is UITextView }
+    }
+
+    /// Every switch under `root`: SwiftUI draws a `Toggle` in a form as a
+    /// UISwitch.
+    private func switches(in root: UIView) -> [UIView] {
+        views(in: root) { $0 is UISwitch }
     }
 
     /// The font of a UITextField or UITextView, or nil.
@@ -224,6 +242,58 @@ final class PhoneTextFieldScalingTests: XCTestCase {
         try assertEveryInputGrows("The Book Information sheet", expected: 2) {
             NavigationStack { PhoneBookInfoSheet(book: book, library: library, info: .simple) }
         }
+    }
+
+    /// What the FU62 tests host: an EPUB of the listener's own, the same EPUB
+    /// as an article in its feed, a library holding the first, and the EPUB's
+    /// metadata as Book Information reads it. `PhoneBookInfoSheet` opens the
+    /// editor for the one and the read-only details for the other.
+    private func ownBookAndFeedArticle() -> (own: Book, article: Book, library: LibraryViewModel, info: LibraryBookInfo) {
+        let metadata = EPUBMetadata(
+            title: "Night trams", author: "Wren Oduya", publisher: "", publicationDate: "",
+            isbn: "", language: "en", identifier: "", epubVersion: "3.0"
+        )
+        let own = Book(title: "Night trams", format: .epub, filePath: "/tmp/\(UUID().uuidString)-trams.epub", md5Hash: UUID().uuidString)
+        var article = own
+        article.feedLink = FeedBookLink(feedID: UUID(), itemID: "guid:story-1")
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [own])
+        return (own: own, article: article, library: library, info: LibraryBookInfo.epub(metadata, isCloudOnly: false))
+    }
+
+    /// An episode's Book Information on the iPhone only shows (FU62): hosted
+    /// over an EPUB's metadata, as the editor would be, it draws no text input
+    /// at all, while the same metadata of a book of the listener's own does,
+    /// so the count of zero is the read-only sheet's and not the helper's blindness.
+    func testAFeedEpisodesBookInformationHasNoTextInput() throws {
+        let books = ownBookAndFeedArticle()
+
+        let editor = try host(NavigationStack { PhoneBookInfoSheet(book: books.own, library: books.library, info: books.info) })
+        XCTAssertGreaterThan(textInputs(in: editor.view).count, 0, "The editor of a book of the listener's own has no text input to count")
+
+        let readOnly = try host(NavigationStack { PhoneBookInfoSheet(book: books.article, library: books.library, info: books.info) })
+        XCTAssertEqual(textInputs(in: readOnly.view).count, 0, "An episode's Book Information offers a text input")
+    }
+
+    /// An article saved from a feed as an EPUB offers no switch that writes
+    /// into its file (FU62, as the Mac's read-only sheet has none): its Book
+    /// Information draws no switch at all, while the editor of the same EPUB
+    /// of the listener's own draws "Also write to the library's copy of the
+    /// EPUB file", near its end, so the count of zero is the read-only sheet's
+    /// and not the helper's blindness. Both are hosted in a window more than
+    /// twice a phone's height, so that the editor's rows are all drawn.
+    func testAFeedArticlesBookInformationHasNoSwitchThatWritesItsFile() throws {
+        let books = ownBookAndFeedArticle()
+        let tall: CGFloat = 2_000
+
+        let editor = try host(NavigationStack { PhoneBookInfoSheet(book: books.own, library: books.library, info: books.info) }, height: tall)
+        XCTAssertGreaterThan(
+            switches(in: editor.view).count, 0,
+            "The editor of a book of the listener's own draws no switch to count, not even Also write to the library's copy of the EPUB file"
+        )
+
+        let readOnly = try host(NavigationStack { PhoneBookInfoSheet(book: books.article, library: books.library, info: books.info) }, height: tall)
+        XCTAssertEqual(switches(in: readOnly.view).count, 0, "An article's Book Information offers a switch")
     }
 
     // MARK: - The Canary

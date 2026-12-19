@@ -1,5 +1,176 @@
 import Foundation
+import os
 import TextMouthBase
+
+/// One synchronous extraction that opts into the new table reading. Every
+/// HTML-based reader (including chapters of EPUBs) passes through the same
+/// converter. Scope the choice to that extraction, leaving concurrent legacy
+/// rebuilds, comparisons, and direct reads of protected books alone.
+package final class TableExtraction: Sendable {
+    @TaskLocal package static var current: TableExtraction?
+
+    /// Only mark a file whose converter encountered a table or whose source
+    /// can hold a Markdown table. Keep every other cache byte for byte.
+    private let flattened = OSAllocatedUnfairLock(initialState: false)
+
+    /// Begin an extraction without any flattened rows.
+    package init() {}
+
+    /// Remember the rule even if conversion removes every trace of the table.
+    func noteTable() {
+        flattened.withLock { $0 = true }
+    }
+
+    /// The marker is part of the bytes, so Redo takes a snapshot even when
+    /// everything else (notably the pipes of a Markdown table) is identical.
+    package func marked(_ markdown: String, mayContainPipeTables: Bool) -> String {
+        guard flattened.withLock({ $0 }) || (mayContainPipeTables && markdown.utf8.contains(UInt8(ascii: "|"))),
+              !markdown.hasPrefix(ContentMarkdown.tableMarker) else { return markdown }
+        return ContentMarkdown.tableMarker + markdown
+    }
+}
+
+/// One table row's Markdown, joined from the Markdown each of its cells was
+/// written as on its own, by an extraction that reads tables with commas
+/// (B26): the HTML converter's rows and the DTBook converter's. A cell is
+/// written on its own so that the paragraph wrappers it holds do not put
+/// its words on a line of their own; it is then joined to its row here, by
+/// the rules the direct HTML reader keeps too (`HTMLReadingText.appendRow`):
+/// - A cell of words follows the words of the row's cells before it, after
+///   the separator (`SheetBookWriter.cellSeparator`), so the row is one
+///   paragraph. A cell that reads as no words is no cell: it adds no
+///   separator, so a cell holding only a no-break space or a picture with no
+///   description is not heard as a second comma.
+/// - A cell that holds a block needing lines of its own (a heading, a list,
+///   a quotation, preformatted text, a rule, or a table) stands apart from
+///   the row's words before and after it, each run of them a paragraph, as
+///   a table in a Word table's cell does, and as every cell's blocks did
+///   before B26. Joined to the row, a heading's or a list's marks would be
+///   read as words, and a heading would leave the list of headings, or take
+///   the rest of its row into its label.
+/// - A marker of ours that a cell's Markdown begins with (a page, a heading
+///   annotation) was written as a block of its own, since that Markdown
+///   began empty. It is written again where the cell's words begin, after
+///   the separator, so the page or destination begins at those words and
+///   does not end the row's paragraph there. The markers of a cell with no
+///   words wait for the next cell's words, or for the row's end.
+package struct TableRowMarkdown {
+    /// The markers of the row's cells that are still to be written, in order.
+    private var waitingMarkers: [String] = []
+
+    /// A row with no cell joined yet.
+    package init() {}
+
+    /// Joins `cell`, the Markdown one cell of the row was written as on its
+    /// own, to `row`, the Markdown being written.
+    /// - Parameters:
+    ///   - readsWords: Whether the cell's reading holds any words, as far as
+    ///     the caller knows: a cell whose Markdown is only marks, such as a
+    ///     picture's with no description, reads as none. The cell holds
+    ///     words when this is true and its Markdown after its leading markers
+    ///     holds anything but whitespace.
+    ///   - standsApart: Whether the cell holds a block needing lines of its own.
+    package mutating func append(_ cell: String, readsWords: Bool = true, standsApart: Bool, to row: inout String) {
+        let (markers, words) = Self.leadingMarkers(of: cell)
+        guard standsApart || (readsWords && !words.isEmpty) else {
+            // No cell: only its markers count, wherever they stand in it.
+            waitingMarkers += Self.markers(in: cell)
+            return
+        }
+        waitingMarkers += markers
+        // Whitespace a source puts between its cells is no word.
+        while row.hasSuffix(" ") {
+            row.removeLast()
+        }
+        if standsApart {
+            // The row's paragraph ends before the cell's blocks, each marker
+            // a block before them, and the next cell begins another.
+            MarkdownMarkerWriter.ensureBlankLine(&row)
+            writeWaitingMarkers(inline: false, into: &row)
+            row += words
+            MarkdownMarkerWriter.ensureBlankLine(&row)
+            return
+        }
+        // Words already on the row's line are an earlier cell's.
+        if let last = row.unicodeScalars.last, last != "\n" {
+            row += SheetBookWriter.cellSeparator
+        }
+        writeWaitingMarkers(inline: true, into: &row)
+        row += words
+    }
+
+    /// Writes the markers still waiting, those of the row's last cells with
+    /// no words, at the row's end.
+    package mutating func finish(_ row: inout String) {
+        writeWaitingMarkers(inline: true, into: &row)
+    }
+
+    /// Writes the waiting markers where `row` ends, within its line or
+    /// (`inline` false) each as a block of its own, and forgets them.
+    private mutating func writeWaitingMarkers(inline: Bool, into row: inout String) {
+        for marker in waitingMarkers {
+            MarkdownMarkerWriter.write(marker, inline: inline, into: &row)
+        }
+        waitingMarkers = []
+    }
+
+    /// The markers of ours that `cell` begins with, in order and as written,
+    /// and the Markdown after them, without the whitespace (Unicode
+    /// White_Space) at either end.
+    private static func leadingMarkers(of cell: String) -> (markers: [String], words: String) {
+        var markers: [String] = []
+        var rest = Substring(cell)
+        while true {
+            rest = rest.drop(while: { $0.unicodeScalars.allSatisfy(\.properties.isWhitespace) })
+            guard rest.hasPrefix("<!--"), let close = rest.firstRange(of: "-->") else { break }
+            let comment = String(rest[..<close.upperBound])
+            guard MarkdownMarker.decode(comment) != nil else { break }
+            markers.append(comment)
+            rest = rest[close.upperBound...]
+        }
+        // Scalars decide where the words end, as they do for a heading's
+        // label (`HTMLReadingText.label(of:)`).
+        let scalars = rest.unicodeScalars
+        guard let last = scalars.lastIndex(where: { !$0.properties.isWhitespace }) else { return (markers, "") }
+        return (markers, String(String.UnicodeScalarView(scalars[..<scalars.index(after: last)])))
+    }
+
+    /// Every marker of ours that `markdown` holds, in order and as written.
+    private static func markers(in markdown: String) -> [String] {
+        var found: [String] = []
+        var rest = Substring(markdown)
+        while let open = rest.firstRange(of: "<!--"), let close = rest[open.lowerBound...].firstRange(of: "-->") {
+            let comment = String(rest[open.lowerBound..<close.upperBound])
+            if MarkdownMarker.decode(comment) != nil {
+                found.append(comment)
+            }
+            rest = rest[close.upperBound...]
+        }
+        return found
+    }
+}
+
+/// How a book's tables are read (B26), as the book records it: in its
+/// library row and its package record (`Book.tableReading`), and on the
+/// listener's other devices as a shared value, so that every later reading
+/// of the book reads its tables alike, one that rebuilds a lost, emptied, or
+/// cloud-only content.md included, as a text book's recorded encoding is
+/// read again (FMT16). A book that records none reads each row's cells
+/// joined by one space, as every book was read before B26, unless its
+/// content.md begins with the marker (`ContentMarkdown.tableMarker`), which
+/// records the same reading for the one copy it begins.
+package enum TableReading: String, Codable, Hashable, Sendable, CaseIterable {
+    /// Each row's cells joined by a comma and a space, as the spreadsheet
+    /// readers join them (`SheetBookWriter.cellSeparator`).
+    case commas
+
+    /// The reading the content.md text `markdown` records for itself: commas
+    /// when it begins with the marker (`ContentMarkdown.tableMarker`), as an
+    /// extraction that read a table with commas writes it; nil otherwise.
+    package static func recorded(in markdown: String) -> TableReading? {
+        markdown.hasPrefix(ContentMarkdown.tableMarker) ? .commas : nil
+    }
+}
 
 /// TextMouth's content.md, the reading text a book keeps in its package: the
 /// line that begins each chapter, splitting the file at those lines, decoding
@@ -8,6 +179,15 @@ import TextMouthBase
 /// directly; `MarkdownCacheService`, which writes and loads the file, keeps
 /// each of these names for the app's callers.
 package enum ContentMarkdown {
+    /// A leading comment opts only this copy of content.md into comma-separated
+    /// tables (B26). A place snapshot copies it with its text, so each copy
+    /// is read by its own rule; a first fetch brings it with the content.md
+    /// of the device a book came from, though no later rewrite of content.md
+    /// travels (`BookDataTravel`), which is why the book also records its
+    /// reading (`TableReading`). It changes the digest used by both caches,
+    /// and adds no words when an older app reads it.
+    package static let tableMarker = "<!-- TextMouth: table commas -->\n\n" // l10n: no (cache marker)
+
     /// The comment prefix used to separate chapters in the cached Markdown file.
     /// Each chapter begins with <!-- chapter: Title --> on its own line.
     private static let chapterMarkerPrefix = "<!-- chapter: "
@@ -128,6 +308,7 @@ package enum ContentMarkdown {
         bookAuthor: String,
         contentIndex: BookContentIndex?
     ) -> ParsedChapters {
+        let usesTableCommas = markdown.hasPrefix(tableMarker)
         let sections = splitChapters(markdown)
         var refusedCount = 0
         var firstRefusal: RefusedChapter?
@@ -138,7 +319,9 @@ package enum ContentMarkdown {
         /// for the refusal to name; nil for a text without markers.
         func chapter(of text: String, titled title: String, number: Int?) -> Chapter {
             do {
-                return try MarkdownDocParser.parseChapter(markdown: text, title: title, includeNavigationHeadings: true)
+                return try MarkdownDocParser.parseChapter(
+                    markdown: text, title: title, includeNavigationHeadings: true, usesTableCommas: usesTableCommas
+                )
             } catch {
                 // The parser refuses only what nests too deeply, but whatever it
                 // threw, a chapter is never dropped: it stays as written.
@@ -210,12 +393,14 @@ package enum ContentMarkdown {
         at index: Int,
         bookTitle: String
     ) throws -> (chapter: Chapter, structure: MarkdownStructure)? {
+        let usesTableCommas = markdown.hasPrefix(tableMarker)
         let sections = splitChapters(markdown)
         // A file without chapter markers is one chapter, the whole of it.
         let chapters = sections.isEmpty ? [(title: bookTitle, content: markdown)] : sections
         guard chapters.indices.contains(index) else { return nil }
         return try MarkdownDocParser.parseChapterWithStructure(
-            markdown: chapters[index].content, title: chapters[index].title, includeNavigationHeadings: true
+            markdown: chapters[index].content, title: chapters[index].title, includeNavigationHeadings: true,
+            usesTableCommas: usesTableCommas
         )
     }
 

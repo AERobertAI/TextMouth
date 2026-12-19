@@ -600,6 +600,15 @@ MODULE_CLEAN = "Build of target: 'TextMouthModuleTests' complete! (1s)\n"
 # 2026 (TL52 check), with the names and paths made up; the progress lines hold thin spaces, as SwiftPM writes them.
 # A build that finished ends "Build complete!", whichever target it built.
 SWIFT_BUILD_CLEAN = "Building for debugging...\n[1180\u2009/\u20091184] TextMouthModuleTests-product\nBuild complete! (95.12 sec)\n"
+# TL83's diagnostic has no source location. Swift Build follows it with the failed step and its own verdict.
+STALE_MODULE = ("<unknown>:0: error: file '/work/src/TextMouthFFmpegSession.h' has been modified since the module file "
+                "'/work/spm/out/Intermediates.noindex/SwiftExplicitPrecompiledModules/Session.pcm' was built: "
+                "size changed from expected 7272 to 6712")
+FAILED_STEP = ("error: SwiftCompile normal arm64 failed with a nonzero exit code. Command line:     cd /work/src\n"
+               "error: Build failed\n")
+MISSING_MODULE = "/sdk/stddef.h:89:2: fatal error: module file '/work/spm/Builtin.pcm' not found"
+MISSING_SCAN = ("error: Failed to query serialized dependencies at '/work/spm/cmark.scan' with timestamp <unknown>; "
+                "No such file or directory (2)")
 # A bundle that does not link: the linker's lines (the first of its output, and clang's, under the package and the
 # step), Swift Build's line about the step with the whole link command, then "error: Build failed", and no "Build complete!".
 SWIFT_BUILD_LINK_FAILURE = """\
@@ -1013,6 +1022,133 @@ class MainTests(TypecheckTestsCase):
         self.assertEqual(self.lock_seen, [True, True])
         self.assertTrue((typecheck.WORK_ROOT / "ios-tests" / "src" / typecheck.IOS_UI_TEST_TARGET).is_dir())
         self.assertTrue((typecheck.WORK_ROOT / "ios-tests" / "src" / typecheck.IOS_TEST_TARGET / "_SharedWithTheMac").is_dir())
+
+    def test_a_stale_iphone_module_retries_only_its_target_from_empty_caches(self):
+        """The second try sees empty caches under the same lock, and the interface tests still get their own build."""
+        scratch = typecheck.WORK_ROOT / "ios-tests" / "spm"
+        intermediates = scratch / "out/Intermediates.noindex"
+        caches = [scratch / "ModuleCache.noindex", scratch / "SDKStatCaches.noindex",
+                  intermediates / "SwiftExplicitPrecompiledModules", intermediates / "ExplicitPrecompiledModules",
+                  intermediates / "PrecompiledHeaders"]
+        product = scratch / "out/Products"
+        for folder in [*caches, product]:
+            folder.mkdir(parents=True)
+            (folder / "probe").touch()
+
+        def build(command, cwd):
+            """The first build hits a newer ref's precompiled module. Check the scratch folder before rebuilding."""
+            if not self.commands:
+                self.commands.append(command)
+                return STALE_MODULE + "\n" + FAILED_STEP, None
+            for folder in caches:
+                self.assertFalse((folder / "probe").exists(), folder)
+            self.assertTrue((product / "probe").exists())
+            return self.fake_build(command, cwd)
+
+        with mock.patch.object(typecheck, "build_once", build):
+            self.assertEqual(self.main("--platform", "ios", "--tests", "--quiet"), 0)
+        self.assertEqual([c[c.index("--target") + 1] for c in self.commands],
+                         [typecheck.IOS_TEST_TARGET, typecheck.IOS_TEST_TARGET, typecheck.IOS_UI_TEST_TARGET])
+        self.assertEqual(self.lock_seen, [True, True])
+        out = next(typecheck.RESULTS.iterdir())
+        summary = (out / "summary.md").read_text()
+        self.assertIn("Retried TextMouthiOSTests once", summary)
+        self.assertIn("has been modified since the module file", summary)
+        self.assertNotIn(STALE_MODULE, (out / "build.log").read_text())
+
+    def test_a_retry_never_empties_another_build_through_a_link(self):
+        """Even a link above the cache must keep its destination intact."""
+        scratch = typecheck.WORK_ROOT / "ios/spm"
+        scratch.mkdir(parents=True)
+        elsewhere = self.folder / "other-build"
+        cache = elsewhere / "Intermediates.noindex/SwiftExplicitPrecompiledModules"
+        cache.mkdir(parents=True)
+        (scratch / "out").symlink_to(elsewhere)
+        with self.canned_builds(STALE_MODULE, SWIFT_BUILD_CLEAN):
+            self.assertEqual(self.main("--platform", "ios"), 0)
+        self.assertTrue(cache.is_dir())
+
+    def test_a_second_cache_failure_reports_its_full_line_and_stops(self):
+        """Keep the retry's diagnostic even when the log's last lines no longer include it."""
+        for first, last in ((MISSING_MODULE, STALE_MODULE), (MISSING_SCAN, MISSING_MODULE), (STALE_MODULE, MISSING_SCAN)):
+            with self.subTest(first=first):
+                log = last + "\n" + "another step\n" * typecheck.LAST_LINES_SHOWN + FAILED_STEP
+                with self.canned_builds(first, log, SWIFT_BUILD_CLEAN):
+                    self.assertEqual(self.main("--platform", "ios"), 1)
+                self.assertEqual(len(self.commands), 2)
+                self.commands.clear()
+                summary = max(typecheck.RESULTS.glob("*/summary.md")).read_text()
+                self.assertIn(last, summary)
+                self.assertNotIn(first, summary)
+                self.assertNotIn("no error in its log was recognized", summary)
+
+    def test_a_located_cache_failure_does_not_blame_or_exclude_a_test_file(self):
+        """A census must stop on a persistent cache error without identifying the named test as broken."""
+        src = typecheck.WORK_ROOT / "ios-tests-census/src"
+        error = f"{src}/{typecheck.TEST_TARGET}/FirstTests.swift:7:2: error: module file 'Session.pcm' not found"
+        with self.canned_builds(STALE_MODULE, error, SWIFT_BUILD_CLEAN):
+            self.assertEqual(self.main("--platform", "ios", "--tests-census"), 1)
+        out = next(typecheck.RESULTS.iterdir())
+        self.assertEqual(len(self.commands), 2)
+        self.assertIn(error, (out / "summary.md").read_text())
+        self.assertEqual((out / "errors.txt").read_text(), "")
+        self.assertEqual(json.loads((out / "census.json").read_text())["skipped"], {})
+
+    def test_a_mixed_census_build_reports_the_retry_and_keeps_the_test(self):
+        """The census counts one round with all files when a cache retry clears a test's apparent source error."""
+        test = typecheck.WORK_ROOT / "ios-tests-census/src" / typecheck.TEST_TARGET / "FirstTests.swift"
+        mixed = f"{MISSING_SCAN}\n{test}:7:2: error: cannot find 'helper' in scope\n{FAILED_STEP}"
+        with self.canned_builds(mixed, SWIFT_BUILD_CLEAN):
+            self.assertEqual(self.main("--platform", "ios", "--tests-census", "--quiet"), 0)
+        out = next(typecheck.RESULTS.iterdir())
+        census = json.loads((out / "census.json").read_text())
+        self.assertEqual(census["rounds"], [{}])
+        self.assertEqual(census["skipped"], {})
+        self.assertIn("FirstTests.swift", census["compiles"])
+        summary = (out / "summary.md").read_text()
+        self.assertIn(f"Retried {typecheck.TEST_TARGET} once", summary)
+        self.assertIn(typecheck.runner_module_cache.MISSING_SCAN_MARKER, summary)
+
+    def check_compile_error(self, *before):
+        """A real error ends this target's build. An unwanted extra attempt would return a false success."""
+        error = "TextMouth/Reader.swift:9:5: error: cannot find 'book' in scope"
+        log = f"{typecheck.WORK_ROOT}/ios/src/{error}\n{FAILED_STEP}"
+        with self.canned_builds(*before, log, SWIFT_BUILD_CLEAN):
+            self.assertEqual(self.main("--platform", "ios"), 1)
+        self.assertEqual(len(self.commands), len(before) + 1)
+        out = next(typecheck.RESULTS.iterdir())
+        self.assertEqual((out / "errors.txt").read_text(), error + "\n")
+        self.assertEqual("Retried" in (out / "summary.md").read_text(), bool(before))
+
+    def test_a_real_compile_error_is_never_retried(self):
+        """A failed compiler step alone gives no reason to clear the cache."""
+        self.check_compile_error()
+
+    def test_a_stale_module_that_hides_a_function_is_retried(self):
+        """TL84: the cached header lacks a function the checked ref declares. Both errors disappear together."""
+        src = typecheck.WORK_ROOT / "ios-tests/src/TextMouth/Platform/iOS/Services"
+        missing = f"{src}/FFmpegInProcessRun.swift:339:9: error: cannot find 'tmff_mpeg4_audio' in scope"
+        with self.canned_builds(f"{missing}\n{STALE_MODULE}\n{FAILED_STEP}", SWIFT_BUILD_CLEAN, SWIFT_BUILD_CLEAN):
+            self.assertEqual(self.main("--platform", "ios", "--tests"), 0)
+        self.assertEqual(len(self.commands), 3)
+        self.assertEqual(self.commands[0], self.commands[1])
+        out = next(typecheck.RESULTS.iterdir())
+        self.assertEqual((out / "errors.txt").read_text(), "")
+        self.assertNotIn("tmff_mpeg4_audio", (out / "build.log").read_text())
+
+    def test_a_retry_that_finds_a_real_compile_error_reports_it_and_stops(self):
+        """Only the second attempt diagnoses the missing name."""
+        self.check_compile_error(MISSING_SCAN)
+
+    def test_a_mixed_failure_reports_only_the_second_attempts_errors(self):
+        """Even linker output beside a missing module allows one retry. A source error on that retry fails the check."""
+        first = f"{typecheck.WORK_ROOT}/ios/src/TextMouth/App.swift:4:1: error: no such module 'Session'"
+        self.check_compile_error(f"{MISSING_MODULE}\n{first}\n{LINK_FAILURE_LOG}")
+        summary = next(typecheck.RESULTS.glob("*/summary.md")).read_text()
+        self.assertIn(typecheck.runner_module_cache.MISSING_MARKER, summary)
+        self.assertIn("cannot find 'X' in scope", summary)
+        self.assertNotIn("no such module", summary)
+        self.assertNotIn("link FAILED", summary)
 
     def test_an_interface_test_that_does_not_compile_fails_the_run_even_when_the_unit_tests_do(self):
         """The unit tests' build is clean and the interface tests' is not: the run fails and names the file, as GitHub would."""

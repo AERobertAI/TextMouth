@@ -427,14 +427,46 @@ final class ImportProgress: ObservableObject {
     /// Cancel too, since a cancel that stopped the naming alone leaves the
     /// book imported.
     func end(_ ending: Ending, chapterNaming: ChapterNamingReport? = nil) {
-        if let words = endAnnouncement(for: ending, chapterNaming: chapterNaming) {
-            #if os(iOS)
-            VoiceOverAnnouncer.announce(words, priority: Self.unaskedPriority)
-            #else
-            VoiceOverAnnouncer.announce(words)
-            #endif
+        if let words = endHoldingAnnouncement(ending, chapterNaming: chapterNaming) {
+            Self.announceEnd(words)
         }
+    }
+
+    /// Ends the import shown as `end(_:chapterNaming:)` does, but says
+    /// nothing: the words VoiceOver would have heard are returned, for the
+    /// caller to say with `announceEnd(_:)` once they are true. A book whose
+    /// duplicate question is still to be answered has not finished
+    /// importing, and may never (B69): its words wait for the answer.
+    /// - Returns: The words, or nil when the import ends in silence.
+    func endHoldingAnnouncement(_ ending: Ending, chapterNaming: ChapterNamingReport? = nil) -> String? {
+        let words = endAnnouncement(for: ending, chapterNaming: chapterNaming)
         clear()
+        return words
+    }
+
+    /// Says `words`, what an import's end announces (`end(_:chapterNaming:)`),
+    /// with the priority an unasked announcement has on the phone.
+    static func announceEnd(_ words: String) {
+        #if os(iOS)
+        VoiceOverAnnouncer.announce(words, priority: unaskedPriority)
+        #else
+        VoiceOverAnnouncer.announce(words)
+        #endif
+    }
+
+    /// Says `words`, the end of an import that waited for its duplicate's
+    /// answer (B69), after what the answer itself has just said: where
+    /// Replace Existing kept the old copy's text, a transcript it did not
+    /// use, an Edit Text session it stopped. On the Mac that takes medium
+    /// priority, which waits for the speech under way, where the high
+    /// priority of an end said at once would cut it off; the phone's
+    /// unasked priority waits already.
+    static func announceHeldEnd(_ words: String) {
+        #if os(iOS)
+        announceEnd(words)
+        #else
+        VoiceOverAnnouncer.announce(words, priority: .medium)
+        #endif
     }
 
     /// What VoiceOver hears as the import shown ends as `ending`, or nil

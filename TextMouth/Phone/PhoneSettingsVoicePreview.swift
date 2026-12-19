@@ -33,8 +33,10 @@ final class PhoneSettingsVoicePreview {
     private let pauseBook: PauseBook?
     /// Asks whether the audio session may be active; nil asks nothing.
     private let audioMayStart: AudioMayStart?
-    /// Makes the synthesizers the preview speaks through: the app's own,
-    /// unless a test gives recorders that play nothing.
+    /// Makes the synthesizers the preview speaks through: the app's own, a
+    /// `StoppableSynthesizer` (FU38), so a preview stopped before it started,
+    /// as when Settings is left at once, is not heard; unless a test gives
+    /// recorders that play nothing.
     private let synthesizerFactory: @MainActor () -> any LibraryInfoSynthesizing
     /// The synthesizer, made at the first preview.
     private lazy var synthesizer: any LibraryInfoSynthesizing = synthesizerFactory()
@@ -52,7 +54,7 @@ final class PhoneSettingsVoicePreview {
     init(
         pauseBook: PauseBook?,
         audioMayStart: AudioMayStart? = nil,
-        makingSynthesizersWith factory: @escaping @MainActor () -> any LibraryInfoSynthesizing = { AVSpeechSynthesizer() }
+        makingSynthesizersWith factory: @escaping @MainActor () -> any LibraryInfoSynthesizing = { StoppableSynthesizer() }
     ) {
         self.pauseBook = pauseBook
         self.audioMayStart = audioMayStart

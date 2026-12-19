@@ -10,8 +10,8 @@ extension FileImportService {
     /// reads it as a book or plays it. The content decides, not the
     /// extension: a track is converted when its extension is one the import
     /// converts (`ImportAudioConverter.convertedExtensions`) or its bytes are
-    /// of a format it converts, and `afinfo` names the codec of an MPEG-4 or
-    /// unrecognized file (`ImportAudioConverter.needsConversion(among:using:)`),
+    /// of a format it converts. The Mac asks afinfo about MPEG-4 and
+    /// unrecognized files, the iPhone asks FFmpeg about MPEG-4 (`ImportAudioConverter.needsConversion(among:using:)`),
     /// so an Ogg file named .m4a, or an MP2 file a feed served as .mp3, is
     /// converted all the same. Every import of audio ends in
     /// `publishReadableBook`, which calls this first, so a ZIP of tracks, a
@@ -54,8 +54,7 @@ extension FileImportService {
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: bookURL.path, isDirectory: &isDirectory) else { return nil }
         if isDirectory.boolValue {
-            // The content decides, not the extension: a track named .m4a may hold Ogg or AC-3.
-            let found = try AsyncBridge.waitForResult { try await ImportAudioConverter.tracksNeedingConversion(in: bookURL) }
+            let found = try conversionSources(at: bookURL, folder: true)
             guard !found.isEmpty else { return nil }
             let (sources, notice) = try leavingOutWhatOnlyFFmpegReads(found, from: bookURL) { FFmpegAudioConverter.tool.locate() }
             #if os(iOS)
@@ -78,7 +77,7 @@ extension FileImportService {
             try ImportAudioConverter.renameTracks(of: conversions, inManifestOf: bookURL, bookID: nil, sourceNames: sourceNames)
             return joinedNotices(notice, partlyDecodedNotice(of: conversions))
         } else {
-            let needed = try AsyncBridge.waitForResult { try await ImportAudioConverter.needsConversion(among: [bookURL]) }
+            let needed = try conversionSources(at: bookURL, folder: false)
             guard !needed.isEmpty else { return nil }
             #if os(iOS)
             // The iPhone converts the file in the app itself, as above; only
@@ -98,6 +97,23 @@ extension FileImportService {
             guard let converted = conversions.first?.converted else { return nil }
             book.filePath = converted.path
             return partlyDecodedNotice(of: conversions)
+        }
+    }
+
+    /// Check the staged file or folder before any player sees it.
+    private static func conversionSources(at bookURL: URL, folder: Bool) throws -> [URL] {
+        // The detached wait inherits neither the import's cancellation nor
+        // its FFmpeg tool. Pass both through to the container checks.
+        let ffmpeg = FFmpegAudioConverter.tool
+        do {
+            return try AsyncBridge.waitForResult(cancelledBy: ImportCancellation.current) {
+                try await FFmpegAudioConverter.$tool.withValue(ffmpeg) {
+                    if folder { return try await ImportAudioConverter.tracksNeedingConversion(in: bookURL) }
+                    return try await ImportAudioConverter.needsConversion(among: [bookURL])
+                }
+            }
+        } catch is CancellationError where ImportCancellation.current?.isCancelled == true {
+            throw ImportCancelled()
         }
     }
 

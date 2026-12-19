@@ -1,8 +1,8 @@
 import Foundation
 
 /// Why the iPhone can't import a file, thrown on iOS where the Mac would
-/// start a helper program the phone doesn't have: textutil for a Word 6 or
-/// Word 95 document, and Apple's audio converter for sound in a codec
+/// start a helper program the phone doesn't have: textutil for a Word
+/// document older than Word 6, and Apple's audio converter for sound in a codec
 /// TextMouth's FFmpeg does not decode; and why it can't read a braille book
 /// that needs one of a Mac's own braille tables, which only that Mac has.
 /// (Braille, refused here until November 16, 2026, is translated in the app
@@ -31,9 +31,9 @@ package enum PhoneImportRefusal: Error, Equatable, Sendable {
     /// decodes them, in its own process on a Mac, and the phone runs Apple's
     /// rarer decoders in no process of its own, so the Mac makes the book.
     case undecodedSound(fileName: String)
-    /// A Word 6 or Word 95 document, which TextMouth's own Word reader
-    /// leaves to textutil.
-    case wordSixOrNinetyFive
+    /// A compound-file Word document older than Word 6, which TextMouth's own
+    /// Word reader leaves to textutil.
+    case wordOlderThanSix
     /// A braille book that needs one of a Mac's own braille tables (a
     /// stored "mac:" value), named by its file name `table`: a book a Mac
     /// read, sent in a TextMouth package or a shared library, or the import

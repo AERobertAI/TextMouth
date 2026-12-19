@@ -736,13 +736,15 @@ final class FeedUICommandsTests: XCTestCase {
     }
 
     /// Show Description… draws the text as formatted text, a page to read
-    /// that holds the item's words, named with the item's title.
+    /// that holds the item's words, named with the item's title. The web
+    /// address below the page is a separate row of selectable text.
     func testTheDescriptionIsFormattedTextToRead() throws {
+        let link = try XCTUnwrap(URL(string: "https://atlas.example/routes"))
         let item = FeedItem(
             id: "guid:x",
             title: "Night trams",
             summary: FeedTextConverter.read(html: "<p>Which routes still run after midnight.</p>"),
-            firstSeen: Date()
+            firstSeen: Date(), link: link
         )
         let feed = Feed(feedURL: URL(fileURLWithPath: "/"), folderID: UUID(), subscribedDate: Date())
         let description = FeedItemDescription(item, of: feed)
@@ -757,6 +759,7 @@ final class FeedUICommandsTests: XCTestCase {
             XCTAssertEqual(page?.html.contains("<html aria-label=\"Description of Night trams\">"), true)
             XCTAssertEqual(page?.html.contains("<input"), false, "the text can be typed in")
             XCTAssertTrue(descendants(of: hosting, as: NSTextView.self).isEmpty, "the text is drawn a second time, as a text area")
+            assertFeedInfoRows([(FeedWording.webPageLabel, link.absoluteString)], in: clientElements(in: hosting))
         }
     }
 

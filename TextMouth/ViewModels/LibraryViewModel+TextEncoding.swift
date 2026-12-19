@@ -28,6 +28,12 @@ enum TextRereadChoice: Hashable, Sendable {
     /// An HTML book's or a web archive's page read in this reading: reader
     /// mode's article alone, or the whole page (`HTMLReading`, FR67).
     case htmlReading(HTMLReading)
+    /// A book's file read with its tables read this way (`TableReading`,
+    /// B26): the reading another of the listener's devices gave the book,
+    /// when Redo Text Extraction read its tables with commas there. No
+    /// choice of Book Information's: only a sync asks for it
+    /// (`BookSharedValues.tableReading`).
+    case tableReading(TableReading)
     /// A book added from a web address read again from this file, the
     /// changed copy its address now gives, which first takes the place of
     /// the book's own file (FR69): a reload of a book a reader has open,
@@ -48,6 +54,9 @@ enum TextRereadChoice: Hashable, Sendable {
     /// through the text file decoder; the braille choices fit as they are offered.
     func fits(_ book: Book) -> Bool {
         if case .textEncoding = self { return book.format.usesTextFileDecoder && !book.isFeedItem }
+        // Any book with a text cache may hold a table. A protected book keeps no text to rewrite (FR41):
+        // its re-read refuses, as every re-read of one does, without a look at its file here.
+        if case .tableReading = self { return !book.format.isAudio && !book.isFeedItem }
         return isOffered(to: book)
     }
 
@@ -62,6 +71,8 @@ enum TextRereadChoice: Hashable, Sendable {
         case .brailleTable: return book.offersBrailleTableChoice
         case .brailleFileCodeAndTable: return book.offersBrailleFileCodeChoice && book.offersBrailleTableChoice
         case .htmlReading: return book.offersHTMLReadingChoice
+        // Book Information offers no choice of how tables are read.
+        case .tableReading: return false
         case .reloadedFile: return book.offersWebReload && book.reloadsInPlace
         }
     }
@@ -74,6 +85,7 @@ enum TextRereadChoice: Hashable, Sendable {
         case .brailleFileCode, .brailleFileCodeAndTable: return LibraryViewModel.brailleFileCodeChangedLogTag
         case .brailleTable: return LibraryViewModel.brailleTableChangedLogTag
         case .htmlReading: return LibraryViewModel.htmlReadingChangedLogTag
+        case .tableReading: return LibraryViewModel.tableReadingChangedLogTag
         case .reloadedFile: return LibraryViewModel.webReloadedLogTag
         }
     }
@@ -99,6 +111,9 @@ enum TextRereadWork: Equatable, Sendable {
     /// An HTML book read again in another reading (Book Information's
     /// Reading pop-up), or a book reloaded from its web address (FR67).
     case webPage
+    /// A book read again with the table reading another device gave it
+    /// (B26, `TextRereadChoice.tableReading`).
+    case tableReading
     /// A text book taking the text a person edited on another of their
     /// devices (FU26, `LibraryViewModel.syncReconcileEditedTexts`), or
     /// writing its own edit to travel.
@@ -111,6 +126,7 @@ enum TextRereadWork: Equatable, Sendable {
         case .brailleFileCode: self = .brailleFileCode
         case .brailleTable, .brailleFileCodeAndTable: self = .brailleCode
         case .htmlReading, .reloadedFile: self = .webPage
+        case .tableReading: self = .tableReading
         }
     }
 
@@ -123,6 +139,8 @@ enum TextRereadWork: Equatable, Sendable {
         case .brailleCode: return BrailleCodeWording.readingAgainRefusal(bookTitle: bookTitle)
         case .replacement: return DuplicateCopyWording.replacingRefusal(bookTitle: bookTitle)
         case .webPage: return HTMLReadingWording.readingAgainRefusal(bookTitle: bookTitle)
+        // The web page's sentence names no reading ("is reading “…” again"), so it says this too.
+        case .tableReading: return HTMLReadingWording.readingAgainRefusal(bookTitle: bookTitle)
         case .travelingEdit: return SyncWording.takingEditedTextRefusal(bookTitle: bookTitle)
         }
     }
@@ -445,6 +463,9 @@ extension LibraryViewModel {
             // Nothing to check beforehand: a page in which reader mode finds
             // no article is read whole, and Book Information says so.
             updated.htmlReading = reading
+        case .tableReading(let reading):
+            // Nothing to check beforehand: a file with no table reads as it did.
+            updated.tableReading = reading
         case .reloadedFile:
             // The reload already weighed the copy against the book (`weigh`).
             break
@@ -536,7 +557,7 @@ extension LibraryViewModel {
                 decidedCode = nil
                 decidedTable = nil
                 decidedReading = reading
-            case .reloadedFile:
+            case .tableReading, .reloadedFile:
                 decidedEncoding = nil
                 decidedCode = nil
                 decidedTable = nil
@@ -553,7 +574,11 @@ extension LibraryViewModel {
                 textEncoding: decidedEncoding,
                 brailleFileCode: decidedCode,
                 brailleTable: decidedTable,
-                htmlReading: decidedReading
+                htmlReading: decidedReading,
+                // How the new text's tables are read (B26): the reading
+                // chosen, or the one the read wrote, which the generation
+                // recorded on the book (`generateReportedCacheAnalyzeAndStamp`).
+                tableReading: updated.tableReading
             ) else { throw CommitDropped() }
             if RereadJournal.stops(at: .committed) {
                 journalStays = true
@@ -593,7 +618,7 @@ extension LibraryViewModel {
                 reading = "\(code.name), \(BrailleTableCatalog.description(ofTableID: table.id))"
             case .htmlReading(let chosen):
                 reading = HTMLReadingWording.name(of: chosen)
-            case .reloadedFile:
+            case .tableReading, .reloadedFile:
                 reading = nil
             }
             // The commit stands: the file the reload replaced goes.
@@ -739,6 +764,8 @@ extension LibraryViewModel {
             ]
         case .htmlReading(let reading):
             return ["\(htmlReadingChangedLogTag): \(title): read again as \(reading.rawValue)" + keptCopyClause(keptCopy)]
+        case .tableReading(let reading):
+            return ["\(tableReadingChangedLogTag): \(title): read again with its tables' \(reading.rawValue)" + keptCopyClause(keptCopy)]
         case .reloadedFile:
             return ["\(webReloadedLogTag): \(title): the changed copy took its file's place, in an open reader" + keptCopyClause(keptCopy)] // l10n: no (debug log text)
         }
@@ -793,6 +820,11 @@ extension LibraryViewModel {
     /// another reading (FR67), as
     /// `HTML_READING_CHANGED: Ledger: read again as article`.
     nonisolated static let htmlReadingChangedLogTag = "HTML_READING_CHANGED"
+
+    /// The tag that begins the log line of a book read again with the table
+    /// reading another device gave it (B26), as
+    /// `TABLE_READING_CHANGED: Ledger: read again with its tables' commas`.
+    nonisolated static let tableReadingChangedLogTag = "TABLE_READING_CHANGED"
 
     /// What a re-read's log line ends with: where text TextMouth did not
     /// write was kept, by the copy's name, as "; its earlier text was kept as
