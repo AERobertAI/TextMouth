@@ -182,6 +182,29 @@ struct ReadingList: Codable, Equatable, Sendable, KeepsUnknownKeysBesideSynthesi
         self.removesFinished = removesFinished
     }
 
+    /// Put each hidden entry behind the nearest preceding book that
+    /// remains, both after a local edit and after a sync.
+    func keeping(_ localOnly: Set<UUID>, in order: [UUID]) -> [UUID] {
+        guard !localOnly.isEmpty else { return order }
+        let listed = Set(order)
+        // The retained entries behind each book, in their order; under nil, the ones at the top.
+        var following: [UUID?: [UUID]] = [:]
+        var book: UUID?
+        for id in bookIDs {
+            if localOnly.contains(id), !listed.contains(id) {
+                following[book, default: []].append(id)
+            } else if listed.contains(id) {
+                book = id
+            }
+        }
+        return (following[nil] ?? []) + order.flatMap { [$0] + (following[$0] ?? []) }
+    }
+
+    /// Restore entries that were absent from the editable list.
+    mutating func keepHidden(_ ids: Set<UUID>, from original: ReadingList) {
+        bookIDs = original.keeping(ids, in: bookIDs)
+    }
+
     // MARK: Membership
 
     /// Whether the list holds the book `id`.

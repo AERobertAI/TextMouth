@@ -249,6 +249,8 @@ struct SyncProjection: Equatable, Sendable {
     private(set) var leavesFeedsAlone = false
     /// Never infer a removal or an edit from an incomplete list (B119).
     private(set) var leavesListAlone = false
+    /// A saved book with unreadable fields is still present.
+    private var unreadableBooks: Set<UUID> = []
 
     /// A new baseline needs all three options to recognize its next
     /// record. Keep these local defaults out of registers and the outbox.
@@ -441,6 +443,7 @@ extension SyncProjection {
         }
         var result = SyncProjection(values: values, byHand: byHand, leavesFeedsAlone: feeds == nil)
         result.leavesListAlone = !library.readingList.unreadable.isEmpty
+        result.unreadableBooks = Set(library.unreadableRows.compactMap(\.id))
         return result
     }
 }
@@ -706,6 +709,7 @@ extension SyncMerge {
 
         // What was in the baseline and is gone.
         for (key, stored) in baseline.values where now.values[key] == nil {
+            if let book = key.bookID, now.unreadableBooks.contains(book) { continue }
             // A removal already in the baseline is not reported again.
             if stored == .null, key.marksRemoval(.null) { continue }
             switch key {

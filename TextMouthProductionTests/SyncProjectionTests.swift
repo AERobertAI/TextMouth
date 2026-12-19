@@ -201,6 +201,31 @@ final class SyncProjectionTests: XCTestCase {
         }
     }
 
+    /// Book decoding is strict. A future bookmark retains its entire
+    /// book, its list entry, and exclusive ownership of the package.
+    func testUnknownBookmarkKeepsItsBookAndListPosition() throws {
+        let book = Fixtures.book()
+        var original = Fixtures.library(books: [book])
+        original.readingList = ReadingList(bookIDs: [book.id])
+        let encoder = JSONEncoder(), decoder = JSONDecoder()
+        guard case .object(var row) = try decoder.decode(JSONValue.self, from: encoder.encode(book)),
+              case .object(var index) = try decoder.decode(JSONValue.self, from: encoder.encode(original)) else {
+            return XCTFail("Expected a book and library")
+        }
+        row["bookmarks"] = .array([.string("future")])
+        index["books"] = .array([.object(row)])
+        let read = try decoder.decode(Library.self, from: encoder.encode(index))
+        XCTAssertTrue(read.books.isEmpty)
+        let now = SyncProjection.of(read, contents: [:])
+        XCTAssertTrue(SyncMerge.changes(from: recording(original), to: now, atLaunch: false).isEmpty)
+        let entries = Fixtures.registers(Fixtures.presence(of: book, wall: 10))
+        let applied = SyncMerge.apply(entries, to: read, voices: nil)
+        XCTAssertTrue(applied.booksToAdd.isEmpty)
+        XCTAssertEqual(applied.library.readingList.bookIDs, [book.id])
+        let saved = try decoder.decode(JSONValue.self, from: encoder.encode(applied.library))
+        XCTAssertEqual(saved["books"], index["books"])
+    }
+
     // MARK: After the library's index was lost (B98)
 
     /// A library as the sync recorded it: a shelf with a folder inside it, a book in each, a book at the top, and a

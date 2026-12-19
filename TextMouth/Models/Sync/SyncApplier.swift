@@ -289,7 +289,9 @@ private struct SyncApplier {
 
     /// Makes a row for each live book that another device added and this library lacks.
     private mutating func addNewBooks() {
-        let known = Set(source.books.map(\.id))
+        // A row with a future bookmark already owns its ID and package.
+        // A placeholder for it would duplicate the row on the next save.
+        let known = Set(source.books.map(\.id)).union(source.unreadableRows.compactMap(\.id))
         let ownHashes = Set(source.books.filter { !$0.isFeedItem }.map(\.md5Hash))
         // A candidate with the keys and records applying it made, which count only if it is offered.
         var candidates: [(new: SyncNewBook, keys: Set<SyncKey>, records: [SyncKey: JSONValue])] = []
@@ -419,19 +421,9 @@ private struct SyncApplier {
     /// holds: each behind the last book before it on that list that `order` has, or at the top with none.
     private func withFeedItemsInPlace(_ order: [UUID]) -> [UUID] {
         let feedItems = Set(source.books.filter(\.isFeedItem).map(\.id)).union(source.feedShelf.rows.map(\.id))
-        guard !feedItems.isEmpty else { return order }
-        let listed = Set(order)
-        // The feed items behind each book, in their order; under nil, the ones at the top.
-        var following: [UUID?: [UUID]] = [:]
-        var book: UUID?
-        for id in source.readingList.bookIDs {
-            if feedItems.contains(id) {
-                following[book, default: []].append(id)
-            } else if listed.contains(id) {
-                book = id
-            }
-        }
-        return (following[nil] ?? []) + order.flatMap { [$0] + (following[$0] ?? []) }
+        // Keep the list position of a row this reader cannot display.
+        let localOnly = feedItems.union(source.unreadableRows.compactMap(\.id))
+        return source.readingList.keeping(localOnly, in: order)
     }
 
     /// The winning value of a reading list option, noting that it was applied.
