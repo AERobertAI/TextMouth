@@ -36,7 +36,9 @@ final class VoiceOverLanding: NSObject {
     /// The app's one instance.
     static let shared = VoiceOverLanding()
 
-    /// What VoiceOver should land on, and how it is asked to.
+    /// What VoiceOver should land on, and how it is asked to. Made on the main actor, where its closures run, so that
+    /// they may hold a view's focus state.
+    @MainActor
     struct Target {
         /// Whether VoiceOver, standing on the element given, is on the target.
         let holds: @MainActor (NSObject) -> Bool
@@ -101,6 +103,8 @@ final class VoiceOverLanding: NSObject {
     private var patience: DispatchWorkItem?
     /// Whether VoiceOver's landings are watched.
     private var isWatching = false
+    /// The target of an arrival put off by a turn (`arriveAfterATurn(at:)`).
+    private var waiting: Target?
 
     private override init() {}
 
@@ -128,6 +132,20 @@ final class VoiceOverLanding: NSObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + VoiceOverArrival.patience, execute: wait)
     }
 
+    /// The same a turn of the main run loop later, for a target that has just been scrolled to: the list has laid its
+    /// row out by then. A second call within the turn takes the first one's place.
+    func arriveAfterATurn(at target: Target) {
+        waiting = target
+        perform(#selector(arriveAtWaiting), with: nil, afterDelay: 0)
+    }
+
+    /// Begins the arrival `arriveAfterATurn(at:)` put off.
+    @objc private func arriveAtWaiting() {
+        guard let target = waiting else { return }
+        waiting = nil
+        arrive(at: target)
+    }
+
     /// Watches VoiceOver's landings, from the first arrival on.
     private func watchLandings() {
         guard !isWatching else { return }
@@ -142,11 +160,11 @@ final class VoiceOverLanding: NSObject {
     @objc private func heardLanding(_ notification: Notification) {
         guard course != nil, let element = notification.userInfo?[UIAccessibility.focusedElementUserInfoKey] as? NSObject
         else { return }
-        Task { self.voiceOverLanded(on: element) }
+        perform(#selector(voiceOverLanded(on:)), with: element, afterDelay: 0)
     }
 
     /// VoiceOver landed on `element`: the arrival hears of it if the element is in its place.
-    private func voiceOverLanded(on element: NSObject) {
+    @objc private func voiceOverLanded(on element: NSObject) {
         guard var running = course, Self.isIn(element, running.place) else { return }
         let asks = running.arrival.voiceOverLanded(onTarget: running.target.holds(element))
         course = running
@@ -292,7 +310,7 @@ extension View {
         background(VoiceOverArrivalRunner {
             guard let value else { return }
             reveal()
-            Task { VoiceOverLanding.shared.arrive(at: .state(focus, value)) }
+            VoiceOverLanding.shared.arriveAfterATurn(at: .state(focus, value))
         }.accessibilityHidden(true))
     }
 }
