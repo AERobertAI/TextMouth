@@ -103,14 +103,14 @@ final class ProtectedImportUITests: TextMouthUITestCase {
         try turnOn(service, record: record)
         let app = try launchSendingAProtectedBook()
         let atTheQuestion = listen(service, record: record, after: "the question came up", for: 8)
-        // The field has the keyboard, so the keys go to it wherever VoiceOver is.
-        app.typeText("mizzen\n")
+        // The field has the keyboard, so nothing is tapped, and the keys go to it wherever VoiceOver is.
+        try type("mizzen\n", into: app.secureTextFields[Self.field], named: "password field", in: app)
         XCTAssertTrue(
             app.staticTexts["Wrong password. Try again."].appears(within: Self.patience),
             "The wrong password was not refused:\n\(app.debugDescription)"
         )
         let atTheRefusal = listen(service, record: record, after: "the refusal", for: 8)
-        app.typeText(Self.password + "\n")
+        try type(Self.password + "\n", into: app.secureTextFields[Self.refusedField], named: "password field", in: app)
         // What is heard as the sheet closes and the book opens is only written, for B104.
         _ = listen(service, record: record, after: "the right password", for: 12)
 
