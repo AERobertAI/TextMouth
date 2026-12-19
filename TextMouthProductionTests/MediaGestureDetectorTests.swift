@@ -41,7 +41,7 @@ final class MediaGestureDetectorTests: XCTestCase {
         editor.removeStep(0)
         stale.wrappedValue = .pause
         editor.removeStep(2)
-        XCTAssertEqual(editor.humanReadable, "Play, then Previous track")
+        XCTAssertEqual(editor.summary, "Current pattern: Play, then Previous track")
         editor.removeStep(1)
         editor.removeStep(0)
         XCTAssertEqual(editor.pattern, [.play], "the only step cannot be removed")

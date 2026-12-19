@@ -166,34 +166,56 @@ struct MiscellaneousSettingsView: View {
 
 // MARK: - Gesture Pattern Editor
 
-/// The Mac and iPhone edit the same stored sequence. A step's binding can
-/// outlive its row when a picker closes, so read and check the index anew.
+/// The restart gesture's pattern, as the Mac's editor (`GesturePatternEditor`)
+/// and the iPhone's Settings (`PhoneSettingsView`) change it. Reads/writes the
+/// raw comma-separated pattern string the SettingsViewModel persists, decoding
+/// it through MediaGestureDetector so a malformed config produces a
+/// partial-but-functional editor rather than a crash.
 @MainActor
 struct GesturePattern {
+    /// The persisted string.
     @Binding var patternString: String
 
-    /// Decode on read so an edit always starts with the latest stored steps.
+    /// Current pattern as a typed array. Decoded on read, encoded on
+    /// every write so the source of truth remains the persisted string.
     var pattern: [MediaGestureDetector.EventType] {
         MediaGestureDetector.patternFromString(patternString)
     }
 
-    /// Persist the same encoding the media command handlers read.
+    /// Writes `next` as the pattern.
     private func setPattern(_ next: [MediaGestureDetector.EventType]) {
         patternString = MediaGestureDetector.patternToString(next)
     }
 
-    /// Recheck the limit at activation, including two quick presses before a redraw.
-    func addStep() {
-        var next = pattern
-        guard next.count < MediaGestureDetector.maxPatternLength else { return }
-        next.append(.previousTrack)
-        setPattern(next)
+    /// Whether the pattern can take another step. The hard cap matches
+    /// MediaGestureDetector.maxPatternLength so the UI and the detector
+    /// agree. Eight steps is comfortably beyond any deliberate gesture;
+    /// the cap mostly defends against accidental long sequences from a
+    /// stuck "+" press.
+    var canAddStep: Bool {
+        pattern.count < MediaGestureDetector.maxPatternLength
     }
 
-    /// Leave one step. An empty pattern would silently disable the gesture.
+    /// Whether a step can go. Don't let the user delete the last step: an
+    /// empty pattern is equivalent to "disabled" but less obvious; keep at
+    /// least one step so they see something to work with.
+    var canRemoveStep: Bool {
+        pattern.count > 1
+    }
+
+    /// Adds a step at the end. It defaults to previousTrack so a 3-step
+    /// pattern built by clicking + + + works out of the box without each
+    /// picker change.
+    func addStep() {
+        guard canAddStep else { return }
+        setPattern(pattern + [.previousTrack])
+    }
+
+    /// Removes the step at `index`, if the pattern still has one there: a
+    /// button can be pressed again before its row has gone.
     func removeStep(_ index: Int) {
         var next = pattern
-        guard next.count > 1, next.indices.contains(index) else { return }
+        guard canRemoveStep, next.indices.contains(index) else { return }
         next.remove(at: index)
         setPattern(next)
     }
@@ -205,41 +227,43 @@ struct GesturePattern {
         Binding(
             get: {
                 let p = pattern
-                guard p.indices.contains(index) else { return .previousTrack }
+                guard index < p.count else { return .previousTrack }
                 return p[index]
             },
             set: { newValue in
                 var next = pattern
-                guard next.indices.contains(index) else { return }
+                guard index < next.count else { return }
                 next[index] = newValue
                 setPattern(next)
             }
         )
     }
 
-    /// Human-readable summary of the current pattern, e.g.
-    /// "Previous track, then Previous track, then Play". Empty pattern
-    /// returns "(none)" — the editor doesn't normally allow this
+    /// The whole pattern in words, the line under the steps: "Current
+    /// pattern: Previous track, then Previous track, then Play". Empty pattern
+    /// says "(none)" — the editor doesn't normally allow this
     /// state but defensive copy beats showing an empty field.
-    var humanReadable: String {
-        MiscellaneousSettingsWording.steps(pattern.map { $0.displayName })
+    var summary: String {
+        MiscellaneousSettingsWording.currentPattern(MiscellaneousSettingsWording.steps(pattern.map { $0.displayName }))
     }
 }
 
-/// Mac step pickers. The phone presents each choice in its own sheet.
+/// Lets the user build the event sequence on the Mac: a list of pickers, one
+/// per pattern step, plus + / – buttons to grow or shrink the sequence.
 private struct GesturePatternEditor: View {
     @Binding var patternString: String
 
-    /// Each picker speaks only its step number and current event (board #242).
     var body: some View {
         let editor = GesturePattern(patternString: $patternString)
-        let steps = editor.pattern
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(steps.enumerated()), id: \.offset) { index, event in
+            ForEach(Array(editor.pattern.enumerated()), id: \.offset) { index, event in
                 HStack {
                     Text(MiscellaneousSettingsWording.stepNumbered(index + 1))
                         .frame(width: 60, alignment: .leading)
                         .accessibilityHidden(true)
+                    // The picker's own label is empty: a hidden title would
+                    // be spoken before the accessibility label, so VoiceOver
+                    // would hear "Event for step 1, Step 1" (board #242).
                     Picker(selection: editor.bindingForStep(index)) {
                         ForEach(MediaGestureDetector.EventType.allCases, id: \.self) { type in
                             Text(type.displayName).tag(type)
@@ -251,36 +275,32 @@ private struct GesturePatternEditor: View {
                     .accessibilityLabel(MiscellaneousSettingsWording.stepLabel(index + 1))
                     .accessibilityValue(event.displayName)
 
-                    Button(role: .destructive) { editor.removeStep(index) } label: {
+                    Button(role: .destructive) {
+                        editor.removeStep(index)
+                    } label: {
                         Image(systemName: "minus.circle")
                     }
                     .accessibilityLabel(MiscellaneousSettingsWording.removeStepLabel(index + 1))
-                    .disabled(steps.count <= 1)
+                    .disabled(!editor.canRemoveStep)
                 }
             }
-            GesturePatternSummary(editor: editor)
+
+            Button {
+                editor.addStep()
+            } label: {
+                Label(MiscellaneousSettingsWording.addStepTitle, systemImage: "plus.circle")
+            }
+            .accessibilityLabel(MiscellaneousSettingsWording.addStepLabel)
+            .accessibilityHint(MiscellaneousSettingsWording.addStepHint)
+            .disabled(!editor.canAddStep)
+
+            // Plain-text summary so VoiceOver users can confirm the
+            // pattern at a glance without tabbing through every picker.
+            Text(editor.summary)
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .accessibilityLabel(editor.summary)
         }
-    }
-}
-
-/// The button and the sentence after the steps, shared by both settings screens.
-struct GesturePatternSummary: View {
-    let editor: GesturePattern
-
-    /// The summary confirms the whole sequence without revisiting each control.
-    var body: some View {
-        Button(action: editor.addStep) {
-            Label(MiscellaneousSettingsWording.addStepTitle, systemImage: "plus.circle")
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .accessibilityLabel(MiscellaneousSettingsWording.addStepLabel)
-        .accessibilityHint(MiscellaneousSettingsWording.addStepHint)
-        .disabled(editor.pattern.count >= MediaGestureDetector.maxPatternLength)
-
-        Text(MiscellaneousSettingsWording.currentPattern(editor.humanReadable))
-            .font(.caption)
-            .foregroundColor(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

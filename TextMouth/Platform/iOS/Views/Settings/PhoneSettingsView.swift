@@ -369,8 +369,10 @@ struct PhoneSettingsView: View {
         readableCaption(words).accessibilityHidden(true)
     }
 
-    /// Keep the switch in place as the editor appears below it. All three
-    /// bindings notify the open reader through the Mac's settings model.
+    /// The restart gesture (FR98), the Mac's editor in the Mac's order and words: its heading; its switch, which keeps its
+    /// place, and VoiceOver's focus, as the rows below it come and go; and, while it is on, each step of the pattern with
+    /// its Remove button, Add step, the whole pattern in words, and the time window. The steps are choices, as every
+    /// choice of Settings is, and the two buttons rows of their own, so each is one flick away at any text size.
     @ViewBuilder private var restartGestureRows: some View {
         Text(GestureWords.restartGestureHeader).phonePrimaryText().accessibilityAddTraits(.isHeader)
         switchRow(
@@ -379,27 +381,27 @@ struct PhoneSettingsView: View {
         )
         readableCaption(GestureWords.restartGestureExplanation)
         if settings.restartTimerGestureEnabled {
+            let editor = gesturePattern
             Text(GestureWords.patternHeading).phonePrimaryText().accessibilityAddTraits(.isHeader)
             readableCaption(GestureWords.patternExplanation)
-            let editor = gesturePattern
-            let steps = editor.pattern
-            ForEach(Array(steps.enumerated()), id: \.offset) { index, event in
+            ForEach(Array(editor.pattern.enumerated()), id: \.offset) { index, event in
                 choiceRow(.gestureStep(index), value: event.displayName)
-                // Separate rows keep the two buttons independent at every text size.
-                Button(role: .destructive) {
+                PhoneActionButton(title: GestureWords.removeStepLabel(index + 1), role: .destructive) {
                     editor.removeStep(index)
-                    returnFocus(to: .gestureStep(min(index, steps.count - 2)))
-                } label: {
-                    Text(GestureWords.removeStepLabel(index + 1)).phonePrimaryText()
+                    returnFocus(to: .gestureStep(min(index, editor.pattern.count - 1)))
                 }
-                .disabled(steps.count <= 1)
+                .disabled(!editor.canRemoveStep)
             }
-            GesturePatternSummary(editor: editor)
+            PhoneActionButton(title: GestureWords.addStepTitle, action: editor.addStep)
+                .disabled(!editor.canAddStep)
+                .accessibilityLabel(GestureWords.addStepLabel)
+                .accessibilityHint(GestureWords.addStepHint)
+            readableCaption(editor.summary)
             sliderRow(.gestureWindow, value: noted($settings.restartTimerGestureWindow))
         }
     }
 
-    /// The row and its sheet use the same binding, including Settings' redraw after an edit.
+    /// The pattern the rows and a step's sheet change, which the open reader's media controls follow at once, as on the Mac.
     private var gesturePattern: GesturePattern {
         GesturePattern(patternString: noted($settings.restartTimerGesturePattern))
     }
