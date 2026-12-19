@@ -7,8 +7,8 @@ import TextMouthParsers
 ///
 /// The error alone can't say. Readers word many failures of a disk or a network as damage ("not an archive"), so a refusal counts
 /// only for a file that is here, reads to its end, and is the one the reader was given. What this can't see is a read that failed
-/// only at that moment, and a broken part beside the file it checks, as a DAISY book's other files are: such a book keeps its old
-/// text until its reader's next version, or Redo Text Extraction.
+/// only at that moment and whose error the reader turned into a report of damage. A loose DAISY package is retried because
+/// checking its entry file cannot vouch for the other files.
 enum RereadFailure: Equatable {
     /// The book's files are only in the cloud, or still to be fetched here: it is skipped, as every such book is (FR02).
     case inCloud
@@ -27,28 +27,40 @@ enum RereadFailure: Equatable {
     ///   - stamp: The file's stamp from before the reading, nil when it had none.
     ///   - access: How the pass reaches the book's files.
     init(_ error: any Error, reading book: Book, stampedBefore stamp: FileStamp?, access: MaintenanceFileAccess) {
-        let source = book.bookFileURL
-        let package = book.tmbDirectory
-        if access.fileInCloud(of: book, reading: .content) != nil || SyncPlaceholder.filesAreAway(package)
-            || SyncPlaceholder.isPlaceholder(package: package, contentFile: source) {
-            self = .inCloud
-        } else if Self.isGone(source) {
-            self = .missing
-        } else if ReaderRefusal.isLasting(error), let stamp, stamp.byteCount > 0,
-                  FileFingerprint(of: source, hasher: access.hasher)?.stamp == stamp {
-            self = .refused
-        } else {
-            self = .passing
+        self = DatalessFiles.withoutDownloading {
+            let source = book.bookFileURL
+            let package = book.tmbDirectory
+            let folder = source.deletingLastPathComponent()
+            let standIn = folder.appendingPathComponent(FeedRecordAbsence.placeholderName(of: source.lastPathComponent))
+            if DatalessFiles.isDownloadRefusal(error) || access.fileInCloud(of: book, reading: .content) != nil
+                || SyncPlaceholder.filesAreAway(package) || SyncPlaceholder.isPlaceholder(package: package, contentFile: source)
+                || (stamp == nil && MaintenanceFileAccess.hasItem(at: standIn)) {
+                return .inCloud
+            }
+            // Even a reader that swallowed the cancellation must not leave a stamp.
+            guard !Task.isCancelled, ImportCancellation.current?.isCancelled != true else { return .passing }
+            guard let stamp else {
+                // The file must have been absent already. A volume going away or a file
+                // disappearing DURING a read is never evidence of a lasting refusal.
+                guard ReaderRefusal.canMeanMissing(error), Self.isMissing(source), Self.isMissing(standIn),
+                      access.presence(of: folder) == .present else { return .passing }
+                return .missing
+            }
+            guard stamp.byteCount > 0, ReaderRefusal.isLasting(error),
+                  !((book.format == .daisy || book.format == .braille) && DAISYParser.isPackageEntryFile(source)),
+                  FileFingerprint(of: source, hasher: access.hasher)?.stamp == stamp,
+                  FileStamp(of: source) == stamp else { return .passing }
+            return .refused
         }
     }
 
-    /// Whether nothing is at `file`, in a folder that is there. A link whose target is away is something, and so is the stand-in
-    /// an older iCloud Drive leaves for a file it keeps only in the cloud.
-    private static func isGone(_ file: URL) -> Bool {
-        let folder = file.deletingLastPathComponent()
-        let standIn = folder.appendingPathComponent(FeedRecordAbsence.placeholderName(of: file.lastPathComponent))
-        return MaintenanceFileAccess.hasItem(at: folder)
-            && !MaintenanceFileAccess.hasItem(at: file) && !MaintenanceFileAccess.hasItem(at: standIn)
+    /// Only ENOENT says nothing is there. No access, I/O errors and even a dangling link leave the question open.
+    private static func isMissing(_ file: URL) -> Bool {
+        var info = stat()
+        return file.withUnsafeFileSystemRepresentation { path in
+            guard let path else { return false }
+            return lstat(path, &info) != 0 && errno == ENOENT
+        }
     }
 }
 

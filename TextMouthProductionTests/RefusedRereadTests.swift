@@ -131,6 +131,41 @@ final class RefusedRereadTests: XCTestCase {
         }
     }
 
+    /// Only an absence confirmed in a reachable folder settles a book. Even then an unrelated
+    /// failure, a download stand-in or a source that vanished during the read must not settle it.
+    func testMissingRequiresEvidenceOfAbsence() throws {
+        let book = try makeBook("Unavailable", file: Self.garbage)
+        let before = try XCTUnwrap(FileStamp(of: book.bookFileURL))
+        try FileManager.default.removeItem(at: book.bookFileURL)
+
+        /// Judge the failure against the stamp the launch saw.
+        func failure(_ error: any Error, stamp: FileStamp? = nil) -> RereadFailure {
+            RereadFailure(error, reading: book, stampedBefore: stamp, access: .live)
+        }
+        let missing = CocoaError(.fileReadNoSuchFile)
+        XCTAssertEqual(failure(missing, stamp: before), .passing)
+        for error: any Error in [CancellationError(), ImportCancelled(), POSIXError(.EIO), CocoaError(.fileWriteOutOfSpace)] {
+            XCTAssertEqual(failure(error), .passing)
+        }
+        XCTAssertEqual(failure(missing), .missing)
+        let standIn = book.tmbDirectory.appendingPathComponent(".source.epub.icloud")
+        try Data().write(to: standIn)
+        XCTAssertEqual(failure(missing), .inCloud)
+        try FileManager.default.removeItem(at: standIn)
+        try FileManager.default.removeItem(at: book.tmbDirectory)
+        XCTAssertFalse(failure(missing).isLasting)
+    }
+
+    /// A loose DAISY book can recover when only a file beside its package document changes.
+    func testDamageBesideThePackageDocumentDoesNotSettleADaisyBook() throws {
+        var book = try makeBook("Loose", format: .daisy, file: nil)
+        book.filePath = book.tmbDirectory.appendingPathComponent("book.opf").path
+        try Self.garbage.write(to: book.bookFileURL)
+        let damage = DAISYParserError.malformedXML(file: "part.xml", reason: "cut short")
+        let before = try XCTUnwrap(FileStamp(of: book.bookFileURL))
+        XCTAssertEqual(RereadFailure(damage, reading: book, stampedBefore: before, access: .live), .passing)
+    }
+
     /// A book whose file went to the cloud while it was read is a book in the cloud, skipped and counted as one, not a refused one.
     @MainActor
     func testAFileThatWentToTheCloudWhileItWasReadIsNotRefused() async throws {

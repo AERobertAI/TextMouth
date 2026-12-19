@@ -7,6 +7,19 @@ import ZIPFoundation
 /// Which errors of reading a book's file are a reader's lasting refusal of that file (B79): damage, a password, a size no reader
 /// takes, nothing to read. The same file, read again, is refused again, until the reader itself changes.
 package enum ReaderRefusal {
+    /// Errors that readers can give for a missing source. A reader may report even damage
+    /// when opening fails. An unrelated failure such as a Cancel never proves an absence.
+    package static func canMeanMissing(_ error: any Error) -> Bool {
+        switch error {
+        case CocoaError.fileReadNoSuchFile, CocoaError.fileNoSuchFile, POSIXError.ENOENT,
+             EPUBParserError.fileNotFound, DOCXParserError.fileNotFound, PDFParserError.fileNotFound,
+             DAISYParserError.fileNotFound, DAISYParserError.missingContent, Archive.ArchiveError.unreadableArchive:
+            return true
+        default:
+            return isLasting(error)
+        }
+    }
+
     /// Whether `error`, thrown while a book's file was read, is a lasting refusal of the file.
     ///
     /// Only what is named here is one. Every other error may pass by itself, so a case or a type added later is tried again at
