@@ -256,6 +256,12 @@ final class TextDraftRecovery {
     func scan(in library: LibraryViewModel, store: TextDraftStore = .shared) {
         guard !scanned, library.dataDirectoryUnavailability == nil else { return }
         scanned = true
+        #if os(iOS) && DEBUG
+        // A UI test's launch finds the text it asked for.
+        if let left = PhoneLaunchRequest.textLeftBehind(ProcessInfo.processInfo.environment) {
+            store.write(left) { _ in }
+        }
+        #endif
         Task { [weak library] in
             let drafts = await store.recover()
             guard let library, !drafts.isEmpty else { return }

@@ -36,6 +36,22 @@ final class PhoneLaunchRequestTests: XCTestCase {
         XCTAssertFalse(PhoneLaunchRequest.scriptsAMissingSpeechModel(["TEXTMOUTH_UI_TEST": "1"]))
     }
 
+    /// A text is left behind only for a launch that asked for a sandbox (B106), so none is ever offered to a person, and
+    /// the drafts read it only in the iPhone's debug build.
+    func testOnlyASandboxedLaunchFindsATextLeftBehind() throws {
+        let left = PhoneLaunchRequest.textLeftBehind(["TEXTMOUTH_UI_TEST": "1", "TEXTMOUTH_UI_TEXT_DRAFT": "Coil the line."])
+        XCTAssertEqual(left?.text, "Coil the line.")
+        XCTAssertEqual(left?.title, "Left Behind")
+        XCTAssertNil(PhoneLaunchRequest.textLeftBehind(["TEXTMOUTH_UI_TEXT_DRAFT": "Coil the line."]), "no sandbox")
+        XCTAssertNil(PhoneLaunchRequest.textLeftBehind(["TEXTMOUTH_UI_TEST": "1", "TEXTMOUTH_UI_TEXT_DRAFT": ""]))
+        XCTAssertNil(PhoneLaunchRequest.textLeftBehind(["TEXTMOUTH_UI_TEST": "1"]))
+
+        let drafts = try Self.source("Phone/PhoneNewFromText.swift")
+        let debug = try Self.text(from: "#if os(iOS) && DEBUG", upTo: "#endif", in: drafts)
+        XCTAssertTrue(debug.contains("PhoneLaunchRequest.textLeftBehind(ProcessInfo.processInfo.environment)"))
+        XCTAssertEqual(drafts.components(separatedBy: "PhoneLaunchRequest.").count - 1, 1, "PhoneLaunchRequest is read outside #if DEBUG")
+    }
+
     // Mac only: TextMouthRuntime.detect on iOS reads the launch request, which is what this test says the Mac never does.
     #if os(macOS)
     /// The Mac's process never asks: its detection is the one it was, keyed on

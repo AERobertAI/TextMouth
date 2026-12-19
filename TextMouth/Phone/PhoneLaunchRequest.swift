@@ -42,6 +42,9 @@ import TextMouthBase
 /// whose speech model is not downloaded, whatever the device running the test has (`PhoneTranscriptionHub`), so that
 /// a UI test reads the sheet's lines and its Download button. Nothing downloads: the stand-in's download ends at once.
 ///
+/// With `textDraftVariable`, the launch finds a text typed in New from Text
+/// that never became a book, as one that iOS ended would (B106).
+///
 /// From a Mac's shell, `xcrun simctl launch` passes each variable with the
 /// prefix `SIMCTL_CHILD_`, as in `SIMCTL_CHILD_TEXTMOUTH_UI_TEST=1`.
 enum PhoneLaunchRequest {
@@ -64,6 +67,16 @@ enum PhoneLaunchRequest {
     /// `speechModelVariable` to exactly "missing", so no other launch ever meets the stand-in.
     static func scriptsAMissingSpeechModel(_ environment: [String: String]) -> Bool {
         runsInSandbox(environment) && environment[speechModelVariable] == "missing" // l10n: no (a launch variable's value)
+    }
+
+    /// Some text: the launch finds it left behind in New from Text, under the title "Left Behind" (B106).
+    static let textDraftVariable = "TEXTMOUTH_UI_TEXT_DRAFT"
+
+    /// The text `environment` leaves behind for the launch to find, or none. Only a launch that asked for a sandbox finds
+    /// one, so no text ever joins a person's own.
+    static func textLeftBehind(_ environment: [String: String]) -> TextDraft? {
+        guard runsInSandbox(environment), let text = environment[textDraftVariable], !text.isEmpty else { return nil }
+        return TextDraft(title: "Left Behind", author: "", text: text, folderPath: "", addsToReadingList: false) // l10n: no (a UI test's title)
     }
 
     /// Whether `environment` asks for a sandbox, as the runtime decides it at
