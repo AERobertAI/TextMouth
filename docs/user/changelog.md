@@ -18,6 +18,13 @@ Every version of TextMouth, newest first, and what changed for you in each.
   A transcript you clean up on the Mac reads the same on the iPhone.
 - See [Transcribing on the iPhone](transcribing.md#on-the-iphone) and [Transcription in the iPhone's Settings](transcribing.md#transcription-in-the-iphones-settings).
 
+### Folder Settings on the iPhone
+- Inside a folder on the iPhone, the first button at the bottom of the screen is Folder Settings (VoiceOver calls it "Folder settings for …"), and Folder Settings is the first command on a folder's row.
+- It says where the folder is and how many books it holds, and sets what happens when one of its books ends and whether finished books are skipped.
+- In a feed's folder the button is Feed Settings (VoiceOver calls it "Feed settings for …") and opens Feed Info.
+- Known fault: when Folder Settings or Feed Settings closes on the iPhone, VoiceOver moves to Back rather than returning to the button that opened it.
+- See [The Library window on the iPhone](library-window.md#on-the-iphone).
+
 ### Hearing the cells in a table
 - On the Mac and the iPhone, new books and new feed articles have a comma between cells in a row, so you can tell the cells apart in speech and braille.
   Empty cells add nothing.
@@ -167,6 +174,8 @@ Every version of TextMouth, newest first, and what changed for you in each.
 ### Cancelling a comic book or Word import
 - On both the Mac and the iPhone, Cancel Import, on the import's progress overlay, stops a comic book archive or a Word document (.docx, .docm, .dotx or .dotm) even while TextMouth reads the list of files or the book's details.
   The cancelled book stays out of the library and brings no failure alert.
+- Cancel Import also ends an import without an error while a RAR, 7z or tar archive is unpacked under another format's name, while the names in a PowerPoint, Excel, OpenDocument or DAISY file are read, and while a DAISY book's audio is copied.
+- A full disk while a comic or a DAISY book's audio is unpacked is told as one, instead of failing silently or as damage.
 - See [Cancelling an import](import-progress-and-errors.md#cancel-and-speaking-the-overlay) and [Pictures of pages and comic book archives](reads-text-files.md#pictures-of-pages-and-comic-book-archives).
 
 ### Files added from a web address
@@ -217,6 +226,11 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - When Book Information's Save also writes to the library's copy of an EPUB, and TextMouth can't list every file in it, nothing changes and the message names the first missing file when it can.
   Before, the Mac's saved copy could lose that file and everything after it.
 - Both apps refuse a ZIP archive holding a link that leads outside it through another link: "The archive holds a link to a file outside it, which is never extracted."
+- A damaged ZIP archive, or a book or document kept in one, is refused with words that say so.
+  Before, it could be imported with files missing and no warning.
+  A damaged EPUB still opens without the chapters it lost, and names them.
+- A ZIP of more than 65,535 files that doesn't record its true count is refused as holding too many files.
+  Before, only a few were imported.
 - See [Checks on ZIP files and EPUBs](import-progress-and-errors.md#a-book-package-that-is-too-large).
 
 ### More audiobooks on the iPhone
@@ -234,6 +248,43 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - On the Mac and the iPhone, if you start playing near the end of one file, the book goes on to the next file instead of stopping between them.
   You may hear a short pause before the next file starts.
 - See [How audiobook chapters follow one another](speed-and-memory.md#audiobooks).
+
+### Words in Chinese, Japanese and Thai
+- On the Mac and the iPhone, in Chinese, Japanese and Thai, Go to Page, skipping by time and changing the voice go to the word itself, not back to its paragraph's start.
+  Before, TextMouth only looked for spaces, so it jumped back to the start of a paragraph without spaces.
+- Kindle books with a page file (.apnx) use the same word boundaries, and TextMouth reads your Kindle books again once.
+- See [Pages in MOBI books](reads-pages-and-limits.md#pages-in-mobi-books).
+
+### Hearing how every import ends
+- On the Mac and the iPhone, every import now ends in words, in an alert, or in a question, however short it was.
+  Before, a refused package, a package picked again on the iPhone, a cancelled import, or a short import on the Mac could end in silence.
+- On the iPhone, alerts and import questions take turns so one never hides the other, and an alert waits while a sheet or editor is open.
+  When VoiceOver is cut off in an import's closing words, TextMouth repeats them up to three times.
+- On both apps, after Keep Both or Replace Existing, what was kept, the finish, and chapter naming come in one announcement once the last question closes, so one sentence never cuts off another.
+  Cancel Import leaves recordings, typed books, and their duplicate questions intact.
+- See [What VoiceOver hears](import-progress-and-errors.md#what-voiceover-hears) and [The Nothing Imported alert](import-progress-and-errors.md#the-nothing-imported-alert).
+
+### Unreadable books and Redo Text Extraction
+- On the Mac and the iPhone, a book whose file is damaged, protected, or missing is no longer read again at every launch.
+  Before, TextMouth tried to read it again every time you opened the app.
+  A book whose failure may pass, such as a disconnected drive or a full disk, is still tried again at each launch.
+- If TextMouth stops while it is reading a book's text again, the book keeps its earlier text.
+  Before, the new text could be taken for an edit of yours, and the book was then never read again by itself.
+- On the Mac, Redo Text Extraction… (in Settings under Storage, Library Maintenance) now says how many books it couldn't read again, and names up to three.
+  Their text stays as it was, and the debug log says why for each.
+- See [Redo Text Extraction](settings-storage.md#redo-text-extraction) and [How the launch that adds pages treats your text](book-packages.md#how-the-launch-that-adds-pages-treats-your-text).
+
+### Removing books while sync is on
+- Since version 0.6.0, the iPhone's question before deleting a book still said your Mac's library wasn't touched even when sync was on, though deleting the book removed it from your Mac too.
+  With sync on, it now ends "Sync is on, so the book is removed from your Mac's library too." (with sync off, "Your Mac's library isn't touched.").
+  Use Remove Download to free space on one device instead.
+- On the Mac, the Remove from Library questions, and on both apps Delete Everything's second question, now end "Sync is on, so what you remove here is also deleted on your other devices." while sync is on.
+- See [Saving space on the iPhone](syncing-on-iphone.md#saving-space-on-the-iphone) and [Saving space on this Mac](syncing-your-library.md#saving-space-on-this-mac).
+
+### Episodes and articles on the Reading List with sync on
+- Since version 0.6.0, with sync on, the first sync after each launch took every episode and article off your Reading List, on the Mac and the iPhone.
+  They now stay where they were, on each device's own list.
+- See [What sync carries](syncing-your-library.md#what-sync-carries).
 
 ## 0.6.8 (December 14, 2026)
 
