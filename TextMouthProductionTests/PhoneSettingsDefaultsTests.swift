@@ -127,13 +127,21 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
         let cloud = MaintenanceFileAccess(isDataless: { _ in true })
         var spoken: [String] = []
         let progress = library.textExtraction
+        // What the app holds while it may leave the screen, and how much has been said as the hold ends.
+        var holds: [String] = []
+        progress.beginHold = { name in
+            holds.append(name)
+            return { holds.append("ended after \(spoken.count) messages") }
+        }
         progress.begin("Busy", total: 8)
         await progress.redo(in: library, access: cloud) { spoken.append($0) }
         XCTAssertTrue(spoken.isEmpty)
+        XCTAssertEqual(holds, [], "a press that does nothing holds nothing")
         XCTAssertEqual(progress.total, 8)
         progress.end()
         await progress.redo(in: library, access: cloud) { spoken.append($0) }
         XCTAssertEqual(spoken, ["Done. 1 book in the cloud was skipped."])
+        XCTAssertEqual(holds, ["Redo Text Extraction", "ended after 1 messages"])
         XCTAssertEqual(library.textExtraction.lastRedo?.message, spoken.first)
         XCTAssertEqual(progress.current, 1)
         XCTAssertEqual(progress.total, 1)

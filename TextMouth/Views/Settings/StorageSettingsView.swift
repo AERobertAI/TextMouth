@@ -1187,22 +1187,28 @@ struct LibraryStatistics: Equatable {
     }
 }
 
-/// Only these rows redraw for each book. The progress and final words
-/// belong to the library, even when this view has closed.
-struct StorageExtractionRows: View {
+/// Redo Text Extraction in the Mac's Storage settings: its button, then how
+/// far the work is, or its caption and what the last redo did. Only these
+/// rows are drawn again as each book is done, and the library keeps what they
+/// show, so it is here again when Settings is opened again. The iPhone's are
+/// `PhoneLibraryMaintenance`'s.
+private struct StorageExtractionRows: View {
+    /// The library whose books are read again.
     let library: LibraryViewModel
+    /// Whether the library is being moved, when its books must not change.
     let isMovingLibrary: Bool
+    /// The work under way, and what the last redo did.
     @ObservedObject private var extraction: TextExtractionProgress
+    /// Whether the question is up.
     @State private var asking = false
 
-    /// Observe the batch directly, without observing the whole library.
-    init(library: LibraryViewModel, isMovingLibrary: Bool = false) {
+    /// The rows for `library`, observing its extraction and not all of it.
+    init(library: LibraryViewModel, isMovingLibrary: Bool) {
         self.library = library
         self.isMovingLibrary = isMovingLibrary
         self.extraction = library.textExtraction
     }
 
-    /// Keep the button in place while the count changes beneath it.
     var body: some View {
         Button(StorageSettingsWording.redoExtractionTitle) {
             asking = true
@@ -1216,11 +1222,7 @@ struct StorageExtractionRows: View {
             }
             Button(StorageSettingsWording.cancelTitle, role: .cancel) {}
         } message: {
-            #if os(iOS)
-            Text(StorageSettingsWording.phoneRedoConfirmation)
-            #else
             Text(StorageSettingsWording.redoMessage)
-            #endif
         }
 
         if extraction.isExtracting {
@@ -1249,14 +1251,10 @@ struct StorageExtractionRows: View {
         }
     }
 
-    /// A task independent of the sheet. iOS may grant a little extra time
-    /// after locking. Its expiration handler ends the hold, not the queue.
+    /// Reads every book's text again, which goes on when Settings closes,
+    /// and says what it did.
     private func redoTextExtraction() {
-        Task { @MainActor in
-            #if os(iOS)
-            let end = TextMouthAppDelegate.beginBackgroundTask(named: "Redo Text Extraction") // l10n: no (system diagnostic)
-            defer { end() }
-            #endif
+        Task {
             await extraction.redo(in: library) { VoiceOverAnnouncer.announce($0) }
         }
     }

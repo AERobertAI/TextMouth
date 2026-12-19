@@ -81,18 +81,21 @@ final class PhoneAppModel: ObservableObject {
         self.session = session
         PhoneDefaults.apply(to: settings, config: config)
 
-        // A hand-over to the next book is held through the life cycle's hold, a
-        // background task on iOS.
-        session.beginHold = { [weak lifeCycle] name in
+        // Work that should finish when TextMouth leaves the screen is held
+        // through the life cycle's hold, a background task on iOS.
+        let hold: @MainActor (_ name: String) -> (@MainActor () -> Void) = { [weak lifeCycle] name in
             lifeCycle?.beginHold(name) ?? {}
         }
+        // A hand-over to the next book.
+        session.beginHold = hold
         // A book being read again (Book Info's Text Encoding, Braille Code,
         // Braille File Characters, and Reading rows, and a choice another
-        // device made) is held the same way, so leaving TextMouth mid-read
-        // lets it finish (`TextRereads.beginHold`).
-        library.textRereads.beginHold = { [weak lifeCycle] name in
-            lifeCycle?.beginHold(name) ?? {}
-        }
+        // device made), so leaving TextMouth mid-read lets it finish
+        // (`TextRereads.beginHold`).
+        library.textRereads.beginHold = hold
+        // Redo Text Extraction, which goes on a moment longer, and pauses
+        // until TextMouth is back.
+        library.textExtraction.beginHold = hold
         // Files from other apps go to the library once it has started. The
         // import slice replaces this with its holding and its copying: a file
         // opened in place is security-scoped, and must be copied in its scope.
