@@ -216,6 +216,7 @@ final class SyncProjectionTests: XCTestCase {
         index["books"] = .array([.object(row)])
         let read = try decoder.decode(Library.self, from: encoder.encode(index))
         XCTAssertTrue(read.books.isEmpty)
+        XCTAssertEqual(read.unreadableRows.compactMap(\.id), [book.id])
         let now = SyncProjection.of(read, contents: [:])
         XCTAssertTrue(SyncMerge.changes(from: recording(original), to: now, atLaunch: false).isEmpty)
         let entries = Fixtures.registers(Fixtures.presence(of: book, wall: 10))

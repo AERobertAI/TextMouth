@@ -264,9 +264,9 @@ struct SyncProjection: Equatable, Sendable {
     /// Never infer a removal or an edit from an incomplete list (B119).
     private(set) var leavesListAlone = false
     /// A saved book with unreadable fields is still present.
-    private var unreadableBooks: Set<UUID> = []
+    fileprivate var unreadableBooks: Set<UUID> = []
     /// Missing from the projection because their locations did not read.
-    private var unreadableMarks: Set<SyncKey> = []
+    fileprivate var unreadableMarks: Set<SyncKey> = []
 
     /// A new baseline needs all three options to recognize its next
     /// record. Keep these local defaults out of registers and the outbox.

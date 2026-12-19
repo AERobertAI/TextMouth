@@ -510,8 +510,8 @@ final class OnDiskContractTests: XCTestCase {
         )
         // The preservation state has no key of its own. The exact JSON
         // key set above still guards against accidentally writing one.
-        XCTAssertTrue(list.unreadable.isEmpty)
         XCTAssertEqual(Self.propertyNames(of: list), expected.union(["unreadable"]), Self.unset("a reading list option"))
+        XCTAssertTrue(list.unreadable.isEmpty)
     }
 
     /// The choice to keep the reading list's books on this Mac (November 13,
