@@ -126,20 +126,30 @@ extension SettingsPolicy {
 extension AudioOriginalPolicy {
     /// The global choice in the preferences store, saved as its raw value
     /// and read through `SettingsPolicy.recordingOriginalPolicy`, so a
-    /// missing or unsupported value reads as the default.
-    static let choicePreference = StoredPreference<Choice>(
+    /// missing or unsupported value reads as the default. A write that
+    /// shortens the policy notes the longer one for the originals kept
+    /// under it (`noteForOlderBooks(changingTo:in:)`).
+    static let choicePreference: StoredPreference<Choice> = StoredPreference(
         key: SettingsPolicy.recordingOriginalPolicy.key,
         read: { store, key in SettingsPolicy.recordingOriginalPolicy.value(fromRaw: store.object(forKey: key) as? String) },
-        write: { choice, store, key in store.set(choice.rawValue, forKey: key) }
+        write: { choice, store, key in
+            noteForOlderBooks(changingTo: AudioOriginalPolicy(choice: choice, days: daysPreference.read(from: store)), in: store)
+            store.set(choice.rawValue, forKey: key)
+        }
     )
 
     /// The global number of days in the preferences store, read and written
     /// through `SettingsPolicy.recordingOriginalDays`, so it is always
-    /// within 1 to 365.
-    static let daysPreference = StoredPreference<Double>(
+    /// within 1 to 365. A write that shortens the policy notes the longer
+    /// one, as the choice's does.
+    static let daysPreference: StoredPreference<Double> = StoredPreference(
         key: SettingsPolicy.recordingOriginalDays.key,
         read: { store, _ in SettingsPolicy.recordingOriginalDays.storedValue(in: store) },
-        write: { days, store, key in store.set(SettingsPolicy.recordingOriginalDays.validated(days), forKey: key) }
+        write: { days, store, key in
+            let days = SettingsPolicy.recordingOriginalDays.validated(days)
+            noteForOlderBooks(changingTo: AudioOriginalPolicy(choice: choicePreference.read(from: store), days: days), in: store)
+            store.set(days, forKey: key)
+        }
     )
 
     /// The store keys of the global policy.
@@ -150,6 +160,78 @@ extension AudioOriginalPolicy {
     /// The global policy `store` holds.
     static func global(in store: UserDefaults) -> AudioOriginalPolicy {
         AudioOriginalPolicy(choice: choicePreference.read(from: store), days: daysPreference.read(from: store))
+    }
+}
+
+// MARK: - The Originals of Older Books
+
+/// Which policy an original follows when its book records none.
+///
+/// Every recording and every saved edit since TextMouth 0.6.5 records the
+/// setting it was made under with its book (FU29), so a change of the setting
+/// reaches only what is saved afterwards. A book last saved by an older
+/// TextMouth records none, and followed whatever this device's setting was
+/// when a sweep ran. The number of days is one adjustable row, so a listener
+/// passes through every value on the way to the one they want, and choosing
+/// "Keep for a number of days" begins at 1: a launch at that moment, or a
+/// save that finished then, deleted for good the originals that every
+/// setting before had kept.
+///
+/// So the longest-keeping setting this device has had is noted as the
+/// setting is shortened, and the older books follow it. A change of the
+/// setting then never deletes an original sooner than it would have been
+/// deleted without the change, whatever was passed on the way.
+extension AudioOriginalPolicy {
+    /// The longest-keeping policy the older books' originals were kept
+    /// under, as the JSON a book's own policy is written in; nil until the
+    /// setting is first shortened. This device's own state, not a setting, so
+    /// config.json never carries it. One that can't be read keeps the
+    /// originals: none is deleted on a guess.
+    static let olderBooksPreference = StoredPreference<AudioOriginalPolicy?>(
+        key: "recordingOriginalPolicyOfOlderBooks",
+        read: { store, key in
+            guard let noted = store.object(forKey: key) else { return nil }
+            return (noted as? String).flatMap { try? JSONDecoder().decode(AudioOriginalPolicy.self, from: Data($0.utf8)) } ?? .keep
+        },
+        write: { policy, store, key in
+            guard let policy else { return store.removeObject(forKey: key) }
+            guard let json = try? JSONEncoder().encode(policy) else { return }
+            store.set(String(decoding: json, as: UTF8.self), forKey: key)
+        }
+    )
+
+    /// The policy of an original whose book records none, the last of the
+    /// three `effective(own:atLastEdit:global:)` looks at: the setting of
+    /// this device, or the longer one it had before.
+    static func forOlderBooks(in store: UserDefaults) -> AudioOriginalPolicy {
+        let current = global(in: store)
+        return olderBooksPreference.read(from: store).map(current.orLonger) ?? current
+    }
+
+    /// Notes the policy `store` holds now, just before the global policy
+    /// becomes `new`, when `new` keeps originals for less time. What is
+    /// noted only ever grows longer.
+    private static func noteForOlderBooks(changingTo new: AudioOriginalPolicy, in store: UserDefaults) {
+        let current = global(in: store)
+        guard new.daysKept < current.daysKept else { return }
+        let longest = forOlderBooks(in: store)
+        guard longest != olderBooksPreference.read(from: store) else { return }
+        olderBooksPreference.write(longest, to: store)
+    }
+
+    /// Whichever of this policy and `other` keeps an original longer.
+    private func orLonger(_ other: AudioOriginalPolicy) -> AudioOriginalPolicy {
+        other.daysKept > daysKept ? other : self
+    }
+
+    /// How many days this policy keeps an original after the last edit:
+    /// none for `delete`, and without end for `keep`.
+    private var daysKept: Double {
+        switch self {
+        case .keep: return .infinity
+        case .delete: return 0
+        case .deleteAfter(let days): return days
+        }
     }
 }
 

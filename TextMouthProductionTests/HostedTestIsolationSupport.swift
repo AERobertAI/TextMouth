@@ -107,6 +107,7 @@ struct UserPreferenceFingerprint: Equatable, CustomStringConvertible {
         "recordingLevelAnnouncementSeconds",
         "recordingOriginalPolicy",
         "recordingOriginalDays",
+        "recordingOriginalPolicyOfOlderBooks",
         "NSQuitAlwaysKeepsWindows",
         "sleepTimer.lastUsedDuration",
         "customKeyboardBindings",

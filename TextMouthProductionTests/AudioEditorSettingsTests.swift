@@ -48,6 +48,34 @@ final class AudioEditorSettingsTests: XCTestCase {
         XCTAssertTrue(model.session.canUndo)
     }
 
+    /// Audio Info names the policy an original really follows. One kept by a
+    /// TextMouth that recorded no setting with it stays as long as the
+    /// longest setting since, which a shorter one chosen now doesn't change;
+    /// a book with no original yet takes the setting as it stands, which its
+    /// first save will record.
+    func testAudioInfoNamesWhatAnOlderOriginalFollows() async throws {
+        let older = try AudioEditorTestBook.ramp(seconds: 2, for: self)
+        let file = older.book.bookFileURL.lastPathComponent
+        let kept = try AudioEditPackage.keepOriginal(ofAudioFile: file, inPackage: older.package, at: Date())
+        try AudioEditHistoryStore.write(
+            AudioEditHistory(files: [AudioEditList(audioFile: file, original: kept)]),
+            source: .noRecord,
+            toPackage: older.package,
+            bookFile: file
+        )
+        let untouched = try AudioEditorTestBook.ramp(seconds: 2, named: "Ferry Notes.wav", for: self)
+
+        for (fixture, expected) in [(older, AudioOriginalPolicy.deleteAfter(days: 30)), (untouched, .deleteAfter(days: 2))] {
+            let harness = try await EditorHarness.open(fixture, for: self)
+            let model = harness.model
+            AudioOriginalPolicy.saveGlobal(.deleteAfter(days: 30), in: harness.store)
+            AudioOriginalPolicy.saveGlobal(.deleteAfter(days: 2), in: harness.store)
+            XCTAssertNil(model.session.policyAtLastEdit)
+            XCTAssertEqual(model.globalPolicy, expected, fixture.book.title)
+            model.windowClosed()
+        }
+    }
+
     // MARK: - The Two Switches
 
     /// Both switches are on until turned off, and the group's model reads

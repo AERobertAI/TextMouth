@@ -351,6 +351,78 @@ final class AudioOriginalPolicyTests: XCTestCase {
         XCTAssertEqual(plain.effectivePolicy(global: .keep), .keep)
     }
 
+    // MARK: - The Originals of Older Books (FR93)
+
+    /// A book that records no setting follows the longest-keeping one this
+    /// device has had, however the setting moved since, while what is saved
+    /// now takes the setting as it stands. Nothing is noted until a setting
+    /// is shortened, and config.json never carries the note.
+    func testOlderBooksFollowTheLongestSettingThisDeviceHasHad() {
+        let store = makeSandboxedPreferences("older-originals")
+        let note = AudioOriginalPolicy.olderBooksPreference
+        XCTAssertEqual(AudioOriginalPolicy.forOlderBooks(in: store), .standard)
+
+        // Each setting in turn, and what the older books follow after it.
+        let steps: [(set: AudioOriginalPolicy, older: AudioOriginalPolicy)] = [
+            (.deleteAfter(days: 30), .deleteAfter(days: 30)),
+            (.deleteAfter(days: 29), .deleteAfter(days: 30)),
+            (.deleteAfter(days: 3), .deleteAfter(days: 30)),
+            (.deleteAfter(days: 60), .deleteAfter(days: 60)),
+            (.delete, .deleteAfter(days: 60)),
+            (.keep, .keep),
+            (.deleteAfter(days: 2), .keep),
+        ]
+        for (index, step) in steps.enumerated() {
+            AudioOriginalPolicy.saveGlobal(step.set, in: store)
+            XCTAssertEqual(AudioOriginalPolicy.global(in: store), step.set)
+            XCTAssertEqual(AudioOriginalPolicy.forOlderBooks(in: store), step.older, "after step \(index), \(step.set)")
+            if index == 0 { XCTAssertNil(note.read(from: store), "a longer setting left a note") }
+        }
+        XCTAssertTrue(ConfigService.AppConfig.Portability.localStoreKeys.contains(note.key))
+        XCTAssertFalse(AudioEditingPreferences.keys.contains(note.key))
+    }
+
+    /// A note that can't be read keeps the originals: none is deleted on a
+    /// guess. With no note, the setting alone decides.
+    func testANoteThatCannotBeReadKeepsTheOlderOriginals() {
+        let store = makeSandboxedPreferences("older-originals-unreadable")
+        let note = AudioOriginalPolicy.olderBooksPreference
+        for unreadable in ["{ not json", #"{"choice":"forever"}"#] {
+            store.set(unreadable, forKey: note.key)
+            XCTAssertEqual(AudioOriginalPolicy.forOlderBooks(in: store), .keep, unreadable)
+        }
+        store.set(7, forKey: note.key)
+        XCTAssertEqual(AudioOriginalPolicy.forOlderBooks(in: store), .keep)
+        note.write(nil, to: store)
+        XCTAssertEqual(AudioOriginalPolicy.forOlderBooks(in: store), .standard)
+    }
+
+    /// Passing through a short time on the way to a longer one deletes
+    /// nothing. A listener goes from Keep to a number of days, which begins
+    /// at 1, and on to 30, one day at a time; a sweep runs after each step,
+    /// as a launch or a save finishing then would run one. The take of a
+    /// recording whose book records no setting, last edited 20 days ago,
+    /// stays throughout, and after the setting is shortened again.
+    @MainActor
+    func testPassingThroughAShortSettingDeletesNoOlderOriginal() throws {
+        let store = TextMouthRuntime.current.preferences
+        preservePreferences(AudioOriginalPolicy.preferenceKeys + [AudioOriginalPolicy.olderBooksPreference.key])
+        AudioOriginalPolicy.saveGlobal(.deleteAfter(days: 1), in: store)
+        AudioOriginalPolicy.saveGlobal(.keep, in: store)
+        AudioOriginalPolicy.olderBooksPreference.write(nil, to: store)
+        let settings = AudioEditingSettingsModel(store: store, locate: { nil })
+        let (model, _, package) = try makeLibraryWithRecording(policy: nil)
+        let now = Self.saved.addingTimeInterval(20 * Self.day)
+
+        settings.choice = .deleteAfterDays
+        XCTAssertEqual(settings.days, 1)
+        for days in [1, 2, 3, 15, 29, 30, 7] {
+            settings.days = days
+            XCTAssertEqual(sweepInBackground(model, now: now)?.removed, 0, "\(days) days deleted the take")
+        }
+        XCTAssertTrue(hasTake(package))
+    }
+
     /// A history the sweep cannot trust, damaged or from a later version,
     /// deletes no original.
     func testAHistoryTheSweepCannotTrustIsLeftAlone() throws {
@@ -462,6 +534,12 @@ final class AudioOriginalPolicyTests: XCTestCase {
         settings.applyConfigChanges(try config(#"{"recordingOriginalPolicy": "keep", "recordingOriginalDays": 30}"#))
         XCTAssertEqual(AudioOriginalPolicy.global(in: store), .keep)
         XCTAssertEqual(AudioOriginalPolicy.daysPreference.read(from: store), 30)
+
+        // A shorter time in an edited file is noted for the older books, as one chosen in Settings is.
+        settings.applyConfigChanges(try config(#"{"recordingOriginalPolicy": "deleteAfterDays"}"#))
+        XCTAssertEqual(AudioOriginalPolicy.global(in: store), .deleteAfter(days: 30))
+        XCTAssertEqual(AudioOriginalPolicy.forOlderBooks(in: store), .keep)
+        settings.applyConfigChanges(try config(#"{"recordingOriginalPolicy": "keep"}"#))
 
         let unusable = try config(#"{"recordingOriginalPolicy": "forever", "recordingOriginalDays": 1000}"#)
         XCTAssertEqual(unusable.recordingOriginalPolicy, "")
