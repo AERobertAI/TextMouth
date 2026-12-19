@@ -97,8 +97,10 @@ enum MarkdownCacheService {
     final class BatchWrite {
         private var journal: RereadJournal?
         private var previous: (text: PackageFileBeforeInstall, index: PackageFileBeforeInstall)?
-        private var written: FileStamp?
-        private var publish: (() -> Void)?
+        /// Our write, once it is in place: the stamp it left, when, and whether it replaced an edit that travels by sync.
+        private var written: (stamp: FileStamp?, date: Date, dropsEdit: Bool)?
+        /// What the book's Edit Text session, if one is open, knew of its files before our write.
+        private var baseline: BookTextBaseline?
         private let access: MaintenanceFileAccess
 
         /// The batch's cloud policy applies to backups as well as source reads.
@@ -114,28 +116,41 @@ enum MarkdownCacheService {
             let index = PackageFileBeforeInstall(TextMouthPaths.contentIndexPath(in: book.tmbDirectory))
             journal = try RereadJournal.begin(for: book, text: text, index: index, batchDigest: digest)
             previous = (text, index)
+            baseline = BookTextEditSessions.shared.baseline(of: book.id)
         }
 
-        /// Postpone the editor's baseline and the sync drop until the record is durable.
-        fileprivate func didWrite(_ stamp: FileStamp?, publish: @escaping () -> Void) {
-            written = stamp
-            self.publish = publish
+        /// Our text is in place. The sync drop waits until the record is durable.
+        fileprivate func didWrite(_ stamp: FileStamp?, dropsEdit: Bool) {
+            written = (stamp, Date(), dropsEdit)
         }
 
         /// End the journal on every normal exit. Restore only files that still hold
         /// our write, leaving an intervening save by the user's editor alone.
         func finish(_ book: Book, committed: Bool) {
             if committed {
-                publish?()
+                // Dated by the write, so that an edit saved since is the newer one on every device.
+                if let written, written.dropsEdit {
+                    EditedTextTravel.noteDropped(in: book.tmbDirectory, at: written.date)
+                }
             } else if let previous, let written {
                 PackageFileBeforeInstall.putBack(
-                    [(previous.text, written), (previous.index, FileStamp(of: previous.index.url))],
+                    [(previous.text, written.stamp), (previous.index, FileStamp(of: previous.index.url))],
                     of: book, after: "the cache update", logTag: RereadJournal.logTag // l10n: no (debug log)
                 )
-                // If the disk filled up or went away during rollback, leave the backup
-                // for launch recovery. A newer save by the editor supersedes the journal.
-                let current = FileStamp(of: previous.text.url)
-                if (current == nil || current == written) && !previous.text.isAsItWas { return }
+                if previous.text.isAsItWas {
+                    // The session was told of our text, and goes by the old one again.
+                    if let old = previous.text.keptBytes {
+                        let before = baseline.flatMap { files in
+                            files.source.map { TextCacheFingerprint(source: $0, cache: files.cache) }
+                        }
+                        BookTextEditSessions.shared.textRebuilt(book, writing: old, fingerprint: before)
+                    }
+                } else {
+                    // If the disk filled up or went away, then or as we wrote, leave the backup
+                    // for launch recovery. A newer save by the editor supersedes the journal.
+                    let current = FileStamp(of: previous.text.url)
+                    if written.stamp == nil || current == nil || current == written.stamp { return }
+                }
             }
             journal?.finish()
         }
@@ -360,16 +375,15 @@ enum MarkdownCacheService {
         ReadingTextCache.shared.remove(bookID: book.id)
         var index = parsed.contentIndex
         index.textCacheFingerprint = fingerprint(source: sourceFingerprint, digest: digest, at: cachePath)
-        // A failed write must not drop a traveling edit or change an editor's baseline.
-        let writtenFingerprint = index.textCacheFingerprint
-        let publish = {
-            if dropsEdit { EditedTextTravel.noteDropped(in: book.tmbDirectory) }
-            edits.textRebuilt(book, writing: bytes, fingerprint: writtenFingerprint)
-        }
+        // The user's next save is checked against the text just written, from now on: a check
+        // made before a batch saves its record would take that text for an edit.
+        edits.textRebuilt(book, writing: bytes, fingerprint: index.textCacheFingerprint)
+        // An edit that travels is dropped on the listener's other devices too (FU26),
+        // but never for a text that was not written or may yet be undone.
         if let batch {
-            batch.didWrite(writtenFingerprint?.cache.stamp ?? FileStamp(of: cachePath), publish: publish)
-        } else {
-            publish()
+            batch.didWrite(index.textCacheFingerprint?.cache.stamp ?? FileStamp(of: cachePath), dropsEdit: dropsEdit)
+        } else if dropsEdit {
+            EditedTextTravel.noteDropped(in: book.tmbDirectory)
         }
         let content = DocumentContent(
             title: parsed.title, author: parsed.author, chapters: parsed.chapters, contentIndex: index

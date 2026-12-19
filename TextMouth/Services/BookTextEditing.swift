@@ -570,6 +570,8 @@ final class BookTextEditSessions: Sendable {
     /// is forgotten. A copy kept of text the user had saved there
     /// (`permitTextRebuild(of:writing:)`) is reported, for VoiceOver to say
     /// where it is. `fingerprint` is what the rebuild recorded, when it could.
+    /// A batch that could not save its record tells the session the same way
+    /// of the text it put back (`MarkdownCacheService.BatchWrite`).
     func textRebuilt(_ book: Book, writing bytes: Data, fingerprint: TextCacheFingerprint?) {
         guard isEditing(book.id) else { return }
         // The rebuilt text is the one the next edit taken replaces. An

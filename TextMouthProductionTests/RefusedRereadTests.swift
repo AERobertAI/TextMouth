@@ -398,6 +398,52 @@ final class RefusedRereadTests: XCTestCase {
         XCTAssertEqual(row.editedText, book.editedText)
     }
 
+    /// An Edit Text session open on a book that Redo reads again checks content.md between the new text's write and its record's, as it
+    /// does when a reader opens the book just then. It finds no edit there, nor after a failed save put the old text back, when the
+    /// session is as it was: the book's file changed since it began, which an edit saved later must still hear.
+    @MainActor
+    func testAnOpenEditTextSessionNeverTakesABatchsTextForAnEdit() async throws {
+        for savesItsRecord in [true, false] {
+            let book = try makeBook(savesItsRecord ? "Edited" : "Edited, not saved", file: goodFile())
+            let cache = MarkdownCacheService.cacheURL(for: book)
+            if !savesItsRecord {
+                try FileManager.default.createDirectory(
+                    at: TextMouthPaths.bookInfoPath(in: book.tmbDirectory), withIntermediateDirectories: false
+                )
+            }
+            var baseline = try BookTextEditSessions.baseline(of: book, access: .live).get()
+            baseline.source = FileFingerprint(stamp: FileStamp(byteCount: 1, modificationTimeNanoseconds: 1), digest: "an earlier file")
+            BookTextEditSessions.shared.begin(book.id, .init(baseline: baseline, report: { _, _ in }))
+            defer { BookTextEditSessions.shared.end(book.id) }
+            // The batch asks whether the book's files are in the cloud once more before it saves the record.
+            let foundNoEdit = OSAllocatedUnfairLock<Bool?>(initialState: nil)
+            let access = MaintenanceFileAccess(isDataless: { _ in
+                if foundNoEdit.withLock({ $0 }) == nil, let now = try? Data(contentsOf: cache), now != Data(Self.keptText.utf8) {
+                    let answer = Self.findsNoEdit(of: book)
+                    foundNoEdit.withLock { $0 = answer }
+                }
+                return false
+            })
+            let model = LibraryViewModel(initializeServices: false)
+            model.library = Library(books: [book])
+
+            let outcome = await model.redoAllTextExtractionReturningOutcome(access: access)
+
+            XCTAssertEqual(outcome?.message?.contains(book.title), !savesItsRecord, "\(String(describing: outcome))")
+            XCTAssertEqual(foundNoEdit.withLock { $0 }, true, "\(book.title): the batch's text was taken for an edit, or no check was made")
+            XCTAssertTrue(Self.findsNoEdit(of: book), "\(book.title): after the batch")
+            XCTAssertEqual(BookTextEditSessions.shared.baseline(of: book.id) == baseline, !savesItsRecord, book.title)
+            XCTAssertEqual(text(of: book) == Self.keptText, !savesItsRecord, book.title)
+            XCTAssertNil(model.bookByID(book.id)?.editedText, book.title)
+        }
+    }
+
+    /// Whether the Edit Text session open on `book` finds its content.md without an edit.
+    private static func findsNoEdit(of book: Book) -> Bool {
+        if case .readAsUsual = BookTextEditSessions.shared.settlePendingEdit(of: book) { return true }
+        return false
+    }
+
     /// Stop after the writer returned, before the batch could commit or roll back.
     /// The normal launch recovery should see the journal and put the old bytes back.
     @MainActor
