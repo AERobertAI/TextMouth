@@ -268,37 +268,38 @@ enum WebFetcher {
     /// own title is read: the stem of the file name its answer suggests
     /// (its Content-Disposition's, else the last part of its address),
     /// else its server's host; made a plain file name
-    /// (`plainFileNameStem(_:)`), then `fileExtension`.
+    /// (`plainFileNameStem(_:before:)`), then `fileExtension`.
     static func fileName(headers: WebContentType.Headers, fileExtension: String) -> String {
         let suggested = WebContentType.dispositionFilename(headers.contentDisposition)
             ?? headers.finalURL.lastPathComponent.removingPercentEncoding
             ?? ""
-        var stem = plainFileNameStem((suggested as NSString).deletingPathExtension)
+        let suffix = "." + fileExtension
+        var stem = plainFileNameStem((suggested as NSString).deletingPathExtension, before: suffix)
         if stem.isEmpty {
-            stem = plainFileNameStem(headers.finalURL.host ?? "Web Page") // l10n: no (a file name made when an address names none)
+            stem = plainFileNameStem(headers.finalURL.host ?? "Web Page", before: suffix) // l10n: no (a file name made when an address names none)
         }
-        return stem + "." + fileExtension
+        return stem + suffix
     }
 
-    /// `name` as a file name's stem: without what a file name can't hold
-    /// (control and format characters, slashes, colons, backslashes), the
-    /// white space around it, or the dots it starts with (a hidden file,
-    /// which a package's reader passes over, and "." and ".."), and cut,
-    /// at whole characters, to 80 characters and `longestNameStemBytes`
-    /// bytes. Empty when nothing is left.
-    private static func plainFileNameStem(_ name: String) -> String {
+    /// `name` as the stem of a file name that ends in `suffix`: without what
+    /// a file name can't hold (control and format characters, slashes,
+    /// colons, backslashes, and marks past the most it holds in a row, B44),
+    /// the white space around it, or the dots it starts with (a hidden file,
+    /// which a package's reader passes over, and "." and ".."), and cut, at
+    /// whole characters, to 80 characters, `longestNameStemBytes` bytes, and
+    /// what `suffix` leaves of a file name's limit (`FileNameLength`), which
+    /// only a name its decomposition lengthens can reach. Empty when nothing
+    /// is left.
+    private static func plainFileNameStem(_ name: String, before suffix: String) -> String {
         var kept = String(String.UnicodeScalarView(name.unicodeScalars.filter {
             !CharacterSet.controlCharacters.contains($0) && !"/:\\".unicodeScalars.contains($0)
-        })).trimmingCharacters(in: .whitespaces)
+        })).droppingMarksAFileNameRefuses().trimmingCharacters(in: .whitespaces)
         while kept.hasPrefix(".") {
             kept.removeFirst()
         }
-        var stem = ""
-        for character in kept.prefix(80) {
-            guard stem.utf8.count + character.utf8.count <= longestNameStemBytes else { break }
-            stem.append(character)
-        }
-        return stem.trimmingCharacters(in: .whitespaces)
+        var room = FileNameLength.limit - FileNameLength(of: suffix)
+        room.bytes = min(room.bytes, longestNameStemBytes)
+        return kept.prefix(80).fileNamePrefix(within: room).trimmingCharacters(in: .whitespaces)
     }
 
     /// The SHA-256 digest of the file at `url`, in hexadecimal, read in
