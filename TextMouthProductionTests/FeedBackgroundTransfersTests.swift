@@ -11,7 +11,7 @@ import XCTest
 /// reaches the network, or waits a guessed time: each wait is for the work it
 /// waits on, the transfers' readiness (`FeedBackgroundTransfers.ready()`),
 /// the main actor's turn (`mainActorRan()`), what is to come of it
-/// (`waitFor(_:)`), or an expectation.
+/// (`eventually(timeout:_:)`), or an expectation.
 @MainActor
 final class FeedBackgroundTransfersTests: XCTestCase {
 
@@ -1027,8 +1027,9 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         XCTAssertEqual(first.requestAllowsCellular, true)
 
         PhoneDefaults.setDownloadsFeedsOnCellular(false, in: preferences)
-        await waitFor("the transfer starts over") { world.session.made.count == 2 }
+        let startedOver = await eventually(timeout: 15) { world.session.made.count == 2 }
 
+        XCTAssertTrue(startedOver, "the transfer hadn't started over 15 seconds after the switch changed")
         XCTAssertTrue(first.isCancelled)
         XCTAssertEqual(world.session.made.last?.requestAllowsCellular, false)
         world.transfers.keep([])
