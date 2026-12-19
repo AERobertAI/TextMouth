@@ -33,6 +33,18 @@ enum PhoneSettingsWording {
         InterfaceText.line("phoneSettings.navigationUnitHint", "What a book of this kind moves by until it has a unit of its own.")
     }
 
+    /// The additional skips on the reader's buttons.
+    static var secondSkip: String {
+        // Translators: Heading for the second pair of steps on the iPhone reader's skip buttons.
+        InterfaceText.line("phoneSettings.secondSkip", "Second skip")
+    }
+
+    /// Explain the two ways to use the extra step.
+    static var secondSkipHelp: String {
+        // Translators: The second skip is a named VoiceOver action and a menu item on each skip button.
+        InterfaceText.line("phoneSettings.secondSkipHelp", "Use the skip button’s VoiceOver actions or touch and hold the button.")
+    }
+
     // MARK: Sleep Timer
 
     /// The switch that lets a shake start an ended sleep timer again (FR55).
