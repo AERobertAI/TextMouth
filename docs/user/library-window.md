@@ -62,7 +62,7 @@ Unopened, as shipped, lists every book you have never opened, from every folder,
 So a podcast's back catalog never keeps it there.
 It replaces No Folder: the books in no folder, which No Folder listed, are at the top of the library in Folders.
 Recently Opened, as shipped, lists the ten books, episodes, and articles you opened last, and of each feed's episodes and articles only the one you opened last, which takes one of the ten places; it keeps the sort you chose for it under its old name, Recent.
-The Reading List lists the books you add to it, in the order you arrange (below).
+The [Reading List](library-reading-list.md#the-reading-list) shows the books you add to it in the order you arrange.
 
 ### The Feeds view
 <!-- id: choosing-feeds-view; keys: feed list, Sort feeds by Title, feedsSortMenuLabel, subscribed feeds; src: TextMouth/Models/LibraryViewPickerWording.swift, TextMouth/ViewModels/LibraryViewModel+Views.swift -->
@@ -133,8 +133,6 @@ Where the list shows an order you arrange, a folder in manual order or the Readi
 The first book offers Move Down alone, and a book alone in the list offers neither.
 The VoiceOver actions move the book one place and say where it now stands, as in "Dune, 3 of 12"; the context menu's items, and Move Book Up and Move Book Down from the Library menu or the keyboard, say which book the move passed, as in "Moved Dune above Almanac".
 Should the list change after the row offered a move it can no longer make, the action says so, as in "Dune can't move up."
-
-The Reading List is in [The Reading List](library-reading-list.md#the-reading-list).
 
 ## Edit Mode
 <!-- id: edit-mode; keys: select several books, Select All, Deselect All, Exit edit mode, Command-E, toggleEditMode; src: TextMouth/Views/Library/LibrarySubviews.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/Models/KeyboardShortcut.swift -->

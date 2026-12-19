@@ -37,7 +37,8 @@ An import in progress.
   A tar archive, a compressed tar, and a .cbt take it too (see [Imports: tar archives and compressed files](imports-tar.md)).
   A collection, protected or too large for a stand-in, is made ready by `CollectionArchive` first (see [Password-protected books](protected-books.md#protected-and-large-collections)).
   A ZIP batch reads each book's checksum once, for its duplicate check, and hands it to the book's import (importFileWithReport(from:checksum:toFolder:observer:)).
-- How others observe it: LibraryViewModel adds the published book to the library, unless the library already holds a copy, and the overlay shows how far the import has got (import progress, below); every question an import raises waits its turn in one queue (import questions, below).
+- How others observe it: LibraryViewModel adds the published book to the library, unless the library already holds a copy, and the overlay shows how far the import has got (import progress, below).
+  Every [import question](imports-duplicates.md#import-questions) waits its turn in one queue.
 - The manifest's check (FR15): an archive whose manifest.json is found (AudioManifestLocation.find(in:)) is checked in a step of its own, Reading its manifest (ImportStep.readingManifest), after extraction and before the book is read.
   AudioManifestCheck.checkedManifest(at:audioFolder:) stops at the first problem, in the order a person fixes them, with an AudioManifestProblem whose sentence begins "manifest.json".
   Only the import checks; every later read is lenient (AudioManifest.read(inAudioFolder:)).
@@ -118,8 +119,6 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
   The next words wait for that (`isSayingWords`), and those it was cut off in go back in front (`ImportWordsToTell.putBack(_:)`), as often as `ImportEndWords.sayingsLeft` allows.
   The end of a book that its reader or the reading list tells of too is said once.
 - A refused package is deleted only if it is the very directory this import made (`ImportedBook.packageIsOwnCopy`, checking captured directory identity, links, and library ownership).
-
-Import questions are in [Imports: duplicates](imports-duplicates.md#import-questions).
 
 ## Packages and originals
 <!-- id: packages-originals; keys: tmb, package import, reinstate, original file, Trash, ID collision, add back; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Models/RemovedFromLibraryMarker.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/Services/BookTextEditing.swift -->

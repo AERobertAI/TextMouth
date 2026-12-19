@@ -87,7 +87,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
   - [Building the iOS app](docs/developer/building-ios.md): type-checks, GitHub builds, the simulator.
   - [The heavy-work lock](docs/developer/heavy-work-lock.md): one heavy job at a time, and its guards.
   - [Release builds](docs/developer/building-release.md): the size settings, their profiles, and the Release golden tests.
-- [Testing TextMouth](docs/developer/testing.md): the hosted suite, baselines, cloud tests.
+- [Testing TextMouth](docs/developer/testing.md): the hosted suite and baselines.
   - [Reusable test tools](docs/developer/testing-tools.md): the `Scripts/test/` tools.
   - [Testing the libraries](docs/developer/testing-libraries.md): the host-free bundle, and where a test goes.
   - [Document goldens](docs/developer/testing-goldens.md): goldens, and the rich text, Word, and ODT tests.
@@ -102,7 +102,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
   - [Testing the iPhone app](docs/developer/testing-iphone.md): the phone area, the two iOS test targets.
   - [Mac tests the iPhone shares](docs/developer/testing-iphone-shared.md): shared test files, fences, the iPhone-only classes.
   - [VoiceOver tests on GitHub](docs/developer/testing-voiceover.md): what runs, what works, never on this Mac.
-  - [Testing library sync](docs/developer/testing-sync.md): the sync area, two devices, the log.
+  - [Testing library sync](docs/developer/testing-sync.md): two devices, the log, real cloud drives.
   - [The iPhone accessibility audit](docs/developer/testing-iphone-audit.md): the audit, its accepted findings, the UI tests.
 - [Translating TextMouth](docs/developer/translation.md): the translation tools, the glossary, and the rules.
 - [The interface languages](docs/developer/translation-languages.md): each language's letters, address, plurals, and doubts.

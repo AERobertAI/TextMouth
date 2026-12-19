@@ -1325,7 +1325,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
 ### Files built to stall an import
 - A Word, EPUB, DAISY, SSML, OpenDocument text, Word 2003 XML, or PEF file can hold one start tag with thousands of attributes, which takes the system's XML reader longer the more it holds, minutes for a tag of 200,000.
   TextMouth now refuses a tag with more than 1,024 attributes, 27 times the most any real file in its collection has, before reading it, as damaged: "The file “word/document.xml” in this document is damaged or incomplete: it has a tag with too many attributes for TextMouth to read safely.
-  Get a fresh copy of the document, then import it again." An EPUB says "this EPUB book", a DAISY book "this DAISY book", and an SSML file "This SSML file is damaged or incomplete: it has a tag with too many attributes for TextMouth to read safely." See [Adding books](import-progress-and-errors.md).
+  Get a fresh copy of the document, then import it again." An EPUB says "this EPUB book", a DAISY book "this DAISY book", and an SSML file "This SSML file is damaged or incomplete: it has a tag with too many attributes for TextMouth to read safely." See [XML parts](import-errors-formats.md#xml-parts-textmouth-cant-safely-read).
 - The limit on the length of a start tag, one million bytes in OpenDocument text and Word 2003 XML, is gone, since the length of a tag costs nothing: only its attributes do.
   A Word document that holds a picture's data in one very long attribute (`o:gfxdata`, 267 KB in a government form) reads, and so do the words after a picture whose data passes 10 MB once encoded (a photo of about 7.5 MB), which the system's XML reader stopped at, losing every word after it.
 - A Word, EPUB, DAISY, or SSML file whose document type declaration defines entities of its own is refused, where only the declaration's presence was a problem for OpenDocument text and Word 2003 XML before:
@@ -1407,7 +1407,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
   - Markup nested thousands of levels deep overflowed the stack of an import.
   - A document of millions of tags filled the Mac's memory, since each tag takes a kilobyte or two however few bytes it has.
 - TextMouth now looks through the markup once before it reads it, and again at the tree it makes. A broken declaration is read as nothing, with the words around it, and no sentence is spoken.
-- Markup that passes a limit is refused with a sentence that says what is wrong and what to do, and never calls the file damaged, since it may not be (see [Adding books](import-progress-and-errors.md)):
+- Markup that passes a limit is refused with a sentence that says what is wrong and what to do, and never calls the file damaged, since it may not be (see [Markup limits](import-errors-formats.md#markup-textmouth-cant-safely-read)):
   - More than 128 levels deep: "This file's markup nests more than 128 levels deep, which TextMouth can't read safely. Get another copy of the file, or save it in another format, then import it again."
   - Too much markup in one document: "One document in this file holds too much markup for TextMouth to read without running out of memory. Divide the document into smaller files, then import them."
   - More than 1,000 attributes on one tag: "One tag in this file has more than 1,000 attributes, which TextMouth can't read safely. Get another copy of the file, or save it in another format, then import it again."
@@ -1430,7 +1430,8 @@ Every version of TextMouth, newest first, and what changed for you in each.
   A page list that a machine made to approximate pages is not read as pages.
 - A copy-protected book is refused, never read, and TextMouth never tries to remove the protection: "This Kindle book is copy-protected, and TextMouth can't read copy-protected books."
   A book with no flowing text, such as a fixed-layout book, a print replica, a comic, a magazine, a children's book, or a notebook, is refused with "This Kindle book has no flowing text to read, such as a comic or a print replica, so TextMouth can't read it."
-  A Kindle Create package (.kpf) is refused with "This file is a Kindle Create package, which TextMouth can't read yet." [Adding books](import-progress-and-errors.md) gives every sentence.
+  A Kindle Create package (.kpf) is refused with "This file is a Kindle Create package, which TextMouth can't read yet."
+  See [KFX errors](import-errors-formats.md#kfx-kindle-books-that-cant-be-read).
 
 ### OpenDocument text and Word 2003 XML
 - TextMouth reads OpenDocument text (.odt, .ott) and Word 2003 XML with code of its own, on the Mac as on iPhone, where Apple's textutil does not exist. On the Mac, textutil now reads only Word 6 and Word 95 documents, which iPhone still refuses.
@@ -1490,7 +1491,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - A book's chapters come from its own table of contents, the entries under a chapter being its headings, and a book with no table of contents is a chapter for each page break its maker wrote. What a book's head says about it is never read aloud.
 - Open Book… offers Kindle books, and Finder offers TextMouth in the Open With menu for them.
 - A copy-protected book is refused, never read: "This Kindle book is copy-protected, and TextMouth can't read copy-protected books." A book only in the newer KF8 format, as an .azw3 is, is refused for now, with "This Kindle book is in the newer KF8 format, which TextMouth can't read yet."
-  [Adding books](import-progress-and-errors.md) gives every sentence.
+  See [Kindle errors](import-errors-formats.md#kindle-books-that-cant-be-read).
 - Kindle books have no pages yet.
 
 ### Older versions
