@@ -750,7 +750,9 @@ private struct HeadingNavigatorRow: View, Equatable {
         .voiceOverActions(commands)
         // The sheet's one VoiceOver target: the current heading when there
         // is one, and still that row if playback moves on to another.
-        .modifier(InitialVoiceOverFocusModifier(isTarget: isInitialFocusTarget, defaultFocus: initialFocus))
+        .modifier(InitialVoiceOverFocusModifier(
+            isTarget: isInitialFocusTarget, defaultFocus: initialFocus, returnsVoiceOverOnClose: true
+        ))
         .contextMenu {
             ForEach(Array(commands.enumerated()), id: \.offset) { _, command in
                 Button(command.name, action: command.perform)

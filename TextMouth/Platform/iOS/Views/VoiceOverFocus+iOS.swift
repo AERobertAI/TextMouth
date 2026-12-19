@@ -253,26 +253,22 @@ struct VoiceOverArrivalRunner: UIViewControllerRepresentable {
     }
 }
 
-/// Marks the one element of a window, sheet or screen that VoiceOver should land on first, and begins VoiceOver's
-/// arrival there once the screen has appeared (`VoiceOverLanding`). `defaultFocus` is the state of the screen's
-/// `voiceOverDefaultFocus(_:)`, when it has one, so that the system lands there by itself.
+/// The Mac's mark of the one element of a window or sheet that VoiceOver should land on first, for the shared views that
+/// carry it. On the iPhone it only sets the identifier, as it always has: the iPhone's own screens name their control
+/// with `voiceOverLands(on:_:reveal:)`, and a shared view shown on the iPhone gains a landing only when it is given one.
 struct InitialVoiceOverFocusModifier: ViewModifier {
     /// Whether the modified element is the one.
     let isTarget: Bool
-    /// The focus state the screen's root declared its default focus with; nil for the element's own.
+    /// The Mac's default-focus state; unused on the iPhone.
     var defaultFocus: AccessibilityFocusState<Bool>.Binding?
+    /// Whether the Mac returns VoiceOver to where it stood when this sheet closes; unused on the iPhone.
+    var returnsVoiceOverOnClose = false
 
-    /// Whether VoiceOver is on the element, when the screen gave no state of its own.
-    @AccessibilityFocusState private var isFocused: Bool
-
+    /// Sets `voiceOverFocusID` on the target; any other element is unchanged.
     @ViewBuilder
     func body(content: Content) -> some View {
         if isTarget {
-            let focus = defaultFocus ?? $isFocused
-            content
-                .accessibilityIdentifier(voiceOverFocusID)
-                .accessibilityFocused(focus)
-                .background(VoiceOverArrivalRunner { VoiceOverLanding.shared.arrive(at: .state(focus, true)) }.accessibilityHidden(true))
+            content.accessibilityIdentifier(voiceOverFocusID)
         } else {
             content
         }

@@ -100,13 +100,14 @@ final class VoiceOverLandingTests: XCTestCase {
     /// A sheet closes and VoiceOver comes back elsewhere: it is sent once to where it stood when the sheet began.
     func testAfterASheetVoiceOverGoesBackToWhereItStood() {
         let place = Place()
-        let sheet = Place()
+        let sheet = Place().returnsVoiceOver()
         defer {
             place.window.close()
             sheet.window.close()
         }
         VoiceOverLanding.shared.voiceOverLanded(on: place.other)
         VoiceOverLanding.shared.sheetBegins(over: place.window)
+        VoiceOverLanding.shared.noteSheet(sheet.window, over: place.window)
         VoiceOverLanding.shared.voiceOverLanded(on: sheet.other)
         VoiceOverLanding.shared.sheetEnded(over: place.window)
         XCTAssertEqual(moves, [], "VoiceOver was asked before it had come back to the window")
@@ -117,12 +118,33 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertEqual(moves, [place.other], "The listener moved away and was sent back")
     }
 
+    /// A sheet that never asked for it closes: VoiceOver is left wherever it comes back, as before B104.
+    func testAfterASheetThatDidNotAskNothingIsAsked() {
+        let place = Place()
+        let sheet = Place()
+        defer {
+            place.window.close()
+            sheet.window.close()
+        }
+        VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+        VoiceOverLanding.shared.sheetBegins(over: place.window)
+        VoiceOverLanding.shared.voiceOverLanded(on: sheet.other)
+        VoiceOverLanding.shared.sheetEnded(over: place.window)
+        VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+        XCTAssertEqual(moves, [], "A sheet that was not named sent VoiceOver somewhere when it closed")
+    }
+
     /// A sheet closes and VoiceOver comes back by itself to where it stood: nothing is asked.
     func testAfterASheetAReturnByItselfAsksNothing() {
         let place = Place()
-        defer { place.window.close() }
+        let sheet = Place().returnsVoiceOver()
+        defer {
+            place.window.close()
+            sheet.window.close()
+        }
         VoiceOverLanding.shared.voiceOverLanded(on: place.other)
         VoiceOverLanding.shared.sheetBegins(over: place.window)
+        VoiceOverLanding.shared.noteSheet(sheet.window, over: place.window)
         VoiceOverLanding.shared.sheetEnded(over: place.window)
         VoiceOverLanding.shared.voiceOverLanded(on: place.other)
         XCTAssertEqual(moves, [], "VoiceOver was sent to where it already stood")
@@ -133,9 +155,14 @@ final class VoiceOverLandingTests: XCTestCase {
         let place = Place()
         let third = NSButton(title: "Third", target: nil, action: nil)
         place.window.contentView?.addSubview(third)
-        defer { place.window.close() }
+        let sheet = Place().returnsVoiceOver()
+        defer {
+            place.window.close()
+            sheet.window.close()
+        }
         VoiceOverLanding.shared.voiceOverLanded(on: place.other)
         VoiceOverLanding.shared.sheetBegins(over: place.window)
+        VoiceOverLanding.shared.noteSheet(sheet.window, over: place.window)
         place.other.removeFromSuperview()
         VoiceOverLanding.shared.sheetEnded(over: place.window)
         VoiceOverLanding.shared.voiceOverLanded(on: third)
@@ -180,6 +207,12 @@ final class VoiceOverLandingTests: XCTestCase {
             content.addSubview(other)
             window.contentView = content
             if marksControl { mark() }
+        }
+
+        /// Says that this window is a sheet whose closing sees VoiceOver back, as its marked control does in the app.
+        func returnsVoiceOver() -> Place {
+            VoiceOverLanding.shared.voiceOverReturns(afterSheet: window)
+            return self
         }
 
         /// Gives the first control the mark `VoiceOverLanding` finds it by.

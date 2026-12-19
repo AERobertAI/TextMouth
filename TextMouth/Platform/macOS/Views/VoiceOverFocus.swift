@@ -106,12 +106,15 @@ enum VoiceOverFocusDiagnostics {
 /// Marks the one element of a window or sheet that VoiceOver should land on first, and begins VoiceOver's arrival there
 /// when the element reaches its window (`VoiceOverLanding`). The caller decides whether that is the first item, the
 /// current one, or another. `defaultFocus` is the state of the window's `voiceOverDefaultFocus(_:)`, when it has one, so
-/// that the system lands there by itself.
+/// that the system lands there by itself. `returnsVoiceOverOnClose`, on a sheet's control, has VoiceOver go back to
+/// where it stood in the window beneath when the sheet closes.
 struct InitialVoiceOverFocusModifier: ViewModifier {
     /// Whether the modified element is the one.
     let isTarget: Bool
     /// The focus state the window's root declared its default focus with; nil for none.
     var defaultFocus: AccessibilityFocusState<Bool>.Binding?
+    /// Whether VoiceOver is seen back to where it stood once this control's sheet has closed.
+    var returnsVoiceOverOnClose = false
 
     @ViewBuilder
     func body(content: Content) -> some View {
@@ -130,15 +133,20 @@ struct InitialVoiceOverFocusModifier: ViewModifier {
     private func marked(_ element: some View) -> some View {
         element
             .accessibilityIdentifier(voiceOverFocusID)
-            .background(VoiceOverFocus())
+            .background(VoiceOverFocus(returnsVoiceOverOnClose: returnsVoiceOverOnClose))
     }
 }
 
 /// The hidden view behind the one control of a window or sheet that VoiceOver should land on first: its arrival in a
 /// window starts that window's arrival (`VoiceOverLanding`). `InitialVoiceOverFocusModifier` places it.
 struct VoiceOverFocus: NSViewRepresentable {
+    /// Whether VoiceOver is seen back to where it stood once the control's sheet has closed.
+    var returnsVoiceOverOnClose = false
+
     func makeNSView(context: Context) -> VoiceOverFocusTriggerView {
-        VoiceOverFocusTriggerView()
+        let view = VoiceOverFocusTriggerView()
+        view.returnsVoiceOverOnClose = returnsVoiceOverOnClose
+        return view
     }
 
     func updateNSView(_ nsView: VoiceOverFocusTriggerView, context: Context) {}
@@ -146,6 +154,8 @@ struct VoiceOverFocus: NSViewRepresentable {
 
 /// `VoiceOverFocus`'s view. It draws nothing and only tells `VoiceOverLanding` once that the marked control is in a window.
 final class VoiceOverFocusTriggerView: NSView {
+    /// Whether VoiceOver is seen back to where it stood once this view's sheet has closed.
+    var returnsVoiceOverOnClose = false
     /// Whether this view has started an arrival: SwiftUI can move a view between windows, and VoiceOver is sent once.
     private var hasFired = false
 
@@ -155,9 +165,9 @@ final class VoiceOverFocusTriggerView: NSView {
         hasFired = true
         // A turn later: SwiftUI publishes the marked element after its views have reached the window. The window is held
         // weakly, so one that closes meanwhile is neither kept alive nor searched (PERF33).
-        DispatchQueue.main.async { [weak window] in
+        DispatchQueue.main.async { [weak window, returnsVoiceOverOnClose] in
             guard let window, window.hasContentForVoiceOverFocus else { return }
-            VoiceOverLanding.shared.markedElementAppeared(in: window)
+            VoiceOverLanding.shared.markedElementAppeared(in: window, returnsVoiceOverOnClose: returnsVoiceOverOnClose)
         }
     }
 }
@@ -172,8 +182,10 @@ final class VoiceOverFocusTriggerView: NSView {
 ///   VoiceOver's own landing there. On the control, nothing is asked. Elsewhere, VoiceOver is asked once to move.
 /// - **A marked control comes into a window VoiceOver is already in** (a book that has loaded, the row after a deleted
 ///   one): VoiceOver is asked at once, since no landing of its own will follow.
-/// - **A sheet closes.** The element VoiceOver stood on when the sheet began is remembered, and if VoiceOver comes back
-///   elsewhere it is asked once to go there; if that element has gone, to the window's marked control.
+/// - **A sheet closes** whose control asked for it (`returnsVoiceOverOnClose`: Headings and the Sleep Timer). The
+///   element VoiceOver stood on when the sheet began is remembered, and if VoiceOver comes back elsewhere it is asked
+///   once to go there; if that element has gone, to the window's marked control. After any other sheet nothing is
+///   asked, as before.
 ///
 /// A key or mouse press in the window ends its arrival: VoiceOver is then the listener's.
 @MainActor
@@ -222,6 +234,10 @@ final class VoiceOverLanding: NSObject {
     private var lastLanding: (element: WeakElement, window: WeakElement)?
     /// The element VoiceOver stood on when each window's sheet began.
     private var returnPoints: [ObjectIdentifier: WeakElement] = [:]
+    /// The sheets whose closing sees VoiceOver back to where it stood, held without keeping them.
+    private let returningSheets = NSHashTable<NSWindow>.weakObjects()
+    /// The windows over which such a sheet was open when it last began or was marked.
+    private let windowsToReturnTo = NSHashTable<NSWindow>.weakObjects()
     /// How many arrivals each window has had; it only goes up (`arrivalCount(of:)`).
     private var arrivalCounts: [ObjectIdentifier: Int] = [:]
     /// The monitor of the listener's keys and clicks, while an arrival is under way.
@@ -261,6 +277,12 @@ final class VoiceOverLanding: NSObject {
     @objc private func heardSheetBegin(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }
         sheetBegins(over: window)
+        // The sheet is attached once this notification has been dealt with: a turn later it says whether it is one
+        // that sees VoiceOver back.
+        DispatchQueue.main.async { [weak window] in
+            guard let window, let sheet = window.attachedSheet else { return }
+            VoiceOverLanding.shared.noteSheet(sheet, over: window)
+        }
     }
 
     /// AppKit says that the sheet over a window has closed.
@@ -297,8 +319,9 @@ final class VoiceOverLanding: NSObject {
     /// The marked control of `window` has come into it: the window's arrival begins, in place of any before. With
     /// VoiceOver off only the keyboard is seen to: a marked control that is a view, such as a text field, takes it, as
     /// it always did.
-    func markedElementAppeared(in window: NSWindow) {
+    func markedElementAppeared(in window: NSWindow, returnsVoiceOverOnClose: Bool = false) {
         arrivalCounts[ObjectIdentifier(window), default: 0] += 1
+        if returnsVoiceOverOnClose { voiceOverReturns(afterSheet: window) }
         if let field = Self.markedElement(in: window) as? NSView {
             window.makeFirstResponder(field)
         }
@@ -344,6 +367,14 @@ final class VoiceOverLanding: NSObject {
         if course.arrival.isOver { end(window) }
     }
 
+    /// `sheet` is one whose closing sees VoiceOver back to where it stood in the window beneath. Its marked control says
+    /// so as it comes, before or after the sheet is attached, so the window beneath is noted here if it is known already
+    /// and in `sheetEnded(over:)`'s check if not.
+    func voiceOverReturns(afterSheet sheet: NSWindow) {
+        returningSheets.add(sheet)
+        if let beneath = sheet.sheetParent { windowsToReturnTo.add(beneath) }
+    }
+
     /// A sheet begins over `window`: the element VoiceOver stands on there is where it should return.
     func sheetBegins(over window: NSWindow) {
         let stoodHere = lastLanding.flatMap { $0.window.element === window ? $0.element : nil }
@@ -356,10 +387,18 @@ final class VoiceOverLanding: NSObject {
     func sheetEnded(over window: NSWindow) {
         if lastLanding?.window.element !== window { lastLanding = nil }
         let remembered = returnPoints.removeValue(forKey: ObjectIdentifier(window))
+        // Only after a sheet that asked for it; the sheet is detached by now, so the window was noted while it was on.
+        guard windowsToReturnTo.contains(window) else { return }
+        windowsToReturnTo.remove(window)
         begin(in: window) { window in
             if let element = remembered?.element, Self.window(of: element) === window { return element }
             return Self.markedElement(in: window)
         }
+    }
+
+    /// `sheet` is attached over `window`: if it is one that sees VoiceOver back, the window is noted for its closing.
+    func noteSheet(_ sheet: NSWindow, over window: NSWindow) {
+        if returningSheets.contains(sheet) { windowsToReturnTo.add(window) }
     }
 
     /// The listener pressed a key or the mouse in `window`: its arrival is over.

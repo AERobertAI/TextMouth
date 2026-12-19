@@ -209,7 +209,8 @@ struct SleepTimerView: View {
                         minutes: minutes,
                         shouldRequest: shouldRequestInitialFocus
                     ),
-                    defaultFocus: $voiceOverIsOnFirstTimer
+                    defaultFocus: $voiceOverIsOnFirstTimer,
+                    returnsVoiceOverOnClose: true
                 ))
             }
 
