@@ -39,7 +39,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - Under Rules, double tap a rule to edit it, or use its actions: Disable or Enable, Move Up, Move Down and Delete.
   Under Repeated Symbols, choose how the voice reads a run of the same symbol.
 - If you add a .pls lexicon as a book, the iPhone's refusal now says to choose Import Rules… in Settings, under Text.
-- See [Repeated Symbols](settings.md#repeated-symbols) and [Import and export rules as a pronunciation lexicon](settings.md#import-and-export-rules-as-a-pronunciation-lexicon).
+- See [Text rules on the iPhone](settings.md#text-rules-on-the-iphone).
 
 ### Checking feeds and downloading episodes on the iPhone
 - Episodes keep downloading with the screen locked or another app in front.
