@@ -271,16 +271,16 @@ final class LibrarySearchAudioPlacesTests: XCTestCase {
             packageURL: nil, isAudiobook: true
         )
         var match = makeMatch(chapter: 2, offset: 0, location: "Chapter 3")
-        XCTAssertEqual(LibrarySearchMatchRow(book: oak, match: match, ordinal: 0).shownPlace, "Chapter 3")
+        XCTAssertEqual(LibrarySearchMatchRow(book: oak, match: match, ordinal: 0).placeLine, "Chapter 3")
         match.time = 3_825
         XCTAssertEqual(
-            LibrarySearchMatchRow(book: oak, match: match, ordinal: 0).shownPlace,
+            LibrarySearchMatchRow(book: oak, match: match, ordinal: 0).placeLine,
             SentenceWording.commaJoined(["Chapter 3", TimeFormatting.format(3_825)])
         )
         match.locationTitle = nil
-        XCTAssertEqual(LibrarySearchMatchRow(book: oak, match: match, ordinal: 0).shownPlace, TimeFormatting.format(3_825))
+        XCTAssertEqual(LibrarySearchMatchRow(book: oak, match: match, ordinal: 0).placeLine, TimeFormatting.format(3_825))
         match.time = nil
-        XCTAssertNil(LibrarySearchMatchRow(book: oak, match: match, ordinal: 0).shownPlace)
+        XCTAssertNil(LibrarySearchMatchRow(book: oak, match: match, ordinal: 0).placeLine)
     }
 }
 

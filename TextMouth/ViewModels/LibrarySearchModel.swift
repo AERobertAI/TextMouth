@@ -57,7 +57,7 @@ struct LibrarySearchMatchRow: Identifiable, Equatable, Sendable {
     /// heading or chapter, and for a match that has a time (DR04) the time
     /// after it as a clock shows it, "Chapter 3, 1:03:45"; nil when neither
     /// is known.
-    var shownPlace: String? {
+    var placeLine: String? {
         let parts = [match.locationTitle, match.time.map { TimeFormatting.format($0) }].compactMap { $0 }
         return parts.isEmpty ? nil : SentenceWording.commaJoined(parts)
     }

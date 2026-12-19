@@ -122,7 +122,8 @@ struct LibrarySearchAudioPlaces: Sendable {
         )
         return zip(matches, titles).map { match, title in
             guard chapterLengths.indices.contains(match.chapterIndex),
-                  (0...chapterLengths[match.chapterIndex]).contains(match.characterOffset) else { return match }
+                  match.characterOffset >= 0,
+                  match.characterOffset <= chapterLengths[match.chapterIndex] else { return match }
             var placed = match
             placed.locationTitle = title
             placed.time = timing.time(chapterIndex: match.chapterIndex, characterOffset: match.characterOffset)
@@ -196,7 +197,8 @@ final class LibrarySearchAudioPlaceReader: Sendable {
                 return (stamp: isInCloud ? nil : FileStamp(of: url), isInCloud: isInCloud)
             }
         )
-        return stale.map { .failure($0) } ?? read
+        if let stale { return .failure(stale) }
+        return read
     }
 
     /// What the index file at `url` says, read once for each file it is.
