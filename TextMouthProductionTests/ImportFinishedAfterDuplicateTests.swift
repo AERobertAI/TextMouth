@@ -202,7 +202,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         /// Whether the end of `name`'s import is left to tell.
         func isLeftToTell(_ name: String, report: ExtractionReport? = nil, request: ImportRequest = ImportRequest()) -> Bool {
             var imported = ImportedBook(book: Self.bareBook(name))
-            imported.report = report
+            if let report { imported.report = report }
             model.importWordsToTell = ImportWordsToTell()
             model.importProgress.showBook("\(name).txt")
             model.completeSingleImportedBook(imported, originalURL: URL(fileURLWithPath: imported.book.filePath), request: request)
