@@ -33,7 +33,7 @@ A talking book's placeholder chapter names are named from its audio on the Mac (
   `convertToAudioBook` still returns the manifest alone.
   While copying audio (`copyIfNeeded`), a missing track is skipped with a warning, while `ImportCancelled`, `ArchiveBudgetError`, and a full disk (`ErrorLogDescription.isOutOfSpace`) stop the copy and propagate.
 - `importDAISYAudioZipWithReport(...chapterNames:)` runs, in order: the conversion; `ImportCancellation.throwIfCancelled()`; `nameChapters(of:audioDirectory:by:run:in:)`; the write of `manifest.json`; and `publishReadableBook`, wrapped in `finishingImport(afterNaming:)`.
-  The check after the conversion is what makes Cancel stop the import there, where a DAISY ZIP's conversion used to ignore it.
+  `copyIfNeeded` checks before each track, so the check after conversion also catches a Cancel during the final copy.
 - Only the library's import of an archive passes a recognizer: `LibraryViewModel.importZipAsync` reads `LibraryViewModel.chapterNames` on the main actor and hands it to `importCollection(...chapterNames:)`.
   So a ZIP, and a RAR, 7z, or tar stand-in, of a DAISY book with audio is named, with `systemChapterNames`, a `SystemChapterNameTranscriber` on both apps.
   The iPhone's Add to Library and files from other apps reach that import through `PhoneImportCopier`; tests set `chapterNames` to a stand-in (`ScriptedChapterNames`).

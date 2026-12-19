@@ -173,12 +173,13 @@ Every version of TextMouth, newest first, and what changed for you in each.
   On both, it comes after any message about where TextMouth kept your earlier text or about a transcript it didn't use.
 - See [A book that is already in the library](duplicate-books.md#a-book-that-is-already-in-the-library).
 
-### Cancelling a comic book or Word import
+### Cancelling an import
 - On both the Mac and the iPhone, Cancel Import, on the import's progress overlay, stops a comic book archive or a Word document (.docx, .docm, .dotx or .dotm) even while TextMouth reads the list of files or the book's details.
   The cancelled book stays out of the library and brings no failure alert.
-- Cancel Import now works at every stage of reading a presentation, a spreadsheet, an OpenDocument file, or a DAISY book, and no longer ends in an error.
-  Cancel pressed as a short document finishes reading stops it too.
-- A full disk while a comic is unpacked, or a DAISY book's audio is copied, is told as one, instead of failing silently or as damage.
+- Both apps could miss Cancel Import or report damage while reading a PowerPoint presentation, an Excel workbook, an OpenDocument text or a DAISY book.
+  They now check between DAISY audio tracks and again as they finish reading documents, even short ones, when VoiceOver says "Cancelling now...".
+- If space runs out while unpacking a comic or copying DAISY audio, both apps now tell you the disk is full.
+  Before, you could hear that the comic was unreadable or that an audio file was missing.
 - See [Cancelling an import](import-progress-and-errors.md#cancel-and-speaking-the-overlay) and [Pictures of pages and comic book archives](reads-text-files.md#pictures-of-pages-and-comic-book-archives).
 
 ### Files added from a web address
@@ -229,12 +230,13 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - When Book Information's Save also writes to the library's copy of an EPUB, and TextMouth can't list every file in it, nothing changes and the message names the first missing file when it can.
   Before, the Mac's saved copy could lose that file and everything after it.
 - Both apps refuse a ZIP archive holding a link that leads outside it through another link: "The archive holds a link to a file outside it, which is never extracted."
-- A damaged ZIP archive, or a book or document kept in one, is refused with words that say so.
-  Before, it could be imported with files missing and no warning.
-  A damaged EPUB still opens without the chapters it lost, and names them.
-- A ZIP of more than 65,535 files that doesn't record its true count is refused as holding too many files.
-  Before, only a few were imported.
-- See [Checks on ZIP files and EPUBs](import-progress-and-errors.md#a-book-package-that-is-too-large).
+- Both apps check for files missing from a ZIP's list, including in books and documents stored as ZIPs.
+  When they find a gap they refuse the import, which could previously leave out files without warning.
+  An EPUB can still open with a report of missing chapters.
+- A ZIP with more than 65,535 files that restarted its count at zero could import just the first few.
+  Both apps now tell you it holds too many files.
+- Both apps refuse a Pages, Numbers or Keynote document containing more than 200,000 files, which they could previously read only in part.
+- See [Checks on ZIP files and EPUBs](import-progress-and-errors.md#a-book-package-that-is-too-large) and [Pages, Keynote and Numbers](reads-slides-and-sheets.md#pages-keynote-and-numbers).
 
 ### More audiobooks on the iPhone
 - When you add an M4A, M4B, MP4 or MOV file with Opus, AC-3 or Vorbis sound, the iPhone converts it to AAC first, as the Mac does.

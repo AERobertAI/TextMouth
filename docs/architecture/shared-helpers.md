@@ -192,8 +192,10 @@ ZIPFoundation 0.9.21 checks where links resolve, including through earlier links
   `ZipDecryptor.admit` adds the offset, 30-byte header and compressed size with `clampedPlus` and refuses an end at or past 2^64.
 - ZIPFoundation stops listing at the first unreadable entry.
   Since `Archive.remove` keeps only listed entries, `EPUBParser.writeMetadata` refuses a short listing first (see [EPUBPackageEditor](shared-helpers-parsers.md#epubpackageeditor)).
-  `ArchiveListing.refuseShortListing` holds each import's listing to the archive's count, and `UnlockedSources.refuseIfLocked` refuses a count that is too low.
-  A short listing throws `ArchiveBudgetError.tooManyEntries` when an uncounted archive exceeds the limit, `EncryptedArchiveError` when the first left-out entry is encrypted, or the reader's damage error.
+  `ArchiveListing.refuseShortListing` checks a suspect count against the directory, accepting a complete list even when the count is too high.
+  The password scan in `UnlockedSources.refuseIfLocked` rejects an extra entry after the recorded count where it runs.
+  KFX sets and the inner `Index.zip` in iWork use the listing check alone.
+  A short listing throws `ArchiveBudgetError.tooManyEntries` when a 16-bit count wraps, `EncryptedArchiveError` when the first left-out entry is encrypted, `FileImportError.unreadableArchive` for a broken directory, or the reader's damage error.
   Pass `wholeArchive: false` where a damaged archive opens as far as it goes: an EPUB, and a library book's formatted text.
   `ArchiveListing.isEnforced` is false only while a library book with no `content.md` here is opened (`BookContentAnalysisService.load`).
 - DAISY and BARD ZIPs lack the package guard, and unpacked folders meet it only after packing (FU48).

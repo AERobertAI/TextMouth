@@ -97,12 +97,12 @@ How books are added is in [Adding books](adding-books.md).
   - Cancel stops, so "Cancelling now..." is said, for a ZIP archive, for audio TextMouth converts, and for a book read page by page.
     It is said for the formats whose reading checks for it too: rich text, Word (.docx), Word 97-2003, OpenDocument text, Word 2003 XML, braille files and books, DAISY, PowerPoint, Excel, CSV, Pages, Keynote, Numbers, Kindle books, and comic and picture books.
   - The others finish first: an EPUB, plain text, Markdown, HTML, a web archive, SSML, a PDF, and an audio file TextMouth plays as it is.
-- Cancel now also stops the unpacking of a ZIP of audio tracks, and the check of a book being taken back after Remove from Library Only, so a Cancel there no longer loses the book's place or bookmarks.
+- Cancel also stops unpacking a ZIP of audio tracks or checking a book added back after Remove from Library Only, preserving its place and bookmarks.
 - Cancel Import stops a Word document (.docx, .docm, .dotx or .dotm) even while TextMouth reads its details, and a comic book archive while TextMouth prepares it, lists its files or reads ComicInfo.xml.
   It leaves no copy in the library and shows no failure alert for that book.
-- The alert of a cancelled import says where it stopped.
+- For an archive cancelled partway through a batch, the alert says where it stopped.
 - Cancel while a talking book's chapters are named stops only the naming: the book is imported with its own names, and the books after it are not.
-  Cancel during a DAISY ZIP's conversion stops the import once the conversion ends.
+  While copying DAISY audio, TextMouth checks for Cancel before each track and at the end of the conversion.
 - Known wrong (FU48): the name is only a guide.
   "Cancelling now..." or "Cancelling after this book..." is the wrong one for an eBraille book named .epub, an early scanned PDF, a DAISY book in its first 256 events, an EPUB folder chosen by its .opf file, a file named like x.rtf.gz, and a TextMouth package at its check.
 - Library menu, Speak Import Progress has VoiceOver speak the overlay's lines on request, or say "No import is under way."
@@ -166,9 +166,10 @@ How books are added is in [Adding books](adding-books.md).
   Get a fresh copy of the book, then import it again."
 - A file whose ZIP records 2^63 bytes or more is refused as [past a limit](reads-pages-and-limits.md#the-64-mb-limit), or as [damaged](import-errors-formats.md#xml-parts-textmouth-cant-safely-read) if only its compressed size is that large, never a crash (B61).
 - A ZIP that puts a file's start at 2^63 bytes or more doesn't crash an import.
-  A damaged ZIP, or a book or document kept in one, is refused, never imported with files missing, in words such as "The archive is damaged, incomplete, or not a ZIP archive."
-  A ZIP of more than 65,535 files whose count wrapped without ZIP64 is refused as holding too many files.
-  Only an EPUB still imports without the chapters it lost, and its report names each.
+- If TextMouth finds that a ZIP's list leaves files out, it refuses the import with a message such as "The archive is damaged, incomplete, or not a ZIP archive."
+  A ZIP that starts counting again at zero after 65,535 entries is refused for holding too many files.
+  An EPUB can still import with a report naming missing chapters.
+  A book already in the library keeps its text or, if no text is saved here, opens as far as TextMouth can read it.
 - If you turn on "Also write to the library's copy of the EPUB file" in Book Information, Save refuses to rewrite an EPUB whose list of files ends early or gives a file a size larger than the whole book.
   Nothing changes, and the message names the file when it can, as in "The file “OPS/notes.xhtml” in this book is damaged or incomplete: the archive records it, but it could not be read."
 - Left (FU48): a book kept unpacked in a folder meets the check only after it is packed, which a folder cannot make larger.
