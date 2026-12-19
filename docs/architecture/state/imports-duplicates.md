@@ -3,6 +3,53 @@
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
+## Import questions
+<!-- id: import-questions; keys: question sheet, modal dialog, duplicate dialog, delete original, transcribe offer, focus, queue of questions; src: TextMouth/Models/ImportDecision.swift, TextMouth/Models/ImportDecisionQueue.swift, TextMouth/ViewModels/TranscriptionOffers.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/DataDirectoryMoveProgress.swift, TextMouth/Views/Library/ImportDecisionPresenter.swift, TextMouth/Views/Library/ImportDecisionSheet.swift, TextMouth/Views/ContentView.swift, TextMouth/Models/RemovalWording.swift, TextMouth/Views/Transcription/TranscriptionPresentation.swift, TextMouth/Services/DuplicateReplacement.swift -->
+
+Import questions.
+
+- Owner: LibraryViewModel.importDecisions, an ImportDecisionQueue of the questions imports are waiting to ask (the cases of ImportDecision.Kind), asked one at a time in the order they arose.
+  Each ImportDecision holds everything its answer acts on, captured when its import finished (a duplicate's new copy and the copy it matched, an original file, a ZIP archive's books and folder, or an audiobook's ID, title, and length).
+  It holds the ImportRequest its import was made with too: the Library window it started in (ImportOrigin), whether to open the book afterwards, and the cancellation its batch shares.
+- Who may write it: LibraryViewModel+Import and LibraryViewModel+Duplicates. ask(_:) queues a question behind those waiting, and a question an answer raises about the same file, such as whether to delete the original of a duplicate just kept, is asked next.
+  An offer to transcribe (ImportDecision.Kind.transcriptionOffer, FR05) is queued after an import's own questions, for each audiobook it added, when TranscriptionOffers.offersTranscription(of:) allows it:
+  - an audiobook in a package of its own,
+  - Offer to transcribe after importing an audiobook on,
+  - and a Mac that can transcribe.
+
+  Its Transcribe sends LibraryViewModel.acceptedTranscriptionOffers to the Library window that asked (LibraryTranscriptionSupport), which opens the Transcribe Audio sheet, starting at once when it can.
+  A second press can never answer the next question, since answerImportDecision(_:with:) acts only on the question being asked, named by its ID.
+  An answer that fails, such as a folder name the library refuses, keeps the question open with the reason.
+  While the data directory moves (dataDirectoryMove is set), it refuses every answer with DataDirectoryMoveWording.importAnswerRefusal, shown in the sheet and spoken, and the question stays until the move ends, since a window asking one when a move begins keeps that sheet instead of the move's.
+  The progress overlay's Cancel, cancelImports(), withdraws the questions of its batch, those waiting and those raised later:
+  - a duplicate's new copy is discarded,
+  - an original file is kept,
+  - a ZIP archive's books stay where they are, and
+  - an offer to transcribe is dropped.
+- How others observe it: each Library window's ImportDecisionPresenter watches the queue, and exactly one window asks the question at its front (ImportDecisionQueue.askingWindow).
+  It is the window its import started in while that is open, or else the first open Library window, the question waiting while none is open.
+  That window shows ImportDecisionSheet, whose words, the screen's and VoiceOver's alike, come from ImportDecisionWording, with a title that gives the question's place when there is more than one, as in "Duplicate Book Found, 2 of 5".
+  The choice that removes nothing comes first; Return and Escape press the marked choices, and Replace Existing and deleting an original file are never on a key.
+  A duplicate's question says what Replace Existing keeps (ST04).
+  ImportDecisionWording.duplicateMessage adds, after the choice, replacingKeepsSentence(existing:new:), which chooses from both copies' kinds and never promises what DuplicateReplacement.carriedBook drops:
+  - replacingKeepsTextSentence or replacingKeepsAudioSentence for two copies of one kind, and
+  - replacingAcrossKindsSentence when one is an audiobook (BookFormat.isAudio) and the other is not, which says "played from its recording" and "read aloud from its text" rather than "not an audiobook", so that it is true of a DAISY book too.
+
+  Then replacedCopySentence(movesToTrash:) follows the Trash setting (RemovalPreferences.movesToTrash):
+  - with the Trash on it says that the files go to the Trash but putting them back won't return that copy to the library, since the package's record names the book the new copy now is, which no launch adopts a second time (adoptOrphanedTMBPackages);
+  - with it off it is RemovalMode.deletePermanently's files clause.
+
+  The choice's hint is ImportDecisionChoiceWording.replaceExisting(acrossKinds:), which across kinds promises only the folder and the place on the reading list.
+  The words say what Replace Existing does (replacing a duplicate, below).
+
+### Import questions on the iPhone
+<!-- id: import-questions-iphone; keys: alertAndQuestionsTakeTurns, isScreenCovered, isLibraryCovered; src: TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Views/Library/ImportDecisionPresenter.swift -->
+
+- On the iPhone the alert and the questions take turns (`alertAndQuestionsTakeTurns`), since iOS shows neither when both are asked for.
+- The alert also waits while a sheet or an editor covers the screen (`isScreenCovered`, `ListenerPlace.isLibraryCovered`, checking the visible root and resuming on activation), since it would take its place.
+  A question that appears while the user is in another window waits without taking focus or being announced.
+  A book whose import asked to open it, as one opened from Finder does, opens through LibraryViewModel.readerOpener once it is in the library and its questions are answered.
+
 ## Unanswered duplicates
 <!-- id: unanswered-duplicates; keys: duplicate dialog, pending question, hidden marker file, orphaned package, grace period, abandoned import, iCloud; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/ImportDecision.swift, TextMouthProductionTests/ImportDecisionFlowTests.swift, TextMouthProductionTests/TMBPackageImportTests.swift -->
 
