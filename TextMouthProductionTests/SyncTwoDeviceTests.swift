@@ -135,7 +135,7 @@ final class SyncTwoDeviceTests: XCTestCase {
         XCTAssertEqual(mac.library.books.first?.localVoiceID, "only on the Mac")
         // A voice the iPhone does have is still a choice, which the Mac takes.
         var chosen = phone.library
-        chosen.books[0].localVoiceID = "only on the iPhone"
+        chosen.edit(book.id) { $0.localVoiceID = "only on the iPhone" }
         _ = try await world.sync(world.phone.engine, holding: chosen, voices: ["only on the iPhone"])
         let after = try await world.sync(world.mac.engine, holding: mac.library)
         XCTAssertEqual(after.library.books.first?.localVoiceID, "only on the iPhone")
@@ -220,7 +220,7 @@ final class SyncTwoDeviceTests: XCTestCase {
         XCTAssertEqual(merged.readingList.bookIDs, onMac.readingList.bookIDs)
         XCTAssertEqual(Set(merged.books.map(\.id)), Set(onMac.books.map(\.id)))
         try world.restart(\.phone)
-        merged.books[1].author = "Changed on the iPhone"
+        merged.edit(other.id) { $0.author = "Changed on the iPhone" }
         let sent = try await world.phone.engine.record(library: merged)
         XCTAssertEqual(sent.recorded, 1, "the author alone")
         let again = try await world.phone.engine.record(library: merged)
@@ -229,7 +229,7 @@ final class SyncTwoDeviceTests: XCTestCase {
         _ = try await world.sync(world.phone.engine, holding: merged, voices: ["only on the iPhone"])
         let mac = try await world.sync(world.mac.engine, holding: onMac).library
         for book in [new, back] { XCTAssertEqual(mac.books.first { $0.id == book.id }?.localVoiceID, "only on the Mac", book.title) }
-        XCTAssertEqual(mac.books.first { $0.id == merged.books[1].id }?.author, "Changed on the iPhone")
+        XCTAssertEqual(mac.books.first { $0.id == other.id }?.author, "Changed on the iPhone")
         XCTAssertEqual(mac.readingList, onMac.readingList)
         XCTAssertEqual(mac.folders, [])
     }
@@ -387,9 +387,9 @@ final class SyncTwoDeviceTests: XCTestCase {
         let inOld = SyncTestFixtures.book(title: "Signal Flags", folderPath: "Talks/Old")
         let phone = try await world.sync(world.phone.engine, holding: shared) { library in
             library.books.append(contentsOf: [inTalks, inOld])
-            library.books[0].folderPath = "Talks"
+            library.edit(moved.id) { $0.folderPath = "Talks" }
         }
-        let paths = Dictionary(uniqueKeysWithValues: phone.library.books.map { ($0.title, $0.folderPath) })
+        let paths = Dictionary(phone.library.books.map { ($0.title, $0.folderPath) }, uniquingKeysWith: { "\($0) and \($1)" })
         XCTAssertEqual(paths, ["Tide Tables": "Lectures", "Harbor Signals": "Lectures", "Signal Flags": "Lectures"])
         for book in [inTalks, inOld] { try await world.phone.engine.recordContent(SyncTestFixtures.content(of: book), for: book.id) }
         _ = try await world.sync(world.phone.engine, holding: phone.library)
@@ -507,10 +507,10 @@ final class SyncTwoDeviceTests: XCTestCase {
         onMac.books[0].readingPosition = ReadingPosition(characterOffset: 100)
         _ = try await world.sync(world.mac.engine, holding: onMac)
         let phone = try await world.sync(world.phone.engine, holding: shared, meanwhile: { library in
-            library.books[0].readingPosition = ReadingPosition(characterOffset: 900)
+            library.edit(book.id) { $0.readingPosition = ReadingPosition(characterOffset: 900) }
         })
         XCTAssertTrue(phone.library.readingList.bookIDs.isEmpty)
-        XCTAssertEqual(phone.library.books[0].readingPosition?.characterOffset, 900)
+        XCTAssertEqual(phone.library.books.first?.readingPosition?.characterOffset, 900)
         XCTAssertEqual(phone.sentBack, 1, "more than the place was sent")
     }
 
@@ -686,7 +686,7 @@ final class SyncTwoDeviceTests: XCTestCase {
 
         place.characterOffset = 99
         place.lastUpdated = Date()
-        onPhone.books[0].readingPosition = place
+        onPhone.edit(book.id) { $0.readingPosition = place }
         let phone = try await world.sync(world.phone.engine, holding: onPhone)
         XCTAssertEqual(phone.library.books.first?.readingPosition?.characterOffset, 99)
         let mac = try await world.sync(world.mac.engine, holding: onMac)
