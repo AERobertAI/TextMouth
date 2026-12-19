@@ -250,7 +250,7 @@ struct LibrarySearchMatchRowView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(row.match.contextSnippet)
                 .lineLimit(2)
-            if let location = row.match.locationTitle {
+            if let location = row.shownPlace {
                 Text(location)
                     .font(.caption)
                     .foregroundColor(.secondary)

@@ -1,5 +1,7 @@
 import Foundation
 import os
+import TextMouthBase
+import TextMouthParsers
 import TextMouthSearch
 
 // MARK: - What the Window Lists
@@ -50,6 +52,15 @@ struct LibrarySearchMatchRow: Identifiable, Equatable, Sendable {
     let match: BookSearchResult
     /// The match's number in its book, from 0, in reading order.
     let ordinal: Int
+
+    /// Where the match is, as the row shows it under the match: its
+    /// heading or chapter, and for a match that has a time (DR04) the time
+    /// after it as a clock shows it, "Chapter 3, 1:03:45"; nil when neither
+    /// is known.
+    var shownPlace: String? {
+        let parts = [match.locationTitle, match.time.map { TimeFormatting.format($0) }].compactMap { $0 }
+        return parts.isEmpty ? nil : SentenceWording.commaJoined(parts)
+    }
 
     /// What the row says: the match in its context, where it is, and the
     /// book's title. A match that has a time, one in a transcript (DR04),
@@ -394,14 +405,23 @@ final class LibrarySearchModel: ObservableObject {
     /// prepares what it needs at full speed (the app's preparer by default).
     nonisolated static func engineRunner(
         store: LibrarySearchTextStore,
-        preparer: LibrarySearchPreparer? = .shared
+        preparer: LibrarySearchPreparer? = .shared,
+        audioPlaces: LibrarySearchAudioPlaceReader = .shared,
+        fileAccess: (any LibrarySearchFileAccess)? = nil
     ) -> Runner {
         { query, options, books, limits, isCancelled, report in
             preparer?.pause()
             defer { preparer?.resume() }
+            // The app's access as it is when the search runs, unless a
+            // test gives its own.
+            let fileAccess = fileAccess ?? LibrarySearchFiles.live
             return LibrarySearchEngine.search(
-                query: query, options: options, in: books, store: store,
-                limits: limits, isCancelled: isCancelled, report: report
+                query: query, options: options, in: books, store: store, fileAccess: fileAccess,
+                limits: limits, isCancelled: isCancelled,
+                // A transcribed audiobook's matches name their audio
+                // chapters and say their times (DR04, DR05), on the search's
+                // own thread, before they reach the list.
+                report: { result, tally in report(result.map { audioPlaces.placing($0, fileAccess: fileAccess) }, tally) }
             )
         }
     }

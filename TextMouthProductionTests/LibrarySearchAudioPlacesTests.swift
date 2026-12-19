@@ -1,0 +1,293 @@
+import os
+import XCTest
+@testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
+@testable import TextMouthSearch
+
+/// Where and when Search Library says a match in a transcribed audiobook is
+/// heard (DR04, DR05): the audio chapter and the time, from the book's
+/// stored index alone, and no time at all once that index or the files it
+/// describes cannot be trusted.
+@MainActor
+final class LibrarySearchAudioPlacesTests: XCTestCase {
+    // MARK: Fixtures
+
+    /// A made-up match at `offset` of chapter `chapter`, named `location`
+    /// as the search engine named it.
+    private func makeMatch(chapter: Int, offset: Int, location: String? = "Transcript Chapter") -> BookSearchResult {
+        var match = BookSearchResult(
+            chapterIndex: chapter, characterOffset: offset, matchedText: "one", contextSnippet: "Second one.",
+            globalOffset: offset
+        )
+        match.locationTitle = location
+        return match
+    }
+
+    /// An audiobook's index over the two chapters of
+    /// `TranscriptTextTests.timedText`, with that text's layer: the first
+    /// chapter's sentences start at 1, 4, and 4.5 seconds, at offsets 7, 18,
+    /// and 30; the second chapter has none.
+    private func makeIndex() -> BookContentIndex {
+        let text = TranscriptTextTests.timedText
+        var index = BookContentIndex.build(fromChapters: text.chapters, format: .markdown)
+        index.transcript = text.index
+        return index
+    }
+
+    /// Places whose text and one audio file, "Harbor.m4b", have made-up
+    /// fingerprints, for the tests of files that changed.
+    private func makePlaces() throws -> LibrarySearchAudioPlaces {
+        let read = try LibrarySearchAudioPlaces.reading(makeIndex()).get()
+        return LibrarySearchAudioPlaces(
+            timing: read.timing,
+            chapterTitles: read.chapterTitles,
+            chapterLengths: read.chapterLengths,
+            text: FileFingerprint(stamp: textStamp, digest: "text-digest"),
+            audioFiles: [TranscriptAudioFile(path: "Harbor.m4b", fingerprint: FileFingerprint(stamp: audioStamp, digest: "audio-digest"))],
+            audioPaths: nil
+        )
+    }
+
+    /// content.md's size and date as the made-up places recorded them.
+    private let textStamp = FileStamp(byteCount: 300, modificationTimeNanoseconds: 40_000_000_000)
+    /// The audio file's size and date as the made-up places recorded them.
+    private let audioStamp = FileStamp(byteCount: 5_000, modificationTimeNanoseconds: 60_000_000_000)
+    /// Where the made-up book's one audio file is.
+    private let audioURL = URL(fileURLWithPath: "/Users/reader/Library/Harbor.m4b")
+
+    /// Why `places` withholds its times when content.md is `text` now, with
+    /// the digest `digest`, and the audio file is `audio` now.
+    private func staleness(
+        of places: LibrarySearchAudioPlaces,
+        text: FileStamp?,
+        digest: String? = "text-digest",
+        audio: FileStamp?,
+        audioInCloud: Bool = false,
+        at url: URL? = nil
+    ) -> LibrarySearchAudioPlacesWithheld? {
+        places.staleness(
+            text: text,
+            textDigest: { digest },
+            audioAt: url ?? audioURL,
+            audioStamp: { _ in (stamp: audio, isInCloud: audioInCloud) }
+        )
+    }
+
+    // MARK: Reading an Index
+
+    /// An index with a current transcript layer places a match: it names
+    /// the audio chapter and gives the time its sentence starts, counted
+    /// from the start of the book.
+    func testACurrentIndexNamesTheAudioChapterAndTheTime() throws {
+        let index = makeIndex()
+        let places = try LibrarySearchAudioPlaces.reading(index).get()
+        let firstLength = try XCTUnwrap(index.chapters.first?.characterCount)
+
+        let placed = places.placing(
+            [makeMatch(chapter: 0, offset: 20), makeMatch(chapter: 1, offset: 0)], bookTitle: "Harbor Notes"
+        )
+
+        XCTAssertEqual(placed.map(\.locationTitle), ["Title", "Quiet"], "The audio chapters' titles")
+        XCTAssertEqual(placed.first?.time, 4, "The second sentence starts 4 seconds into the first chapter")
+        XCTAssertEqual(
+            placed.last?.time, AudioBookParser.time(forCharacterOffset: firstLength),
+            "The second chapter starts where the first one's length ends, as Search in Book counts it"
+        )
+        XCTAssertEqual(
+            places.timing.chapterStarts,
+            BookSearchTiming.forTranscript(TranscriptTextTests.timedText, audioChapters: TranscriptTextTests.timedText.chapters).chapterStarts,
+            "The stored index and the loaded book share one rule for where chapters start"
+        )
+    }
+
+    /// A match the index has no place for (a chapter it does not list, or
+    /// an offset past the chapter's end) keeps its name and gets no time.
+    func testAMatchOutsideTheIndexGetsNoTime() throws {
+        let places = try LibrarySearchAudioPlaces.reading(makeIndex()).get()
+        let outside = [makeMatch(chapter: 0, offset: 100_000), makeMatch(chapter: 7, offset: 0)]
+        XCTAssertEqual(places.placing(outside, bookTitle: "Harbor Notes"), outside)
+    }
+
+    /// An index without a transcript layer, or with one of an older
+    /// version, says nothing a search trusts.
+    func testAnIndexWithoutACurrentLayerIsNotTrusted() throws {
+        var index = makeIndex()
+        index.transcript?.version = "1.0.0"
+        XCTAssertEqual(LibrarySearchAudioPlaces.reading(index).failure, .indexNotTrusted)
+        index.transcript = nil
+        XCTAssertEqual(LibrarySearchAudioPlaces.reading(index).failure, .noTranscript)
+    }
+
+    // MARK: Files That Changed
+
+    /// With content.md and the audio as recorded, the times hold; the
+    /// text's digest is not even asked for.
+    func testUnchangedFilesKeepTheirTimes() throws {
+        let places = try makePlaces()
+        var digestsAsked = 0
+        let stale = places.staleness(
+            text: textStamp,
+            textDigest: {
+                digestsAsked += 1
+                return nil
+            },
+            audioAt: audioURL,
+            audioStamp: { _ in (stamp: self.audioStamp, isInCloud: false) }
+        )
+        XCTAssertNil(stale)
+        XCTAssertEqual(digestsAsked, 0)
+    }
+
+    /// A content.md of another size, or missing, or of another date and
+    /// other bytes, withholds the times; one whose date alone moved keeps
+    /// them.
+    func testAChangedTextWithholdsTheTimes() throws {
+        let places = try makePlaces()
+        let resized = FileStamp(byteCount: 301, modificationTimeNanoseconds: textStamp.modificationTimeNanoseconds)
+        let redated = FileStamp(byteCount: 300, modificationTimeNanoseconds: 99_000_000_000)
+        XCTAssertEqual(staleness(of: places, text: resized, audio: audioStamp), .textChanged)
+        XCTAssertEqual(staleness(of: places, text: nil, audio: audioStamp), .textChanged)
+        XCTAssertEqual(staleness(of: places, text: redated, digest: "other", audio: audioStamp), .textChanged)
+        XCTAssertEqual(staleness(of: places, text: redated, digest: nil, audio: audioStamp), .textChanged)
+        XCTAssertNil(staleness(of: places, text: redated, digest: "text-digest", audio: audioStamp))
+    }
+
+    /// Audio of another size or date, or missing, or another file, is no
+    /// longer the audio transcribed: the times are withheld. Audio only in
+    /// the cloud is taken on trust, as opening the book takes it.
+    func testChangedAudioWithholdsTheTimes() throws {
+        let places = try makePlaces()
+        let resized = FileStamp(byteCount: 5_001, modificationTimeNanoseconds: audioStamp.modificationTimeNanoseconds)
+        let redated = FileStamp(byteCount: 5_000, modificationTimeNanoseconds: 99_000_000_000)
+        XCTAssertEqual(staleness(of: places, text: textStamp, audio: resized), .audioChanged)
+        XCTAssertEqual(staleness(of: places, text: textStamp, audio: redated), .audioChanged)
+        XCTAssertEqual(staleness(of: places, text: textStamp, audio: nil), .audioChanged)
+        let other = URL(fileURLWithPath: "/Users/reader/Library/Other.m4b")
+        XCTAssertEqual(staleness(of: places, text: textStamp, audio: audioStamp, at: other), .audioChanged)
+        XCTAssertNil(staleness(of: places, text: textStamp, audio: nil, audioInCloud: true))
+    }
+
+    // MARK: A Real Package
+
+    /// A transcribed audiobook of two silent tracks in `world`, as Search
+    /// Library reads it, with its library row.
+    private func makeTranscribedBook(_ label: String) throws -> (searched: LibrarySearchBook, book: Book) {
+        let world = try makeIntegrationWorld(label)
+        let book = try TranscriptCleanupFixtures.transcribedBook(in: world).book
+        return (LibrarySearchBook(book), book)
+    }
+
+    /// A search through the app's own runner gives a transcript's match its
+    /// audio chapter and its time: "pier" is said 1.5 seconds into the
+    /// first track, and "ferry" opens the second, 3 seconds in.
+    func testASearchPlacesTheMatchesOfATranscribedAudiobook() throws {
+        let (searched, book) = try makeTranscribedBook("Search Audio Places")
+        let audioTitles = try BookContentAnalysisService.load(book: book).index.chapters.map(\.title)
+        let folder = try makeSandboxDirectory("LibrarySearchAudioPlaces")
+        let store = LibrarySearchTextStore(
+            folder: folder.appendingPathComponent("Store", isDirectory: true), space: LibrarySearchTextSpace()
+        )
+        let runner = LibrarySearchModel.engineRunner(
+            store: store, preparer: nil, audioPlaces: LibrarySearchAudioPlaceReader(), fileAccess: MaintenanceFileAccess.live
+        )
+
+        func firstMatch(of query: String) throws -> BookSearchResult {
+            let found = OSAllocatedUnfairLock<[BookSearchResult]>(initialState: [])
+            let outcome = runner(query, TextSearchOptions(), [searched], .library, { false }, { result, _ in
+                found.withLock { $0.append(contentsOf: result?.matches ?? []) }
+            })
+            guard case .finished = outcome else {
+                XCTFail("The search for \(query) did not finish: \(outcome)")
+                throw CancellationError()
+            }
+            return try XCTUnwrap(found.withLock { $0 }.first, "No match for \(query)")
+        }
+
+        let pier = try firstMatch(of: "pier")
+        XCTAssertEqual(pier.time ?? -1, 1.5, accuracy: 0.001)
+        XCTAssertEqual(pier.locationTitle, audioTitles.first)
+        let ferry = try firstMatch(of: "ferry")
+        XCTAssertEqual(ferry.time ?? -1, 3, accuracy: 0.11)
+        XCTAssertEqual(ferry.locationTitle, audioTitles.last)
+        XCTAssertEqual(audioTitles.count, 2)
+    }
+
+    /// The reader of stored indexes trusts a package as it was installed,
+    /// and withholds the times once the audio is not the audio transcribed.
+    func testChangedAudioInAPackageWithholdsTheTimes() throws {
+        let (searched, book) = try makeTranscribedBook("Search Audio Changed")
+        let reader = LibrarySearchAudioPlaceReader()
+        XCTAssertNil(reader.places(for: searched, fileAccess: MaintenanceFileAccess.live).failure)
+
+        let index = try BookContentAnalysisService.load(book: book).index
+        let track = try XCTUnwrap(TranscriptionPlan.audioFileLocations(of: book, index: index).first?.url)
+        let handle = try FileHandle(forWritingTo: track)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data([0, 0, 0, 0]))
+        try handle.close()
+
+        XCTAssertEqual(reader.places(for: searched, fileAccess: MaintenanceFileAccess.live).failure, .audioChanged)
+    }
+
+    /// A content.md written again with other text withholds the times, and
+    /// so does a package whose index is gone; the search result then reads
+    /// as the engine made it.
+    func testAChangedTextOrAMissingIndexWithholdsTheTimes() throws {
+        let (searched, book) = try makeTranscribedBook("Search Audio Text Changed")
+        let reader = LibrarySearchAudioPlaceReader()
+        XCTAssertNil(reader.places(for: searched, fileAccess: MaintenanceFileAccess.live).failure)
+
+        try Data("# 01\n\nA text no index describes, longer than the one before it was.\n".utf8)
+            .write(to: searched.contentURL)
+        XCTAssertEqual(reader.places(for: searched, fileAccess: MaintenanceFileAccess.live).failure, .textChanged)
+
+        try FileManager.default.removeItem(at: TextMouthPaths.contentIndexPath(in: book.tmbDirectory))
+        XCTAssertEqual(reader.places(for: searched, fileAccess: MaintenanceFileAccess.live).failure, .noIndex)
+        let result = LibrarySearchBookResult(
+            book: searched, order: 0, matchCount: 1, countReachedLimit: false, matches: [makeMatch(chapter: 0, offset: 0)]
+        )
+        XCTAssertEqual(reader.placing(result, fileAccess: MaintenanceFileAccess.live), result)
+    }
+
+    /// A text book, and an audiobook Search Library was given no audio
+    /// for, are never looked up.
+    func testABookWithoutAudioIsNotPlaced() {
+        let text = LibrarySearchBook(
+            id: UUID(), title: "Oak", author: "", contentURL: URL(fileURLWithPath: "/Users/reader/Oak.tmb/content.md"),
+            packageURL: URL(fileURLWithPath: "/Users/reader/Oak.tmb"), isAudiobook: false
+        )
+        let reader = LibrarySearchAudioPlaceReader()
+        XCTAssertEqual(reader.places(for: text, fileAccess: MaintenanceFileAccess.live).failure, .noIndex)
+    }
+
+    // MARK: The Row
+
+    /// Under a match, the row shows its place and, for a timed match, the
+    /// time as a clock shows it; nothing when neither is known.
+    func testTheRowShowsThePlaceAndTheTime() {
+        let oak = LibrarySearchBook(
+            id: UUID(), title: "Oak", author: "", contentURL: URL(fileURLWithPath: "/Users/reader/Oak.tmb/content.md"),
+            packageURL: nil, isAudiobook: true
+        )
+        var match = makeMatch(chapter: 2, offset: 0, location: "Chapter 3")
+        XCTAssertEqual(LibrarySearchMatchRow(book: oak, match: match, ordinal: 0).shownPlace, "Chapter 3")
+        match.time = 3_825
+        XCTAssertEqual(
+            LibrarySearchMatchRow(book: oak, match: match, ordinal: 0).shownPlace,
+            SentenceWording.commaJoined(["Chapter 3", TimeFormatting.format(3_825)])
+        )
+        match.locationTitle = nil
+        XCTAssertEqual(LibrarySearchMatchRow(book: oak, match: match, ordinal: 0).shownPlace, TimeFormatting.format(3_825))
+        match.time = nil
+        XCTAssertNil(LibrarySearchMatchRow(book: oak, match: match, ordinal: 0).shownPlace)
+    }
+}
+
+extension Result {
+    /// The failure, or nil for a success: what the tests above compare.
+    fileprivate var failure: Failure? {
+        if case .failure(let failure) = self { return failure }
+        return nil
+    }
+}

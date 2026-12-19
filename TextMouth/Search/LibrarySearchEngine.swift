@@ -26,6 +26,10 @@ package struct LibrarySearchBook: Sendable, Identifiable, Equatable {
     /// The name of the feed it was downloaded from, which its results say
     /// (DR03); nil for a book of the library's own.
     package var feedTitle: String?
+    /// An audiobook's own file, or the folder of its audio files, where the
+    /// audio a transcript describes is looked at (DR04); nil for a text
+    /// book, and for a book made in a test that names none.
+    package var audioURL: URL?
 
     /// The book with these fields; tests make their own, and the app makes
     /// one from a library row (`init(_:)`, in the app, which knows `Book`).

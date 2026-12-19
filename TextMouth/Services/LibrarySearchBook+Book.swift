@@ -16,5 +16,8 @@ extension LibrarySearchBook {
             packageURL: book.tmbDirectoryName.isEmpty ? nil : book.tmbDirectory,
             isAudiobook: book.format.isAudio
         )
+        // Where a transcript's audio is looked at before its matches are
+        // given times (DR04).
+        audioURL = book.format.isAudio ? book.bookFileURL : nil
     }
 }

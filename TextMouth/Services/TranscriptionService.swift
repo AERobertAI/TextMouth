@@ -225,10 +225,18 @@ struct TranscriptionPlan: Equatable, Sendable {
     /// own file by its name, and a folder's files by their paths inside it,
     /// as its content index records them.
     static func audioFileLocations(of book: Book, index: BookContentIndex) -> [(path: String, url: URL)] {
-        guard let paths = index.audioFilesInPlayingOrder else {
-            return [(path: book.bookFileURL.lastPathComponent, url: book.bookFileURL)]
+        audioFileLocations(ofBookFileAt: book.bookFileURL, paths: index.audioFilesInPlayingOrder)
+    }
+
+    /// The same for a book known only by `bookFile`, its own file or its
+    /// audio folder, and by `paths`, its index's audio files in playing
+    /// order (`BookContentIndex.audioFilesInPlayingOrder`; nil for a book of
+    /// one file): what Search Library has of a book (DR04).
+    static func audioFileLocations(ofBookFileAt bookFile: URL, paths: [String]?) -> [(path: String, url: URL)] {
+        guard let paths else {
+            return [(path: bookFile.lastPathComponent, url: bookFile)]
         }
-        let folder = URL(fileURLWithPath: book.filePath, isDirectory: true)
+        let folder = URL(fileURLWithPath: bookFile.path, isDirectory: true)
         return paths.map { (path: $0, url: folder.appendingPathComponent($0)) }
     }
 

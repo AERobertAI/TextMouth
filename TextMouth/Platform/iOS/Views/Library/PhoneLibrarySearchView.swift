@@ -189,7 +189,7 @@ struct PhoneLibrarySearchView: View {
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.match.contextSnippet).phonePrimaryText()
-                if let location = row.match.locationTitle {
+                if let location = row.shownPlace {
                     Text(location).phoneSecondaryText()
                 }
             }
