@@ -387,18 +387,27 @@ struct PhoneSettingsView: View {
             ForEach(Array(editor.pattern.enumerated()), id: \.offset) { index, event in
                 choiceRow(.gestureStep(index), value: event.displayName)
                 PhoneActionButton(title: GestureWords.removeStepLabel(index + 1), role: .destructive) {
-                    editor.removeStep(index)
-                    returnFocus(to: .gestureStep(min(index, editor.pattern.count - 1)))
+                    stepsChanged(.removing(index, from: editor))
                 }
                 .disabled(!editor.canRemoveStep)
             }
-            PhoneActionButton(title: GestureWords.addStepTitle, action: editor.addStep)
+            let add = PhoneSettingsRow.addGestureStep
+            PhoneActionButton(title: add.title) { stepsChanged(.adding(to: editor)) }
                 .disabled(!editor.canAddStep)
-                .accessibilityLabel(GestureWords.addStepLabel)
-                .accessibilityHint(GestureWords.addStepHint)
+                .accessibilityLabel(add.label)
+                .accessibilityHint(add.hint ?? "")
+                .accessibilityFocused($focusedRow, equals: add)
+                .id(add)
             readableCaption(editor.summary)
             sliderRow(.gestureWindow, value: noted($settings.restartTimerGestureWindow))
         }
+    }
+
+    /// A step was added or removed: focus goes to the row `change` names, which VoiceOver reads, and then the pattern as it
+    /// is now is heard, as a deleted text rule's words are.
+    private func stepsChanged(_ change: PhoneGestureStepChange) {
+        returnFocus(to: change.focus)
+        PhoneTextRulesModel.sayOnceFocusIsBack([change.words])
     }
 
     /// The pattern the rows and a step's sheet change, which the open reader's media controls follow at once, as on the Mac.
@@ -657,8 +666,9 @@ struct PhoneSettingsView: View {
             if let logsFile {
                 PhoneShareSheet(files: [logsFile]) { openRow = nil }
             }
-        case .readingStatistics, .exportInterfaceText:
-            // Pushed, or presented by the system's file exporter (`.fileExporter` below): never a sheet of this screen's.
+        case .readingStatistics, .exportInterfaceText, .addGestureStep:
+            // Pushed, presented by the system's file exporter (`.fileExporter` below), or done in place: never a sheet of
+            // this screen's.
             EmptyView()
         }
     }
