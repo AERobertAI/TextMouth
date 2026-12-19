@@ -173,7 +173,7 @@ OffMainWork (Services/StorageDestinationAssessment.swift): runs blocking work, s
 ZIPFoundation 0.9.21 checks where links resolve, including through earlier links.
 
 ## PackageGuard
-<!-- id: packageguard; keys: FU44, PackageLimits, PackageGuardRefusal, zip bomb, entry count, declared size, ArchiveEntryOverflow, contentHash; status: incomplete; issues: FU48; src: TextMouth/Archives/ZipCentralDirectory.swift, TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/KFXPackage.swift, TextMouth/Archives/ZipDecryptor.swift, TextMouth/Base/ClampedArithmetic.swift, TextMouthProductionTests/PackageGuardTests.swift, TextMouthProductionTests/ZIP64SizeTests.swift -->
+<!-- id: packageguard; keys: FU44, PackageLimits, PackageGuardRefusal, zip bomb, entry count, declared size, ArchiveEntryOverflow, contentHash; status: incomplete; issues: B76, FU48; src: TextMouth/Archives/ZipCentralDirectory.swift, TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/KFXPackage.swift, TextMouth/Archives/ZipDecryptor.swift, TextMouth/Base/ClampedArithmetic.swift, TextMouthProductionTests/PackageGuardTests.swift, TextMouthProductionTests/ZIP64SizeTests.swift -->
 
 `PackageGuard` checks a ZIP book read in place (FU44).
 - `PackageGuard.admit(_:limits:)` walks the directory without inflating entries.

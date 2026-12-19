@@ -130,7 +130,7 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 - A Markdown file has pages only where it holds page lines (see [Editing a book's text](editing-book-text.md)).
 
 ### Pages in MOBI books
-<!-- id: pages-mobi-books; keys: APNX, .apnx, page file, Kindle page numbers, printed pages; src: TextMouth/Phone/PhoneGoToModel.swift, TextMouth/App/MenuCommands.swift, TextMouth/Parsers/KF8Layout.swift, TextMouth/Base/StringUTF16Offsets.swift, TextMouth/Parsers/MOBIMarkup.swift, TextMouth/Parsers/KindlePageFile.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/MOBIBook.swift -->
+<!-- id: pages-mobi-books; keys: APNX, .apnx, page file, Kindle page numbers, printed pages; src: TextMouth/Phone/PhoneGoToModel.swift, TextMouth/App/MenuCommands.swift, TextMouth/Parsers/KF8Layout.swift, TextMouth/Base/StringUTF16Offsets.swift, TextMouth/Parsers/MOBIMarkup.swift, TextMouth/Parsers/KindlePageFile.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/MOBIBook.swift; status: incomplete; issues: B81, B82 -->
 
 - A Kindle book in the MOBI format has no pages of its own: the Kindle keeps its printed page numbers in a separate .apnx file with the book's name, beside it.
 - A .mobi, .prc, .azw, or .azw3 book imported with its .apnx file has those page numbers, and Go to Page uses them.

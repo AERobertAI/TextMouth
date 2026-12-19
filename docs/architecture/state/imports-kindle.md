@@ -187,7 +187,7 @@ It is read by TextMouth's own code, written from the format's published descript
 13. The refusals are the MOBI ones: copyProtected, unsupportedCompression, damaged, notAKindleBook, and FileImportError.noTextToRead for a book whose documents hold no words.
 
 ### Page files (.apnx)
-<!-- id: kindle-page-files-apnx; keys: APNX, .apnx, KindlePageFile, page map, PAGE record, printed pages, CompanionFiles, sidecar; src: TextMouth/Parsers/MOBIMarkup.swift, TextMouth/Base/StringUTF16Offsets.swift, TextMouth/Parsers/KindlePageFile.swift, TextMouth/Parsers/KF8Layout.swift, TextMouth/Parsers/KF8Book.swift, TextMouth/Parsers/MOBIBook.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Base/CompanionFiles.swift, TextMouth/Services/FileImportService.swift, TextMouth/Phone/PhoneImportCopy.swift -->
+<!-- id: kindle-page-files-apnx; keys: APNX, .apnx, KindlePageFile, page map, PAGE record, printed pages, CompanionFiles, sidecar; src: TextMouth/Parsers/MOBIMarkup.swift, TextMouth/Base/StringUTF16Offsets.swift, TextMouth/Parsers/KindlePageFile.swift, TextMouth/Parsers/KF8Layout.swift, TextMouth/Parsers/KF8Book.swift, TextMouth/Parsers/MOBIBook.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Base/CompanionFiles.swift, TextMouth/Services/FileImportService.swift, TextMouth/Phone/PhoneImportCopy.swift; status: incomplete; issues: B81, B82, B91 -->
 
 KindlePageFile reads the .apnx file the Kindle keeps beside a book (DR13), from the MobileRead wiki's "APNX" page and the "APNX" page of docs.fileformat.com, and from no other reader's code.
 
