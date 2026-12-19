@@ -223,15 +223,17 @@ struct SyncRowMerge: Equatable {
     /// books the library refused are taken out; `failed` are the books whose
     /// placeholders or removals did not happen.
     func appliedKeys(of application: SyncApplication, failed: Set<UUID>) -> Set<SyncKey> {
-        let skipped = staleBookIDs.union(refusedBookIDs).union(failed)
+        // The list lands whole, whatever waits of a book on it, but a new book that did not come in has no place there.
+        let missing = refusedBookIDs.union(failed)
+        let skipped = missing.union(staleBookIDs)
         // Where folders changed meanwhile, the merge's landed only where a book needed one (`folderMoves`).
         let landed = Set(foldersAreStale ? Set(library.folders).intersection(application.library.folders).map(\.id) : [])
         return application.appliedKeys.filter { key in
-            if let book = key.bookID, skipped.contains(book) { return false }
             switch key {
             case .folder(let id, _): return !foldersAreStale || landed.contains(id)
-            case .readingList, .readingListOption: return !readingListIsStale
-            default: return true
+            case .readingList(let book): return !readingListIsStale && !missing.contains(book)
+            case .readingListOption: return !readingListIsStale
+            default: return key.bookID.map { !skipped.contains($0) } ?? true
             }
         }
     }

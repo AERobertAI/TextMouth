@@ -432,6 +432,30 @@ final class SyncTwoDeviceTests: XCTestCase {
         XCTAssertEqual(mac.books.map(\.id), [other.id])
     }
 
+    /// The listener moves on in a book while a merge takes it off the Reading List. The place is their own change, and
+    /// the list is the merge's: sent again as taken off here and now, it would win over the other device's later wish.
+    func testListeningMeanwhileDoesNotSendTheMergesListBack() async throws {
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("two-devices-listen-meanwhile"))
+        let book = SyncTestFixtures.book(title: "Tide Tables")
+        var onMac = SyncTestFixtures.library(books: [book])
+        onMac.readingList = ReadingList(bookIDs: [book.id])
+        try await world.mac.engine.record(library: onMac)
+        try await world.mac.engine.recordContent(SyncTestFixtures.content(of: book), for: book.id)
+        _ = try await world.sync(world.mac.engine, holding: onMac)
+        let shared = try await world.sync(world.phone.engine, holding: Library()).library
+
+        // The Mac has another place in it too, so the place the phone saves meanwhile leaves the row to the next merge.
+        onMac.readingList.remove([book.id])
+        onMac.books[0].readingPosition = ReadingPosition(characterOffset: 100)
+        _ = try await world.sync(world.mac.engine, holding: onMac)
+        let phone = try await world.sync(world.phone.engine, holding: shared, meanwhile: { library in
+            library.books[0].readingPosition = ReadingPosition(characterOffset: 900)
+        })
+        XCTAssertTrue(phone.library.readingList.bookIDs.isEmpty)
+        XCTAssertEqual(phone.library.books[0].readingPosition?.characterOffset, 900)
+        XCTAssertEqual(phone.sentBack, 1, "more than the place was sent")
+    }
+
     /// The third device gets the iPhone's book before the Mac's folder it is in, and records once in between
     /// (B117). The book is there at once, at the top level, and moves into its folder when that arrives; the
     /// device never sends the top level as a move.
