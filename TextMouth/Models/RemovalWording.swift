@@ -947,6 +947,15 @@ struct FolderRemovalWording: Equatable {
         return SentenceWording.joined(sentences + keptBooksConfirmationSentences)
     }
 
+    /// The second confirmation's message as both apps show it: while sync is
+    /// on it ends by saying that the other devices delete their copies
+    /// (`RemovalWording.syncSentences(syncIsOn:)`). Said here, where only
+    /// Delete Everything is asked about, and not in the first dialog, whose
+    /// Move Contents Out keeps every book.
+    func confirmationMessage(syncIsOn: Bool) -> String {
+        SentenceWording.joined([confirmationMessage] + RemovalWording.syncSentences(syncIsOn: syncIsOn))
+    }
+
     /// What could not be deleted, each item staying in the library: "These
     /// items could not be moved to the Trash and remain in the library:".
     func failureMessage(_ failures: [String]) -> String {
