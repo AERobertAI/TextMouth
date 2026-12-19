@@ -68,8 +68,9 @@ struct FeedItemPolicy: Equatable, Sendable {
     }
 
     /// The answer chosen.
-    var choice: Choice
-    /// Do not publish a fallback as the listener's own choice.
+    var choice: Choice { didSet { unreadable.choose(.string(choice.rawValue), CodingKeys.choice) } }
+    /// Do not publish a fallback as the listener's own choice. What they
+    /// choose takes the place of the value kept for it.
     private(set) var unreadable = UnreadableFields()
     /// How many of a feed's newest items the first and third answers count:
     /// always within `SettingsPolicy.feedNewestCount`'s range, a number
@@ -79,6 +80,7 @@ struct FeedItemPolicy: Equatable, Sendable {
             // Setting a property in its own observer stores the value given
             // here without calling the observer again.
             newestCount = SettingsPolicy.feedNewestCount.validated(newestCount)
+            unreadable.choose(.integer(Int64(newestCount)), CodingKeys.newestCount)
         }
     }
 

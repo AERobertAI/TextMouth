@@ -201,6 +201,36 @@ final class SyncProjectionTests: XCTestCase {
         }
     }
 
+    /// What the listener chooses since takes the place of the value kept for it, and is there at the next start. What
+    /// they did not touch stays as it was saved, the keys of a later TextMouth among it.
+    func testAChoiceTakesTheUnreadableOnesPlace() throws {
+        let encoder = JSONEncoder(), decoder = JSONDecoder()
+        /// What `value` is at the next start, as JSON.
+        func saved(_ value: some Encodable) throws -> JSONValue { try decoder.decode(JSONValue.self, from: encoder.encode(value)) }
+
+        var options = try decoder.decode(ListeningOptions.self, from: Data(
+            #"{"continuation":"later","skipsFinished":"sometimes","predownloadsNext":true,"speed":{"rate":2}}"#.utf8))
+        options.continuation = .stop
+        options.predownloadsNext = false
+        XCTAssertEqual(try saved(options), .object([
+            "continuation": .string("stop"), "skipsFinished": .string("sometimes"), "predownloadsNext": .bool(false),
+            "speed": .object(["rate": .integer(2)]),
+        ]))
+        options.continuation = nil
+        XCTAssertNil(try saved(options)["continuation"], "Use the global setting is no value")
+
+        var policy = try decoder.decode(FeedItemPolicy.self, from: Data(#"{"items":"later","newestCount":7,"days":3}"#.utf8))
+        policy.choice = .onlyNewestListed
+        XCTAssertEqual(try saved(policy), .object(["items": .string(policy.choice.rawValue), "newestCount": .integer(7), "days": .integer(3)]))
+
+        var list = try decoder.decode(WithUnknownKeys<ReadingList>.self, from: Data(
+            #"{"bookIDs":[],"continuation":"later","skipsFinished":7,"removesFinished":false}"#.utf8)).value
+        list.continuation = .stop
+        let again = try saved(WithUnknownKeys(list))
+        XCTAssertEqual(again["continuation"], .string("stop"))
+        XCTAssertEqual(again["skipsFinished"], .integer(7))
+    }
+
     /// Book decoding is strict. A future bookmark retains its entire
     /// book, its list entry, and exclusive ownership of the package.
     func testUnknownBookmarkKeepsItsBookAndListPosition() throws {

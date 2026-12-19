@@ -46,6 +46,15 @@ struct UnreadableFields: Hashable, Sendable {
         return nil
     }
 
+    /// Lets the listener's own choice take the place of what was kept under its key. An object kept whole for the other
+    /// keys it has takes the choice in; nil, no choice, takes the key out of it.
+    mutating func choose(_ value: JSONValue?, _ key: some CodingKey) {
+        fields[key.stringValue] = nil
+        guard case .object(var members)? = whole else { return whole = nil }
+        members[key.stringValue] = value
+        whole = .object(members)
+    }
+
     /// Write the value in its original slot, including a saved null.
     func write<Value: Encodable, Key: CodingKey>(
         _ value: Value?, _ key: Key, to container: inout KeyedEncodingContainer<Key>
@@ -163,16 +172,16 @@ struct ReadingList: Codable, Equatable, Sendable, KeepsUnknownKeysBesideSynthesi
     /// list's own operations change it, and each keeps every ID once.
     private(set) var bookIDs: [UUID]
     /// What a book opened from the list does when it ends.
-    var continuation: Continuation
+    var continuation: Continuation { didSet { unreadable.choose(.string(continuation.rawValue), CodingKeys.continuation) } }
     /// Whether continuing passes over the books already finished.
-    var skipsFinished: Bool
+    var skipsFinished: Bool { didSet { unreadable.choose(.bool(skipsFinished), CodingKeys.skipsFinished) } }
     /// Whether a book on the list leaves it as soon as it is finished
     /// (the user, November 13, 2026: "there really should be an option in
     /// the reading list screen to remove books as you finish them from the
     /// list"). Off by default, and for a list saved before the option
     /// existed; it acts on books finished from the moment it is turned on,
     /// and takes off none already finished.
-    var removesFinished: Bool
+    var removesFinished: Bool { didSet { unreadable.choose(.bool(removesFinished), CodingKeys.removesFinished) } }
     /// The keys of the list in library.json that this TextMouth does not
     /// know (V04, `UnknownKeys`), as an option a later TextMouth adds is,
     /// written back as they were; none in a list made here. It is not one
@@ -180,7 +189,8 @@ struct ReadingList: Codable, Equatable, Sendable, KeepsUnknownKeysBesideSynthesi
     /// `Library` reads and writes them beside the list's fields
     /// (`WithUnknownKeys`).
     var unknownKeys = UnknownKeys()
-    /// Entries and options we could not decode survive unrelated saves.
+    /// Entries and options we could not decode survive unrelated saves. An
+    /// option the listener sets takes the place of the one kept for it.
     var unreadable = UnreadableFields()
 
     /// Whether `name` is a key of the stored list that this version knows
