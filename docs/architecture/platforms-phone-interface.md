@@ -25,7 +25,14 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - `important` interrupts at once.
 - `VoiceOverAnnouncer.collectingAnnouncements(during:)` returns what a synchronous call announced, instead of posting it.
   A move uses it to sort what it says (`PhoneMoveFeedback`) before anything is heard.
-- Words that should follow VoiceOver's speech go through `say`: the sheets' farewell words, a folder's arrival words, and import results.
+- Words that should follow VoiceOver's speech go through `say`: the sheets' farewell words and a folder's arrival words.
+- What an import tells unasked goes through `ImportProgress.announceUnasked(_:)`, low on the iPhone and medium on the Mac.
+- Measured on iOS 27.2 in GitHub's simulator (B85):
+  - Of two announcements posted together, the first is cut off at once and only the second is heard, whatever their priorities.
+  - VoiceOver landing on the screen, as TextMouth opens from another app or a sheet closes, cuts off what is being announced, up to 1.8 seconds after the sheet has gone.
+  - `UIAccessibility.announcementDidFinishNotification` comes for an announcement SwiftUI posted, and says whether it was heard to its end.
+- `VoiceOverAnnouncer.whenDone(saying:_:)` gives that answer to the code that announced.
+  An import's words that were cut off are said again (`LibraryViewModel.say(_:)`); no other announcement's are.
 
 ## Book content: PhonePassagePolicy
 <!-- id: phone-passage-policy; keys: page turn, Read All, causesPageTurn, Follow in Braille, Move VoiceOver to the spoken paragraph, Cover chapter, accessibilityScroll; src: TextMouth/Phone/PhonePassagePolicy.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/SpokenSentencePolicy.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookTextView.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouthProductionTests/PhonePassagePolicyTests.swift -->
@@ -257,7 +264,7 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
     (`BookSearchWording.movedTo(time:location:)`), and a text book's jump says nothing beyond what the reader says, as on the Mac.
     It plays on from the result if Auto-play after navigation is on.
   - Back to Book, and the sheet disappearing any other way, stop a search still running (`cancelSearch()`), so nothing is said for a sheet that is gone.
-- `PhoneSheetFarewell.say(_:thenRun:)` joins a sheet's sentences into one announcement and waits for VoiceOver's finish of those exact words.
+- `PhoneSheetFarewell.say(_:thenRun:)` joins a sheet's sentences into one announcement and waits for VoiceOver's finish of those exact words with `PhoneAnnouncementWait` (in `VoiceOverAnnouncer.swift`).
   The book it is asked to start, after the Sleep Timer or a Magic Tap, starts at that finish or at an interruption, or after `PhoneSleepTimerModel.longestWaitBeforePlaying` (four seconds), whichever comes first.
   Without VoiceOver, or with nothing to say, it starts at once.
 - `offersTranscription` is a parameter of `BookSearchWording.noTextToSearch` and `ReaderViewModel.announceNoTextToSearch`, true by default.

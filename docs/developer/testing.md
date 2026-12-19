@@ -23,6 +23,7 @@ When the XCTestConfigurationFilePath environment variable is set, as XCTest sets
 - its preferences.
 
 In that process, VoiceOver announcements made through the app's announcer are recorded instead of spoken, macOS is never asked for the microphone unless you run the microphone test (below), and a test that leaves a reader window open fails.
+The iPhone app that an interface test launches is a process of its own: it keeps to a sandbox too, but posts its announcements as the app does, so a test that turns VoiceOver on hears them.
 That process also takes no part in the system's media session: it never registers for the commands of headphones and media keys, nor tells the system it is playing, so a suite running while you listen can't take those commands from the TextMouth you are listening to.
 Nor does it reach the network: its feed connections refuse every request, the feed tests answer theirs from a stub server of their own, and the feed engine never refreshes, downloads, or deletes anything by itself there.
 Nor does that process post a notification, or ask permission for one.

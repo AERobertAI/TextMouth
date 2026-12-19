@@ -82,7 +82,7 @@ Tests that act as a person does find what tests of the parts miss.
   - `PhoneValueRowTests` (3 tests) measures `PhoneValueRow` at the 12 Dynamic Type sizes: stacked at the 5 accessibility sizes, side by side at the 7 others (see PhoneTextStyle in [The two apps and the platform folders](../architecture/platforms-phone-interface.md)).
     A third test checks that SwiftUI still has 5 and 7.
 - `TextMouthiOSUITests` is an XCUITest bundle that drives the app from outside, in the simulator.
-  Of its 106 tests in 28 classes, 32 need permission to make sound for playback, typing or moving the audio editor's cursor, including four VoiceOver probes (see In the simulator, below).
+  Of its 114 tests in 31 classes, those that play, type, or move the audio editor's cursor need permission to make sound, and five classes turn VoiceOver on (see In the simulator, below).
   - Each test launches the app with a library of its own and, usually, a public-domain book sent to it: Alice's Adventures in Wonderland, Project Gutenberg #11, from `TestData/alice.epub` (see PhoneLaunchRequest in [The two apps and the platform folders](../architecture/platforms.md)).
   - `ReaderUITests` (7 tests): the reader's order, its first values, Book content as one element and the main area, Show text as's three ways (see [Tests of the formatted Book content](testing-formatted-text.md)), Book Actions' menu, 44-point controls, and its audit.
   - `LibraryUITests` (4 tests): the Library's words and order, empty and with a book, and the audit of each.
@@ -91,6 +91,7 @@ Tests that act as a person does find what tests of the parts miss.
   - `SearchUITests` (8 tests, 7 typed, see [SearchUITests](testing-iphone-audit.md#searchuitests)), and `LibrarySearchUITests` (4 tests, 3 typed): Search Library's button, its screen's order, a result opening its book and Back returning, Match Case, and the audit.
   - `PlaybackUITests` (7 tests): see [PlaybackUITests](testing-iphone-audit.md#playbackuitests).
   - `BrailleUITests` (1 test, DR34): a BRF sent to the app opens in the reader on its print, translated in the app, with nothing pressed or typed.
+  - `ImportEndUITests` (4 tests, B85): an archive of two books and a damaged one shows its alert and then its question; the other three turn VoiceOver on (see [How an import ends, under VoiceOver](testing-voiceover.md#how-an-import-ends-under-voiceover)).
   - What iOS shows for a button in `.cancellationAction` is in `PhoneSheetButton.swift` and in [The two apps and the platform folders](../architecture/platforms-phone-interface.md).
   - They read what VoiceOver would be given: each element's label, value, and traits, in the order of the accessibility tree, as a depth-first walk of one snapshot.
   - No wait lasts longer than 60 seconds.

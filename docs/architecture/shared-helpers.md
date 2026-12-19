@@ -227,9 +227,10 @@ The Shortcuts tab, its announcements, the audio editor's hints, and config.json 
 Say or write a key through them rather than naming it again.
 
 ## VoiceOverAnnouncer
-<!-- id: voiceoverannouncer; keys: accessibility post, speech after sheet closes, VoiceOver speech; src: TextMouth/Services/VoiceOverAnnouncer.swift -->
+<!-- id: voiceoverannouncer; keys: accessibility post, speech after sheet closes, VoiceOver speech, PhoneAnnouncementWait, whenDone; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/Base/TextMouthRuntime.swift -->
 
-VoiceOverAnnouncer (Services/VoiceOverAnnouncer.swift): every VoiceOver announcement, recorded instead under tests.
+VoiceOverAnnouncer (Services/VoiceOverAnnouncer.swift): every VoiceOver announcement, recorded instead in a process that hosts a test bundle (`TextMouthRuntime.hostsTestBundle`).
+`whenDone(saying:_:)` tells whether an announcement just made was said to its end, on an iPhone while VoiceOver runs (`PhoneAnnouncementWait`, which the reader's sheets use too, capped at 60 seconds); anywhere else it returns false.
 VoiceOverAnnouncer.announceAfterSheetCloses(_:from:), and AnnouncementAfterSheet for a sheet's owner, say what a sheet's work did VoiceOverAnnouncer.afterSheetDelay, 0.6 seconds, after the sheet closes, so the closing never cuts it off (REV11 F6).
 A subscription, the Move sheet's note of the items it left, Move to Library…, and the Remove question's Delete Download use them.
 The feed's own confirmations, Unsubscribe's, Delete Episode's, and Delete Feed's, wait the same way through afterSheetCloses(_:), as does the feed downloads section's Cancel, which moves VoiceOver's focus to the list first and speaks after it (REV13 items 1 and 3).

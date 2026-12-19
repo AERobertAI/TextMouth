@@ -68,3 +68,15 @@ The page marks a paragraph only while the book rests, since a mark that went wit
 - `currentSpeech` gives only the last thing VoiceOver said, and after a pause that may be "Current location", which names no element.
   So a test finds VoiceOver's place by moving: a move answered by "Current location" alone is read again by a move back and a move forward (`wordsWhereVoiceOverIs`), twice at most.
 - The service moves VoiceOver and reads its words, and has no call for a double tap or the two-finger double tap, so a paragraph's press, a part button's press, and Play from VoiceOver's place stay hand checks; the links test uses the element's own double tap instead.
+
+## How an import ends, under VoiceOver
+<!-- id: import-end-voiceover; keys: ImportEndUITests, VOPROBE, VoiceOverUITestSupport, pressUnderVoiceOver, currentSpeech, announcementDidFinishNotification; src: TextMouthiOSUITests/ImportEndUITests.swift, TextMouthiOSUITests/VoiceOverUITestSupport.swift -->
+
+- `ImportEndUITests` has three tests that turn VoiceOver on, by the probe's rules, with `"classes": ["ImportEndUITests"]`, `"voiceover_probe": true`, and leave to sound for the third, which types.
+  Their lines begin `VOPROBE import-finished`, `VOPROBE import-alert`, and `VOPROBE import-answered`.
+  - `testVoiceOverHearsThatAnArchiveFinished`: an archive sent at a cold launch, where VoiceOver's landing on the screen cuts off its end so it is said again.
+  - `testVoiceOverHearsTheAlertAndThenTheQuestion`: the alert's words, OK pressed, then the question's.
+  - `testVoiceOverHearsTheEndAfterTheAnswer`: the end of a second copy once Keep Both has closed the question about it, which is said again for the same reason.
+- `VoiceOverUITestSupport.swift` holds what the tests under VoiceOver share: `pressUnderVoiceOver`, a tap and then a double tap, and `listen`, what VoiceOver says by itself for some seconds.
+- `currentSpeech` gives announcements back too, as the last thing VoiceOver was given to say: words it was cut off in count as said.
+  Whether they were heard is told only to the app, by `UIAccessibility.announcementDidFinishNotification`.

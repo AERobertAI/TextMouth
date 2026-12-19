@@ -10,10 +10,8 @@ How books are added is in [Adding books](adding-books.md).
 
 - When a book's content is already in the library, TextMouth asks whether to keep both, replace the existing book, or cancel.
   The iPhone asks too, in a sheet of its own, and Replace Existing works there as below.
-- VoiceOver waits to say "Finished importing" and how chapters were named until Keep Both or Replace Existing has kept the copy.
-  The Mac says "Finished importing" for imports of ten seconds or more, the iPhone even for a short one.
-  On both, any message about your earlier text or a transcript that wasn't used comes first.
-  Cancel discards the new copy, and VoiceOver says no "Finished importing".
+- Once Keep Both or Replace Existing has kept the copy, and the last question has closed, VoiceOver says in one announcement where your earlier text was kept, whether a transcript was not used, that the book finished importing, and how its chapters were named.
+  Cancel discards the new copy, and none of it is said.
 - A feed's episode or article holding the same file doesn't count.
 - The question says which file matches which book, as in "“Moby-Dick.epub” matches “Moby-Dick”, already in your library.
   Replace the existing copy, or keep both as separate books?", and then, after a blank line, what Replace Existing keeps of the existing copy and where its files go:

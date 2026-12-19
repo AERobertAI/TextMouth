@@ -54,9 +54,9 @@ A talking book's placeholder chapter names are named from its audio on the Mac (
   It is in `TextMouth/Phone/` so that the shared naming names no iPhone type (`IOSBranchTests`).
 - Each wait for the recognizer uses `AsyncBridge.waitForResult(timeLimit: transcriber.timeLimit, cancelledBy: stop.cancellation)`, 30 seconds (`ChapterNameTranscriber.timeLimit`), and `AsyncBridge.TimeLimitExceeded` ends the hearing and keeps the names already heard, unless a stop came meanwhile.
   A `CancellationError` with no stop given counts as a Cancel; another error leaves that chapter with the book's name.
-- The report (`ChapterNamingReport`, on `ImportedBook.chapterNaming`) reaches `ImportProgress.end(_:chapterNaming:)`, which joins `ImportProgressWording.chapterNaming(_:)` to the "Finished importing" line.
-  That line says the chapters named, the naming cancelled, or the naming stopped as the app left the screen, and Cancel silences it unless Cancel stopped the naming.
-  After a naming stopped by leaving the screen, the iPhone posts it as the rest of the import ends, usually with the app still in the background, and nothing holds it for the app's return.
+- The report (`ChapterNamingReport`, on `ImportedBook.chapterNaming`) reaches `ImportProgress.endHoldingAnnouncement(_:chapterNaming:)`, which joins `ImportProgressWording.chapterNaming(_:)` to the "Finished importing" line.
+  That line says the chapters named, the naming cancelled, or the naming stopped as the app left the screen.
+  After a naming stopped by leaving the screen, the words wait for the app's return (`ListenerPlace.away`).
 - Left (FMT63): no command names a book again, and `BookManifestEditing.renameTrack` leaves `nameClip.file` on the old file after a conversion, which D3 must mend.
   The book's language is not kept in `manifest.json`, a language written as a word ("English") gives no locale, and a book marked only "en" is heard in whichever English the system picks.
 - The overlay says "Cancelling now..." for a DAISY book, since it is told by the file's name that Cancel stops it (see [Imports](imports.md#import-progress)).

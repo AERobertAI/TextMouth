@@ -32,17 +32,29 @@ How books are added is in [Adding books](adding-books.md).
 - Once a book has taken 10 seconds, the overlay says for how long, as in "1 minute, 5 seconds on this book", in steps of 5 seconds, so a stuck book shows as a time growing on one step.
 
 ### What VoiceOver hears
-<!-- id: what-voiceover-hears; keys: announcement, quarter, Finished importing, spoken progress; src: TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/Phone/PhoneChapterNamingLifeCycle.swift; status: incomplete; issues: FMT63 -->
+<!-- id: what-voiceover-hears; keys: announcement, quarter, Finished importing, spoken progress; src: TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Phone/PhoneChapterNamingLifeCycle.swift -->
 
 - For an import that runs 10 seconds or more, VoiceOver also hears, wherever you are, each quarter of a ZIP's books, as in "Importing “Library Export.zip”: 25 of 100 books processed, about 4 minutes left."
-  And how it ended, as in "Finished importing “Library Export.zip”: 97 books imported, 2 skipped as duplicates, 1 failed."
-- When TextMouth asks about a duplicate, the finish and chapter naming wait for Keep Both or Replace Existing.
-  The question's Cancel drops both.
-- A talking book named from its audio adds a line as its import ends, however short, as in "Named 15 of 17 chapters from the audio."
-  After a Cancel that stopped the naming, it says that the naming was cancelled and the book keeps its own chapter names, which Cancel does not silence.
-- On the iPhone, a naming stopped because TextMouth left the screen adds, after "Finished importing" and the book's name, that the naming stopped when TextMouth left the screen and the book keeps its own chapter names.
-  A Cancel pressed after that silences it, as it silences any import's end.
-  The rest of the import usually ends while TextMouth is still off the screen, and whether VoiceOver speaks the line then has not been checked on a phone.
+- Every import ends in words, in an alert, or in a question, however short it was.
+- One book's end is "Finished importing “Dune.epub”."
+  A ZIP's adds its counts, as in "Finished importing “Library Export.zip”: 97 books imported, 2 skipped as duplicates, 1 failed."
+- The iPhone says it as each import ends, and tells of those that end meanwhile together, as in "Imported 2 books."
+  The Mac says it at once for an import of 10 seconds or more, for one that Cancel did not stop, and for one that named chapters.
+  It tells of shorter ones once no import is left: one book by its name, several as in "Imported 12 books."
+  It leaves one whose book opens, or joins the reading list, to the reader or to the list's words.
+- Once Cancel has stopped an import, VoiceOver says "Import cancelled."
+- These words wait while the library's alert or an import question is in front of you, and while TextMouth is not.
+  They then come as one announcement, after what VoiceOver is saying.
+- On the iPhone, VoiceOver can be cut off in these words, as when it lands on the screen after a sheet has closed.
+  TextMouth then has it say them again, three times in all at the most.
+- On the Mac, in another window, such as a reader's, you hear in words what the Library window's alert or folder question says.
+  A duplicate's question waits in the Library window without a word.
+- When TextMouth asks about a duplicate, what Replace Existing kept, the finish, and the chapter naming come together, once the last question has closed.
+  The question's Cancel drops them.
+- A talking book named from its audio adds a line as its import ends, as in "Named 15 of 17 chapters from the audio."
+  After a Cancel that stopped the naming, it says that the naming was cancelled and the book keeps its own chapter names.
+- On the iPhone, a naming stopped because TextMouth left the screen adds that the naming stopped when TextMouth left the screen and the book keeps its own chapter names.
+  You hear it when you are back in TextMouth.
 
 ### The Nothing Imported alert
 <!-- id: nothing-imported-alert; keys: Already in Library, No books were found, archive holds, alert title; src: TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
@@ -63,7 +75,11 @@ How books are added is in [Adding books](adding-books.md).
   - DjVu (.djvu, .djv): "Convert DjVu documents to PDF files, then import those."
   - XPS (.xps, .oxps): "Convert XPS documents to PDF files, then import those."
   - Copy-protected audio (.aa, .aax, .aaxc, .m4p): "TextMouth cannot open copy-protected files."
-- The alert waits on screen, and VoiceOver reads it as it appears, so it is never missed as an announcement made while you were in another app could be.
+- The alert waits on screen, and VoiceOver reads it as it appears.
+- A TextMouth package whose book the library already has raises one titled Already in Library, unless it was opened by itself on the Mac, which opens the book: "“Dune” is already in your library.", or, when the library lists the book under another title, "“Dune” is already in your library, as “Dune Messiah”."
+- When several things went wrong, the alerts come one after another, those with the same title together, a line each.
+- On the iPhone the alert and the import questions come one after another too, and the alert waits until a sheet or an editor you have open has closed, so it never takes what you typed there with it.
+- On the iPhone it also says why the system's file picker gave no files, when the picker itself failed.
 - One with a failure says so in its alert instead.
 
 ### Cancel and speaking the overlay
@@ -73,6 +89,9 @@ How books are added is in [Adding books](adding-books.md).
   - "Cancelling..." before the first book is under way;
   - "Cancelling now..." when Cancel stops the book under way, which is then not imported and ends the import;
   - "Cancelling after this book..." when that book finishes first.
+- Afterwards VoiceOver says "Import cancelled.", or "Finished importing…" when the book came in all the same.
+- Files, packages, and web pages that still wait when you press Cancel are not imported.
+  Cancel Import leaves recordings, typed books and their duplicate questions intact, since their import holds the only copy.
 - Which is said follows the file's name and its step.
   - Cancel stops, so "Cancelling now..." is said, for a ZIP archive, for audio TextMouth converts, and for a book read page by page.
     It is said for the formats whose reading checks for it too: rich text, Word (.docx), Word 97-2003, OpenDocument text, Word 2003 XML, braille files and books, DAISY, PowerPoint, Excel, CSV, Pages, Keynote, Numbers, Kindle books, and comic and picture books.

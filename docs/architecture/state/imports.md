@@ -68,7 +68,7 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
   The library follows the import queue's count of imports queued or running through importActivityChanged(to:), which observeImportActivity() starts (REV13).
   It assigns isImporting only when the count changes, so the library model publishes as imports start and end and not with each import queued or done.
   The progress counts those behind the one shown as waiting (noteImportsQueued(_:)).
-  Cancel calls cancel(), and end(_:) ends the import shown.
+  Cancel calls cancel(), and `endHoldingAnnouncement(_:chapterNaming:)` ends the import shown and hands its words (`ImportEndWords`) to `LibraryViewModel.tellEnd(_:isToldOtherwise:)`, which says them at once or adds them to `importWordsToTell` (`ImportWordsToTell`).
   What Cancel says follows the book under way, `ImportProgressState.cancelEffect` (B60), and the overlay and VoiceOver's announcement both word it through `ImportProgressWording.cancelling(_:)`:
   - `.atNextStep`, before any book is under way: "Cancelling...";
   - `.stopsNow`, when `BookUnderWay.cancelStopsIt`: "Cancelling now...";
@@ -86,24 +86,35 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
 - How others observe it: only ProgressObserver, a generic view in Views/ContentView.swift, observes it, as it observes the text cache's progress (PERF12, #1461).
   It draws the overlay in a TimelineView that ticks every 5 seconds from the book's start, so the time on a book keeps up between reports while the library model is never republished.
   ProgressOverlay takes detail lines and a spoken summary from its caller; the text cache overlay keeps its own.
-  ImportProgressWording words every line, the overlay's VoiceOver label, the announcements, and Speak Import Progress, the imports waiting included (waiting(_:), "2 more imports waiting", left out once Cancel is pressed, since queued ZIP archives never start).
-  An import that has run 10 seconds (ImportProgress.announcedAfter) announces each quarter of a batch's books once, at medium priority, and its end, unless Cancel was pressed, when its alert says where it stopped; Cancel is announced at once.
-  A batch that found no new book and in which nothing failed (ZipImportResult.foundNoNewBook) is not announced.
-  LibraryViewModel.completeZIPImport raises the library's alert instead, which waits on screen and which VoiceOver reads, since an announcement made while TextMouth has no window in front is never spoken.
-  The alert is titled ImportProgressWording.nothingImportedTitle ("Nothing Imported", set in LibraryViewModel.errorTitle, which goes back to nil, "Error", whenever showError turns false).
+  ImportProgressWording words every line, the overlay's VoiceOver label, the announcements, and Speak Import Progress, the imports waiting included (waiting(_:), "2 more imports waiting", left out once Cancel is pressed, since queued files, packages, and web downloads never start after Cancel through `mayStart(_:)`, logging `IMPORT_CANCELLED` "before it started", while text typed in and recordings still run).
+  An import that has run 10 seconds (`ImportProgress.announcedAfter`) announces each quarter of a batch's books once, and its end, at the priority that waits for the speech under way (`announceUnasked(_:)`: medium on the Mac, low on the iPhone); Cancel is announced at once, and `endCancelledImport()` tells "Import cancelled.", once for each press.
+  A batch that found no new book and in which nothing failed (`ZipImportResult.foundNoNewBook`) has its words marked `isToldInLibrary`: `ImportWordsToTell.take(inLibrary:)` leaves them out where the listener hears the alert, and `announcement` joins the rest into one.
+  `presentAlert(_:title:)` alone raises the library's alert; messages raised while it is up, or for a moment after (`isAlertUp`), wait in `waitingAlerts`.
+  The alert is titled `ImportProgressWording.nothingImportedTitle` ("Nothing Imported", set in `LibraryViewModel.errorTitle`, which goes back to nil, "Error", whenever `showError` turns false).
   It says nothingImported(from:result:): the duplicates sentence, noNewBooks(in:alreadyInLibrary:), or, for an archive with no book, noBooksFound(in:holding:).
   After the kinds named comes RefusedFormatAdvice's sentence for each kind that has one, once each (Pages, Keynote, and Numbers files that cannot be read, WordPerfect, Compiled HTML Help, DjVu, XPS, copy-protected audio).
   The one table also serves FileImportError.unsupportedFormat, so a single refused file reads the same.
   The last names what the archive held by kind from ZipImportResult.nonBookFiles, a NonBookFiles that FileImportService.importCandidates counts by extension for every file it passes over, those in archives inside included.
-  A batch with failures or an incomplete book raises the alert under ImportProgressWording.zipAlertTitle(for:addedBooks:), set through presentImportMessage(_:title:), where addedBooks counts the books the library took (completeZIPImport's acceptedBooks, not result.books):
+  A batch with failures or an incomplete book raises the alert under ImportProgressWording.zipAlertTitle(for:addedBooks:), set through `presentAlert(_:title:)`, where addedBooks counts the books the library took (completeZIPImport's acceptedBooks, not result.books):
   - nothingImportedTitle when the batch found no book,
   - alreadyInLibraryTitle ("Already in Library") when it found books and the library took none,
   - someFilesNotImportedTitle ("Some Files Not Imported") when books came in but a file failed or the batch was cancelled, and
   - otherwise bookImportedTitle or, for more than one book, booksImportedTitle ("Books Imported"), so that title never reads "Error" over books that came in.
 
   Every batch also ends with one ZIP_IMPORT_FINISHED event line in the debug log (ZipImportResult.logLine(archiveName:)).
-  The reading list's join after an import made at the Reading List is announced at medium priority (addImportedBooksToReadingList(_:request:)), after the import's own words rather than over them.
+  The reading list's join after an import made at the Reading List is announced through `addImportedBooksToReadingList(_:request:isToldNow:)`: for an archive of several books the words wait for the folder question's answer (`tellOfJoiningTheReadingList(_:)`).
   ShortcutAction.speakImportProgress, under Information with no default key, and Library > Speak Import Progress post speakImportProgress, which the library model hears from any window (observeImportProgressRequests()) and answers through VoiceOver.
+
+### Telling how an import ended
+<!-- id: telling-how-import-ended; keys: ListenerPlace, wordsWait, bringWhatWaitsOnceClosed, whenDone, packageIsOwnCopy, refused package; src: TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/Views/Library/ImportDecisionPresenter.swift, TextMouth/Services/VoiceOverAnnouncer.swift -->
+
+- `ListenerPlace` (`away`, `library`, `elsewhere`) says where the words are heard.
+  `wordsWait` holds them while it is `away`, and, in the `library`, while the alert is up or an import asks.
+  `bringWhatWaitsOnceClosed()` brings the next alert and the words 0.6 seconds (`VoiceOverAnnouncer.afterSheetDelay`) after an alert, a question, or the last import has gone, and as the listener arrives (`observeTheListenersPlace(in:)`).
+- `say(_:)` says the words, one announcement at a time.
+  On an iPhone, while VoiceOver runs, `VoiceOverAnnouncer.whenDone(saying:_:)` tells how it ended one (the wait stops at 60 seconds): the next words wait for that (`isSayingWords`), and those it was cut off in go back in front (`ImportWordsToTell.putBack(_:)`), as often as `ImportEndWords.sayingsLeft` allows.
+  The end of a book that its reader or the reading list tells of too is said once.
+- A refused package is deleted only if it is the very directory this import made (`ImportedBook.packageIsOwnCopy`, checking captured directory identity, links, and library ownership).
 
 ## Import questions
 <!-- id: import-questions; keys: question sheet, modal dialog, duplicate dialog, delete original, transcribe offer, focus, queue of questions; src: TextMouth/Models/ImportDecision.swift, TextMouth/Models/ImportDecisionQueue.swift, TextMouth/ViewModels/TranscriptionOffers.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/DataDirectoryMoveProgress.swift, TextMouth/Views/Library/ImportDecisionPresenter.swift, TextMouth/Views/Library/ImportDecisionSheet.swift, TextMouth/Views/ContentView.swift, TextMouth/Models/RemovalWording.swift, TextMouth/Views/Transcription/TranscriptionPresentation.swift, TextMouth/Services/DuplicateReplacement.swift -->
@@ -143,6 +154,7 @@ Import questions.
 
   The choice's hint is ImportDecisionChoiceWording.replaceExisting(acrossKinds:), which across kinds promises only the folder and the place on the reading list.
   The words say what Replace Existing does (replacing a duplicate, below).
+- On the iPhone the alert and the questions take turns (`alertAndQuestionsTakeTurns`), since iOS shows neither when both are asked for; the alert also waits while a sheet or an editor covers the screen (`isScreenCovered`, `ListenerPlace.isLibraryCovered`, checking the visible root and resuming on activation), since it would take its place.
   A question that appears while the user is in another window waits without taking focus or being announced.
   A book whose import asked to open it, as one opened from Finder does, opens through LibraryViewModel.readerOpener once it is in the library and its questions are answered.
 

@@ -8,7 +8,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 Unanswered duplicates: a duplicate's question lives only in memory, and the new copy's package is published before it is asked.
 `ImportProgress.endHoldingAnnouncement(_:chapterNaming:)` returns the finish and chapter naming, and `addBookCheckingDuplicate(_:originalURL:warning:request:finishedWords:)` keeps them in the pending duplicate's `finishedWords`.
-After the answer's own announcements, `finishKeeping` calls `ImportProgress.announceHeldEnd` at medium priority on the Mac and low on the iPhone.
+`finishKeeping` adds them to `importWordsToTell`, after what the answer kept, and they are told in one announcement once no question is left.
 Discarding the copy drops the words.
 
 - Owner: DuplicateQuestionMarker (Services/DuplicateReplacement.swift), the empty hidden file .awaitingDuplicateAnswer at the top of the new copy's package, written before the question is queued.
