@@ -108,6 +108,7 @@ final class ArchiveListingTests: XCTestCase {
             process.standardOutput = FileHandle.nullDevice
             process.standardError = FileHandle.nullDevice
             let ended = XCTestExpectation(description: "\(tool) ends")
+            ended.assertForOverFulfill = false
             process.terminationHandler = { _ in ended.fulfill() }
             try process.run()
             guard XCTWaiter.wait(for: [ended], timeout: 30) == .completed else {
