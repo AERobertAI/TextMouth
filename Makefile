@@ -392,7 +392,8 @@ check-selftest:
 
 ## Run the tests of the agents' tools (Scripts/agents/tests): the board's train,
 ## the locks, the GitHub runs, and the rules they hold on the Swift tests. Five
-## test files at a time, in about two minutes instead of six; pass options through
+## test files at a time, in about two minutes instead of six, at a low priority,
+## and one run at a time on one Mac; pass options through
 ## TOOLS_TESTS_ARGS, for example: make tools-tests TOOLS_TESTS_ARGS="--jobs 2"
 tools-tests:
 	@python3 -I -B Scripts/agents/tools_tests.py $(TOOLS_TESTS_ARGS)
