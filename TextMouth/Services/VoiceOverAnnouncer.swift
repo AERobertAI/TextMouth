@@ -84,22 +84,25 @@ enum VoiceOverAnnouncer {
         poster(VoiceOverAnnouncement(message: message, priority: priority), window)
     }
 
-    /// Runs `ended` once VoiceOver is done with `message`, announced just
-    /// now, with whether it said the words to their end. Only an iPhone tells
+    /// Runs `ended` once VoiceOver is done with `message`, about to be
+    /// announced, with whether it said the words to their end. Only an iPhone tells
     /// that, while VoiceOver runs: anywhere else this returns false, and
     /// `ended` never runs.
     static func whenDone(saying message: String, _ ended: @escaping @MainActor (_ isWhole: Bool) -> Void) -> Bool {
         #if os(iOS)
-        guard UIAccessibility.isVoiceOverRunning else { return false }
-        // An estimate of the longest it takes, for a notice that never comes:
-        // about twice what a voice of middling speed needs, and some seconds
-        // for what it is still saying.
-        let limit = 5 + 0.15 * Double(message.count)
+        guard !TextMouthRuntime.current.hostsTestBundle, UIAccessibility.isVoiceOverRunning else { return false }
+        let limit = importWaitLimit(for: message)
         PhoneAnnouncementWait.run(ended, after: message, atMost: limit, notificationCenter: .default)
         return true
         #else
         return false
         #endif
+    }
+
+    /// Allow time for queued speech and a slow reading. A missing notice
+    /// for a long list must not hold up newer imports for minutes or hours.
+    static func importWaitLimit(for message: String) -> TimeInterval {
+        min(60, 5 + 0.15 * Double(message.count))
     }
 
     /// How long an announcement waits once a sheet or dialog has closed,

@@ -821,6 +821,31 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertTrue(heard.allSatisfy { Self.waitsForSpeechUnderWay($0.priority) })
     }
 
+    /// An interruption reported during the post must not be missed. A
+    /// second result during the pause belongs behind the interrupted one.
+    func testAnImmediateInterruptionKeepsItsPlaceUntilTheRetry() {
+        let voice = TellingVoice(of: model)
+        let record = VoiceOverAnnouncer.poster
+        VoiceOverAnnouncer.poster = { announcement, window in
+            record(announcement, window)
+            voice.end(isWhole: false)
+        }
+        model.tellOfImport("First.")
+        VoiceOverAnnouncer.poster = record
+        model.tellOfImport("Next.")
+        XCTAssertEqual(heard.map(\.words), ["First."])
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(heard.map(\.words), ["First.", "First. Next."])
+        voice.end(isWhole: true)
+    }
+
+    /// Even a very long list gets a finite fallback if iOS never reports
+    /// its end. Short announcements still allow time for the previous one.
+    func testAnUnreportedAnnouncementWaitsAtMostAMinute() {
+        XCTAssertEqual(VoiceOverAnnouncer.importWaitLimit(for: "Short"), 5.75)
+        XCTAssertEqual(VoiceOverAnnouncer.importWaitLimit(for: String(repeating: "Book. ", count: 10_000)), 60)
+    }
+
     /// Words that the library's alert cut off as it came up wait until it has
     /// closed. A listener who moves on each time hears them three times in
     /// all, and no more.

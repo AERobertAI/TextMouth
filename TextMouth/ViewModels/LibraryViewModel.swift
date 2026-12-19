@@ -886,13 +886,25 @@ final class LibraryViewModel: ObservableObject {
     /// words wait for VoiceOver's own speech.
     private func say(_ told: [ImportEndWords]) {
         guard let words = told.announcement else { return }
-        ImportProgress.announceUnasked(words)
-        isSayingWords = whenDoneSaying(words) { [weak self] isWhole in
+        // Install the observer before posting. A finish notice can
+        // arrive during the post, including an immediate interruption.
+        isSayingWords = true
+        let waits = whenDoneSaying(words) { [weak self] isWhole in
             guard let self else { return }
-            isSayingWords = false
             if !isWhole { importWordsToTell.putBack(told) }
-            bringWhatWaitsOnceClosed()
+            // Keep new arrivals behind words already waiting during the
+            // pause before retrying. Otherwise a stream can starve them.
+            guard !importWordsToTell.isEmpty else {
+                isSayingWords = false
+                return
+            }
+            VoiceOverAnnouncer.afterSheetCloses { [weak self] in
+                self?.isSayingWords = false
+                self?.bringWhatWaits()
+            }
         }
+        if !waits { isSayingWords = false }
+        ImportProgress.announceUnasked(words)
     }
 
     // MARK: - Book Update Helpers
