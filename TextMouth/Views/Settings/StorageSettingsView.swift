@@ -1170,16 +1170,19 @@ struct LibraryStatistics: Equatable {
     /// The lines, in the order the section shows them.
     let lines: [Line]
 
-    /// The statistics of `library`, subscribed to `feedCount` feeds.
+    /// The statistics of `library`, subscribed to `feedCount` feeds. Every
+    /// count is written as the interface's language writes numbers, so 1,204
+    /// books are never "1,204 of 1204" packages.
     init(library: Library, feedCount: Int) {
         let books = library.libraryBooks
-        var lines = [Line(label: FolderSettingsWording.booksLabel, value: "\(books.count)")]
+        let bookCount = books.count.interfaceFormatted()
+        var lines = [Line(label: FolderSettingsWording.booksLabel, value: bookCount)]
         if feedCount > 0 {
-            lines.append(Line(label: FolderSettingsWording.feedsLabel, value: "\(feedCount)"))
+            lines.append(Line(label: FolderSettingsWording.feedsLabel, value: feedCount.interfaceFormatted()))
         }
-        lines.append(Line(label: LibraryListWording.foldersHeader, value: "\(library.folders.count)"))
+        lines.append(Line(label: LibraryListWording.foldersHeader, value: library.folders.count.interfaceFormatted()))
         let packaged = books.count { !$0.tmbDirectoryName.isEmpty }
-        lines.append(Line(label: StorageSettingsWording.packagesLabel, value: CountWording.part(packaged, of: String(books.count))))
+        lines.append(Line(label: StorageSettingsWording.packagesLabel, value: CountWording.part(packaged, of: bookCount)))
         self.lines = lines
     }
 }
