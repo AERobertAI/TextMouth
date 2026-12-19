@@ -48,8 +48,9 @@ final class ImportEndUITests: TextMouthUITestCase {
 
     // MARK: - Under VoiceOver
 
-    /// VoiceOver says that an archive of one book finished importing, though the import takes a moment and VoiceOver is
-    /// still reading the screen the app opened with.
+    /// VoiceOver says that an archive of one book finished importing. The import ends while VoiceOver still lands on the
+    /// screen the app opened with, which cut off every word of it (B85), so it is said until VoiceOver has said it to
+    /// the end: the last thing VoiceOver says.
     func testVoiceOverHearsThatAnArchiveFinished() throws {
         guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
         let (service, record) = try voiceOver(place: "import-finished")
@@ -58,8 +59,8 @@ final class ImportEndUITests: TextMouthUITestCase {
 
         let heard = listen(service, record: record, after: "the archive was sent", for: 25)
         XCTAssertTrue(
-            heard.contains { $0.contains("Finished importing “\(Self.archiveName)”") },
-            "VoiceOver never said that the archive finished importing:\n\(record.lines.joined(separator: "\n"))"
+            heard.last?.contains("Finished importing “\(Self.archiveName)”") == true,
+            "VoiceOver did not end with the archive's end:\n\(record.lines.joined(separator: "\n"))"
         )
     }
 
@@ -83,8 +84,8 @@ final class ImportEndUITests: TextMouthUITestCase {
         XCTAssertTrue(atTheQuestion.contains { $0.contains("Create a new folder") }, "The question was not heard:\n\(lines)")
     }
 
-    /// VoiceOver says that a second copy finished importing once Keep Both has closed the question about it: said with
-    /// the press, the sentence was cut off as the sheet closed.
+    /// VoiceOver says that a second copy finished importing once Keep Both has closed the question about it. VoiceOver
+    /// lands on the Library after the sheet has closed, and cut the sentence off too, so it is said again (B85).
     func testVoiceOverHearsTheEndAfterTheAnswer() throws {
         guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
         let (service, record) = try voiceOver(place: "import-answered")
@@ -100,10 +101,10 @@ final class ImportEndUITests: TextMouthUITestCase {
 
         try turnOn(service, record: record)
         try pressUnderVoiceOver(app.buttons["Keep Both"], called: "Keep Both", until: { !question.exists }, service: service, record: record)
-        let heard = listen(service, record: record, after: "Keep Both", for: 10)
+        let heard = listen(service, record: record, after: "Keep Both", for: 15)
         XCTAssertTrue(
-            heard.contains { $0.contains("Finished importing") },
-            "VoiceOver never said that the copy finished importing:\n\(record.lines.joined(separator: "\n"))"
+            heard.last?.contains("Finished importing") == true,
+            "VoiceOver did not end with the copy's end:\n\(record.lines.joined(separator: "\n"))"
         )
     }
 

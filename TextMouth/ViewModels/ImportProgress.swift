@@ -270,11 +270,38 @@ struct ImportEndWords: Equatable {
     /// words are then for a listener in another window of the Mac's, such as
     /// a reader's, where neither is heard to come up.
     var isToldInLibrary = false
+    /// How often it may still be said. An iPhone says it again when VoiceOver
+    /// was cut off in it (`LibraryViewModel.say(_:)`), but not forever to a
+    /// listener who moves on each time.
+    var sayingsLeft = 3
+}
+
+extension [ImportEndWords] {
+    /// All of these as one announcement, so that no part of it cuts off
+    /// another, or nil when there are none. Several single books become one
+    /// count, in the first one's place: naming each would take long to hear.
+    /// An archive's end keeps its own count, and a talking book's says how its
+    /// chapters were named. The same sentence is never said twice, as after
+    /// two quick presses of Cancel.
+    var announcement: String? {
+        var told = self
+        let books = told.filter(\.isOneBook).count
+        if books > 1, let first = told.firstIndex(where: \.isOneBook) {
+            told[first] = ImportEndWords(sentence: ImportProgressWording.imported(books))
+            told.removeAll(where: \.isOneBook)
+        }
+        var sentences: [String] = []
+        for sentence in told.map(\.sentence) where !sentences.contains(sentence) {
+            sentences.append(sentence)
+        }
+        return sentences.isEmpty ? nil : SentenceWording.joined(sentences)
+    }
 }
 
 /// What imports have left to tell while an alert or a question of theirs is
-/// in front of the listener, while TextMouth is not or, on the Mac, while
-/// short imports run, said as one announcement after that
+/// in front of the listener, while TextMouth is not, while VoiceOver still
+/// says what was told last or, on the Mac, while short imports run, said as
+/// one announcement after that
 /// (`LibraryViewModel.bringWhatWaitsOnceClosed()`, B85).
 struct ImportWordsToTell {
     /// What waits, in the order it arose.
@@ -283,34 +310,29 @@ struct ImportWordsToTell {
     /// Whether nothing is left to tell.
     var isEmpty: Bool { left.isEmpty }
 
-    /// Adds what the listener needs to hear of an import, such as where
-    /// Replace Existing kept the old copy's text. The same sentence is never
-    /// said twice, as after two quick presses of Cancel.
-    mutating func add(note words: String) {
-        guard !left.contains(where: { $0.sentence == words }) else { return }
-        left.append(ImportEndWords(sentence: words))
+    /// Adds the end of an import, such as "Finished importing “Dune.epub”.",
+    /// or what else the listener needs to hear of one, such as where Replace
+    /// Existing kept the old copy's text.
+    mutating func add(_ words: ImportEndWords) {
+        left.append(words)
     }
 
-    /// Adds the end of an import, such as "Finished importing “Dune.epub”."
-    mutating func add(_ end: ImportEndWords) {
-        left.append(end)
+    /// Puts back `told`, which VoiceOver was cut off in, in front of the
+    /// rest, but for what has been said as often as it may be.
+    mutating func putBack(_ told: [ImportEndWords]) {
+        left = told.compactMap { words in
+            var again = words
+            again.sayingsLeft -= 1
+            return again.sayingsLeft > 0 ? again : nil
+        } + left
     }
 
-    /// Takes everything left to tell, as one announcement, or nil when there
-    /// is nothing. A listener who is in the library, as `inLibrary` says, has
-    /// heard some of it from an alert or a question, and that is left out.
-    /// Several single books become one count, in the first one's place:
-    /// naming each would take long to hear. An archive's end keeps its own
-    /// count, and a talking book's says how its chapters were named.
-    mutating func take(inLibrary: Bool) -> String? {
+    /// Takes everything left to tell. A listener who is in the library, as
+    /// `inLibrary` says, has heard some of it from an alert or a question,
+    /// and that is left out.
+    mutating func take(inLibrary: Bool) -> [ImportEndWords] {
         defer { left = [] }
-        var told = left.filter { !(inLibrary && $0.isToldInLibrary) }
-        let books = told.filter(\.isOneBook).count
-        if books > 1, let first = told.firstIndex(where: \.isOneBook) {
-            told[first] = ImportEndWords(sentence: ImportProgressWording.imported(books))
-            told.removeAll(where: \.isOneBook)
-        }
-        return told.isEmpty ? nil : SentenceWording.joined(told.map(\.sentence))
+        return left.filter { !(inLibrary && $0.isToldInLibrary) }
     }
 }
 

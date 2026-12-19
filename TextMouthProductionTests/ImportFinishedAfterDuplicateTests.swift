@@ -215,7 +215,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             model.completeSingleImportedBook(imported, originalURL: URL(fileURLWithPath: imported.book.filePath), request: request)
             XCTAssertEqual(model.showError, report != nil, "\(name): \(model.errorMessage ?? "no alert")")
             model.showError = false
-            return model.importWordsToTell.take(inLibrary: true)
+            return model.importWordsToTell.take(inLibrary: true).announcement
         }
 
         XCTAssertEqual(left("Rosters"), ImportProgressWording.finished(book: "Rosters.txt"))
@@ -675,10 +675,11 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         }
 
         add("Finished importing “Rosters.txt”.")
-        left.add(note: "Import cancelled.")
-        left.add(note: "Import cancelled.")
-        XCTAssertEqual(left.take(inLibrary: true), "Finished importing “Rosters.txt”. Import cancelled.")
-        XCTAssertNil(left.take(inLibrary: true))
+        for _ in 1...2 {
+            add("Import cancelled.", isOneBook: false)
+        }
+        XCTAssertEqual(left.take(inLibrary: true).announcement, "Finished importing “Rosters.txt”. Import cancelled.")
+        XCTAssertNil(left.take(inLibrary: true).announcement)
 
         for inLibrary in [true, false] {
             add("Finished importing “Rosters.txt”.")
@@ -686,7 +687,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             add("Finished importing “Shifts.txt”.")
             add("Finished importing “Partial.txt”.", isToldInLibrary: true)
             add("Could not import “Missing.txt”.", isOneBook: false, isToldInLibrary: true)
-            XCTAssertEqual(left.take(inLibrary: inLibrary), inLibrary
+            XCTAssertEqual(left.take(inLibrary: inLibrary).announcement, inLibrary
                 ? "Imported 2 books. Finished importing “Shelf.zip”: 3 books imported."
                 : "Imported 3 books. Finished importing “Shelf.zip”: 3 books imported. Could not import “Missing.txt”.")
         }
@@ -769,6 +770,53 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
         XCTAssertEqual(try wordsOnReturning(after: ["Atlas of Tides"]), [ImportProgressWording.finished(book: "Atlas of Tides.txt")])
         XCTAssertEqual(try wordsOnReturning(after: ["Deck Notes", "Rosters"]), [ImportProgressWording.imported(2)])
+    }
+
+    // MARK: - Words VoiceOver Was Cut Off In
+
+    /// An iPhone's VoiceOver lands on the screen anew as TextMouth opens and
+    /// as a sheet closes, and cut off what was said of an import, so nobody
+    /// heard that it had ended (B85). Where VoiceOver tells how it ended an
+    /// announcement, the next waits until it has, and one it was cut off in
+    /// is said again, with what was left meanwhile. One that what follows
+    /// tells of too, as the opening of the book's reader does, is said once.
+    func testWordsVoiceOverWasCutOffInAreSaidAgain() {
+        let voice = TellingVoice(of: model)
+        model.tellOfImport("One is in.")
+        model.tellOfImport("Two is in.")
+        XCTAssertEqual(heard.map(\.words), ["One is in."], "the second was said over the first")
+
+        voice.end(isWhole: false)
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(heard.map(\.words), ["One is in.", "One is in. Two is in."])
+
+        voice.end(isWhole: true)
+        model.tellEnd(ImportEndWords(sentence: "Three is in.", isSaidAtOnce: true, isOneBook: true), isToldOtherwise: true)
+        voice.end(isWhole: false)
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(heard.map(\.words), ["One is in.", "One is in. Two is in.", "Three is in."])
+        XCTAssertTrue(heard.allSatisfy { Self.waitsForSpeechUnderWay($0.priority) })
+    }
+
+    /// Words that the library's alert cut off as it came up wait until it has
+    /// closed. A listener who moves on each time hears them three times in
+    /// all, and no more.
+    func testCutOffWordsWaitForTheAlertAndEndAfterThreeSayings() {
+        let voice = TellingVoice(of: model)
+        model.tellOfImport("One is in.")
+        model.presentAlert("Two could not be read.")
+        voice.end(isWhole: false)
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(heard.count, 1, "said over the alert")
+
+        model.showError = false
+        waitForWordsAfterAnswers()
+        for sayings in 2...3 {
+            XCTAssertEqual(heard.map(\.words), Array(repeating: "One is in.", count: sayings))
+            voice.end(isWhole: false)
+            waitForWordsAfterAnswers()
+        }
+        XCTAssertEqual(heard.count, 3, "said again to a listener who moved on three times")
     }
 
     // MARK: - Package Warnings
@@ -1079,6 +1127,30 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// A VoiceOver that tells how it ended what a model has it say of
+    /// imports, as an iPhone's does, once a test has it end.
+    @MainActor
+    private final class TellingVoice {
+        /// What tells the model how the words said last ended.
+        private var tell: (@MainActor (_ isWhole: Bool) -> Void)?
+
+        /// The voice `model` speaks with from now on.
+        init(of model: LibraryViewModel) {
+            model.whenDoneSaying = { _, ended in
+                self.tell = ended
+                return true
+            }
+        }
+
+        /// Ends the words under way: said to their end, or cut off.
+        func end(isWhole: Bool, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertNotNil(tell, "nothing was being said", file: file, line: line)
+            let told = tell
+            tell = nil
+            told?(isWhole)
+        }
+    }
 
     /// Whether VoiceOver says an announcement posted at `priority` after
     /// the speech under way rather than cutting it off

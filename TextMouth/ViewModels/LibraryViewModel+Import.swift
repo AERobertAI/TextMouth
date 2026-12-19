@@ -662,7 +662,7 @@ extension LibraryViewModel {
     /// Has VoiceOver hear that an import was cancelled, once the overlay it
     /// was cancelled in has closed.
     func tellImportCancelled() {
-        importWordsToTell.add(note: ImportCancelled().localizedDescription)
+        importWordsToTell.add(ImportEndWords(sentence: ImportCancelled().localizedDescription))
         bringWhatWaitsOnceClosed()
     }
 
