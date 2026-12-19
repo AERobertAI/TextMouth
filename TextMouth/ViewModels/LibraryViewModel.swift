@@ -787,6 +787,7 @@ final class LibraryViewModel: ObservableObject {
         if Self.alertAndQuestionsTakeTurns && isImportAsking {
             guard !isScreenCovered() else { return waitForCoverToGo() }
             phoneImportSheet = needsPasswordSheet ? .password : .decision
+            if needsPasswordSheet { announceCollectionQuestion() }
             return
         }
         guard let oldest = waitingAlerts.first else { return }

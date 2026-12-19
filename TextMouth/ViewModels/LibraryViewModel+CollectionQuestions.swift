@@ -151,8 +151,11 @@ extension LibraryViewModel {
         }
         state.isWorking = false
         state.failure = failure
+        // On iPhone a newly presented panel speaks when it takes its
+        // turn. An update to a panel already open still speaks here.
+        let wasReady = mayPresentImportSheet(.password)
         collectionQuestion = CollectionQuestion(id: id, name: name, kind: .password(state, answer))
-        VoiceOverAnnouncer.announce(failure ?? ProtectionWording.heading(title: name))
+        if wasReady { announceCollectionQuestion() }
     }
 
     /// Tries the password the person typed in an archive's panel (Unlock):
@@ -172,9 +175,21 @@ extension LibraryViewModel {
         id: UUID, name: String, unpackedSize: Int64, suggested: LargeCollectionHandling,
         answer: CollectionAnswer<LargeCollectionHandling>
     ) {
+        let wasReady = mayPresentImportSheet(.password)
         collectionQuestion = CollectionQuestion(
             id: id, name: name, kind: .large(unpackedSize: unpackedSize, suggested: suggested, answer))
-        VoiceOverAnnouncer.announce(CollectionWording.largeHeading)
+        if wasReady { announceCollectionQuestion() }
+    }
+
+    /// Speak only the current prompt, never a cancelled or hidden one.
+    func announceCollectionQuestion() {
+        guard let question = collectionQuestion, importPasswordRequest == nil else { return }
+        switch question.kind {
+        case .password(let state, _):
+            VoiceOverAnnouncer.announce(state.failure ?? ProtectionWording.heading(title: question.name))
+        case .large:
+            VoiceOverAnnouncer.announce(CollectionWording.largeHeading)
+        }
     }
 
     /// The person's answer to the large archive's question.

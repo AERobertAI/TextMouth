@@ -1236,10 +1236,9 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         model.isScreenCovered = { true }
         try importFile("Roster")
         try importFile("Roster")
-        let locked = URL(fileURLWithPath: "/Users/reader/Protected.epub")
-        model.importPasswordRequest = ImportPasswordRequest(
-            remaining: [.init(url: locked, format: .epub, key: "protected")], proceed: {}
-        )
+        heard = []
+        model.askCollectionPassword(id: UUID(), name: "Locked.zip", failure: nil, answer: CollectionAnswer())
+        XCTAssertTrue(heard.isEmpty, "the hidden question interrupted the editor")
         model.presentAlert("Later")
         XCTAssertNil(PhoneImportQuestion.toShow(in: model))
         XCTAssertFalse(model.mayPresentImportSheet(.password))
@@ -1248,7 +1247,8 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         model.isScreenCovered = { false }
         XCTAssertTrue(eventually(within: 10) { self.model.mayPresentImportSheet(.password) })
         XCTAssertNil(PhoneImportQuestion.toShow(in: model))
-        model.cancelProtectedImport()
+        XCTAssertEqual(heard.map(\.words), ["Unlock “Locked.zip”"])
+        model.cancelCollectionQuestion()
         XCTAssertTrue(eventually(within: 10) { PhoneImportQuestion.toShow(in: self.model) != nil })
         XCTAssertFalse(model.showError)
         XCTAssertTrue(model.answerCurrentImportDecision(.keepBoth).succeeded)
