@@ -66,22 +66,8 @@ final class ReaderRefusalTests: XCTestCase {
         }
     }
 
-    /// The native reader's refusal of damaged Word data lasts. The same error
-    /// from the fallback helper can also mean that no process could run.
-    func testFallbackHelperFailureGetsAnotherTry() throws {
-        let file = URL(fileURLWithPath: "/Users/reader/Old.doc")
-        try TextutilConversion.$distinguishesHelperFailure.withValue(true) {
-            XCTAssertThrowsError(try TextutilConversion.convert(
-                file, as: .doc, to: .html, workingIn: file.deletingLastPathComponent(), by: nil
-            )) { error in
-                XCTAssertFalse(ReaderRefusal.isLasting(error))
-            }
-        }
-        XCTAssertTrue(ReaderRefusal.isLasting(TextutilConverter.Failure.unreadable(.doc)))
-    }
-
-    /// A full disk, a Cancel, the cloud, a file or a part that isn't there, a time limit, recognition that didn't work, and what this
-    /// TextMouth or this device lacks: the next launch may read the book.
+    /// A full disk, a Cancel, the cloud, a file or a part that isn't there, a time limit, a helper or recognition that didn't work, and
+    /// what this TextMouth or this device lacks: the next launch may read the book.
     func testWhatMayPassByItselfDoesNotLast() {
         let errors: [any Error] = [
             Archive.ArchiveError.cancelledOperation, Archive.ArchiveError.unwritableArchive, Archive.ArchiveError.unreadableArchive,
@@ -98,6 +84,7 @@ final class ReaderRefusalTests: XCTestCase {
             DAISYParserError.fileNotFound("ncc.html"), DAISYParserError.missingContent("book.xml"), PDFParserError.fileNotFound("one.pdf"),
             PDFParserError.ocrFailed("no answer"), PageImageError.recognitionUnavailable(.archive, reason: "no answer"),
             PageImageError.noPageReadable("no answer"), TextutilConverter.Failure.stopped(reason: "it took too long"),
+            TextutilConverter.Failure.didNotRun(.doc),
             BrailleTranslation.Failure.failed, BrailleTranslation.Failure.stopped(reason: "it took too long"),
             BrailleTranslation.Failure.uncheckedTable("en-us-g2.ctb", why: "no answer"),
             BrailleTranslation.Failure.unknownTable("new.ctb"),

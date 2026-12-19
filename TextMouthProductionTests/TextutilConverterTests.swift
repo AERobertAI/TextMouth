@@ -136,6 +136,7 @@ final class TextutilConverterTests: XCTestCase {
         XCTAssertEqual(Set(expected.keys), Set(TextutilInputFormat.allCases))
         for (format, sentence) in expected {
             XCTAssertEqual(TextutilConverter.Failure.unreadable(format).errorDescription, sentence + tail)
+            XCTAssertEqual(TextutilConverter.Failure.didNotRun(format).errorDescription, sentence + tail)
         }
     }
 
@@ -202,12 +203,12 @@ final class TextutilConverterTests: XCTestCase {
         XCTAssertEqual(WatchedProcess.runningChildCount, childrenBefore)
     }
 
-    func testAFailingChildIsUnreadable() throws {
+    func testAFailingChildDidNotRun() throws {
         let source = try tinyFile("bad.odt")
         XCTAssertThrowsError(
             try TextutilConverter.html(of: source, as: .odt, workingIn: work, using: tool("/usr/bin/false", []))
         ) {
-            XCTAssertEqual($0 as? TextutilConverter.Failure, .unreadable(.odt))
+            XCTAssertEqual($0 as? TextutilConverter.Failure, .didNotRun(.odt))
         }
         assertWorkFolderEmpty()
     }
@@ -222,12 +223,12 @@ final class TextutilConverterTests: XCTestCase {
         assertWorkFolderEmpty()
     }
 
-    func testAChildThatCannotStartIsUnreadable() throws {
+    func testAChildThatCannotStartDidNotRun() throws {
         let source = try tinyFile("nostart.rtf")
         XCTAssertThrowsError(
             try TextutilConverter.html(of: source, as: .rtf, workingIn: work, using: tool("/nonexistent/textutil", []))
         ) {
-            XCTAssertEqual($0 as? TextutilConverter.Failure, .unreadable(.rtf))
+            XCTAssertEqual($0 as? TextutilConverter.Failure, .didNotRun(.rtf))
         }
         assertWorkFolderEmpty()
     }

@@ -27,8 +27,8 @@ package enum ReaderRefusal {
     /// - a full disk (`ArchiveBudgetError.notEnoughSpace`, and the system's own error), a Cancel, and every other system error;
     /// - a file, or a part beside it, that isn't there (`fileNotFound`, `missingContent`, an archive's missing volume): a sync
     ///   service or the user may yet bring it;
-    /// - a time limit, a helper that was stopped, and text recognition that didn't work (`ocrFailed`, `recognitionUnavailable`,
-    ///   `noPageReadable`);
+    /// - a time limit, a helper that was stopped or did not run, and text recognition that didn't work (`ocrFailed`,
+    ///   `recognitionUnavailable`, `noPageReadable`);
     /// - what this TextMouth or this device lacks, not the file: a braille table or code, braille file characters, or an
     ///   encoding it doesn't know, which an update can bring without changing the reader.
     ///

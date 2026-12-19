@@ -261,6 +261,22 @@ final class RefusedRereadTests: XCTestCase {
         #endif
     }
 
+    /// A Word document whose first bytes are gone is one TextMouth's own reader leaves to textutil. textutil's refusal of it lasts, and
+    /// so does the iPhone's, which has no textutil; a textutil that can't start says nothing of the file.
+    func testAWordDocumentLeftToTextutilIsRefusedOnce() throws {
+        var file = CompoundFileBuilder()
+        file.streams = [("WordDocument", [UInt8](repeating: 0, count: 4096))]
+        let data = file.build().data
+        XCTAssertNil(try WordDocumentReader.html(from: data, includesPages: false), "TextMouth's own reader answered for it")
+        let book = try makeBook("Zeroed Word", format: .doc, file: data)
+        XCTAssertEqual(judgement(of: book), .refused(try XCTUnwrap(FileFingerprint(of: book.bookFileURL, hasher: .md5))))
+        #if os(macOS)
+        var missing = TextutilConverter.Tool.textutil
+        missing.command = { _, _, _ in (URL(fileURLWithPath: "/nonexistent/textutil"), []) }
+        XCTAssertEqual(TextutilConverter.$tool.withValue(missing) { judgement(of: book) }, .passing)
+        #endif
+    }
+
     // MARK: - A Book With No Text Here (B79)
 
     /// One batch may finish after a replacement took an ID or another reader filled a cache.
