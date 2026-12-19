@@ -68,6 +68,7 @@ final class PhoneSheetFarewellTests: XCTestCase {
         let posts = VoiceOverAnnouncer.collectingAnnouncements {
             queue.say("Saved. Copy kept.")
             queue.say("Saved. Copy kept.")
+            queue.say("Saved.")
             queue.say("Moved.")
             postFinished("Other.", successful: false)
             XCTAssertNil(resume)

@@ -234,7 +234,11 @@ final class AnnouncementResults {
     private let settle: @MainActor (@escaping Work) -> Void
     private var pending: ArraySlice<Result> = []
     private var outstanding = Set<String>()
+    // A second result can include a sentence from a longer one. Only
+    // suppress it during this run, never on the next independent command.
+    private var heard = Set<String>()
     private var active: Result?
+    private var advancing = false
 
     /// Tests supply a voice, a playback state and a manual settling delay.
     init(
@@ -284,17 +288,27 @@ final class AnnouncementResults {
         if active == nil { advance() }
     }
 
-    /// Transfer one request to the voice. Release the slice when drained.
+    /// A post can finish synchronously. Drain stale requests iteratively
+    /// even if many became invalid together when the listener pressed Play.
     private func advance() {
-        active = pending.popFirst()
+        guard !advancing else { return }
+        advancing = true
+        defer { advancing = false }
+        while active == nil, let next = pending.popFirst() {
+            active = next
+            speak()
+        }
         if pending.isEmpty { pending = [] }
-        if active != nil { speak() }
+        if active == nil { heard.removeAll() }
     }
 
     /// Recheck at delivery, including after the settling delay. Install
     /// the observer first since an interruption can arrive during the post.
     private func speak() {
-        guard let result = active, let sentence = result.sentences.first else { return }
+        while let first = active?.sentences.first, heard.contains(first) {
+            active?.sentences.removeFirst()
+        }
+        guard let result = active, let sentence = result.sentences.first else { return finish() }
         guard result.isCurrent() else {
             if let hold = result.hold {
                 hold { [weak self] in self?.enqueue(result) }
@@ -315,6 +329,7 @@ final class AnnouncementResults {
     /// without changing the result. Yield to it and retry at low priority.
     private func ended(_ whole: Bool) {
         guard let result = active else { return }
+        if whole, let sentence = result.sentences.first { heard.insert(sentence) }
         if whole || !result.retries || result.attempts >= 3 {
             active?.sentences = result.sentences.dropFirst()
             active?.attempts = 0
@@ -328,6 +343,7 @@ final class AnnouncementResults {
         guard let result = active else { return }
         outstanding.remove(result.original)
         if !held { result.finished() }
+        active = nil
         advance()
     }
 }

@@ -143,8 +143,8 @@ final class PhoneImportBranchTests: XCTestCase {
     // MARK: - What an Import Says
 
     /// What an import says unasked, a batch's quarters and how it ended, waits
-    /// for the speech under way: at low priority on iOS, where medium
-    /// interrupts, and at medium on the Mac. On iOS a quarter is said only
+    /// for the speech under way: explicitly low on iOS, medium on the
+    /// Mac. Both now queue on iOS. On iOS a quarter is said only
     /// while no book plays, and an import's end however short the import was.
     func testAnImportSpeaksSoftlyOnThePhone() throws {
         let source = try Self.source("ViewModels/ImportProgress.swift")
