@@ -127,6 +127,28 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(model.state?.steps, PhoneSkipPair(forward: .paragraph, backward: .paragraph))
     }
 
+    /// Invoke the actual named actions on a paused book, then replay a
+    /// stale action. A second skip leaves both primary steps alone.
+    func testSecondaryActionMovesByItsOwnStep() throws {
+        let (model, reader) = makeModel()
+        let store = try XCTUnwrap(preferences)
+        PhoneDefaults.setStep(.heading, isAudio: false, forward: true, secondary: true, in: store)
+        PhoneDefaults.setStep(.sentence, isAudio: false, forward: false, secondary: true, in: store)
+        model.choose(.bookmark)
+        let forward = try XCTUnwrap(model.description(of: .skipForward)?.actions.first)
+        model.perform(forward)
+        XCTAssertEqual(reader.currentChapterIndex, 1)
+        XCTAssertEqual(model.description(of: .play)?.value, "Heading: The Crossing")
+        XCTAssertEqual(model.state?.steps, PhoneSkipPair(forward: .bookmark, backward: .bookmark))
+        PhoneDefaults.setStep(.sentence, isAudio: false, forward: true, secondary: true, in: store)
+        model.perform(forward)
+        XCTAssertEqual(reader.currentChapterIndex, 1)
+        XCTAssertEqual(reader.currentCharacterOffset, 0)
+        model.moveOnScreen(forward: true, unit: .sentence, source: .command)
+        model.perform(try XCTUnwrap(model.description(of: .skipBackward)?.actions.first))
+        XCTAssertEqual(reader.currentCharacterOffset, 0)
+    }
+
     // MARK: - Navigation Unit and Speed
 
     /// The unit in force is the kind's default until the book has its own;

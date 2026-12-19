@@ -409,6 +409,9 @@ struct PhoneReaderState: Equatable {
     var hasTranscript: Bool
     /// The steps Play, the skip buttons, and the AirPods move by.
     var steps: PhoneSkipPair
+    /// Skip actions move by these steps, even when the buttons are hidden.
+    var secondSteps: PhoneSkipPair
+    var hidesSkips: Bool
     /// What the last paused move said, which Play's value holds until Play
     /// or the next move; nil when there's none.
     var moveWords: String?

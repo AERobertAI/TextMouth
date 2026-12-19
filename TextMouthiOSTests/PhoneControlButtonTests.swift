@@ -165,6 +165,33 @@ final class PhoneControlButtonTests: XCTestCase {
         XCTAssertEqual(performed, [.whereAmIFullSummary, .copyReadingPosition])
     }
 
+    /// Holding offers a menu without taking over a tap. Focused edits speak
+    /// the changed words once. Initial and unfocused draws are silent.
+    func testSkipButtonActivationAndFocusedChanges() throws {
+        let button = makeButton()
+        var taps = 0
+        button.activate = { taps += 1 }
+        button.setMenuItems { [] }
+        XCTAssertNotNil(button.menu)
+        XCTAssertFalse(button.showsMenuAsPrimaryAction)
+        let first = PhoneControlDescription(label: "Skip forward: Sentence", traits: .button,
+                                            actions: [.secondSkip(forward: true, unit: .seconds30)])
+        shown = first
+        XCTAssertEqual(button.changedSkipWords(first, focused: true), [])
+        XCTAssertTrue(button.accessibilityActivate())
+        XCTAssertEqual(taps, 1)
+        let next = PhoneControlDescription(label: "Skip forward: Heading", traits: .button, actions: first.actions)
+        XCTAssertEqual(button.changedSkipWords(next, focused: true), [next.label])
+        XCTAssertEqual(button.changedSkipWords(next, focused: true), [])
+        shown = PhoneControlDescription(label: next.label, traits: .button,
+                                        actions: [.secondSkip(forward: true, unit: .seconds60)])
+        XCTAssertEqual(button.changedSkipWords(shown, focused: true), ["Skip forward: 60 seconds"])
+        XCTAssertEqual(button.accessibilityLabel, next.label)
+        XCTAssertEqual(button.accessibilityCustomActions?.first?.name, "Skip forward: 60 seconds")
+        XCTAssertEqual(button.changedSkipWords(first, focused: false), [])
+        XCTAssertEqual(button.changedSkipWords(first, focused: true), [])
+    }
+
     // MARK: - The Visible Title
 
     /// The visible title is the label, or the label and value where the

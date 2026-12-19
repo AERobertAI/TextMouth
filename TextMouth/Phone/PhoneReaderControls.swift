@@ -39,7 +39,11 @@ enum PhoneReaderControls {
                 label: PhoneReaderVocabulary.navigationUnit,
                 value: state.steps.value,
                 hint: PhoneReaderWording.navigationUnitHint,
-                traits: [.button, .adjustable]
+                traits: [.button, .adjustable],
+                actions: [
+                    .chooseStep(forward: false, unit: state.steps.backward),
+                    .chooseStep(forward: true, unit: state.steps.forward)
+                ]
             )
         case .speed:
             return speed(in: state)
@@ -127,10 +131,14 @@ enum PhoneReaderControls {
                 traits: .button,
                 visibleTitle: BookExportWording.toolbarTitle
             )
-        case .skipBackward:
-            return PhoneControlDescription(label: PhoneReaderVocabulary.skipBackward(by: state.steps.backward), traits: .button)
-        case .skipForward:
-            return PhoneControlDescription(label: PhoneReaderVocabulary.skipForward(by: state.steps.forward), traits: .button)
+        case .skipBackward, .skipForward:
+            let forward = control == .skipForward
+            return PhoneControlDescription(
+                label: forward ? PhoneReaderVocabulary.skipForward(by: state.steps.forward)
+                    : PhoneReaderVocabulary.skipBackward(by: state.steps.backward),
+                traits: .button,
+                actions: [.secondSkip(forward: forward, unit: state.secondSteps.unit(forward: forward))]
+            )
         case .showTextAs:
             // "Show text as, Formatted text, button" (FR78): the way in
             // force is its value, read when VoiceOver asks.
@@ -190,9 +198,12 @@ enum PhoneReaderControls {
             hint: state.steps.forward == state.steps.backward
                 ? PhoneReaderWording.playHint(movingBy: state.steps.forward)
                 : state.steps.moves,
-            // No actions (FR55): a swipe up or down moves, a double tap plays
-            // or pauses, and VoiceOver says nothing of an Actions rotor here.
-            traits: traits
+            traits: traits,
+            // Keep the second pair reachable with Hide skip buttons on.
+            actions: state.hidesSkips ? [
+                .secondSkip(forward: false, unit: state.secondSteps.backward),
+                .secondSkip(forward: true, unit: state.secondSteps.forward)
+            ] : []
         )
     }
 

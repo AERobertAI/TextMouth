@@ -20,6 +20,8 @@ struct PhoneChoiceSheet<ID: Hashable>: View {
     /// The current choice, marked selected. Nil when none is current, as for
     /// a sheet of commands.
     let selected: ID?
+    /// A sheet can mark its selection while leaving initial focus to iOS.
+    private var focusesSelection = true
     /// Called once with the choice made, as the sheet closes. Cancel doesn't
     /// call it.
     let onChoose: (ID) -> Void
@@ -28,8 +30,9 @@ struct PhoneChoiceSheet<ID: Hashable>: View {
     private var choices: [PhoneChoice<ID>] { groups.flatMap(\.choices) }
 
     /// A sheet of plain `choices`, with `selected` marked and `onChoose` called with the one made.
-    init(title: String, choices: [PhoneChoice<ID>], selected: ID?, onChoose: @escaping (ID) -> Void) {
+    init(title: String, choices: [PhoneChoice<ID>], selected: ID?, focusesSelection: Bool = true, onChoose: @escaping (ID) -> Void) {
         self.init(title: title, groups: [PhoneChoiceGroup(id: "", title: nil, choices: choices)], selected: selected, onChoose: onChoose)
+        self.focusesSelection = focusesSelection
     }
 
     /// A sheet of `groups`, each under its heading (a group with a title), with `selected` marked and `onChoose` called with
@@ -66,7 +69,7 @@ struct PhoneChoiceSheet<ID: Hashable>: View {
                     }
                 }
                 .task {
-                    await focusCurrentChoice(scrollingWith: proxy)
+                    if focusesSelection { await focusCurrentChoice(scrollingWith: proxy) }
                 }
             }
             .navigationTitle(title)

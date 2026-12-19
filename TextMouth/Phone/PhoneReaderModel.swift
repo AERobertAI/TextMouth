@@ -229,6 +229,8 @@ final class PhoneReaderModel {
             isAudioBook: reader.isAudioBook,
             hasTranscript: reader.content?.transcript != nil,
             steps: steps(of: reader),
+            secondSteps: steps(of: reader, secondary: true),
+            hidesSkips: PhoneDefaults.hidesSkipsFromVoiceOver(in: preferences),
             moveWords: moveWords?.bookID == reader.book.id ? moveWords?.words : nil,
             isWhereAmISpeaking: reader.isWhereAmISpeaking,
             whereAmI: whereAmIParts(of: reader, at: position),
@@ -432,6 +434,12 @@ final class PhoneReaderModel {
     /// the reader's view only hands the action on.
     func perform(_ action: PhoneControlAction) {
         switch action {
+        case .secondSkip(let forward, let unit):
+            // A menu may have outlived a change of book or step. Never move
+            // by a different unit than the one the listener heard.
+            guard let reader, steps(of: reader, secondary: true).unit(forward: forward) == unit else { return }
+            move(on: reader, forward: forward, unit: unit, source: .command)
+        case .chooseStep: break // The reader view presents its choice sheet.
         case .whereAmIFullSummary: whereAmIFullSummary()
         case .copyReadingPosition: copyReadingPosition()
         case .spokenInfo(let detail): speakInfo(detail)
