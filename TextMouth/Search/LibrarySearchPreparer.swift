@@ -161,11 +161,13 @@ package final class LibrarySearchPreparer: Sendable {
     /// Starts a pass over `books`, in place of any pass under way, which
     /// stops at its next step. Nothing starts for an empty library or in Low
     /// Power Mode; while a search pauses the preparer, the pass waits for
-    /// the search to end.
-    package func start(_ books: [LibrarySearchBook]) {
+    /// the search to end. The sweep after the pass keeps the texts of
+    /// `alsoKeeping` beside its books': rows the pass does not prepare and a
+    /// search may have, as a feed's items are (DR03).
+    package func start(_ books: [LibrarySearchBook], alsoKeeping: Set<UUID> = []) {
         let lowPowerMode = isLowPowerMode()
         let launch = state.withLock { state -> Launch? in
-            state.begin(books, isAllowed: !lowPowerMode)
+            state.begin(books, alsoKeeping: alsoKeeping, isAllowed: !lowPowerMode)
             return state.claimLanes(upTo: laneCount)
         }
         run(launch)
@@ -375,6 +377,9 @@ package final class LibrarySearchPreparation {
     private let notificationCenter: NotificationCenter
     /// The library's searchable books, once the library is ready; nil before.
     private var books: (@MainActor () -> [LibrarySearchBook])?
+    /// The rows whose texts a pass's sweep keeps beside its books'
+    /// (`libraryIsReady(books:alsoKeeping:moves:)`).
+    private var alsoKeeping: @MainActor () -> Set<UUID> = { [] }
     /// Whether the data directory is moving now.
     package private(set) var isLibraryMoving = false
     /// The data directory's moves, heard once the library is ready.
@@ -406,10 +411,18 @@ package final class LibrarySearchPreparation {
     /// lists them each time, are prepared from now on, the first pass
     /// starting now (on the iPhone, only if Search Library shows already),
     /// and `moves` says when the data directory starts and stops moving.
-    /// Only the first call counts.
-    package func libraryIsReady(books: @escaping @MainActor () -> [LibrarySearchBook], moves: AnyPublisher<Bool, Never>) {
+    /// Only the first call counts. `alsoKeeping` lists, at each pass, the
+    /// rows whose texts a pass's sweep keeps though it does not prepare
+    /// them: the feeds' items, prepared only by a search that includes
+    /// feeds (DR03).
+    package func libraryIsReady(
+        books: @escaping @MainActor () -> [LibrarySearchBook],
+        alsoKeeping: @escaping @MainActor () -> Set<UUID> = { [] },
+        moves: AnyPublisher<Bool, Never>
+    ) {
         guard isEnabled, self.books == nil else { return }
         self.books = books
+        self.alsoKeeping = alsoKeeping
         // The library publishes its move on the main actor, where this one
         // hears it.
         moveObservation = moves
@@ -477,7 +490,7 @@ package final class LibrarySearchPreparation {
     private func startPass() {
         guard isEnabled, let books, !isLibraryMoving, !isLowPowerMode(),
               isSearchShowing || !onlyWhileSearchShows else { return }
-        preparer.start(books())
+        preparer.start(books(), alsoKeeping: alsoKeeping())
     }
 }
 
@@ -521,7 +534,8 @@ private struct State: Sendable {
     var isActive = false
     /// The books not yet begun, the next one last.
     var pending: [LibrarySearchBook] = []
-    /// Every book of the pass, whose texts the sweep keeps.
+    /// Every book of the pass, and the rows kept beside them (`begin`),
+    /// whose texts the sweep keeps.
     var bookIDs: Set<UUID> = []
     /// What the pass has done.
     var progress = LibrarySearchPreparer.Progress()
@@ -535,12 +549,13 @@ private struct State: Sendable {
     var priority: LibrarySearchPreparer.Priority = .background
 
     /// Begins a pass over `books`, in place of any other, when it
-    /// `isAllowed` and there is a book to prepare.
-    mutating func begin(_ books: [LibrarySearchBook], isAllowed: Bool) {
+    /// `isAllowed` and there is a book to prepare; its sweep keeps the
+    /// texts of `alsoKeeping` too.
+    mutating func begin(_ books: [LibrarySearchBook], alsoKeeping: Set<UUID>, isAllowed: Bool) {
         pass += 1
         isActive = isAllowed && !books.isEmpty
         pending = isActive ? books.reversed() : []
-        bookIDs = Set(books.map(\.id))
+        bookIDs = alsoKeeping.union(books.map(\.id))
         progress = LibrarySearchPreparer.Progress(booksGiven: books.count)
         startedAt = Date()
         lanes = 0

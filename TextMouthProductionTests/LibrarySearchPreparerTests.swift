@@ -386,6 +386,35 @@ final class LibrarySearchPreparerTests: XCTestCase {
         XCTAssertTrue(library.books.allSatisfy(library.isKept), "a book of the pass lost its text")
     }
 
+    /// A pass's sweep keeps the text of a row it was told to keep and did
+    /// not prepare, as a feed's item is, whose text only a search that
+    /// includes feeds prepares (DR03); a row it was not told of still goes.
+    func testAFinishedPassKeepsTheTextsItIsToldToKeep() throws {
+        let library = try makePreparerLibrary(2)
+        let reports = PassReports()
+        let preparer = makePreparer(library, reports: reports)
+        let feedItem = UUID()
+        let stranger = UUID()
+        for id in [feedItem, stranger] {
+            try library.store.store(
+                LibrarySearchTextBook(parsed: [Chapter(title: "One", text: "A text the pass does not prepare.")]),
+                for: id,
+                key: LibrarySearchTextKey(
+                    content: ContentFileIdentity(
+                        byteCount: 1, modificationTimeNanoseconds: 1, statusChangeTimeNanoseconds: 1, inode: 1
+                    ),
+                    bookTitle: "Kept or Gone"
+                )
+            )
+        }
+
+        preparer.start(library.books, alsoKeeping: [feedItem])
+        XCTAssertTrue(reports.wait(for: 1), "the pass never ended")
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: library.store.url(for: feedItem).path), "a feed item's text was swept")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: library.store.url(for: stranger).path), "another book's text was kept")
+    }
+
     /// Books are prepared at background priority, and at user-initiated
     /// priority once the preparer is raised, as the Search Library window
     /// raises it on opening: the read of each book is made on a thread of

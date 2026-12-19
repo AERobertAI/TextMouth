@@ -628,6 +628,11 @@ final class LibraryViewModel: ObservableObject {
             books: { [weak self] in
                 self.map { LibrarySearchModel.searchableBooks(in: $0.library) } ?? []
             },
+            // A feed's items are prepared only by a search that includes
+            // feeds (DR03); a pass's sweep leaves their texts be.
+            alsoKeeping: { [weak self] in
+                self?.librarySearchSource.searchableIDs?() ?? []
+            },
             moves: $dataDirectoryMove.map { $0 != nil }.eraseToAnyPublisher()
         )
     }
