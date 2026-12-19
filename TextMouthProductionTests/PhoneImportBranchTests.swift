@@ -171,6 +171,22 @@ final class PhoneImportBranchTests: XCTestCase {
         XCTAssertTrue(source.contains("        #else\n        presentAlert(error.localizedDescription)\n        #endif"))
     }
 
+    /// When the system's picker itself fails, the phone's sheet closes and the
+    /// library's alert says why, as on the Mac; one closed without a choice is
+    /// no failure (B85). Read from the source, since no test can make that
+    /// picker fail.
+    func testAPickerThatFailsIsToldOfOnThePhone() throws {
+        let sheet = try Self.source("Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift")
+        let failure = try XCTUnwrap(sheet.components(separatedBy: "        case .failure(let error):\n").last)
+        XCTAssertTrue(failure.hasPrefix(
+            "            guard !error.isUserCancellation else { return }\n            dismiss()\n            copier.pickingFailed(error)\n"
+        ))
+        let copier = try Self.source("Platform/iOS/Services/PhoneImportCopier.swift")
+        XCTAssertTrue(copier.contains(
+            "library.presentAlert(error.localizedDescription, title: ImportProgressWording.nothingImportedTitle)"
+        ))
+    }
+
     // MARK: - Helpers
 
     /// The app source file at `path`, under the source folder.

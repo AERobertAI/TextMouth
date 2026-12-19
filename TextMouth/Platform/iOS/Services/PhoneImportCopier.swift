@@ -193,6 +193,13 @@ final class PhoneImportCopier: ObservableObject {
         }
     }
 
+    /// Says why the picker gave no files, `error`, in the library's alert, as
+    /// the Mac's does: the system's own words, with no file to name. The
+    /// sheet only stayed as it was, and nothing was heard (B85).
+    func pickingFailed(_ error: Error) {
+        library.presentAlert(error.localizedDescription, title: ImportProgressWording.nothingImportedTitle)
+    }
+
     /// Says "Importing Dune" of `urls`, just picked, and then runs `start`,
     /// both once the picker and the sheet over the Library have closed, which
     /// would cut the sentence off. It goes first, and waits for VoiceOver's
