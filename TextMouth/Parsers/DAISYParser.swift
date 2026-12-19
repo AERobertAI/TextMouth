@@ -192,12 +192,26 @@ package class ArchiveFileProvider: DAISYFileProvider {
     /// A provider of `archive`'s files, read within `budget` when given, and
     /// each held to the size the archive records for it within a budget or
     /// when `holdingToDeclaredSizes` says so.
-    package init(archive: Archive, budget: ArchiveBudget? = nil, holdingToDeclaredSizes: Bool = false) {
-        self.archive = archive
+    package convenience init(archive: Archive, budget: ArchiveBudget? = nil, holdingToDeclaredSizes: Bool = false) {
+        self.init(index: IndexedArchive(archive), budget: budget, holdingToDeclaredSizes: holdingToDeclaredSizes)
+    }
+
+    /// Share the listing between conversion and the reads outside its budget.
+    private init(index: IndexedArchive, budget: ArchiveBudget?, holdingToDeclaredSizes: Bool) {
+        self.index = index
+        archive = index.archive
         self.budget = budget
         holdsToDeclaredSizes = holdingToDeclaredSizes || budget != nil
-        index = IndexedArchive(archive)
     }
+
+    /// The optional title and the check for text left behind read the same
+    /// files without charging the audio conversion for them.
+    package var outsideBudget: ArchiveFileProvider {
+        ArchiveFileProvider(index: index, budget: nil, holdingToDeclaredSizes: false)
+    }
+
+    /// Count the entries in hand, including folders and links.
+    package var inspection: ArchiveInspection { ArchiveInspection(entries: index.entries) }
 
     /// A provider of the files of `archive`, which an import takes for the
     /// whole book, read within `budget` when given.
@@ -511,7 +525,11 @@ package enum DAISYParser {
 
     /// Read metadata (title, author) from a DAISY book
     package static func readMetadata(from url: URL) throws -> DAISYMetadata? {
-        let provider = try makeFileProvider(from: url)
+        try readMetadata(in: makeFileProvider(from: url))
+    }
+
+    /// An audio import already has the checked listing for this book.
+    package static func readMetadata(in provider: DAISYFileProvider) throws -> DAISYMetadata? {
         guard let version = detectVersion(in: provider) else {
             throw DAISYParserError.notDAISYBook
         }

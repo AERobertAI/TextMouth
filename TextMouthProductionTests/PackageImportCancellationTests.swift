@@ -260,6 +260,24 @@ final class PackageImportCancellationTests: XCTestCase {
         return files
     }
 
+    /// A reader holding the checked listing never has to reopen its path
+    /// for the names. The unused URL would give only its filename.
+    func testDAISYAudioNamesAndBudgetUseTheCheckedListing() throws {
+        let entries = DAISYPackageFixtures.packageBook.map { TestZIPEntry($0.key, Data($0.value.utf8)) }
+        let book = try archive(of: [.folder("extra/")] + entries, pathExtension: "zip")
+        let archive = try ArchiveExtractor.open(book)
+        let provider = try ArchiveFileProvider(wholeArchive: archive, budget: ArchiveBudget())
+        XCTAssertEqual(provider.inspection, ArchiveInspection(of: archive))
+        XCTAssertEqual(provider.inspection.entryCount, entries.count + 1)
+        let source = provider.outsideBudget
+        XCTAssertNil(source.budget)
+        XCTAssertTrue(source.archive === archive)
+        let named = try ImportedFileMetadata.readForImport(
+            from: book.appendingPathExtension("absent"), format: .daisy, fallbackTitle: nil, daisyProvider: source
+        )
+        XCTAssertEqual(named.title, "Ferry Timetables of the Outer Sound")
+    }
+
     /// A DAISY audio archive's names are read before anything is staged.
     /// Cancel there was lost, and the audio was converted all the same (B78).
     func testCancelInTheNamesOfADAISYAudioArchiveStopsBeforeConversion() throws {

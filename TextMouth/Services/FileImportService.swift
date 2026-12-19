@@ -309,6 +309,7 @@ struct ImportedFileMetadata {
     static func readForImport(
         from url: URL, format: BookFormat, fallbackTitle: String?,
         readingTextutilNames: Bool = false,
+        daisyProvider: DAISYFileProvider? = nil,
         brailleReading: (table: String, fileCode: String?)? = nil
     ) throws -> ImportedFileMetadata {
         var metadata = ImportedFileMetadata(title: fallbackTitle ?? url.deletingPathExtension().lastPathComponent)
@@ -421,7 +422,9 @@ struct ImportedFileMetadata {
             adopt(title: named.title, author: named.author)
         case .daisy:
             // Title and author from the OPF or ncc.html.
-            if let daisy = try ImportCancellation.attempt({ try DAISYParser.readMetadata(from: url) }) {
+            if let daisy = try ImportCancellation.attempt({
+                try DAISYParser.readMetadata(in: daisyProvider ?? DAISYParser.makeFileProvider(from: url))
+            }) {
                 adopt(title: daisy.title, author: daisy.author)
             }
         case .audio:
@@ -3063,8 +3066,12 @@ enum FileImportService {
             let archive = try ArchiveExtractor.open(zipURL)
             let budget = ArchiveBudget()
             let provider = try ArchiveFileProvider(wholeArchive: archive, budget: budget)
-            // Cancel is heard while the names are read (B78).
-            let metadata = try ImportedFileMetadata.readForImport(from: zipURL, format: .daisy, fallbackTitle: nil)
+            // Keep the same checked listing for the names, budget, audio
+            // and leftovers. Only conversion draws on the audio budget.
+            let source = provider.outsideBudget
+            let metadata = try ImportedFileMetadata.readForImport(
+                from: zipURL, format: .daisy, fallbackTitle: nil, daisyProvider: source
+            )
             let bookID = UUID()
             let dateAdded = Date()
 
@@ -3080,7 +3087,7 @@ enum FileImportService {
 
             try run.begin(.convertingAudio, in: staging.directory)
             let audioDirectory = try makeAudioDirectory(in: staging)
-            try budget.admit(ArchiveInspection(of: archive), extractingInto: audioDirectory)
+            try budget.admit(provider.inspection, extractingInto: audioDirectory)
             // DAISY 2.02 books are navigated by ncc.html, DAISY 3 by an OPF.
             let isDAISY202 = provider.listFiles().contains { path in
                 let lowercased = path.lowercased()
@@ -3124,7 +3131,7 @@ enum FileImportService {
             // deleted. An audio-only talking book in an archive of its own
             // leaves nothing behind, so the preference stands.
             let leftovers = daisyArchiveLeftovers(
-                of: ArchiveFileProvider(archive: archive), archiveName: shown.lastPathComponent
+                of: source, archiveName: shown.lastPathComponent
             )
             imported.tookOnlyPartOfOriginal = !leftovers.isEmpty
             imported.archiveLeftovers = leftovers
