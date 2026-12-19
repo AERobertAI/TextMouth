@@ -39,16 +39,16 @@ The run fits two explanations.
    VoiceOver's own move to Back was heard more than half a second after Done had gone, and may have undone a request that worked.
    The run didn't record when `onDismiss` came, so the order isn't known.
 
-## What the branch does now
+## The attempt taken out
 
-On `feature/fr87-iphone-folder-settings-astra-check`, commit b085b01cf gives up the focus state for Settings (or Folder Settings or Feed Settings), New Folder and Sort.
-0.6.9 may go without it: I have asked.
+Commit b085b01cf gave up the focus state for Settings (or Folder Settings or Feed Settings), New Folder and Sort.
+It had never run, so commit 644728b96 took it out before 0.6.9; `git revert 644728b96` brings it back with its tests.
 
-- Each has an accessibility identifier instead (`PhoneLibraryFocus.BarButton`).
+- Each button has an accessibility identifier instead (`PhoneLibraryFocus.BarButton`).
 - 0.35 seconds after the sheet has closed, `PhoneBarButtonFocus` looks for the `UIToolbar` item with that identifier, and takes the UIKit control under the middle of the item's frame.
 - It posts `.layoutChanged` with that control, once, as `PhoneFocusRegistry` does for the reader's controls.
 
-Nobody has heard it, and it rests on two things I haven't seen:
+It rests on two things I haven't seen:
 
 - **A `UIToolbar` in the window still has the items.**
   It doesn't draw them: in the accessibility tree my run kept, the buttons stand in an element named Toolbar, as large as the screen.
@@ -63,14 +63,14 @@ If no control is found, nothing is asked, and VoiceOver stays on Back.
 
 The scratch test in the appendix looks for the button in three places, writes what it finds in each, and uses the first view found:
 
-- `toolbar`: the branch's, by the item of a `UIToolbar` in the window.
+- `toolbar`: b085b01cf's, by the item of a `UIToolbar` in the window.
 - `any item`: by that item, or the one among the `toolbarItems` the screen gave its navigation controller, whichever view draws it.
 - `identifier`: by a view's own identifier, with no item, which would serve a navigation bar too.
 
 Then it asks for VoiceOver's focus in these ways:
 
 - `none`: asks for nothing, to show where VoiceOver goes by itself.
-- `control`: as the branch asks.
+- `control`: as b085b01cf asks.
 - `control-now`: the same, the moment the sheet has closed.
   If it works, VoiceOver might land once, with no stop on Back.
 - `screen-now`: `.screenChanged` with the control, the moment the sheet has closed.
@@ -90,7 +90,7 @@ Three more are not written:
 
 ## Sending the test
 
-- Put the appendix on a scratch branch that never merges, over a commit that has `PhoneBarButtonFocus.swift`.
+- On a scratch branch that never merges, revert 644728b96 and put the appendix in.
 - Send it with `github_run.run_remotely`, with the request keys `"voiceover_probe": true` and `"ios_ui_classes": ["PhoneFolderSettingsVoiceOverUITests", "PhoneBarButtonFocusTests"]`.
 - My run took 36.5 minutes, 25 of them for its 21 tests.
   Under VoiceOver a tap took 5.5 to 7.5 seconds, a double tap 1.1 to 1.7, and a move 0.5.
@@ -107,12 +107,13 @@ By reading, Add Bookmark in the Bookmarks sheet (`PhoneBookmarksSheet.swift`) sh
 
 ## Appendix: the scratch test
 
-It type-checks beside the files of a9c5a053c, and has never run.
+It type-checks beside the files of a9c5a053c, which has b085b01cf in it, and has never run.
+Its comments call b085b01cf's code the branch's.
 
 ### The app's side
 
 In `TextMouth/Platform/iOS/Views/PhoneBarButtonFocus.swift`, this takes the place of `focus(on:)`.
-With no ways given it asks as the branch does.
+With no ways given it asks as b085b01cf does.
 
 ```swift
     static func focus(on identifier: String) {
