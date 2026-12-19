@@ -32,13 +32,7 @@ struct PhoneIndexRecovery {
     mutating func choose(
         _ choice: Choice,
         in library: LibraryViewModel,
-        resume: (SyncReason) -> Void = { reason in
-            let center = SyncCenter.shared
-            guard center.status.isOn else { return }
-            // Also apply keys already fetched before a merge had to wait.
-            center.applyAtNextSync()
-            center.moment(reason)
-        }
+        resume: @MainActor (SyncReason) -> Void = { PhoneIndexRecovery.resumeSync($0, using: .shared) }
     ) {
         guard library.showIndexRecoveryOptions, library.indexRecovery != nil else { return }
         let outcome = choice == .tryAgain ? library.retryLibraryIndex() : library.rebuildLibraryIndex()
@@ -51,5 +45,13 @@ struct PhoneIndexRecovery {
         case .notRecovering:
             break
         }
+    }
+
+    /// Read changes waiting in the folder. Also reconsider keys fetched
+    /// before recovery interrupted an apply, even with no new files.
+    static func resumeSync(_ reason: SyncReason, using center: SyncCenter) {
+        guard center.status.isOn else { return }
+        center.applyAtNextSync()
+        center.moment(reason)
     }
 }

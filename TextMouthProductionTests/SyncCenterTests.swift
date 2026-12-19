@@ -507,13 +507,9 @@ final class SyncCenterTests: XCTestCase {
         withExtendedLifetime(host) {}
     }
 
-    /// The device that wrote a merged value is named for the host's words.
-    func testTheWritersNameIsGivenToTheHost() async throws {
-        let world = try makeWorld()
-        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
-        try await world.center.setUp(in: world.parent)
-        await world.center.waitUntilIdle()
-        // Another device wrote a keep; this center merges it and can say who wrote it.
+    /// A second device writes to the test's local sync folder without
+    /// asking the first device to read it yet.
+    private func writeKeepFromAnotherDevice(in world: World) async throws -> UUID {
         let storeID = try XCTUnwrap(SyncPreferences.storeID.read(from: world.preferences))
         let folder = SyncFolder(root: world.parent.appendingPathComponent("TextMouth Sync"), access: PlainSyncFolderAccess(bookmark: try XCTUnwrap(SyncPreferences.bookmark.read(from: world.preferences))))
         let otherFiles = SyncLocalFiles(root: world.dataDirectory.deletingLastPathComponent().appendingPathComponent("other-device", isDirectory: true))
@@ -522,6 +518,41 @@ final class SyncCenterTests: XCTestCase {
         try await other.recordKeep(true, for: [book])
         _ = try await other.exchange(in: folder)
         XCTAssertNotNil(storeID)
+        return book
+    }
+
+    /// While the library is provisional the other device's changes wait.
+    /// Recovery must read them without asking Sync Now to confirm removals.
+    /// It must also retry an already fetched merge with no new changes.
+    func testPhoneRecoveryReadsWaitingChangesAndReappliesFetchedKeys() async throws {
+        let world = try makeWorld()
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        world.host.maySyncNow = false
+        let book = try await writeKeepFromAnotherDevice(in: world)
+        world.center.moment(.active)
+        await world.center.waitUntilIdle()
+        XCTAssertFalse(world.center.keptBookIDs.contains(book))
+
+        world.host.maySyncNow = true
+        PhoneIndexRecovery.resumeSync(.active, using: world.center)
+        await world.center.waitUntilIdle()
+        XCTAssertTrue(world.center.keptBookIDs.contains(book))
+        XCTAssertTrue(world.spoken.lines.isEmpty)
+        let applied = world.host.appliedCount
+        PhoneIndexRecovery.resumeSync(.active, using: world.center)
+        await world.center.waitUntilIdle()
+        XCTAssertGreaterThan(world.host.appliedCount, applied)
+    }
+
+    /// The device that wrote a merged value is named for the host's words.
+    func testTheWritersNameIsGivenToTheHost() async throws {
+        let world = try makeWorld()
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        let book = try await writeKeepFromAnotherDevice(in: world)
         world.center.moment(.active)
         await world.center.waitUntilIdle()
         XCTAssertEqual(world.center.deviceName(forKey: .book(book, .keep)), "Phone Name")
