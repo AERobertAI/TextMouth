@@ -420,6 +420,8 @@ actor FormattedBookFiles {
     /// The book's archive or folder, opened at first use: an EPUB's through
     /// the reader's own door (a locked archive and one too large once
     /// unpacked are refused), a DAISY book's folder, or its ZIP archive.
+    /// Either archive is opened as far as it goes when it is damaged, since
+    /// only an import refuses one that hides a file (B76).
     private func openedProvider() -> (any DAISYFileProvider)? {
         if let provider { return provider }
         let opened: (any DAISYFileProvider)?
@@ -432,7 +434,7 @@ actor FormattedBookFiles {
             var isFolder: ObjCBool = false
             if FileManager.default.fileExists(atPath: source.fileURL.path, isDirectory: &isFolder), isFolder.boolValue {
                 opened = DirectoryFileProvider(baseURL: source.fileURL)
-            } else if (try? UnlockedSources.refuseIfLocked(at: source.fileURL)) != nil,
+            } else if (try? UnlockedSources.refuseIfLocked(at: source.fileURL, wholeArchive: false)) != nil,
                       let archive = try? UnlockedSources.openArchive(at: source.fileURL) {
                 opened = ArchiveFileProvider(archive: archive)
             } else {

@@ -380,6 +380,10 @@ package enum UnlockedSources {
 
     /// Refuses a ZIP archive that holds encrypted files and is not unlocked
     /// for now, with the words that say a password is why (B27).
+    /// - Parameter wholeArchive: Whether an archive that holds more files than
+    ///   it counts is refused too, as an import needs (B76). False where a
+    ///   damaged archive is opened as far as it goes: an EPUB, whose import
+    ///   names each chapter it lost, and a library book's formatted text.
     /// - Throws: `EncryptedArchiveError`, or `FileImportError.unreadableArchive`
     ///   if a whole listing is required and the count hides an entry.
     package static func refuseIfLocked(at url: URL, wholeArchive: Bool = true) throws {
