@@ -1,4 +1,5 @@
 import Accessibility
+import Combine
 import UIKit
 import XCTest
 @testable import TextMouth
@@ -13,6 +14,45 @@ final class PhoneSheetFarewellTests: XCTestCase {
         XCTAssertEqual(VoiceOverAnnouncer.speechPriority(for: .medium), .low)
         XCTAssertEqual(VoiceOverAnnouncer.speechPriority(for: .low), .low)
         XCTAssertEqual(VoiceOverAnnouncer.speechPriority(for: .high), .default)
+    }
+
+    /// Exercise all three immediate reader replies in the phone bundle.
+    /// A private timer, no file and a no-op Play keep the test silent.
+    func testReaderAnswersInterruptAndANewPlaceInvalidatesAnOldJump() {
+        let defaults = makeSandboxedPreferences("ReaderReplies")
+        let timer = SleepTimerService(userDefaults: defaults, registry: SleepTimerRegistry())
+        let book = Book(title: "Notices", format: .txt, filePath: "/Users/reader/Notices.txt", md5Hash: UUID().uuidString)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        let settings = SettingsViewModel(initializeServices: false)
+        let original = settings.bookContentMode
+        let reader = ReaderViewModel(
+            book: book, libraryViewModel: library, settingsViewModel: settings, sleepTimer: timer
+        )
+        defer {
+            timer.stop()
+            settings.bookContentMode = original
+            reader.close()
+        }
+        var posts: [VoiceOverAnnouncement] = []
+        let model = PhoneReaderModel(
+            currentReader: { reader }, readers: Empty().eraseToAnyPublisher(),
+            playOrPause: {}, play: {}, preferences: defaults,
+            post: { posts.append($0) }, schedule: { _, work in work() }
+        )
+        reader.isLoading = true
+        reader.content = nil
+        XCTAssertFalse(model.openSearch())
+        reader.isLoading = false
+        model.showTextTheNextWay()
+        reader.startSleepTimer(duration: .endOfBook)
+        model.restartSleepTimer()
+        XCTAssertEqual(posts.map(\.priority), [.high, .high, .high])
+
+        let stillHere = PhoneAnnouncer.atPlace(of: reader)
+        XCTAssertTrue(stillHere())
+        reader.pendingMoveGeneration += 1
+        XCTAssertFalse(stillHere())
     }
 
     /// Each test sends finish notices only to its own waiting farewells.
