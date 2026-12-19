@@ -138,6 +138,19 @@ struct PhoneLibrarySearchView: View {
                 .accessibilityHint(LibrarySearchWording.regexHint)
                 .accessibilityFocused($focus, equals: PhoneLibrarySearchElement.regularExpression)
                 .phonePrimaryText()
+            // Where to search (DR02) and whether feeds are searched (DR03):
+            // a menu and a switch, each a row that grows with the text size.
+            Picker(LibrarySearchWording.searchIn, selection: $model.scope) {
+                ForEach(LibrarySearchScope.allCases, id: \.self) { scope in
+                    Text(scope.title(showing: model.shownPlace)).tag(scope)
+                }
+            }
+            .accessibilityHint(LibrarySearchWording.searchInHint)
+            .pickerStyle(.menu)
+            .phonePrimaryText()
+            Toggle(LibrarySearchWording.includeFeeds, isOn: $model.includesFeeds)
+                .accessibilityHint(LibrarySearchWording.includeFeedsHint)
+                .phonePrimaryText()
             if case .searching(let tally) = model.status, tally.booksGiven > 0 {
                 ProgressView(value: Double(tally.booksDone), total: Double(tally.booksGiven))
                     .accessibilityLabel(LibrarySearchWording.progressLabel)

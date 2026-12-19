@@ -50,6 +50,24 @@ struct LibrarySearchWindowView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
 
+            // Where to search (DR02) and whether feeds are searched (DR03):
+            // a pop-up button and a checkbox, both reached by Tab; the
+            // whole library without feeds until the listener chooses.
+            HStack(spacing: 16) {
+                Picker(LibrarySearchWording.searchIn, selection: $model.scope) {
+                    ForEach(LibrarySearchScope.allCases, id: \.self) { scope in
+                        Text(scope.title(showing: model.shownPlace)).tag(scope)
+                    }
+                }
+                .accessibilityHint(LibrarySearchWording.searchInHint)
+                .fixedSize()
+                Toggle(LibrarySearchWording.includeFeeds, isOn: $model.includesFeeds)
+                    .checkboxToggleStyle()
+                    .accessibilityLabel(LibrarySearchWording.includeFeeds)
+                    .accessibilityHint(LibrarySearchWording.includeFeedsHint)
+                Spacer()
+            }
+
             HStack(spacing: 16) {
                 Toggle(BookSearchWording.matchCaseLabel, isOn: $model.matchCase)
                     .checkboxToggleStyle()

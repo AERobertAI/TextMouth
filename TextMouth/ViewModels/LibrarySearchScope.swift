@@ -72,6 +72,25 @@ struct LibrarySearchRequest: Equatable, Sendable {
     static let wholeLibrary = LibrarySearchRequest()
 }
 
+extension LibrarySearchScope {
+    /// The choice's title in the "Search in" control of either app, while
+    /// the Library shows `place`: "Whole library", or the place by its kind
+    /// and name, so the listener hears which folder or view a search would
+    /// be kept to before choosing it.
+    func title(showing place: LibrarySearchPlace?) -> String {
+        switch (self, place?.kind) {
+        case (.wholeLibrary, _):
+            return LibrarySearchWording.wholeLibrary
+        case (.shownPlace, .folder):
+            return LibrarySearchWording.folderChoice(place?.name ?? "")
+        case (.shownPlace, .view):
+            return LibrarySearchWording.viewChoice(place?.name ?? "")
+        case (.shownPlace, nil):
+            return LibrarySearchWording.shownPlaceChoice
+        }
+    }
+}
+
 // MARK: - What a Model Asks Its App
 
 /// What Search Library's model asks the app it runs in (DR02, DR03), as each
