@@ -488,10 +488,9 @@ final class PagesUpgradeTests: XCTestCase {
 
     /// A braille book that cannot be read for its pages, because one of this
     /// Mac's tables it was read with has changed since (review R2: reading it
-    /// again could move its text), keeps its text and is stamped
-    /// "+failed-once"; the next launch tries once more and stamps "+failed",
-    /// and no launch after that reads it.
-    func testABrailleBookThatCannotBeReadIsStampedOnceThenForGood() async throws {
+    /// again could move its text), keeps its text and is stamped "+failed" at
+    /// once, since the table stays changed (B79); no later launch reads it.
+    func testABrailleBookWhoseTableChangedIsStampedForGood() async throws {
         let world = try makeIntegrationWorld("Pages Upgrade Braille Failure")
         let fixture = try makeBrailleBookBeforePages(adjustingBook: { book in
             book.brailleTable = "mac:fixture-changed.ctb"
@@ -501,15 +500,10 @@ final class PagesUpgradeTests: XCTestCase {
         let current = try XCTUnwrap(PageReaderVersions.current(for: .braille))
 
         await runBatch(in: world)
-        let once = try XCTUnwrap(world.library.bookByID(fixture.book.id))
-        XCTAssertEqual(once.pageReaderVersion, current + "+failed-once")
-        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: once)), fixture.bytes)
-
-        await runBatch(in: world)
-        let twice = try XCTUnwrap(world.library.bookByID(fixture.book.id))
-        XCTAssertEqual(twice.pageReaderVersion, current + "+failed")
-        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: twice)), fixture.bytes)
-        XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([twice], access: .live), [])
+        let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+        XCTAssertEqual(row.pageReaderVersion, current + "+failed")
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), fixture.bytes)
+        XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [])
     }
 
     /// A plain text book read before pages is read again at the next launch
@@ -583,10 +577,9 @@ final class PagesUpgradeTests: XCTestCase {
     /// A book whose file is missing, or no longer extracts, gives nothing to
     /// compare its text with, nor pages to read (PG16). It keeps content.md
     /// byte for byte, is stamped with a failure note, not recorded as
-    /// edited, and logged: a missing file once, and a file that could not be
-    /// read, which may have failed only for a moment, at one more launch
-    /// too (PG16 review, finding 5). After that, no launch chooses either
-    /// book, where before each failed at every launch.
+    /// edited, and logged, once (B79). No later launch chooses either book,
+    /// where before each failed at every launch. What may have failed only
+    /// for a moment (PG16 review, finding 5) is `RefusedRereadTests`'.
     func testABookWhoseFileIsMissingOrUnreadableIsStampedAndThenLeftAlone() async throws {
         let world = try makeIntegrationWorld("Pages Upgrade Unreadable")
         let missing = try makeBookBeforePages(sample: Self.epubSample, in: world)
@@ -597,28 +590,51 @@ final class PagesUpgradeTests: XCTestCase {
         world.library.library.books = [missing.book, damaged.book]
 
         await runBatch(in: world)
-        let damagedOnce = try XCTUnwrap(world.library.bookByID(damaged.book.id))
-        XCTAssertEqual(damagedOnce.pageReaderVersion, "1.0.0+failed-once", "a failed read is not tried once more")
-        // The next launch reads the damaged file once more; the one after
-        // chooses neither book.
-        await runBatch(in: world)
+        // The next launch chooses neither book.
         await runBatch(in: world)
 
-        // Each book, how many launches logged it, and its stamp: "+failed"
-        // after the version of its own format's page reader, which differs
-        // for the EPUB and the PDF.
-        for (fixture, launchesLogged, stamp) in [(missing, 1, Self.epubReader + "+failed"), (damaged, 2, "1.0.0+failed")] {
+        // Each book and its stamp: "+failed" after the version of its own
+        // format's page reader, which differs for the EPUB and the PDF.
+        for (fixture, stamp) in [(missing, Self.epubReader + "+failed"), (damaged, "1.0.0+failed")] {
             let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
             XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), fixture.bytes)
             XCTAssertEqual(row.pageReaderVersion, stamp)
             XCTAssertEqual(try BookInfo.load(from: row.tmbDirectory).state.pageReaderVersion, stamp)
             XCTAssertNil(row.editedText, "a book that could not be compared was recorded as edited")
-            XCTAssertEqual(debugLogLines(containing: "PAGES_SKIPPED_UNREADABLE: \(row.title):").count, launchesLogged)
+            XCTAssertEqual(debugLogLines(containing: "TEXT_CACHE_FAILED: \(row.title):").count, 1)
             XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [])
         }
-        XCTAssertEqual(
-            debugLogLines(containing: "PAGES_SKIPPED_UNREADABLE: \(missing.book.title): its file is missing").count, 1
-        )
+    }
+
+    /// Text changed since its record, beside a file that is gone or no
+    /// longer extracts, may be an edit saved while TextMouth was closed,
+    /// which that file can't tell. The check for such an edit decides, so it
+    /// is recorded as one, and stays once a file is there again (B79).
+    func testAnEditBesideAFileThatCannotBeReadIsKept() async throws {
+        let world = try makeIntegrationWorld("Pages Upgrade Edit Beside No File")
+        let gone = try makeBookBeforePages(sample: Self.epubSample, in: world)
+        let sample = try Data(contentsOf: gone.book.bookFileURL)
+        let damaged = try makeBookBeforePages(sample: Self.epubSample, damagingSource: true, in: world)
+        let edited = Data(String(decoding: gone.bytes, as: UTF8.self).replacingOccurrences(of: "crate", with: "carton").utf8)
+        XCTAssertNotEqual(edited, gone.bytes, "the edit should change the text")
+        for book in [gone.book, damaged.book] {
+            try edited.write(to: MarkdownCacheService.cacheURL(for: book), options: .atomic)
+        }
+        try FileManager.default.removeItem(at: gone.book.bookFileURL)
+        world.library.library.books = [gone.book, damaged.book]
+
+        await runBatch(in: world)
+        for book in [gone.book, damaged.book] {
+            try assertRecordedAsEdited(XCTUnwrap(world.library.bookByID(book.id)), holding: edited)
+            try sample.write(to: book.bookFileURL, options: .atomic)
+        }
+        await runBatch(in: world)
+
+        for book in [gone.book, damaged.book] {
+            let row = try XCTUnwrap(world.library.bookByID(book.id))
+            XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), edited, "the edit was read over")
+            try assertRecordedAsEdited(row, holding: edited)
+        }
     }
 
     /// The batch ends with one line in the debug log that sums up its

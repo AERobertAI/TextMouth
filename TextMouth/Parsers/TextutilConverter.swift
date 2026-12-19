@@ -91,13 +91,18 @@ package enum TextutilConverter {
         /// textutil could not read the file as this format: damaged, or
         /// another kind of file.
         case unreadable(TextutilInputFormat)
+        /// textutil could not start, or ended with an error, which it never
+        /// does over a file it can't read. An import says what it says of an
+        /// unreadable file, but nothing was learned of this one, so a later
+        /// launch reads it again (`ReaderRefusal`, B79).
+        case didNotRun(TextutilInputFormat)
         /// The watchdog stopped textutil, for this reason in words
         /// (`WatchedProcess.KillReason.words`).
         case stopped(reason: String)
 
         package var errorDescription: String? {
             switch self {
-            case let .unreadable(format):
+            case let .unreadable(format), let .didNotRun(format):
                 return SentenceWording.joined([format.unreadableSentence, Self.damagedOrAnotherKind])
             case let .stopped(reason):
                 // The reason is a clause in English (`KillReason.words`), which the debug log writes too.
@@ -119,6 +124,8 @@ package enum TextutilConverter {
             switch self {
             case let .unreadable(format):
                 return "This file could not be read as \(format.logName). It may be damaged, or another kind of file." // l10n: no (debug log)
+            case let .didNotRun(format):
+                return "textutil did not run properly, so this file was not read as \(format.logName)." // l10n: no (debug log)
             case let .stopped(reason):
                 return "TextMouth stopped reading this document because \(reason)." // l10n: no (debug log)
             }

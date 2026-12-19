@@ -467678,7 +467678,7 @@
       }
     },
     "libraryTransition.feedItemsLeft.more" : {
-      "comment" : "The first three titles of the feed items that were left where they are, then how many others there were. %1$@ is the three titles, in quotes, separated by commas. %2$lld is how many more.",
+      "comment" : "The first three titles of feed items, or of books, that were left as they were, then how many others there were. %1$@ is the three titles, in quotes, separated by commas. %2$lld is how many more.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -493338,6 +493338,510 @@
                 "stringUnit" : {
                   "state" : "machine_translated",
                   "value" : "已略過 %lld 本編輯後文字尚無法使用的書籍。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "libraryViewModel.textReextractionOutcome.unread" : {
+      "comment" : "Part of the message after Redo Text Extraction finished: books whose files TextMouth could not read again (damaged, missing, or protected, say), which keep the text they had. %1$lld is how many books, and %2$@ their titles in quotes, such as “A”, “B”, “C”, and 2 more.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تعذّرت إعادة قراءة %lld كتب، لذا لم يتغير نصها: %@. يبيّن سجل التصحيح السبب."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تعذّرت إعادة قراءة %lld كتابًا، لذا لم يتغير نصها: %@. يبيّن سجل التصحيح السبب."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تعذّرت إعادة قراءة %lld كتاب، لذا لم يتغير نصه: %@. يبيّن سجل التصحيح السبب."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تعذّرت إعادة قراءة %lld كتاب، لذا لم يتغير نصها: %@. يبيّن سجل التصحيح السبب."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تعذّرت إعادة قراءة %lld كتابين، لذا لم يتغير نصهما: %@. يبيّن سجل التصحيح السبب."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تعذّرت إعادة قراءة %lld كتب، لذا لم يتغير نصها: %@. يبيّن سجل التصحيح السبب."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি বই আবার পড়া যায়নি, তাই এর টেক্সট অপরিবর্তিত আছে: %@। ডিবাগ লগে কারণ লেখা আছে।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি বই আবার পড়া যায়নি, তাই সেগুলোর টেক্সট অপরিবর্তিত আছে: %@। ডিবাগ লগে কারণ লেখা আছে।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld Buch konnte nicht erneut gelesen werden, daher bleibt sein Text unverändert: %@. Das Debug-Protokoll nennt den Grund."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld Bücher konnten nicht erneut gelesen werden, daher bleibt ihr Text unverändert: %@. Das Debug-Protokoll nennt den Grund."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld book couldn't be read again, so its text is unchanged: %@. The debug log says why."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld books couldn't be read again, so their text is unchanged: %@. The debug log says why."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de libros no se pudieron volver a leer, así que su texto no cambió: %@. El registro de depuración explica por qué."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld libro no se pudo volver a leer, así que su texto no cambió: %@. El registro de depuración explica por qué."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld libros no se pudieron volver a leer, así que su texto no cambió: %@. El registro de depuración explica por qué."
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld کتاب دوباره خوانده نشد، بنابراین متن آن بدون تغییر است: %@. گزارش اشکال‌زدایی دلیل را می‌گوید."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld کتاب دوباره خوانده نشد، بنابراین متن آن‌ها بدون تغییر است: %@. گزارش اشکال‌زدایی دلیل را می‌گوید."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de livres n’ont pas pu être relus, leur texte est donc inchangé : %@. Le journal de débogage dit pourquoi."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld livre n’a pas pu être relu, son texte est donc inchangé : %@. Le journal de débogage dit pourquoi."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld livres n’ont pas pu être relus, leur texte est donc inchangé : %@. Le journal de débogage dit pourquoi."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "לא ניתן היה לקרוא שוב %lld ספר, ולכן הטקסט שלו לא השתנה: %@. יומן ניפוי השגיאות מסביר מדוע."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "לא ניתן היה לקרוא שוב %lld ספרים, ולכן הטקסט שלהם לא השתנה: %@. יומן ניפוי השגיאות מסביר מדוע."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "לא ניתן היה לקרוא שוב %lld ספרים, ולכן הטקסט שלהם לא השתנה: %@. יומן ניפוי השגיאות מסביר מדוע."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld पुस्तक फिर से पढ़ी नहीं जा सकी, इसलिए उसका टेक्स्ट नहीं बदला है: %@। डीबग लॉग बताता है क्यों।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld पुस्तकें फिर से पढ़ी नहीं जा सकीं, इसलिए उनका टेक्स्ट नहीं बदला है: %@। डीबग लॉग बताता है क्यों।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld buku tidak dapat dibaca ulang, jadi teksnya tidak berubah: %@. Log debug menjelaskan alasannya."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Impossibile rileggere %lld di libri, quindi il loro testo non è cambiato: %@. Il registro di debug ne spiega il motivo."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Impossibile rileggere %lld libro, quindi il suo testo non è cambiato: %@. Il registro di debug ne spiega il motivo."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Impossibile rileggere %lld libri, quindi il loro testo non è cambiato: %@. Il registro di debug ne spiega il motivo."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld冊のブックを読み込み直せなかったため、テキストは変更されていません：%@。理由はデバッグログにあります。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "책 %lld권을 다시 읽을 수 없어 텍스트는 그대로입니다: %@. 이유는 디버그 로그에 있습니다."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld boek kon niet opnieuw worden gelezen, dus de tekst ervan is ongewijzigd: %@. Het foutopsporingslogboek zegt waarom."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld boeken konden niet opnieuw worden gelezen, dus de tekst ervan is ongewijzigd: %@. Het foutopsporingslogboek zegt waarom."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Nie udało się ponownie odczytać %lld książek, więc ich tekst pozostaje bez zmian: %@. Dziennik debugowania podaje powód."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Nie udało się ponownie odczytać %lld książek, więc ich tekst pozostaje bez zmian: %@. Dziennik debugowania podaje powód."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Nie udało się ponownie odczytać %lld książki, więc jej tekst pozostaje bez zmian: %@. Dziennik debugowania podaje powód."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Nie udało się ponownie odczytać %lld książek, więc ich tekst pozostaje bez zmian: %@. Dziennik debugowania podaje powód."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de livros não puderam ser relidos, então o texto deles não mudou: %@. O registro de depuração diz por quê."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld livro não pôde ser relido, então seu texto não mudou: %@. O registro de depuração diz por quê."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld livros não puderam ser relidos, então o texto deles não mudou: %@. O registro de depuração diz por quê."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книги не удалось прочитать заново, поэтому текст не изменился: %@. Причина указана в журнале отладки."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книг не удалось прочитать заново, поэтому текст не изменился: %@. Причина указана в журнале отладки."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книгу не удалось прочитать заново, поэтому текст не изменился: %@. Причина указана в журнале отладки."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книги не удалось прочитать заново, поэтому текст не изменился: %@. Причина указана в журнале отладки."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld bok kunde inte läsas igen, så dess text är oförändrad: %@. Felsökningsloggen säger varför."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld böcker kunde inte läsas igen, så deras text är oförändrad: %@. Felsökningsloggen säger varför."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "หนังสือ %lld เล่มอ่านใหม่ไม่ได้ ข้อความจึงไม่เปลี่ยนแปลง: %@ ดูสาเหตุได้ในบันทึกการทำงานสำหรับดีบัก"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld kitap yeniden okunamadı, bu yüzden metni değişmedi: %@. Hata ayıklama günlüğü nedenini söyler."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld kitap yeniden okunamadı, bu yüzden metinleri değişmedi: %@. Hata ayıklama günlüğü nedenini söyler."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книги не вдалося прочитати знову, тому текст не змінено: %@. Причину вказано в журналі налагодження."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книг не вдалося прочитати знову, тому текст не змінено: %@. Причину вказано в журналі налагодження."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книгу не вдалося прочитати знову, тому текст не змінено: %@. Причину вказано в журналі налагодження."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книги не вдалося прочитати знову, тому текст не змінено: %@. Причину вказано в журналі налагодження."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld کتاب دوبارہ پڑھی نہیں جا سکی، اس لیے اس کا متن تبدیل نہیں ہوا: %@۔ ڈیبگ لاگ وجہ بتاتا ہے۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld کتابیں دوبارہ پڑھی نہیں جا سکیں، اس لیے ان کا متن تبدیل نہیں ہوا: %@۔ ڈیبگ لاگ وجہ بتاتا ہے۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Không đọc lại được %lld sách, nên văn bản không thay đổi: %@. Nhật ký gỡ lỗi cho biết lý do."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld 本图书无法重新读取，因此文本未更改：%@。调试日志会说明原因。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "有 %lld 本書無法重新讀取，因此文字未更改：%@。原因請見除錯記錄。"
                 }
               }
             }

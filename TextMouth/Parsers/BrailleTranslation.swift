@@ -28,7 +28,7 @@ package enum BrailleTranslation {
     /// Why a translation could not be made; each sentence is read to the
     /// listener after the import's own ("Could not import “book.brf”.
     /// Reading its text failed: "), so none names the file.
-    package enum Failure: LocalizedError, Equatable {
+    package enum Failure: LocalizedError, LogDescribing, Equatable {
         /// TextMouth has no braille table of this name.
         case unknownTable(String)
         /// The watchdog stopped the helper, for this reason in words
@@ -75,6 +75,23 @@ package enum BrailleTranslation {
                 // Translators: Why a book is not read with its braille table again: the table may have changed. %1$@ is the table's name as macOS gives it and %2$@ the liblouis version the book was read with.
                 return InterfaceText.line("failure.changedTable.brailleSinceLiblouis", "This Mac's braille table \u{201C}\(name)\u{201D} may have changed since liblouis \(then) read the book, so TextMouth keeps the book's text as it was.")
             #endif
+            }
+        }
+
+        /// The failure in English for the debug log (FR34).
+        package var logDescription: String {
+            switch self {
+            case let .unknownTable(name):
+                return "TextMouth has no braille table named \u{201C}\(name)\u{201D}." // l10n: no (debug log)
+            case let .stopped(reason):
+                return "TextMouth stopped the braille translation because \(reason)." // l10n: no (debug log)
+            case .failed:
+                return "TextMouth could not translate this braille." // l10n: no (debug log)
+            case let .uncheckedTable(name, why):
+                return "TextMouth could not check the braille table \u{201C}\(name)\u{201D}: \(why)." // l10n: no (debug log)
+            case let .changedTable(name, then, now):
+                return "The book was read with the braille table \u{201C}\(name)\u{201D} of liblouis \(then), " // l10n: no (debug log)
+                    + "and the table is now of \(now ?? "a version not known"), so the book keeps its text." // l10n: no (debug log)
             }
         }
     }
