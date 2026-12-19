@@ -1,13 +1,27 @@
 import Foundation
 
-/// Which navigation units a book offers on the iPhone, which is in force, and
-/// how adjusting Navigation unit steps through them (the spec, under
-/// "Navigation unit").
-///
-/// The phone keeps one unit per book for both directions, as the Mac's "One
-/// Unit for Both Directions" mode does, and a default for each kind of book
-/// until a book has its own. The Mac's list and order are kept, with two
-/// differences: Sentence and Paragraph aren't offered for an audiobook, which
+/// One pair of skips. Both pairs use the Mac's units.
+struct PhoneSkipPair: Equatable, Sendable {
+    var forward: SkipUnit
+    var backward: SkipUnit
+
+    /// The step for a button, an adjustment of Play, or a media command.
+    func unit(forward movesForward: Bool) -> SkipUnit {
+        movesForward ? forward : backward
+    }
+
+    /// Name both moves in the order of the buttons, also for Play's hint.
+    var moves: String {
+        [PhoneReaderVocabulary.skipBackward(by: backward), PhoneReaderVocabulary.skipForward(by: forward)]
+            .joined(separator: ". ")
+    }
+
+    /// Preserve the short value when the directions agree.
+    var value: String { forward == backward ? forward.title : moves }
+}
+
+/// The Mac's list and order with two differences on the phone:
+/// Sentence and Paragraph aren't offered for an audiobook, which
 /// has no text to stop at (its chapters are spaces, so on the Mac they do
 /// nothing, in silence), and Page isn't offered for a book of fewer than two
 /// pages, as on the Mac. Which unit is in force, from what's offered, is
