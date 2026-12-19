@@ -110,14 +110,24 @@ enum SyncFeedValues {
             if value == .null {
                 feed.listeningOptions = nil
             } else {
-                guard let options = SyncValueCoding.decode(ListeningOptions.self, from: value),
-                      options.unreadable.isEmpty else { return false }
+                guard let options = listeningOptions(from: value) else { return false }
                 feed.listeningOptions = options.isStandard ? nil : options
             }
         case .presence, .subscribed, .folder:
             return false
         }
         return true
+    }
+
+    /// The choices of `value`, a feed's listening options, that this TextMouth knows. What a later one keeps beside them
+    /// is no choice a listener can make here, and is left out. Nil when one of those known here can't be read.
+    private static func listeningOptions(from value: JSONValue) -> ListeningOptions? {
+        guard case .object = value, let read = SyncValueCoding.decode(ListeningOptions.self, from: value),
+              read.unreadable.fields.isEmpty else { return nil }
+        return ListeningOptions(
+            continuation: read.continuation, skipsFinished: read.skipsFinished,
+            predownloadsNext: read.predownloadsNext, nextBookWindow: read.nextBookWindow
+        )
     }
 
     /// The date `value` holds, `.some(nil)` for `.null`, or nil for a value that is neither.
@@ -137,14 +147,8 @@ enum SyncFeedValues {
             guard value != .null, let read = SyncValueCoding.decode(SyncFeedItemPolicyValue.self, from: value) else { return value }
             return SyncValueCoding.json(read)
         case .listening:
-            guard value != .null, let read = SyncValueCoding.decode(ListeningOptions.self, from: value) else { return value }
-            // Extra fields stay on disk, but this comparison concerns
-            // only the choices a listener can make here.
-            let known = ListeningOptions(
-                continuation: read.continuation, skipsFinished: read.skipsFinished,
-                predownloadsNext: read.predownloadsNext, nextBookWindow: read.nextBookWindow
-            )
-            return known.isStandard ? .null : SyncValueCoding.json(known)
+            guard let options = listeningOptions(from: value) else { return value }
+            return options.isStandard ? .null : SyncValueCoding.json(options)
         default:
             return value
         }
