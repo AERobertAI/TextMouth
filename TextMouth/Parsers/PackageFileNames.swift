@@ -84,6 +84,14 @@ package enum PackageFileNames {
     /// file, never part of the book (`isPackageContentName`).
     package static let podcastChaptersFileName = "podcastChapters.json"
 
+    /// Whether `name`, relative to the package, is a top-level Kindle
+    /// page file (`.apnx`, in any capitals; `KindlePageFile`), kept beside the
+    /// book's copy so later reads find its printed page numbers (DR13) and
+    /// never part of the book's own content (`isPackageContentName`).
+    package static func isKindlePageFile(_ name: String) -> Bool {
+        !name.contains("/") && (name as NSString).pathExtension.lowercased() == KindlePageFile.fileExtension
+    }
+
     /// The name of the folder inside a .tmb package holding the speech
     /// prepared for the book (`TextMouthPaths.cachedAudioDir(in:)`). Packages on disk use
     /// it, so it never changes.
@@ -121,7 +129,8 @@ package enum PackageFileNames {
     /// (`isTranscriptFile`), a podcast episode's chapters
     /// (`podcastChaptersFileName`), the book's picture
     /// descriptions and the copies kept of them
-    /// (`isPictureDescriptionsFile`), the cachedAudio folder,
+    /// (`isPictureDescriptionsFile`), a Kindle book's page file
+    /// (`isKindlePageFile`), the cachedAudio folder,
     /// and the removal marker).
     package static func isPackageContentName(_ name: String) -> Bool {
         !name.hasPrefix(".")
@@ -137,6 +146,7 @@ package enum PackageFileNames {
             && !isKeptTextCopy(name)
             && !isTranscriptFile(name)
             && !isPictureDescriptionsFile(name)
+            && !isKindlePageFile(name)
     }
 
     /// Whether the entry at `path` in an archive lies inside a TextMouth
