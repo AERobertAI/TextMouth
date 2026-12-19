@@ -145,6 +145,18 @@ final class WordStartTests: XCTestCase {
         }
     }
 
+    /// The Korean word retains its particle, but the following sentence
+    /// is still divided by its own dictionary.
+    func testKoreanDoesNotJoinTheWordsAcrossASpace() throws {
+        for (sentence, word) in [("他终于明白了。", "明白"), ("私は学生です。", "学生"), ("ฉันรักประเทศไทย", "ประเทศ")] {
+            let text = "大韓民國은 " + sentence
+            for expected in ["大韓民國은", word] {
+                let range = try XCTUnwrap(text.range(of: expected))
+                XCTAssertEqual(text.wordRange(at: range.lowerBound), range)
+            }
+        }
+    }
+
     /// A name, a number, or a web address among such words is whole, as it is in English.
     func testAWordInOtherLettersIsWholeAmongThem() {
         let text = "我用iPhone读https://example.com/a-b的网页，共3.14页。"

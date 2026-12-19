@@ -123,12 +123,14 @@ private struct UnspacedWords {
         scalar.value >= 0x0E01 && (letters.holds(scalar) || marks.holds(scalar))
     }
 
-    /// Korean words may include Chinese characters (大韓民國은).
-    /// Only treat a word as Korean when both its ends are in view.
+    /// A Korean word can use Chinese characters (大韓民國은). Keep it
+    /// whole when it contains Hangul. Hangul across a space must not
+    /// turn a neighbouring Chinese, Thai or Japanese passage into one word.
     private static func spacesDivideWords(around place: String.Index, in text: String, stretch: Range<String.Index>) -> Bool {
         let before = text[stretch.lowerBound..<place], after = text[place..<stretch.upperBound]
-        return (stretch.lowerBound == text.startIndex || before.contains(where: \.isWhitespace))
-            && (stretch.upperBound == text.endIndex || after.contains(where: \.isWhitespace))
+        let start = before.lastIndex(where: \.isWhitespace).map { text.index(after: $0) } ?? before.startIndex
+        let end = after.firstIndex(where: \.isWhitespace) ?? after.endIndex
+        return text[start..<end].unicodeScalars.contains(where: hangul.holds)
     }
 
     // MARK: The Dictionaries
