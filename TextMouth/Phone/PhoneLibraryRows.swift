@@ -66,10 +66,7 @@ final class PhoneLibraryRows: ObservableObject {
 
     /// Where the screen is: published, so its title and Library view's value
     /// follow a change even when the rows come out the same.
-    @Published private(set) var location: LibraryLocation {
-        // Search Library's "Search in" reads where the screen is (DR02).
-        didSet { library.shownLocation = location }
-    }
+    @Published private(set) var location: LibraryLocation
     /// What the search field holds; empty when not searching. Published, so
     /// the rows that step aside while searching follow it.
     @Published private(set) var searchText = ""
@@ -133,8 +130,6 @@ final class PhoneLibraryRows: ObservableObject {
         // The app's own, while the library works with the app's engine; a test's engine has its own.
         feedFolders = .following(library.feeds)
         self.location = location
-        // The first location too, which no `didSet` sees.
-        library.shownLocation = location
         self.wordsPerMinute = wordsPerMinute
         self.defaultAudioSpeed = defaultAudioSpeed
         self.removalPreferences = removalPreferences
@@ -228,6 +223,12 @@ final class PhoneLibraryRows: ObservableObject {
     /// and when a book stops playing.
     func rebuild() {
         publish(gather())
+    }
+
+    /// Take the location from the screen that actually opens Search
+    /// Library. Back reveals an existing parent without changing its rows.
+    func prepareLibrarySearch() {
+        library.shownLocation = location
     }
 
     /// Shows `location`, as when the view or the sort changes.
