@@ -130,10 +130,15 @@ package struct ArchiveInspection: Equatable, Sendable {
     /// the most they can, which no limit allows (`clampedPlus`: every size
     /// here is a count, never negative, so a sum can only overflow upward).
     package init(of archive: Archive) {
+        self.init(entries: archive)
+    }
+
+    /// Use an existing listing when a reader has already made one.
+    package init(entries: some Sequence<Entry>) {
         var entryCount = 0
         var declaredSize: Int64 = 0
         var holdsAudioOrArchives = false
-        for entry in archive {
+        for entry in entries {
             entryCount += 1
             declaredSize = declaredSize.clampedPlus(Int64(clamping: entry.uncompressedSize))
             if !holdsAudioOrArchives, entry.type == .file {

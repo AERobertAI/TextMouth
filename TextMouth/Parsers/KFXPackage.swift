@@ -29,16 +29,18 @@ package enum KFXPackage {
 
     /// The kind of the archive at `url`, from its members' names and the
     /// first bytes of each.
-    /// - Throws: `MOBIError.damaged` for an archive that cannot be opened
-    ///   or that lists more than `maximumMembers`.
+    /// - Throws: `MOBIError.damaged` for an archive that cannot be opened,
+    ///   that lists more than `maximumMembers`, or that could be read only in
+    ///   part (`ArchiveListing`, B76) when no member before that is protected.
     package static func kind(ofArchiveAt url: URL) throws -> Kind {
-        guard let archive = Archive.openedForReading(at: url) else {
-            throw MOBIError.damaged("the set's archive does not open")
-        }
+        let archive = try openArchive(at: url)
         var holdsContainer = false
+        var listed = 0
         var members = 0
         var isKindleCreate = false
-        for entry in archive where entry.type == .file {
+        for entry in archive {
+            listed += 1
+            guard entry.type == .file else { continue }
             members += 1
             guard members <= maximumMembers else {
                 throw MOBIError.damaged("the set's archive lists more than \(maximumMembers) files")
@@ -54,6 +56,9 @@ package enum KFXPackage {
             case .container: holdsContainer = true
             case .zip, .other: break
             }
+        }
+        try ArchiveListing.refuseShortListing(holding: listed, of: archive) { _, _ in
+            MOBIError.damaged("a file in the set's archive could not be read")
         }
         if isKindleCreate { return .kindleCreate }
         return holdsContainer ? .containers : .other
@@ -76,9 +81,7 @@ package enum KFXPackage {
     ///   `DocumentTooLargeError` for a member or a set past the limits; what
     ///   `KFXContainer.init(bytes:)` throws for a member that is not a sound container.
     package static func containers(inArchiveAt url: URL, totalLimit: Int64 = KFXPackage.maximumTotalBytes) throws -> [KFXContainer] {
-        guard let archive = Archive.openedForReading(at: url) else {
-            throw MOBIError.damaged("the set's archive does not open")
-        }
+        let archive = try openArchive(at: url)
         var containers: [KFXContainer] = []
         var total: Int64 = 0
         for entry in archive where entry.type == .file {
@@ -108,6 +111,14 @@ package enum KFXPackage {
             containers.append(try KFXContainer(bytes: [UInt8](bytes)))
         }
         return containers
+    }
+
+    /// The set's archive at `url`, opened for reading.
+    /// - Throws: `MOBIError.damaged` for a file that does not open, and
+    ///   what stops a RAR or 7z archive's stand-in
+    ///   (`UnlockedSources.openArchive(at:orThrow:)`).
+    private static func openArchive(at url: URL) throws -> Archive {
+        try UnlockedSources.openArchive(at: url) { _ in MOBIError.damaged("the set's archive does not open") }
     }
 
     /// Up to `KFXSignature.prefixLength` bytes from the start of `entry`.

@@ -142,8 +142,7 @@ extension LibraryViewModel {
         // confirmation may refer to a folder moved in another window.
         guard !path.isEmpty, BookFolder.isValidLibraryPath(path),
               library.folders.contains(where: { $0.id == folder.id && $0.fullPath == path }) else {
-            errorMessage = LibraryViewModelWording.couldNotRemoveFolderPathInvalid
-            showError = true
+            presentAlert(LibraryViewModelWording.couldNotRemoveFolderPathInvalid)
             return
         }
         // The same rule `removeFolderAndContents` applies afterward, so a
@@ -186,8 +185,7 @@ extension LibraryViewModel {
                 folderName: folder.name,
                 bookCount: booksToRemove.count
             )
-            errorMessage = wording.failureMessage(failures)
-            showError = true
+            presentAlert(wording.failureMessage(failures))
         }
     }
 

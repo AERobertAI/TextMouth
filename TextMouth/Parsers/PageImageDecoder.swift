@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import TextMouthBase
 import UniformTypeIdentifiers
 
 // MARK: - Errors
@@ -10,7 +11,7 @@ import UniformTypeIdentifiers
 /// (`errorDescription`), and, for what can go wrong on one page of several,
 /// the reason that page's report gives (`pageReason`); the words are
 /// `PageImageWording`'s.
-package enum PageImageError: LocalizedError, Equatable, Sendable {
+package enum PageImageError: LocalizedError, LogDescribing, Equatable, Sendable {
     /// ImageIO finds no picture in the bytes.
     case notAPicture
     /// ImageIO knows the picture's kind, which TextMouth does not decode,
@@ -59,6 +60,27 @@ package enum PageImageError: LocalizedError, Equatable, Sendable {
         case let .recognitionUnavailable(subject, reason):
             return PageImageWording.recognitionUnavailable(in: subject, reason: reason)
         case .noPageReadable(let sentence): return sentence
+        }
+    }
+
+    /// The failure in English for the debug log (FR34).
+    package var logDescription: String {
+        switch self {
+        case .notAPicture: return "This file could not be read as a picture." // l10n: no (debug log)
+        case .unreadableKind: return "TextMouth can't read this kind of picture." // l10n: no (debug log)
+        case let .tooLarge(width, height):
+            return "This picture is \(width) by \(height) pixels, more than TextMouth reads." // l10n: no (debug log)
+        case .cannotDecode: return "This picture could not be decoded." // l10n: no (debug log)
+        case let .damagedPage(file, reason):
+            return PackageDamage.logMessage(file: file, reason: reason, container: .comicBookArchive)
+        case .tooManyPages(let count): return "This picture holds \(count) pages, more than TextMouth reads." // l10n: no (debug log)
+        case .tooManyPictures: return "This comic book archive holds more pictures than TextMouth reads." // l10n: no (debug log)
+        case .notAnArchive: return "This file could not be read as a comic book archive." // l10n: no (debug log)
+        case .noPictures: return "This comic book archive holds no pictures TextMouth can read." // l10n: no (debug log)
+        case .noText(let subject, _): return "No text was found in \(subject.phrase)." // l10n: no (debug log)
+        case let .recognitionUnavailable(subject, reason):
+            return "OCR could not run on \(subject.phrase): \(reason)." // l10n: no (debug log)
+        case .noPageReadable: return "Text recognition could not read any of its pages." // l10n: no (debug log)
         }
     }
 

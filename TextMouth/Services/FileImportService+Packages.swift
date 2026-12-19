@@ -166,7 +166,13 @@ extension FileImportService {
         // library would pass it over while the index cannot be read, and the
         // next launch would discard it.
         try DuplicateQuestionMarker.remove(from: staging.directory)
-        return try publishReadableBook(staged, from: staging, run: &run)
+        // Publication renames this directory. If the volume cannot give
+        // us its identity, err on the side of keeping the copy.
+        let identity = FileIdentity(of: staging.directory)
+        var imported = try publishReadableBook(staged, from: staging, run: &run)
+        imported.packageIdentity = identity
+        imported.packageIsOwnCopy = true
+        return imported
     }
 
     // MARK: - Retained Packages
@@ -292,6 +298,7 @@ extension FileImportService {
         // files, bookInfo.json and the content index beside it. Each is put
         // back should the reinstatement fail, at whatever step; one it did
         // not change is left alone.
+        let identity = FileIdentity(of: location)
         let previousText = PackageFileSnapshot(of: TextMouthPaths.contentMarkdownPath(in: location))
         let previousFiles = [previousText] + [
             TextMouthPaths.bookInfoPath(in: location),
@@ -310,6 +317,7 @@ extension FileImportService {
             try run.begin(.reinstating, in: location)
             try LibraryPersistenceService.reinstatePackage(of: book)
             var imported = ImportedBook(book: book, report: content.report)
+            imported.packageIdentity = identity
             imported.notice = keptNotice
             return imported
         } catch {

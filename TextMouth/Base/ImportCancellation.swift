@@ -6,11 +6,17 @@ package typealias ImportCancellationCheck = @Sendable () -> Bool
 
 /// Thrown inside an import when its cancellation check says to stop. A ZIP
 /// batch catches it and reports where it stopped, so it never reaches the
-/// reader as a failure.
-package struct ImportCancelled: Error, Equatable {
+/// reader as a failure; any other import's end is told in its own words (B85).
+package struct ImportCancelled: LocalizedError, Equatable {
     /// Makes one, as the initializer Swift writes does; written out so that code outside
     /// this module can call it (FR76).
     package init() {}
+
+    /// What the listener hears of an import that Cancel stopped.
+    package var errorDescription: String? {
+        // Translators: What VoiceOver says once an import the user cancelled has stopped. It also follows, as a sentence of its own, the sentence that a book stays as it was, when its reload from the web was cancelled.
+        InterfaceText.line("importCancelled.sentence", "Import cancelled.")
+    }
 }
 
 /// The cancellation the library's queued imports share (TODO I05):
@@ -91,6 +97,22 @@ package final class ImportCancellation: @unchecked Sendable {
     /// - Throws: `ImportCancelled`.
     package static func throwIfCancelled() throws {
         if current?.isCancelled == true { throw ImportCancelled() }
+    }
+
+    /// What `body` reads of a file that an import can do without, such as
+    /// the title and author the file names, or nil when it cannot be read.
+    /// It is a `try?` that hears Cancel: a plain one takes a Cancel for a
+    /// file that names nothing, and the import goes on (B78).
+    /// - Throws: `ImportCancelled`, and no other error.
+    @discardableResult
+    package static func attempt<Value>(_ body: () throws -> Value?) throws -> Value? {
+        do {
+            return try body()
+        } catch let cancelled as ImportCancelled {
+            throw cancelled
+        } catch {
+            return nil
+        }
     }
 
     /// Records in the console and the debug log that the import of

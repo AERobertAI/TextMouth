@@ -246,6 +246,19 @@ final class PhoneLibraryRows: ObservableObject {
 
     // MARK: - Reading the Rows
 
+    /// The Mac's routing for the current screen or a folder row, including
+    /// a search result from another part of the library. Resolve it at the
+    /// time of the action in case the folder now holds a feed.
+    func settingsTarget(for folder: BookFolder? = nil) -> LibraryFolderSettingsTarget? {
+        LibraryFolderSettingsTarget.of(
+            category: folder == nil ? location.category : .folders,
+            folderPath: folder?.fullPath ?? location.folderPath,
+            folders: library.library.folders,
+            feedID: { feedFolders.feedID(inFolder: $0) },
+            feedTitle: { feedFolders.center.store.records[$0]?.feed.title }
+        )
+    }
+
     /// Every row's identity, in the list's order.
     var rowIDs: [PhoneRowID] {
         sections.flatMap { $0.rows.map(\.id) }
@@ -597,7 +610,9 @@ final class PhoneLibraryRows: ObservableObject {
             label: FolderRow.accessibilityLabel(name: folder.name, bookCount: count, feedCounts: feedCounts, feedsBelow: feedsBelow),
             title: folder.name,
             detail: FolderRow.countText(bookCount: count, feedCounts: feedCounts, feedsBelow: feedsBelow),
-            commands: PhoneLibraryOffer.folderCommands(offersDelete: library.offersDeleteFolder(folder), bookCount: count)
+            commands: PhoneLibraryOffer.folderCommands(
+                offersDelete: library.offersDeleteFolder(folder), bookCount: count, holdsFeed: feedCounts != nil
+            )
         )
     }
 

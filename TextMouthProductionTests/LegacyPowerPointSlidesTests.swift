@@ -75,7 +75,7 @@ final class LegacyPowerPointSlidesTests: XCTestCase {
     }
 
     func testTheSamplesNamesAreReadWithoutItsSlides() throws {
-        let names = SlideBookReader.readMetadata(from: try copyOfFormatSample("ppt/tide-talk.ppt"))
+        let names = try SlideBookReader.readMetadata(from: copyOfFormatSample("ppt/tide-talk.ppt"))
         XCTAssertEqual(names.title, "Reading the tide table")
         XCTAssertEqual(names.author, "Ilse Varga")
     }
@@ -180,7 +180,7 @@ final class LegacyPowerPointSlidesTests: XCTestCase {
             XCTAssertThrowsError(try SlideDeckReader.deck(at: url), url.lastPathComponent) { error in
                 XCTAssertEqual(error as? SlideDeckError, .unreadable, url.lastPathComponent)
             }
-            XCTAssertNotNil(SlideDeckReader.names(at: url), "reading names never fails: the slides' reading gives the refusal")
+            XCTAssertNotNil(try SlideDeckReader.names(at: url), "reading names never fails: the slides' reading gives the refusal")
         }
     }
 

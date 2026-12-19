@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 import TextMouthParsers
 
 // MARK: - Inputs
@@ -156,6 +157,9 @@ struct ChapterSpeechInputs: Equatable, Sendable {
 /// A value stored in its reader and changed only on the main actor, where
 /// the reader lives.
 struct ChapterSpeechCache {
+    /// All readers normally share the system's dictionaries.
+    var wordDictionaries = WordDictionaryWarmUp.shared
+
     /// How many recently prepared chapters are kept besides the
     /// look-ahead's: room for the cursor's chapter, the next one, and the
     /// silent chapters a search passes over between them.
@@ -213,6 +217,10 @@ struct ChapterSpeechCache {
     /// chapter prepared from other inputs, which those inputs' change made
     /// stale, and forget the chapter used longest ago beyond `capacity`.
     mutating func keep(_ speech: ReaderViewModel.ChapterSpeech) {
+        // The opened chapter, direct speech and the look-ahead all pass
+        // here once per preparation. Scan the reading text for navigation
+        // and highlighting, even when speech leaves out a passage.
+        wordDictionaries.prepare(for: speech.inputs.text)
         recent.removeAll { $0.chapterIndex == speech.chapterIndex }
         recent.append(speech)
         if recent.count > Self.capacity {
