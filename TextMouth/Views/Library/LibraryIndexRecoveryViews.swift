@@ -319,8 +319,7 @@ struct LibraryIndexRecoverySheet: View {
 
     /// Body text that wraps instead of being truncated.
     private func paragraph(_ text: String) -> some View {
-        Text(text)
-            .fixedSize(horizontal: false, vertical: true)
+        Text(text).wholeWords()
     }
 
     /// A labelled value, such as the reason or a file, read by VoiceOver as
@@ -331,9 +330,10 @@ struct LibraryIndexRecoverySheet: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label)
                 .font(.headline)
+                .wholeWords()
             Text(value)
                 .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
+                .wholeWords()
         }
         .accessibilityElement(children: .combine)
     }
@@ -355,19 +355,32 @@ struct LibraryIndexRecoverySheet: View {
                     .contentShape(Rectangle())
             }
             .keyboardShortcut(shortcut)
-            Text(description)
-                .font(.callout)
-                .phoneSecondaryText()
-                .phoneWholeWords()
             #else
             Button(title, action: action)
                 .keyboardShortcut(shortcut)
+            #endif
             Text(description)
                 .font(.callout)
+                #if os(iOS)
+                .phoneSecondaryText()
+                #else
                 .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            #endif
+                #endif
+                .wholeWords()
         }
+    }
+}
+
+private extension View {
+    /// Lets words wrap to as many lines as they need, never cut. On the
+    /// iPhone they also get the spare room without which its accessibility
+    /// audit calls them clipped in some runs (`phoneWholeWords()`).
+    func wholeWords() -> some View {
+        #if os(iOS)
+        phoneWholeWords()
+        #else
+        fixedSize(horizontal: false, vertical: true)
+        #endif
     }
 }
 
