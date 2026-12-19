@@ -44,7 +44,7 @@ extension LibraryViewModel {
         let queue = importOperationQueue
         let progress = importProgress
         let book: Book = try await withCheckedThrowingContinuation { continuation in
-            enqueueImport { [weak self] in
+            enqueueSave { [self] in
                 do {
                     // The overlay names the recording by its title, and the
                     // step it is at, from creating its package on.
@@ -60,7 +60,6 @@ extension LibraryViewModel {
                     // the import's storage work ends (TODO S04).
                     DispatchQueue.main.sync {
                         progress.clear()
-                        guard let self else { return }
                         if self.addBookCheckingDuplicate(imported.book, request: ImportRequest()) {
                             self.save()
                         }

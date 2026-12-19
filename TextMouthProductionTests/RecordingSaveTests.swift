@@ -1,6 +1,7 @@
 import AVFoundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Saving a take as an audiobook (FR04): the take is encoded as mono AAC in
 /// an M4A file tagged with its title, at a bit rate suited to speech, and
@@ -226,6 +227,30 @@ final class RecordingSaveTests: XCTestCase {
         XCTAssertEqual(origin.originalTake?.lastEditedAt, savedAt)
         XCTAssertNil(origin.originalTake?.policyOverride)
         XCTAssertTrue(FileManager.default.fileExists(atPath: book.tmbDirectory.appendingPathComponent("original-take.caf").path))
+    }
+
+    /// An import step checking Cancel must still save the only take.
+    /// Compare its bytes, without playing the recording.
+    @MainActor
+    func testCancelDuringRecordingSaveKeepsTheTake() async throws {
+        let (url, encoded) = try await Self.makeEncodedTake(title: "Interview", in: XCTUnwrap(takes))
+        let take = RecordedTake(url: url, startedAt: Self.recordedAt, duration: 2, deviceName: "Test input")
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library()
+        let queue = model.importOperationQueue
+        defer { queue.stepObserver = nil }
+        queue.stepObserver = { step, _ in
+            guard step == .copying else { return }
+            DispatchQueue.main.sync { model.cancelImports() }
+            try ImportCancellation.throwIfCancelled()
+        }
+        let book = try await model.saveRecording(
+            take, encodedAudio: encoded, title: "Interview", toFolder: folderPath, policy: .deleteAfter(days: 1)
+        )
+        XCTAssertEqual(model.library.books.map(\.id), [book.id])
+        let original = book.tmbDirectory.appendingPathComponent(BookOrigin.originalTakeFileName)
+        XCTAssertEqual(try Data(contentsOf: original), try Data(contentsOf: url))
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), try Data(contentsOf: encoded))
     }
 
     // MARK: - Helpers

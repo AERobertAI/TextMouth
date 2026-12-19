@@ -244,6 +244,15 @@ extension LibraryViewModel {
         }, operation)
     }
 
+    /// A recording or typed book has no other source to import again.
+    /// Keep the storage boundary and queue ordering, but hide the batch's
+    /// cancellation from every step, including readers that check it.
+    func enqueueSave(_ operation: @escaping @Sendable () -> Void) {
+        enqueueImport {
+            ImportCancellation.$current.withValue(nil, operation: operation)
+        }
+    }
+
     /// The request for an import queued now from the Library window
     /// `origin`: it joins the batch of every import queued so far, which the
     /// overlay's Cancel stops along with the batch's questions (TODO I05,
@@ -1157,11 +1166,12 @@ extension LibraryViewModel {
     ) {
         let bookTitle = TextImportPolicy.resolvedTitle(title)
         let fileName = TextImportPolicy.textFilename(for: bookTitle)
-        let request = importRequest(from: origin, addingToReadingList: addingToReadingList)
+        // Like a recording, give the duplicate question its own batch.
+        // Cancel Import must never answer it by discarding the new text.
+        let request = ImportRequest(origin: origin, addsToReadingList: addingToReadingList)
         let queue = importOperationQueue
         let progress = importProgress
-        enqueueImport { [weak self] in
-            guard let self else { return }
+        enqueueSave { [self] in
             do {
                 // The overlay names the book by the title typed, and the
                 // step it is at, from creating its package on (FR10).

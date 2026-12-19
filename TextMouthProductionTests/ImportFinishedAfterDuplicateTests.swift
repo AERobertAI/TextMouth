@@ -645,6 +645,29 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         }
     }
 
+    /// A duplicate typed book still needs its own answer. Cancel once
+    /// while writing it and again with the question pending. Neither press
+    /// may discard the new title, author or text.
+    func testCancelLeavesTheTypedCopyForItsOwnAnswer() throws {
+        let model = self.model
+        let text = "This draft has its own byline."
+        model.createBookFromText(title: "Notes", author: "", text: text, toFolder: folderPath)
+        drainImports()
+        whenAnImportBegins(.copying) {
+            DispatchQueue.main.sync { model.cancelImports() }
+            try ImportCancellation.throwIfCancelled()
+        }
+        model.createBookFromText(title: "Draft", author: "R. Price", text: text, toFolder: folderPath)
+        drainImports()
+        let question = try XCTUnwrap(model.importDecisions.current)
+        model.cancelImports()
+        XCTAssertEqual(model.importDecisions.current?.id, question.id)
+        XCTAssertTrue(model.answerCurrentImportDecision(.keepBoth).succeeded)
+        let draft = try XCTUnwrap(model.library.books.first { $0.title == "Draft" })
+        XCTAssertEqual(draft.author, "R. Price")
+        XCTAssertEqual(try String(contentsOf: draft.bookFileURL, encoding: .utf8), text)
+    }
+
     /// A book the library already holds, whose import Cancel did not stop, is
     /// not asked about, and its copy goes. Nothing said so (B85): it is told
     /// of as one that was cancelled, and the library keeps what it had.
