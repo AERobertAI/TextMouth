@@ -244,6 +244,15 @@ extension LibraryViewModel {
         }, operation)
     }
 
+    /// A recording or typed book has no other source to import again.
+    /// Keep the storage boundary and queue ordering, but hide the batch's
+    /// cancellation from every step, including readers that check it.
+    func enqueueSave(_ operation: @escaping @Sendable () -> Void) {
+        enqueueImport {
+            ImportCancellation.$current.withValue(nil, operation: operation)
+        }
+    }
+
     /// The request for an import queued now from the Library window
     /// `origin`: it joins the batch of every import queued so far, which the
     /// overlay's Cancel stops along with the batch's questions (TODO I05,
@@ -325,8 +334,9 @@ extension LibraryViewModel {
     /// once imported, and with `addingToReadingList` it joins the end of the
     /// reading list (FR09), VoiceOver hearing both. A package the library
     /// lists opens where it is. Several packages chosen at once open one
-    /// reader, for the first, so `opensReader` is false for the others: they
-    /// are imported and not opened.
+    /// reader, for the first, so `opensReader` is false for the others, as
+    /// for every package picked on the iPhone: they are imported and not
+    /// opened, and the library's alert names each book it already has (B85).
     func openTMBPackage(
         from url: URL,
         toFolder folderPath: String = "",
@@ -338,7 +348,7 @@ extension LibraryViewModel {
         let queue = importOperationQueue
         let progress = importProgress
         enqueueImport { [weak self] in
-            guard let self else { return }
+            guard let self, self.mayStart(url.lastPathComponent) else { return }
             let didAccess = url.startAccessingSecurityScopedResource()
             defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
             let observer = progress.observeBook(url.lastPathComponent, startingAt: .checkingPackage, then: queue.stepObserver)
@@ -350,9 +360,14 @@ extension LibraryViewModel {
                 DispatchQueue.main.sync {
                     if let listedBookID = self.listedBookID(for: source) {
                         isListed = true
-                        // Nothing is imported: the book opens instead.
+                        // Nothing is imported: the book opens instead, or
+                        // the alert says why nothing was.
                         progress.clear()
-                        if opensReader { self.readerOpener(listedBookID) }
+                        if opensReader {
+                            self.readerOpener(listedBookID)
+                        } else {
+                            self.presentAlreadyInLibrary(source.title, listed: self.bookByID(listedBookID))
+                        }
                     }
                 }
                 guard !isListed else { return }
@@ -447,8 +462,8 @@ extension LibraryViewModel {
     /// `openAfterImport` open it. A book that is missing chapters is
     /// announced through the library's alert instead of opened, so its
     /// reader window does not take focus from the warning. The package the
-    /// user chose is never deleted. VoiceOver hears the end of an import
-    /// that ran long, as for a file imported (FR10).
+    /// user chose is never deleted. VoiceOver hears the end of the import as
+    /// for a file imported (FR10).
     ///
     /// A package imported for a folder (`folderPath`, not the top level) is
     /// moved there first, as the packages move off the main actor, and the
@@ -463,35 +478,113 @@ extension LibraryViewModel {
     ) {
         // A matching book can arrive while the package is being copied,
         // after listedBookID checked it. Never announce or open a missing row.
-        guard library.addBook(imported.book) else {
-            importProgress.clear()
+        guard listImportedBook(imported.book) else {
+            endRefusedPackageImport(imported)
             return
         }
-        importProgress.end(.book)
+        let end = importProgress.endHoldingAnnouncement(.book)
         save()
         guard !folderPath.isEmpty else {
-            finishPackageImport(imported, openAfterImport: openAfterImport, request: request)
+            finishPackageImport(imported, endingWith: end, openAfterImport: openAfterImport, request: request)
             return
         }
         let move = moveBook(imported.book, toFolder: folderPath)
         Task { [weak self] in
             await move.value
-            self?.finishPackageImport(imported, openAfterImport: openAfterImport, request: request)
+            self?.finishPackageImport(imported, endingWith: end, openAfterImport: openAfterImport, request: request)
         }
     }
 
-    /// The end of a package's import, once the book is where it belongs:
-    /// the book joins the reading list when `request` asks, then a warning
-    /// for a book missing chapters, or else the reader, is shown.
-    private func finishPackageImport(_ imported: ImportedBook, openAfterImport: Bool, request: ImportRequest) {
+    /// Adds `book`, whose package an import has published, to the library.
+    /// The launch's repair may have listed it first: it adopts a package it
+    /// finds unlisted, as one just imported is until its import completes on
+    /// the main thread. That package is then the library's, and the import
+    /// ends as if it had added it.
+    /// - Returns: Whether the library lists `book` in that very package;
+    ///   false if another package with this ID or content arrived first.
+    func listImportedBook(_ book: Book) -> Bool {
+        // A package carries its original ID. A sync can list a different
+        // revision between identification and publication. addBook alone
+        // compares only content and would give two rows the same ID.
+        if let listed = bookByID(book.id) {
+            return FileImportService.isSameItem(listed.tmbDirectory, book.tmbDirectory)
+        }
+        return library.addBook(book)
+    }
+
+    /// Ends the import of a package whose book the library refused, since a
+    /// book with the same content joined it meanwhile (B85). The library's
+    /// alert says so, and the package is left as the import found it:
+    /// - a copy this import made is removed, or it would stay in the library
+    ///   folder unlisted;
+    /// - a package Remove from Library Only kept, which the import took back
+    ///   where it lies, stays. Its removal marker is put back, or the launch
+    ///   after the matching book is removed would list this one again.
+    private func endRefusedPackageImport(_ imported: ImportedBook) {
+        importProgress.clear()
+        let book = imported.book
+        presentAlreadyInLibrary(book.title, listed: bookByID(book.id) ?? duplicateMatch(for: book))
+        // The published name may now belong to a different package, or
+        // a repair may have listed this directory under a different ID.
+        guard FileImportService.namesManagedPackage(book),
+              let identity = imported.packageIdentity,
+              !FileImportService.isSymbolicLink(book.tmbDirectory),
+              FileIdentity(of: book.tmbDirectory) == identity,
+              !library.books.contains(where: {
+                  $0.tmbDirectoryName == book.tmbDirectoryName &&
+                      FileImportService.isSameItem($0.tmbDirectory, book.tmbDirectory)
+              }) else { return }
+        if imported.packageIsOwnCopy {
+            discardCopy(book)
+        } else {
+            do {
+                try RemovedFromLibraryMarker(book: book).write(into: book.tmbDirectory)
+            } catch {
+                RemovedFromLibraryMarker.log("could not be marked as removed again: \(error)", for: book)
+            }
+        }
+    }
+
+    /// Says in the library's alert that a package brought nothing in: the
+    /// library has its book, which the package calls `title`, as `listed`.
+    /// It is an alert, as for a ZIP archive whose books the library has, so a
+    /// listener can read it again. One in another window hears it in words.
+    private func presentAlreadyInLibrary(_ title: String, listed: Book?) {
+        let sentence = ImportProgressWording.alreadyInLibrary(title, listedAs: listed?.title ?? title)
+        presentAlert(sentence, title: ImportProgressWording.alreadyInLibraryTitle)
+        tellEnd(ImportEndWords(sentence: sentence, isToldInLibrary: true))
+    }
+
+    /// The end of a package's import, once the book is where it belongs: a
+    /// warning for a book missing chapters, or else the reader, is shown, and
+    /// the book joins the reading list when `request` asks. VoiceOver hears
+    /// `end`, the import's end, and what joined.
+    private func finishPackageImport(
+        _ imported: ImportedBook,
+        endingWith end: ImportEndWords?,
+        openAfterImport: Bool,
+        request: ImportRequest
+    ) {
         // The book as the library holds it now, in its folder.
         let book = bookByID(imported.book.id) ?? imported.book
-        addImportedBooksToReadingList([book], request: request)
+        var end = end
         if let warning = imported.warning {
-            presentImportMessage(warning, title: ImportProgressWording.bookImportedTitle)
+            presentAlert(warning, title: ImportProgressWording.bookImportedTitle)
+            end?.isToldInLibrary = true
         } else if openAfterImport {
             readerOpener(book.id)
         }
+        tell(end, of: [book], opensReader: openAfterImport && imported.warning == nil, request: request)
+    }
+
+    /// Ends an import made with `request`, once it has raised its alert and
+    /// its questions: VoiceOver hears `end`, and `books`, which the import
+    /// added, join the reading list when `request` asks. The list's words
+    /// tell of them too, as does the reader when the import `opensReader`
+    /// (`tellEnd(_:isToldOtherwise:)`).
+    private func tell(_ end: ImportEndWords?, of books: [Book], opensReader: Bool = false, request: ImportRequest) {
+        tellEnd(end, isToldOtherwise: opensReader || request.addsToReadingList)
+        addImportedBooksToReadingList(books, request: request)
     }
 
     // MARK: - Async Zip Import
@@ -540,20 +633,61 @@ extension LibraryViewModel {
         }
     }
 
-    /// Stops the ZIP imports under way and those waiting behind them (TODO
-    /// I05): a running batch stops before its next entry or book, keeps the
-    /// books it already imported, and its summary says where it stopped; a
-    /// waiting ZIP import never starts. The import overlay's Cancel button
-    /// calls this, and the overlay says the imports are cancelling in place
-    /// of the time left (FR10). Every question the stopped imports raised is
-    /// withdrawn with them, and one they raise later is never asked (TODO
-    /// I01): a duplicate's new copy is discarded, an original file is kept,
-    /// and a ZIP archive's books stay where they are. Imports started
+    /// Stops the import under way and those waiting behind it (TODO I05): a
+    /// running batch stops before its next entry or book, keeps the books it
+    /// already imported, and its summary says where it stopped; one that
+    /// waits never starts (`mayStart(_:)`). The import overlay's Cancel
+    /// button calls this, and the overlay says the imports are cancelling in
+    /// place of the time left (FR10). Once they have stopped, VoiceOver hears
+    /// that too (`endCancelledImport()`). Every question the stopped imports
+    /// raised is withdrawn with them, and one they raise later is never asked
+    /// (TODO I01): a duplicate's new copy is discarded, an original file is
+    /// kept, and a ZIP archive's books stay where they are. Imports started
     /// afterwards, and their questions, are not affected.
     func cancelImports() {
         importOperationQueue.cancelEnqueued()
+        // On the phone Cancel also stops files still being copied, before
+        // any import of theirs is queued. No import then ends to say so, or
+        // to clear the progress, which would stay cancelling and keep the
+        // next Cancel from being heard (B85).
+        let nothingBegan = !isImporting && importProgress.state == ImportProgressState()
         importProgress.cancel()
+        if nothingBegan {
+            endCancelledImport()
+        }
         withdrawCancelledImportDecisions()
+    }
+
+    /// Whether the import of the file named `fileName`, whose turn on the
+    /// import queue has come, may start. It may not once Cancel was pressed
+    /// while it waited: Cancel's hint says that it stops the waiting imports
+    /// too, but only ZIP archives stopped, and the files chosen together with
+    /// the one cancelled went on coming in (B85). Text typed in New from Text
+    /// and a recording don't ask, since their import holds the only copy.
+    private nonisolated func mayStart(_ fileName: String) -> Bool {
+        guard ImportCancellation.current?.isCancelled == true else { return true }
+        ImportCancellation.log(fileName, stopped: "before it started")
+        DispatchQueue.main.async { self.endCancelledImport() }
+        return false
+    }
+
+    /// Ends an import that Cancel stopped. VoiceOver hears so once for each
+    /// press, from the first import to end after it: "Cancelling now..." was
+    /// the last word, and nobody heard that it had stopped (B85). That end
+    /// clears the progress, so those behind it add nothing. Nor is anything
+    /// added to what an alert or other words said of an import, since such
+    /// an end clears the progress too.
+    private func endCancelledImport() {
+        guard importProgress.state.isCancelling else { return }
+        importProgress.clear()
+        tellImportCancelled()
+    }
+
+    /// Has VoiceOver hear that an import was cancelled, once the overlay it
+    /// was cancelled in has closed.
+    func tellImportCancelled() {
+        importWordsToTell.add(ImportEndWords(sentence: ImportCancelled().localizedDescription))
+        bringWhatWaitsOnceClosed()
     }
 
     // MARK: - The Import Queue's Activity (FR10)
@@ -569,7 +703,8 @@ extension LibraryViewModel {
 
     /// Takes the import queue's new count of imports queued or running:
     /// the import overlay shows while any is, says how many wait behind the
-    /// one it shows (FR10), and is cleared once none is.
+    /// one it shows (FR10), and is cleared once none is, when the Mac tells
+    /// of the short ones (B85).
     func importActivityChanged(to activeCount: Int) {
         // Assigned only when it changes, as `noteImportsQueued` publishes
         // only a change: each assignment publishes the library model, which
@@ -582,7 +717,21 @@ extension LibraryViewModel {
         importProgress.noteImportsQueued(activeCount)
         if activeCount == 0 {
             importProgress.clear()
+            bringWhatWaitsOnceClosed()
         }
+    }
+
+    /// Starts telling what imports left to tell as the listener arrives
+    /// where it is heard (`listenerPlace`), which `center` posts (B85). The
+    /// library starts it once, with its other observers.
+    func observeTheListenersPlace(in center: NotificationCenter = .default) {
+        center.publisher(for: ListenerPlace.arrivalNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, !self.importWordsToTell.isEmpty || self.hasWaitingImportPresentation else { return }
+                self.bringWhatWaitsOnceClosed()
+            }
+            .store(in: &cancellables)
     }
 
     // MARK: - Speak Import Progress (FR10)
@@ -630,13 +779,7 @@ extension LibraryViewModel {
         // Read here, on the main actor, for the import queue.
         let chapterNames = self.chapterNames
         enqueueImport { [weak self] in
-            guard let self = self else { return }
-            // A ZIP import cancelled while it waited never starts, and says
-            // nothing: the batch that was running reports the cancel.
-            guard !cancellation.isCancelled else {
-                ImportCancellation.log(url.lastPathComponent, stopped: "before it started")
-                return
-            }
+            guard let self, self.mayStart(url.lastPathComponent) else { return }
             let didAccess = url.startAccessingSecurityScopedResource()
             defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
             DispatchQueue.main.async { progress.showArchive(url.lastPathComponent) }
@@ -684,8 +827,10 @@ extension LibraryViewModel {
                 }
             } catch is CollectionImportDeclined {
                 // The person cancelled the archive's question: nothing is
-                // added, and nothing more is said.
+                // added, and nothing more is said, unless the overlay's
+                // Cancel took the question away.
                 ImportCancellation.log(url.lastPathComponent, stopped: "at its question")
+                DispatchQueue.main.async { self.endCancelledImport() }
             } catch is ImportCancelled {
                 // Cancelled while the RAR archive was unpacked: said as a ZIP
                 // batch cancelled while it was extracted is.
@@ -729,7 +874,7 @@ extension LibraryViewModel {
         let queue = importOperationQueue
         let progress = importProgress
         enqueueImport { [weak self] in
-            guard let self else { return }
+            guard let self, self.mayStart(url.lastPathComponent) else { return }
             let didAccess = url.startAccessingSecurityScopedResource()
             defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
             do {
@@ -797,7 +942,7 @@ extension LibraryViewModel {
         let progress = importProgress
         enqueueImport { [weak self] in
             defer { WebFetcher.discard(download) }
-            guard let self else { return }
+            guard let self, self.mayStart(download.file.lastPathComponent) else { return }
             do {
                 let imported = try FileImportService.importFileWithReport(
                     from: download.file,
@@ -828,8 +973,10 @@ extension LibraryViewModel {
         return await withCheckedContinuation { continuation in
             enqueueImport {
                 defer { WebFetcher.discard(download) }
-                let imported = Result {
-                    try FileImportService.importFileWithReport(
+                let imported: Result<Book, Error> = Result {
+                    // Cancelled while it waited: its reload says so.
+                    try ImportCancellation.throwIfCancelled()
+                    return try FileImportService.importFileWithReport(
                         from: download.file,
                         checksum: nil,
                         toFolder: folderPath,
@@ -875,12 +1022,12 @@ extension LibraryViewModel {
         request: ImportRequest = ImportRequest()
     ) {
         let book = imported.book
-        // VoiceOver hears the end of an import that ran long (FR10), and how
-        // the naming of a talking book's chapters went (FMT63), once the book
-        // is in the library: a duplicate's new copy is asked about and may
-        // be discarded, the old copy staying, so what it says waits for the
+        // VoiceOver hears the end of the import (FR10), and how the naming
+        // of a talking book's chapters went (FMT63), once the book is in the
+        // library: a duplicate's new copy is asked about and may be
+        // discarded, the old copy staying, so what it says waits for the
         // answer and is lost with a copy that is not kept (B60, B69).
-        let finishedWords = importProgress.endHoldingAnnouncement(.book, chapterNaming: imported.chapterNaming)
+        var finishedWords = importProgress.endHoldingAnnouncement(.book, chapterNaming: imported.chapterNaming)
         // Without an original to offer, a later duplicate answer cannot
         // delete it either.
         let deletableOriginal = imported.mayDeleteOriginal && request.appliesAfterImportingBehavior ? originalURL : nil
@@ -899,10 +1046,13 @@ extension LibraryViewModel {
         }
         save()
         if let announcement {
-            presentImportMessage(announcement, title: ImportProgressWording.bookImportedTitle)
+            presentAlert(announcement, title: ImportProgressWording.bookImportedTitle)
+            // How its chapters were named is not in the alert.
+            finishedWords?.isToldInLibrary = imported.chapterNaming == nil
         }
-        addImportedBooksToReadingList([book], request: request)
         finishAddedBook(book, originalURL: deletableOriginal, request: request)
+        // After Cancel no reader opens to tell of the book.
+        tell(finishedWords, of: [book], opensReader: request.opensAfterImport && !request.isCancelled, request: request)
     }
 
     /// What an import of `imported` tells the reader once: its warning when
@@ -953,30 +1103,33 @@ extension LibraryViewModel {
         // VoiceOver counts only the books that joined. Keep the original
         // result for the file reports and the decision to retain the ZIP.
         let progressResult = ZipImportResult(
-            books: acceptedBooks, failures: result.failures, cancellation: result.cancellation,
+            books: acceptedBooks, failures: result.failures, incompleteBooks: result.incompleteBooks,
+            cancellation: result.cancellation,
             skippedDuplicates: result.skippedDuplicates + (result.books.count - acceptedBooks.count),
             nonBookFiles: result.nonBookFiles
         )
-        importProgress.end(.batch(progressResult))
-        if let failureSummary = result.failureSummary {
+        let end = importProgress.endHoldingAnnouncement(.batch(progressResult))
+        // Count only accepted books in the alert too. A matching book
+        // can arrive between the archive's snapshot and insertion.
+        if let failureSummary = progressResult.failureSummary {
             // Never the bare "Error": the books that came in are in the
             // library, so the title says what the batch left out.
-            presentImportMessage(
+            presentAlert(
                 failureSummary,
                 title: ImportProgressWording.zipAlertTitle(for: result, addedBooks: acceptedBooks.count)
             )
         } else if progressResult.foundNoNewBook {
-            presentImportMessage(
+            presentAlert(
                 ImportProgressWording.nothingImported(from: originalURL.lastPathComponent, result: progressResult),
                 title: ImportProgressWording.nothingImportedTitle
             )
         }
-        addImportedBooksToReadingList(acceptedBooks, request: request)
         if !result.keepsOriginal, !acceptedBooks.isEmpty, acceptedBooks.count == result.books.count,
            let question = originalFileQuestion(for: originalURL, of: nil, request: request) {
             ask(question)
         }
-        if acceptedBooks.count > 1 {
+        let isAskedAboutAFolder = acceptedBooks.count > 1 && !request.isCancelled
+        if isAskedAboutAFolder {
             let batch = ImportDecision.ZipBatch(archiveURL: originalURL, books: acceptedBooks, folderPath: folderPath)
             ask(ImportDecision(kind: .zipFolder(batch), request: request))
         }
@@ -985,35 +1138,30 @@ extension LibraryViewModel {
         for book in acceptedBooks {
             offerTranscription(of: book, request: request)
         }
+        tellEnd(end, isToldOtherwise: request.addsToReadingList)
+        // The answer about a folder, which may move them, tells where
+        // several books are.
+        addImportedBooksToReadingList(acceptedBooks, request: request, isToldNow: !isAskedAboutAFolder)
     }
 
-    /// Tells the reader why an import failed: VoiceOver hears that it
-    /// failed when it ran long (FR10), and the library's alert says why.
+    /// Tells the reader why an import failed: the library's alert says why,
+    /// and a listener in another window, who does not hear it come up, hears
+    /// that it failed (FR10).
     private func presentImportError(_ error: Error) {
         // An import the reader cancelled (the Cancel button killed the
         // conversion it was waiting on) is no failure, and has nothing to
-        // alert: the overlay clears as the queue empties.
-        guard !(error is ImportCancelled) else { return }
-        importProgress.end(.failure)
+        // alert.
+        guard !(error is ImportCancelled) else {
+            endCancelledImport()
+            return
+        }
         #if os(iOS)
         // The phone's alert for a failed import is titled as the spec asks.
-        presentImportMessage(error.localizedDescription, title: ImportProgressWording.nothingImportedTitle)
+        presentAlert(error.localizedDescription, title: ImportProgressWording.nothingImportedTitle)
         #else
-        presentImportMessage(error.localizedDescription)
+        presentAlert(error.localizedDescription)
         #endif
-    }
-
-    /// Tell the reader about an import through the library's alert: why it
-    /// failed, or, under `title`, what a completed import is missing ("Book
-    /// Imported") or why an import brought nothing in ("Nothing Imported").
-    /// Without a title the alert says "Error", which only a failure, an
-    /// import that added no book, may carry. Each import ends its own
-    /// progress. A package warning can arrive after a folder move, when
-    /// the overlay already belongs to the next file.
-    private func presentImportMessage(_ message: String, title: String? = nil) {
-        errorMessage = message
-        errorTitle = title
-        showError = true
+        tellEnd(importProgress.endHoldingAnnouncement(.failure))
     }
 
     // MARK: - Import
@@ -1035,11 +1183,12 @@ extension LibraryViewModel {
     ) {
         let bookTitle = TextImportPolicy.resolvedTitle(title)
         let fileName = TextImportPolicy.textFilename(for: bookTitle)
-        let request = importRequest(from: origin, addingToReadingList: addingToReadingList)
+        // Like a recording, give the duplicate question its own batch.
+        // Cancel Import must never answer it by discarding the new text.
+        let request = ImportRequest(origin: origin, addsToReadingList: addingToReadingList)
         let queue = importOperationQueue
         let progress = importProgress
-        enqueueImport { [weak self] in
-            guard let self else { return }
+        enqueueSave { [self] in
             do {
                 // The overlay names the book by the title typed, and the
                 // step it is at, from creating its package on (FR10).
@@ -1054,13 +1203,13 @@ extension LibraryViewModel {
                 // Synchronously, as every import adds its book: before the
                 // import's storage work ends (TODO S04).
                 DispatchQueue.main.sync {
-                    // VoiceOver hears the end of an import that ran long
-                    // once the book is in the library, not before a
-                    // duplicate's question is answered (B69).
+                    // VoiceOver hears the end of the import once the book is
+                    // in the library, not before a duplicate's question is
+                    // answered (B69).
                     let finishedWords = self.importProgress.endHoldingAnnouncement(.book)
                     if self.addBookCheckingDuplicate(imported.book, request: request, finishedWords: finishedWords) {
                         self.save()
-                        self.addImportedBooksToReadingList([imported.book], request: request)
+                        self.tell(finishedWords, of: [imported.book], request: request)
                     }
                 }
             } catch {

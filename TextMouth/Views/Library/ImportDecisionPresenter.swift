@@ -4,6 +4,7 @@ import AppKit
 import UIKit
 #endif
 import SwiftUI
+import TextMouthBase
 
 // MARK: - Which Window Asks
 
@@ -20,6 +21,69 @@ extension ImportOrigin {
         // Phase 0 iOS body: a UIKit window has no window number, so no
         // window is named yet (phase 1 names the scene's window).
         return nil
+        #endif
+    }
+}
+
+/// Where the listener is, which says whether the words of an import are
+/// heard, and whether an alert or a question would cut them off (B85).
+enum ListenerPlace {
+    /// Not in TextMouth or, on the Mac, in no window of it: VoiceOver speaks
+    /// nothing that it announces.
+    case away
+    /// Where the library's alert and the import questions come up: anywhere
+    /// on the iPhone; on the Mac, in a Library window or the sheet over it.
+    case library
+    /// In another window of the Mac's, such as a reader's, where the alerts
+    /// and questions of the Library window are not heard.
+    case elsewhere
+
+    /// Where the listener is now. A process hosting tests has no window in
+    /// front, so there it is the library.
+    @MainActor static var current: ListenerPlace {
+        guard !TextMouthRuntime.current.hostsTestBundle else { return .library }
+        guard PlatformApplication.isActive else { return .away }
+        #if os(macOS)
+        guard (PlatformApplication.keyWindow ?? PlatformApplication.mainWindow) != nil else { return .away }
+        let libraryWindows = LibraryWindowRouter.shared.registeredLibraryWindows
+        return libraryWindows.contains { ImportDecisionPresenter.userIsIn($0) } ? .library : .elsewhere
+        #else
+        return .library
+        #endif
+    }
+
+    /// Whether something is presented over the iPhone's screen, such as a
+    /// sheet, an editor, or another alert. Never on the Mac, where the
+    /// library's alert is a sheet of its own window, nor in a process hosting
+    /// tests, whose screen is not the listener's.
+    @MainActor static var isLibraryCovered: Bool {
+        #if os(macOS)
+        return false
+        #else
+        guard !TextMouthRuntime.current.hostsTestBundle else { return false }
+        // A hidden window or a suspended scene may keep a controller
+        // indefinitely. With no visible root yet, hold the presentation
+        // for launch or reactivation instead of losing the request.
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes
+            where scene.activationState == .foregroundActive {
+            for window in scene.windows where !window.isHidden && window.windowLevel == .normal {
+                if let root = window.rootViewController, root.viewIfLoaded?.window != nil {
+                    return root.presentedViewController != nil
+                }
+            }
+        }
+        return true
+        #endif
+    }
+
+    /// Posted as the listener comes back to TextMouth or, on the Mac, goes to
+    /// another of its windows. The key window becomes key anew each time the
+    /// Mac's app comes to the front, so its one notification is both.
+    static var arrivalNotification: Notification.Name {
+        #if os(macOS)
+        NSWindow.didBecomeKeyNotification
+        #else
+        PlatformApplication.didBecomeActiveNotification
         #endif
     }
 }

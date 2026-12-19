@@ -99,6 +99,32 @@ final class PhoneSheetFarewellTests: XCTestCase {
         XCTAssertEqual(starts, 1, "A late finish notice started the book again")
     }
 
+    /// A wait tells whether the words were said to their end, as VoiceOver's
+    /// notice says: words of an import that were cut off are said again (B85).
+    /// Words whose notice never comes are taken as said, at the limit, since
+    /// they may have been.
+    func testAWaitTellsWhetherTheWordsWereSaidWhole() async {
+        let unreported = "Never reported."
+        var told: [Bool] = []
+        let ended = expectation(description: "every wait ended")
+        ended.assertForOverFulfill = false
+        ended.expectedFulfillmentCount = 3
+        for words in ["Said whole.", "Cut off.", unreported] {
+            PhoneAnnouncementWait.run(
+                { isWhole in
+                    told.append(isWhole)
+                    ended.fulfill()
+                },
+                after: words, atMost: words == unreported ? 0.2 : 60, notificationCenter: center
+            )
+        }
+        postFinished("Said whole.")
+        postFinished("Cut off.", successful: false)
+        XCTAssertEqual(told, [true, false])
+        await fulfillment(of: [ended], timeout: 10)
+        XCTAssertEqual(told, [true, false, true])
+    }
+
     /// Empty input and an all-blank list both skip the announcement and wait.
     func testBlankFarewellStartsBookAtOnceWithoutWaiting() {
         for input in [[], ["", "   "]] {
