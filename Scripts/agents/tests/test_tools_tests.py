@@ -7,8 +7,11 @@ process of its own, so the tools tests themselves never run from here.
 """
 import contextlib
 import io
+import os
+import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -17,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import tools_tests  # noqa: E402  (imported by path, after sys.path is set)
 
 # A test file with the test methods put in for BODY.
-FILE = "import unittest\nfrom pathlib import Path\nimport time\n\n\nclass Case(unittest.TestCase):\n{body}\n"
+FILE = "import os\nimport unittest\nfrom pathlib import Path\nimport time\n\n\nclass Case(unittest.TestCase):\n{body}\n"
 PASSES = "    def test_{name}(self):\n        pass\n"
 FAILS = "    def test_fails(self):\n        self.assertEqual('the words', 'other words')\n"
 # Passes only while its partner runs: each writes its own mark and waits for the other's.
@@ -29,6 +32,8 @@ MEETS = """    def test_meets(self):
             self.assertLess(time.monotonic(), deadline, "the other file never ran beside this one")
             time.sleep(0.02)
 """
+# Passes only at a lower priority than the one this file was written with, or at the lowest (19 on Linux, 20 on the Mac).
+IS_NICER = "    def test_is_nicer(self):\n        self.assertGreaterEqual(os.nice(0), min({nice} + 1, 19))\n"
 
 
 class ToolsTestsRunnerTests(unittest.TestCase):
@@ -102,6 +107,38 @@ class ToolsTestsRunnerTests(unittest.TestCase):
         self.write("test_right.py", MEETS.format(mine="right", other="left"))
         passed, printed = self.run_folder(jobs=2)
         self.assertTrue(passed, printed)
+
+    def test_a_second_run_waits_for_the_first(self):
+        path = self.folder / "turn.lock"
+        told, waiting, started = [], threading.Event(), threading.Event()
+
+        def second():
+            """The second run: it says that it waits, and goes on when it has the turn."""
+            with tools_tests.take_turn(path, announce=lambda words: (told.append(words), waiting.set())):
+                started.set()
+
+        first = tools_tests.take_turn(path, announce=told.append)
+        self.assertEqual(told, [], "the first run had nobody to wait for")
+        thread = threading.Thread(target=second)
+        thread.start()
+        self.assertTrue(waiting.wait(20))
+        self.assertFalse(started.is_set(), "the second run started beside the first")
+        first.close()
+        self.assertTrue(started.wait(20), "the second run never got its turn")
+        thread.join()
+        self.assertEqual(len(told), 1)
+
+    def test_all_worktrees_share_one_lock(self):
+        common = subprocess.run(["git", "-C", str(tools_tests.TESTS), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                                capture_output=True, text=True, check=True).stdout.strip()
+        self.assertEqual(tools_tests.lock_path(), Path(common) / "textmouth-tools-tests.lock")
+
+    def test_a_run_lowers_its_priority(self):
+        # The whole script with --now: the tools tests that run this test hold the turn themselves.
+        self.write("test_nice.py", IS_NICER.format(nice=os.nice(0)))
+        done = subprocess.run([sys.executable, "-I", "-B", tools_tests.__file__, "--now", "--folder", str(self.folder)],
+                              capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
     def test_the_default_folder_is_the_tools_tests(self):
         self.assertEqual(tools_tests.TESTS, Path(__file__).resolve().parent)
