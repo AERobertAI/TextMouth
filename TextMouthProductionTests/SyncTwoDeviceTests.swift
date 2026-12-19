@@ -432,6 +432,34 @@ final class SyncTwoDeviceTests: XCTestCase {
         XCTAssertEqual(mac.books.map(\.id), [other.id])
     }
 
+    /// The iPhone can't read its Reading List, and the listener starts a new one. Nothing is taken off the Mac's for
+    /// that, and the Mac's books come back to the iPhone's list beside the new one (B119).
+    func testANewListInAnUnreadableOnesPlaceTakesNothingOffTheOthers() async throws {
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("two-devices-unreadable-list"))
+        let books = ["Tide Tables", "Harbor Signals", "Ferry Timetables"].map { SyncTestFixtures.book(title: $0) }
+        var onMac = SyncTestFixtures.library(books: books)
+        onMac.readingList = ReadingList(bookIDs: [books[0].id, books[1].id])
+        try await world.mac.engine.record(library: onMac)
+        for book in books { try await world.mac.engine.recordContent(SyncTestFixtures.content(of: book), for: book.id) }
+        _ = try await world.sync(world.mac.engine, holding: onMac)
+        var phone = try await world.sync(world.phone.engine, holding: Library()).library
+
+        phone.readingList = try JSONDecoder().decode(ReadingList.self, from: Data(#"{"bookIDs":{"later":true}}"#.utf8))
+        let unread = try await world.phone.engine.record(library: phone).recorded
+        XCTAssertEqual(unread, 0)
+        phone.readingList.append([books[2].id])
+        let started = try await world.phone.engine.record(library: phone).recorded
+        XCTAssertEqual(started, 1, "only the book just put on the list")
+        phone = try await world.sync(world.phone.engine, holding: phone).library
+        XCTAssertEqual(Set(phone.readingList.bookIDs), Set(books.map(\.id)))
+        let mac = try await world.sync(world.mac.engine, holding: onMac).library
+        XCTAssertEqual(mac.readingList.bookIDs, phone.readingList.bookIDs)
+        // From then on the list is compared as ever.
+        phone.readingList.remove([books[0].id])
+        let removed = try await world.phone.engine.record(library: phone).recorded
+        XCTAssertEqual(removed, 1)
+    }
+
     /// A book deleted on one device while it is open on the other keeps its place on the Reading List there too, until
     /// its reader closes. Nothing is sent of it: it was sent as taken off the list by the device it was open on. Its place
     /// is the one its key gives it, among what else arrived. At any other, a book would get a new key, sent as a change.

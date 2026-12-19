@@ -170,7 +170,14 @@ struct ReadingList: Codable, Equatable, Sendable, KeepsUnknownKeysBesideSynthesi
 
     /// The books in reading order, by ID, each at most once. Only the
     /// list's own operations change it, and each keeps every ID once.
-    private(set) var bookIDs: [UUID]
+    private(set) var bookIDs: [UUID] {
+        // The listener's list takes the place of one this version can't read. Single entries kept among its books stay.
+        didSet {
+            guard bookIDs != oldValue else { return }
+            unreadable.whole = nil
+            unreadable.fields[CodingKeys.bookIDs.rawValue] = nil
+        }
+    }
     /// What a book opened from the list does when it ends.
     var continuation: Continuation { didSet { unreadable.choose(.string(continuation.rawValue), CodingKeys.continuation) } }
     /// Whether continuing passes over the books already finished.

@@ -231,6 +231,29 @@ final class SyncProjectionTests: XCTestCase {
         XCTAssertEqual(again["skipsFinished"], .integer(7))
     }
 
+    /// A book put on a list that can't be read starts a new one, which is there at the next start. What a later
+    /// TextMouth saved beside it under a name of its own stays. An option alone leaves the unreadable list as it is.
+    func testANewListTakesTheUnreadableOnesPlace() throws {
+        let encoder = JSONEncoder(), decoder = JSONDecoder()
+        let book = UUID(), later: JSONValue = .object(["first": .string("later")])
+        for name in ["items", "bookIDs"] {
+            let saved = JSONValue.object([name: later, "continuation": .string("stop")])
+            var list = try decoder.decode(WithUnknownKeys<ReadingList>.self, from: encoder.encode(saved)).value
+            list.removesFinished = true
+            let sameList = try decoder.decode(JSONValue.self, from: encoder.encode(WithUnknownKeys(list)))
+            XCTAssertEqual(sameList[name], later)
+            XCTAssertEqual(sameList["removesFinished"], .bool(true))
+
+            list.append([book])
+            let data = try encoder.encode(WithUnknownKeys(list))
+            let next = try decoder.decode(WithUnknownKeys<ReadingList>.self, from: data).value
+            XCTAssertEqual(next.bookIDs, [book])
+            XCTAssertEqual(next.continuation, .stop)
+            XCTAssertTrue(next.removesFinished)
+            XCTAssertEqual(try decoder.decode(JSONValue.self, from: data)["items"], saved["items"], "kept under its own name")
+        }
+    }
+
     /// Book decoding is strict. A future bookmark retains its entire
     /// book, its list entry, and exclusive ownership of the package.
     func testUnknownBookmarkKeepsItsBookAndListPosition() throws {

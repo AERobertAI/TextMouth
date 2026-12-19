@@ -305,6 +305,15 @@ struct SyncProjection: Equatable, Sendable {
             && values[.readingListOption(.removesFinished)] != nil
     }
 
+    /// Forgets which books the reading list held, for a list that says
+    /// nothing of them (`SyncEngine.record`).
+    mutating func forgetReadingList() {
+        values = values.filter { key, _ in
+            if case .readingList = key { return false }
+            return true
+        }
+    }
+
     /// A book backup can save its manifest independently of a library
     /// record. Keep those versions when rebuilding an incomplete baseline.
     mutating func keepOnlyContent() {

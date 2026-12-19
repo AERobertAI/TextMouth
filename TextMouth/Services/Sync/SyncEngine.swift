@@ -87,6 +87,8 @@ actor SyncEngine {
     private var launchHold = SyncLaunchHold()
     /// Whether the library holds the last merge in memory alone, as it could not be saved.
     private var isMergeUnsaved = false
+    /// Whether the last record found a reading list that this TextMouth can't read in full (B119).
+    private var listWasUnreadable = false
     private var cursors: SyncCursors
     /// Whether this device must publish a snapshot at its next exchange: it is new, or restored.
     private var snapshotDue: Bool
@@ -276,6 +278,11 @@ actor SyncEngine {
             baseline.keepOnlyContent()
             baseline.seedUnreadableList(from: projection)
         }
+        // The listener has made a list in place of one that could not be read. What that one held isn't known here, so
+        // nothing was taken off it: the next merge puts the store's books on the new list. An index read again is another
+        // matter: its list is as it was saved, and is compared as ever.
+        if listWasUnreadable, !projection.leavesListAlone, !readAgain { baseline.forgetReadingList() }
+        listWasUnreadable = projection.leavesListAlone
         let joiningFeeds = feeds != nil && !launchHold.hasObservedFeeds
             && !baseline.values.keys.contains { $0.feedID != nil }
         let opening = !launchHold.hasObserved
