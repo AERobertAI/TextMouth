@@ -327,6 +327,20 @@ final class SyncApplyTests: XCTestCase {
         XCTAssertEqual(application.entriesToRecord, [.folder(younger, .presence): SyncValueCoding.id(older)])
     }
 
+    /// With a presence but no name, the target is incomplete. Keep
+    /// the current folder until the rest arrives (B117).
+    func testExistingBookWaitsForFolderName() {
+        let old = BookFolder(name: "Old")
+        let book = Fixtures.book(folderPath: old.fullPath)
+        let destination = UUID()
+        let move = Fixtures.entry(.book(book.id, .folder), SyncValueCoding.id(destination), wall: 5)
+        let partial = Fixtures.entry(.folder(destination, .presence), .bool(true), wall: 1)
+        let library = Fixtures.library(books: [book], folders: [old])
+        let waiting = apply([move, partial], to: library)
+        XCTAssertEqual(waiting.library, library)
+        XCTAssertFalse(waiting.appliedKeys.contains(move.key))
+    }
+
     /// A third device's fold can arrive before the survivor's name (B110).
     /// Losing the old row now would discard both its settings and its child path.
     func testFoldWaitsForTheSurvivingFolder() {

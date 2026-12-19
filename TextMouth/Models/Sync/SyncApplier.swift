@@ -297,6 +297,10 @@ private struct SyncApplier {
         var webCandidates: [(book: Book, keys: Set<SyncKey>, records: [SyncKey: JSONValue])] = []
         for (id, group) in entriesOfBook where !known.contains(id) {
             guard let presence = group[.book(id, .presence)], presence.value != .null || !isRemoved(id) else { continue }
+            // A new row made at the top level would publish that path
+            // on its next record and undo the move on every device (B117).
+            if let folder = group[.book(id, .folder)].flatMap({ SyncValueCoding.uuid(from: $0.value) }),
+               !plan.knows(folder) { continue }
             if let source = scheduledSource(in: group, of: id) {
                 // Its files are in no backup, or no longer follow it: this device fetches the address itself.
                 var made = applyAside(to: Book(

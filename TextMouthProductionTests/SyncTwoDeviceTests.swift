@@ -82,6 +82,51 @@ final class SyncTwoDeviceTests: XCTestCase {
         XCTAssertEqual(kept.count, 3)
     }
 
+    /// The third device gets the phone's book before the Mac's folder
+    /// and records once in between. It must never publish a move (B117).
+    func testBookWaitsForAnotherDevicesFolder() async throws {
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("three-devices-folder"))
+        let shelf = BookFolder(name: "News")
+        try await world.mac.engine.record(library: SyncTestFixtures.library(folders: [shelf]))
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        // The phone publishes its empty snapshot before reading the Mac.
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        let shared = await world.phone.engine.application(for: Library(), voices: nil)
+        try await world.phone.engine.didApply(shared, keys: shared.appliedKeys)
+        let row = SyncTestFixtures.book(folderPath: shelf.fullPath)
+        var phone = shared.library
+        phone.books = [row]
+        try await world.phone.engine.record(library: phone)
+        try await world.phone.engine.recordContent(SyncTestFixtures.content(of: row), for: row.id)
+        _ = try await world.phone.engine.exchange(in: world.folder)
+
+        let third = try SyncEngine(
+            local: SyncLocalFiles(root: world.sandbox.appendingPathComponent("third")),
+            identity: SyncDeviceIdentity(name: "Third", platform: "test", appVersion: "0.6.8", installID: "third")
+        )
+        try await third.record(library: Library())
+        // The Mac wrote changes 1 and snapshot 2, the phone snapshot 1
+        // and changes 2 and 3. Only the Mac's files are late.
+        let late = [SyncNames.changeFile(seq: 1, kind: .changes), SyncNames.changeFile(seq: 2, kind: .snapshot)]
+        for name in late { world.drive.setNotDownloaded(name) }
+        _ = try await third.exchange(in: world.folder)
+        let key = SyncKey.book(row.id, .folder)
+        let target = await third.entry(for: key)
+        XCTAssertEqual(target?.value, SyncValueCoding.id(shelf.id))
+        let waiting = await third.application(for: Library(), voices: nil)
+        XCTAssertTrue(waiting.booksToAdd.isEmpty)
+        try await third.didApply(waiting, keys: waiting.appliedKeys)
+        var current = waiting.library
+        current.books += waiting.booksToAdd.map(\.book)
+        try await third.record(library: current)
+        for name in late { world.drive.setNotDownloaded(name, false) }
+        _ = try await third.exchange(in: world.folder)
+        let arrived = await third.application(for: current, voices: nil)
+        XCTAssertEqual(arrived.booksToAdd.first?.book.folderPath, shelf.fullPath)
+        let after = await third.entry(for: key)
+        XCTAssertEqual(after, target)
+    }
+
     /// An iPhone whose index was lost, its library made again from the books on its disk, sends a Mac that still has
     /// everything none of the loss (B98): the Mac keeps its reading list, its folders, and what it changed meanwhile,
     /// and the iPhone takes those changes.

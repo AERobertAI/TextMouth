@@ -123,8 +123,9 @@ struct SyncFolderPlan {
         return resolved
     }
 
-    /// Whether `id` is a folder the plan knows, live or not.
-    func knows(_ id: UUID) -> Bool { nodes[id] != nil }
+    /// A book can follow a live folder or a known removal, but must
+    /// wait for an incomplete folder or an unresolved fold (B117).
+    func knows(_ id: UUID) -> Bool { feedFolder(id) != nil }
 
     /// The full path of the folder `id` lands in, "" for the top level.
     func path(landingOf id: UUID?) -> String {
