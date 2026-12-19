@@ -198,14 +198,14 @@ final class ODSReaderTests: XCTestCase {
             """
         let url = try makeSheetFile(named: "Flat.fods", Data(flat.utf8))
         XCTAssertEqual(try sheetLines(of: url), ["# Flat", "Tea, March 5, 2024"])
-        let named = SpreadsheetReader.readMetadata(from: url)
+        let named = try SpreadsheetReader.readMetadata(from: url)
         XCTAssertEqual(named.title, "Flat Ledger")
         XCTAssertEqual(named.author, "Odile Banerjee")
 
         // Without a creator, whoever first made the document is its author.
         let initialOnly = flat.replacingOccurrences(of: "<dc:creator>Odile Banerjee</dc:creator>", with: "")
         XCTAssertEqual(
-            SpreadsheetReader.readMetadata(from: try makeSheetFile(named: "Initial.fods", Data(initialOnly.utf8))).author,
+            try SpreadsheetReader.readMetadata(from: makeSheetFile(named: "Initial.fods", Data(initialOnly.utf8))).author,
             "First Author"
         )
         // A flat text document under a spreadsheet's name is refused.
@@ -224,12 +224,12 @@ final class ODSReaderTests: XCTestCase {
             <office:document-meta \(Self.odsNamespaces)><office:meta><dc:title>Harbour Ledger</dc:title>\
             <meta:initial-creator>Ruairi Okonkwo-Lund</meta:initial-creator></office:meta></office:document-meta>
             """
-        let named = SpreadsheetReader.readMetadata(from: try makeODSPackage(content: content, meta: meta))
+        let named = try SpreadsheetReader.readMetadata(from: makeODSPackage(content: content, meta: meta))
         XCTAssertEqual(named.title, "Harbour Ledger")
         XCTAssertEqual(named.author, "Ruairi Okonkwo-Lund")
-        XCTAssertNil(SpreadsheetReader.readMetadata(from: try makeODSPackage(content: content)).title)
+        XCTAssertNil(try SpreadsheetReader.readMetadata(from: makeODSPackage(content: content)).title)
         let damaged = try makeODSPackage(content: content, meta: "<office:document-meta")
-        XCTAssertNil(SpreadsheetReader.readMetadata(from: damaged).title)
+        XCTAssertNil(try SpreadsheetReader.readMetadata(from: damaged).title)
         XCTAssertEqual(try sheetLines(of: damaged), ["# Only", "words"])
         // A template and a package with no media type are read too.
         XCTAssertEqual(

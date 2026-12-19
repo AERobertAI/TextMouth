@@ -272,7 +272,7 @@ struct LibraryWindowView: View {
             }
         } message: {
             if !libraryViewModel.pendingRemoveBooks.isEmpty {
-                Text(removalChoice.message)
+                Text(removalChoice.message(syncIsOn: SyncCenter.shared.status.isOn))
             }
         }
         // Import questions: replace or keep a duplicate, delete an original

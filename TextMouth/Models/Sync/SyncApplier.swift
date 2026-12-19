@@ -385,7 +385,8 @@ private struct SyncApplier {
 
     // MARK: - The reading list
 
-    /// Orders the reading list by the winners' keys, and sets its options.
+    /// Orders the reading list by the winners' keys, and sets its options. The episodes and articles on it
+    /// are this device's own and no key names them, so each stays behind the book it stood behind.
     private mutating func applyReadingList() {
         let present = Set(library.books.filter { !$0.isFeedItem }.map(\.id)).union(booksToAdd.map(\.book.id))
         var keyed: [SyncOrderKey.SortKey: UUID] = [:]
@@ -403,13 +404,32 @@ private struct SyncApplier {
         order += source.readingList.bookIDs.filter { present.contains($0) && !withEntry.contains($0) }
 
         var list = ReadingList(
-            bookIDs: order,
+            bookIDs: withFeedItemsInPlace(order),
             continuation: option(.continuation).flatMap { $0.stringValue.flatMap(ReadingList.Continuation.init(rawValue:)) } ?? source.readingList.continuation,
             skipsFinished: option(.skipsFinished).flatMap(flag(in:)) ?? source.readingList.skipsFinished,
             removesFinished: option(.removesFinished).flatMap(flag(in:)) ?? source.readingList.removesFinished
         )
         list.unknownKeys = source.readingList.unknownKeys
         library.readingList = list
+    }
+
+    /// `order`, the reading list's books once the merge is applied, with the feed items this device's list
+    /// holds: each behind the last book before it on that list that `order` has, or at the top with none.
+    private func withFeedItemsInPlace(_ order: [UUID]) -> [UUID] {
+        let feedItems = Set(source.books.filter(\.isFeedItem).map(\.id)).union(source.feedShelf.rows.map(\.id))
+        guard !feedItems.isEmpty else { return order }
+        let listed = Set(order)
+        // The feed items behind each book, in their order; under nil, the ones at the top.
+        var following: [UUID?: [UUID]] = [:]
+        var book: UUID?
+        for id in source.readingList.bookIDs {
+            if feedItems.contains(id) {
+                following[book, default: []].append(id)
+            } else if listed.contains(id) {
+                book = id
+            }
+        }
+        return (following[nil] ?? []) + order.flatMap { [$0] + (following[$0] ?? []) }
     }
 
     /// The winning value of a reading list option, noting that it was applied.

@@ -67,9 +67,11 @@ package enum EncryptedArchiveGuard {
     /// encrypted file, and returns otherwise. Every place TextMouth opens a
     /// ZIP archive for reading calls this first. Cancel during the scan
     /// throws `ImportCancelled` without judging the remaining entries.
-    package static func refuseEncrypted(at url: URL) throws {
+    /// A reader requiring every file can refuse a header beyond the count
+    /// during this same scan, before the iterator loses it.
+    package static func refuseEncrypted(at url: URL, onUncounted: () throws -> Void = {}) throws {
         let records = try ZipCentralDirectory.records(
-            ofFileAt: url, checkingCancellation: ImportCancellation.throwIfCancelled
+            ofFileAt: url, checkingCancellation: ImportCancellation.throwIfCancelled, onUncounted: onUncounted
         )
         let names = encryptedNames(in: records)
         if !names.isEmpty { throw EncryptedArchiveError(names: names) }

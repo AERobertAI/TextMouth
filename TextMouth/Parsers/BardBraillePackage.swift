@@ -202,8 +202,9 @@ package struct BardBraillePackage {
 
     /// The title and author of the BARD braille book at `url`, read from its
     /// package; nil when `url` is no package or its package cannot be read.
-    package static func readMetadata(from url: URL) -> (title: String, author: String, epub: EPUBMetadata)? {
-        try? open(at: url).metadata
+    /// - Throws: `ImportCancelled`, and no other error.
+    package static func readMetadata(from url: URL) throws -> (title: String, author: String, epub: EPUBMetadata)? {
+        try ImportCancellation.attempt { try open(at: url).metadata }
     }
 
     // MARK: - The braille

@@ -376,6 +376,12 @@ struct PackageFileBeforeInstall {
         return true
     }
 
+    /// The bytes the file had; nil when there was none, or they were not kept.
+    var keptBytes: Data? {
+        if case .kept(let bytes, _, _) = state { return bytes }
+        return nil
+    }
+
     /// Puts the file back as it was: removes a file there was none of, or
     /// writes its bytes back and then its times.
     /// - Throws: Why the file could not be removed, written, or dated.

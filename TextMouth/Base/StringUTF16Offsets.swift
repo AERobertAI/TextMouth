@@ -8,34 +8,30 @@ extension String {
     package var utf16Length: Int { utf16.count }
 
     package func index(atUTF16Offset offset: Int) -> String.Index {
-        let clamped = max(0, min(offset, utf16.count))
-        var utf16Index = utf16.index(utf16.startIndex, offsetBy: clamped)
-        while let index = String.Index(utf16Index, within: self) {
-            return index
+        characterStart(at: utf16.index(utf16.startIndex, offsetBy: max(0, min(offset, utf16.count))))
+    }
+
+    /// The start of the Character that holds `place`, the start of a UTF-16
+    /// unit that may lie inside one.
+    package func characterStart(at place: String.Index) -> String.Index {
+        var start = place
+        // The text's start is always a Character's, so this ends.
+        while true {
+            if let character = String.Index(start, within: self) { return character }
+            utf16.formIndex(before: &start)
         }
-        repeat {
-            utf16.formIndex(before: &utf16Index)
-        } while String.Index(utf16Index, within: self) == nil
-        return String.Index(utf16Index, within: self) ?? startIndex
     }
 
     package func utf16Offset(of index: String.Index) -> Int {
         index.utf16Offset(in: self)
     }
 
-    /// Snap a UTF-16 offset backward to the beginning of its current word.
+    /// Snap a UTF-16 offset backward to the beginning of its current word
+    /// (`wordRange(at:within:)`).
     /// Out-of-range offsets are clamped so navigation never creates an invalid index.
     /// The reader's snap (`ReaderViewModel.snappedWordStart(in:at:)`) and a
     /// page's first word (`PageBreak`) both ask it, so it lives below both (FR76).
     package func snappedWordStart(at offset: Int) -> Int {
-        guard !isEmpty else { return 0 }
-        let clampedOffset = min(max(0, offset), utf16Length)
-        guard clampedOffset > 0, clampedOffset < utf16Length else { return clampedOffset }
-
-        var wordStart = index(atUTF16Offset: clampedOffset)
-        while wordStart > startIndex && !self[index(before: wordStart)].isWhitespace {
-            wordStart = index(before: wordStart)
-        }
-        return utf16Offset(of: wordStart)
+        utf16Offset(of: wordRange(at: index(atUTF16Offset: offset)).lowerBound)
     }
 }

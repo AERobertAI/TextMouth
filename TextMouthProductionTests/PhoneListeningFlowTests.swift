@@ -203,6 +203,49 @@ final class PhoneListeningFlowTests: XCTestCase {
         }
     }
 
+    // MARK: - The Folder's Choices Acting
+
+    /// What Folder Settings sets for a folder (FR87) acts when one of its
+    /// books ends, from whichever view the book was opened: chosen while the
+    /// book is open, and against the global setting, "Play the book above"
+    /// shows the book above in the finished one's place. A book read from the
+    /// Reading List goes down the list instead, whose own choice comes first.
+    /// The window chosen on the Mac is kept, and opens nothing here.
+    func testAFoldersChoicesActFromWhicheverViewTheBookWasOpened() throws {
+        for category in LibraryCategory.allCases {
+            let flow = try makeFlow("PhoneFolderChoice\(String(describing: category))")
+            let library = flow.world.library
+            library.library.folders[0].listeningOptions = ListeningOptions(nextBookWindow: .newWindow)
+            flow.list([flow.first, flow.second, flow.third])
+            let reader = try XCTUnwrap(flow.open(flow.second, in: category))
+            waitForReaderToLoad(reader)
+            // The flow's books have a choice of their own, which would win.
+            reader.setLocalEndOfBookBehavior(nil)
+
+            // The model behind the sheet, set as a tap on its row sets it.
+            let sheet = FolderSettingsModel(
+                folderID: library.library.folders[0].id,
+                library: library,
+                feedFolders: .following(library.feeds),
+                wordsPerMinute: 200,
+                defaultAudioSpeed: AudioSpeed.normal,
+                defaults: makeSandboxedPreferences("PhoneFolderChoice")
+            )
+            sheet.continuation = .playBookAbove
+            reader.handleEndOfBook()
+
+            let expected = category == .readingList ? flow.third : flow.first
+            XCTAssertTrue(
+                eventually(within: 30) { flow.session.reader?.book.id == expected.id },
+                "\(category): \(expected.title) never took the finished book's place"
+            )
+            XCTAssertTrue(reader.hasClosed, "\(category): the finished book's reader is still open")
+            XCTAssertNil(flow.session.listeningReader, "\(category): a book was left open behind the screen")
+            XCTAssertEqual(sheet.nextBookWindow, .newWindow, "\(category): the Mac's choice of window was lost")
+            flow.session.closeReader()
+        }
+    }
+
     // MARK: - Next and Previous in Folder
 
     /// In the middle of a folder, Next in Folder and Previous in Folder each

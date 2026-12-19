@@ -80,7 +80,7 @@ package enum PPTXDeckReader {
             try budget.spend(part: data)
             deck.slides.append(try slide(number: index + 1, at: path, data: data, in: package, budget: budget))
         }
-        if let names = self.names(in: package) {
+        if let names = try self.names(in: package) {
             deck.title = names.title
             deck.author = names.author
         }
@@ -188,11 +188,14 @@ package enum PPTXDeckReader {
     /// when they name none, or when the properties are damaged (which is
     /// logged): a deck is never refused for its properties. Nil when the
     /// package holds no core properties.
-    package static func names(in package: ODTDocumentReader.Package) -> (title: String, author: String)? {
+    /// - Throws: `ImportCancelled`, and no other error.
+    package static func names(in package: ODTDocumentReader.Package) throws -> (title: String, author: String)? {
         do {
             guard let data = try package.part(Part.coreProperties) else { return nil }
             let core = try DOCXMetadataParser(data: data, file: Part.coreProperties).parse()
             return (core.title, core.author)
+        } catch let cancelled as ImportCancelled {
+            throw cancelled
         } catch {
             logDamagedPart(Part.coreProperties, error: error)
             return ("", "")

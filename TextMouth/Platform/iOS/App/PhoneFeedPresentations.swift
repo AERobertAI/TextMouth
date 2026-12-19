@@ -55,7 +55,11 @@ struct PhoneFeedPresentations: ViewModifier {
                     onCancel: { presenter.cancelAddFeed() }
                 )
             })
-            .sheet(item: $presenter.feedInfo) { info in
+            // Once Feed Info has gone, however it was closed, the hub tells the Library screen that opened it, which sends
+            // VoiceOver's focus back to what did.
+            .sheet(item: $presenter.feedInfo, onDismiss: {
+                PhoneFeedsHub.shared.feedInfoClosings.send()
+            }, content: { info in
                 PhoneFeedInfoSheet(
                     model: info,
                     feedFolders: LibraryFeedFolders.shared,
@@ -67,7 +71,7 @@ struct PhoneFeedPresentations: ViewModifier {
                     onDeleteFeed: { presenter.deleteFeed(info.feedID, in: context) },
                     onDone: { presenter.feedInfo = nil }
                 )
-            }
+            })
             .sheet(item: $presenter.itemDescription) { description in
                 PhoneFeedItemDescriptionSheet(description: description) {
                     presenter.itemDescription = nil

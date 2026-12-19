@@ -61,6 +61,10 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     override func tearDown() async throws {
         // Optional: tear-down also runs when set-up failed partway.
         if let previousPoster { VoiceOverAnnouncer.poster = previousPoster }
+        // XCTest keeps every test case, and so this model, until the whole
+        // run ends. What an import left to tell is said a moment after its
+        // test, when the next test's recorder would take it for its own.
+        model.importWordsToTell = ImportWordsToTell()
         sandbox?.restore()
         try? FileManager.default.removeItem(at: TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true))
     }

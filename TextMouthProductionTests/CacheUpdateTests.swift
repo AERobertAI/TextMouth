@@ -149,15 +149,16 @@ final class CacheUpdateTests: XCTestCase {
         }
     }
 
-    /// A failed source read preserves the old readable cache and leaves the book
-    /// eligible for retry instead of publishing a successful version checkpoint.
+    /// A source read that fails, and may not the next time (B79), preserves the
+    /// old readable cache and leaves the book eligible for retry instead of
+    /// publishing a successful version checkpoint.
     @MainActor
     func testFailedAutomaticUpdateRetainsCacheAndOldVersion() async throws {
         preserveLibraryIndex()
         let book = try makeBook()
         let cache = book.tmbDirectory.appendingPathComponent("content.md")
         try "# Previous\n\nRetained text.".write(to: cache, atomically: true, encoding: .utf8)
-        try FileManager.default.removeItem(atPath: book.filePath)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: book.filePath)
         let oldBytes = try Data(contentsOf: cache)
         let model = LibraryViewModel(initializeServices: false)
         model.library = Library(books: [book])

@@ -1569,6 +1569,7 @@ targets:
       - TextMouthProductionTests/AppleConvertedImportTests.swift
       - TextMouthProductionTests/AppleConvertedSamples.swift
       - TextMouthProductionTests/ArchiveBudgetTests.swift
+      - TextMouthProductionTests/ArchiveListingTests.swift
       - TextMouthProductionTests/AudioEditTimelineTests.swift
       - TextMouthProductionTests/AudioPitchTapReading.swift
       - TextMouthProductionTests/AudioPitchTapTests.swift
@@ -1774,6 +1775,7 @@ targets:
       - TextMouthProductionTests/PhoneExportQuestionTests.swift
       - TextMouthProductionTests/PhoneExportSpeechTests.swift
       - TextMouthProductionTests/PhoneFocusRequestsTests.swift
+      - TextMouthProductionTests/PhoneFolderSettingsTests.swift
       - TextMouthProductionTests/PhoneFolderVocabularyTests.swift
       - TextMouthProductionTests/PhoneGoToModelTests.swift
       - TextMouthProductionTests/PhoneHeadingsModelTests.swift
@@ -1824,6 +1826,7 @@ targets:
       - TextMouthProductionTests/ReadingStatsDayAttributionTests.swift
       - TextMouthProductionTests/ReadingTextCacheTests.swift
       - TextMouthProductionTests/RealSpeechTestSupport.swift
+      - TextMouthProductionTests/RefusedRereadTests.swift
       - TextMouthProductionTests/RemovalWordingTests.swift
       - TextMouthProductionTests/RunLoopWaiting.swift
       - TextMouthProductionTests/RunningClockTests.swift
@@ -1900,6 +1903,7 @@ targets:
       - TextMouthProductionTests/ViewsAndWindowsCloudStatesTests.swift
       - TextMouthProductionTests/WordDocumentComparisonTests.swift
       - TextMouthModuleTests/WordDocumentLegacyComparisonTests.swift
+      - TextMouthProductionTests/WordStartTests.swift
       - TextMouthProductionTests/WordsInOrderSupport.swift
       - TextMouthProductionTests/XLSXReaderTests.swift
       - TextMouthProductionTests/XMLInputGuardTests.swift

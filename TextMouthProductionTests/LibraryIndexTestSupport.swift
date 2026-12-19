@@ -1,6 +1,5 @@
 import XCTest
 @testable import TextMouth
-@testable import TextMouthBase
 
 /// The ways a library index fixture can be damaged (TODO S01).
 enum LibraryIndexDamage {
@@ -220,60 +219,6 @@ struct LibraryIndexSandbox {
         } else {
             try? FileManager.default.removeItem(at: url)
         }
-    }
-}
-
-/// Empties, as each test ends, the library all hosted tests of a process
-/// share (B85).
-///
-/// Every library model a test makes saves into that one library, even a
-/// model made without its services, and a reader saves its place as it
-/// closes. So most tests that open a reader left their book in the index,
-/// with a file that never was or is long gone. The next library a test
-/// started found the book there, could not move it into a package, and began
-/// with an alert about it, and whatever that test itself had to show waited
-/// behind the alert. Which book it met hung on the order the tests ran in.
-/// Emptied as each test ends, the library is to every test what it is to one
-/// that runs alone.
-///
-/// A class whose tests share an index therefore stages it before each of
-/// them, in `setUp()`, never once for all of them. The Mac's test bundle
-/// registers the observer (`TextMouthTestBundle`).
-///
-/// `@unchecked Sendable`: XCTest reports to observers on the main thread,
-/// where `sawBundleStart` alone is set.
-final class SharedLibraryReset: NSObject, XCTestObservation, @unchecked Sendable {
-    /// The observer the principal class registers.
-    static let shared = SharedLibraryReset()
-
-    /// Whether XCTest reported the start of the bundle to this observer,
-    /// which proves the principal class registered it.
-    private(set) var sawBundleStart = false
-
-    func testBundleWillStart(_ testBundle: Bundle) {
-        sawBundleStart = true
-    }
-
-    /// Whether the library in `root` may be emptied: the process of `runtime`
-    /// hosts tests, and `root` lies in that process's own sandbox. Anywhere
-    /// else it could be a listener's library, whose list of books an empty
-    /// one would replace. The sandbox holds in every hosted process
-    /// (`TextMouthRuntime.current`); this makes sure of it before each write.
-    static func mayEmptyLibrary(in root: URL, of runtime: TextMouthRuntime) -> Bool {
-        let home = runtime.homeDirectory.resolvingSymlinksInPath().standardizedFileURL.path
-        let folder = root.resolvingSymlinksInPath().standardizedFileURL.path
-        return runtime.isHostedTest && folder.hasPrefix(home + "/")
-    }
-
-    func testCaseDidFinish(_ testCase: XCTestCase) {
-        guard Self.mayEmptyLibrary(in: TextMouthPaths.root, of: .current) else { return }
-        // A test of an index that cannot be read may leave its writes held.
-        LibraryPersistenceService.resumeIndexWrites()
-        // In place of a save still waiting, which would land during the next
-        // test. Written as the app writes it, so that the service's memory of
-        // the file's bytes stays right; an index that holds no books already
-        // is not written again.
-        LibraryPersistenceService.saveAndWait(Library())
     }
 }
 

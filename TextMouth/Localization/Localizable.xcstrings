@@ -424285,6 +424285,162 @@
         }
       }
     },
+    "libraryFolderSettings.feedHintPhone" : {
+      "comment" : "Hint of the Feed Settings button on the iPhone's Library screen, in the folder of a feed, that opens the feed's settings.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يفتح إعدادات الموجز: أين تذهب تنزيلاته وما يسرده وينزّله."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ফিডের সেটিংস খোলে: এর ডাউনলোড কোথায় যায়, আর কী তালিকাভুক্ত ও ডাউনলোড হয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Öffnet die Einstellungen des Feeds: wohin seine Downloads gehen und was er auflistet und herunterlädt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens the feed's settings: where its downloads go, and what it lists and downloads"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Abre los ajustes del canal: adónde van sus descargas y qué muestra y descarga"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تنظیمات فید را باز می‌کند: محل بارگیری‌ها، و آنچه فهرست و بارگیری می‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ouvre les réglages du flux : où vont ses téléchargements, et ce qu’il liste et télécharge."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "פותח את הגדרות הערוץ: לאן נשמרות ההורדות שלו, ומה הוא מציג ומוריד."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "फ़ीड की सेटिंग खोलता है: उसके डाउनलोड कहाँ जाते हैं, और वह क्या सूचीबद्ध और डाउनलोड करती है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Membuka pengaturan feed: ke mana unduhannya disimpan, dan apa yang dicantumkan dan diunduhnya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Apre le impostazioni del feed: dove vanno i suoi download e che cosa elenca e scarica."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "フィードの設定を開きます：ダウンロード先と、表示とダウンロードの対象。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "피드 설정을 엽니다. 다운로드 위치와 나열 및 다운로드할 항목을 설정할 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opent de instellingen van de feed: waar de downloads naartoe gaan, en wat de feed toont en downloadt."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Otwiera ustawienia kanału: dokąd trafiają pobrane pliki oraz co jest wyświetlane i pobierane."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Abre os ajustes do feed: para onde vão os downloads e o que ele lista e baixa."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Открывает настройки ленты: куда попадают загрузки и что она показывает и загружает."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Öppnar flödets inställningar: vart nedladdningarna går, och vad det listar och hämtar."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เปิดการตั้งค่าของฟีด: ปลายทางของรายการดาวน์โหลด และสิ่งที่แสดงและดาวน์โหลด"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Beslemenin ayarlarını açar: indirmelerinin nereye gittiği ve neyi listeleyip indirdiği."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Відкриває налаштування стрічки: куди потрапляють її завантаження та що вона показує й завантажує."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فیڈ کی ترتیبات کھولتا ہے: اس کے ڈاؤن لوڈز کہاں جاتے ہیں، اور یہ کیا درج اور ڈاؤن لوڈ کرتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mở cài đặt của nguồn cấp: nơi các bản tải về được lưu, và những gì nó liệt kê và tải về."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "打开订阅源的设置：下载内容存放位置，以及列出和下载的内容。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "打開訂閱源的設定：下載位置，以及列出和下載的內容。"
+          }
+        }
+      }
+    },
     "libraryFolderSettings.feedLabel" : {
       "comment" : "Spoken label of the Library toolbar button, in the folder of a feed, that opens the feed's settings. %@ is the feed's title.",
       "extractionState" : "manual",
@@ -468146,7 +468302,7 @@
       }
     },
     "libraryTransition.feedItemsLeft.more" : {
-      "comment" : "The first three titles of the feed items that were left where they are, then how many others there were. %1$@ is the three titles, in quotes, separated by commas. %2$lld is how many more.",
+      "comment" : "The first three titles of feed items, or of books, that were left as they were, then how many others there were. %1$@ is the three titles, in quotes, separated by commas. %2$lld is how many more.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -493806,6 +493962,510 @@
                 "stringUnit" : {
                   "state" : "machine_translated",
                   "value" : "已略過 %lld 本編輯後文字尚無法使用的書籍。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "libraryViewModel.textReextractionOutcome.unread" : {
+      "comment" : "Part of the message after Redo Text Extraction finished: books whose files TextMouth could not read again (damaged, missing, or protected, say), which keep the text they had. %1$lld is how many books, and %2$@ their titles in quotes, such as “A”, “B”, “C”, and 2 more.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تعذّرت إعادة قراءة %lld كتب، لذا لم يتغير نصها: %@. يبيّن سجل التصحيح السبب."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تعذّرت إعادة قراءة %lld كتابًا، لذا لم يتغير نصها: %@. يبيّن سجل التصحيح السبب."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تعذّرت إعادة قراءة %lld كتاب، لذا لم يتغير نصه: %@. يبيّن سجل التصحيح السبب."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تعذّرت إعادة قراءة %lld كتاب، لذا لم يتغير نصها: %@. يبيّن سجل التصحيح السبب."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تعذّرت إعادة قراءة %lld كتابين، لذا لم يتغير نصهما: %@. يبيّن سجل التصحيح السبب."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تعذّرت إعادة قراءة %lld كتب، لذا لم يتغير نصها: %@. يبيّن سجل التصحيح السبب."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি বই আবার পড়া যায়নি, তাই এর টেক্সট অপরিবর্তিত আছে: %@। ডিবাগ লগে কারণ লেখা আছে।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lldটি বই আবার পড়া যায়নি, তাই সেগুলোর টেক্সট অপরিবর্তিত আছে: %@। ডিবাগ লগে কারণ লেখা আছে।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld Buch konnte nicht erneut gelesen werden, daher bleibt sein Text unverändert: %@. Das Debug-Protokoll nennt den Grund."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld Bücher konnten nicht erneut gelesen werden, daher bleibt ihr Text unverändert: %@. Das Debug-Protokoll nennt den Grund."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld book couldn't be read again, so its text is unchanged: %@. The debug log says why."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld books couldn't be read again, so their text is unchanged: %@. The debug log says why."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de libros no se pudieron volver a leer, así que su texto no cambió: %@. El registro de depuración explica por qué."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld libro no se pudo volver a leer, así que su texto no cambió: %@. El registro de depuración explica por qué."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld libros no se pudieron volver a leer, así que su texto no cambió: %@. El registro de depuración explica por qué."
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld کتاب دوباره خوانده نشد، بنابراین متن آن بدون تغییر است: %@. گزارش اشکال‌زدایی دلیل را می‌گوید."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld کتاب دوباره خوانده نشد، بنابراین متن آن‌ها بدون تغییر است: %@. گزارش اشکال‌زدایی دلیل را می‌گوید."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de livres n’ont pas pu être relus, leur texte est donc inchangé : %@. Le journal de débogage dit pourquoi."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld livre n’a pas pu être relu, son texte est donc inchangé : %@. Le journal de débogage dit pourquoi."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld livres n’ont pas pu être relus, leur texte est donc inchangé : %@. Le journal de débogage dit pourquoi."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "לא ניתן היה לקרוא שוב %lld ספר, ולכן הטקסט שלו לא השתנה: %@. יומן ניפוי השגיאות מסביר מדוע."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "לא ניתן היה לקרוא שוב %lld ספרים, ולכן הטקסט שלהם לא השתנה: %@. יומן ניפוי השגיאות מסביר מדוע."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "לא ניתן היה לקרוא שוב %lld ספרים, ולכן הטקסט שלהם לא השתנה: %@. יומן ניפוי השגיאות מסביר מדוע."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld पुस्तक फिर से पढ़ी नहीं जा सकी, इसलिए उसका टेक्स्ट नहीं बदला है: %@। डीबग लॉग बताता है क्यों।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld पुस्तकें फिर से पढ़ी नहीं जा सकीं, इसलिए उनका टेक्स्ट नहीं बदला है: %@। डीबग लॉग बताता है क्यों।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld buku tidak dapat dibaca ulang, jadi teksnya tidak berubah: %@. Log debug menjelaskan alasannya."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Impossibile rileggere %lld di libri, quindi il loro testo non è cambiato: %@. Il registro di debug ne spiega il motivo."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Impossibile rileggere %lld libro, quindi il suo testo non è cambiato: %@. Il registro di debug ne spiega il motivo."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Impossibile rileggere %lld libri, quindi il loro testo non è cambiato: %@. Il registro di debug ne spiega il motivo."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld冊のブックを読み込み直せなかったため、テキストは変更されていません：%@。理由はデバッグログにあります。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "책 %lld권을 다시 읽을 수 없어 텍스트는 그대로입니다: %@. 이유는 디버그 로그에 있습니다."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld boek kon niet opnieuw worden gelezen, dus de tekst ervan is ongewijzigd: %@. Het foutopsporingslogboek zegt waarom."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld boeken konden niet opnieuw worden gelezen, dus de tekst ervan is ongewijzigd: %@. Het foutopsporingslogboek zegt waarom."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Nie udało się ponownie odczytać %lld książek, więc ich tekst pozostaje bez zmian: %@. Dziennik debugowania podaje powód."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Nie udało się ponownie odczytać %lld książek, więc ich tekst pozostaje bez zmian: %@. Dziennik debugowania podaje powód."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Nie udało się ponownie odczytać %lld książki, więc jej tekst pozostaje bez zmian: %@. Dziennik debugowania podaje powód."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Nie udało się ponownie odczytać %lld książek, więc ich tekst pozostaje bez zmian: %@. Dziennik debugowania podaje powód."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld de livros não puderam ser relidos, então o texto deles não mudou: %@. O registro de depuração diz por quê."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld livro não pôde ser relido, então seu texto não mudou: %@. O registro de depuração diz por quê."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld livros não puderam ser relidos, então o texto deles não mudou: %@. O registro de depuração diz por quê."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книги не удалось прочитать заново, поэтому текст не изменился: %@. Причина указана в журнале отладки."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книг не удалось прочитать заново, поэтому текст не изменился: %@. Причина указана в журнале отладки."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книгу не удалось прочитать заново, поэтому текст не изменился: %@. Причина указана в журнале отладки."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книги не удалось прочитать заново, поэтому текст не изменился: %@. Причина указана в журнале отладки."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld bok kunde inte läsas igen, så dess text är oförändrad: %@. Felsökningsloggen säger varför."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld böcker kunde inte läsas igen, så deras text är oförändrad: %@. Felsökningsloggen säger varför."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "หนังสือ %lld เล่มอ่านใหม่ไม่ได้ ข้อความจึงไม่เปลี่ยนแปลง: %@ ดูสาเหตุได้ในบันทึกการทำงานสำหรับดีบัก"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld kitap yeniden okunamadı, bu yüzden metni değişmedi: %@. Hata ayıklama günlüğü nedenini söyler."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld kitap yeniden okunamadı, bu yüzden metinleri değişmedi: %@. Hata ayıklama günlüğü nedenini söyler."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книги не вдалося прочитати знову, тому текст не змінено: %@. Причину вказано в журналі налагодження."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книг не вдалося прочитати знову, тому текст не змінено: %@. Причину вказано в журналі налагодження."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книгу не вдалося прочитати знову, тому текст не змінено: %@. Причину вказано в журналі налагодження."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld книги не вдалося прочитати знову, тому текст не змінено: %@. Причину вказано в журналі налагодження."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld کتاب دوبارہ پڑھی نہیں جا سکی، اس لیے اس کا متن تبدیل نہیں ہوا: %@۔ ڈیبگ لاگ وجہ بتاتا ہے۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld کتابیں دوبارہ پڑھی نہیں جا سکیں، اس لیے ان کا متن تبدیل نہیں ہوا: %@۔ ڈیبگ لاگ وجہ بتاتا ہے۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Không đọc lại được %lld sách, nên văn bản không thay đổi: %@. Nhật ký gỡ lỗi cho biết lý do."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld 本图书无法重新读取，因此文本未更改：%@。调试日志会说明原因。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "有 %lld 本書無法重新讀取，因此文字未更改：%@。原因請見除錯記錄。"
                 }
               }
             }
@@ -571034,7 +571694,7 @@
       }
     },
     "phoneRow.removalMessage.library" : {
-      "comment" : "Last sentence of the message of the iPhone's question before a book is removed: a copy of the book in a Mac's library stays.",
+      "comment" : "Last sentence of the message of the iPhone's question before a book is removed, while sync is off: a copy of the book in a Mac's library stays.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -571341,6 +572001,318 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "從這部 iPhone 永久刪除這本書及其檔案。"
+          }
+        }
+      }
+    },
+    "phoneRow.removalMessage.synced.one" : {
+      "comment" : "Last sentence of the message of the iPhone's question before one book is deleted, while TextMouth keeps the iPhone's and the Mac's libraries the same (sync): the Mac loses the book as well.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "المزامنة قيد التشغيل، لذا يُزال الكتاب من مكتبتك على جهاز Mac أيضًا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সিঙ্ক চালু আছে, তাই বইটি আপনার Mac-এর লাইব্রেরি থেকেও সরানো হয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Synchronisierung ist an, deshalb wird das Buch auch aus der Bibliothek deines Mac entfernt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync is on, so the book is removed from your Mac's library too."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La sincronización está activada, así que el libro también se quita de la biblioteca de tu Mac."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "همگام‌سازی روشن است، بنابراین کتاب از کتابخانه‌ی Mac شما هم برداشته می‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La synchronisation est activée : le livre est donc aussi retiré de la bibliothèque de votre Mac."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הסנכרון פועל, ולכן הספר יוסר גם מהספרייה ב-Mac שלך."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "सिंक चालू है, इसलिए पुस्तक आपके Mac की लाइब्रेरी से भी हटा दी जाती है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sinkronisasi aktif, jadi buku ini juga dibuang dari pustaka Mac Anda."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La sincronizzazione è attiva, quindi il libro viene rimosso anche dalla libreria del tuo Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同期がオンのため、このブックは Mac のライブラリからも取り除かれます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "동기화가 켜져 있으므로 이 책은 Mac의 보관함에서도 제거됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Synchronisatie staat aan, dus het boek wordt ook uit de bibliotheek van je Mac weggehaald."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Synchronizacja jest włączona, więc książka zostanie usunięta także z biblioteki na Twoim Macu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A sincronização está ativada, então o livro também é removido da biblioteca do seu Mac."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Синхронизация включена, поэтому книга будет убрана и из библиотеки вашего Mac."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Synkronisering är på, så boken tas också bort från biblioteket på din Mac."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "การซิงค์เปิดอยู่ หนังสือจึงถูกนำออกจากไลบรารีใน Mac ของคุณด้วย"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eşzamanlama açık, bu yüzden kitap Mac'inizin kitaplığından da kaldırılır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Синхронізацію ввімкнено, тому книга вилучається й з бібліотеки вашого Mac."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سنک آن ہے، اس لیے کتاب آپ کے Mac کی لائبریری سے بھی ہٹا دی جاتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đồng bộ đang bật, nên sách cũng bị gỡ khỏi thư viện trên máy Mac của bạn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同步已打开，因此这本书也会从你的 Mac 的资料库中移除。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同步已開啟，因此這本書也會從你的 Mac 書庫中移除。"
+          }
+        }
+      }
+    },
+    "phoneRow.removalMessage.synced.several" : {
+      "comment" : "Last sentence of the message of the iPhone's question before two or more books are deleted, while TextMouth keeps the iPhone's and the Mac's libraries the same (sync): the Mac loses the books as well.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "المزامنة قيد التشغيل، لذا تُزال الكتب من مكتبتك على جهاز Mac أيضًا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সিঙ্ক চালু আছে, তাই বইগুলো আপনার Mac-এর লাইব্রেরি থেকেও সরানো হয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Synchronisierung ist an, deshalb werden die Bücher auch aus der Bibliothek deines Mac entfernt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync is on, so the books are removed from your Mac's library too."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La sincronización está activada, así que los libros también se quitan de la biblioteca de tu Mac."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "همگام‌سازی روشن است، بنابراین کتاب‌ها از کتابخانه‌ی Mac شما هم برداشته می‌شوند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La synchronisation est activée : les livres sont donc aussi retirés de la bibliothèque de votre Mac."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הסנכרון פועל, ולכן הספרים יוסרו גם מהספרייה ב-Mac שלך."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "सिंक चालू है, इसलिए पुस्तकें आपके Mac की लाइब्रेरी से भी हटा दी जाती हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sinkronisasi aktif, jadi buku-buku ini juga dibuang dari pustaka Mac Anda."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La sincronizzazione è attiva, quindi i libri vengono rimossi anche dalla libreria del tuo Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同期がオンのため、これらのブックは Mac のライブラリからも取り除かれます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "동기화가 켜져 있으므로 이 책들은 Mac의 보관함에서도 제거됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Synchronisatie staat aan, dus de boeken worden ook uit de bibliotheek van je Mac weggehaald."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Synchronizacja jest włączona, więc książki zostaną usunięte także z biblioteki na Twoim Macu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A sincronização está ativada, então os livros também são removidos da biblioteca do seu Mac."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Синхронизация включена, поэтому книги будут убраны и из библиотеки вашего Mac."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Synkronisering är på, så böckerna tas också bort från biblioteket på din Mac."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "การซิงค์เปิดอยู่ หนังสือเหล่านี้จึงถูกนำออกจากไลบรารีใน Mac ของคุณด้วย"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eşzamanlama açık, bu yüzden kitaplar Mac'inizin kitaplığından da kaldırılır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Синхронізацію ввімкнено, тому книги вилучаються й з бібліотеки вашого Mac."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سنک آن ہے، اس لیے کتابیں آپ کے Mac کی لائبریری سے بھی ہٹا دی جاتی ہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đồng bộ đang bật, nên các sách này cũng bị gỡ khỏi thư viện trên máy Mac của bạn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同步已打开，因此这些书也会从你的 Mac 的资料库中移除。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同步已開啟，因此這些書也會從你的 Mac 書庫中移除。"
           }
         }
       }
@@ -658725,6 +659697,162 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "removal.syncSentences" : {
+      "comment" : "Last sentence of a question that removes books or folders, while sync between devices is on. Whatever the listener takes out of the library on this device is deleted on their other devices as well, whichever button of the question they choose.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "المزامنة قيد التشغيل، لذا فإن ما تزيله هنا يُحذف أيضًا على أجهزتك الأخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সিঙ্ক চালু আছে, তাই আপনি এখান থেকে যা সরান তা আপনার অন্য ডিভাইসগুলোতেও মুছে ফেলা হয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Synchronisierung ist an, deshalb wird alles, was du hier entfernst, auch auf deinen anderen Geräten gelöscht."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync is on, so what you remove here is also deleted on your other devices."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La sincronización está activada, así que lo que quites aquí también se elimina en tus otros dispositivos."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "همگام‌سازی روشن است، بنابراین هرچه اینجا بردارید در دستگاه‌های دیگر شما هم حذف می‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La synchronisation est activée : ce que vous retirez ici est donc aussi supprimé sur vos autres appareils."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הסנכרון פועל, ולכן מה שתסיר כאן יימחק גם במכשירים האחרים שלך."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "सिंक चालू है, इसलिए आप यहाँ से जो भी हटाते हैं, वह आपके दूसरे डिवाइस पर भी मिटा दिया जाता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sinkronisasi aktif, jadi apa pun yang Anda buang di sini juga dihapus di perangkat Anda yang lain."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La sincronizzazione è attiva, quindi ciò che rimuovi qui viene eliminato anche sugli altri tuoi dispositivi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同期がオンのため、ここで取り除いたものはほかのデバイスでも削除されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "동기화가 켜져 있으므로 여기에서 제거한 항목은 다른 기기에서도 삭제됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Synchronisatie staat aan, dus wat je hier weghaalt, wordt ook op je andere apparaten verwijderd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Synchronizacja jest włączona, więc to, co tutaj usuniesz, zostanie usunięte także na Twoich pozostałych urządzeniach."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A sincronização está ativada, então o que você remove aqui também é excluído nos seus outros dispositivos."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Синхронизация включена, поэтому то, что вы уберёте здесь, будет удалено и на других ваших устройствах."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Synkronisering är på, så det du tar bort här raderas också på dina andra enheter."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "การซิงค์เปิดอยู่ สิ่งที่คุณนำออกที่นี่จึงถูกลบในอุปกรณ์เครื่องอื่นของคุณด้วย"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eşzamanlama açık, bu yüzden burada kaldırdığınız her şey diğer aygıtlarınızda da silinir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Синхронізацію ввімкнено, тому те, що ви вилучаєте тут, видаляється й на інших ваших пристроях."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سنک آن ہے، اس لیے آپ یہاں سے جو کچھ ہٹاتے ہیں وہ آپ کے دوسرے آلات پر بھی حذف ہو جاتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đồng bộ đang bật, nên những gì bạn gỡ ở đây cũng bị xóa trên các thiết bị khác của bạn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同步已打开，因此你在这里移除的内容也会在你的其他设备上删除。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同步已開啟，因此你在這裡移除的內容也會在你的其他裝置上刪除。"
           }
         }
       }

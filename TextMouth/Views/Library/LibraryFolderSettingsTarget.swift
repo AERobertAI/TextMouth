@@ -31,10 +31,17 @@ enum LibraryFolderSettingsWording {
         InterfaceText.line("libraryFolderSettings.folderLabel", "Folder settings for \(name)")
     }
 
-    /// What VoiceOver says the button does, in a feed's folder.
-    static var feedHint: String {
+    /// What VoiceOver says the button does, in a feed's folder. On an iPhone
+    /// (`isPhone`) it leaves out what happens when an episode ends: Feed Info
+    /// has no such choice there yet (FR23), and the hint would send the
+    /// listener through the whole sheet looking for it.
+    static func feedHint(isPhone: Bool = ThisDevice.isPhone) -> String {
+        guard !isPhone else {
+            // Translators: Hint of the Feed Settings button on the iPhone's Library screen, in the folder of a feed, that opens the feed's settings.
+            return InterfaceText.line("libraryFolderSettings.feedHintPhone", "Opens the feed's settings: where its downloads go, and what it lists and downloads")
+        }
         // Translators: Hint of the Library toolbar button, in the folder of a feed, that opens the feed's settings.
-        InterfaceText.line("libraryFolderSettings.feedHint", "Opens the feed's settings: where its downloads go, what it lists and downloads, and what happens when an episode ends")
+        return InterfaceText.line("libraryFolderSettings.feedHint", "Opens the feed's settings: where its downloads go, what it lists and downloads, and what happens when an episode ends")
     }
 
     /// What VoiceOver says the button does, in a plain folder.
@@ -124,7 +131,7 @@ enum LibraryFolderSettingsTarget: Equatable {
     /// What VoiceOver says the button does.
     var accessibilityHint: String {
         switch self {
-        case .feed: return LibraryFolderSettingsWording.feedHint
+        case .feed: return LibraryFolderSettingsWording.feedHint()
         case .folder: return LibraryFolderSettingsWording.folderHint
         }
     }
