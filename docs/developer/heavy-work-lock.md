@@ -41,7 +41,7 @@ A remote train or suite skips the heavy-work lock but still waits for [its turn 
 ## Testing the heavy-work lock
 <!-- id: testing-heavy-work-lock; keys: test discovery, temporary locks; src: Scripts/agents/tests/test_heavy_lock.py, Scripts/agents/tests/test_run_locked.py, Scripts/agents/tests/test_resource_guard.py, Scripts/agents/tests/heavy_lock_case.py, Makefile -->
 
-`Scripts/agents/tests` holds the tests of the lock, the train, `run_locked.py`, `run_suite.py`, `copy_phases.py`, and `regenerate-project.py`: `python3 -I -B -m unittest discover -s Scripts/agents/tests`.
+`Scripts/agents/tests` holds the tests of the lock, the train, `run_locked.py`, `run_suite.py`, `copy_phases.py`, and `regenerate-project.py`: `make tools-tests`, or one file with `python3 -I -B -m unittest discover -s Scripts/agents/tests -p` and its name.
 They use temporary locks and folders, a fake command for the suite, and a stand-in for xcodegen, so none runs xcodebuild or touches the real lock.
 Lock tests import `heavy_lock_case` to turn the guard off by default even when run alone, and need a separate run because `make check-selftest` selects only `test_*_paths.py` here.
 The tests of the GitHub runs add a fake `gh`, a bare throwaway repository as the push target, and a pretend clock, so none reaches GitHub or waits.

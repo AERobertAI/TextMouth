@@ -10,7 +10,8 @@ import XCTest
 /// tasks the test ends as the system would. Nothing here makes a URL session,
 /// reaches the network, or waits a guessed time: each wait is for the work it
 /// waits on, the transfers' readiness (`FeedBackgroundTransfers.ready()`),
-/// the main actor's turn (`mainActorRan()`), or an expectation.
+/// the main actor's turn (`mainActorRan()`), what is to come of it
+/// (`eventually(timeout:_:)`), or an expectation.
 @MainActor
 final class FeedBackgroundTransfersTests: XCTestCase {
 
@@ -1013,6 +1014,8 @@ final class FeedBackgroundTransfersTests: XCTestCase {
 
     /// The switch in Settings reaches the transfers under way as it is
     /// changed: the transport watches the preference the switch is kept in.
+    /// Once, in the iPhone simulator, the transfer hadn't started over by the
+    /// main actor's next turn (Q71), so the test waits until it has.
     func testTheSwitchInSettingsReachesTheTransfersUnderWay() async throws {
         let preferences = makeSandboxedPreferences("FeedBackgroundTransfersCellular")
         PhoneDefaults.setDownloadsFeedsOnCellular(true, in: preferences)
@@ -1024,8 +1027,9 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         XCTAssertEqual(first.requestAllowsCellular, true)
 
         PhoneDefaults.setDownloadsFeedsOnCellular(false, in: preferences)
-        await afterMainActorRan("the transfer starts over") { world.session.made.count == 2 }
+        let startedOver = await eventually(timeout: 15) { world.session.made.count == 2 }
 
+        XCTAssertTrue(startedOver, "the transfer hadn't started over 15 seconds after the switch changed")
         XCTAssertTrue(first.isCancelled)
         XCTAssertEqual(world.session.made.last?.requestAllowsCellular, false)
         world.transfers.keep([])
