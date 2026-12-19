@@ -3,12 +3,9 @@ import Foundation
 
 // MARK: - New from Text… on the iPhone (FR85)
 
-/// What the iPhone's New Book from Text screen holds while it shows (FR85):
-/// the Mac's three fields, in the Mac's order, and the reason its last paste
-/// did nothing. The rules and the words are the Mac's (`TextImportPolicy`,
-/// `TextInputWording`); the screen itself is `PhoneNewFromTextSheet`.
+/// The same fields, autosave and error messages on both platforms.
 @MainActor
-final class PhoneNewFromTextModel: ObservableObject, Identifiable {
+final class NewFromTextModel: ObservableObject, Identifiable {
     /// The library folder the new book goes in: the one the Library showed.
     let folderPath: String
     /// Whether the book also joins the end of the reading list: the Library
@@ -16,11 +13,11 @@ final class PhoneNewFromTextModel: ObservableObject, Identifiable {
     let addsToReadingList: Bool
     /// The book's title, which starts as the Mac's does: "Paste" and the
     /// date and time the screen opened.
-    @Published var title: String
+    @Published var title: String { didSet { edited() } }
     /// The book's author, which starts as the Mac's does: "Unknown".
-    @Published var author = Book.unknownAuthor
+    @Published var author = Book.unknownAuthor { didSet { edited() } }
     /// The book's text: typed, dictated, or pasted.
-    @Published var text = ""
+    @Published var text = "" { didSet { edited() } }
     /// Why the last paste did nothing, shown under the text as well as
     /// spoken, so a braille display shows it too. Cleared when the text
     /// changes and when the next paste begins.
@@ -33,6 +30,88 @@ final class PhoneNewFromTextModel: ObservableObject, Identifiable {
         self.folderPath = folderPath
         self.addsToReadingList = addsToReadingList
         title = TextImportPolicy.defaultTitle(for: date)
+    }
+
+    /// Editors with unsaved changes at quit. Weak entries do not keep a
+    /// closed editor or its text alive.
+    private static let editors = NSHashTable<NewFromTextModel>.weakObjects()
+    private var store: TextDraftStore?
+    private var pause: Task<Void, Never>?
+    private var dirty = false
+    private var revision = 0
+    private(set) var draftID = UUID()
+    @Published private(set) var draftFailure: String?
+    /// Read first on returning from a failed save. Unlike a paste error
+    /// this stays visible until the next attempt.
+    var saveFailure: String?
+
+    /// Reopen the same draft, retaining its identity through every retry.
+    convenience init(draft: TextDraft) {
+        self.init(folderPath: draft.folderPath, addsToReadingList: draft.addsToReadingList)
+        draftID = draft.id
+        title = draft.title
+        author = draft.author
+        text = draft.text
+    }
+
+    /// Start on appearance, so constructing an unused view writes nothing.
+    func watch(in store: TextDraftStore = .shared) {
+        self.store = store
+        Self.editors.add(self)
+    }
+
+    /// A keystroke only restarts the pause. Copy the fields once it ends.
+    private func edited() {
+        guard store != nil else { return }
+        dirty = true
+        revision &+= 1
+        pause?.cancel()
+        pause = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            self?.flush()
+        }
+    }
+
+    /// Submit pending edits before dismissal, backgrounding or quit.
+    func flush() {
+        pause?.cancel()
+        pause = nil
+        guard dirty, let store else { return }
+        dirty = false
+        let snapshot = TextDraft(
+            id: draftID, title: title, author: author, text: text,
+            folderPath: folderPath, addsToReadingList: addsToReadingList
+        )
+        store.write(snapshot) { [weak self, revision] message in
+            guard let self, self.revision == revision, self.store != nil else { return }
+            dirty = true
+            if draftFailure != message { VoiceOverAnnouncer.announce(message) }
+            draftFailure = message
+        }
+    }
+
+    /// Cancel and committed saves are the only callers. A late disappearance
+    /// or write failure cannot resurrect this draft.
+    func retire() {
+        pause?.cancel()
+        dirty = false
+        store?.remove(draftID)
+        store = nil
+    }
+
+    /// Include a keystroke still inside the pause when leaving the app.
+    static func flushEditors() {
+        for editor in editors.allObjects { editor.flush() }
+    }
+
+    /// An iPhone may be suspended immediately after the scene leaves.
+    static func install(on lifeCycle: PhoneLifeCycle) {
+        lifeCycle.onDidEnterBackground { [weak lifeCycle] in
+            let finish = lifeCycle?.beginHold("Saving text") ?? {} // l10n: no (background task name)
+            flushEditors()
+            TextDraftStore.shared.whenIdle { finish() }
+        }
     }
 
     /// Whether Add to Library can be pressed: the Mac's rule, some text
@@ -57,6 +136,9 @@ final class PhoneNewFromTextModel: ObservableObject, Identifiable {
         text = pasted
     }
 }
+
+/// The original iPhone model name, also used by the shared tests.
+typealias PhoneNewFromTextModel = NewFromTextModel
 
 /// Opens the New Book from Text screen over the iPhone's one window (FR85),
 /// as `PhoneAddFromURLHub` opens Add from URL: the Add to Library sheet's row

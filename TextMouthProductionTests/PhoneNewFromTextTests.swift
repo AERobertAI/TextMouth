@@ -197,6 +197,65 @@ final class PhoneNewFromTextTests: XCTestCase {
         XCTAssertNil(hub.model)
     }
 
+    /// A pause writes only the last edit. Backgrounding doesn't wait for
+    /// the pause. An explicit Cancel also wins over a queued write.
+    func testDraftPauseBackgroundAndCancel() async throws {
+        let store = TextDraftStore(folder: try makeSandboxDirectory("TextDraftPause"))
+        let screen = NewFromTextModel(folderPath: "Notes", addsToReadingList: true)
+        screen.watch(in: store)
+        screen.title = "  Receipt  "
+        screen.author = "R. Patel"
+        screen.text = "one"
+        screen.text = "two"
+        store.drain()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.file(screen.draftID).path))
+        let written = await eventually(timeout: 5) {
+            FileManager.default.fileExists(atPath: store.file(screen.draftID).path)
+        }
+        XCTAssertTrue(written)
+        let lifeCycle = PhoneLifeCycle()
+        NewFromTextModel.install(on: lifeCycle)
+        screen.text = "three\n"
+        lifeCycle.sceneDidEnterBackground()
+        let recovered = await store.recover()
+        let draft = try XCTUnwrap(recovered.first)
+        XCTAssertEqual(draft.title, screen.title)
+        XCTAssertEqual(draft.author, screen.author)
+        XCTAssertEqual(draft.text, screen.text)
+        XCTAssertEqual(draft.folderPath, "Notes")
+        XCTAssertTrue(draft.addsToReadingList)
+        XCTAssertEqual(draft.restored(in: []).folderPath, "")
+        screen.text = "four"
+        screen.flush()
+        screen.retire()
+        screen.flush()
+        let remaining = await store.recover()
+        XCTAssertTrue(remaining.isEmpty)
+    }
+
+    /// A second editor has its own file. A newer version is not offered,
+    /// overwritten or removed even if another draft is discarded.
+    func testDraftVersionsAndIndependentEditors() async throws {
+        let store = TextDraftStore(folder: try makeSandboxDirectory("TextDraftVersions"))
+        let first = TextDraft(title: "A", author: "", text: "A", folderPath: "", addsToReadingList: false)
+        var second = first
+        second.id = UUID()
+        second.modified = first.modified.addingTimeInterval(1)
+        var newer = first
+        newer.version = 2
+        newer.id = UUID()
+        for draft in [first, second, newer] {
+            store.write(draft) { XCTFail($0) }
+        }
+        let recovered = await store.recover()
+        XCTAssertEqual(recovered, [second, first])
+        store.remove(first.id)
+        let remaining = await store.recover()
+        XCTAssertEqual(remaining, [second])
+        let bytes = try Data(contentsOf: store.file(newer.id))
+        XCTAssertEqual(try JSONDecoder().decode(TextDraft.self, from: bytes), newer)
+    }
+
     // MARK: - The Add to Library Sheet
 
     /// The Mac lists New from Text… third, after Import Folder… and before
