@@ -170,6 +170,31 @@ final class SyncTwoDeviceTests: XCTestCase {
         XCTAssertEqual(entry?.value, SyncValueCoding.id(talks.id), "what the person last chose stands")
     }
 
+    /// A second device joins with the Reading List's options as TextMouth comes, which are nobody's choice: the first
+    /// device keeps the ones a person chose there before it synced, and the second takes them.
+    func testAJoiningDeviceKeepsTheReadingListsOptions() async throws {
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("two-devices-options"))
+        var onMac = Library()
+        onMac.readingList.removesFinished.toggle()
+        onMac.readingList.skipsFinished.toggle()
+        _ = try await world.sync(world.mac.engine, holding: onMac)
+        try await world.phone.engine.record(library: Library())
+        for option in [SyncListOption.continuation, .skipsFinished, .removesFinished] {
+            let sent = await world.phone.engine.entry(for: .readingListOption(option))
+            XCTAssertNil(sent, "\(option)")
+        }
+        let phone = try await world.sync(world.phone.engine, holding: Library())
+        XCTAssertEqual(phone.library.readingList, onMac.readingList)
+        let mac = try await world.sync(world.mac.engine, holding: onMac)
+        XCTAssertEqual(mac.library.readingList, onMac.readingList)
+        // Chosen later, an option is sent though it is what TextMouth comes with.
+        var chosen = phone.library
+        chosen.readingList.removesFinished.toggle()
+        _ = try await world.sync(world.phone.engine, holding: chosen)
+        let after = try await world.sync(world.mac.engine, holding: onMac)
+        XCTAssertEqual(after.library.readingList, chosen.readingList)
+    }
+
     /// A folder renamed on the iPhone stays, though the Mac folded it into its own of the old name before it heard of
     /// the new one: the fold answers the old name, so the new one is later.
     func testAFoldNeverTakesAFolderRenamedMeanwhile() async throws {

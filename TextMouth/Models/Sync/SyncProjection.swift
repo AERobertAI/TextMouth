@@ -472,15 +472,17 @@ extension SyncProjection {
     /// If the index and baseline both failed, the registers still know
     /// folder IDs and list keys. Use them only to rebuild the arrangement,
     /// never as evidence that the library applied other devices' edits.
+    /// An option no entry names was never changed from what every library
+    /// starts with. Nil before the first record, when there is no entry.
     static func arrangement(from registers: SyncRegisters) -> SyncProjection? {
-        var arrangement = SyncProjection()
+        guard !registers.entries.isEmpty else { return nil }
+        var arrangement = SyncProjection.of(Library(), contents: [:])
         for (key, entry) in registers.entries {
             switch key {
             case .readingList, .readingListOption: arrangement.absorb(entry)
             default: break
             }
         }
-        guard arrangement.hasLibraryRecord else { return nil }
         // Resolve folds and removals with the original stamps before
         // keeping the live tree. No book rows or manifests are copied.
         let plan = SyncFolderPlan(library: Library(), entries: registers.entries)

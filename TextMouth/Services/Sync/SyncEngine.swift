@@ -58,8 +58,9 @@ private struct PendingChange {
     var byHand: Bool
     /// No complete baseline dates this value (including late-loading feeds).
     var recovering = false
-    /// A package predating this device's recorded checkpoint.
-    var olderCopy = false
+    /// For the baseline alone, and sent to nobody: from a package older than this device's recorded checkpoint, or
+    /// an option every new library starts with.
+    var staysHere = false
     /// For a mark the merge itself makes, the stamp of what it answers: it comes right after that.
     var answers: SyncStamp?
 }
@@ -212,7 +213,7 @@ actor SyncEngine {
             let stamp: SyncStamp
             if let answered = pair.answers {
                 stamp = answered.next(by: deviceID)
-            } else if joining || pair.recovering || pair.olderCopy || (joinsSharedValues && pair.key.isSharedValue) {
+            } else if joining || pair.recovering || pair.staysHere || (joinsSharedValues && pair.key.isSharedValue) {
                 stamp = SyncMerge.joiningStamp(for: pair.key, value: pair.value, device: deviceID, now: time)
             } else {
                 let previous = registers.entries[pair.key], held = baseline.values[pair.key]
@@ -226,7 +227,7 @@ actor SyncEngine {
             // An undated value can tie the original joining stamp. Device
             // ID, text order or a stale hand-edit flag would then decide.
             // Remember it locally for comparison until the winners land.
-            if pair.olderCopy || (pair.recovering && stamp.wall == 0 && registers.entries[pair.key] != nil) {
+            if pair.staysHere || (pair.recovering && stamp.wall == 0 && registers.entries[pair.key] != nil) {
                 localOnly.append(entry)
                 return nil
             }
@@ -294,12 +295,18 @@ actor SyncEngine {
 
         // A rebuilt row can lack the saved place and its bookmarks.
         // Keep these differences local until the register values land.
-        let older = opening ? baseline.olderReadingKeys(in: changes, winners: registers) : []
+        var staying = opening ? baseline.olderReadingKeys(in: changes, winners: registers) : []
+        if joining {
+            // The options every new library starts with are no choice of a person's. Sent, they would tie with the ones
+            // chosen on the first device before it synced, and the device ID would decide.
+            let untouched = SyncProjection.of(Library(), contents: [:]).values
+            staying.formUnion(changes.keys.filter { untouched[$0] == changes[$0] })
+        }
         let ordered = changes.sorted { "\($0.key)" < "\($1.key)" }
         let recorded = try append(ordered.map { key, value in
             PendingChange(
                 key: key, value: value, byHand: projection.byHand.contains(key),
-                recovering: joining || (joiningFeeds && key.feedID != nil), olderCopy: older.contains(key)
+                recovering: joining || (joiningFeeds && key.feedID != nil), staysHere: staying.contains(key)
             )
         }, updatingBaseline: true)
         if outbox.device.hasRecordedLibrary != true {
