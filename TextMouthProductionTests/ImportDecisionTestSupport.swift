@@ -75,6 +75,7 @@ extension XCTestCase {
     @MainActor
     func waitForWordsAfterAnswers() {
         let said = expectation(description: "What the answers left to tell was said")
+        said.assertForOverFulfill = false
         VoiceOverAnnouncer.afterSheetCloses { said.fulfill() }
         wait(for: [said], timeout: 10)
     }

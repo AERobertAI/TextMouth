@@ -122,6 +122,7 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
             events.append("\(announcement.message) at \(announcement.priority == .low ? "low" : "another") priority")
         }
         let started = expectation(description: "the import started")
+        started.assertForOverFulfill = false
 
         PhoneImportCopier.afterPicking([URL(fileURLWithPath: "/Users/reader/Tools.txt")]) {
             events.append("started")

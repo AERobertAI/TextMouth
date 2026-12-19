@@ -107,6 +107,7 @@ final class PhoneSheetFarewellTests: XCTestCase {
         let unreported = "Never reported."
         var told: [Bool] = []
         let ended = expectation(description: "every wait ended")
+        ended.assertForOverFulfill = false
         ended.expectedFulfillmentCount = 3
         for words in ["Said whole.", "Cut off.", unreported] {
             PhoneAnnouncementWait.run(

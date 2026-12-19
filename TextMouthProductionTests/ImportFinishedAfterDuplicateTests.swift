@@ -245,18 +245,19 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         let package = try makePackageOutside("Tide Tables")
         let gone = package.deletingLastPathComponent().appendingPathComponent("Gone.txt")
         let listed = try matchingBook(titled: "Tide Tables", of: package)
-        let books = ["One", "Two", "Three", "Partial"].map { Self.bareBook($0) }
+        let one = Self.bareBook("One")
+        let shelf = [Self.bareBook("Two"), Self.bareBook("Three")]
         let failure = ZipImportFailure(fileName: "Two.docx", message: "Reading its text failed: unreadable")
-        var partial = ImportedBook(book: books[3])
+        var partial = ImportedBook(book: Self.bareBook("Partial"))
         partial.report = ExtractionReport(
             container: "this book", chapterCount: 2,
             omissions: [ExtractionOmission(chapterNumber: 2, member: "Two.txt", reason: .missingMember)]
         )
         let archives = [
-            ("Damaged.zip", ZipImportResult(books: [books[0]], failures: [failure])),
+            ("Damaged.zip", ZipImportResult(books: [one], failures: [failure])),
             ("Held.zip", ZipImportResult(books: [], failures: [], skippedDuplicates: 2)),
             ("Stopped.zip", ZipImportResult(books: [], failures: [], cancellation: .afterBooks(completed: 1, total: 2))),
-            ("Shelf.zip", ZipImportResult(books: [books[1], books[2]], failures: [])),
+            ("Shelf.zip", ZipImportResult(books: shelf, failures: [])),
         ]
 
         /// What a listener in `place` is told in words of one import of each
@@ -619,18 +620,19 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     /// never start. Text typed in New from Text comes in all the same, since
     /// its import holds the only copy.
     func testImportsWaitingAtCancelNeverStart() throws {
-        let files = try makeFiles(["Rosters"]) + makeFiles(["Web Page"])
+        let file = try XCTUnwrap(makeFiles(["Rosters"]).first)
+        let web = try XCTUnwrap(makeFiles(["Web Page"]).first)
         let package = try makePackageOutside("Harbour Talks")
         let packages = try packagesAtTheTop()
         let address = try XCTUnwrap(URL(string: "https://example.org/page.txt"))
         let gate = DispatchSemaphore(value: 0)
         model.importOperationQueue.enqueue { _ = gate.wait(timeout: .now() + 60) }
 
-        model.importFiles(urls: [files[0]], toFolder: folderPath)
+        model.importFiles(urls: [file], toFolder: folderPath)
         model.openTMBPackage(from: package)
         model.importWebDownload(
             WebDownload(
-                file: files[1], folder: files[1].deletingLastPathComponent(), source: WebSource(address: address),
+                file: web, folder: web.deletingLastPathComponent(), source: WebSource(address: address),
                 isPage: false, isArchive: false
             ),
             toFolder: folderPath

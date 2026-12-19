@@ -55,7 +55,8 @@ final class ImportEndUITests: TextMouthUITestCase {
         guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
         let (service, record) = try voiceOver(place: "import-finished")
         try turnOn(service, record: record)
-        _ = try launch(sendingArchiveOf: [Self.booksAndADamagedOne[0]])
+        let book = try XCTUnwrap(Self.booksAndADamagedOne.first)
+        _ = try launch(sendingArchiveOf: [book])
 
         let heard = listen(service, record: record, after: "the archive was sent", for: 25)
         XCTAssertTrue(
@@ -153,6 +154,9 @@ final class ImportEndUITests: TextMouthUITestCase {
             var header = [UInt8](repeating: 0, count: 512)
             /// Writes `field` into the header at `offset`.
             func put(_ field: String, at offset: Int) {
+                guard header.indices.contains(offset), field.utf8.count <= header.count - offset else {
+                    return XCTFail("The tar field does not fit in the header")
+                }
                 header.replaceSubrange(offset..<offset + field.utf8.count, with: field.utf8)
             }
             put(file.name, at: 0)
@@ -165,7 +169,7 @@ final class ImportEndUITests: TextMouthUITestCase {
             // The checksum counts its own eight bytes as spaces, and ends in an empty byte.
             put("        ", at: 148)
             put(String(format: "%06lo", header.reduce(0) { $0 + Int($1) }), at: 148)
-            header[154] = 0
+            put("\0", at: 154)
             archive += header
             archive += Data(file.text.utf8)
             archive += Data(count: (512 - file.text.utf8.count % 512) % 512)
