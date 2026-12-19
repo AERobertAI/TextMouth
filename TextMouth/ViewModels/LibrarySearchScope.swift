@@ -104,6 +104,10 @@ struct LibrarySearchSource {
     /// are listed. The app adds the feeds' names and folders to the request
     /// (`LibrarySearchSelection.books(in:request:)`).
     var books: @MainActor (LibrarySearchRequest) -> [LibrarySearchBook]
+    /// The ID of every row any search could read, feeds' items among them,
+    /// whose search texts a sweep keeps; nil where the books of a search of
+    /// the whole library are all there is, as in tests of the search itself.
+    var searchableIDs: (@MainActor () -> Set<UUID>)? = nil
 }
 
 extension LibraryViewModel {
@@ -130,6 +134,9 @@ extension LibraryViewModel {
                     request.feedFolderPaths = self.feedFolderPathsByFeedID()
                 }
                 return LibrarySearchSelection.books(in: self.library, request: request)
+            },
+            searchableIDs: { [weak self] in
+                Set(self?.library.books.lazy.filter { !$0.tmbDirectoryName.isEmpty }.map(\.id) ?? [])
             }
         )
     }

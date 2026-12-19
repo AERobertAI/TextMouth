@@ -564,7 +564,16 @@ final class LibrarySearchModel: ObservableObject {
         let runner = runner
         let sweep = sweep
         let queue = queue
-        let bookIDs = Set(books.map(\.id))
+        // What a sweep after this search keeps (DR02, DR03): nothing is
+        // swept after a search kept to one place, which read only a part
+        // of the library, or every other book's text would be prepared
+        // again at the next search; after a search of the whole library,
+        // the texts of every row any search could read stay, feeds' items
+        // too, so leaving feeds out of one search does not undo their
+        // preparation.
+        let keptIDs: Set<UUID>? = searchedPlace == nil
+            ? source.searchableIDs?() ?? Set(books.map(\.id))
+            : nil
         // The query and options the results are found with.
         let found = (query, options)
         running = (inbox, found)
@@ -589,8 +598,8 @@ final class LibrarySearchModel: ObservableObject {
                     // files a quit or a crash left (the review of November
                     // 13, finding 5). On the search queue, once the outcome
                     // is on its way, so no search runs beside the sweep.
-                    if case .finished = outcome {
-                        sweep(bookIDs)
+                    if case .finished = outcome, let keptIDs {
+                        sweep(keptIDs)
                     }
                 }
             }

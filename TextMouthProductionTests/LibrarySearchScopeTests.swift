@@ -1,3 +1,4 @@
+import os
 import XCTest
 @testable import TextMouth
 @testable import TextMouthSearch
@@ -170,6 +171,8 @@ private final class FakeLibrary {
     var books: [LibrarySearchBook]
     /// Every request the model made, in order.
     private(set) var requests: [LibrarySearchRequest] = []
+    /// The ID of every row a search could read, which a sweep keeps.
+    var searchableIDs: Set<UUID> = []
 
     init(place: LibrarySearchPlace? = nil, books: [LibrarySearchBook]) {
         self.place = place
@@ -183,8 +186,24 @@ private final class FakeLibrary {
             books: { request in
                 self.requests.append(request)
                 return self.books
-            }
+            },
+            searchableIDs: { self.searchableIDs }
         )
+    }
+}
+
+/// The sweeps a model asked for, recorded from the search queue.
+private final class SweepRecord: Sendable {
+    private let kept = OSAllocatedUnfairLock<[Set<UUID>]>(initialState: [])
+
+    /// Records a sweep keeping `ids`.
+    func add(_ ids: Set<UUID>) {
+        kept.withLock { $0.append(ids) }
+    }
+
+    /// Every sweep so far, in order.
+    var all: [Set<UUID>] {
+        kept.withLock { $0 }
     }
 }
 
@@ -205,7 +224,11 @@ final class LibrarySearchScopeModelTests: XCTestCase {
 
     /// A model over `library` whose searches find nothing and end at once,
     /// announcing into `said`.
-    private func makeModel(_ library: FakeLibrary, said: @escaping @MainActor (String) -> Void = { _ in }) -> LibrarySearchModel {
+    private func makeModel(
+        _ library: FakeLibrary,
+        sweeps: SweepRecord = SweepRecord(),
+        said: @escaping @MainActor (String) -> Void = { _ in }
+    ) -> LibrarySearchModel {
         LibrarySearchModel(
             source: library.source,
             runner: { _, _, books, _, _, _ in
@@ -214,7 +237,7 @@ final class LibrarySearchScopeModelTests: XCTestCase {
                 tally.booksSearched = books.count
                 return .finished(tally)
             },
-            sweep: { _ in },
+            sweep: { sweeps.add($0) },
             opener: { _, _, _ in },
             debounceInterval: .milliseconds(5),
             announce: said
@@ -302,6 +325,39 @@ final class LibrarySearchScopeModelTests: XCTestCase {
         await waitForSearch(model)
         XCTAssertEqual(model.status.text, LibrarySearchWording.noBooksInPlace("Trees"))
         XCTAssertEqual(said, [LibrarySearchWording.noBooksInPlace("Trees")])
+    }
+
+    /// A search kept to a place sweeps nothing: the other books' search
+    /// texts stay prepared for the next search of the whole library.
+    func testASearchOfAPlaceSweepsNoSearchText() async {
+        let library = FakeLibrary(place: trees, books: [makeSearchBook("Oak")])
+        let sweeps = SweepRecord()
+        let model = makeModel(library, sweeps: sweeps)
+        model.scope = .shownPlace
+        model.query = "needle"
+        await waitForSearch(model)
+        XCTAssertEqual(model.status.text.hasPrefix("In Trees: "), true)
+        // The sweep would follow the outcome on the search queue at once.
+        try? await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(sweeps.all, [])
+    }
+
+    /// A search of the whole library sweeps, keeping every row any search
+    /// could read, feeds' items too, though this search left feeds out.
+    func testASearchOfTheWholeLibraryKeepsEverySearchableRowsText() async {
+        let oak = makeSearchBook("Oak")
+        let library = FakeLibrary(place: trees, books: [oak])
+        let episodeID = UUID()
+        library.searchableIDs = [oak.id, episodeID]
+        let sweeps = SweepRecord()
+        let model = makeModel(library, sweeps: sweeps)
+        model.query = "needle"
+        await waitForSearch(model)
+        let deadline = Date().addingTimeInterval(5)
+        while sweeps.all.isEmpty, Date() < deadline {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(sweeps.all, [[oak.id, episodeID]])
     }
 
     /// Include feeds searches again, asking for the feeds' items.
