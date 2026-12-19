@@ -738,27 +738,27 @@ extension SyncMerge {
         return changes
     }
 
-    /// A delayed checkpoint must compete with a recovered checkpoint
-    /// by listening time too. Preserve clock order within the same saved
-    /// second and when advancing past an older build's later write stamp.
-    /// Leave the comparison rule and file format shared with 0.6.8 alone.
+    /// The stamp of a book's place: when the listener was there, not when it is recorded, which can be a day later
+    /// (B109). So a place recorded late loses to where they went on since on another device.
+    ///
+    /// Where the store's place under the key has a later stamp already, that alone says little: an older TextMouth
+    /// stamps a place as it records it, and two devices' clocks can differ. The new place then comes right after it,
+    /// and wins, unless the listener left it for the store's: this device had not heard of the store's place, and
+    /// that one's own date is the later.
+    /// - Parameters:
+    ///   - previous: the entry the store holds under the key.
+    ///   - wasHere: whether this device's library held that entry's value until this change.
+    ///   - recorded: the stamp of an entry made now, which every other value gets.
     static func checkpointStamp(
-        for key: SyncKey, value: JSONValue, previous: SyncEntry?, recorded: SyncStamp, now: Date
+        for key: SyncKey, value: JSONValue, previous: SyncEntry?, wasHere: Bool, recorded: SyncStamp, now: Date
     ) -> SyncStamp {
         guard case .book(_, .position) = key, value != .null else { return recorded }
         let saved = joiningStamp(for: key, value: value, device: recorded.device, now: now)
         guard saved.wall > 0 else { return recorded }
-        if let previous, previous.stamp.wall >= saved.wall {
-            // Two edits in one stored second are ordered by the clock.
-            // A place known to be older gets no such promotion.
-            if let date = previous.value["lastUpdated"].flatMap({ SyncValueCoding.date(from: $0) }),
-               SyncClock.milliseconds(of: date) > saved.wall { return saved }
-            if previous.stamp.wall == saved.wall, previous.stamp.counter < UInt32.max {
-                return SyncStamp(wall: saved.wall, counter: previous.stamp.counter + 1, device: recorded.device)
-            }
-            return recorded
-        }
-        return saved
+        guard let previous, previous.stamp.wall >= saved.wall else { return saved }
+        if !wasHere, let date = previous.value["lastUpdated"].flatMap({ SyncValueCoding.date(from: $0) }),
+           SyncClock.milliseconds(of: date) > saved.wall { return saved }
+        return previous.stamp.next(by: recorded.device)
     }
 
     // MARK: The stamp of a joining device

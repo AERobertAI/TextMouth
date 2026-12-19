@@ -379,6 +379,31 @@ final class SyncTwoDeviceTests: XCTestCase {
         XCTAssertEqual(onPhone.library.books.first?.readingPosition, place)
     }
 
+    /// A listener who goes on from the Mac's place on the iPhone keeps the iPhone's place, though the Mac's clock is
+    /// five minutes ahead and so dates its own place later.
+    func testAPlaceThatFollowsAnotherWinsWhateverTheClocksSay() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("two-devices-fast-clock"))
+        world.mac.engine = try SyncEngine(local: world.mac.files, identity: world.mac.identity, now: { Date().addingTimeInterval(300) })
+        var book = SyncTestFixtures.book()
+        var place = ReadingPosition(characterOffset: 50)
+        place.lastUpdated = Date().addingTimeInterval(300)
+        book.readingPosition = place
+        let onMac = SyncTestFixtures.library(books: [book])
+        try await world.mac.engine.record(library: onMac)
+        try await world.mac.engine.recordContent(SyncTestFixtures.content(of: book), for: book.id)
+        _ = try await world.sync(world.mac.engine, holding: onMac)
+        var onPhone = try await world.sync(world.phone.engine, holding: Library()).library
+        XCTAssertEqual(onPhone.books.first?.readingPosition?.characterOffset, 50)
+
+        place.characterOffset = 99
+        place.lastUpdated = Date()
+        onPhone.books[0].readingPosition = place
+        let phone = try await world.sync(world.phone.engine, holding: onPhone)
+        XCTAssertEqual(phone.library.books.first?.readingPosition?.characterOffset, 99)
+        let mac = try await world.sync(world.mac.engine, holding: onMac)
+        XCTAssertEqual(mac.library.books.first?.readingPosition?.characterOffset, 99)
+    }
+
     /// A device that folds its folder into another's changes both book
     /// and child references locally. Neither is a fresh move to publish.
     func testApplyingAFoldDoesNotStampMovesOrADeferredRemoval() async throws {

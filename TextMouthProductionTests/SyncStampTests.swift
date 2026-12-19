@@ -72,6 +72,48 @@ final class SyncStampTests: XCTestCase {
         XCTAssertEqual(try SyncValueCoding.makeDecoder().decode(SyncClock.self, from: data).last, clock.last)
     }
 
+    /// The stamp that answers another is just above it, whichever device makes it, so it is below all that came later.
+    func testTheNextStampIsJustAbove() {
+        XCTAssertEqual(SyncStamp(wall: 5, counter: 3, device: "z").next(by: "a"), SyncStamp(wall: 5, counter: 4, device: "a"))
+        XCTAssertEqual(SyncStamp(wall: 5, counter: .max, device: "z").next(by: "a"), SyncStamp(wall: 6, counter: 0, device: "a"))
+    }
+
+    /// A book's place is stamped with when the listener was there (B109). Over a place in the store that is stamped
+    /// later it comes right after that one, unless the store's is the place the listener went on to elsewhere.
+    func testAPlaceIsStampedWithItsListening() {
+        let key = SyncKey.book(UUID(), .position)
+        let recorded = SyncStamp(wall: 90_000, counter: 0, device: "a")
+        /// A place left at `seconds`.
+        func place(_ seconds: Double) -> JSONValue {
+            var place = ReadingPosition(characterOffset: 7)
+            place.lastUpdated = date(seconds)
+            return SyncValueCoding.json(place)
+        }
+        /// The store's place, left at `seconds` and stamped `wall`.
+        func stored(_ seconds: Double, wall: Int64) -> SyncEntry {
+            SyncTestFixtures.entry(key, place(seconds), wall: wall, device: "b")
+        }
+        /// The stamp, at second 90, of a place left here at second 20.
+        func stamp(over previous: SyncEntry?, wasHere: Bool) -> SyncStamp {
+            SyncMerge.checkpointStamp(for: key, value: place(20), previous: previous, wasHere: wasHere, recorded: recorded, now: date(90))
+        }
+        let itsOwn = SyncStamp(wall: 20_000, counter: 0, device: "a")
+        XCTAssertEqual(stamp(over: nil, wasHere: false), itsOwn)
+        XCTAssertEqual(stamp(over: stored(10, wall: 10_000), wasHere: true), itsOwn)
+        // The listener went on elsewhere at second 30, and this device hadn't heard of it.
+        XCTAssertEqual(stamp(over: stored(30, wall: 30_000), wasHere: false), itsOwn)
+        // This device had that place, whose clock was ahead, and the listener left it for this one.
+        XCTAssertEqual(stamp(over: stored(30, wall: 30_000), wasHere: true), SyncStamp(wall: 30_000, counter: 1, device: "a"))
+        // An older TextMouth recorded an earlier place at second 80.
+        XCTAssertEqual(stamp(over: stored(10, wall: 80_000), wasHere: false), SyncStamp(wall: 80_000, counter: 1, device: "a"))
+        // Two places within one second.
+        XCTAssertEqual(stamp(over: stored(20, wall: 20_000), wasHere: true), SyncStamp(wall: 20_000, counter: 1, device: "a"))
+        // A place that was cleared has no date of its own.
+        XCTAssertEqual(
+            SyncMerge.checkpointStamp(for: key, value: .null, previous: nil, wasHere: true, recorded: recorded, now: date(90)), recorded
+        )
+    }
+
     /// A hand edit outranks a later stamp; then the later stamp wins.
     func testEntriesOutrankByHandThenStamp() {
         let key = SyncKey.book(UUID(), .title)

@@ -215,8 +215,10 @@ actor SyncEngine {
             } else if joining || pair.recovering || pair.olderCopy || (joinsSharedValues && pair.key.isSharedValue) {
                 stamp = SyncMerge.joiningStamp(for: pair.key, value: pair.value, device: deviceID, now: time)
             } else {
+                let previous = registers.entries[pair.key], held = baseline.values[pair.key]
+                let wasHere = previous.flatMap { entry in held.map { SyncValueCoding.isSame($0, entry.value, for: pair.key) } } ?? false
                 stamp = SyncMerge.checkpointStamp(
-                    for: pair.key, value: pair.value, previous: registers.entries[pair.key],
+                    for: pair.key, value: pair.value, previous: previous, wasHere: wasHere,
                     recorded: clock.next(at: time), now: time
                 )
             }
