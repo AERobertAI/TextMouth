@@ -341,6 +341,34 @@ final class SyncApplyTests: XCTestCase {
         XCTAssertFalse(waiting.appliedKeys.contains(move.key))
     }
 
+    /// A missing parent must not turn a child into a duplicate of
+    /// a top-level folder, even for one apply between two reads.
+    func testChildWaitsInsteadOfFoldingAtTheTopLevel() {
+        let local = BookFolder(name: "Talks")
+        let library = Fixtures.library(folders: [local])
+        let parent = UUID(), child = UUID(), grandchild = UUID()
+        let early = [
+            Fixtures.entry(.folder(child, .presence), .bool(true), wall: 2),
+            Fixtures.entry(.folder(child, .name), .string("talks"), wall: 2),
+            Fixtures.entry(.folder(child, .parent), SyncValueCoding.id(parent), wall: 2),
+            Fixtures.entry(.folder(grandchild, .presence), .bool(true), wall: 3),
+            Fixtures.entry(.folder(grandchild, .name), .string("Short"), wall: 3),
+            Fixtures.entry(.folder(grandchild, .parent), SyncValueCoding.id(child), wall: 3),
+        ]
+        let waiting = apply(early, to: library)
+        XCTAssertEqual(waiting.library, library)
+        XCTAssertTrue(waiting.entriesToRecord.isEmpty)
+        XCTAssertTrue(waiting.appliedKeys.isEmpty)
+        let landed = apply(early + [
+            Fixtures.entry(.folder(parent, .presence), .bool(true), wall: 1),
+            Fixtures.entry(.folder(parent, .name), .string("Archive"), wall: 1),
+        ], to: waiting.library)
+        XCTAssertEqual(Set(landed.library.folders.map(\.fullPath)), [
+            "Talks", "Archive", "Archive/talks", "Archive/talks/Short",
+        ])
+        XCTAssertTrue(landed.entriesToRecord.isEmpty)
+    }
+
     /// A third device's fold can arrive before the survivor's name (B110).
     /// Losing the old row now would discard both its settings and its child path.
     func testFoldWaitsForTheSurvivingFolder() {

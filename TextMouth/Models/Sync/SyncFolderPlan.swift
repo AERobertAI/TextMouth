@@ -72,7 +72,7 @@ struct SyncFolderPlan {
     init(library: Library, entries: [SyncKey: SyncEntry]) {
         let index = SyncFolderIndex(library.folders)
         collectNodes(library: library, index: index, entries: entries)
-        waitForMissingSurvivors()
+        waitForMissingDestinations(index: index)
         for id in sortedLiveIDs() { parentOf[id] = nearestLiveAncestor(of: id) }
         cutCycles()
         raiseDeepFolders()
@@ -180,23 +180,37 @@ struct SyncFolderPlan {
         }
     }
 
-    /// The device that saw two folders can send their fold before the
-    /// survivor's own device has sent its rows. Keep the local folder,
-    /// children and settings until the chain has a known destination.
-    private mutating func waitForMissingSurvivors() {
-        for node in nodes.values where node.existing != nil && node.foldedInto != nil {
-            var next = node.foldedInto
-            var seen = Set<UUID>()
-            while let id = next, seen.insert(id).inserted {
-                guard let target = nodes[id], target.isLive || target.isRemoved else {
-                    nodes[node.id]?.isLive = true
-                    nodes[node.id]?.isRemoved = false
-                    nodes[node.id]?.foldedInto = nil
-                    appliedKeys.remove(.folder(node.id, .presence))
-                    break
-                }
-                next = target.foldedInto
+    /// A fold or a move can arrive before its destination. Putting a
+    /// child at the top level meanwhile could fold it into an unrelated
+    /// folder there and publish that removal. Wait for the entire path.
+    private mutating func waitForMissingDestinations(index: SyncFolderIndex) {
+        // Follow dependencies backwards so each descendant waits once.
+        // Complete cycles still go through the normal cycle rule below.
+        var dependents: [UUID: [UUID]] = [:]
+        var waiting: [UUID] = []
+        for node in nodes.values where node.isLive || node.foldedInto != nil {
+            guard let destination = node.foldedInto ?? node.parent else { continue }
+            if let target = nodes[destination], target.isLive || target.isRemoved {
+                dependents[destination, default: []].append(node.id)
+            } else {
+                waiting.append(node.id)
             }
+        }
+        while let id = waiting.popLast() {
+            waiting.append(contentsOf: dependents.removeValue(forKey: id) ?? [])
+            guard var node = nodes[id] else { continue }
+            // Keep the local path and settings if we have them. A new
+            // folder and the books in it all wait for the next apply.
+            if let old = node.existing {
+                node.name = old.name
+                node.parent = index.id(atPath: old.parentPath)
+                node.parentStamp = nil
+            }
+            node.isLive = node.existing != nil
+            node.isRemoved = false
+            node.foldedInto = nil
+            nodes[id] = node
+            appliedKeys.subtract([.folder(id, .presence), .folder(id, .name), .folder(id, .parent)])
         }
     }
 
