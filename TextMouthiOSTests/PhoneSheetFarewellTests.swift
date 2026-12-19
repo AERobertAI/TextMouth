@@ -174,7 +174,9 @@ final class PhoneSheetFarewellTests: XCTestCase {
             VoiceOverAnnouncer.results = original
             PhoneAnnouncer.schedule = previous
         }
-        var current = true
+        let reader = makeReader()
+        defer { reader.close() }
+        let current = PhoneAnnouncer.atPlace(of: reader)
         var finish: (@MainActor (Bool) -> Void)?
         PhoneAnnouncer.schedule = { _, work in work() }
         VoiceOverAnnouncer.results = AnnouncementResults(
@@ -186,14 +188,14 @@ final class PhoneSheetFarewellTests: XCTestCase {
         let words = "Jumped to page 12."
         let before = VoiceOverAnnouncer.recordedAnnouncements.count
         farewell.keep([words])
-        farewell.sheetDidClose { current }
-        farewell.sheetDidClose { current }
+        farewell.sheetDidClose(whileCurrent: current)
+        farewell.sheetDidClose(whileCurrent: current)
         let closed = expectation(description: "the closing delay elapsed")
         closed.assertForOverFulfill = false
         VoiceOverAnnouncer.afterSheetCloses { closed.fulfill() }
         wait(for: [closed], timeout: 10)
         finish?(false)
-        current = false
+        reader.currentCharacterOffset += 1
         finish?(false)
         let posts = VoiceOverAnnouncer.recordedAnnouncements.dropFirst(before).filter { $0.message == words }
         XCTAssertEqual(posts.map(\.priority), [.low, .low])
