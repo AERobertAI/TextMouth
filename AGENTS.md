@@ -27,15 +27,17 @@ The orchestrator's own rules are in [Orchestrating TextMouth's agents](docs/agen
   Only the orchestrator pushes main and its version tags, and only at a version bump it judges a fairly stable release: a green full Mac suite on that tree, `make check` passed, and nothing private in the commits (no path under `build/`, `humanQuestions/`, or `humanReports/`).
 - `github_run.py`'s workflow guard is on: a change to `.github/workflows/` or `.github/actions/` runs on `TestBuild` only after it is on GitHub's main, so it ships with a release push after an outside review.
 - Nothing on this Mac may start an iPhone simulator: the iPhone tests run on GitHub, and `make typecheck-ios` needs only Xcode's SDK.
-- Never read or write the user's live library at `~/.TextMouth` from a test or an experiment; copy what a test needs into its own sandbox, and read its logs only for a diagnosis.
-- Never search from `/` or the home folder (`find`, `mdfind`, `du`, `ls -R`): it walks the user's Downloads, Documents, and cloud drives and puts macOS privacy prompts on their screen.
-- No path specific to this Mac goes in a tracked file, at the user's request: not the home folder, not the repository's location under it, not Claude Code's session or project folders, and not `$TMPDIR`'s folder.
-  This holds for code, tests, docs, and commit messages alike, since the repository is public.
-  Tools find the main checkout through git's common directory, and test fixtures use made-up paths such as `/Users/reader`.
+- Never read or write the user's live library at `~/.TextMouth` from a test or an experiment; copy what a test needs into its sandbox, and read its logs only to diagnose.
+- Never search from `/` or the home folder (`find`, `mdfind`, `du`, `ls -R`): it walks the user's folders and cloud drives and puts privacy prompts on their screen.
+- No path specific to this Mac goes in a tracked file: not the home folder, the repository's location, Claude Code's folders, or `$TMPDIR`'s.
+  This holds for commit messages too, since the repository is public.
+  Tools find the main checkout through git's common directory, and fixtures use made-up paths such as `/Users/reader`.
   Briefs and `build/` are gitignored and stay on the Mac.
 - A new feature's missing iPhone half holds the release, unless a limit of iOS or the user's decision explains it; the changelog says which.
   Every other iPhone gap, however old, is a P1 issue as soon as it's found: post it on the board.
-- Never play, probe, or decode Ogg through Apple's frameworks in a test or an experiment: its Vorbis decoder locked up in `AVPlayer` once and took the Mac down; `make lint-ogg` flags new calls.
+- Never play, probe, or decode Ogg through Apple's frameworks in a test or an experiment: its Vorbis decoder once took the Mac down; `make lint-ogg` flags new calls.
+- Never call a system service in a loop on this Mac (preferences, audio, speech, accessibility): one such experiment cost the user all speech.
+  Run it on GitHub.
 - Only the orchestrator merges into `main`, with `git merge --no-ff` and only after the full hosted suite is green on the merged tree; the project `CLAUDE.md` otherwise forbids merging.
   Every merge is recorded in the TODO, closes its issues (`record-merge.py --close`), and is described in the pages under `docs/` by a documentation pass.
 - Follow `CLAUDE.md`'s Code Style, Git Workflow, and Accessibility; each commit has a test, and every control is keyboard-operable with every value spoken.
