@@ -222,6 +222,48 @@ struct LibraryIndexSandbox {
     }
 }
 
+/// Empties, as each test ends, the library all hosted tests of a process
+/// share (B85).
+///
+/// Every library model a test makes saves into that one library, even a
+/// model made without its services, and a reader saves its place as it
+/// closes. So most tests that open a reader left their book in the index,
+/// with a file that never was or is long gone. The next library a test
+/// started found the book there, could not move it into a package, and began
+/// with an alert about it, and whatever that test itself had to show waited
+/// behind the alert. Which book it met hung on the order the tests ran in.
+/// Emptied as each test ends, the library is to every test what it is to one
+/// that runs alone.
+///
+/// A class whose tests share an index therefore stages it before each of
+/// them, in `setUp()`, never once for all of them. The Mac's test bundle
+/// registers the observer (`TextMouthTestBundle`).
+///
+/// `@unchecked Sendable`: XCTest reports to observers on the main thread,
+/// where `sawBundleStart` alone is set.
+final class SharedLibraryReset: NSObject, XCTestObservation, @unchecked Sendable {
+    /// The observer the principal class registers.
+    static let shared = SharedLibraryReset()
+
+    /// Whether XCTest reported the start of the bundle to this observer,
+    /// which proves the principal class registered it.
+    private(set) var sawBundleStart = false
+
+    func testBundleWillStart(_ testBundle: Bundle) {
+        sawBundleStart = true
+    }
+
+    func testCaseDidFinish(_ testCase: XCTestCase) {
+        // A test of an index that cannot be read may leave its writes held.
+        LibraryPersistenceService.resumeIndexWrites()
+        // In place of a save still waiting, which would land during the next
+        // test. Written as the app writes it, so that the service's memory of
+        // the file's bytes stays right; an index that holds no books already
+        // is not written again.
+        LibraryPersistenceService.saveAndWait(Library())
+    }
+}
+
 extension XCTestCase {
     /// Gives a debounced library save (0.5 seconds) time to fire, so a test can
     /// show that a save which must not happen really did not happen.

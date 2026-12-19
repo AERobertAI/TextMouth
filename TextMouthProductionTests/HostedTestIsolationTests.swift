@@ -632,6 +632,44 @@ final class HostedTestIsolationTests: XCTestCase {
         return window
     }
 
+    // MARK: - The Shared Library (B85)
+
+    /// A book a test leaves in the library all tests share is gone once that
+    /// test has ended, whether its save reached library.json or still waits,
+    /// as a closing reader's does: the next library a test starts holds no
+    /// book of another's, and has no alert to begin with.
+    func testABookLeftInTheSharedLibraryIsGoneOnceItsTestEnds() {
+        XCTAssertTrue(SharedLibraryReset.shared.sawBundleStart, "the test bundle did not register the observer")
+        let saved = Book(title: "Saved", format: .txt, filePath: "/nonexistent/saved.txt", md5Hash: "left-saved")
+        let waiting = Book(title: "Waiting", format: .txt, filePath: "/nonexistent/waiting.txt", md5Hash: "left-waiting")
+        LibraryPersistenceService.save(Library(books: [saved]))
+        LibraryPersistenceService.flushPendingSave()
+        XCTAssertEqual(LibraryPersistenceService.load().library?.books.map(\.title), ["Saved"], "the first book was never left")
+        LibraryPersistenceService.save(Library(books: [saved, waiting]))
+
+        SharedLibraryReset.shared.testCaseDidFinish(self)
+
+        XCTAssertEqual(LibraryPersistenceService.load().library?.books.map(\.title), [], "a book stayed")
+        // Writes whatever save still waits, as its half second would.
+        LibraryPersistenceService.flushPendingSave()
+        XCTAssertEqual(LibraryPersistenceService.load().library?.books.map(\.title), [], "the waiting save came after")
+    }
+
+    /// An index a test damaged, and left with its writes held, takes the
+    /// saves of the tests after it again, and holds no books.
+    func testADamagedSharedIndexIsMendedOnceItsTestEnds() throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        addTeardownBlock { sandbox.restore() }
+        try sandbox.stage(.truncated, at: sandbox.indexURL)
+        XCTAssertNil(LibraryPersistenceService.load().library, "the damaged index was read")
+        XCTAssertTrue(LibraryPersistenceService.areIndexWritesSuspended, "its writes were not held")
+
+        SharedLibraryReset.shared.testCaseDidFinish(self)
+
+        XCTAssertFalse(LibraryPersistenceService.areIndexWritesSuspended)
+        XCTAssertEqual(LibraryPersistenceService.load().library?.books.map(\.title), [])
+    }
+
     // MARK: - Sandbox Lifetime (PERF26)
 
     /// The bundle's principal class registered the sandbox cleanup, and
