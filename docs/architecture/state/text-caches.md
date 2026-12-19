@@ -166,7 +166,9 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   Only a compound-file Word document older than Word 6, the one thing textutil still reads since 0.4.1, has such a run; an own reading makes no second run, so its book is never noted this way.
   The launch's batch also stamps a book whose content.md it keeps, through BookTextEditSessions.settleKeptText.
   A book whose file is refused, or gone from its folder, is stamped (`PageReaderVersions.refusalStamp(for:)`, or `Book.refusedReadingNote(stampedBefore:)` when it has no `content.md` here).
-  It is not read again until its reader's version or the file (size or modification time) changes; a failure that may pass, or a DAISY or BARD braille book kept as a folder, stamps nothing (`RereadFailure`, `ReaderRefusal`).
+  With text, the stamp keeps the failed source's fingerprint.
+  Without it, the note depends on the cache and page reader versions, source size and modification time or absence, and reading choices.
+  `RereadFailure` leaves temporary errors, empty files and refusals of a loose DAISY or braille package's entry file unstamped for the next launch.
   A fix that lets a reader take a file it refused must raise that reader's version.
   An analysis that carries none leaves the record's own (Book.applyContentAnalysis): an analysis says nothing about which page reader wrote content.md.
 
@@ -184,7 +186,7 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   The file's text with pages, which a batch stopped before its commit leaves, only has its record stamped.
   Any other text, which nothing can tell from an edit made before B12-OCT, is copied beside content.md as `content.md.edited-<UTC time>` (PageUpgradeCopies, through BookTextEditSessions.keepCopy), logging PAGES_REPLACED_TEXT, and read again with pages, its places relocated.
   When no copy can be made, it is kept, recorded as edited (Book.editedText, B12-OCT) and stamped, logging PAGES_SKIPPED_CHANGED_TEXT.
-  A book whose file is refused or gone is stamped (`PageReaderVersions.refusalStamp(for:)`) and logged as `TEXT_CACHE_FAILED`; a passing failure stamps nothing and is tried again at each launch.
+  `leftUnread` logs `TEXT_CACHE_FAILED` with the reason and the launch's retry decision.
   A read with pages whose textutil run failed never matches: a content.md changed since its record is then left unstamped for the next launch (PAGES_DEFERRED).
   A changed source, or a content.md changed since its record that is not the text with pages, is left to the stale-cache and FR05 checks.
   A book a reader has open gets its new text handed over (ST01): the batch reads open books first (LibraryViewModel.openBooksFirst(_:open:)).

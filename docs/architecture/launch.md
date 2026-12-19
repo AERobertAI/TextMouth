@@ -70,10 +70,8 @@ An unreadable index skips all of this and enters recovery instead (see [Index-wr
 <!-- id: background-book-maintenance; keys: Books Finished, metadata refresh, text anchors, statistics, hand-edited title, caches; src: TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/RereadJournal.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+TextAnchors.swift, TextMouth/ViewModels/LibraryViewModel+ManifestEdits.swift, TextMouth/Services/BookManifestEditing.swift, TextMouth/Services/ReadingStatsService.swift -->
 
 LibraryViewModel then brings every book up to date in the background (updateContentCachesAndStatistics).
-Its first step, on the calling thread before any pass or reader looks at a book's text, is settleStoppedRereads.
-A re-read from Book Information or a batch that a stop left half-way has its book put back as it was (RereadJournal; see [Kept texts, re-reads, and edited text](state/text-caches-rereads-edits.md)).
-It does so after the metadata refresh: the words of places saved before anchors (captureMissingTextAnchors, T06's branch B), then every book's text cache, and after that its statistics.
-A book whose file is refused or gone is tried once for each version of its reader; one whose failure may pass, at each launch.
+Before any background pass or reader looks at the text, `settleStoppedRereads(access:)` recovers [interrupted writes](state/text-caches-rereads-edits.md) on the calling thread.
+After the metadata refresh, `captureMissingTextAnchors` finds the words of places saved before anchors, followed by the [text cache checks](state/text-caches.md) and then statistics.
 It leaves books whose files are in the cloud as they are.
 The batch finds the books whose caches need work off the main thread (booksNeedingCacheUpdate, on a utility queue), and starts on the main actor once it has them.
 Once that maintenance has ended, and only when the statistics were read from their file (ReadingStatsService.statsReadFromFile), the library puts each book Books Finished counts whose row reads 100 percent (99.5 or more, rowsHundredPercent) exactly at its end.

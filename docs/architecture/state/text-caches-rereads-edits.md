@@ -117,9 +117,11 @@ Reading a book again in another encoding (encodingchoice): the one-book form of 
   It is there from before the re-read replaces content.md until the record is written or everything is put back.
   LibraryViewModel.settleStoppedRereads(access:) runs first in updateContentCachesAndStatistics, before any pass or reader looks at a book's text.
   For each journal a stop left (RereadJournal.leftovers, never one of a re-read under way), recover(_:access:) asks the record: when its fingerprint of content.md is that of the content.md there, the book is whole and only the journal goes.
+  For a batch, recovery also leaves a later edit intact when the text on disk differs from `Record.batchDigest`.
   Otherwise both files are put back (PackageFileBeforeInstall.putBackWhateverIsThere), and the copies of the old text kept for the places since the journal began go with them (PlaceSnapshot), so no place is moved to a text that is gone.
   A journal stays when the text or the record is only in the cloud, and when its book is not in the library that opened.
-  A batch reread writes a journal for each book too (`Record.batchDigest`): on a failed record save it rolls back, and at the next launch `recover(_:access:)` puts the old text back only over the bytes that batch wrote, leaving any edit saved since intact.
+  A batch journals local text before replacing it and rolls back on a failed record save.
+  `RereadJournal.leftovers()` orders interrupted writes newest first so each recovery sees the text the next write replaced.
   One REREAD_JOURNAL line in the storage log names the title.
   A book whose two files can't be kept so is not read again (TextEncodingWording.failedRefusal).
 

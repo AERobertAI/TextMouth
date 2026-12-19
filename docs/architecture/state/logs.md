@@ -142,7 +142,7 @@ The diagnostic logs.
   - BOOK_EXPORT and BOOK_EXPORT_FAILED, for how an export ended and each file it couldn't write;
   - TEXT_EDIT_ADOPTED, TEXT_EDIT_REFUSED, TEXT_EDIT_SOURCE_CHANGED, and TEXT_EDIT_FAILED, for an edit taken, refused, left because the book's own file or its transcript changed too, or one that couldn't be read or committed;
   - TEXT_EDIT_HELD, for a rebuild refused over an edit not taken;
-  - TEXT_CACHE_FAILED, for a book's text that couldn't be made: its title, what comes next, and why;
+  - `TEXT_CACHE_FAILED`, with the title, the reason the text couldn't be made and, for a launch failure, when to retry;
   - and TEXT_EDIT_KEPT, for text kept aside before a rebuild, or a transcript's text written again, replaced it.
 - The Move sheet: MOVE_SHEET_SHOWN, each time the Move to Folder or Move to Library sheet appears (MoveFolderSheet.shownLine(command:places:items:)), with the command, how many places it lists, and how many items it moves, never a title or a path.
 - Markdown nesting: MARKDOWN_NESTING_KEPT_RAW, once for each parse of a content.md in which chapters nest too deeply to read and are kept as written, with counts only ("2 of 40 chapters nest too deeply to read and are kept as written").

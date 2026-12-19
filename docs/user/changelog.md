@@ -272,13 +272,15 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - See [What VoiceOver hears](import-progress-and-errors.md#what-voiceover-hears) and [The Nothing Imported alert](import-progress-and-errors.md#the-nothing-imported-alert).
 
 ### Unreadable books and Redo Text Extraction
-- On the Mac and the iPhone, a book whose file is damaged, protected, or missing is no longer read again at every launch.
-  Before, TextMouth tried to read it again every time you opened the app.
-  A book whose failure may pass, such as a disconnected drive or a full disk, is still tried again at each launch.
-- If TextMouth stops while it is reading a book's text again, the book keeps its earlier text.
-  Before, the new text could be taken for an edit of yours, and the book was then never read again by itself.
-- On the Mac, Redo Text Extraction… (in Settings under Storage, Library Maintenance) now says how many books it couldn't read again, and names up to three.
-  Their text stays as it was, and the debug log says why for each.
+- When the Mac or iPhone checks for updated text at launch, it can now recognize a missing file or one it has already refused as damaged or protected.
+  Before, it tried the same file every time you opened the app.
+  It still tries again after a temporary problem such as a full disk.
+- If TextMouth stops halfway through saving new text during a library update, the next launch restores the earlier text and respects later edits.
+  Before, TextMouth could mistake its own unfinished work for your edit and skip future updates to that book.
+- On the Mac, in Settings under Storage, Library Maintenance, choose Redo text extraction.
+  It used to finish without telling you which books it couldn't read.
+  Now it gives the count and up to three titles, and the debug log gives each reason.
+  Those books keep their text.
 - See [Redo Text Extraction](settings-storage.md#redo-text-extraction) and [How the launch that adds pages treats your text](book-packages.md#how-the-launch-that-adds-pages-treats-your-text).
 
 ### Removing books while sync is on
