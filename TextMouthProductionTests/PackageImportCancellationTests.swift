@@ -274,6 +274,49 @@ final class PackageImportCancellationTests: XCTestCase {
         }
     }
 
+    /// A provider that can stop the copy of one track, leaving all other
+    /// reads alone. No audio decoder or disk pressure is needed.
+    private struct TalkingBook: DAISYFileProvider {
+        let stoppedPath: String
+        let failure: Error
+
+        /// Include a file outside the reading order for the remaining pass.
+        func listFiles() -> [String] { DAISYPackageFixtures.navigationBookFiles + ["extra.mp3"] }
+
+        /// Read the navigation and SMIL files of the fixture.
+        func readFile(at path: String) throws -> Data {
+            guard let text = DAISYPackageFixtures.navigationBook[path] else { throw DAISYParserError.missingContent(path) }
+            return Data(text.utf8)
+        }
+
+        /// Fail only at the path under test.
+        func copyFile(at path: String, to destination: URL) throws {
+            if path == stoppedPath { throw failure }
+            try Data().write(to: destination)
+        }
+    }
+
+    /// Cancel and a full disk must escape both passes through a DAISY
+    /// book's audio files. A missing source track remains recoverable.
+    func testDAISYAudioCopyPreservesCancelAndFullDisk() throws {
+        for path in ["audio/part1.mp3", "extra.mp3"] {
+            /// Give each conversion a fresh destination so no copy is skipped.
+            func convert(_ error: Error) throws {
+                _ = try DAISYAudioConverter.convert(
+                    from: TalkingBook(stoppedPath: path, failure: error), version: .daisy202,
+                    toDirectory: makeSandboxDirectory("TalkingBook")
+                )
+            }
+            XCTAssertThrowsError(try convert(ImportCancelled())) { XCTAssertTrue($0 is ImportCancelled, path) }
+            let budget = ArchiveBudgetError.tooManyEntries(count: 2, limit: 1, withNestedArchives: false)
+            XCTAssertThrowsError(try convert(budget)) { XCTAssertEqual($0 as? ArchiveBudgetError, budget, path) }
+            XCTAssertThrowsError(try convert(CocoaError(.fileWriteOutOfSpace))) {
+                XCTAssertTrue(ErrorLogDescription.isOutOfSpace($0), path)
+            }
+            XCTAssertNoThrow(try convert(DAISYParserError.missingContent(path)), path)
+        }
+    }
+
     /// What a DAISY book can do without, it reads past when damaged, never
     /// when cancelled: the SMIL file that orders two texts, the head of a
     /// text on its own, and either book's list of its own files, for which a
