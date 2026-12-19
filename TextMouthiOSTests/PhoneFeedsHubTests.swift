@@ -104,6 +104,7 @@ final class PhoneFeedsHubTests: XCTestCase {
         let model = library(folders: ["Moved"])
         var environment = FeedEnvironment.app
         environment.records = .folder(try makeSandboxDirectory("Tap"))
+        environment.preferences = makeSandboxedPreferences("Tap")
         environment.finishedBooksSource = nil
         let center = FeedCenter(environment: environment)
         model.feedEngine = center
@@ -120,10 +121,10 @@ final class PhoneFeedsHubTests: XCTestCase {
         center.store.add(FeedRecord(feed: feed))
         await center.store.flush()
         await center.store.load()
-        await Task.yield()
-        hub.offerAlert(in: model)
+        drainMainQueue()
+        XCTAssertEqual(paths, ["Moved"])
         hub.open(target, requestID: "tap", in: model) { paths.append($0) }
-        hub.offerAlert(in: model)
+        drainMainQueue()
         XCTAssertEqual(paths, ["Moved"])
     }
 

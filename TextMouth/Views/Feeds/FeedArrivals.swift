@@ -29,22 +29,18 @@ struct FeedArrival: Equatable, Sendable {
 
     /// What each feed of `summary` brought, by title, leaving out the feeds
     /// that brought nothing; the items are read from `center`'s records.
-    @MainActor
-    static func arrivals(in summary: FeedRefreshSummary, center: FeedCenter) -> [FeedArrival] {
-        arrivals(in: summary, record: center.store.record(of:))
-    }
-
-    /// Recheck a delayed alert against the current rows on the phone. The
+    /// A phone can filter a delayed alert against the current rows. The
     /// Mac counts the original report even if a row has since gone.
+    @MainActor
     static func arrivals(
-        in summary: FeedRefreshSummary, record: (UUID) -> FeedRecord?,
-        including: ((Feed, FeedItem) -> Bool)? = nil
+        in summary: FeedRefreshSummary, center: FeedCenter,
+        including: (@MainActor (Feed, FeedItem) -> Bool)? = nil
     ) -> [FeedArrival] {
         summary.reports.compactMap { report in
             let ids = Set(report.newItemIDs)
             guard !ids.isEmpty else { return nil }
             // The record already has newest first. Walk it once per feed.
-            let items = record(report.feedID).map { current in
+            let items: [FeedItem] = center.store.record(of: report.feedID).map { current in
                 current.items.filter { ids.contains($0.id) && (including?(current.feed, $0) ?? true) }
             } ?? []
             if including != nil && items.isEmpty { return nil }

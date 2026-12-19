@@ -192,7 +192,7 @@ final class PhoneFeedsHub {
 
     /// Never announce a row played, opened, moved or removed while waiting.
     private static func arrivals(_ summary: FeedRefreshSummary, in center: FeedCenter) -> [FeedArrival] {
-        FeedArrival.arrivals(in: summary, record: center.store.record(of:)) { feed, item in
+        FeedArrival.arrivals(in: summary, center: center) { feed, item in
             feed.isSubscribed && item.deletedDate == nil && center.isNew(item, of: feed)
         }
     }
