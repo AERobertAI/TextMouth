@@ -132,16 +132,7 @@ private struct SyncApplier {
     /// Whether a book's removal mark stands: it is later than every other entry of the book.
     private func isRemoved(_ id: UUID) -> Bool {
         guard let mark = entries[.book(id, .presence)], mark.value == .null else { return false }
-        let later = (entriesOfBook[id] ?? [:]).values.contains { entry in
-            if case .book(_, .presence) = entry.key { return false }
-            // Only keeping a book is a sign it is wanted; stopping to keep it is not.
-            if case .book(_, .keep) = entry.key, entry.value != .bool(true) { return false }
-            // A bookmark or list place that was only removed is no sign the book lives. A Keep on
-            // All Devices that came later is one: a person wanted the book.
-            if entry.key.marksRemoval(entry.value) { return false }
-            return entry.stamp > mark.stamp
-        }
-        return !later
+        return !(entriesOfBook[id] ?? [:]).values.contains { $0.bringsBack(from: mark) }
     }
 
     /// Removes the books that were removed, changes the others, and adds the books other devices made.

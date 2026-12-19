@@ -247,6 +247,16 @@ struct SyncEntry: Codable, Equatable, Sendable {
         if stamp != other.stamp { return stamp > other.stamp }
         return SyncValueCoding.canonicalText(of: value) > SyncValueCoding.canonicalText(of: other.value)
     }
+
+    /// Whether this entry, of the same row, is a later word on it than its removal `mark`, so that the row lives.
+    func bringsBack(from mark: SyncEntry) -> Bool {
+        if case .book(_, .presence) = key { return false }
+        // Only keeping a book is a sign it is wanted; stopping to keep it is not.
+        if case .book(_, .keep) = key, value != .bool(true) { return false }
+        // A bookmark or list place that was only removed is no sign the book lives. A Keep on
+        // All Devices that came later is one: a person wanted the book.
+        return !key.marksRemoval(value) && stamp > mark.stamp
+    }
 }
 
 /// Every key's winning entry, and the last outbox file merged into them.

@@ -279,12 +279,13 @@ actor SyncEngine {
         launchHold.observeLaunch(baseline: baseline, now: projection)
         var changes = SyncMerge.changes(from: baseline, to: projection, hold: launchHold)
         // The rows the store has and this baseline doesn't: at launch they are copies from before it forgot them.
-        let newRows = Set(changes.keys.filter { isNewToBaseline($0) })
+        let newRows = Set(changes.keys.compactMap(\.rowPresence)).filter(isNewToBaseline)
+        let isNewRow = { (key: SyncKey) in key.rowPresence.map(newRows.contains) ?? false }
         if opening || isMergeUnsaved {
             var measured = baseline
             measured.absorb(SyncMerge.changesOfAMerge(
                 among: changes, in: library, feeds: feeds, held: heldContents(), winners: registers,
-                isByHand: { projection.byHand.contains($0) }, isNewRow: { newRows.contains($0) }
+                isByHand: { projection.byHand.contains($0) }, isNewRow: isNewRow
             ))
             changes = SyncMerge.changes(from: measured, to: projection, hold: launchHold)
             // A library just read from its file holds that merge for good. One that could not be saved can still lose
@@ -325,7 +326,7 @@ actor SyncEngine {
         let recorded = try append(ordered.map { key, value in
             PendingChange(
                 key: key, value: value, byHand: projection.byHand.contains(key),
-                recovering: joining || (joiningFeeds && key.feedID != nil) || (opening && newRows.contains(key)),
+                recovering: joining || (joiningFeeds && key.feedID != nil) || (opening && isNewRow(key)),
                 staysHere: staying.contains(key)
             )
         }, updatingBaseline: true)
@@ -340,10 +341,12 @@ actor SyncEngine {
         return SyncRecordResult(recorded: recorded, heldRemovals: heldBooks.count, heldFeedRemovals: heldFeeds.count)
     }
 
-    /// Whether `key` is about a row that lives in the store while the baseline knows no such row.
-    private func isNewToBaseline(_ key: SyncKey) -> Bool {
-        guard let presence = key.rowPresence, baseline.values[presence] == nil, let winner = registers.entries[presence] else { return false }
+    /// Whether the row that `presence` is about lives in the store, though perhaps only because a change made later
+    /// than its removal brought it back, while the baseline knows no such row.
+    private func isNewToBaseline(_ presence: SyncKey) -> Bool {
+        guard baseline.values[presence] == nil, let winner = registers.entries[presence] else { return false }
         return !presence.marksRemoval(winner.value)
+            || registers.entries.values.contains { $0.key.rowPresence == presence && $0.bringsBack(from: winner) }
     }
 
     /// The removals of one kind (`isKind`: the presence keys of books, or of feeds) that `changes`

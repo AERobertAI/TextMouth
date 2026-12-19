@@ -177,16 +177,21 @@ final class SyncTwoDeviceTests: XCTestCase {
         var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("two-devices-stopped-apply"))
         let talks = BookFolder(name: "Talks")
         let known = SyncTestFixtures.book(title: "Tide Tables", folderPath: talks.fullPath), other = SyncTestFixtures.book(title: "Harbor Signals")
-        var onMac = SyncTestFixtures.library(books: [known, other], folders: [talks])
+        let back = SyncTestFixtures.book(title: "Fog Bells")
+        var onMac = SyncTestFixtures.library(books: [known, other, back], folders: [talks])
         onMac.readingList.bookIDs = [known.id, other.id]
         try await world.mac.engine.record(library: onMac)
         for book in onMac.books { try await world.mac.engine.recordContent(SyncTestFixtures.content(of: book), for: book.id) }
         _ = try await world.sync(world.mac.engine, holding: onMac)
-        let shared = try await world.sync(world.phone.engine, holding: Library()).library
+        var shared = try await world.sync(world.phone.engine, holding: Library()).library
+        shared.removeBook(id: back.id)
+        try await world.phone.engine.record(library: shared)
 
-        // On the Mac: another title, another order, a folder deleted, and a new book with a voice the iPhone lacks.
+        // On the Mac: another title, another order, a folder deleted, and a new book with a voice the iPhone lacks. The
+        // book just deleted on the iPhone gets that voice too, which brings it back there.
         var new = SyncTestFixtures.book(title: "Signal Flags")
         new.localVoiceID = "only on the Mac"
+        onMac.books[2].localVoiceID = "only on the Mac"
         onMac.books[0].title = "Tide Tables, Revised"
         onMac.books[0].folderPath = ""
         onMac.folders = []
@@ -201,6 +206,7 @@ final class SyncTwoDeviceTests: XCTestCase {
         var merged = application.library
         merged.books += application.booksToAdd.map(\.book)
         XCTAssertEqual(merged.readingList.bookIDs, onMac.readingList.bookIDs)
+        XCTAssertEqual(Set(merged.books.map(\.id)), Set(onMac.books.map(\.id)))
         try world.restart(\.phone)
         merged.books[1].author = "Changed on the iPhone"
         let sent = try await world.phone.engine.record(library: merged)
@@ -210,7 +216,7 @@ final class SyncTwoDeviceTests: XCTestCase {
 
         _ = try await world.sync(world.phone.engine, holding: merged, voices: ["only on the iPhone"])
         let mac = try await world.sync(world.mac.engine, holding: onMac).library
-        XCTAssertEqual(mac.books.first { $0.id == new.id }?.localVoiceID, "only on the Mac")
+        for book in [new, back] { XCTAssertEqual(mac.books.first { $0.id == book.id }?.localVoiceID, "only on the Mac", book.title) }
         XCTAssertEqual(mac.books.first { $0.id == merged.books[1].id }?.author, "Changed on the iPhone")
         XCTAssertEqual(mac.readingList, onMac.readingList)
         XCTAssertEqual(mac.folders, [])
