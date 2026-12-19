@@ -1161,12 +1161,14 @@ extension LibraryViewModel {
         settling: Bool, access: MaintenanceFileAccess
     ) -> TextCacheUpdate {
         var update = TextCacheUpdate.summaryOnly(nil)
-        if settling, failure.isLasting {
+        if settling, let refusedSource = failure.refusedSource {
             if MarkdownCacheService.cacheExists(for: book) {
                 // Nil leaves the record's own page reader, for a book not behind in its pages.
                 let pageReader: String?? = PageReaderVersions.isDueForPages(book)
                     ? .some(PageReaderVersions.failedStamp(for: book.format)) : nil
-                update = .summaryOnly(settledText(of: book, pageReaderVersion: pageReader, access: access))
+                update = .summaryOnly(settledText(
+                    of: book, pageReaderVersion: pageReader, refusedSource: refusedSource, access: access
+                ))
             } else {
                 update.refusal = (book.id, book.refusedReadingNote(stampedBefore: failure == .missing ? nil : stamp))
             }
@@ -1532,10 +1534,11 @@ extension LibraryViewModel {
         of book: Book,
         pageReaderVersion: String??,
         recordingEdit: Bool = false,
+        refusedSource: FileFingerprint? = nil,
         access: MaintenanceFileAccess
     ) -> ContentAnalysisSummary? {
         BookTextEditSessions.shared.settleKeptText(
-            of: book, pageReaderVersion: pageReaderVersion, recordingEdit: recordingEdit, access: access
+            of: book, pageReaderVersion: pageReaderVersion, recordingEdit: recordingEdit, refusedSource: refusedSource, access: access
         )
         .map { ContentAnalysisSummary(committed: $0) }
     }

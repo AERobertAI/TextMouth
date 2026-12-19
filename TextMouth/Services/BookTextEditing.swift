@@ -706,6 +706,7 @@ final class BookTextEditSessions: Sendable {
         of book: Book,
         pageReaderVersion: String??,
         recordingEdit: Bool = false,
+        refusedSource: FileFingerprint? = nil,
         access: MaintenanceFileAccess
     ) -> Book? {
         boundary.perform(.contentAnalysis) { _ in
@@ -721,12 +722,9 @@ final class BookTextEditSessions: Sendable {
                 text, bookTitle: current.title, bookAuthor: current.author
             )
             let sourceURL = Self.sourceURL(of: current)
-            // A source that is gone is recorded as no file, so that it is read once it is back (B79).
-            let source: FileFingerprint? = switch access.presence(of: sourceURL) {
-            case .absent: .ofNoFile
-            case .inCloud: nil
-            case .present: access.isDataless(sourceURL) ? nil : FileFingerprint(of: sourceURL, hasher: access.hasher)
-            }
+            // Keep the fingerprint verified at refusal, including the sentinel for a missing file.
+            // Never hash a replacement and associate it with the failed read of its predecessor.
+            let source = refusedSource ?? (access.isInCloud(sourceURL) ? nil : FileFingerprint(of: sourceURL, hasher: access.hasher))
             let cache = FileFingerprint(stamp: cacheStamp, digest: access.hasher.digestOfData(bytes))
             let index = Self.takenIndex(of: parsed, for: current, source: source, cache: cache)
             // The record of the edit this text is travels with the analysis:

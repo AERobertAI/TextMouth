@@ -61,6 +61,20 @@ final class RefusedRereadTests: XCTestCase {
         }
     }
 
+    /// A replacement can arrive between classification and saving the old text. Only the
+    /// failed source may be fingerprinted, so the replacement is still due on the next pass.
+    func testAReplacementCannotInheritARefusal() throws {
+        let book = try makeBook("Replaced", file: Self.garbage)
+        let refusal = try XCTUnwrap(judgement(of: book)?.refusedSource)
+        try goodFile().write(to: book.bookFileURL, options: .atomic)
+        let row = try XCTUnwrap(BookTextEditSessions.shared.settleKeptText(
+            of: book, pageReaderVersion: .some(PageReaderVersions.failedStamp(for: .epub)),
+            refusedSource: refusal, access: .live
+        ))
+        XCTAssertEqual(row.textCacheFingerprint?.source, refusal)
+        XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live).map(\.id), [book.id])
+    }
+
     /// A book whose file is gone from its folder is looked for at one launch, keeps its text, and is read once the file is back, with
     /// a copy kept of the text it had meanwhile, which may have been the user's.
     @MainActor
@@ -195,7 +209,8 @@ final class RefusedRereadTests: XCTestCase {
             let book = try makeBook("Any \(format.rawValue)", format: format, file: Self.garbage)
             // A text file takes any bytes, so it may read.
             if let failure = judgement(of: book) {
-                XCTAssertEqual(failure, .refused, "\(format.rawValue): garbage")
+                let fingerprint = try XCTUnwrap(FileFingerprint(of: book.bookFileURL, hasher: .md5))
+                XCTAssertEqual(failure, .refused(fingerprint), "\(format.rawValue): garbage")
                 refused.insert(format)
             }
             try files.removeItem(at: book.bookFileURL)

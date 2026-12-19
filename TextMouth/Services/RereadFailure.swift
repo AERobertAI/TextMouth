@@ -15,12 +15,21 @@ enum RereadFailure: Equatable {
     /// The file is gone from the book's folder, which is there.
     case missing
     /// The reader refused the file as it is.
-    case refused
+    case refused(FileFingerprint)
     /// Anything else, which may pass by itself: a full disk, a Cancel, a volume that is away, a file not whole yet.
     case passing
 
     /// Whether nothing more is to be had of the file until it, or its reader, is another.
-    var isLasting: Bool { self == .missing || self == .refused }
+    var isLasting: Bool { refusedSource != nil }
+
+    /// The exact source the refusal applies to. Rechecking later could attach the refusal to a replacement.
+    var refusedSource: FileFingerprint? {
+        switch self {
+        case .refused(let source): source
+        case .missing: .ofNoFile
+        case .passing, .inCloud: nil
+        }
+    }
 
     /// Judges `error`, thrown while `book`'s file was read.
     /// - Parameters:
@@ -41,16 +50,16 @@ enum RereadFailure: Equatable {
             guard !Task.isCancelled, ImportCancellation.current?.isCancelled != true else { return .passing }
             guard let stamp else {
                 // The file must have been absent already. A volume going away or a file
-                // disappearing DURING a read is never evidence of a lasting refusal.
+                // disappearing during a read is never evidence of a lasting refusal.
                 guard ReaderRefusal.canMeanMissing(error), Self.isMissing(source), Self.isMissing(standIn),
                       access.presence(of: folder) == .present else { return .passing }
                 return .missing
             }
             guard stamp.byteCount > 0, ReaderRefusal.isLasting(error),
                   !((book.format == .daisy || book.format == .braille) && DAISYParser.isPackageEntryFile(source)),
-                  FileFingerprint(of: source, hasher: access.hasher)?.stamp == stamp,
+                  let fingerprint = FileFingerprint(of: source, hasher: access.hasher), fingerprint.stamp == stamp,
                   FileStamp(of: source) == stamp else { return .passing }
-            return .refused
+            return .refused(fingerprint)
         }
     }
 
