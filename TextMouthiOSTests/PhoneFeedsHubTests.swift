@@ -2,6 +2,7 @@ import Combine
 import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthFeeds
 
 /// What the iPhone adds to the feed reader (FR53, phase F1): the hub that opens
@@ -63,7 +64,7 @@ final class PhoneFeedsHubTests: XCTestCase {
         let now = Date()
         let url = try XCTUnwrap(URL(string: "https://example.org/articles"))
         let feed = Feed(feedURL: url, folderID: UUID(), subscribedDate: now.addingTimeInterval(-60))
-        let items = ["Off", "Away", "Denied", "Read", "Here"].map { FeedItem(id: $0, title: $0, firstSeen: now) }
+        let items = ["Off", "Away", "Denied", "Withdrawn", "Read", "Here"].map { FeedItem(id: $0, title: $0, firstSeen: now) }
         center.store.add(FeedRecord(feed: feed, items: items))
         /// Deliver an automatic report as the engine does at launch.
         func check(_ ids: [String]) {
@@ -85,6 +86,17 @@ final class PhoneFeedsHubTests: XCTestCase {
         await hub.posting?.value
         XCTAssertEqual(notices.notes.count, 1)
         hub.inBackground = { false }
+
+        // A listener can change their mind while the book is still going.
+        hub.isBusy = { true }
+        check(["Withdrawn"])
+        FeedSettings.refreshAlertPreference.write(false, to: environment.preferences)
+        hub.isBusy = { false }
+        hub.offerAlert(in: model)
+        XCTAssertFalse(model.showError)
+
+        // The next batch may only include items still new at presentation.
+        FeedSettings.refreshAlertPreference.write(true, to: environment.preferences)
         hub.isBusy = { true }
         check(["Read"])
         check(["Here"])
