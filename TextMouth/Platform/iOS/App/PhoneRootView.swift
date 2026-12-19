@@ -51,10 +51,8 @@ struct PhoneRootView: View {
                 }
         }
         .modifier(PhoneLibraryErrorAlert(library: model.library))
-        // Present once over the stack, including a reader reopened at launch.
-        .modifier(PhoneIndexRecoveryPresenter(library: model.library) {
-            if model.path.isEmpty { model.indexRecoveryClosed.send() }
-        })
+        // Once for the app, over whichever screen shows.
+        .modifier(PhoneIndexRecoveryPresenter(library: model.library) { model.indexRecoverySheetClosed() })
         .phoneImportPresentations(model)
         .phoneFeedPresentations(model)
         .phoneRecordingPresentations(model)
@@ -112,7 +110,9 @@ private struct PhoneIndexRecoveryPresenter: ViewModifier {
 private struct PhoneIndexRecoveryContents: View {
     @ObservedObject var library: LibraryViewModel
     @Binding var sheet: PhoneIndexRecovery
-    @AccessibilityFocusState private var resultFocused: Bool
+    /// Where VoiceOver's focus goes once the options have given way to the result.
+    private enum Focus: Hashable, Sendable { case result }
+    @AccessibilityFocusState private var focus: Focus?
 
     /// On success replace the options with a focusable, scrollable result.
     /// Closing this message cannot repeat the successful command.
@@ -122,14 +122,14 @@ private struct PhoneIndexRecoveryContents: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Text(result.message)
                         .phoneWholeWords()
-                        .accessibilityFocused($resultFocused)
+                        .accessibilityFocused($focus, equals: .result)
                     PhoneActionButton(title: PhoneAppWording.close, action: close)
                         .keyboardShortcut(.cancelAction)
                 }
                 .padding()
             }
             .accessibilityAction(.escape) { close() }
-            .onAppear { resultFocused = true }
+            .onAppear { PhoneListFocus.focus(Focus.result, state: $focus) }
         } else if let recovery = library.indexRecovery {
             LibraryIndexRecoverySheet(
                 recovery: recovery,

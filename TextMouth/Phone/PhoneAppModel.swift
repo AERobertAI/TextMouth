@@ -16,8 +16,8 @@ import TextMouthBase
 final class PhoneAppModel: ObservableObject {
     /// The library, loaded as this model is made.
     let library: LibraryViewModel
-    /// Only the visible Library receives this after the root's recovery
-    /// sheet closes. A reader reopened at launch keeps its own focus.
+    /// Asks the Library on screen to take VoiceOver's focus back, as the
+    /// index recovery sheet closes over it (`indexRecoverySheetClosed()`).
     let indexRecoveryClosed = PassthroughSubject<Void, Never>()
     /// The settings, read from config.json as this model is made.
     let settings: SettingsViewModel
@@ -44,6 +44,10 @@ final class PhoneAppModel: ObservableObject {
     /// leaving the screen keeps the query, its options, and its results, and
     /// opening it again shows them.
     private(set) lazy var librarySearch: LibrarySearchModel = PhoneLibrarySearch.makeModel(for: self)
+
+    /// Whether the reader's screen waits for the index recovery sheet to
+    /// close (`showReader()`).
+    private var readerAwaitsRecoverySheet = false
 
     /// Whether `startAfterFirstWindow()` has run: a scene that reconnects shows
     /// a first window of its own, in the same process.
@@ -133,8 +137,28 @@ final class PhoneAppModel: ObservableObject {
     }
 
     /// Shows the reader's screen, pushing it unless it is there.
+    ///
+    /// While the index recovery sheet asks what to do (B98), as at a launch
+    /// that opens the last book again, the screen waits for it to close. As
+    /// it arrives, the screen puts VoiceOver's focus on Play and says the
+    /// book's title: under the sheet, the listener could reach neither, and
+    /// would be left on no control once the sheet had closed.
     func showReader() {
+        readerAwaitsRecoverySheet = library.showIndexRecoveryOptions
+        guard !readerAwaitsRecoverySheet else { return }
         path = PhoneRoute.showingReader(on: path)
+    }
+
+    /// The index recovery sheet has closed: the reader's screen that waited
+    /// for it arrives, and otherwise the Library, when it is the one on
+    /// screen, takes VoiceOver's focus back.
+    func indexRecoverySheetClosed() {
+        if readerAwaitsRecoverySheet, session.reader != nil {
+            showReader()
+        } else if path.isEmpty {
+            indexRecoveryClosed.send()
+        }
+        readerAwaitsRecoverySheet = false
     }
 
     /// Closes the reader of the book `bookID`, as the audio editor asks
