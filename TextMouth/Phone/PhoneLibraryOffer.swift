@@ -264,10 +264,11 @@ enum PhoneLibraryAlert: Equatable {
         }
     }
 
-    /// The alert's message.
-    var message: String {
+    /// The alert's message. `syncIsOn` is whether sync is on as it is shown, which decides what the removal question
+    /// says of the Mac's library (`PhoneRowWording.removalReach(count:syncIsOn:)`).
+    func message(syncIsOn: Bool) -> String {
         switch self {
-        case .removal: return PhoneRowWording.removalMessage
+        case .removal: return PhoneRowWording.removalMessage(syncIsOn: syncIsOn)
         case .removeDownloadRefused(let refusal): return refusal.message
         }
     }
