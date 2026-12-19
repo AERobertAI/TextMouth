@@ -109,26 +109,6 @@ final class ImportEndUITests: TextMouthUITestCase {
         )
     }
 
-    /// VoiceOver's service and the record of what it says, under `place`, unless the run may not turn VoiceOver on.
-    @available(iOS 27.0, *)
-    private func voiceOver(place: String) throws -> (XCUIVoiceOverService, VoiceOverProbeRecord) {
-        try XCTSkipUnless(
-            ProcessInfo.processInfo.environment[VoiceOverProbeUITests.probeVariable] == "1", VoiceOverProbeUITests.skipReason
-        )
-        let service = XCUIDevice.shared.voiceOverService
-        try XCTSkipIf(service.isEnabled, VoiceOverProbeUITests.alreadyOnReason)
-        return (service, VoiceOverProbeRecord(place: place, budget: VoiceOverProbeUITests.budget))
-    }
-
-    /// Turns VoiceOver on until the test ends.
-    @available(iOS 27.0, *)
-    private func turnOn(_ service: XCUIVoiceOverService, record: VoiceOverProbeRecord) throws {
-        turnVoiceOverOffAtTheEnd(service, record: record)
-        guard record.action("enable", { try service.enable() }) else {
-            throw VoiceOverTestStopped(what: "VoiceOver did not start", lines: record.lines)
-        }
-    }
-
     // MARK: - Helpers
 
     /// Makes a book with New from Text…, opened from the Library: the same words each time, so a second is a copy.
