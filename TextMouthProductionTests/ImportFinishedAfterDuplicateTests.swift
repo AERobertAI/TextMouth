@@ -1240,6 +1240,27 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     }
 
     #if os(iOS)
+    /// Music or a book can keep the process alive for hours. An alert
+    /// with no announcement must sleep until the next activation too.
+    func testBackgroundAlertSleepsUntilActivationWithoutSpeech() {
+        let center = NotificationCenter()
+        model.observeTheListenersPlace(in: center)
+        model.listenerPlace = { .away }
+        var checks = 0
+        model.isScreenCovered = { checks += 1; return true }
+        model.presentAlert("The book could not be read.")
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(checks, 0)
+        XCTAssertFalse(model.showError)
+        XCTAssertTrue(model.importWordsToTell.isEmpty)
+
+        model.isScreenCovered = { false }
+        model.listenerPlace = { .library }
+        center.post(name: ListenerPlace.arrivalNotification, object: nil)
+        XCTAssertTrue(eventually(within: 10) { self.model.showError })
+        XCTAssertEqual(model.errorMessage, "The book could not be read.")
+    }
+
     /// A covered root cannot show either question. Once the editor closes,
     /// one answer at a time must lead to the waiting library alert.
     func testCoveredQuestionsTakeTurnsBeforeTheNextAlert() throws {

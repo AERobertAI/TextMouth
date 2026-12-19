@@ -728,7 +728,7 @@ extension LibraryViewModel {
         center.publisher(for: ListenerPlace.arrivalNotification)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                guard let self, !self.importWordsToTell.isEmpty else { return }
+                guard let self, !self.importWordsToTell.isEmpty || self.hasWaitingImportPresentation else { return }
                 self.bringWhatWaitsOnceClosed()
             }
             .store(in: &cancellables)

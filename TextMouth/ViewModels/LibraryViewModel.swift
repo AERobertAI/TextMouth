@@ -777,6 +777,12 @@ final class LibraryViewModel: ObservableObject {
         tellWhatImportsLeft()
     }
 
+    /// App activation wakes pending sheets and alerts too. Neither needs
+    /// a timer while another app is in front, even during audio playback.
+    var hasWaitingImportPresentation: Bool {
+        Self.alertAndQuestionsTakeTurns && (!waitingAlerts.isEmpty || isImportAsking)
+    }
+
     /// Shows the oldest message that waits, unless the alert shows one
     /// already or, on the iPhone, a question is asked or the screen is
     /// covered. Those right behind it under the same title come with it, a
@@ -784,14 +790,16 @@ final class LibraryViewModel: ObservableObject {
     /// files refused together take two presses of OK, not a hundred.
     private func presentWaiting() {
         guard !isAlertUp, phoneImportSheet == nil else { return }
-        if Self.alertAndQuestionsTakeTurns && isImportAsking {
-            guard !isScreenCovered() else { return waitForCoverToGo() }
+        let needsSheet = Self.alertAndQuestionsTakeTurns && isImportAsking
+        guard needsSheet || !waitingAlerts.isEmpty else { return }
+        if Self.alertAndQuestionsTakeTurns && listenerPlace() == .away { return }
+        guard !isScreenCovered() else { return waitForCoverToGo() }
+        if needsSheet {
             phoneImportSheet = needsPasswordSheet ? .password : .decision
             if needsPasswordSheet { announceCollectionQuestion() }
             return
         }
         guard let oldest = waitingAlerts.first else { return }
-        guard !isScreenCovered() else { return waitForCoverToGo() }
         let together = waitingAlerts.prefix { $0.title == oldest.title }
         waitingAlerts.removeFirst(together.count)
         // Release the slice's backing storage when the queue drains.
@@ -813,6 +821,8 @@ final class LibraryViewModel: ObservableObject {
         VoiceOverAnnouncer.afterSheetCloses { [weak self] in
             guard let self else { return }
             looksForCoverToGo = false
+            guard !waitingAlerts.isEmpty || hasWaitingImportPresentation else { return }
+            if Self.alertAndQuestionsTakeTurns && listenerPlace() == .away { return }
             if isScreenCovered() { waitForCoverToGo() } else { bringWhatWaitsOnceClosed() }
         }
     }
