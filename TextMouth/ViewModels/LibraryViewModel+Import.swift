@@ -521,15 +521,12 @@ extension LibraryViewModel {
         return hasAudio && !hasNonAudio
     }
 
-    /// Removes, off the main thread, the extraction directories that ZIP
-    /// imports interrupted by a crash or a forced quit left in this Mac's
-    /// Archive Extraction folder or the data directory's (TODO I05, FR02),
-    /// which can hold gigabytes nothing else removes. Startup calls it once;
-    /// a directory an import of this process is using, or another running
-    /// copy of TextMouth's, is never removed
-    /// (`ArchiveExtractionDirectory.removeLeftovers()`).
+    /// At startup, clear abandoned extraction directories and the temporary
+    /// ZIPs a quit left behind, off the main thread. Both sweeps leave
+    /// active imports alone, including another running copy's.
     func removeLeftoverArchiveExtractions() {
         DispatchQueue.global(qos: .utility).async {
+            ArchiveStandIn.removeLeftovers()
             ArchiveExtractionDirectory.removeLeftovers()
         }
     }

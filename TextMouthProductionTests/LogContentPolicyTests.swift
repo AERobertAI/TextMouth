@@ -395,6 +395,9 @@ final class LogContentPolicyTests: XCTestCase {
         // An EPUB's encryption list that could not be read, which so declares nothing (B28): why, in the
         // damage's or refusal's English sentence, which names the list by its path inside the book.
         "EPUB_ENCRYPTION_LIST_IGNORED",
+        // A temporary ZIP standing in for a RAR, 7z or tar archive that a launch left behind, removed at the
+        // next (B46): TextMouth's own name for the file and its size, never the archive's.
+        "ARCHIVE_STAND_IN_REMOVED",
         // Every other tag the debug log's events begin with.
         "ARCHIVE_EXTRACTION_LEFT", "ARCHIVE_EXTRACTION_REMOVED",
         "AUDIO_PLAYBACK_FAILED", "BOOK_FINISHED", "BUILD_IDENTITY", "CACHE_STALE", "CONFIG_FILE", "DAISY_INCOMPLETE_CONTENT",
