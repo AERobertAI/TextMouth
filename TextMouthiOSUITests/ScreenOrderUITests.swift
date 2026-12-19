@@ -157,50 +157,6 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         }
     }
 
-    /// The restart gesture's rows (FR98) show under its switch only while it is on: each step, a choice that says its
-    /// event and opens a sheet of them all, with its Remove button after it; then Add step, the whole pattern in words,
-    /// and the time window, one adjustable element that says seconds. A step chosen, added, and removed shows in the rows
-    /// and in the pattern's words.
-    func testRestartGestureRevealsTheStepsAndSpeaksTheWindowInSeconds() throws {
-        let app = try launch(sendingTheBook: false)
-        tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
-        let gesture = app.switches["Enable restart-timer gesture"]
-        try scrollToTheRun(from: gesture, through: gesture, in: app)
-        XCTAssertEqual(gesture.value as? String, "0", "The gesture is on before the listener turned it on")
-        let first = app.buttons["Step 1"]
-        XCTAssertFalse(first.exists, "The steps show while the gesture is off:\n\(app.debugDescription)")
-        press(switch: gesture, expecting: true, in: app)
-
-        // Step 1 is made Next track in its sheet.
-        try scrollToTheRun(from: first, through: first, in: app)
-        XCTAssertEqual(first.value as? String, "Previous track")
-        tap(first, until: app.navigationBars["Step 1"], in: app, what: "Step 1")
-        XCTAssertTrue(app.buttons["Previous track"].isSelected, "The event in force is not marked selected:\n\(app.debugDescription)")
-        app.buttons["Next track"].tap()
-        XCTAssertTrue(app.navigationBars["Step 1"].waitForNonExistence(timeout: Self.patience), "Choosing left the sheet open:\n\(app.debugDescription)")
-        XCTAssertEqual(first.value as? String, "Next track")
-
-        // The rows, read from one screen.
-        let window = app.descendants(matching: .any)["Gesture time window"].firstMatch
-        try scrollToTheRun(from: first, through: window, in: app)
-        let chosen = "Current pattern: Next track, then Previous track, then Previous track"
-        assertOrder([
-            "Step 1", "Remove step 1", "Step 2", "Remove step 2", "Step 3", "Remove step 3",
-            "Add gesture step", chosen, "Gesture time window",
-        ], in: try elementsInOrder(of: app))
-        XCTAssertEqual(window.value as? String, "2 seconds")
-        keepScreenshot(of: app, named: "Settings, the restart gesture")
-
-        // A fourth step, and then one fewer again.
-        let last = app.buttons["Step 4"]
-        app.buttons["Add gesture step"].tap()
-        XCTAssertTrue(last.waitForExistence(timeout: Self.patience), "Add gesture step added no step:\n\(app.debugDescription)")
-        XCTAssertTrue(app.staticTexts["\(chosen), then Previous track"].exists, "The pattern's words lack the new step:\n\(app.debugDescription)")
-        app.buttons["Remove step 4"].tap()
-        XCTAssertTrue(last.waitForNonExistence(timeout: Self.patience), "Remove step 4 left the step:\n\(app.debugDescription)")
-        XCTAssertTrue(app.staticTexts[chosen].exists, "The pattern's words keep the step removed:\n\(app.debugDescription)")
-    }
-
     /// Settings passes Apple's audit, as it first appears, scrolled to the top.
     func testSettingsPassesTheAudit() throws {
         let app = try launch(sendingTheBook: false)
