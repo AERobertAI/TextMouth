@@ -444356,7 +444356,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "W %@: %@"
+            "value" : "W „%@”: %@"
           }
         },
         "pt-BR" : {
@@ -444458,7 +444458,7 @@
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "شامل فیدها"
+            "value" : "گنجاندن فیدها"
           }
         },
         "fr" : {
@@ -444506,7 +444506,7 @@
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Inclusief feeds"
+            "value" : "Neem feeds mee"
           }
         },
         "pl" : {
@@ -444524,7 +444524,7 @@
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Включить ленты"
+            "value" : "Искать и в лентах"
           }
         },
         "sv" : {
@@ -444548,7 +444548,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Включити стрічки"
+            "value" : "Шукати й у стрічках"
           }
         },
         "ur" : {
@@ -447740,7 +447740,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Żadna książka w %@ nie ma tekstu do przeszukania."
+            "value" : "Żadna książka w „%@” nie ma tekstu do przeszukania."
           }
         },
         "pt-BR" : {
@@ -448832,7 +448832,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Folder %@ i jego podfoldery"
+            "value" : "Folder „%@” i jego podfoldery"
           }
         },
         "pt-BR" : {
@@ -448940,7 +448940,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Dossier ou vue affiché par la Bibliothèque"
+            "value" : "Dossier ou vue que la Bibliothèque affiche"
           }
         },
         "he" : {
@@ -449144,7 +449144,7 @@
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Widok %@"
+            "value" : "Widok „%@”"
           }
         },
         "pt-BR" : {
@@ -449414,7 +449414,7 @@
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "חיפוש ב"
+            "value" : "חיפוש בתוך"
           }
         },
         "hi" : {
@@ -449486,7 +449486,7 @@
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Şurada ara"
+            "value" : "Arama yeri"
           }
         },
         "uk" : {
@@ -449564,7 +449564,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Choisit toute la bibliothèque, ou le dossier ou la vue affiché par la Bibliothèque"
+            "value" : "Choisit toute la bibliothèque, ou le dossier ou la vue que la Bibliothèque affiche"
           }
         },
         "he" : {
