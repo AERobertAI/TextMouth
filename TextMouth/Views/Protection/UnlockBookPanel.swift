@@ -17,10 +17,14 @@ struct UnlockPromptState: Equatable {
     /// during which Unlock does nothing.
     var isWorking = false
 
-    /// One focus stop names the question (or refusal) and the field.
-    var importFieldLabel: String {
+    /// What the iPhone's password field is called when a panel comes up by
+    /// itself, for books being added or for an archive: its `question`, or
+    /// why the last password was refused, and the field. VoiceOver lands on
+    /// the field as the keyboard comes up, which cuts off words announced
+    /// with it, and a braille display shows the field.
+    func fieldLabel(asking question: String) -> String {
         if let failure { return SentenceWording.joined([failure, ProtectionWording.passwordLabel]) }
-        return SentenceWording.commaJoined([ProtectionWording.importHeading, ProtectionWording.passwordLabel])
+        return SentenceWording.commaJoined([question, ProtectionWording.passwordLabel])
     }
 }
 
@@ -76,8 +80,8 @@ struct UnlockBookPanel: View {
     @FocusState private var fieldFocused: Bool
 
     #if os(iOS)
+    /// Whether TextMouth is in front.
     @Environment(\.scenePhase) private var scenePhase
-    @AccessibilityFocusState private var passwordFocused: Bool
     #endif
 
     /// A long translation, large text and the keyboard must fit together.
@@ -86,12 +90,12 @@ struct UnlockBookPanel: View {
         ScrollView { panel }
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: scenePhase) { _, phase in
-                // Keep the question but never leave a revealed password
-                // in the switcher's snapshot or on an unattended screen.
-                if phase != .active {
-                    showsPassword = false
-                    typed = ""
-                }
+                // iOS keeps a picture of the screen for the app switcher,
+                // which must never show a password in plain text. What was
+                // typed stays, as dots: a look at Control Center would
+                // otherwise empty the field without a word, and Unlock
+                // would then do nothing.
+                if phase != .active { showsPassword = false }
             }
         #else
         panel
@@ -177,16 +181,6 @@ struct UnlockBookPanel: View {
         .onChange(of: state.wrongAttempts) { _, _ in
             typed = ""
             fieldFocused = true
-            #if os(iOS)
-            // iOS chooses first focus (B104). Return to the field only
-            // after a refusal, once its new label includes the reason.
-            if importLocked != nil {
-                passwordFocused = false
-                DispatchQueue.main.async {
-                    if scenePhase == .active { passwordFocused = true }
-                }
-            }
-            #endif
         }
         // The field is replaced when the password is shown or hidden: keep focus in it.
         .onChange(of: showsPassword) { _, _ in fieldFocused = true }
@@ -208,10 +202,7 @@ struct UnlockBookPanel: View {
         .accessibilityHint(ProtectionWording.passwordHint)
         .accessibilityIdentifier("unlock.password")
         #if os(iOS)
-        // Speak the reason with the field, so a separate announcement
-        // cannot be cut off by focus moving to the keyboard.
-        .accessibilityLabel(importLocked == nil ? ProtectionWording.passwordLabel : state.importFieldLabel)
-        .accessibilityFocused($passwordFocused)
+        .accessibilityLabel(heading.map { state.fieldLabel(asking: $0) } ?? ProtectionWording.passwordLabel)
         .privacySensitive()
         .textContentType(.password)
         .textInputAutocapitalization(.never)

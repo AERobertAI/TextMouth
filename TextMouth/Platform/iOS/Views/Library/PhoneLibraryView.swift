@@ -18,8 +18,6 @@ enum PhoneLibraryFocus: Hashable, Sendable {
     case newFolder
     /// Sort, in the bottom bar.
     case sort
-    /// The button that starts a file import.
-    case addToLibrary
     /// The title of the export card at the top of the list.
     case exportCard
     /// The Stop button of the export card, which goes when its export ends.
@@ -246,13 +244,6 @@ struct PhoneLibraryView: View {
             }
             ToolbarItemGroup(placement: .bottomBar) {
                 bottomBar
-            }
-        }
-        // Return to the picker button on the visible Library screen.
-        .onReceive(PhoneImportPresentations.passwordSheetClosed) { route in
-            let folder = rows.location.folderPath
-            if route == (folder.isEmpty ? nil : PhoneRoute.folder(path: folder)) {
-                requestFocus(.addToLibrary)
             }
         }
         // The export card appearing, ending, and being closed moves VoiceOver's focus.
@@ -490,7 +481,6 @@ struct PhoneLibraryView: View {
         }
         .accessibilityLabel(AddToLibraryWording.buttonLabel)
         .accessibilityHint(PhoneRowWording.addToLibraryHint)
-        .accessibilityFocused($focus, equals: .addToLibrary)
     }
 
     // MARK: - Sheets

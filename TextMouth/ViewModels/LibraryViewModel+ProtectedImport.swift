@@ -264,8 +264,8 @@ extension LibraryViewModel {
 extension View {
     /// Shows the question about protected books being added, and the
     /// questions of an archive being imported, as a sheet.
-    func importPasswordSheet(for libraryViewModel: LibraryViewModel, onDismiss: @escaping () -> Void = {}) -> some View {
-        modifier(ImportPasswordPresenter(libraryViewModel: libraryViewModel, onDismiss: onDismiss))
+    func importPasswordSheet(for libraryViewModel: LibraryViewModel) -> some View {
+        modifier(ImportPasswordPresenter(libraryViewModel: libraryViewModel))
     }
 }
 
@@ -277,7 +277,6 @@ extension View {
 /// beside it, it would never show, and the import would wait on it for good.
 private struct ImportPasswordPresenter: ViewModifier {
     @ObservedObject var libraryViewModel: LibraryViewModel
-    let onDismiss: () -> Void
 
     /// Bind both kinds of password question to one presentation.
     func body(content: Content) -> some View {
@@ -288,7 +287,7 @@ private struct ImportPasswordPresenter: ViewModifier {
             },
             // Only an answer settles it, as with the import questions.
             set: { _ in }
-        ), onDismiss: onDismiss) {
+        )) {
             Group {
                 if let request = libraryViewModel.importPasswordRequest {
                     UnlockBookPanel(
