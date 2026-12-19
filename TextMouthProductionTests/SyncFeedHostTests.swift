@@ -28,21 +28,32 @@ final class SyncFeedHostTests: XCTestCase {
         XCTAssertEqual(world.library.syncFeeds?.map(\.id), [show.id])
     }
 
-    /// An unreadable subscription is neither a deletion nor an invitation
-    /// to replace its local record. A complete reload resumes feed sync.
-    func testUnreadableFeedDefersSyncUntilACompleteRead() async throws {
+    /// A record that can't be read now is neither a deletion nor an invitation to replace it, so no feed syncs until
+    /// every record reads. One that reads and can't be decoded never will: the other feeds go on syncing, and what
+    /// brings this one back is their sync.
+    func testFeedsSyncUnlessARecordCantBeReadNow() async throws {
         let world = try FeedTestWorld(self, label: "SyncUnreadableFeed")
-        let show = try feed(in: world)
-        let file = FeedPaths.recordFile(of: show.id, in: world.recordsFolder)
-        try FileManager.default.createDirectory(at: world.recordsFolder, withIntermediateDirectories: true)
-        let future = Data(#"{"feed":"future"}"#.utf8)
-        try future.write(to: file)
+        let show = try feed(in: world), other = try feed(in: world, address: "https://sync.example/other.xml")
+        let files = FileManager.default, file = FeedPaths.recordFile(of: show.id, in: world.recordsFolder)
+        try files.createDirectory(at: world.recordsFolder, withIntermediateDirectories: true)
+        try FeedRecordCoding.encoder().encode(FeedRecord(feed: other)).write(to: FeedPaths.recordFile(of: other.id, in: world.recordsFolder))
+        // A folder in the record's place can't be read, as a file can't on a disk that doesn't answer.
+        try files.createDirectory(at: file, withIntermediateDirectories: false)
         await world.center.store.load()
         XCTAssertNil(world.center.syncFeeds)
-        XCTAssertEqual(try Data(contentsOf: file), future)
+
+        try files.removeItem(at: file)
+        let damaged = Data(#"{"feed":"damaged"}"#.utf8)
+        try damaged.write(to: file)
+        await world.center.store.load()
+        XCTAssertEqual(world.center.syncFeeds?.map(\.id), [other.id])
+        XCTAssertEqual(try Data(contentsOf: file), damaged)
+        let copies = try files.contentsOfDirectory(atPath: world.recordsFolder.path).filter { $0.hasPrefix(file.lastPathComponent + ".") }
+        XCTAssertEqual(copies.count, 1, "a copy is kept before the sync writes over it")
+
         try FeedRecordCoding.encoder().encode(FeedRecord(feed: show)).write(to: file)
         await world.center.store.load()
-        XCTAssertEqual(world.center.syncFeeds?.map(\.id), [show.id])
+        XCTAssertEqual(world.center.syncFeeds.map { Set($0.map(\.id)) }, [show.id, other.id])
     }
 
     /// A feed another device subscribed to gets a record here, its episodes out before it arrived not new.

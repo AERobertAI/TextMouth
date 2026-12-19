@@ -165,8 +165,10 @@ final class FeedStore: ObservableObject {
     /// The record files found only in the cloud, by feed ID, which
     /// `loadRecordsInCloud()` reads once they are on this Mac.
     private(set) var recordsInCloud: Set<UUID> = []
-    /// An incomplete directory must neither publish deletions nor receive
-    /// replacement records over files this version could not decode.
+    /// Whether the folder, or a record in it, could not be read this time.
+    /// The sync must not take such a feed for missing, and write a new record
+    /// over its own. One that reads and can't be decoded is another case: it
+    /// never will, a copy of it is kept, and the sync brings the feed back.
     private var incompleteRead = false
 
     /// A missing Feeds folder on first use is a complete empty set.
@@ -330,8 +332,8 @@ final class FeedStore: ObservableObject {
                 }
             case .unreadable(let reason):
                 unusable = (nil, reason)
+                result.incomplete = true
             }
-            result.incomplete = true
             SavedFile.preserveUnusable(
                 file,
                 bytes: unusable.bytes,
