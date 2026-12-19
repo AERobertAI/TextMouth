@@ -832,6 +832,64 @@ final class DOCXStructureTests: XCTestCase {
         XCTAssertEqual(reading.headings, ["1 Brake Pads"])
     }
 
+    // MARK: - Table Reading
+
+    /// Only marked content.md uses commas. A cell's words stay together,
+    /// empty cells add nothing, and the formatted walk measures the same text.
+    func testTableReadingFollowsTheCacheAcrossChapters() throws {
+        let source = """
+        <!-- chapter: Introduction -->
+        Notes.
+
+        <!-- chapter: Crossings -->
+        | Port | Quay | Fee | Time |
+        | --- | --- | --- | --- |
+        | **Alder** Quay | | 4.2! | 0.6 |
+        | | One berth | | |
+        | | | | |
+
+        # Tickets
+        """
+        for (prefix, separator) in [("", " "), (ContentMarkdown.tableMarker, ", ")] {
+            let markdown = prefix + source
+            let expected = "Port\(separator)Quay\(separator)Fee\(separator)Time\n\n"
+                + "Alder Quay\(separator)4.2!\(separator)0.6\n\nOne berth\n\nTickets"
+            let book = ContentMarkdown.parseMultiChapterMarkdown(markdown, bookTitle: "Routes", bookAuthor: "")
+            let formatted = try XCTUnwrap(ContentMarkdown.chapterWithStructure(in: markdown, at: 1, bookTitle: "Routes"))
+            XCTAssertEqual(book.chapters.map(\.text), ["Notes.", expected])
+            XCTAssertEqual(formatted.chapter.text, expected)
+            XCTAssertEqual(formatted.chapter.headings.first?.characterOffset, (expected as NSString).range(of: "Tickets").location)
+        }
+    }
+
+    /// A picture that begins a cell owns only its alternative text.
+    func testPictureRangeInATableStartsAfterTheComma() throws {
+        let source = "| Stop | Plan |\n| --- | --- |\n| Wharf | ![East lift](lift.png) |"
+        let chapter = try MarkdownDocParser.parseChapter(markdown: source, usesTableCommas: true)
+        let picture = try XCTUnwrap(chapter.pictures.first)
+        XCTAssertEqual(chapter.text, "Stop, Plan\n\nWharf, East lift")
+        XCTAssertEqual(picture.characterOffset, (chapter.text as NSString).range(of: "East lift").location)
+        XCTAssertEqual(picture.length, "East lift".utf16.count)
+    }
+
+    /// The HTML readers and nested Word tables write paragraphs. Only
+    /// a new extraction joins their nonempty cells with commas.
+    func testFlattenedRowsKeepParagraphsWithinTheirCells() throws {
+        let html = "<table><tr><td><p>Alder Quay</p></td><td> </td><td><p>4.2!</p></td><td></td></tr>"
+            + "<tr><td>One berth</td></tr></table>"
+        let table = Self.table(Self.row(
+            Self.cell(Self.paragraph("Alder"), Self.paragraph("Quay")),
+            Self.textCell(""), Self.textCell("4.2!"), Self.cell(Self.table(Self.row(Self.textCell("One berth"))))
+        ))
+        try TableExtraction.$current.withValue(TableExtraction()) {
+            let markdown = try HTMLToMarkdownConverter.convert(html)
+            XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown).text, "Alder Quay, 4.2!\n\nOne berth")
+            XCTAssertEqual(try HTMLParser.parse(html: html).chapters.first?.text, "Alder Quay, 4.2! One berth")
+            XCTAssertEqual(try read(body: [table]).spoken, "Alder Quay, 4.2!\n\nOne berth")
+        }
+        XCTAssertEqual(try read(body: [table]).spoken, "Alder Quay 4.2!\n\nOne berth")
+    }
+
     // MARK: - Nested Tables
 
     /// A table nested in a cell keeps its rows apart from the row holding

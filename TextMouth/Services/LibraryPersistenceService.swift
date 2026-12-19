@@ -702,6 +702,13 @@ enum LibraryPersistenceService {
     /// decision, which replaces the table the latest state holds; nil keeps
     /// it.
     ///
+    /// `tableReading` is how the content.md read its tables (B26), which a
+    /// generation that wrote them with commas passes
+    /// (`MarkdownCacheService.GeneratedCache.tableReading`), so the record
+    /// never holds that text beside a book that records spaces, and a
+    /// content.md lost later is read again alike. Nil keeps the latest
+    /// state's; nothing records spaces over commas.
+    ///
     /// The book returned holds what the record now holds of the three
     /// decisions, the encoding, the braille file code, and the braille table,
     /// even when the latest state it was merged into (a waiting snapshot, a
@@ -736,6 +743,7 @@ enum LibraryPersistenceService {
         brailleFileCode: String? = nil,
         brailleTable: BrailleTableDecision? = nil,
         htmlReading: HTMLReading? = nil,
+        tableReading: TableReading? = nil,
         webSource: WebSource? = nil
     ) throws -> Book? {
         guard !analyzed.tmbDirectoryName.isEmpty else { return nil }
@@ -783,6 +791,10 @@ enum LibraryPersistenceService {
             // article or the whole page, a decision like the three above.
             if let htmlReading {
                 merged.htmlReading = htmlReading
+            }
+            // How the new text's tables were read (B26), in the same write.
+            if let tableReading {
+                merged.tableReading = tableReading
             }
             // What a reload learnt of the book's web address (FR67), in
             // the same write as the text it brought.
@@ -961,8 +973,9 @@ enum LibraryPersistenceService {
     }
 
     /// `book` with the decisions the record just written holds, its text
-    /// encoding and who decided it, its braille file code, and its braille
-    /// table with the version it was read under, which a merge into a lagging
+    /// encoding and who decided it, its braille file code, its braille
+    /// table with the version it was read under, and how its HTML page and
+    /// its tables are read (FR67, B26), which a merge into a lagging
     /// row or a waiting snapshot may not hold: the record keeps the one that
     /// stands (`Book.bookInfo(replacing:...)`), and a book returned to the
     /// library must say what was written, so a rebuild's summary brings the
@@ -975,6 +988,7 @@ enum LibraryPersistenceService {
         book.brailleTableVersion = written.brailleTableVersion
         book.brailleTableOrigin = written.brailleTableOrigin
         book.htmlReading = written.htmlReading
+        book.tableReading = written.tableReading
         book.webSource = written.webSource
         return book
     }

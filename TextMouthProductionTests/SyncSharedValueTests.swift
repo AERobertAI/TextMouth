@@ -1,6 +1,7 @@
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// A book's shared values (FU25, `BookSharedValues`): the choices of how a book is read (its text
 /// encoding, its braille table, its braille file characters) travel as registers of their own,
@@ -210,6 +211,30 @@ final class SyncSharedValueTests: XCTestCase {
         XCTAssertEqual(application.sharedValueUpdates, [SyncSharedValueUpdate(bookID: page.id, name: "htmlReading", value: .string("wholePage"))])
     }
 
+    /// How a book's tables are read travels as a shared value (B26): a book whose tables were read with
+    /// commas projects it, a book that records none projects nothing, a reading this TextMouth does not
+    /// know is no reading, and a device that holds the book read the old way is handed the reading to
+    /// read it again with.
+    func testABooksTableReadingTravels() {
+        var tabled = Fixtures.book()
+        tabled.tableReading = .commas
+        let plain = Fixtures.book()
+        let key = SyncKey.bookValue(tabled.id, name: "tableReading")
+        let projection = SyncProjection.of(Fixtures.library(books: [tabled, plain]), contents: [:])
+        XCTAssertEqual(projection.values[key], .string("commas"))
+        XCTAssertNil(projection.values[.bookValue(plain.id, name: "tableReading")])
+
+        XCTAssertEqual(BookSharedValues.tableReading.reread(.string("commas")), .tableReading(.commas))
+        XCTAssertNil(BookSharedValues.tableReading.reread(.string("aLaterReading")))
+        XCTAssertFalse(BookSharedValues.tableReading.isUsableHere(.string("aLaterReading")))
+        XCTAssertTrue(TextRereadChoice.tableReading(.commas).fits(plain))
+        XCTAssertFalse(TextRereadChoice.tableReading(.commas).isOffered(to: plain), "Book Information offers no such choice")
+
+        let winners = Fixtures.registers(Fixtures.presence(of: plain, wall: 1) + [Fixtures.entry(.bookValue(plain.id, name: "tableReading"), .string("commas"), wall: 5)])
+        let application = SyncMerge.apply(winners, to: Fixtures.library(books: [plain]), voices: nil, held: [plain.id: Fixtures.content(of: plain)])
+        XCTAssertEqual(application.sharedValueUpdates, [SyncSharedValueUpdate(bookID: plain.id, name: "tableReading", value: .string("commas"))])
+    }
+
     // MARK: - Two devices
 
     /// Both devices choose for one book while apart: the later choice wins on both, and the device
@@ -379,6 +404,28 @@ final class SyncSharedValueTests: XCTestCase {
         LibraryPersistenceService.writePendingBookInfoNow(bookID: arrived.id)
         XCTAssertEqual(taken, .landed)
         XCTAssertEqual(world.library.bookByID(arrived.id)?.textEncodingRecord, TextEncodingRecord(identifier: "koi8-r", source: nil))
+    }
+
+    /// A book whose tables another device read with commas (B26) takes that reading before it is
+    /// first read here, so its first reading here reads them alike, though no content.md came with it
+    /// to say so; its record keeps the reading for every reading after.
+    @MainActor
+    func testABookNeverReadHereTakesItsTableReadingForItsFirstReading() async throws {
+        let world = try makeIntegrationWorld("Shared Table Reading")
+        let arrived = try world.bookFromAnotherDevice(
+            named: "Arrived Quays", fileText: "| Port | Fee |\n| --- | --- |\n| Alder Quay | 4.2 |\n"
+        )
+        let update = SyncSharedValueUpdate(bookID: arrived.id, name: "tableReading", value: .string("commas"))
+
+        let outcome = await world.library.syncApplySharedValue(update)
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: arrived.id)
+
+        XCTAssertEqual(outcome, .landed)
+        let row = try XCTUnwrap(world.library.bookByID(arrived.id))
+        XCTAssertEqual(row.tableReading, .commas)
+        XCTAssertEqual(try BookInfo.load(from: arrived.tmbDirectory).metadata.tableReading, .commas)
+        let first = try XCTUnwrap(MarkdownCacheService.generateReportedCacheContent(for: row))
+        XCTAssertEqual(first.content.chapters.first?.text, "Port, Fee\n\nAlder Quay, 4.2")
     }
 
     /// An older TextMouth reads no shared value's key: its entries are left out of what it reads,

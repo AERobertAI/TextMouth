@@ -124,6 +124,8 @@ final class TextPipelineGoldenTests: XCTestCase {
     /// (`includesPages: false`), gives exactly the content.md recorded
     /// before pages: the launch's re-read for pages takes a content.md equal
     /// to that read for TextMouth's own text, and reads it again (PG16).
+    /// Each is read as the book read before B26 it was: a read without
+    /// pages follows a book's table reading, and an import reads commas.
     func testReadingWithoutPagesGivesTheContentRecordedBeforePages() throws {
         let books = try goldenBooks().filter { Self.recordedCachesBeforePages[$0.name] != nil }
         let everyCheckoutHolds: Set = [
@@ -131,7 +133,7 @@ final class TextPipelineGoldenTests: XCTestCase {
         ]
         XCTAssertTrue(everyCheckoutHolds.isSubset(of: Set(books.map(\.name))), "a book that gained pages is missing")
         for (name, url) in books {
-            let book = try TextPipelineFixtures.imported(url, for: self)
+            let book = try TextPipelineFixtures.asReadBeforeB26(try TextPipelineFixtures.imported(url, for: self))
             let markdown = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: book, includesPages: false), name)
             XCTAssertEqual(
                 TextPipelineFixtures.digest(Data(markdown.utf8)), Self.recordedCachesBeforePages[name],
@@ -174,8 +176,8 @@ final class TextPipelineGoldenTests: XCTestCase {
                 XCTFail("\(name) could not be imported, so its output was not compared: \(error.localizedDescription)")
                 continue
             }
+            let opened = try TextPipelineFixtures.goldenReading(of: book, named: name, source: url)
             let cache = TextPipelineFixtures.digest(try Data(contentsOf: MarkdownCacheService.cacheURL(for: book)))
-            let opened = try BookContentAnalysisService.load(book: book)
             let reading = TextPipelineFixtures.digest(of: opened.content.chapters, index: opened.index)
             guard let recordedCache = Self.recordedCaches[name], let recordedReading = Self.recordedReadings[name] else {
                 XCTFail("\(name) has no recorded output (content.md \(cache), reading \(reading)): record both once that output is checked")

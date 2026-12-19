@@ -68,6 +68,12 @@ struct ContentAnalysisSummary: Sendable {
     /// another reading takes: the record's whenever it names one. Nil when
     /// the record names none, or names another book.
     let htmlReading: HTMLReading?
+    /// How the book's package record says its tables are read
+    /// (`Book.tableReading`, B26), which a row that lags behind the
+    /// generation that first read them with commas, or lost its own, takes:
+    /// the record's whenever it names one. Nil when the record names none,
+    /// or names another book.
+    let tableReading: TableReading?
     /// The web address the record keeps for the book, with what a reload
     /// last learnt of it (`Book.webSource`, FR67), taken the same way.
     let webSource: WebSource?
@@ -94,6 +100,7 @@ struct ContentAnalysisSummary: Sendable {
         brailleTableVersion = committed.brailleTableVersion
         brailleTableOrigin = committed.brailleTableOrigin
         htmlReading = committed.htmlReading
+        tableReading = committed.tableReading
         webSource = committed.webSource
     }
 
@@ -133,6 +140,8 @@ struct ContentAnalysisSummary: Sendable {
         brailleTableOrigin = takesTable ? record.brailleTableOrigin : nil
         // An HTML book's reading and a book's web address, from its own record only.
         htmlReading = isOwnRecord && recovered.offersHTMLReadingChoice ? record.htmlReading : nil
+        // How a book's tables are read, from its own record only (B26).
+        tableReading = isOwnRecord ? record.tableReading : nil
         webSource = isOwnRecord ? record.webSource : nil
     }
 
@@ -224,6 +233,11 @@ struct ContentAnalysisSummary: Sendable {
         // re-read or a reload writes the record first (FR67).
         if let htmlReading {
             book.htmlReading = htmlReading
+        }
+        // How the book's tables are read, the same way (B26): a generation
+        // that read them with commas writes the record first.
+        if let tableReading {
+            book.tableReading = tableReading
         }
         if let webSource {
             book.webSource = webSource

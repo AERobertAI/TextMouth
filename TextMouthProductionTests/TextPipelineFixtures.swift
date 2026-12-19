@@ -945,12 +945,113 @@ enum TextPipelineFixtures {
 
     // MARK: - Importing
 
+    /// Keep the pre-B26 records for the large table fixtures. Check a fresh
+    /// import against the same record by accounting for every added comma,
+    /// then give the golden test the unmarked book for its original checks.
+    /// Only the disposable package made by the golden test is rewritten.
+    static func goldenReading(
+        of book: Book, named name: String, source: URL
+    ) throws -> BookContentAnalysisService.Result {
+        let fresh = try BookContentAnalysisService.load(book: book)
+        let url = MarkdownCacheService.cacheURL(for: book)
+        let expected: Int
+        switch name {
+        case "synthetic-256k.md":
+            // Eleven rows of five cells per Markdown table.
+            let input = try String(contentsOf: source, encoding: .utf8)
+            expected = (input.components(separatedBy: "|---|---|---|---|---|").count - 1) * 44
+        case "synthetic-128k-inline.html", "synthetic-256k-plain.html":
+            let input = try String(contentsOf: source, encoding: .utf8)
+            expected = (input.components(separatedBy: "<tr>").count - 1) * 3
+        case "test_book.docx": expected = 10
+        case "navigation.epub": expected = 2
+        case "alice.docx": expected = 12
+        case "alice.epub", "frankenstein.html":
+            // A contents table can be stripped as duplicate navigation.
+            guard try String(contentsOf: url, encoding: .utf8).hasPrefix(ContentMarkdown.tableMarker) else { return fresh }
+            expected = name == "alice.epub" ? 12 : 0
+        default: return fresh
+        }
+        let marked = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertTrue(marked.hasPrefix(ContentMarkdown.tableMarker), name)
+        // Reproduce an ordinary rebuild of the package as a book read before
+        // B26 has it, without the opt-in, the marker, or a recorded reading.
+        let asBeforeB26 = try asReadBeforeB26(book)
+        let generated = try XCTUnwrap(MarkdownCacheService.generateReportedCacheContent(for: asBeforeB26))
+        try asBeforeB26.saveBookInfoThrowing(contentIndex: generated.content.contentIndex)
+        let original = try String(contentsOf: url, encoding: .utf8)
+        let old = try BookContentAnalysisService.load(book: asBeforeB26)
+        let flattened = book.format != .markdown && book.format != .docx
+        let unmarked = String(marked.dropFirst(ContentMarkdown.tableMarker.count))
+        XCTAssertEqual(
+            addedCommas(from: original, to: unmarked, droppingLineEndSpaces: true)?.count, flattened ? expected : 0,
+            "content.md of \(name)"
+        )
+        XCTAssertEqual(fresh.index.totalWordCount, old.index.totalWordCount, name)
+        XCTAssertEqual(fresh.index.totalCharacterCount, old.index.totalCharacterCount + expected, name)
+        XCTAssertEqual(fresh.content.chapters.count, old.content.chapters.count, name)
+        var count = 0
+        for (before, after) in zip(old.content.chapters, fresh.content.chapters) {
+            XCTAssertEqual(after.title, before.title, name)
+            XCTAssertEqual(after.headings.map(\.text), before.headings.map(\.text), name)
+            XCTAssertEqual(after.headings.map(\.level), before.headings.map(\.level), name)
+            let commas = try XCTUnwrap(addedCommas(from: before.text, to: after.text), name)
+            count += commas.count
+            var passed = commas[...]
+            for (heading, moved) in zip(before.headings, after.headings) {
+                while let first = passed.first, first < heading.characterOffset { passed = passed.dropFirst() }
+                XCTAssertEqual(moved.characterOffset, heading.characterOffset + commas.count - passed.count, name)
+            }
+        }
+        XCTAssertEqual(count, expected, "reading of \(name)")
+        return old
+    }
+
+    /// Locate commas inserted immediately before an existing space, in
+    /// the same UTF-16 offsets as headings. Reject every other change but,
+    /// with `droppingLineEndSpaces`, a space left out before a line feed.
+    /// content.md written with spaces ends a table row's line with the
+    /// space that parts each cell from the next
+    /// (`HTMLToMarkdownConverter.separate(at:in:context:)`), which a row
+    /// written with commas, joined from its trimmed cells, leaves out. No
+    /// reader reads a space at a line's end, so the readings of the two
+    /// still differ by their commas alone, which the reading's check holds.
+    private static func addedCommas(from old: String, to new: String, droppingLineEndSpaces: Bool = false) -> [Int]? {
+        let old = Array(old.utf16), new = Array(new.utf16)
+        var offsets: [Int] = []
+        var position = 0
+        for (offset, unit) in old.enumerated() {
+            if position < new.count, new[position] == unit {
+                position += 1
+            } else if unit == 32, position + 1 < new.count, new[position] == 44, new[position + 1] == 32 {
+                offsets.append(offset)
+                position += 2
+            } else if !(droppingLineEndSpaces && unit == 32 && offset + 1 < old.count && old[offset + 1] == 10) {
+                return nil
+            }
+        }
+        return position == new.count ? offsets : nil
+    }
+
     /// Import `source` as a reader imports it, into the hosted tests'
     /// isolated library, removing its package when `testCase` ends.
     static func imported(_ source: URL, for testCase: XCTestCase) throws -> Book {
         let book = try FileImportService.importFile(from: source)
         testCase.addTeardownBlock { try? FileManager.default.removeItem(at: book.tmbDirectory) }
         return book
+    }
+
+    /// `book`, a fresh import, as a book read before B26 has it: no table
+    /// reading recorded, and its content.md emptied, so no marker is left
+    /// in it. An import records its commas in both places, and either one
+    /// reads the tables with commas again, so a test that compares with a
+    /// record made before B26, or recreates a package written then, starts
+    /// from this. The caller writes the content.md the old package had.
+    static func asReadBeforeB26(_ book: Book) throws -> Book {
+        var old = book
+        old.tableReading = nil
+        try Data().write(to: MarkdownCacheService.cacheURL(for: book), options: .atomic)
+        return old
     }
 }
 

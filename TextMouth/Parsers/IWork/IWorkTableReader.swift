@@ -49,7 +49,7 @@ extension IWorkContentReader {
                 // Every cell of a row may name one long string: the row is
                 // measured before its cells are joined into one text.
                 try checkRoom(forBytes: cells.reduce(0) { $0 + $1.utf8.count })
-                try append(.paragraph(cells.joined(separator: ", ")))
+                try append(.paragraph(cells.joined(separator: SheetBookWriter.cellSeparator)))
                 rowsRead += 1
             }
         }

@@ -333,13 +333,17 @@ final class LegacyMarkdownCacheTests: XCTestCase {
         XCTAssertEqual(book.cacheFormatVersion, MarkdownCacheService.currentCacheVersion)
 
         let cached = try MarkdownCacheService.loadFromCache(for: book)
-        let direct = try BookParser.parse(url: URL(fileURLWithPath: book.filePath), format: .html)
+        let direct = try TableExtraction.$current.withValue(TableExtraction()) {
+            try BookParser.parse(url: URL(fileURLWithPath: book.filePath), format: .html)
+        }
         XCTAssertEqual(cached.chapters.count, 1)
         XCTAssertEqual(direct.chapters.count, 1)
         let chapter = assertSameHTMLReading(
             cached: try XCTUnwrap(cached.chapters.first), direct: try XCTUnwrap(direct.chapters.first)
         )
-        XCTAssertEqual(normalizedHTMLReading(chapter.text), HTMLFixture.combinedWords)
+        XCTAssertEqual(normalizedHTMLReading(chapter.text), HTMLFixture.combinedWords.replacingOccurrences(
+            of: "Name Depth Odile 30 fathoms Bruno 41", with: "Name, Depth Odile, 30 fathoms Bruno, 41"
+        ))
     }
 
     /// An HTML book's cache strips duplicate navigation exactly as the direct
@@ -369,7 +373,8 @@ final class LegacyMarkdownCacheTests: XCTestCase {
     /// direct parser, and afterwards reuse the rebuilt index.
     func testHTMLCacheFromFormat306IsRebuiltWithLiteralTextAndBoundaries() throws {
         let source = "<h1>Tides</h1><table><tr><td>Name</td><td>Depth</td></tr></table><p>*Starred* -- words</p>"
-        var book = try importHTMLBook(source)
+        // A package written at format 3.0.6 was read before B26.
+        var book = try TextPipelineFixtures.asReadBeforeB26(try importHTMLBook(source))
         let direct = try BookParser.parse(url: URL(fileURLWithPath: book.filePath), format: .html)
         // Recreate what format 3.0.6 stored: the cells fused into one word
         // and the paragraph copied verbatim for the Markdown reader.

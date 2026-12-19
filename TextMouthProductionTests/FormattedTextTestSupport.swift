@@ -156,7 +156,9 @@ enum FormattedTextFixtures {
 
     /// What must hold of any chapter written: its blocks are in order and
     /// apart, each block's text in the document is the reading text at its
-    /// offsets, and nothing a person would see or hear lies outside them.
+    /// offsets, and nothing a person would see or hear lies outside them,
+    /// but for the separator between two cells of a table's row
+    /// (`isCellSeparator(_:before:in:)`).
     static func assertInvariant(
         _ written: FormattedChapter,
         of text: String,
@@ -179,11 +181,27 @@ enum FormattedTextFixtures {
                 "\(context): block \(index) at \(block.range) does not hold the reading text there",
                 file: file, line: line
             )
-            assertBlank(units, end..<block.range.lowerBound, "\(context): before block \(index)", file: file, line: line)
+            let gap = end..<block.range.lowerBound
+            if !isCellSeparator(pageText(text, gap), before: index, in: written) {
+                assertBlank(units, gap, "\(context): before block \(index)", file: file, line: line)
+            }
             end = block.range.upperBound
         }
         assertBlank(units, end..<written.range.upperBound, "\(context): after the last block", file: file, line: line)
         XCTAssertEqual(written.scriptMap.count, written.blocks.count * 2, context, file: file, line: line)
+    }
+
+    /// Whether `gap`, the reading text between block `index` and the block
+    /// before it, is the comma and space that part two cells of a table's
+    /// row read with commas (B26). The writer leaves it out, as it leaves
+    /// out the blank lines between paragraphs: the table's columns part
+    /// the cells on the page, and VoiceOver's table commands read them
+    /// apart. Only the separator itself may stand there, between two cells.
+    private static func isCellSeparator(_ gap: String, before index: Int, in written: FormattedChapter) -> Bool {
+        guard index > 0, case .cell = written.blocks[index - 1].kind, case .cell = written.blocks[index].kind else {
+            return false
+        }
+        return gap == SheetBookWriter.cellSeparator
     }
 
     /// Fails unless `units` in `range` hold only white space and marks that

@@ -45,6 +45,36 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
     /// How many tables enclose the text being read. Text inside a table is
     /// written as the table's paragraphs hold it (see `tableText(_:)`).
     private var tableDepth = 0
+    /// The cells being written in a table read with commas (B26), innermost
+    /// last: a table nested in a cell opens a second cell before the
+    /// enclosing one is finished.
+    private var openCells: [OpenCell] = []
+    /// The rows being written in a table read with commas, innermost last,
+    /// each joining its cells' Markdown (`TableRowMarkdown`).
+    private var openRows: [TableRowMarkdown] = []
+
+    /// A cell being written on its own in a table read with commas: the
+    /// Markdown it is written apart from, and what has been read of it.
+    private struct OpenCell {
+        /// The Markdown being written when the cell began, which the cell's
+        /// own Markdown is joined to when it ends.
+        var parent: String
+        /// Whether any words have been read in the cell: text, or a
+        /// picture's description.
+        var holdsWords = false
+        /// Whether the cell holds a block needing lines of its own
+        /// (`ownLineElements`).
+        var standsApart = false
+    }
+
+    /// The elements this converter writes on lines of their own, whose
+    /// marks would be read as words in the middle of a line: headings,
+    /// lists, quotations, rules, and tables. A table cell holding one stands
+    /// apart from its row's other words (B26, `TableRowMarkdown`), as the
+    /// HTML converter's does (`HTMLReadingText.cellReading(of:)`).
+    private static let ownLineElements: Set<String> = [
+        "doctitle", "h1", "h2", "h3", "h4", "h5", "h6", "hd", "list", "blockquote", "hr", "table",
+    ]
 
     /// Whether any readable character data has been written. Damage after
     /// this point leaves text worth keeping; damage before it leaves none.
@@ -133,6 +163,10 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         // Inside a page number only its words matter: they name the page.
         if pageLabelDepth > 0 { pageLabelDepth += 1; return }
         dropsLeadingSpace = false
+        // A block of lines of its own sets its cell apart from its row (B26).
+        if !openCells.isEmpty, Self.ownLineElements.contains(localName) {
+            openCells[openCells.count - 1].standsApart = true
+        }
 
         switch localName {
         // Skip the head element and its children
@@ -210,6 +244,11 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
             let alt = attributes["alt"] ?? ""
             let src = attributes["src"] ?? ""
             markdown += "![" + alt + "](" + src + ")"
+            // A picture's description is words of its cell; a picture with
+            // none reads as nothing.
+            if !openCells.isEmpty, alt.unicodeScalars.contains(where: { !$0.properties.isWhitespace }) {
+                openCells[openCells.count - 1].holdsWords = true
+            }
 
         // Line break
         case "br":
@@ -244,8 +283,20 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
             tableDepth += 1
         case "tr":
             ensureBlankLine()
+            if TableExtraction.current != nil {
+                openRows.append(TableRowMarkdown())
+            }
         case "th", "td":
-            separateWords()
+            if let extraction = TableExtraction.current {
+                // The cell is written on its own, and joined to its row
+                // when it ends (`TableRowMarkdown`).
+                extraction.noteTable()
+                openCells.append(OpenCell(parent: markdown))
+                markdown = ""
+                markerRun = MarkdownMarkerWriter.RunMemo()
+            } else {
+                separateWords()
+            }
 
         // Structural containers — just pass through
         case "dtbook", "book", "frontmatter", "bodymatter", "rearmatter",
@@ -294,6 +345,10 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         if !string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             lastOutputWasBlock = false
             producedText = true
+        }
+        // Any text but whitespace is words of the cell being written (B26).
+        if !openCells.isEmpty, text.unicodeScalars.contains(where: { !$0.properties.isWhitespace }) {
+            openCells[openCells.count - 1].holdsWords = true
         }
     }
 
@@ -390,10 +445,40 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
             ensureBlankLine()
 
         case "tr":
+            // A row read with commas writes the markers of its last cells
+            // that held nothing else at its end (`TableRowMarkdown`).
+            if var row = openRows.popLast() {
+                row.finish(&markdown)
+            }
             ensureBlankLine()
 
         case "th", "td":
-            separateWords()
+            if let cell = openCells.popLast() {
+                // The cell's own Markdown joins its row (`TableRowMarkdown`):
+                // after the separator, apart from the row's other words when
+                // it holds a block of lines of its own, or not at all when it
+                // holds no words. The indentation between cells and the
+                // paragraph wrappers of a cell add nothing.
+                let written = markdown
+                markdown = cell.parent
+                markerRun = MarkdownMarkerWriter.RunMemo()
+                // A nested table's words are words of the cell holding it.
+                if cell.holdsWords, !openCells.isEmpty {
+                    openCells[openCells.count - 1].holdsWords = true
+                }
+                if openRows.isEmpty {
+                    // A cell outside any row (damaged markup) is a row of its own.
+                    var lone = TableRowMarkdown()
+                    lone.append(written, readsWords: cell.holdsWords, standsApart: cell.standsApart, to: &markdown)
+                    lone.finish(&markdown)
+                } else {
+                    openRows[openRows.count - 1].append(
+                        written, readsWords: cell.holdsWords, standsApart: cell.standsApart, to: &markdown
+                    )
+                }
+            } else {
+                separateWords()
+            }
 
         case "line":
             markdown += "\n"

@@ -531,6 +531,10 @@ extension FileImportService {
             // whole page, which the deleted record held; and a book added
             // from a web address keeps it, so it can still be reloaded (FR67).
             htmlReading: format == .html || format == .webarchive ? marker.htmlReading : nil,
+            // A text book reads its tables as it did (B26), which the
+            // deleted record held: without it, a book whose content.md is
+            // read again would read them as books did before.
+            tableReading: format.isAudio ? nil : marker.tableReading,
             webSource: marker.webSource
         )
     }
