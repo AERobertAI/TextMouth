@@ -307,6 +307,18 @@ class TextMouthUITestCase: XCTestCase {
         try type(text, into: field, named: "field labeled \"\(label)\"", in: app)
     }
 
+    /// Makes an empty folder named `name` through the New Folder sheet, and
+    /// returns its row once the sheet has closed. It types the name, so the
+    /// caller first asks whether sound is allowed (`requireSound`).
+    func makeFolder(named name: String, in app: XCUIApplication) throws -> XCUIElement {
+        let row = app.buttons["\(name), 0 books"]
+        tap(app.buttons["Create new folder"], until: app.textFields["Folder name"], in: app, what: "New Folder")
+        try type(name, intoFieldLabeled: "Folder name", in: app)
+        tap(app.buttons["Create"], until: row, in: app, what: "Create")
+        XCTAssertTrue(app.navigationBars["New Folder"].waitForNonExistence(timeout: Self.patience), "New Folder never closed")
+        return row
+    }
+
     /// How long a switch is held when it is pressed: a quarter of a second, about a finger's tap, where XCUITest's own
     /// tap lasts 66 ms.
     ///

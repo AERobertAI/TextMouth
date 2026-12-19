@@ -424285,6 +424285,162 @@
         }
       }
     },
+    "libraryFolderSettings.feedHintPhone" : {
+      "comment" : "Hint of the Feed Settings button on the iPhone's Library screen, in the folder of a feed, that opens the feed's settings.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يفتح إعدادات الموجز: أين تذهب تنزيلاته وما يسرده وينزّله."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ফিডের সেটিংস খোলে: এর ডাউনলোড কোথায় যায়, আর কী তালিকাভুক্ত ও ডাউনলোড হয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Öffnet die Einstellungen des Feeds: wohin seine Downloads gehen und was er auflistet und herunterlädt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens the feed's settings: where its downloads go, and what it lists and downloads"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Abre los ajustes del canal: adónde van sus descargas y qué muestra y descarga"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تنظیمات فید را باز می‌کند: محل بارگیری‌ها، و آنچه فهرست و بارگیری می‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ouvre les réglages du flux : où vont ses téléchargements, et ce qu’il liste et télécharge."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "פותח את הגדרות הערוץ: לאן נשמרות ההורדות שלו, ומה הוא מציג ומוריד."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "फ़ीड की सेटिंग खोलता है: उसके डाउनलोड कहाँ जाते हैं, और वह क्या सूचीबद्ध और डाउनलोड करती है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Membuka pengaturan feed: ke mana unduhannya disimpan, dan apa yang dicantumkan dan diunduhnya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Apre le impostazioni del feed: dove vanno i suoi download e che cosa elenca e scarica."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "フィードの設定を開きます：ダウンロード先と、表示とダウンロードの対象。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "피드 설정을 엽니다. 다운로드 위치와 나열 및 다운로드할 항목을 설정할 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opent de instellingen van de feed: waar de downloads naartoe gaan, en wat de feed toont en downloadt."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Otwiera ustawienia kanału: dokąd trafiają pobrane pliki oraz co jest wyświetlane i pobierane."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Abre os ajustes do feed: para onde vão os downloads e o que ele lista e baixa."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Открывает настройки ленты: куда попадают загрузки и что она показывает и загружает."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Öppnar flödets inställningar: vart nedladdningarna går, och vad det listar och hämtar."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เปิดการตั้งค่าของฟีด: ปลายทางของรายการดาวน์โหลด และสิ่งที่แสดงและดาวน์โหลด"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Beslemenin ayarlarını açar: indirmelerinin nereye gittiği ve neyi listeleyip indirdiği."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Відкриває налаштування стрічки: куди потрапляють її завантаження та що вона показує й завантажує."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فیڈ کی ترتیبات کھولتا ہے: اس کے ڈاؤن لوڈز کہاں جاتے ہیں، اور یہ کیا درج اور ڈاؤن لوڈ کرتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mở cài đặt của nguồn cấp: nơi các bản tải về được lưu, và những gì nó liệt kê và tải về."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "打开订阅源的设置：下载内容存放位置，以及列出和下载的内容。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "打開訂閱源的設定：下載位置，以及列出和下載的內容。"
+          }
+        }
+      }
+    },
     "libraryFolderSettings.feedLabel" : {
       "comment" : "Spoken label of the Library toolbar button, in the folder of a feed, that opens the feed's settings. %@ is the feed's title.",
       "extractionState" : "manual",

@@ -115,6 +115,28 @@ final class PhoneFeedRowsTests: XCTestCase {
         XCTAssertEqual(folders.rows.first?.detail, "1 feed")
     }
 
+    /// A feed's own folder, which a search finds by name, offers Feed
+    /// Settings, and that opens the feed's; the plain folder that holds it
+    /// offers Folder Settings, for itself (FR87).
+    func testAFeedsFolderFoundBySearchOffersFeedSettings() async throws {
+        let world = try FeedTestWorld(self, label: "PhoneFeedRowsSettings")
+        let feed = try await subscribe(world, title: "The Tactile Atlas", path: "/atlas.xml")
+        let feedFolder = try XCTUnwrap(world.library.library.folders.first { $0.id == feed.folderID })
+        let rows = PhoneLibraryFixture.rows(of: world.library)
+        /// What the row of `folder` offers first, as the list now stands.
+        func firstCommand(of folder: BookFolder) -> PhoneLibraryOffer.Command? {
+            rows.sections.flatMap(\.rows).first { $0.id == .folder(folder.id) }?.commands.first
+        }
+
+        XCTAssertEqual(firstCommand(of: world.bookFolder)?.title, "Folder Settings")
+        XCTAssertEqual(rows.settingsTarget(for: world.bookFolder), .folder(folderID: world.bookFolder.id, name: world.bookFolder.name))
+
+        rows.search(for: feedFolder.name)
+        XCTAssertEqual(firstCommand(of: feedFolder)?.title, "Feed Settings")
+        XCTAssertEqual(firstCommand(of: feedFolder)?.action, .folderSettings)
+        XCTAssertEqual(rows.settingsTarget(for: feedFolder), .feed(feedID: feed.id, title: feed.title))
+    }
+
     /// With no feed there is no Feeds section, and a library of books lists as it did.
     func testWithNoFeedThereIsNoFeedsSection() {
         let emma = PhoneLibraryFixture.book("Emma")
@@ -175,6 +197,7 @@ final class PhoneFeedRowsTests: XCTestCase {
         let folderPath = try XCTUnwrap(world.library.feedFolderPath(forFolderID: feed.folderID))
         let rows = PhoneLibraryFixture.rows(of: world.library, at: LibraryLocation(category: .folders, folderPath: folderPath))
 
+        XCTAssertEqual(rows.settingsTarget(), .feed(feedID: feed.id, title: feed.title))
         XCTAssertEqual(rows.sections.map(\.header), ["Episodes (2)"])
         XCTAssertEqual(rows.rowIDs, [.feedItem(feedID: feed.id, itemID: "guid:ep-2"), .feedItem(feedID: feed.id, itemID: "guid:ep-1")])
         let row = try XCTUnwrap(rows.sections.first?.rows.first)

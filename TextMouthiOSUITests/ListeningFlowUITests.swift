@@ -5,10 +5,11 @@ import XCTest
 /// buttons that move to another book, Previous in Folder, Next in Folder,
 /// Previous in Reading List, and Next in Reading List.
 ///
-/// Every tap here is silent. Nothing presses Play, so a move only opens its
-/// book, and with one book in the library no move finds a book to go to:
-/// what a move does between books is tested on the Mac's test host
-/// (`PhoneListeningFlowTests`), which has a library of several.
+/// Nothing presses Play, so a move only opens its book, and with one book in
+/// the library no move finds a book to go to: what a move does between books
+/// is tested on the Mac's test host (`PhoneListeningFlowTests`), which has a
+/// library of several. Only the test of Folder Settings types, a folder's
+/// name, and only where sound is allowed.
 final class ListeningFlowUITests: TextMouthUITestCase {
 
     /// The book's row in a Library list begins with these words.
@@ -17,6 +18,86 @@ final class ListeningFlowUITests: TextMouthUITestCase {
     /// The four buttons that move to another book, in the reader's order for
     /// a book read from the Reading List.
     private static let moves = ["Previous in Folder", "Next in Folder", "Previous in Reading List", "Next in Reading List"]
+
+    // MARK: - Folder Settings
+
+    /// The sheet's order at the standard text size, opened by the button in
+    /// the folder's own screen: the folder's name over its facts, the four
+    /// choices under their heading with the one in force selected, then the
+    /// switch. It passes the audit.
+    func testTheFolderSettingsSheetHasItsOrder() throws {
+        try requireSound("Typing a folder name")
+        let app = try launch(sendingTheBook: false)
+        let settings = app.buttons["Folder settings for Lectures"]
+        tap(try makeFolder(named: "Lectures", in: app), until: settings, in: app, what: "Lectures")
+        let title = "Folder Settings"
+        tap(settings, until: app.navigationBars[title], in: app, what: title)
+        assertOrder(
+            [
+                title, "Done", "Lectures", "Location", "Books",
+                "When a book ends", "Use the global setting (Stop)", "Play the book below", "Play the book above", "Stop",
+                "Skip finished books",
+            ],
+            in: try elementsOfSheet(titled: title, in: app)
+        )
+        XCTAssertTrue(app.buttons["Use the global setting (Stop)"].isSelected, "The choice in force isn't marked selected")
+        keepScreenshot(of: app, named: "Folder Settings sheet")
+        // The header under the bar is the audit's known false positive (`Accepted.firstHeader`). The choices' header is
+        // not: in iOS's own gray, 3.3 to 1 in this sheet's first screenshot, it fails.
+        try audit(
+            app, screen: "Folder Settings sheet", informing: .dynamicType,
+            accepting: [.navigationTitle(title), .barItem("Done"), .firstHeader("Lectures")]
+        )
+    }
+
+    /// At the largest text size, open an empty folder's settings from its
+    /// menu, change both choices, then read them from inside the folder.
+    func testFolderSettingsFromTheRowAndTheFolderAtLargestText() throws {
+        try requireSound("Typing a folder name")
+        let app = try launch(sendingTheBook: false, textSize: Self.largestText)
+        let name = "Lectures"
+        let row = try makeFolder(named: name, in: app)
+        try scrollToTheRun(from: row, through: row, in: app)
+
+        let title = "Folder Settings"
+        let sheet = app.navigationBars[title]
+        row.press(forDuration: 1.5)
+        tap(app.buttons[title], until: sheet, in: app, what: title)
+        try waitUntilStill(app)
+        let facts = try elementsOfSheet(titled: title, in: app)
+        assertOrder([title, "Done", name, "Location", "Books"], in: facts)
+        XCTAssertEqual(facts.filter { $0.label == "Location" }.compactMap(\.value), ["Library Root"])
+        XCTAssertEqual(facts.filter { $0.label == "Books" }.compactMap(\.value), ["0 books"])
+        keepScreenshot(of: app, named: "Folder Settings sheet, largest text")
+
+        // The form is lazy. Bring the choices into reach before each press.
+        // A new folder follows the global setting, which starts as Stop.
+        let global = app.buttons["Use the global setting (Stop)"]
+        let above = app.buttons["Play the book above"]
+        let skip = app.switches["Skip finished books"]
+        try scrollToTheRun(from: global, through: global, in: app)
+        XCTAssertTrue(global.isSelected, "The choice in force is not selected")
+        try scrollToTheRun(from: above, through: above, in: app)
+        XCTAssertFalse(above.isSelected, "A choice nobody made is selected")
+        above.tap()
+        try scrollToTheRun(from: skip, through: skip, in: app)
+        XCTAssertEqual(skip.value as? String, "1")
+        press(switch: skip, expecting: false, in: app)
+        app.buttons["Done"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience))
+
+        let settings = app.buttons["Folder settings for Lectures"]
+        tap(row, until: settings, in: app, what: name)
+        tap(settings, until: sheet, in: app, what: title)
+        try scrollToTheRun(from: above, through: above, in: app)
+        XCTAssertTrue(above.isSelected)
+        try scrollToTheRun(from: skip, through: skip, in: app)
+        XCTAssertEqual(skip.value as? String, "0")
+        XCTAssertFalse(app.buttons["Open the next book in"].exists)
+        app.buttons["Done"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience))
+        XCTAssertTrue(settings.exists)
+    }
 
     // MARK: - The Reading List's Options
 
