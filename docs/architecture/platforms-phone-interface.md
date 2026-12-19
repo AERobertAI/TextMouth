@@ -134,8 +134,11 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - They name a color outright and not a hierarchical style, because inside a button the hierarchical styles take the button's tint.
 
 ### PhoneActionButton and PhoneValueRow
-<!-- id: phone-action-button-value-row; keys: LabeledContent, ButtonRole, accessibility text size, VStack, stacking; src: TextMouth/Platform/iOS/Views/PhoneTextStyle.swift, TextMouthiOSTests/PhoneValueRowTests.swift -->
+<!-- id: phone-action-button-value-row; keys: LabeledContent, ButtonRole, accessibility text size, VStack, stacking; src: TextMouth/Phone/PhoneBookInfoKind.swift, TextMouth/Platform/iOS/Views/Library/PhoneFeedItemBookInfo.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift, TextMouth/Platform/iOS/Views/PhoneTextStyle.swift, TextMouthiOSTests/PhoneValueRowTests.swift -->
 
+- `PhoneBookInfoSheet` asks `PhoneBookInfoKind` which sheet to show.
+  A feed item's `PhoneFeedItemBookInfo` uses one `PhoneValueRow` per detail, with the spoken value when it differs from the displayed one.
+  Other books open `PhoneEditableBookInfoSheet`.
 - `PhoneActionButton` is a `Button` whose plain words take `phonePrimaryText()`.
   Use it in place of `Button(title, action:)`.
   VoiceOver reads the same label.
@@ -244,7 +247,7 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
     The status line holds the same words for anyone who flicks to it.
 
 ### Going to a result, and the phone's words
-<!-- id: going-result-phone-words; keys: transcript jump, Return place, farewell, noTextToSearch, offersTranscription, isTranscribable; src: TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Search/BookSearchWording.swift, TextMouth/Platform/iOS/Views/Reader/PhoneSearchSheet.swift, TextMouthProductionTests/PhoneReaderModelTests.swift -->
+<!-- id: going-result-phone-words; keys: transcript jump, Return place, farewell, noTextToSearch, offersTranscription, isTranscribable; src: TextMouthiOSTests/PhoneSheetFarewellTests.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Search/BookSearchWording.swift, TextMouth/Platform/iOS/Views/Reader/PhoneSearchSheet.swift, TextMouthProductionTests/PhoneReaderModelTests.swift -->
 
 - A result goes to its place with `ReaderViewModel.goToSearchResult(chapterIndex:characterOffset:inTranscript:)`, which the Mac's sheet now calls too, so one place decides the move.
   A transcript's result moves the audio to the start of the sentence holding the match, and any other book's moves the place to the match.
@@ -254,6 +257,9 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
     (`BookSearchWording.movedTo(time:location:)`), and a text book's jump says nothing beyond what the reader says, as on the Mac.
     It plays on from the result if Auto-play after navigation is on.
   - Back to Book, and the sheet disappearing any other way, stop a search still running (`cancelSearch()`), so nothing is said for a sheet that is gone.
+- `PhoneSheetFarewell.say(_:thenRun:)` joins a sheet's sentences into one announcement and waits for VoiceOver's finish of those exact words.
+  The book it is asked to start, after the Sleep Timer or a Magic Tap, starts at that finish or at an interruption, or after `PhoneSleepTimerModel.longestWaitBeforePlaying` (four seconds), whichever comes first.
+  Without VoiceOver, or with nothing to say, it starts at once.
 - `offersTranscription` is a parameter of `BookSearchWording.noTextToSearch` and `ReaderViewModel.announceNoTextToSearch`, true by default.
   The Mac's words name its Book menu, which the phone has not (its Transcribe Audio… is in Book Actions), so `openSearch()` passes false.
   - An audiobook with no transcript hears "TITLE has no transcript to search." and not the Mac's "Transcribe it first, with Transcribe Audio."
@@ -345,7 +351,7 @@ Export on the iPhone (FR31, phase 1) is the shared `BookExportModel` under a she
   - No audio is refused for its format: the iPhone converts in the app what only FFmpeg reads (FMT54), what the Mac hands to afconvert (FMT55, see [The audio the Mac hands to afconvert](state/imports-audio-ffmpeg.md#the-audio-the-mac-hands-to-afconvert)), and what TextMouth's own readers decode.
     `refuseConversion` throws only `FFmpegAudioConverter.Failure.copyProtected`, the Mac's own sentence, for a copy-protected file, under the conversion's step, before any file is converted.
   - `.undecodedSound` for a file of a format the Mac hands to afconvert whose codec FFmpeg does not decode, thrown by `FFmpegAudioConverter.convert`: the sentence every undecoded sound has, then the next step, naming the track.
-  - `.wordSixOrNinetyFive` for the format that needs textutil.
+  - `.wordOlderThanSix` for the format that needs textutil.
   - `.macBrailleTable` for a braille book that needs one of a Mac's own tables that the iPhone's pack has no table of the same file name for, thrown by BrailleBookReader.markdown before anything is read.
     The iPhone reads other braille books itself, a Mac's `mac:<file>` with the pack's table of that name (see [The translator on the iPhone](state/imports-braille-tables.md#the-translator-on-the-iphone)).
 - A folder, ZIP, or playlist leaves out a file named like one only FFmpeg reads whose bytes are of none, with the Mac's notice (`FFmpegImportWording.tracksLeftOutNotice`), and refuses what is left that needs converting.

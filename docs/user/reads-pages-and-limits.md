@@ -130,12 +130,23 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 - A Markdown file has pages only where it holds page lines (see [Editing a book's text](editing-book-text.md)).
 
 ### Pages in MOBI books
-<!-- id: pages-mobi-books; keys: APNX, .apnx, page file, Kindle page numbers, printed pages; src: TextMouth/Parsers/KindlePageFile.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/MOBIBook.swift -->
+<!-- id: pages-mobi-books; keys: APNX, .apnx, page file, Kindle page numbers, printed pages; src: TextMouth/Phone/PhoneGoToModel.swift, TextMouth/App/MenuCommands.swift, TextMouth/Parsers/KF8Layout.swift, TextMouth/Base/StringUTF16Offsets.swift, TextMouth/Parsers/MOBIMarkup.swift, TextMouth/Parsers/KindlePageFile.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/MOBIBook.swift; status: incomplete; issues: B81, B82 -->
 
 - A Kindle book in the MOBI format has no pages of its own: the Kindle keeps its printed page numbers in a separate .apnx file with the book's name, beside it.
 - A .mobi, .prc, .azw, or .azw3 book imported with its .apnx file has those page numbers, and Go to Page uses them.
   A KF8 book's own page breaks are then not pages, since the .apnx file is its page list.
+- [Go to Page](reader-pages.md#go-to-page) takes you to where a page of the .apnx file begins.
+  If the page falls inside a word, the jump takes you to the word's start.
+  In a Chinese or Japanese paragraph without spaces it takes you to the paragraph's start, even when the paragraph has several page numbers.
+  In Thai it goes back to the start of the phrase between spaces.
+  If two pages fall at the same place, as in a long web address, only the first label remains.
+- In KF8 a page before a document's first words starts with them.
+  A page after its last words starts with the next document's first words if there is another document.
+  A page where calibre cut a paragraph in two leaves the paragraph whole.
 - The .apnx file is kept with the book in the library, so Redo Text Extraction keeps the pages.
+  On the Mac, after Remove from Library Only, opening the package again brings the book back with its printed pages.
+  Sync carries the page file and updates it even if only the pages changed.
+  A book an older version backed up with its page file downloads as the book.
 - On the Mac, choosing the book alone is enough: TextMouth finds the .apnx file beside it.
   If the book is in Downloads, Documents, or Desktop, macOS may ask once whether TextMouth may open files there; if you don't allow it, the book has no pages.
 - On the iPhone, choose the book and its .apnx file together in Files.
@@ -159,9 +170,18 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 - A KFX book with no print page list, or with only a machine's approximate one, has no pages.
 
 ## Tables
-<!-- id: tables; keys: table row, cell, pause after a row, td, tr, row at a time; src: TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Parsers/MarkdownParser.swift -->
+<!-- id: tables; keys: table row, cell, pause after a row, td, tr, row at a time; src: TextMouth/Parsers/ContentMarkdown.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Parsers/MarkdownParser.swift -->
 
-- In EPUB, HTML, Word, and Markdown books, a table is read a row at a time: each row is a paragraph of its own, with a pause after it, and the cells in a row are separate words.
+- In EPUB, HTML, Word, rich text, OpenDocument, web archive, DAISY and Markdown books, TextMouth reads a table one row at a time, with a pause after each row.
+- In books you add from 0.6.9 on and new feed articles, a comma and a space separate the cells.
+  A row with Name and Date reads "Name, Date".
+  An empty cell, one holding only a no-break space or a picture without a description adds nothing.
+  A heading, list, quotation, code block or table in a cell stands apart, except in a heading's label.
+- Books already in the library read their tables as before: cells one space apart, or, in rich text, OpenDocument, Word 97-2003 and web archive books, each cell on its own line.
+  To change them, choose [Redo Text Extraction…](settings-storage.md#redo-text-extraction) under Library Maintenance in the Mac's Storage settings.
+  It reads every text book again and moves places with their words.
+  The iPhone has no such command: a book synced with the Mac changes there too, but a feed article doesn't.
+- Update every device, since an older version reads a new Markdown or Word book's tables with spaces.
 
 ## The 64 MB limit
 <!-- id: 64-mb-limit; keys: DocumentTooLargeError, ArchiveEntryLimits, 512 MB, byte limit, too large; src: TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/MOBIParser.swift -->

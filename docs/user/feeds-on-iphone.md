@@ -29,6 +29,15 @@ It is the Mac's sheet, and the feed's folder goes in the folder the Library was 
 - A command that takes its row away, Delete Download, Move to Library…, Delete Episode…, or Delete Feed…, leaves focus on the row now in its place: the row that took its identity, else the next row, else the one before.
 - Show in Finder is the Mac's alone: the iPhone has no Finder, and a download is not a file the Files app shows.
 
+## Book Information for a feed's episode or article
+<!-- id: iphone-feed-item-book-information; keys: Book Info, Move to Library, read-only; src: TextMouth/Phone/PhoneBookInfoKind.swift, TextMouth/Platform/iOS/Views/Library/PhoneFeedItemBookInfo.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Views/Library/FeedItemBookInfoSheet.swift -->
+
+- Choose Book Info on a downloaded episode's or article's row, or in the reader's Book Actions.
+  As on the Mac, Book Information shows the details from the feed under a line explaining how Move to Library… makes the item a book you can edit.
+- There are no fields to edit, no Save, and no switches to write an EPUB file or keep the book on all devices.
+  Done or VoiceOver's two-finger scrub closes the sheet.
+- In the reader, Book Info is an item of the Book Actions menu for every book, an episode or article included.
+
 ## Move to Library
 <!-- id: iphone-feeds-move-to-library; keys: Move to Library, keep an episode, In Library, Destination folder, New Folder; src: TextMouth/Phone/PhoneFolderSheetModel.swift, TextMouth/Platform/iOS/Views/Library/PhoneFolderSheet.swift, TextMouth/Views/Feeds/MoveToLibrarySheet.swift, TextMouth/Platform/iOS/App/PhoneFeedPresentations.swift -->
 
@@ -44,7 +53,8 @@ Move to Library…, on a downloaded episode's or article's row, makes it a book 
 <!-- id: iphone-feeds-info; keys: Feed Info, Show Description, description, Unsubscribe, Delete Feed, address, web site, web link; src: TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedItemDescriptionSheet.swift, TextMouth/Views/Reader/FormattedNotesArea.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift; status: incomplete; issues: FU46 -->
 
 - Feed Info… reads its title as a heading, Done, rows for the address, web site, author, items, last check, subscription date, and a warning for a plain-http address, then the description as formatted text.
-- "Downloads go to" is a row that says the folder the feed's episodes are listed in and opens the list of folders; choosing another lists them there, those already downloaded too.
+- VoiceOver calls the "Downloads go to" row "Folder the feed's downloads go to".
+  Choose a folder there to list the feed's episodes and articles in it, including those already downloaded.
 - Under the heading "This Feed's Settings" are the feed's two exceptions to [Settings for feeds](#settings-for-feeds), each begun by a switch that names the setting it follows, as in "Use the global setting (Every item listed, newest 5 downloaded)".
   While a switch is on, the feed's own controls after it are dimmed; turn it off to give the feed its own.
   - "List and download", a row that opens the three choices worded for this feed's episodes or articles, then "How many of the newest".
@@ -130,9 +140,8 @@ Both are in Settings under Feeds, and work as on the Mac ([Importing and exporti
 - None of this has been tried on an iPhone: the file picker and exporter are the system's, and no test opens them.
 
 ## What the iPhone leaves out
-<!-- id: iphone-feeds-not-yet; keys: listening options, When an episode ends, notifications, alert, new episodes, Show in Finder, episode Book Info; src: TextMouth/Phone/PhoneFeedRows.swift, TextMouth/Phone/PhoneFeedAnnouncements.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift; status: incomplete; issues: FR23, FU62 -->
+<!-- id: iphone-feeds-not-yet; keys: listening options, When an episode ends, notifications, alert, new episodes, Show in Finder; src: TextMouth/Phone/PhoneFeedRows.swift, TextMouth/Phone/PhoneFeedAnnouncements.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift; status: incomplete; issues: FR23 -->
 
 - A feed's listening options (When an episode ends and the two switches under it in the Mac's Feed Info) and a folder's are not on the iPhone yet (FR23).
   Their words name the Mac, and one names a pop-up the iPhone has not; options set on the Mac sync and apply.
 - The Mac's alert and notification for new episodes ("When New Episodes Arrive") are not on the iPhone: a refresh nobody asked for says nothing aloud there.
-- A feed episode's Book Info can be edited on the iPhone, as a book's can; on the Mac it is read-only, since an episode's details come from its feed (FU62).
