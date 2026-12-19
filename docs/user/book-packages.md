@@ -118,7 +118,9 @@ Any other book whose content.md differs from what its file gives,
 
 is read again with its pages too, once TextMouth has kept a copy of its text beside it as content.md.edited- followed by a date and time (below).
 If no copy can be made, the book keeps its text, without pages, and every automatic rebuild keeps it, as it keeps text you changed with Edit Text.
-A book whose file is missing keeps its text without pages; one whose file can't be read is tried again at the next launch, then keeps its text without pages; and one whose files are only in the cloud gains its pages at a launch when they're on this Mac.
+A book whose file is missing, damaged, or protected keeps its text without pages; one that couldn't be read for a reason that may pass, such as a drive that's away or a full disk, is tried again at each launch.
+A DAISY or BARD braille book kept as a folder is tried again at each launch, whatever the reason.
+One whose files are only in the cloud gains its pages at a launch when they're on this Mac.
 A Word document older than Word 6, which textutil reads, whose pages textutil couldn't read is tried again at the next launch, then keeps its text without pages until Redo Text Extraction.
 The debug log records a PAGES_REPLACED_TEXT line naming each copy kept, a PAGES_SKIPPED_CHANGED_TEXT line for each book that keeps its text, and one PAGES_UPGRADE_SUMMARY line counting the books given pages, replaced keeping a copy, kept as changed, skipped, and failed.
 

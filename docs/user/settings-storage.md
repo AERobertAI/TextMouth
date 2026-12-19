@@ -57,6 +57,8 @@ Before the first scan, the sheet says "Check the criteria above, then Scan for D
 
 The Storage tab's Redo Text Extraction…, in its Library Maintenance group, reads every text book's file again after asking first.
 It also shows its progress (see [Where TextMouth keeps your library](book-packages.md), under content.md, and [Editing a book's text](editing-book-text.md) for what it does to text you edited).
+The status line also says how many books couldn't be read again, and names up to three (a title over 60 characters is shortened when it's spoken).
+They keep the text they had, and the debug log says why for each.
 It waits while TextMouth reads any book's file again in another encoding, with the Text Encoding pop-up in Book Information (see [The Library window](book-information.md)).
 It starts nothing, and the status line under its button says, and VoiceOver announces once, "TextMouth is reading “Moby-Dick” again in another encoding.
 Try again when that finishes.", naming that book.
