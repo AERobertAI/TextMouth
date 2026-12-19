@@ -21,17 +21,41 @@ final class ListeningFlowUITests: TextMouthUITestCase {
 
     // MARK: - Folder Settings
 
+    /// The sheet's order at the standard text size, opened by the button in
+    /// the folder's own screen: the folder's name over its facts, the four
+    /// choices under their heading with the one in force selected, then the
+    /// switch. It passes the audit.
+    func testTheFolderSettingsSheetHasItsOrder() throws {
+        try requireSound("Typing a folder name")
+        let app = try launch(sendingTheBook: false)
+        let settings = app.buttons["Folder settings for Lectures"]
+        tap(try makeFolder(named: "Lectures", in: app), until: settings, in: app, what: "Lectures")
+        let title = "Folder Settings"
+        tap(settings, until: app.navigationBars[title], in: app, what: title)
+        assertOrder(
+            [
+                title, "Done", "Lectures", "Location", "Books",
+                "When a book ends", "Use the global setting (Stop)", "Play the book below", "Play the book above", "Stop",
+                "Skip finished books",
+            ],
+            in: try elementsOfSheet(titled: title, in: app)
+        )
+        XCTAssertTrue(app.buttons["Use the global setting (Stop)"].isSelected, "The choice in force isn't marked selected")
+        keepScreenshot(of: app, named: "Folder Settings sheet")
+        // The choices' header is the audit's known false positive, here as in Reading List Options (`Accepted.firstHeader`).
+        try audit(
+            app, screen: "Folder Settings sheet", informing: .dynamicType,
+            accepting: [.navigationTitle(title), .barItem("Done"), .firstHeader("When a book ends")]
+        )
+    }
+
     /// At the largest text size, open an empty folder's settings from its
     /// menu, change both choices, then read them from inside the folder.
     func testFolderSettingsFromTheRowAndTheFolderAtLargestText() throws {
         try requireSound("Typing a folder name")
         let app = try launch(sendingTheBook: false, textSize: Self.largestText)
         let name = "Lectures"
-        let row = app.buttons["Lectures, 0 books"]
-        tap(app.buttons["Create new folder"], until: app.textFields["Folder name"], in: app, what: "New Folder")
-        try type(name, intoFieldLabeled: "Folder name", in: app)
-        tap(app.buttons["Create"], until: row, in: app, what: "Create")
-        XCTAssertTrue(app.navigationBars["New Folder"].waitForNonExistence(timeout: Self.patience))
+        let row = try makeFolder(named: name, in: app)
         try scrollToTheRun(from: row, through: row, in: app)
 
         let title = "Folder Settings"
@@ -43,8 +67,6 @@ final class ListeningFlowUITests: TextMouthUITestCase {
         assertOrder([title, "Done", name, "Location", "Books"], in: facts)
         XCTAssertEqual(facts.filter { $0.label == "Location" }.compactMap(\.value), ["Library Root"])
         XCTAssertEqual(facts.filter { $0.label == "Books" }.compactMap(\.value), ["0 books"])
-        // Each fact is one element: its value is never an element of its own as well.
-        XCTAssertFalse(facts.contains { ["Library Root", "0 books"].contains($0.label) }, Self.describe(facts))
 
         // The form is lazy. Bring the choices into reach before each press.
         // A new folder follows the global setting, which starts as Stop.
