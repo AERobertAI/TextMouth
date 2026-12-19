@@ -260,6 +260,26 @@ final class RefusedRereadTests: XCTestCase {
 
     // MARK: - A Book With No Text Here (B79)
 
+    /// One batch may finish after a replacement took an ID or another reader filled a cache.
+    /// Only a book still without a reading in its original package takes the note.
+    @MainActor
+    func testRefusalBatchSkipsReplacedAndNewlyReadBooks() throws {
+        let waiting = try makeBook("Waiting", file: nil, text: nil)
+        let replaced = try makeBook("Replaced", file: nil, text: nil)
+        let read = try makeBook("Read", file: Self.garbage)
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [waiting, replaced, read])
+        model.applyRefusalNotes([
+            waiting.id: .init(packageName: waiting.tmbDirectoryName, value: "waiting"),
+            replaced.id: .init(packageName: "earlier.tmb", value: "replaced"),
+            read.id: .init(packageName: read.tmbDirectoryName, value: "read"),
+        ])
+        XCTAssertEqual(model.bookByID(waiting.id)?.pageReaderVersion, "waiting")
+        XCTAssertNil(model.bookByID(replaced.id)?.pageReaderVersion)
+        XCTAssertNil(model.bookByID(read.id)?.pageReaderVersion)
+        LibraryPersistenceService.flushPendingSave()
+    }
+
     /// A book that has no content.md yet, as one that came by sync, is read at one launch and no other while its file is refused or
     /// gone, by the statistics pass too; again once its file is another; and opening it always tries. One whose failure may pass is
     /// tried at every launch.

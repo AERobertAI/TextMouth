@@ -982,6 +982,9 @@ extension LibraryViewModel {
         let skips = CloudSkips(force ? .textReextraction : .textCacheUpdate)
         let held = BookTally()
         let unread = BookTally()
+        // A whole library can arrive without caches. Apply these notes in one pass,
+        // avoiding a linear search and library save for every refused row.
+        let refusals = OSAllocatedUnfairLock(initialState: [UUID: TextCacheUpdate.Refusal]())
         // The launch's batch sums up its re-read for pages (PG16); Redo Text
         // Extraction reads every book anyway.
         let pages: PageUpgradeTally? = force ? nil : PageUpgradeTally()
@@ -1002,26 +1005,50 @@ extension LibraryViewModel {
                     isOpenInReader: isOpenInReader
                 )
             }
+            if let refusal = update.refusal {
+                refusals.withLock { $0[book.id] = refusal }
+            }
             releaseBatchParserMemory()
             DispatchQueue.main.async { updateProgress(update) }
         }, completion: { [weak self] in
             // Every worker has returned, so the tallies are complete.
             skips.log()
             pages?.log()
+            let notes = refusals.withLock { $0 }
             let unreadBooks = unread.books
             let left = TextCachesLeft(
                 inCloud: skips.count, heldByEdits: held.books.count,
-                unread: books.filter { unreadBooks.contains($0.id) }.map(\.title)
+                unread: force && !unreadBooks.isEmpty ? books.compactMap { unreadBooks.contains($0.id) ? $0.title : nil } : []
             )
             // Each worker enqueues its progress before returning, so this final
             // main-queue block follows all completed-book notifications: the
             // summaries still waiting reach the library before the batch ends.
             DispatchQueue.main.async { [weak self] in
                 self?.analysisSummaries.flush()
+                self?.applyRefusalNotes(notes)
                 self?.textExtraction.end()
                 completion?(left)
             }
         })
+    }
+
+    /// Refusal notes belong to this library's rows alone. A replacement may have taken
+    /// the old ID, or another operation written the cache while the workers finished.
+    func applyRefusalNotes(_ notes: [UUID: TextCacheUpdate.Refusal]) {
+        guard !notes.isEmpty else { return }
+        var books = library.books
+        var changed = false
+        for index in books.indices {
+            let book = books[index]
+            guard let note = notes[book.id], note.packageName == book.tmbDirectoryName,
+                  !DatalessFiles.withoutDownloading({ MarkdownCacheService.cacheExists(for: book) }) else { continue }
+            books[index].pageReaderVersion = note.value
+            changed = true
+        }
+        if changed {
+            library.books = books
+            save()
+        }
     }
 
     /// Gives the library `update`, what a rewrite of one book's text cache
@@ -1039,15 +1066,7 @@ extension LibraryViewModel {
     /// `atOnce`, for a book the listener is waiting on, the row takes it now
     /// whether or not a reader has the book open, once any summary waiting
     /// for it has gone first, so none lands over it afterwards.
-    ///
-    /// A book with no text here whose file was refused has only its note to
-    /// take (`TextCacheUpdate.refusal`, B79), unless it got a text meanwhile.
     func applyTextCacheUpdate(_ update: TextCacheUpdate, atOnce: Bool = false) {
-        if let refusal = update.refusal {
-            updateBook(id: refusal.bookID) { row in
-                if !MarkdownCacheService.cacheExists(for: row) { row.pageReaderVersion = refusal.note }
-            }
-        }
         guard let summary = update.summary else { return }
         let textForReader = isBookOpenNow(summary.bookID) ? update.textForOpenReader : nil
         if atOnce {
@@ -1175,7 +1194,9 @@ extension LibraryViewModel {
                     of: book, pageReaderVersion: .some(pageReader), refusedSource: refusedSource, access: access
                 ))
             } else {
-                update.refusal = (book.id, book.refusedReadingNote(stampedBefore: failure == .missing ? nil : stamp))
+                update.refusal = TextCacheUpdate.Refusal(
+                    packageName: book.tmbDirectoryName, value: book.refusedReadingNote(stampedBefore: stamp)
+                )
             }
         }
         let why = failure == .missing
@@ -2482,7 +2503,13 @@ struct TextCacheUpdate: Sendable {
     /// The note for the row of a book with no text here whose file was
     /// refused (`Book.refusedReadingNote(stampedBefore:)`, B79); nil for
     /// every other outcome.
-    var refusal: (bookID: UUID, note: String)?
+    var refusal: Refusal?
+
+    /// The package identity guards against Replace Existing retaining the book ID.
+    struct Refusal: Sendable {
+        let packageName: String
+        let value: String
+    }
 
     /// An update with `summary` and no text for a reader: what every outcome
     /// but a rewrite of an open book's text gives.
