@@ -3062,13 +3062,11 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
 
     /// Makes `text`'s UTF-16 lookup table off the main thread, so that the
     /// first position tick, which runs on it, does not pay for the walk over
-    /// a long chapter's text. A text of ASCII needs none. The word asked for,
-    /// in the text's middle, also loads the dictionary of a Chinese,
-    /// Japanese, or Thai text, which took 4 to 9 ms in a new process, and 48
-    /// to 106 ms when it had to be read from the disk.
+    /// a long chapter's text. A text of ASCII needs none. The reader
+    /// starts loading the dictionaries earlier, beside the voice warm-up.
     private static func warmPositionLookup(in text: String) {
         DispatchQueue.global(qos: .utility).async {
-            _ = text.snappedWordStart(at: text.utf16Length / 2)
+            _ = text.index(atUTF16Offset: text.utf16Length / 2)
         }
     }
 

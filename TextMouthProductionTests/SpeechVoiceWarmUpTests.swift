@@ -111,6 +111,18 @@ final class SpeechVoiceWarmUpTests: XCTestCase {
 
     // MARK: - Readers
 
+    /// A cold dictionary lookup must not hold the main thread. Each sample
+    /// must actually reach a second word without any intervening space.
+    func testWordDictionariesWarmOffTheMainThread() {
+        let warmed = OSAllocatedUnfairLock(initialState: Set<String>())
+        ReaderViewModel.warmWordDictionaries { sample in
+            guard pthread_main_np() == 0, !sample.contains(where: \.isWhitespace),
+                  SpeechService.wordStart(around: sample.utf16.count - 1, in: sample) > 0 else { return }
+            warmed.withLock { _ = $0.insert(sample) }
+        }
+        XCTAssertTrue(waitUntil(timeout: 10) { warmed.withLock { $0.count == 6 } })
+    }
+
     /// A text book's reader asks for its voice to be warmed when it opens.
     func testOpeningATextBookWarmsItsVoice() throws {
         try withReader(format: .txt) { reader, recorder in
