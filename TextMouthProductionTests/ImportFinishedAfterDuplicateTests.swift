@@ -1005,6 +1005,32 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertFalse(eventually(within: 1) { self.model.showError }, "a message was shown twice")
     }
 
+    /// On the iPhone a sheet or an editor can cover the screen that the alert
+    /// comes up over, as New Book from Text does while an import fails. The
+    /// alert would take its place, with the text typed in it, so a message
+    /// waits until it has closed, with those raised meanwhile (B85). It waits
+    /// for a second screen that follows the first at once, too.
+    func testAMessageWaitsForWhatCoversTheScreen() {
+        var isCovered = true
+        model.isScreenCovered = { isCovered }
+        model.presentAlert("First")
+        model.presentAlert("Second")
+        XCTAssertFalse(eventually(within: 1.5) { self.model.showError }, "shown over what covers the screen")
+
+        isCovered = false
+        XCTAssertTrue(eventually(within: 10) { self.model.showError }, "the messages went with what covered the screen")
+        XCTAssertEqual(model.errorMessage, "First\nSecond")
+        model.showError = false
+        waitForWordsAfterAnswers()
+
+        // Covered, free as the next screen comes, and covered by that one.
+        var looks = [true, false, true]
+        model.isScreenCovered = { looks.isEmpty ? false : looks.removeFirst() }
+        model.presentAlert("Third")
+        XCTAssertTrue(eventually(within: 10) { self.model.showError }, "the message went with the second screen")
+        XCTAssertTrue(looks.isEmpty, "shown as one screen followed another")
+    }
+
     /// The iPhone shows one thing at a time over its screen, and a second one
     /// asked for would never be seen or heard (B85). A question that arises
     /// while the alert shows, as one does for an archive with several books

@@ -270,6 +270,12 @@ final class LibraryViewModel: ObservableObject {
     /// Where the listener is now, which those words wait for (`wordsWait`);
     /// a test says where.
     var listenerPlace: @MainActor () -> ListenerPlace = { .current }
+    /// Whether a sheet or an editor covers the screen that the library alert
+    /// comes up over, which the alert then waits for (`waitForCoverToGo()`);
+    /// a test says whether.
+    var isScreenCovered: @MainActor () -> Bool = { ListenerPlace.isLibraryCovered }
+    /// Whether `waitForCoverToGo()` is to look again.
+    private var looksForCoverToGo = false
 
     /// The question about protected books being added, while one waits for
     /// its answer (FR41, `ImportPasswordRequest`); each Library window shows it as a sheet.
@@ -674,7 +680,8 @@ final class LibraryViewModel: ObservableObject {
     /// While the alert shows another message, this one waits its turn. Files
     /// imported together each raise their own, and one put in another's place
     /// would leave a file whose end nobody heard (B85). On the iPhone it also
-    /// waits while an import question is asked (`alertAndQuestionsTakeTurns`).
+    /// waits while an import question is asked (`alertAndQuestionsTakeTurns`),
+    /// and while a sheet or an editor covers the screen (`isScreenCovered`).
     func presentAlert(_ message: String, title: String? = nil) {
         waitingAlerts.append(WaitingAlert(message: message, title: title))
         // With others ahead of it, the alert they wait for brings it along.
@@ -731,18 +738,35 @@ final class LibraryViewModel: ObservableObject {
     }
 
     /// Shows the oldest message that waits, unless the alert shows one
-    /// already or, on the iPhone, a question is asked. Those right behind it
-    /// under the same title come with it, a line each, as the failures of a
-    /// ZIP archive are listed: a hundred files refused together take two
-    /// presses of OK, not a hundred.
+    /// already or, on the iPhone, a question is asked or the screen is
+    /// covered. Those right behind it under the same title come with it, a
+    /// line each, as the failures of a ZIP archive are listed: a hundred
+    /// files refused together take two presses of OK, not a hundred.
     private func showWaitingAlerts() {
         guard !isAlertUp, !(Self.alertAndQuestionsTakeTurns && isImportAsking),
               let oldest = waitingAlerts.first else { return }
+        guard !isScreenCovered() else { return waitForCoverToGo() }
         let together = waitingAlerts.prefix { $0.title == oldest.title }
         waitingAlerts.removeFirst(together.count)
         errorTitle = oldest.title
         errorMessage = together.map(\.message).joined(separator: "\n")
         showError = true
+    }
+
+    /// Brings what waits once no sheet or editor covers the iPhone's screen:
+    /// the alert would take its place, with the text typed in it (B85). Each
+    /// screen opens its own, and none says here that it has closed, so this
+    /// looks again each moment. Another can follow it at once, as New Book
+    /// from Text follows the Add to Library sheet, so the last look is a
+    /// moment after the screen was found free.
+    private func waitForCoverToGo() {
+        guard !looksForCoverToGo else { return }
+        looksForCoverToGo = true
+        VoiceOverAnnouncer.afterSheetCloses { [weak self] in
+            guard let self else { return }
+            looksForCoverToGo = false
+            if isScreenCovered() { waitForCoverToGo() } else { bringWhatWaitsOnceClosed() }
+        }
     }
 
     // MARK: - What Imports Have Left to Tell

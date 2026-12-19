@@ -52,6 +52,21 @@ enum ListenerPlace {
         #endif
     }
 
+    /// Whether something is presented over the iPhone's screen, such as a
+    /// sheet, an editor, or another alert. Never on the Mac, where the
+    /// library's alert is a sheet of its own window, nor in a process hosting
+    /// tests, whose screen is not the listener's.
+    @MainActor static var isLibraryCovered: Bool {
+        #if os(macOS)
+        return false
+        #else
+        guard !TextMouthRuntime.current.hostsTestBundle else { return false }
+        return UIApplication.shared.connectedScenes.contains { scene in
+            (scene as? UIWindowScene)?.windows.contains { $0.rootViewController?.presentedViewController != nil } ?? false
+        }
+        #endif
+    }
+
     /// Posted as the listener comes back to TextMouth or, on the Mac, goes to
     /// another of its windows. The key window becomes key anew each time the
     /// Mac's app comes to the front, so its one notification is both.

@@ -194,12 +194,10 @@ final class PhoneImportCopier: ObservableObject {
     }
 
     /// Says "Importing Dune" of `urls`, just picked, and then runs `start`,
-    /// both once the picker and the sheet over the Library have closed (B85):
-    /// - nothing starts sooner, because iOS refuses an alert while they are
-    ///   closing, and an import can end at once in one, as a package the
-    ///   library already has does;
-    /// - the sentence goes first, and waits for VoiceOver's own speech, so an
-    ///   import's end is never heard before its beginning.
+    /// both once the picker and the sheet over the Library have closed, which
+    /// would cut the sentence off. It goes first, and waits for VoiceOver's
+    /// own speech, so an import that ends at once, as that of a package the
+    /// library already has does, is never heard to end before it began (B85).
     static func afterPicking(_ urls: [URL], start: @escaping @MainActor () -> Void) {
         VoiceOverAnnouncer.afterSheetCloses {
             if let sentence = PhoneImportWording.importing(urls.map(PhoneImportWording.displayName(of:))) {

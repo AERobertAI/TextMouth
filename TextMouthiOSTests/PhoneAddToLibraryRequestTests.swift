@@ -109,10 +109,10 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         })
     }
 
-    /// Nothing starts while the picker and the sheet are closing, when iOS
-    /// would refuse the alert an import can end in, and "Importing Tools" is
-    /// asked for before anything does, waiting for VoiceOver's own speech: an
-    /// import that ends at once is heard to begin, then to end (B85).
+    /// Nothing starts while the picker and the sheet are closing, which would
+    /// cut words off, and "Importing Tools" is asked for before anything
+    /// does, waiting for VoiceOver's own speech: an import that ends at once
+    /// is heard to begin, then to end (B85).
     @MainActor
     func testAPickedImportIsSaidFirstAndStartsOnceTheSheetHasClosed() {
         let previous = VoiceOverAnnouncer.poster
