@@ -508,7 +508,10 @@ final class OnDiskContractTests: XCTestCase {
                 "the option is lost for every Mac that shares the library, and a key added is dropped by an older TextMouth at its next write"
             )
         )
-        XCTAssertEqual(Self.propertyNames(of: list), expected, Self.unset("a reading list option"))
+        // The preservation state has no key of its own. The exact JSON
+        // key set above still guards against accidentally writing one.
+        XCTAssertEqual(Self.propertyNames(of: list), expected.union(["unreadable"]), Self.unset("a reading list option"))
+        XCTAssertTrue(list.unreadable.isEmpty)
     }
 
     /// The choice to keep the reading list's books on this Mac (November 13,

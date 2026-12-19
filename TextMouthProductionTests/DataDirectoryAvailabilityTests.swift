@@ -30,11 +30,12 @@ final class DataDirectoryAvailabilityTests: XCTestCase {
         let root = TextMouthPaths.root
         XCTAssertTrue(TextMouthPaths.isDefaultLocation(root), "an earlier test left another data directory in use")
         _ = try LibraryIdentity.adopt(in: root)
-        var isLocked = true
+        // In a box, since the model keeps the closure that reads it while the test changes it.
+        let isLocked = LockedValue(true)
         let model = LibraryViewModel(initializeServices: false, dataDirectoryEnvironment: DataDirectoryEnvironment(
             preferences: makeSandboxedPreferences("LockedDevice"),
             volumeNotifications: NotificationCenter(),
-            isDeviceLocked: { isLocked }
+            isDeviceLocked: { isLocked.value }
         ))
         XCTAssertTrue(model.checkDataDirectory(), "locked later")
 
@@ -46,7 +47,7 @@ final class DataDirectoryAvailabilityTests: XCTestCase {
         }
         XCTAssertFalse(model.checkDataDirectory(), "not unlocked yet")
         XCTAssertTrue(TextMouthPaths.isDataDirectoryUnavailable)
-        isLocked = false
+        isLocked.value = false
         XCTAssertTrue(model.checkDataDirectory(), "in use")
         XCTAssertFalse(TextMouthPaths.isDataDirectoryUnavailable)
     }

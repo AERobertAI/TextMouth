@@ -272,7 +272,10 @@ actor SyncEngine {
         // A backup can write a content key into an otherwise lost
         // baseline. Only a full library record can vouch for removals.
         let joining = !baseline.hasLibraryRecord
-        if joining { baseline.keepOnlyContent() }
+        if joining {
+            baseline.keepOnlyContent()
+            baseline.seedUnreadableList(from: projection)
+        }
         let joiningFeeds = feeds != nil && !launchHold.hasObservedFeeds
             && !baseline.values.keys.contains { $0.feedID != nil }
         let opening = !launchHold.hasObserved

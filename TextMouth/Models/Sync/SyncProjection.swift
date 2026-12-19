@@ -66,6 +66,20 @@ enum SyncBookValues {
         return value(of: field, in: book, using: encoder)
     }
 
+    /// Do not take a display fallback for an edit, in either direction.
+    static func canSync(_ field: SyncBookField, in book: Book) -> Bool {
+        if field == .position { return book.readingPosition?.hasUnreadableLocation != true }
+        let kept = book.unreadableFields
+        guard !kept.isEmpty else { return true }
+        switch field {
+        case .skippedHeadings: return kept["skippedHeadings"] == nil && kept["waitingSkippedHeadings"] == nil
+        case .rate: return kept["localWPM"] == nil
+        case .pitch: return kept["localPitch"] == nil
+        case .source: return kept["webSource"] == nil
+        default: return kept["handEdits"] == nil || metadataField(of: field) == nil
+        }
+    }
+
     /// The value of a book's `source` register (FR69): its web address and reload interval, or null
     /// for a book added any other way.
     private static func sourceValue(of book: Book, using encoder: JSONEncoder?) -> JSONValue {
@@ -253,6 +267,21 @@ struct SyncProjection: Equatable, Sendable {
     /// it holds no `feed/` key, and `SyncMerge.changes` then reports no feed
     /// key at all, rather than every feed as removed. Never true in a baseline.
     private(set) var leavesFeedsAlone = false
+    /// Never infer a removal or an edit from an incomplete list (B119).
+    private(set) var leavesListAlone = false
+    /// A saved book with unreadable fields is still present.
+    fileprivate var unreadableBooks: Set<UUID> = []
+    /// Missing from the projection because their locations did not read.
+    fileprivate var unreadableMarks: Set<SyncKey> = []
+
+    /// A new baseline needs all three options to recognize its next
+    /// record. Keep these local defaults out of registers and the outbox.
+    mutating func seedUnreadableList(from projection: SyncProjection) {
+        guard projection.leavesListAlone else { return }
+        for (key, value) in projection.values {
+            if case .readingListOption = key { values[key] = value }
+        }
+    }
 
     /// A projection holding nothing: the baseline of a library never recorded.
     init() {
@@ -395,6 +424,7 @@ extension SyncProjection {
         }
 
         // Books, their fields, and their bookmarks. A feed item is no book of the library's own.
+        var unreadableMarks = Set<SyncKey>()
         var bookIDs = Set<UUID>()
         for book in library.books where !book.isFeedItem {
             bookIDs.insert(book.id)
@@ -407,7 +437,7 @@ extension SyncProjection {
             // sent as a move, made after the deletion, which brings the book back on every device.
             let folder = index.id(atPath: book.folderPath)
             if folder != nil || book.folderPath.isEmpty { values[.book(book.id, .folder)] = SyncValueCoding.id(folder) }
-            for field in SyncBookValues.rowFields {
+            for field in SyncBookValues.rowFields where SyncBookValues.canSync(field, in: book) {
                 values[.book(book.id, field)] = SyncBookValues.projectedValue(of: field, in: book, using: encoder)
                 // The details a person edited by hand outrank any other change to them.
                 if let edited = SyncBookValues.metadataField(of: field), book.handEdits?.contains(edited) == true {
@@ -416,10 +446,16 @@ extension SyncProjection {
             }
             // The shared values (FU25): a key only for a choice the book holds.
             for shared in BookSharedValues.all {
+                guard !shared.rowKeys.contains(where: { book.unreadableFields[$0] != nil }) else { continue }
                 if let value = shared.value(book) { values[.bookValue(book.id, name: shared.name)] = value }
             }
             for bookmark in book.bookmarks {
-                values[.bookmark(book: book.id, id: bookmark.id)] = SyncValueCoding.json(SyncBookmarkValue(bookmark), using: encoder)
+                let key = SyncKey.bookmark(book: book.id, id: bookmark.id)
+                if !bookmark.hasUnreadableLocation {
+                    values[key] = SyncValueCoding.json(SyncBookmarkValue(bookmark), using: encoder)
+                } else {
+                    unreadableMarks.insert(key)
+                }
             }
         }
 
@@ -432,9 +468,14 @@ extension SyncProjection {
         values[.readingListOption(.removesFinished)] = .bool(library.readingList.removesFinished)
 
         // The feeds: what a person decided of each, never what a refresh read (FR56).
-        guard let feeds else { return SyncProjection(values: values, byHand: byHand, leavesFeedsAlone: true) }
-        values.merge(SyncFeedValues.values(of: feeds, using: encoder), uniquingKeysWith: { _, feed in feed })
-        return SyncProjection(values: values, byHand: byHand)
+        if let feeds {
+            values.merge(SyncFeedValues.values(of: feeds, using: encoder), uniquingKeysWith: { _, feed in feed })
+        }
+        var result = SyncProjection(values: values, byHand: byHand, leavesFeedsAlone: feeds == nil)
+        result.leavesListAlone = !library.readingList.unreadable.isEmpty
+        result.unreadableBooks = library.unreadableBookIDs
+        result.unreadableMarks = unreadableMarks
+        return result
     }
 }
 
@@ -732,6 +773,7 @@ extension SyncMerge {
         // Values that are new or different, and details a person has newly edited by hand.
         for (key, value) in now.values {
             if case .readingList = key { continue }
+            if now.leavesListAlone, case .readingListOption = key { continue }
             let known = baseline.values[key]
             let differs = known.map { !SyncValueCoding.isSame($0, value, for: key) } ?? true
             if differs || (now.byHand.contains(key) && !baseline.byHand.contains(key)) {
@@ -741,6 +783,8 @@ extension SyncMerge {
 
         // What was in the baseline and is gone.
         for (key, stored) in baseline.values where now.values[key] == nil {
+            if now.unreadableMarks.contains(key) { continue }
+            if let book = key.bookID, now.unreadableBooks.contains(book) { continue }
             // A removal already in the baseline is not reported again.
             if stored == .null, key.marksRemoval(.null) { continue }
             switch key {
@@ -753,14 +797,17 @@ extension SyncMerge {
             case .bookmark(let book, _):
                 // A vanished book takes its bookmarks with it.
                 if now.values[.book(book, .presence)] != nil { changes[key] = .null }
-            case .readingList(let book):
-                if now.values[.book(book, .presence)] != nil { changes[key] = .null }
+            case .readingList:
+                // Membership and order are compared together below.
+                break
             default:
                 break
             }
         }
 
-        changes.merge(readingListChanges(from: baseline, to: now), uniquingKeysWith: { _, new in new })
+        if !now.leavesListAlone {
+            changes.merge(readingListChanges(from: baseline, to: now), uniquingKeysWith: { _, new in new })
+        }
         return changes
     }
 

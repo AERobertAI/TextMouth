@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// How listening goes on from one item of a feed, or one book of a plain
 /// folder, to another (FR19): what happens when an item ends, whether the
@@ -30,6 +31,8 @@ struct ListeningOptions: Codable, Equatable, Hashable, Sendable {
     /// A TextMouth older than 0.2.5 ignores the key, and drops it when it
     /// next saves the feed or folder.
     var nextBookWindow: NextBookWindow?
+    /// The folder or feed keeps an option it cannot use.
+    private(set) var unreadable = UnreadableFields()
 
     /// Options with the given choices; no argument is the standard one.
     init(
@@ -87,15 +90,25 @@ struct ListeningOptions: Codable, Equatable, Hashable, Sendable {
     /// reads as the standard options, and a key that is missing or unknown,
     /// as a later version might write, reads as its default.
     init(from decoder: Decoder) throws {
+        self = .standard
         guard let container = try? decoder.container(keyedBy: CodingKeys.self) else {
-            self = .standard
+            unreadable.whole = try JSONValue(from: decoder)
             return
         }
-        continuation = (try? container.decodeIfPresent(ReadingList.Continuation.self, forKey: .continuation)) ?? nil
-        skipsFinished = (try? container.decodeIfPresent(Bool.self, forKey: .skipsFinished)) ?? true
-        predownloadsNext = (try? container.decodeIfPresent(Bool.self, forKey: .predownloadsNext)) ?? true
-        // A name this TextMouth does not know reads as "Use the global
-        // setting", as a continuation it does not know does.
-        nextBookWindow = (try? container.decodeIfPresent(NextBookWindow.self, forKey: .nextBookWindow)) ?? nil
+        continuation = try unreadable.read(ReadingList.Continuation.self, .continuation, in: container)
+        skipsFinished = try unreadable.read(Bool.self, .skipsFinished, in: container) ?? true
+        predownloadsNext = try unreadable.read(Bool.self, .predownloadsNext, in: container) ?? true
+        nextBookWindow = try unreadable.read(NextBookWindow.self, .nextBookWindow, in: container)
+        try unreadable.keepExtras(CodingKeys.self, from: decoder)
+    }
+
+    /// Keep the synthesized key order and omit unset optional choices.
+    func encode(to encoder: Encoder) throws {
+        if let whole = unreadable.whole { return try whole.encode(to: encoder) }
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try unreadable.write(continuation, .continuation, to: &container)
+        try unreadable.write(skipsFinished, .skipsFinished, to: &container)
+        try unreadable.write(predownloadsNext, .predownloadsNext, to: &container)
+        try unreadable.write(nextBookWindow, .nextBookWindow, to: &container)
     }
 }

@@ -183,7 +183,8 @@ private struct SyncApplier {
     private mutating func noteSharedValueUpdates(of book: Book) {
         for shared in BookSharedValues.all {
             let key = SyncKey.bookValue(book.id, name: shared.name)
-            guard let entry = entries[key], entry.value != .null else { continue }
+            guard let entry = entries[key], entry.value != .null,
+                  !shared.rowKeys.contains(where: { book.unreadableFields[$0] != nil }) else { continue }
             if let own = shared.value(book), SyncValueCoding.isSame(own, entry.value, for: key) {
                 appliedKeys.insert(key)
             } else if shared.isUsableHere(entry.value) {
@@ -209,7 +210,7 @@ private struct SyncApplier {
         let id = book.id
         // The details and settings, each only when its value differs.
         for field in SyncBookValues.rowFields {
-            guard let entry = entries[.book(id, field)] else { continue }
+            guard let entry = entries[.book(id, field)], SyncBookValues.canSync(field, in: book) else { continue }
             if field == .voice, let voice = entry.value.stringValue, let voices, !voices.contains(voice) { continue }
             if let local = SyncBookValues.value(of: field, in: book), !SyncValueCoding.isSame(local, entry.value, for: entry.key) {
                 guard SyncBookValues.set(field, to: entry.value, in: &book) else { continue }
@@ -263,8 +264,9 @@ private struct SyncApplier {
         for (place, bookmark) in book.bookmarks.enumerated() { positions[bookmark.id] = place }
         for (key, entry) in entriesOfBook[book.id] ?? [:] {
             guard case .bookmark(_, let bookmarkID) = key else { continue }
-            appliedKeys.insert(key)
             let position = positions[bookmarkID]
+            if let position, book.bookmarks[position].hasUnreadableLocation { continue }
+            appliedKeys.insert(key)
             if entry.value == .null {
                 if position != nil { removedIDs.insert(bookmarkID); changed = true }
                 continue
@@ -301,7 +303,9 @@ private struct SyncApplier {
 
     /// Makes a row for each live book that another device added and this library lacks.
     private mutating func addNewBooks() {
-        let known = Set(source.books.map(\.id))
+        // A row with a future bookmark already owns its ID and package.
+        // A placeholder for it would duplicate the row on the next save.
+        let known = Set(source.books.map(\.id)).union(source.unreadableBookIDs)
         let ownHashes = Set(source.books.filter { !$0.isFeedItem }.map(\.md5Hash))
         // A candidate with the keys and records applying it made, which count only if it is offered.
         var candidates: [(new: SyncNewBook, keys: Set<SyncKey>, records: [SyncKey: JSONValue])] = []
@@ -395,6 +399,9 @@ private struct SyncApplier {
     /// Orders the reading list by the winners' keys, and sets its options. The episodes and articles on it
     /// are this device's own and no key names them, so each stays behind the book it stood behind.
     private mutating func applyReadingList() {
+        // Never replace a future representation with the shorter list
+        // this version understands or acknowledge its order (B119).
+        guard source.readingList.unreadable.isEmpty else { return }
         let present = Set(library.books.filter { !$0.isFeedItem }.map(\.id)).union(booksToAdd.map(\.book.id))
         var keyed: [SyncOrderKey.SortKey: UUID] = [:]
         var withEntry = Set<UUID>()
@@ -424,24 +431,22 @@ private struct SyncApplier {
     /// holds: each behind the last book before it on that list that `order` has, or at the top with none.
     private func withFeedItemsInPlace(_ order: [UUID]) -> [UUID] {
         let feedItems = Set(source.books.filter(\.isFeedItem).map(\.id)).union(source.feedShelf.rows.map(\.id))
-        guard !feedItems.isEmpty else { return order }
-        let listed = Set(order)
-        // The feed items behind each book, in their order; under nil, the ones at the top.
-        var following: [UUID?: [UUID]] = [:]
-        var book: UUID?
-        for id in source.readingList.bookIDs {
-            if feedItems.contains(id) {
-                following[book, default: []].append(id)
-            } else if listed.contains(id) {
-                book = id
-            }
-        }
-        return (following[nil] ?? []) + order.flatMap { [$0] + (following[$0] ?? []) }
+        // Keep the list position of a row this reader cannot display.
+        let localOnly = feedItems.union(source.unreadableBookIDs)
+        return source.readingList.keeping(localOnly, in: order)
     }
 
     /// The winning value of a reading list option, noting that it was applied.
     private mutating func option(_ option: SyncListOption) -> JSONValue? {
         guard let entry = entries[.readingListOption(option)] else { return nil }
+        // Acknowledge only a value we can apply. Otherwise the next
+        // record would overwrite the new choice with our old default.
+        switch option {
+        case .continuation:
+            guard entry.value.stringValue.flatMap(ReadingList.Continuation.init(rawValue:)) != nil else { return nil }
+        case .skipsFinished, .removesFinished:
+            guard flag(in: entry.value) != nil else { return nil }
+        }
         appliedKeys.insert(entry.key)
         return entry.value
     }
@@ -498,7 +503,7 @@ private struct SyncApplier {
     /// folder plan lands it.
     private mutating func apply(_ group: [SyncFeedField: SyncEntry], to feed: Feed) -> Feed {
         var feed = feed
-        for field in SyncFeedValues.feedFields {
+        for field in SyncFeedValues.feedFields where SyncFeedValues.canSync(field, in: feed) {
             guard let entry = group[field] else { continue }
             let local = SyncFeedValues.value(of: field, in: feed)
             if !SyncValueCoding.isSame(local, entry.value, for: entry.key) {

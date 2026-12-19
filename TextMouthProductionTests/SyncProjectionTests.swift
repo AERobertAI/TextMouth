@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The library as sync values, and what changed (FR43).
 final class SyncProjectionTests: XCTestCase {
@@ -163,6 +164,172 @@ final class SyncProjectionTests: XCTestCase {
         library.readingList = ReadingList(bookIDs: [books[0].id])
         let now = SyncProjection.of(library, contents: [:])
         XCTAssertEqual(SyncMerge.changes(from: baseline, to: now, atLaunch: false)[.readingList(book: books[1].id)], .null)
+    }
+
+    /// A newer writer can change one entry, an option or the entire
+    /// representation. Neither direction of sync may replace it (B119).
+    func testUnreadableListSurvivesSaveAndSync() throws {
+        let first = Fixtures.book(), second = Fixtures.book()
+        var library = Fixtures.library(books: [first, second])
+        library.readingList = ReadingList(bookIDs: [first.id, second.id], continuation: .stop)
+        let baseline = recording(library)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let decoder = JSONDecoder()
+        let sound = try encoder.encode(library)
+        XCTAssertEqual(try encoder.encode(decoder.decode(Library.self, from: sound)), sound)
+        guard case .object(var index) = try decoder.decode(JSONValue.self, from: sound) else {
+            return XCTFail("Expected an index")
+        }
+        let future: JSONValue = .object(["uuid": .string(second.id.uuidString)])
+        let partial: JSONValue = .array([.string(first.id.uuidString), future, .null])
+        let values: [JSONValue] = [.null, .string("future"), .array([future]), .object(["items": .array([future])]),
+            .object(["bookIDs": partial, "continuation": .string("future"), "skipsFinished": .integer(4),
+                     "removesFinished": .bool(false)]),
+            .object(["bookIDs": future, "continuation": .string("stop"), "skipsFinished": .bool(true),
+                     "removesFinished": .bool(false)])]
+        for value in values {
+            index["readingList"] = value
+            let read = try decoder.decode(Library.self, from: encoder.encode(index))
+            let now = SyncProjection.of(read, contents: [:])
+            XCTAssertTrue(SyncMerge.changes(from: baseline, to: now, atLaunch: false).isEmpty)
+            let move = Fixtures.entry(.readingList(book: second.id), .string("A"), wall: 20)
+            let applied = SyncMerge.apply(Fixtures.registers([move]), to: read, voices: nil)
+            XCTAssertFalse(applied.appliedKeys.contains(move.key))
+            let saved = try decoder.decode(JSONValue.self, from: encoder.encode(applied.library))
+            XCTAssertEqual(saved["readingList"], value)
+        }
+    }
+
+    /// Book decoding is strict. A future bookmark retains its entire
+    /// book, its list entry, and exclusive ownership of the package.
+    func testUnknownBookmarkKeepsItsBookAndListPosition() throws {
+        let book = Fixtures.book()
+        var original = Fixtures.library(books: [book])
+        original.readingList = ReadingList(bookIDs: [book.id])
+        let encoder = JSONEncoder(), decoder = JSONDecoder()
+        guard case .object(var row) = try decoder.decode(JSONValue.self, from: encoder.encode(book)),
+              case .object(var index) = try decoder.decode(JSONValue.self, from: encoder.encode(original)) else {
+            return XCTFail("Expected a book and library")
+        }
+        row["bookmarks"] = .array([.string("future")])
+        index["books"] = .array([.object(row)])
+        let read = try decoder.decode(Library.self, from: encoder.encode(index))
+        XCTAssertTrue(read.books.isEmpty)
+        XCTAssertEqual(read.unreadableRows.compactMap(\.id), [book.id])
+        let now = SyncProjection.of(read, contents: [:])
+        XCTAssertTrue(SyncMerge.changes(from: recording(original), to: now, atLaunch: false).isEmpty)
+        let entries = Fixtures.registers(Fixtures.presence(of: book, wall: 10))
+        let applied = SyncMerge.apply(entries, to: read, voices: nil)
+        XCTAssertTrue(applied.booksToAdd.isEmpty)
+        XCTAssertEqual(applied.library.readingList.bookIDs, [book.id])
+        let saved = try decoder.decode(JSONValue.self, from: encoder.encode(applied.library))
+        XCTAssertEqual(saved["books"], index["books"])
+    }
+
+    /// A feed index can hold a future episode row just as the main
+    /// index can hold a future book. The list still owns both entries.
+    func testUnreadableEpisodeKeepsItsListPosition() {
+        let episode = Fixtures.book(), book = Fixtures.book()
+        var library = Fixtures.library(books: [book])
+        let hidden = UnreadableLibraryRow(json: .object(["id": .string(episode.id.uuidString)]))
+        library.feedShelf.keepUnreadableRows([hidden], of: UUID())
+        library.readingList = ReadingList(bookIDs: [book.id, episode.id])
+        let entries = Fixtures.registers([Fixtures.entry(.readingList(book: book.id), .string("A"), wall: 10)])
+        let applied = SyncMerge.apply(entries, to: library, voices: nil)
+        XCTAssertEqual(applied.library.readingList.bookIDs, [book.id, episode.id])
+        var edited = ReadingList(bookIDs: [book.id])
+        edited.keepHidden(library.unreadableBookIDs, from: library.readingList)
+        XCTAssertEqual(edited.bookIDs, library.readingList.bookIDs)
+    }
+
+    /// One future direction cannot discard the directions this version
+    /// knows or be dropped by an unrelated save. Sorts are device-local.
+    func testUnknownSortDirectionsSurvive() throws {
+        let value = Data(#"{"sortField":"later","sortAscending":true,"rememberedDirections":{"Title":false,"later":"x"}}"#.utf8)
+        let decoder = JSONDecoder()
+        let setting = try decoder.decode(FolderSortSetting.self, from: value)
+        XCTAssertEqual(setting.rememberedDirections[.title], false)
+        let saved = try JSONEncoder().encode(setting)
+        XCTAssertEqual(try decoder.decode(JSONValue.self, from: value), try decoder.decode(JSONValue.self, from: saved))
+    }
+
+    /// A future feed or folder option is kept in its file. The feed's
+    /// fallback must neither travel nor acknowledge an incoming choice.
+    func testUnknownFeedAndFolderChoicesStayOnDisk() throws {
+        let decoder = JSONDecoder(), encoder = JSONEncoder()
+        let options = Data(#"{"continuation":"later","skipsFinished":true,"predownloadsNext":false}"#.utf8)
+        let policy = Data(#"{"items":"later","newestCount":10}"#.utf8)
+        var folder = BookFolder(name: "Interviews")
+        folder.listeningOptions = try decoder.decode(ListeningOptions.self, from: options)
+        var feed = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.com/feed")), folderID: folder.id, subscribedDate: Date())
+        feed.listeningOptions = folder.listeningOptions
+        feed.itemPolicyOverride = try decoder.decode(FeedItemPolicy.self, from: policy)
+        let library = Library(folders: [folder])
+        let projection = SyncProjection.of(library, contents: [:], feeds: [feed])
+        let listen = Fixtures.entry(.feed(feed.id, .listening), .null, wall: 2)
+        let items = Fixtures.entry(.feed(feed.id, .itemPolicy), .null, wall: 2)
+        let next = Fixtures.entry(.readingListOption(.continuation), .string("later"), wall: 2)
+        let app = SyncMerge.apply(Fixtures.registers([listen, items, next]), to: library, feeds: [feed], voices: nil)
+        XCTAssertNil(projection.values[listen.key])
+        XCTAssertNil(projection.values[items.key])
+        XCTAssertTrue(app.appliedKeys.isDisjoint(with: [listen.key, items.key, next.key]))
+        let saved = try decoder.decode(JSONValue.self, from: encoder.encode(feed))
+        let savedFolder = try decoder.decode(JSONValue.self, from: encoder.encode(folder))
+        XCTAssertEqual(saved["itemPolicyOverride"], try decoder.decode(JSONValue.self, from: policy))
+        XCTAssertEqual(saved["listeningOptions"], try decoder.decode(JSONValue.self, from: options))
+        XCTAssertEqual(savedFolder["listeningOptions"], saved["listeningOptions"])
+    }
+
+    /// The array itself can read while an offset, speed or heading
+    /// cannot. A default must not overwrite the value here or remotely.
+    func testPartialReadingStateNeverPublishesFallbacks() throws {
+        var row = Fixtures.book()
+        let mark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 17)
+        row.bookmarks = [mark]
+        row.readingPosition = ReadingPosition(characterOffset: 33)
+        row.localWPM = 230
+        let baseline = recording(Library(books: [row]))
+        let encoder = JSONEncoder(), decoder = JSONDecoder()
+        guard case .object(var object) = try decoder.decode(JSONValue.self, from: encoder.encode(row)),
+              case .object(var position)? = object["readingPosition"],
+              case .object(var bookmark) = try decoder.decode(JSONValue.self, from: encoder.encode(mark)) else {
+            return XCTFail("Expected reading state")
+        }
+        let future: JSONValue = .object(["offset": .integer(19)])
+        position["characterOffset"] = future
+        bookmark["anchor"] = future
+        object["readingPosition"] = .object(position)
+        object["bookmarks"] = .array([.object(bookmark)])
+        object["localWPM"] = future
+        object["skippedHeadings"] = .array([.string("future")])
+        let read = try decoder.decode(Book.self, from: encoder.encode(object))
+        // Unreadable state travels with unknown keys through a copy,
+        // and changing the copy leaves the original bytes alone.
+        var copy = read
+        copy.localWPM = 250
+        XCTAssertEqual(read.unreadableFields["localWPM"], future)
+        XCTAssertNil(copy.unreadableFields["localWPM"])
+        let library = Library(books: [read])
+        let projection = SyncProjection.of(library, contents: [:])
+        XCTAssertTrue(SyncMerge.changes(from: baseline, to: projection, atLaunch: false).isEmpty)
+        let removal = Fixtures.entry(.bookmark(book: row.id, id: mark.id), .null, wall: 100)
+        let applied = SyncMerge.apply(Fixtures.registers([removal]), to: library, voices: nil)
+        XCTAssertFalse(applied.appliedKeys.contains(removal.key))
+        let saved = try decoder.decode(JSONValue.self, from: encoder.encode(XCTUnwrap(applied.library.books.first)))
+        for name in ["readingPosition", "bookmarks", "localWPM", "skippedHeadings"] {
+            XCTAssertEqual(saved[name], object[name], name)
+        }
+    }
+
+    /// The newer reader's hand-edit flags must survive an older
+    /// reader marking a different field, in their original order.
+    func testUnknownHandEditedNamesSurviveAnotherEdit() throws {
+        let data = Data(#"{"fields":["future","title"],"sinceImport":true}"#.utf8)
+        var edits = try JSONDecoder().decode(Book.HandEdits.self, from: data)
+        edits.mark([.author])
+        let saved = try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(edits))
+        XCTAssertEqual(saved["fields"], .array([.string("future"), .string("title"), .string("author")]))
     }
 
     // MARK: After the library's index was lost (B98)

@@ -1,6 +1,70 @@
 import Foundation
 import TextMouthBase
 
+extension UnknownKeys {
+    /// An unreadable value occupies its original slot instead of being
+    /// saved as the displayed default.
+    func writeKeepingUnreadable<Value: Encodable, Key: CodingKey>(
+        _ value: Value?, _ key: Key, to container: inout KeyedEncodingContainer<Key>
+    ) throws {
+        try UnreadableFields.write(value, saved: unreadable[key.stringValue], key, to: &container)
+    }
+}
+
+/// These saved values do not change the visible
+/// choices or their equality. Keep them beside the usable defaults.
+struct UnreadableFields: Hashable, Sendable {
+    var whole: JSONValue?
+    var fields: [String: JSONValue] = [:]
+    var entries: [(position: Int, value: JSONValue)] = []
+
+    /// Whether the owner represents all of its saved data.
+    var isEmpty: Bool { whole == nil && fields.isEmpty && entries.isEmpty }
+
+    /// Compare only the owner's usable values.
+    static func == (lhs: Self, rhs: Self) -> Bool { true }
+
+    /// Kept data contributes nothing to the owner's hash.
+    func hash(into hasher: inout Hasher) {}
+
+    /// Keep a future option object whole if it also has new keys.
+    /// Nested options may be outside the index's unknown-key scan.
+    mutating func keepExtras<Key: CodingKey>(_ type: Key.Type, from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: AnyCodingKey.self)
+        if container.allKeys.contains(where: { Key(stringValue: $0.stringValue) == nil }) {
+            whole = try JSONValue(from: decoder)
+        }
+    }
+
+    /// Read a known key, keeping an unrecognized value beside its fallback.
+    mutating func read<Value: Decodable, Key: CodingKey>(
+        _ type: Value.Type, _ key: Key, in container: KeyedDecodingContainer<Key>
+    ) throws -> Value? {
+        guard container.contains(key) else { return nil }
+        if let value = try? container.decode(type, forKey: key) { return value }
+        fields[key.stringValue] = try container.decode(JSONValue.self, forKey: key)
+        return nil
+    }
+
+    /// Write the value in its original slot, including a saved null.
+    func write<Value: Encodable, Key: CodingKey>(
+        _ value: Value?, _ key: Key, to container: inout KeyedEncodingContainer<Key>
+    ) throws {
+        try Self.write(value, saved: fields[key.stringValue], key, to: &container)
+    }
+
+    /// Use the same encoding rule for a list and a book's fields.
+    static func write<Value: Encodable, Key: CodingKey>(
+        _ value: Value?, saved: JSONValue?, _ key: Key, to container: inout KeyedEncodingContainer<Key>
+    ) throws {
+        if let saved {
+            try container.encode(saved, forKey: key)
+        } else {
+            try container.encodeIfPresent(value, forKey: key)
+        }
+    }
+}
+
 // MARK: - The Reading List (FR09)
 
 /// The reading list: books from anywhere in the library, in an order the
@@ -116,6 +180,8 @@ struct ReadingList: Codable, Equatable, Sendable, KeepsUnknownKeysBesideSynthesi
     /// `Library` reads and writes them beside the list's fields
     /// (`WithUnknownKeys`).
     var unknownKeys = UnknownKeys()
+    /// Entries and options we could not decode survive unrelated saves.
+    var unreadable = UnreadableFields()
 
     /// Whether `name` is a key of the stored list that this version knows
     /// (`KeepsUnknownKeysBesideSynthesizedCoding`).
@@ -140,6 +206,29 @@ struct ReadingList: Codable, Equatable, Sendable, KeepsUnknownKeysBesideSynthesi
         self.continuation = continuation
         self.skipsFinished = skipsFinished
         self.removesFinished = removesFinished
+    }
+
+    /// Put each hidden entry behind the nearest preceding book that
+    /// remains, both after a local edit and after a sync.
+    func keeping(_ localOnly: Set<UUID>, in order: [UUID]) -> [UUID] {
+        guard !localOnly.isEmpty else { return order }
+        let listed = Set(order)
+        // The retained entries behind each book, in their order; under nil, the ones at the top.
+        var following: [UUID?: [UUID]] = [:]
+        var book: UUID?
+        for id in bookIDs {
+            if localOnly.contains(id), !listed.contains(id) {
+                following[book, default: []].append(id)
+            } else if listed.contains(id) {
+                book = id
+            }
+        }
+        return (following[nil] ?? []) + order.flatMap { [$0] + (following[$0] ?? []) }
+    }
+
+    /// Restore entries that were absent from the editable list.
+    mutating func keepHidden(_ ids: Set<UUID>, from original: ReadingList) {
+        bookIDs = original.keeping(ids, in: bookIDs)
     }
 
     // MARK: Membership
@@ -261,33 +350,63 @@ struct ReadingList: Codable, Equatable, Sendable, KeepsUnknownKeysBesideSynthesi
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         var ids: [UUID] = []
+        var kept = UnreadableFields()
         if var entries = try? container.nestedUnkeyedContainer(forKey: .bookIDs) {
             while !entries.isAtEnd {
-                let position = entries.currentIndex
                 if let id = try? entries.decode(UUID.self) {
                     ids.append(id)
                 } else {
-                    // Step over the entry that is not an ID.
-                    _ = try? entries.decode(SkippedEntry.self)
+                    // Failed unkeyed decodes do not advance the container.
+                    let position = entries.currentIndex
+                    kept.entries.append((position, try entries.decode(JSONValue.self)))
                 }
-                // Never stay on an entry that would read neither way.
-                if entries.currentIndex == position { break }
             }
+        } else if container.contains(.bookIDs) {
+            kept.fields[CodingKeys.bookIDs.rawValue] = try container.decode(JSONValue.self, forKey: .bookIDs)
+        } else {
+            // A future list may rename its membership key. A sound empty
+            // list has an explicit empty array. Do not invent one here.
+            kept.whole = try JSONValue(from: decoder)
         }
         bookIDs = Self.firstOccurrences(of: ids)
-        continuation = (try? container.decodeIfPresent(Continuation.self, forKey: .continuation)) ?? .playBookBelow
-        skipsFinished = (try? container.decodeIfPresent(Bool.self, forKey: .skipsFinished)) ?? true
-        // A list saved before the option existed has no key, and reads as off.
-        removesFinished = (try? container.decodeIfPresent(Bool.self, forKey: .removesFinished)) ?? false
+        continuation = try kept.read(Continuation.self, .continuation, in: container) ?? .playBookBelow
+        skipsFinished = try kept.read(Bool.self, .skipsFinished, in: container) ?? true
+        removesFinished = try kept.read(Bool.self, .removesFinished, in: container) ?? false
+        unreadable = kept
     }
 
-    /// An entry of the saved list that is read only to step over it.
-    private struct SkippedEntry: Decodable {
-        init(from decoder: Decoder) {}
+    /// Keep unreadable entries in their original slots as far as edits
+    /// permit. A sound list takes the original four-key encoding path.
+    func encode(to encoder: Encoder) throws {
+        if let whole = unreadable.whole {
+            // WithUnknownKeys may already have opened a keyed container
+            // for this object. Do not request a second, single-value one.
+            if case .object(let fields) = whole {
+                var saved = encoder.container(keyedBy: AnyCodingKey.self)
+                for (name, value) in fields { try saved.encode(value, forKey: AnyCodingKey(name)) }
+                return
+            }
+            try whole.encode(to: encoder)
+            return
+        }
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        if unreadable.entries.isEmpty {
+            try unreadable.write(bookIDs, .bookIDs, to: &container)
+        } else {
+            var entries = container.nestedUnkeyedContainer(forKey: .bookIDs)
+            var known = bookIDs.makeIterator()
+            for kept in unreadable.entries {
+                while entries.count < kept.position, let id = known.next() { try entries.encode(id) }
+                try entries.encode(kept.value)
+            }
+            while let id = known.next() { try entries.encode(id) }
+        }
+        try unreadable.write(continuation, .continuation, to: &container)
+        try unreadable.write(skipsFinished, .skipsFinished, to: &container)
+        try unreadable.write(removesFinished, .removesFinished, to: &container)
     }
 
-    /// `ids` with every repeat left out, so each ID keeps the place where it
-    /// first appears.
+    /// Keep each ID at its first position.
     private static func firstOccurrences(of ids: [UUID]) -> [UUID] {
         var seen = Set<UUID>()
         return ids.filter { seen.insert($0).inserted }
