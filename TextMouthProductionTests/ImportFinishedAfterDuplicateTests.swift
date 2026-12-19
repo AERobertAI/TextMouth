@@ -126,9 +126,14 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertTrue(library.answerCurrentImportDecision(.cancel).succeeded)
         library.listenerPlace = { .library }
         library.bringWhatWaitsOnceClosed()
-        XCTAssertTrue(eventually(within: 10) { !self.heard.isEmpty })
+        // Cancel speaks its immediate feedback independently of the
+        // deferred outcome, even with a simulated listener away.
+        XCTAssertTrue(eventually(within: 10) { self.heard.count >= 2 })
         let end = ImportProgressWording.finished(batch: "First.zip", imported: 2, skippedDuplicates: 3, failed: 0)
-        XCTAssertEqual(heard.map(\.words), [SentenceWording.joined([end, ImportCancelled().localizedDescription])])
+        XCTAssertEqual(heard.map(\.words), [
+            ImportProgressWording.cancelling(.atNextStep),
+            SentenceWording.joined([end, ImportCancelled().localizedDescription])
+        ])
     }
 
     /// A ZIP can finish after a matching book joins the library. Only
