@@ -630,6 +630,26 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(opened.ids, [imported.book.id])
     }
 
+    /// So does a file's import, which the launch's repair runs beside when a
+    /// book opened from the Finder starts TextMouth. It ended without a word,
+    /// and the book did not open.
+    func testAFileTheLaunchListedMeanwhileFinishes() throws {
+        let opened = OpenedBooks(recordingFor: model)
+        let imported = try FileImportService.importText(
+            "Coil the line.", title: "Deck Notes", author: "", fileName: "Deck Notes.txt", toFolder: folderPath
+        )
+        model.library = Library(books: [imported.book])
+
+        model.importProgress.showBook("Deck Notes.txt")
+        model.completeSingleImportedBook(
+            imported, originalURL: URL(fileURLWithPath: "/Users/reader/Deck Notes.txt"), request: ImportRequest(opensAfterImport: true)
+        )
+
+        XCTAssertEqual(heard.map(\.words), [ImportProgressWording.finished(book: "Deck Notes.txt")])
+        XCTAssertEqual(opened.ids, [imported.book.id])
+        XCTAssertEqual(model.library.books.map(\.id), [imported.book.id])
+    }
+
     // MARK: - A Package the Library Already Has
 
     /// A package whose book the library lists, chosen where packages do not

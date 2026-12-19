@@ -469,7 +469,7 @@ extension LibraryViewModel {
     ) {
         // A matching book can arrive while the package is being copied,
         // after listedBookID checked it. Never announce or open a missing row.
-        guard library.addBook(imported.book) || listsPackage(of: imported.book) else {
+        guard listImportedBook(imported.book) else {
             endRefusedPackageImport(imported)
             return
         }
@@ -489,12 +489,16 @@ extension LibraryViewModel {
         }
     }
 
-    /// Whether the library lists `book` in the very package that holds it.
-    /// The launch's repair adopts a package it finds unlisted, as one just
-    /// imported is until its import completes on the main thread, and that
-    /// package is then the library's: the import ends as if it had added it.
-    private func listsPackage(of book: Book) -> Bool {
-        library.books.contains { $0.id == book.id && FileImportService.isSameItem($0.tmbDirectory, book.tmbDirectory) }
+    /// Adds `book`, whose package an import has published, to the library.
+    /// The launch's repair may have listed it first: it adopts a package it
+    /// finds unlisted, as one just imported is until its import completes on
+    /// the main thread. That package is then the library's, and the import
+    /// ends as if it had added it.
+    /// - Returns: Whether the library lists `book` in that very package;
+    ///   false when it refused it, having a book with the same content.
+    func listImportedBook(_ book: Book) -> Bool {
+        library.addBook(book)
+            || library.books.contains { $0.id == book.id && FileImportService.isSameItem($0.tmbDirectory, book.tmbDirectory) }
     }
 
     /// Ends the import of a package whose book the library refused, since a
