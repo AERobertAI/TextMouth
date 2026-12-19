@@ -180,7 +180,7 @@ They are marked "direction: forward" in the table; German, Czech, Latvian, Slove
 
 - Exporting braille offers them (see [Exporting braille files](exporting-braille.md)).
   Reading never does: not the Braille tab, not Book Information's Braille Code pop-up, not Replace Existing, and not an import.
-  The iPhone has no Export dialog yet, so its list offers them nowhere; its pack carries them.
+  On the iPhone, the Export sheet's braille code list offers them (see [Exporting books on the iPhone](exporting-on-iphone.md)), and its pack carries them.
 - The Mac judges each of VoiceOver's tables by the newer liblouis.
   When VoiceOver's liblouis is older than TextMouth's, 3.39.0, or names no version, or a version that is not a number, a table is print-only when either marks it so.
   VoiceOver's older copies of cs.tbl, lv.tbl, sl.tbl, and zh_CHN.tbl lack the mark that 3.39.0 gives them, and so does a table that only includes one, such as zh_TW.tbl.

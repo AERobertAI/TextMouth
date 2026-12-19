@@ -239,3 +239,61 @@ ObjCException.catching(_:) (Services/ObjCException.swift) runs a framework call 
 It wraps the ObjCExceptionCatcher static library in Vendor/, built as LAME is, with a module map; it is the only Swift file that imports it (B08).
 ObjCException.making(_:) runs a call that makes a value through an API that raises for arguments it refuses (the initializers of AVAssetWriterInput and AVAssetReaderAudioMixOutput do, for a sample depth they don't take), and throws ObjCException.Raised instead.
 Raised holds the exception's name and reason, and its summary is `<name>: <reason>` for the debug log and for AudioEditError.renderFailed ([The sample depth of a render](state/audio-edits.md)).
+
+## XMLEscaping
+<!-- id: xmlescaping; keys: ampersand, EPUB export, entity, markup injection; src: TextMouth/Base/XMLEscaping.swift -->
+
+XMLEscaping (Base/XMLEscaping.swift): the one escaper of XML text.
+XMLEscaping.text(_:) is for an element's content.
+XMLEscaping.attribute(_:) is for a double-quoted attribute whose line breaks must read back (tab, line feed, and carriage return as character references).
+XMLEscaping.markup(_:) is for markup that an HTML or XML parser reads, in content or in a double-quoted attribute where a tab or line break may stay: it does what text(_:) does, and writes " as &quot;.
+Every character XML 1.0 forbids is left out, but a vertical tab and a form feed, which are white space and each become a space, so the words they kept apart stay apart; it walks scalars, as a parser reads.
+The feed, OPML, SSML, and export writers use it (see [Known duplication](known-duplication.md) for the one copy left).
+XMLEscaping.lengthKeepingHTML(_:) is for the formatted Book content's page (FR78, [the page](formatted-text.md)): an HTML parser reads back text exactly as long as the text, unit for unit, so offsets into the reading text are offsets into the page.
+It escapes as text(_:) does, writes a carriage return as `&#13;` (a raw one becomes a line feed, and with its line feed one character), and NUL as U+FFFD, and leaves out nothing, so it is not for XML.
+XMLEscaping.showsNothing(_:) is whether a scalar shows nothing: white space of any width, or a format character such as a zero-width space or a left-to-right mark.
+XMLEscaping.hasVisibleText(_:) and the page writer's blank rule both ask it, so a block of em spaces or right-to-left marks is no paragraph.
+
+## MarkdownNesting
+<!-- id: markdownnesting; keys: block quote depth, list depth, stack overflow, nested lists; src: TextMouth/Parsers/MarkdownNesting.swift, TextMouth/Parsers/MarkupGuard.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/ContentMarkdown.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Parsers/MarkdownTree.swift, TextMouth/Export/MarkdownNestingWording.swift -->
+
+MarkdownNesting (Parsers/MarkdownNesting.swift) is the first layer of the guard on Markdown's nesting: one linear pass over a Markdown text's bytes that finds how deep its block quotes and lists can nest:
+- a `>` opens a quote, a list marker a list item, a marker after another on the line a list inside it, each two columns of white space before a quote or marker one more level, a tab four;
+- the white space after a `>` or a marker is not counted;
+- a thematic break such as `* * *` opens nothing;
+- lines in code fences count like any other.
+
+The count is never less than the tree's real depth in block containers and stops as soon as it passes the limit.
+MarkdownDocParser.parseChapter:
+- refuses past MarkupGuard.limits.deepestNesting (128) with MarkupRefusal.nestedTooDeeply, the sentence the HTML guard gives, before anything is built;
+- and then parses, walks, and releases the tree on MarkupGuard.onLargeStack, the walk stopping at the limit on the tree (PlainTextExtractor.deepestTree: Limits.deepestTree when set, else twice deepestNesting and 16, 272 levels).
+
+A marker line's rest, which is parsed again, is counted first.
+Every caller goes through parseChapter: BookParser's .md and .txt, EPUB, MOBI, DOCX, DAISY, and content.md.
+MarkdownDocParser.parseChapterWithStructure counts and refuses the same way and runs the same parse and walk, with a MarkdownWalkObserver told of each element and text run; the chapter it gives is parseChapter's, field for field (FR78 phase 3, [the page](formatted-text.md#the-books-structure)).
+Only the formatted Book content calls it, through ContentMarkdown.chapterWithStructure.
+Markdown is parsed with cmark-gfm directly (MarkdownTree), which the reader's walk and ExportDocumentWalker both read.
+ExportDocumentWalker holds the same limit, through MarkdownTree.read(_:within:insideLevel:_:), so that one limit serves every walk:
+- a text whose quotes and lists pass 128 is refused before anything is parsed, and a tree deeper than 272 levels, which inline emphasis, links, and images also make, is refused before the walk begins, measured with cmark's iterator (MarkdownNode.levels(stopAbove:)), which does not recurse;
+- a table's body rows count one level more, as the reader counts them, which levels(stopAbove:) and PlainTextExtractor.readTable each do, and MarkdownDepthLimitTests pins together;
+- a marker line's rest is counted on top of its HTML block's level (insideLevel), as the reader counts it;
+- the walk runs on MarkupGuard.onLargeStack, whose stack holds a tree at the limit however small the stack of the thread that asks;
+- the refusal is ExportWalkError.nestedTooDeeply(chapter:limit:), naming the chapter by its number, and the phrase of its sentence and of Edit Text's is one, MarkdownNestingWording.nestsTooDeeply(limit:).
+Because the count includes lines in code fences and every two columns of indentation, a code line of 129 `>` or of 258 spaces before `- ` blocks an export and an edit too, which is the cost of one limit.
+
+## AsyncBridge
+<!-- id: asyncbridge; keys: semaphore, timeout, synchronous wait, Task.detached, priority inversion, audio tags; src: TextMouth/Base/AsyncBridge.swift, TextMouth/Views/Library/LibraryBookInfoLoader.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Services/BookContentAnalysisService.swift -->
+
+AsyncBridge (Base/AsyncBridge.swift): lets synchronous parsing and analysis wait for async work, such as reading audio through AVFoundation.
+The work runs at the waiter's priority or .medium, whichever is higher (waitPriority(for:)), so no thread waits on work of lower priority (#1581).
+waitForResult(timeLimit:cancelledBy:of:) ends the wait after a limit (ST07):
+- the detached task is cancelled, so work that follows cancellation ends, and work that ignores it finishes on its own and stores its late result where nobody reads it;
+- TimeLimitExceeded is thrown ("Reading the audio took longer than 5 minutes, so TextMouth stopped waiting for it.");
+- and ASYNC_TIME_LIMIT is logged, naming no file or title.
+
+Reading an audio file's tags has AsyncBridge.audioTagsTimeLimit (30 seconds; the import's and the reader's try? fall back to empty tags, and Book Info's LibraryBookInfoReader falls back to the metadata the library keeps).
+Analyzing or parsing an audiobook's audio has AsyncBridge.audioAnalysisTimeLimit (5 minutes: BookParser and BookContentAnalysisService).
+Every other user (audio-edit renders, conversions, textutil) keeps no limit, since each can honestly run for an hour and has its own cancel or watchdog.
+A read of a file that passed its limit is remembered (`waitForResult(reading:timeLimit:abandoned:of:)`), and every later read of it is refused with AbandonedEarlier.
+The sentence is AsyncBridgeWording.abandonedEarlier, from InProcessEngineWording.refused: "TextMouth stopped reading this audio earlier because it took too long, and won't try again until TextMouth is closed and opened again.".
+It is true on both platforms: an iPhone app only switched back to keeps its process.

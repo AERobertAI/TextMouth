@@ -133,7 +133,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   The rules are fixed text, so a failure is a bug, which a page loaded without them would hide.
 
 ## Following the speech
-<!-- id: formatted-text-follow; keys: FormattedTextFollowPolicy, SpokenSentencePolicy, aria-current, CSS Custom Highlight, tm-sentence, maximumWindowLength, scroll, Current location; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/SpokenSentencePolicy.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/FormattedTextFollowTests.swift; status: incomplete; issues: FR95 -->
+<!-- id: formatted-text-follow; keys: FormattedTextFollowPolicy, SpokenSentencePolicy, aria-current, CSS Custom Highlight, tm-sentence, maximumWindowLength, scroll, Current location; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Base/WordRange.swift, TextMouth/Services/SpokenSentencePolicy.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/FormattedTextFollowTests.swift; status: incomplete; issues: FR95 -->
 
 - The rule under all of them: nothing moves the text under VoiceOver.
   While focus is in the view it neither scrolls nor loads another chapter or window; the highlights still move, since they change nothing VoiceOver reads.
@@ -157,7 +157,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 - `FormattedTextFollowPolicy` holds the formatted text's rules on both apps.
   `SpokenSentencePolicy`, outside `TextMouth/Phone/`, holds the four shared with the iPhone's plain text: `highlightFollows`, `isTouchScrolling`, `touchQuietInterval` (5 seconds after a person's own scroll), and `spokenSentence`.
   It was moved there because the Mac must never reach into `Phone/` (`IOSBranchTests`).
-- The sentence is sought only inside the block that holds the place.
+- The sentence is sought only inside the block that holds the place, and the word comes from `String.wordRange(at:within:)`, so scripts without spaces highlight word by word using the dictionaries warmed at `.utility` priority for prepared chapters.
   Otherwise a heading with no full stop would run on into the next paragraph, and text with no full stop (Chinese, Japanese, Hindi, Thai) would be rescanned to the chapter's end at every block.
 - A chapter longer than `maximumWindowLength` (200,000 units) shows a window of whole paragraphs around the place (`VisibleTextWindowPolicy.bounds`), and loads another only when focus is outside the view, or the person asks for a part (see Parts of a long chapter).
   The size is an estimate from the design's probe; phase 0's measurements on GitHub (`FORMATTED_MEASURE`) loaded 1,000,000 units in about 170 ms with 49 MB in the web process, and 3,400,000 in about 520 ms with 131 MB.

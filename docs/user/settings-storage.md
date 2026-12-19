@@ -53,10 +53,14 @@ After a removal, the list shows the page now holding the group that headed the p
 Before the first scan, the sheet says "Check the criteria above, then Scan for Duplicates."
 
 ## Redo Text Extraction
-<!-- id: redo-text-extraction; keys: re-read text, reextract, Library Maintenance, text encoding, edited text; src: TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift -->
+<!-- id: redo-text-extraction; keys: re-read text, reextract, Library Maintenance, text encoding, edited text; src: TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift -->
 
 The Storage tab's Redo Text Extraction…, in its Library Maintenance group, reads every text book's file again after asking first.
 It also shows its progress (see [Where TextMouth keeps your library](book-packages.md), under content.md, and [Editing a book's text](editing-book-text.md) for what it does to text you edited).
+VoiceOver calls the button "Redo text extraction".
+If any books couldn't be read again, the status line gives the count, the first three titles at most and how many more there are.
+A title over 60 characters keeps its beginning and end.
+Those books keep their text, and the debug log says why for each.
 It waits while TextMouth reads any book's file again in another encoding, with the Text Encoding pop-up in Book Information (see [The Library window](book-information.md)).
 It starts nothing, and the status line under its button says, and VoiceOver announces once, "TextMouth is reading “Moby-Dick” again in another encoding.
 Try again when that finishes.", naming that book.

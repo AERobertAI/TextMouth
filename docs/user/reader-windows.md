@@ -319,7 +319,7 @@ VoiceOver reads the row, and the Search Results rotor lists it, as "a drowned ha
 
 Search Library, in the Edit menu's Find submenu (Option-Command-F), searches every book at once and opens a match in its reader, at those words, saying "Moved to the match, Chapter 3." once the window is in front.
 Go Back (below) returns to where the reader was before (see [Search Library](search-library.md)).
-The iPhone has no Search Library yet.
+On the iPhone, Search Library is in the Library screen rather than inside a reader.
 
 ## Choosing a transcript result
 <!-- id: reader-choosing-transcript-result; keys: audio search result, sentence start, Moved to, Auto-play on navigate; src: TextMouth/Views/Reader/BookSearchView.swift, TextMouth/ViewModels/BookSearchModel.swift -->

@@ -373,5 +373,5 @@ Unsubscribing and Resubscribe live in the feed's record, which another Mac reads
 <!-- id: what-was-tested; keys: real cloud drives, manual tests, opt-in tests; src: docs/developer/testing.md -->
 
 What was tested:
-- the opt-in tests in [Testing on real cloud drives](../developer/testing.md#testing-on-real-cloud-drives), passed against Dropbox, Google Drive, and iCloud Drive,
+- the opt-in tests in [Testing on real cloud drives](../developer/testing-sync.md#testing-on-real-cloud-drives), passed against Dropbox, Google Drive, and iCloud Drive,
 - and research/CLOUD-STORAGE-MANUAL-TESTS-2026-10-03.md lists the checks, with VoiceOver steps, still to be made by hand on each drive.

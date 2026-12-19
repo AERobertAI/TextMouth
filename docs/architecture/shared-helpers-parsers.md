@@ -4,7 +4,7 @@
 Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 
 ## ImportCancellation.throwIfCancelled
-<!-- id: importcancellation-throwifcancelled; keys: cooperative cancellation, abort import, long loop, cancel check, finishingImport; src: TextMouth/Parsers/PackageSAXParser.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouthProductionTests/PackageImportCancellationTests.swift, TextMouth/Base/ImportCancellation.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+ChapterNaming.swift -->
+<!-- id: importcancellation-throwifcancelled; keys: cooperative cancellation, abort import, long loop, cancel check, finishingImport; src: TextMouth/Parsers/PackageSAXParser.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouthProductionTests/PackageImportCancellationTests.swift, TextMouth/Base/ImportCancellation.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+ChapterNaming.swift -->
 
 ImportCancellation.throwIfCancelled() (Base/ImportCancellation.swift): the one question a reader that starts no helper process asks to hear Cancel in the import overlay.
 It throws ImportCancelled, as a cancelled textutil conversion ends, and does nothing outside an import (a reader window, startup maintenance, Redo Text Extraction).
@@ -16,6 +16,8 @@ The rich text, DOCX, MOBI, KFX, OpenDocument, Word 2003 XML, and Word 97-2003 re
 `importDAISYAudioZipWithReport` asks it once after a DAISY book's audio is converted, so a Cancel during the conversion stops the import (FMT63, D2); before then the conversion ignored Cancel.
 A Cancel that comes after, during the naming of the chapters, stops only the naming: `FileImportService.finishingImport(afterNaming:)` runs the rest of that book's import with `ImportCancellation.current` unset, which the conversion of its audio (`convertTracks`) reads as well, so both finish.
 The books after it in a batch still read the Cancel.
+`ImportCancellation.attempt` is a `try?` that passes `ImportCancelled` on.
+`UnlockedSources.openArchive(at:orThrow:)` gives the reader's own error, but passes on `ImportCancelled`, `ArchiveBudgetError`, and a full disk (`ErrorLogDescription.isOutOfSpace`).
 
 ## Office XML readers and XMLInputGuard
 <!-- id: office-xml-readers-xmlinputguard; keys: XXE, billion laughs, DTD refusal, entity expansion; src: TextMouth/Parsers/XMLInputGuard.swift, TextMouth/Parsers/OfficeXMLReader.swift, TextMouth/Parsers/PackageSAXParser.swift, TextMouth/Parsers/OfficeBlockWriter.swift, TextMouth/Parsers/OfficeStyleChain.swift, TextMouth/Services/FileImportService.swift -->
@@ -135,7 +137,7 @@ What still calls itself for each level is SwiftSoup's own recursion, which reads
 ## MarkupRefusal cases
 <!-- id: markuprefusal-cases; keys: refusal message, damaged file, error sentence, LocalizedError, import error; src: TextMouth/Parsers/MarkupGuard.swift, TextMouth/Parsers/XMLInputGuard.swift -->
 
-MarkupRefusal has four cases, each a sentence a listener can act on that never calls the file damaged: `nestedTooDeeply(limit:)`, `tooMuchMarkup`, `tooManyAttributes(limit:)`, and `tooMuchWork` (the sentences are in [Import progress and errors](../user/import-progress-and-errors.md)).
+MarkupRefusal has four cases, each a sentence a listener can act on that never calls the file damaged: `nestedTooDeeply(limit:)`, `tooMuchMarkup`, `tooManyAttributes(limit:)`, and `tooMuchWork` (the sentences are in [Import errors by format](../user/import-errors-formats.md)).
 The pass costs 13% of an HTML parse and under 2% of an XML one, and 0.133 seconds on Webster's 32 MB against the parse's 0.944.
 
 ## DOCX list counting and number formats
