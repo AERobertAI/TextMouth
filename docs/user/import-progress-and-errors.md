@@ -54,7 +54,7 @@ How books are added is in [Adding books](adding-books.md).
   If leaving TextMouth on the iPhone stopped it, you hear why on your return.
 
 ### The Nothing Imported alert
-<!-- id: nothing-imported-alert; keys: Already in Library, No books were found, archive holds, alert title; src: TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
+<!-- id: nothing-imported-alert; keys: Already in Library, No books were found, archive holds, alert title; src: TextMouth/Phone/PhoneImportHolding.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
 
 - A ZIP import that brings no new book, and in which nothing failed, says what it found in the Library window's alert, titled Nothing Imported, however quickly it ends: "No new books in “Library Export.zip”: all 24 were already in your library."
   ("both" for two, and "its one book" for one).
@@ -73,8 +73,9 @@ How books are added is in [Adding books](adding-books.md).
   - XPS (.xps, .oxps): "Convert XPS documents to PDF files, then import those."
   - Copy-protected audio (.aa, .aax, .aaxc, .m4p): "TextMouth cannot open copy-protected files."
 - The alert waits on screen, and VoiceOver reads it as it appears.
-- If you ask to open a TextMouth package and TextMouth recognizes the book, it can open the library's copy.
-  When importing without opening, as from the iPhone's file picker or for further packages selected together in the Mac's Open Book…, you get an Already in Library alert.
+- When TextMouth recognizes a package already in the library, the Mac opens the listed book for the first package in Open Book… and for packages opened from Finder.
+  The iPhone opens the book when another app sends it and no book is playing.
+  For later packages in the Mac's selection, packages picked on the iPhone or ones sent while a book plays there, you get an Already in Library alert.
   It says "“Dune” is already in your library.", or, when the library lists the book under another title, "“Dune” is already in your library, as “Dune Messiah”."
 - Alerts appear one at a time.
   Waiting messages with the same title in a row share an alert, one per line.

@@ -20,9 +20,9 @@ Every version of TextMouth, newest first, and what changed for you in each.
 
 ### Folder Settings on the iPhone
 - On a folder's row in the Library, choose Folder Settings, the first action.
-  Inside the folder, the first button at the bottom says "Folder settings for …" and the folder's name.
+  Inside the folder, the first button at the bottom says "Folder settings for" followed by the folder's name.
 - You can check the folder's location and book count, choose what happens under When a book ends and turn Skip finished books on or off.
-  Open the next book in is for the Mac's choice of windows.
+  Only the Mac offers "Open the next book in" because it can open a new reader window.
 - For a feed's folder, Feed Settings on the row and "Feed settings for …" at the bottom open Feed Info.
 - After you open either sheet from the bottom button and choose Done, VoiceOver can land on Back.
 - See [The Library on the iPhone](library-window.md#on-the-iphone).
@@ -268,7 +268,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - Short imports on the Mac could end in silence.
   VoiceOver now gives the book's name or a count such as "Imported 12 books."
   Opening the book or announcing that it joined the Reading List can take the place of that message.
-- Both apps tell you when a TextMouth package adds nothing because the book is already in your library.
+- If a TextMouth package is already in your library and the book doesn't open, both apps now tell you it's already there.
   On the iPhone, the file picker also reports failures that used to leave you waiting.
 - Import alerts now come in turn instead of replacing one another.
   On the iPhone, alerts and questions wait for an open sheet or editor to close.
@@ -283,23 +283,23 @@ Every version of TextMouth, newest first, and what changed for you in each.
   It still tries again after a temporary problem such as a full disk.
 - If TextMouth stops halfway through saving new text during a library update, the next launch restores the earlier text and respects later edits.
   Before, TextMouth could mistake its own unfinished work for your edit and skip future updates to that book.
-- On the Mac, in Settings under Storage, Library Maintenance, choose Redo text extraction.
+- On the Mac, VoiceOver calls the button under Storage, Library Maintenance in Settings "Redo text extraction".
   It used to finish without telling you which books it couldn't read.
   Now it gives the count and up to three titles, and the debug log gives each reason.
   Those books keep their text.
 - See [Redo Text Extraction](settings-storage.md#redo-text-extraction) and [How the launch that adds pages treats your text](book-packages.md#how-the-launch-that-adds-pages-treats-your-text).
 
 ### Removing books while sync is on
-- Since version 0.6.0, the iPhone's Remove Book? question said your Mac's library was untouched even when sync removed the book there too.
+- Since version 0.6.0, the iPhone's "Remove Book?" alert said your Mac's library was untouched even when sync removed the book there too.
   With sync on, it now warns you that the book also leaves your Mac's library.
 - On the Mac, the question now warns that even Remove from Library Only deletes the other devices' copies when sync is on.
   To free space on just one device, choose Remove Download on the book's row.
-- On both devices, the second question when deleting a folder and its contents now warns you about the other devices too.
+- With sync on, the second question before deleting a folder and its contents now warns about deletion on other devices too.
 - See [Saving space on the iPhone](syncing-on-iphone.md#saving-space-on-the-iphone) and [Saving space on this Mac](syncing-your-library.md#saving-space-on-this-mac).
 
 ### Episodes and articles on the Reading List with sync on
 - Since version 0.6.0, with sync on, the first sync after each launch took every episode and article off your Reading List, on the Mac and the iPhone.
-  They now stay where they were, on each device's own list.
+  Each device now keeps those items on its own list, even when the order of the books changes.
 - See [What sync carries](syncing-your-library.md#what-sync-carries).
 
 ## 0.6.8 (December 14, 2026)
