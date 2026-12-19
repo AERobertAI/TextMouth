@@ -115,7 +115,7 @@ struct PhoneImportQuestion: Equatable, Identifiable {
     }
 
     /// The question for the sheet to show now: the one `library` waits on,
-    /// once its alert has closed (`questionsWaitForAlert`), or nil when there
+    /// unless its alert comes first (`questionsWaitForAlert`); nil when there
     /// is none, or one the phone answers itself.
     @MainActor
     static func toShow(in library: LibraryViewModel) -> PhoneImportQuestion? {

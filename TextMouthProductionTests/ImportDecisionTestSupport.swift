@@ -59,7 +59,7 @@ extension XCTestCase {
     }
 
     /// Waits until what the last answer left to tell has been said
-    /// (`LibraryViewModel.tellWhatImportsLeft()`): a wait as long as the
+    /// (`LibraryViewModel.bringWhatWaitsOnceClosed()`): a wait as long as the
     /// library's own, begun after it, ends after it.
     @MainActor
     func waitForWordsAfterAnswers() {

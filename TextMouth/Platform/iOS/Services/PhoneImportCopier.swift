@@ -124,17 +124,12 @@ final class PhoneImportCopier: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.importsChanged() }
             .store(in: &subscriptions)
-        library.$importDecisions
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.questionsChanged() }
-            .store(in: &subscriptions)
         // A question that arose while the library's alert showed is asked
         // once the alert has closed (`PhoneImportQuestion.toShow(in:)`).
-        library.$showError
-            .filter { !$0 }
-            .sink { [weak self] _ in
-                VoiceOverAnnouncer.afterSheetCloses { self?.questionsChanged() }
-            }
+        library.$importDecisions.map { _ in () }
+            .merge(with: library.$questionsWaitForAlert.map { _ in () })
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.questionsChanged() }
             .store(in: &subscriptions)
         // A library that wasn't there at launch takes the files held for it
         // once Try Again finds it.
@@ -362,12 +357,9 @@ final class PhoneImportCopier: ObservableObject {
     /// withdrawn: SwiftUI presents a sheet as its item appears, so a question
     /// that appeared while another sheet showed would otherwise never show.
     func presentQuestionAgain() {
-        guard let waiting = question else { return }
+        guard question != nil else { return }
         question = nil
-        DispatchQueue.main.async { [weak self] in
-            guard let self, self.library.importDecisions.current?.id == waiting.decisionID else { return }
-            self.question = waiting
-        }
+        DispatchQueue.main.async { [weak self] in self?.questionsChanged() }
     }
 
     /// Answers the question the sheet shows with `answer`, off the main actor

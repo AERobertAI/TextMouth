@@ -752,7 +752,11 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(PhoneImportQuestion.toShow(in: model) == nil, takesTurns)
 
         model.showError = false
-        XCTAssertEqual(PhoneImportQuestion.toShow(in: model)?.decisionID, decision.id, "the question went with the alert")
+        XCTAssertEqual(PhoneImportQuestion.toShow(in: model) == nil, takesTurns, "asked while the alert still closes")
+        XCTAssertTrue(
+            eventually(within: 10) { PhoneImportQuestion.toShow(in: self.model)?.decisionID == decision.id },
+            "the question went with the alert"
+        )
         model.presentAlert("The drive is full.")
         XCTAssertEqual(eventually(within: 1) { self.model.showError }, !takesTurns)
 

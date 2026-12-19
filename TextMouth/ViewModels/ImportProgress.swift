@@ -267,7 +267,7 @@ struct ImportEndWords: Equatable {
 
 /// What imports have left to tell while a question of theirs is asked or, on
 /// the Mac, while short imports run, said as one announcement after that
-/// (`LibraryViewModel.tellWhatImportsLeft()`, B85).
+/// (`LibraryViewModel.bringWhatWaitsOnceClosed()`, B85).
 struct ImportWordsToTell {
     /// One sentence, and whether it says that an import finished.
     private struct Sentence {

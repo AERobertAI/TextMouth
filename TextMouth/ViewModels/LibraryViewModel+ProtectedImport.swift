@@ -205,9 +205,8 @@ extension View {
 /// Library window, with Import Locked beside Unlock, and, in the same sheet
 /// on the Mac and the iPhone, the question an archive being imported asks
 /// (`collectionQuestion`, FR65, FR66) once no such request is waiting. On the
-/// iPhone it waits until the library's alert has closed
-/// (`questionsWaitForAlert`): refused beside it, it would never show, and the
-/// import would wait on it for good.
+/// iPhone it waits for the library's alert (`questionsWaitForAlert`): refused
+/// beside it, it would never show, and the import would wait on it for good.
 private struct ImportPasswordPresenter: ViewModifier {
     @ObservedObject var libraryViewModel: LibraryViewModel
 

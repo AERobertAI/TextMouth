@@ -647,7 +647,7 @@ extension LibraryViewModel {
         importProgress.noteImportsQueued(activeCount)
         if activeCount == 0 {
             importProgress.clear()
-            tellWhatImportsLeft()
+            bringWhatWaitsOnceClosed()
         }
     }
 
