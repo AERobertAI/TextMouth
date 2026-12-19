@@ -363,6 +363,10 @@ struct ReadingList: Codable, Equatable, Sendable, KeepsUnknownKeysBesideSynthesi
             }
         } else if container.contains(.bookIDs) {
             kept.fields[CodingKeys.bookIDs.rawValue] = try container.decode(JSONValue.self, forKey: .bookIDs)
+        } else {
+            // A future list may rename its membership key. A sound empty
+            // list has an explicit empty array. Do not invent one here.
+            kept.whole = try JSONValue(from: decoder)
         }
         bookIDs = Self.firstOccurrences(of: ids)
         continuation = try kept.read(Continuation.self, .continuation, in: container) ?? .playBookBelow
@@ -375,6 +379,13 @@ struct ReadingList: Codable, Equatable, Sendable, KeepsUnknownKeysBesideSynthesi
     /// permit. A sound list takes the original four-key encoding path.
     func encode(to encoder: Encoder) throws {
         if let whole = unreadable.whole {
+            // WithUnknownKeys may already have opened a keyed container
+            // for this object. Do not request a second, single-value one.
+            if case .object(let fields) = whole {
+                var saved = encoder.container(keyedBy: AnyCodingKey.self)
+                for (name, value) in fields { try saved.encode(value, forKey: AnyCodingKey(name)) }
+                return
+            }
             try whole.encode(to: encoder)
             return
         }

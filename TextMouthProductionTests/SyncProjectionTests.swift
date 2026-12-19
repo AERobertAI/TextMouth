@@ -183,7 +183,7 @@ final class SyncProjectionTests: XCTestCase {
         }
         let future: JSONValue = .object(["uuid": .string(second.id.uuidString)])
         let partial: JSONValue = .array([.string(first.id.uuidString), future, .null])
-        let values: [JSONValue] = [.null, .string("future"), .array([future]),
+        let values: [JSONValue] = [.null, .string("future"), .array([future]), .object(["items": .array([future])]),
             .object(["bookIDs": partial, "continuation": .string("future"), "skipsFinished": .integer(4),
                      "removesFinished": .bool(false)]),
             .object(["bookIDs": future, "continuation": .string("stop"), "skipsFinished": .bool(true),
