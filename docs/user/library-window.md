@@ -14,6 +14,7 @@ Part of [TextMouth's documentation](../../README.md).
 - Inside a folder, Folder Settings is the first button of the bottom bar (spoken by VoiceOver as "Folder settings for …") and the first command on a folder's row.
   In a feed's folder both say Feed Settings ("Feed settings for …" on the bar) and open Feed Info.
   The sheet has the Mac's facts and choices except Open the next book in; when it closes, VoiceOver moves to Back rather than returning to the button that opened it (B104).
+- Removing a book from the iPhone deletes it permanently; while sync is on, the question says it is removed from your Mac's library too (use Remove Download to free space instead; see [Saving space on the iPhone](syncing-on-iphone.md#saving-space-on-the-iphone)).
 - Not built for the iPhone yet: Edit Mode and Go Forward.
 
 ## Choosing a view

@@ -167,7 +167,7 @@ A book reaches other devices once its copy has uploaded.
 A book already in the folder is not copied again, whichever device made it, and a book that is the same file on both devices stays one book on each.
 
 ## Saving space on this Mac
-<!-- id: sync-saving-space; keys: Books on this device, All books, Books you open or keep, Remove Download, unopened, days, Off; src: TextMouth/Services/Sync/StoreRemoval.swift, TextMouth/Services/Sync/SyncSpaceSettings.swift, TextMouth/Models/Sync/SyncDeviceSettings.swift, TextMouth/Views/Settings/SyncSpaceControls.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift -->
+<!-- id: sync-saving-space; keys: Books on this device, All books, Books you open or keep, Remove Download, unopened, days, Off, Remove from Library; src: TextMouth/Services/Sync/StoreRemoval.swift, TextMouth/Services/Sync/SyncSpaceSettings.swift, TextMouth/Models/Sync/SyncDeviceSettings.swift, TextMouth/Views/Settings/SyncSpaceControls.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift, TextMouth/Models/RemovalWording.swift -->
 
 While sync is on, the Sync section has two settings of this Mac alone; they never reach another device.
 - Books on this device: All books, or Books you open or keep.
@@ -181,6 +181,7 @@ While sync is on, the Sync section has two settings of this Mac alone; they neve
   All stay in iCloud Drive."
 
 Remove Download frees one book or a selection, from a book's context menu and VoiceOver actions, the Library menu, and Book Information.
+Use it to free space on one device: while sync is on, the Mac's Remove from Library questions and Delete Everything's second question on both apps end with "Sync is on, so what you remove here is also deleted on your other devices." (and the iPhone's question for a book ends "Sync is on, so the book is removed from your Mac's library too.").
 The book stays in the library with its place, bookmarks, and details, and its row says In Cloud; opening it downloads it again.
 Under All books, a book you freed stays freed until you open it, and the result says "Opening a book downloads it again."
 
