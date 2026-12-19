@@ -115,6 +115,40 @@ final class PhoneSheetFarewellTests: XCTestCase {
         XCTAssertEqual(posts.map(\.message), ["Here.", "Saved.", "One. Two."])
     }
 
+    /// A jump's closing is consumed once. The result survives an
+    /// interruption only while the listener is still at that place.
+    func testClosingJumpStopsRetryingOnceTheReaderMoves() {
+        let previous = PhoneAnnouncer.schedule
+        let original = VoiceOverAnnouncer.results
+        defer {
+            VoiceOverAnnouncer.results = original
+            PhoneAnnouncer.schedule = previous
+        }
+        var current = true
+        var finish: (@MainActor (Bool) -> Void)?
+        PhoneAnnouncer.schedule = { _, work in work() }
+        VoiceOverAnnouncer.results = AnnouncementResults(
+            reports: { true }, playing: { false },
+            wait: { _, done in finish = done; return true },
+            settle: { $0() }
+        )
+        let farewell = PhoneSheetFarewell()
+        let words = "Jumped to page 12."
+        let before = VoiceOverAnnouncer.recordedAnnouncements.count
+        farewell.keep([words])
+        farewell.sheetDidClose { current }
+        farewell.sheetDidClose { current }
+        let closed = expectation(description: "the closing delay elapsed")
+        closed.assertForOverFulfill = false
+        VoiceOverAnnouncer.afterSheetCloses { closed.fulfill() }
+        wait(for: [closed], timeout: 10)
+        finish?(false)
+        current = false
+        finish?(false)
+        let posts = VoiceOverAnnouncer.recordedAnnouncements.dropFirst(before).filter { $0.message == words }
+        XCTAssertEqual(posts.map(\.priority), [.low, .low])
+    }
+
     /// Trimming, stops and the single separating space belong to the posted
     /// words. Neither a fragment nor a duplicate should start the book.
     func testTwoSentenceFarewellStartsBookWhenJoinedWordsFinishNotAtLimit() {
