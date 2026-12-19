@@ -50,9 +50,9 @@ extension ReaderViewModel {
             speakWhereAmISummary(replacement)
         case .speak(let summary):
             #if os(iOS)
-            // The announcement speaks through the app's audio session, which
-            // must be the app's first (the engineer's review, F7).
-            guard phoneHooks.audioMayStart() else { return }
+            // Even the speech must mix if no book has taken the session.
+            guard let end = phoneHooks.beginSummary() else { return }
+            phoneHooks.summaryEnd = end
             #endif
             pauseBookForWhereAmI()
             speakWhereAmISummary(summary)
@@ -505,6 +505,9 @@ extension ReaderViewModel {
         guard isWhereAmISpeaking else { return }
         stopWhereAmISynthesizer()
         isWhereAmISpeaking = false
+        #if os(iOS)
+        phoneHooks.takeSummaryEnd()?()
+        #endif
     }
 
     /// The synthesizer says `finished` ended by itself, on the main queue.
@@ -555,6 +558,9 @@ extension ReaderViewModel {
         liveWhereAmIUtterance = nil
         replaceWhereAmISynthesizer()
         endWhereAmIWithoutResuming()
+        #if os(iOS)
+        phoneHooks.takeSummaryEnd()?()
+        #endif
         startPlayHeldByWhereAmI()
     }
 
@@ -609,11 +615,16 @@ extension ReaderViewModel {
         // The window opens; the work below closes it.
         isWhereAmIEndSoundPlaying = true
         #if os(iOS)
-        // Nothing of the book plays while the end sound does, and the book it
-        // paused resumes only after it.
-        phoneHooks.silentGapBegan?()
+        // Direct resume never asks audioMayStart again. End this hold
+        // explicitly, even when the reader closes or a pause wins the race.
+        let endGap = phoneHooks.holdSummaryGap()
+        let endSummary = phoneHooks.takeSummaryEnd()
         #endif
         afterWhereAmIEndSound { [weak self] in
+            #if os(iOS)
+            defer { endGap() }
+            endSummary?()
+            #endif
             self?.resumeAfterWhereAmIEndSound()
         }
     }

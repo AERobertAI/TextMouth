@@ -134,7 +134,17 @@ final class PhoneRecordingInputsTests: XCTestCase {
         let end = try XCTUnwrap(reader.range(of: "private func afterWhereAmIEndSound", range: finish.upperBound..<reader.endIndex))
         let code = reader[finish.upperBound..<end.lowerBound]
         XCTAssertTrue(code.contains("isWhereAmIEndSoundPlaying = true"))
-        XCTAssertTrue(code.contains("phoneHooks.silentGapBegan?()"))
+        XCTAssertTrue(reader.contains("guard let end = phoneHooks.beginSummary()"))
+        XCTAssertFalse(reader.contains("phoneHooks.audioMayStart()"))
+        XCTAssertTrue(reader.contains("whereAmIEndSoundDelay: TimeInterval = 0.3"))
+        XCTAssertEqual(reader.components(separatedBy: "phoneHooks.takeSummaryEnd()?()").count, 3)
+        XCTAssertTrue(code.contains("let endGap = phoneHooks.holdSummaryGap()"))
+        XCTAssertTrue(code.contains("defer { endGap() }"))
+        XCTAssertTrue(code.contains("let endSummary = phoneHooks.takeSummaryEnd()"))
+        let session = try source("Platform/iOS/Services/PhoneAudioSession.swift")
+        XCTAssertTrue(session.contains("guard audio.beginCue(id, allowed: { true })"))
+        XCTAssertTrue(session.contains("return { audio.endCue(id) }"))
+        XCTAssertTrue(session.contains("reader.isWhereAmISpeakingOrSoundingItsEnd"))
         XCTAssertTrue(code.contains("afterWhereAmIEndSound {"))
     }
 
@@ -162,7 +172,8 @@ final class PhoneRecordingInputsTests: XCTestCase {
         XCTAssertTrue(service.contains("guard let allowed = SoundEffectAccess.shared.permission()"))
         XCTAssertTrue(service.contains("guard allowed(), volume.isFinite, volume > 0 else { return }"))
         XCTAssertTrue(service.contains("guard await PhoneAudioSession.shared.beginCue("))
-        XCTAssertTrue(service.contains("calls.calls.contains { !$0.hasEnded }"))
+        XCTAssertTrue(session.contains("calls.calls.contains { !$0.hasEnded }"))
+        XCTAssertTrue(session.contains("interrupted: policy.blocksCues, inCall: calls.inCall"))
         XCTAssertTrue(service.contains("await PhoneAudioSession.shared.endCue(id)"))
         XCTAssertTrue(session.contains("setCategory(.playback, mode: .default, options: [.mixWithOthers])"))
         XCTAssertTrue(session.contains("if !isConfigured { configure() }"))

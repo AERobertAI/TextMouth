@@ -69,6 +69,24 @@ final class PhoneAudioEventPolicyTests: XCTestCase {
         }
     }
 
+    /// A call blocks sound until it ends or Play takes the session.
+    /// A reset rebuilds the audio objects and has no end notification.
+    func testOnlyAnOutstandingInterruptionBlocksCues() {
+        var policy = PhoneAudioEventPolicy()
+        let call = PhoneAudioEvent.interruptionBegan(becauseRouteDisconnected: false)
+        _ = policy.respond(to: call, bookCountsAsPlaying: false)
+        XCTAssertTrue(policy.blocksCues)
+        _ = policy.respond(to: .interruptionEnded(shouldResume: false), bookCountsAsPlaying: false)
+        XCTAssertFalse(policy.blocksCues)
+        _ = policy.respond(to: call, bookCountsAsPlaying: false)
+        policy.activationSucceeded()
+        XCTAssertFalse(policy.blocksCues)
+        _ = policy.respond(to: call, bookCountsAsPlaying: false)
+        _ = policy.respond(to: .mediaServicesReset, bookCountsAsPlaying: false)
+        XCTAssertTrue(policy.isInterrupted)
+        XCTAssertFalse(policy.blocksCues)
+    }
+
     // MARK: - Interruptions
 
     func testAnInterruptionOfAPlayingBookPausesAndSaves() {

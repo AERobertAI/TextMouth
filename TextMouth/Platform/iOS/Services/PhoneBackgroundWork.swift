@@ -108,6 +108,9 @@ enum PhoneBackgroundWork {
     /// `audioMayStart` asks first or after, and either order answers alike.
     private static func attach(_ hold: PhoneBackgroundHold, to reader: ReaderViewModel) {
         guard attachedReaderIDs.insert(reader.readerID).inserted else { return }
+        reader.phoneHooks.holdSummaryGap = { [weak hold] in
+            hold?.holdSummaryGap() ?? {}
+        }
         reader.phoneHooks.silentGapBegan = { [weak hold] in
             hold?.silentGapBegan()
         }

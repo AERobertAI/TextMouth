@@ -57,6 +57,12 @@ final class PhoneBackgroundHold {
         endGapHold != nil
     }
 
+    /// A summary has its own closing timer, independent of any chapter
+    /// download or wait for speech that began before the summary.
+    func holdSummaryGap() -> @MainActor () -> Void {
+        beginHold(Self.gapHoldName)
+    }
+
     /// The book has gone silent while it still plays: the app is held running,
     /// in one hold however many gaps begin before audio comes back.
     func silentGapBegan() {

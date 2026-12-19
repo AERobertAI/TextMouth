@@ -106,6 +106,10 @@ struct PhoneAudioEventPolicy: Equatable, Sendable {
     /// the text.
     private(set) var isInterrupted = false
 
+    /// A media reset still explains a cancelled utterance, but unlike a
+    /// call it has no matching end event to unblock the next preview.
+    private(set) var blocksCues = false
+
     /// What happens on `event`.
     ///
     /// - Parameters:
@@ -116,6 +120,7 @@ struct PhoneAudioEventPolicy: Equatable, Sendable {
         switch event {
         case .interruptionBegan(let becauseRouteDisconnected):
             isInterrupted = true
+            blocksCues = true
             if becauseRouteDisconnected {
                 return respondToLostRoute(bookCountsAsPlaying: bookCountsAsPlaying)
             }
@@ -125,6 +130,7 @@ struct PhoneAudioEventPolicy: Equatable, Sendable {
 
         case .interruptionEnded(let shouldResume):
             isInterrupted = false
+            blocksCues = false
             let plays = shouldResume && wasPlayingWhenInterrupted && !bookCountsAsPlaying
             wasPlayingWhenInterrupted = false
             return plays ? .resume : .nothing
@@ -148,6 +154,7 @@ struct PhoneAudioEventPolicy: Equatable, Sendable {
 
         case .mediaServicesReset:
             isInterrupted = true
+            blocksCues = false
             wasPlayingWhenInterrupted = false
             return .rebuildAudioObjects
         }
@@ -164,6 +171,7 @@ struct PhoneAudioEventPolicy: Equatable, Sendable {
     /// not the end of an interruption was ever told. A late end changes nothing.
     mutating func activationSucceeded() {
         isInterrupted = false
+        blocksCues = false
         wasPlayingWhenInterrupted = false
     }
 

@@ -35,6 +35,33 @@ final class PhoneBackgroundHoldTests: XCTestCase {
 
     // MARK: - Silent Gaps
 
+    /// One summary can still be sounding its end when a second begins.
+    /// Neither timer owns the chapter wait that preceded both.
+    func testEachSummaryEndsOnlyItsOwnGapAndSession() {
+        let hold = makeHold()
+        hold.silentGapBegan()
+        var hooks = ReaderPhoneHooks()
+        hooks.holdSummaryGap = { hold.holdSummaryGap() }
+        let endGap = hooks.holdSummaryGap()
+        hooks.summaryEnd = { [weak self] in self?.events.append("first") }
+        let first = hooks.takeSummaryEnd()
+        XCTAssertNil(hooks.takeSummaryEnd())
+        hooks.summaryEnd = { [weak self] in self?.events.append("second") }
+        let nextGap = hooks.holdSummaryGap()
+
+        first?()
+        XCTAssertEqual(events.last, "first")
+        endGap()
+        XCTAssertEqual(ended.count, 1)
+        hooks.takeSummaryEnd()?()
+        XCTAssertEqual(events.last, "second")
+        nextGap()
+        XCTAssertEqual(ended.count, 2)
+        XCTAssertTrue(hold.isHoldingAGap)
+        hold.audioMayStartAnswered(true)
+        XCTAssertEqual(ended, begun)
+    }
+
     /// A gap begins one hold, which audio that may start again ends.
     func testAGapIsHeldUntilAudioMayStart() {
         let hold = makeHold()

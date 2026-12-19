@@ -1,4 +1,6 @@
 import AVFAudio
+import CallKit
+import os
 import Combine
 import TextMouthBase
 import UIKit
@@ -61,6 +63,8 @@ final class PhoneAudioSession {
     /// Tracks actual successful book activations, independently of whether
     /// a reader currently reports playing (a pause keeps the session).
     private var cues = PhoneCuePolicy()
+    /// An already active call may have begun before the app launched.
+    private let calls = PhoneCallState()
     /// Whether the session is held for recording: its category is then the
     /// record-and-play one, no book may start, and nothing lets it go.
     var isHeldForRecording: Bool { recordingHolds > 0 }
@@ -163,6 +167,15 @@ final class PhoneAudioSession {
         reader.phoneHooks.audioMayStart = {
             guard askedBefore() else { return false }
             return PhoneAudioSession.shared.audioMayStart()
+        }
+        reader.phoneHooks.beginSummary = {
+            let audio = PhoneAudioSession.shared
+            let id = UUID()
+            guard audio.beginCue(id, allowed: { true }) else {
+                PhoneAnnouncer.important(PhoneAudioWording.cannotPlayNow)
+                return nil
+            }
+            return { audio.endCue(id) }
         }
         reader.nowPlayingService.installPhoneHandlers(NowPlayingService.PhoneHandlers(
             onInterruptionPause: { [weak reader] in reader?.pauseForAudioInterruption() },
@@ -275,12 +288,12 @@ final class PhoneAudioSession {
     /// Reserve a cue or an idle Where Am I summary. Category changes
     /// are serialized here with Play and recording. No player starts if
     /// either step fails, so it cannot implicitly activate the wrong mode.
-    func beginCue(_ id: UUID, inCall: Bool, allowed: @Sendable () -> Bool) -> Bool {
+    func beginCue(_ id: UUID, allowed: @Sendable () -> Bool) -> Bool {
         guard allowed() else { return false }
         // If the system has already handed priority to another app but
         // its interruption has not yet reached us, skip this stale request.
         if cues.bookActive && AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint { return false }
-        return cues.begin(id, recording: isHeldForRecording, interrupted: isInterrupted, inCall: inCall) {
+        return cues.begin(id, recording: isHeldForRecording, interrupted: policy.blocksCues, inCall: calls.inCall) {
             let audio = AVAudioSession.sharedInstance()
             isConfigured = false
             do {
@@ -372,7 +385,8 @@ final class PhoneAudioSession {
         if NowPlayingService.shared.anyReaderCountsAsPlaying { return true }
         let open = [session?.reader, session?.listeningReader].compactMap { $0 }
         return open.contains { reader in
-            reader.isPlaybackUnderWay || reader.autoplayRequests.waitingRequest(for: reader.book.id) != nil
+            reader.isWhereAmISpeakingOrSoundingItsEnd || reader.isPlaybackUnderWay ||
+                reader.autoplayRequests.waitingRequest(for: reader.book.id) != nil
         }
     }
 
@@ -597,5 +611,38 @@ private final class AttachedReader {
     init(reader: ReaderViewModel, unitSubscription: AnyCancellable) {
         self.reader = reader
         self.unitSubscription = unitSubscription
+    }
+}
+
+/// CallKit can block retrieving its initial state. Keep that work and the
+/// observer on one background queue. Until it answers, omit cues. Only a
+/// yes/no answer crosses queues, protected by the lock.
+private final class PhoneCallState: NSObject, CXCallObserverDelegate, @unchecked Sendable {
+    private let queue = DispatchQueue(label: "TextMouth.callState")
+    private let busy = OSAllocatedUnfairLock(initialState: true)
+    private var observer: CXCallObserver?
+
+    /// Read the initial list and subscribe on the same queue as callbacks.
+    override init() {
+        super.init()
+        queue.async { [self] in
+            let calls = CXCallObserver()
+            observer = calls
+            calls.setDelegate(self, queue: queue)
+            update(calls)
+        }
+    }
+
+    var inCall: Bool { busy.withLock { $0 } }
+
+    /// Check all calls, since ending one can leave another on hold.
+    func callObserver(_ callObserver: CXCallObserver, callChanged call: CXCall) {
+        update(callObserver)
+    }
+
+    /// Keep no call details and never hold the lock across a system call.
+    private func update(_ calls: CXCallObserver) {
+        let active = calls.calls.contains { !$0.hasEnded }
+        busy.withLock { $0 = active }
     }
 }

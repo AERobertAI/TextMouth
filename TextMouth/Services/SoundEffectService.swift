@@ -1,7 +1,6 @@
 #if os(macOS)
 import AppKit
 #else
-import CallKit
 import UIKit
 #endif
 import AVFoundation
@@ -210,9 +209,6 @@ actor SystemSoundEffectPlayer: SoundEffectPlaying {
     #if os(iOS)
     /// An effect holds its player until it ends or a recording stops it.
     private var sounding: [UUID: AVAudioPlayer] = [:]
-    /// CallKit's initial call list may block. Read it only on this queue
-    /// and use only whether a call is present, never any call details.
-    private lazy var calls = CXCallObserver()
     /// The access gate whose recording holds stop any active players.
     private let access: SoundEffectAccess
     /// Token for removing the stop handler when this player is deallocated.
@@ -239,8 +235,7 @@ actor SystemSoundEffectPlayer: SoundEffectPlaying {
     func play(contentsOf url: URL, volume: Float, allowed: @Sendable () -> Bool) async {
         guard allowed(), volume.isFinite, volume > 0 else { return }
         let id = UUID()
-        let inCall = calls.calls.contains { !$0.hasEnded }
-        guard await PhoneAudioSession.shared.beginCue(id, inCall: inCall, allowed: allowed) else { return }
+        guard await PhoneAudioSession.shared.beginCue(id, allowed: allowed) else { return }
         guard allowed(), let player = try? AVAudioPlayer(contentsOf: url), allowed() else {
             await PhoneAudioSession.shared.endCue(id)
             return
