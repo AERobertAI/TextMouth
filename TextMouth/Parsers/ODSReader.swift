@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - TextMouth's Reader of OpenDocument Spreadsheets
 
@@ -56,17 +57,19 @@ package enum ODSReader {
 
     /// The title and author the package's `meta.xml` names, each nil when it
     /// names none or the part is missing or damaged.
-    package static func metadata(of package: ODTDocumentReader.Package) -> (title: String?, author: String?) {
+    /// - Throws: `ImportCancelled`, and no other error.
+    package static func metadata(of package: ODTDocumentReader.Package) throws -> (title: String?, author: String?) {
         guard let data = try? package.part(ODTDocumentReader.Package.metaPath) else { return (nil, nil) }
         let reader = ODTMetadataReader(data: data, file: ODTDocumentReader.Package.metaPath)
-        guard (try? reader.read()) != nil else { return (nil, nil) }
+        guard try ImportCancellation.attempt({ try reader.read() }) != nil else { return (nil, nil) }
         return (reader.title.isEmpty ? nil : reader.title, reader.author.isEmpty ? nil : reader.author)
     }
 
     /// The title and author a flat spreadsheet's own `office:meta` names.
-    package static func metadata(ofFlat data: Data) -> (title: String?, author: String?) {
+    /// - Throws: `ImportCancelled`, and no other error.
+    package static func metadata(ofFlat data: Data) throws -> (title: String?, author: String?) {
         let reader = ODSContentReader(data: data, file: "the document", writer: nil) // l10n: no (a parser's damage reason)
-        try? reader.read()
+        try ImportCancellation.attempt { try reader.read() }
         return (reader.names.title.isEmpty ? nil : reader.names.title, reader.names.author.isEmpty ? nil : reader.names.author)
     }
 }

@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - TextMouth's Own Reader of OpenDocument Presentations
 
@@ -42,7 +43,7 @@ package enum ODPDeckReader {
         let reader = ODPContentReader(data: content, file: Part.content, budget: budget)
         try reader.read()
         var deck = try reader.finish()
-        let names = self.names(in: package)
+        let names = try self.names(in: package)
         deck.title = names.title
         deck.author = names.author
         return deck
@@ -51,12 +52,15 @@ package enum ODPDeckReader {
     /// The title and author the package's `meta.xml` names, each empty when
     /// it names none, or when the part is missing or damaged (which is
     /// logged): a deck is never refused for its metadata.
-    package static func names(in package: ODTDocumentReader.Package) -> (title: String, author: String) {
+    /// - Throws: `ImportCancelled`, and no other error.
+    package static func names(in package: ODTDocumentReader.Package) throws -> (title: String, author: String) {
         do {
             guard let meta = try package.part(Part.meta) else { return ("", "") }
             let reader = ODTMetadataReader(data: meta, file: Part.meta, unreadable: SlideDeckError.unreadable)
             try reader.read()
             return (reader.title, reader.author)
+        } catch let cancelled as ImportCancelled {
+            throw cancelled
         } catch {
             PackageDamage.log(ODTPartDamage(file: Part.meta, error: error), tag: "SLIDES_DAMAGED_PART")
             return ("", "")
@@ -78,13 +82,14 @@ package enum ODPDeckReader {
     /// The title and author the flat document `data` names, read from its
     /// head alone: the reading ends where the body begins. Each is empty
     /// when the document names none or cannot be read.
-    package static func names(ofFlatDocument data: Data) -> (title: String, author: String) {
+    /// - Throws: `ImportCancelled`, and no other error.
+    package static func names(ofFlatDocument data: Data) throws -> (title: String, author: String) {
         let reader = ODPContentReader(
             data: data, file: "the document", budget: SlideReadingBudget(), readsNamesOnly: true // l10n: no (a parser's damage reason)
         )
         // The stop at the body is the reader's own, and a damaged head
         // gives what was read before the damage.
-        try? reader.read()
+        try ImportCancellation.attempt { try reader.read() }
         return (reader.names.title, reader.names.author)
     }
 }

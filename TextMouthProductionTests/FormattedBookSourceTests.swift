@@ -281,6 +281,32 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertNil(three, "two documents and three chapters do not pair")
     }
 
+    /// A DAISY 2.02 book's ZIP archive that counts a file too few still
+    /// shows the book's own document, as a sound one does: only an import
+    /// refuses it (B76). An archive with a password shows none.
+    func testADamagedDAISYArchiveStillShowsItsOwnDocument() async throws {
+        let zip = try makeTemporaryZip(prefix: "OwnDAISY", orderedEntries: [
+            TestZIPEntry("ncc.html", Data("<html><body><h1>Contents</h1></body></html>".utf8)),
+            TestZIPEntry("content.html", Data("<html><body><p>The text.</p></body></html>".utf8)),
+            TestZIPEntry("notes.txt", Data("Past the count.".utf8))
+        ])
+        defer { try? FileManager.default.removeItem(at: zip) }
+        let source = FormattedBookSource(kind: .daisy, fileURL: zip)
+        let maps = try mapCache()
+        let own = FormattedBookFiles.Document(path: "content.html", isShared: false)
+        let whole = await FormattedBookFiles(source: source, maps: maps).document(forChapter: 0, of: 1)
+        XCTAssertEqual(whole, own, "a sound archive")
+
+        try setRecordedEntryCount(2, in: zip)
+        XCTAssertThrowsError(try UnlockedSources.refuseIfLocked(at: zip), "an import took an archive that counts a file too few")
+        let short = await FormattedBookFiles(source: source, maps: maps).document(forChapter: 0, of: 1)
+        XCTAssertEqual(short, own, "an archive that counts a file too few")
+
+        try markEncrypted(["content.html"], in: zip)
+        let locked = await FormattedBookFiles(source: source, maps: maps).document(forChapter: 0, of: 1)
+        XCTAssertNil(locked, "an archive with a password")
+    }
+
     // MARK: - One File
 
     /// An HTML book is its one file: nothing beside it in its folder (the
