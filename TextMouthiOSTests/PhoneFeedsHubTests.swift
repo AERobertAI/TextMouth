@@ -98,6 +98,35 @@ final class PhoneFeedsHubTests: XCTestCase {
         await center.store.flush()
     }
 
+    /// A tap can reach both delegates before startup reads the feed.
+    /// A removed item lands at its folder instead of starting a download.
+    func testTapWaitsForRecordsAndOpensItsFolderOnce() async throws {
+        let model = library(folders: ["Moved"])
+        var environment = FeedEnvironment.app
+        environment.records = .folder(try makeSandboxDirectory("Tap"))
+        environment.finishedBooksSource = nil
+        let center = FeedCenter(environment: environment)
+        model.feedEngine = center
+        let hub = PhoneFeedsHub(notifier: Notices())
+        let folder = try XCTUnwrap(model.library.folders.first)
+        let url = try XCTUnwrap(URL(string: "https://example.org/feed"))
+        let feed = Feed(feedURL: url, folderID: folder.id, subscribedDate: Date())
+        let info = ["feed": feed.id.uuidString, "item": WebFetcher.digest(ofText: "gone")]
+        let target = try XCTUnwrap(PhoneFeedAnnouncements.Destination(info: info))
+        var paths: [String] = []
+        hub.open(target, requestID: "tap", in: model) { paths.append($0) }
+        XCTAssertTrue(hub.hasOpenedNotification)
+        XCTAssertTrue(paths.isEmpty)
+        center.store.add(FeedRecord(feed: feed))
+        await center.store.flush()
+        await center.store.load()
+        await Task.yield()
+        hub.offerAlert(in: model)
+        hub.open(target, requestID: "tap", in: model) { paths.append($0) }
+        hub.offerAlert(in: model)
+        XCTAssertEqual(paths, ["Moved"])
+    }
+
     // MARK: - Add Feed…
 
     /// Add Feed… opens its sheet, once the Add to Library sheet has closed, with the feed's folder first going in

@@ -67,6 +67,9 @@ final class PhoneFeedsHub {
 
     /// Install before launch returns, even if iOS never connects a scene.
     func install(on model: PhoneAppModel) {
+        // The system's delegate is weak. The hub owns the notifier for
+        // the whole process. Installing it never asks for permission.
+        (notifier as? SystemFeedNotifier)?.installPresenter()
         let audio = PhoneAudioSession.shared
         isBusy = { [weak model] in
             guard let model else { return true }
@@ -94,6 +97,48 @@ final class PhoneFeedsHub {
                 if let model { self?.offerAlert(in: model.library) }
             }
         }
+    }
+
+    // MARK: - Opening a notification
+
+    private var lastRequestID: String?
+    private var waitingForRecords: AnyCancellable?
+    private var openWhenReady: (@MainActor () -> Void)?
+
+    /// Launch reopening must not cover a feed the listener just chose.
+    var hasOpenedNotification: Bool { lastRequestID != nil }
+
+    /// A cold tap can reach both delegates. Show the folder once, as the
+    /// destination for several and the way back from a single item's Open.
+    func open(_ target: PhoneFeedAnnouncements.Destination, requestID: String, in model: PhoneAppModel) {
+        open(target, requestID: requestID, in: model.library) { [weak model] path in
+            model?.path = [.folder(path: path)]
+        }
+    }
+
+    /// A tap before the feed store has loaded waits for its publication.
+    /// Resolve the folder by ID so moves since posting are respected.
+    func open(
+        _ target: PhoneFeedAnnouncements.Destination, requestID: String, in library: LibraryViewModel,
+        showFolder: @escaping @MainActor (String) -> Void
+    ) {
+        guard lastRequestID != requestID else { return }
+        lastRequestID = requestID
+        openWhenReady = { [weak self, weak library] in
+            guard let self, let library,
+                  let record = library.feeds.store.record(of: target.feedID),
+                  let path = library.feedFolderPath(forFolderID: record.feed.folderID) else { return }
+            showFolder(path)
+            if let item = target.item(in: record) {
+                self.perform(.open, feedID: target.feedID, itemID: item, in: library)
+            }
+        }
+        waitingForRecords = library.feeds.store.$hasLoaded
+            .first(where: { $0 })
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self, weak library] _ in
+                if let library { self?.offerAlert(in: library) }
+            }
     }
 
     /// Register once. The engine sends on the main actor. Take refreshes
@@ -152,9 +197,23 @@ final class PhoneFeedsHub {
     /// Recheck the audio at the front of the queue too. Starting a book
     /// while a password sheet is open leaves the news for the next pause.
     func offerAlert(in library: LibraryViewModel) {
-        guard !waiting.isEmpty, !isBusy() else { return }
+        let tapped = openWhenReady != nil && library.feeds.store.hasLoaded
+        guard tapped || (!waiting.isEmpty && !isBusy()) else { return }
         library.requestFeedTurn { [weak self, weak library] in
-            guard let self, let library, !self.isBusy(), !self.waiting.isEmpty else { return }
+            guard let self, let library else { return }
+            // A deliberate Open wins over automatic news, but shares the
+            // same safe turn after imports and sheets have closed.
+            if let open = self.openWhenReady, library.feeds.store.hasLoaded {
+                self.openWhenReady = nil
+                open()
+                if !self.waiting.isEmpty {
+                    VoiceOverAnnouncer.afterSheetCloses { [weak self, weak library] in
+                        if let library { self?.offerAlert(in: library) }
+                    }
+                }
+                return
+            }
+            guard !self.isBusy(), !self.waiting.isEmpty else { return }
             let reports = self.waiting.values.sorted { $0.feedTitle.localizedStandardCompare($1.feedTitle) == .orderedAscending }
             self.waiting.removeAll()
             guard library.feeds.settings.refreshAlert else { return }

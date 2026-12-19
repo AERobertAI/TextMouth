@@ -153,7 +153,7 @@ final class SystemFeedNotifier: FeedNotifying {
     }
 
     /// Makes `presenter` the notification center's delegate, once.
-    private func installPresenter() {
+    func installPresenter() {
         guard !isPresenterInstalled else { return }
         isPresenterInstalled = true
         UNUserNotificationCenter.current().delegate = presenter
@@ -203,8 +203,27 @@ final class FeedNotificationPresenter: NSObject, UNUserNotificationCenterDelegat
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
+        #if os(iOS)
+        // An immediate post may catch the app returning to the screen.
+        // Keep it in Notification Center without interrupting a book.
+        [.list]
+        #else
         [.banner, .list, .sound]
+        #endif
     }
+
+    #if os(iOS)
+    /// A warm tap. Extract only sendable data before crossing actors.
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse
+    ) async {
+        let request = response.notification.request
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+              let target = PhoneFeedAnnouncements.Destination(info: request.content.userInfo) else { return }
+        await PhoneFeedsHub.shared.open(target, requestID: request.identifier, in: TextMouthAppDelegate.model)
+    }
+    #endif
 }
 
 /// A notifier that posts nothing, never asks, and says notifications are
