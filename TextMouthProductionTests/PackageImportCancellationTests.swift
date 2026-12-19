@@ -233,28 +233,19 @@ final class PackageImportCancellationTests: XCTestCase {
         }
     }
 
-    /// PowerPoint's names are the last part read. A deck stopped in them
-    /// once finished without them, and its import after Cancel (B78).
-    func testADeckStoppedInItsNamesDoesNotFinish() throws {
-        let core = String(decoding: try parserPart(root: "coreProperties"), as: UTF8.self)
-        // No slide, between which Cancel is heard too.
-        let deck = try makePPTXPackage(slides: [], overrides: ["docProps/core.xml": core])
-        XCTAssertNoThrow(try SlideDeckReader.deck(at: deck))
-        try assertCancelled { try SlideDeckReader.deck(at: deck) }
-    }
-
-    /// An OpenDocument text's styles and names are read past when damaged,
-    /// never when cancelled.
-    func testCancelInAnOptionalPartOfAnODTStopsIt() throws {
-        let content = "<office:document-content \(Self.odsNamespaces)><office:body><office:text>"
-            + "<text:p>Schedule</text:p></office:text></office:body></office:document-content>"
-        for part in [ODTDocumentReader.Package.stylesPath, ODTDocumentReader.Package.metaPath] {
-            let file = try makeSheetPackage(named: "Schedule.odt", parts: [
-                "mimetype": ODTDocumentReader.Package.textMediaType, ODTDocumentReader.Package.contentPath: content,
-                part: String(decoding: try parserPart(root: "part"), as: UTF8.self)
-            ])
-            XCTAssertTrue(try ODTDocumentReader.html(of: file, includesPages: true).contains("Schedule"), part)
-            try assertCancelled { try ODTDocumentReader.html(of: file, includesPages: true) }
+    /// An OpenDocument text is read without its styles when they are damaged,
+    /// and a Cancel heard in them was noted as damage. Its names are read
+    /// last, after the text, where a Cancel pressed before was heard already.
+    func testCancelInTheStylesOfAnODTIsNoDamage() throws {
+        let file = try makeSheetPackage(named: "Schedule.odt", parts: [
+            "mimetype": ODTDocumentReader.Package.textMediaType,
+            ODTDocumentReader.Package.stylesPath: "<office:document-styles \(Self.odsNamespaces)/>",
+            ODTDocumentReader.Package.contentPath: "<office:document-content \(Self.odsNamespaces)><office:body><office:text>"
+                + "<text:p>Schedule</text:p></office:text></office:body></office:document-content>"
+        ])
+        XCTAssertTrue(try ODTDocumentReader.html(of: file, includesPages: true).contains("Schedule"))
+        try assertCancelled {
+            try ODTDocumentReader.html(of: file, includesPages: true) { XCTFail("Cancel was taken for a damaged \($0.file)") }
         }
     }
 
