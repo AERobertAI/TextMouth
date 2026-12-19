@@ -375,6 +375,35 @@ final class RefusedRereadTests: XCTestCase {
         )
     }
 
+    /// A long title must leave room for the other names and the count. Check the actual
+    /// language pack, including right-to-left lists of titles written in both directions.
+    func testRedoKeepsTheAnnouncementShortInSeveralLanguages() throws {
+        let long = "Notes " + String(repeating: "x", count: 4_000) + " Volume XII"
+        for language in ["en", "ar", "he", "pl", "ru", "uk"] {
+            try InterfaceLanguage.$scopedLanguage.withValue(language) {
+                for count in [1, 2, 3, 4, 100] {
+                    let names = Array(([long, "دفتر", "יומן"] + Array(repeating: "Hidden", count: 97)).prefix(count))
+                    let outcome = LibraryViewModel.textReextractionOutcome(skippedInCloud: 0, unread: names)
+                    let message = try XCTUnwrap(outcome.message)
+                    let context = "\(language), \(count)"
+                    XCTAssertTrue(message.contains("Notes ") && message.contains(" Volume XII"), context)
+                    XCTAssertLessThan(message.count, 300, context)
+                    XCTAssertEqual(message.contains("دفتر"), count >= 2, context)
+                    XCTAssertEqual(message.contains("יומן"), count >= 3, context)
+                    XCTAssertFalse(message.contains("Hidden"), context)
+                    XCTAssertEqual(message.contains("couldn't"), language == "en", context)
+                    let numbers = message.split { !$0.isNumber }.map { $0.compactMap(\.wholeNumberValue) }
+                    let expected = count > 3 ? [count, count - 3] : [count]
+                    XCTAssertEqual(numbers, expected.map { String($0).compactMap(\.wholeNumberValue) }, context)
+                    if language == "ar" || language == "he" {
+                        XCTAssertTrue(message.contains("\u{2068}“Notes "), context)
+                        XCTAssertTrue(message.contains("Volume XII”\u{2069}"), context)
+                    }
+                }
+            }
+        }
+    }
+
     /// Writing a text cache that fails leaves one line in the debug log, on one line, naming the book and the reason, where it only
     /// printed one.
     func testACacheThatCannotBeWrittenIsLoggedOnce() throws {

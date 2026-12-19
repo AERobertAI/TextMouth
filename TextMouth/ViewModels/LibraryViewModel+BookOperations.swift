@@ -1304,8 +1304,16 @@ enum LibraryTransitionWording {
 
     /// `titles`, each in quotes, as a message that is heard names them: all
     /// of three or fewer, else the first three and how many more.
-    static func quotedTitles(_ titles: [String]) -> String {
-        let shown = titles.prefix(3).map { "“\($0)”" }
+    static func quotedTitles(_ titles: [String], shorteningLongTitles: Bool = false) -> String {
+        let rightToLeft = InterfaceLanguage.current.isRightToLeft
+        let shown = titles.prefix(3).map { title in
+            // Keep the start and a distinguishing ending such as a volume number in
+            // a long announcement. The debug log still carries the complete title.
+            let name = shorteningLongTitles && title.count > 60
+                ? "\(title.prefix(40))…\(title.suffix(19))" : title
+            // Separate the direction of each title from the next title and the count.
+            return rightToLeft ? "\u{2068}“\(name)”\u{2069}" : "“\(name)”"
+        }
         let rest = titles.count - shown.count
         return rest > 0
             // Translators: The first three titles of feed items, or of books, that were left as they were, then how many others there were. %1$@ is the three titles, in quotes, separated by commas. %2$lld is how many more.

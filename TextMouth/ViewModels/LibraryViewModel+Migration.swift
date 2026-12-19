@@ -925,7 +925,7 @@ extension LibraryViewModel {
             sentences.append(InterfaceText.line("libraryViewModel.textReextractionOutcome.edited", "\(number: heldByEdits) books whose edited text can't be used yet were skipped."))
         }
         if !unread.isEmpty {
-            let names = LibraryTransitionWording.quotedTitles(unread)
+            let names = LibraryTransitionWording.quotedTitles(unread, shorteningLongTitles: true)
             // Translators: Part of the message after Redo Text Extraction finished: books whose files TextMouth could not read again (damaged, missing, or protected, say), which keep the text they had. %1$lld is how many books, and %2$@ their titles in quotes, such as “A”, “B”, “C”, and 2 more.
             sentences.append(InterfaceText.line("libraryViewModel.textReextractionOutcome.unread", "\(number: unread.count) books couldn't be read again, so their text is unchanged: \(names). The debug log says why."))
         }
