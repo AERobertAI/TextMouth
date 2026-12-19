@@ -414,19 +414,20 @@ final class PlaybackLifecyclePolicyTests: XCTestCase {
 
     /// A tick in a million characters of non-ASCII text, at its far end,
     /// takes about the time of the word, not of the text, once the string's
-    /// lookup table exists. This is a cost check of the tick only: the test
-    /// makes the table itself, so it does not prove that
-    /// `startPositionTracking` calls `warmPositionLookup(in:)`. Losing that
-    /// call would move the table's one walk over the text onto the main
-    /// thread at the first tick, which this test cannot see.
+    /// lookup table exists and the dictionary for its Japanese words is
+    /// loaded. This is a cost check of the tick only: the test does both
+    /// itself, so it does not prove that `startPositionTracking` calls
+    /// `warmPositionLookup(in:)`. Losing that call would move the table's
+    /// one walk over the text, and the dictionary's loading (B81), onto the
+    /// main thread at the first tick, which this test cannot see.
     func testATickInAMillionCharactersOfNonASCIITextStaysFast() {
         let unit = "Śródziemie é 日本語 "
         let text = String(repeating: unit, count: 1_000_000 / unit.count)
         let tracked = makePositionTrackedSpeech(text: text, label: "position-large")
         let generation = tracked.speech.positionGeneration
-        // The first use makes the lookup table, as the warm-up beside the
-        // timer's start does off the main thread.
-        _ = text.index(atUTF16Offset: text.utf16Length / 2)
+        // Asking for the last 日本語 makes the table and loads the dictionary,
+        // as the warm-up beside the timer's start does off the main thread.
+        _ = text.snappedWordStart(at: text.utf16Length - 2)
         let offset = text.utf16Length - 40
 
         let started = Date()
