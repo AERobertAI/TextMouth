@@ -143,6 +143,11 @@ final class PhoneImportCopier: ObservableObject {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.releaseHeldFiles() }
         }
+        // Update the launch report synchronously, before a folder
+        // question can appear. The record holds no book text or secret.
+        library.archiveFolderReport = { archive, result in
+            PhoneImportRecord.recordFolderQuestion(in: Self.recordFile, archive: archive, result: result)
+        }
         // Read, then removed, before this run's first import writes its own.
         stoppedAtLastClose = Self.stoppedImports(in: library)
         try? FileManager.default.removeItem(at: Self.recordFile)
@@ -150,7 +155,7 @@ final class PhoneImportCopier: ObservableObject {
         updateUnderWay()
     }
 
-    /// What the last run's close stopped importing, read as the copier is
+    /// Completed archives and interrupted imports, read as the copier is
     /// installed, before anything sweeps the record; said once the first
     /// screen has settled.
     private var stoppedAtLastClose: String?
@@ -552,14 +557,12 @@ final class PhoneImportCopier: ObservableObject {
         try? record.save(to: Self.recordFile)
     }
 
-    /// What to say of the imports a close stopped, from the record an
-    /// earlier run left in `library`'s process; nil when there is none. A
-    /// book whose copy the library holds was imported before the close, and
-    /// isn't named. The record itself goes with the first sweep.
+    /// The earlier run's report. An unfinished import asks for a retry.
+    /// A ZIP that reached the folder question gives only its counts. The record itself goes with the first sweep.
     private static func stoppedImports(in library: LibraryViewModel) -> String? {
         guard let record = PhoneImportRecord.load(from: recordFile) else { return nil }
         let imported = Set(library.library.books.compactMap(\.sourceFilePath))
-        return PhoneImportWording.stoppedWhenClosed(record.stoppedNames(importedPaths: imported))
+        return record.launchReport(importedPaths: imported)
     }
 }
 

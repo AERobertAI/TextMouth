@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// What the iPhone's importing holds between the moments it acts (the
 /// spec's "From other apps", the engineering review's F14): files another
@@ -103,6 +104,14 @@ struct PhoneImportHolding: Equatable {
 /// spec's "Progress"). It is written as a copy starts and as its copies are
 /// handed over, and removed once nothing imports.
 struct PhoneImportRecord: Codable, Equatable {
+    /// Only counts survive an unanswered folder question. Rebuild the
+    /// sentence in the language in use at the next launch.
+    struct FinishedArchive: Codable, Equatable {
+        let imported: Int
+        let skipped: Int
+        let failed: Int
+    }
+
     /// One item being imported.
     struct Entry: Codable, Equatable {
         /// Its display name, as the sentence says it.
@@ -110,6 +119,8 @@ struct PhoneImportRecord: Codable, Equatable {
         /// The path of its scratch copy, once made: a book whose
         /// `sourceFilePath` is this path was imported before the close.
         var copyPath: String?
+        /// Absent in older records and for unfinished imports.
+        var finished: FinishedArchive?
     }
 
     /// The record's file name, in its folder.
@@ -135,12 +146,45 @@ struct PhoneImportRecord: Codable, Equatable {
         try JSONEncoder().encode(self).write(to: url, options: .atomic)
     }
 
+    /// The same display name can arrive twice. Only the scratch path
+    /// identifies this archive. Retire just its row after the answer,
+    /// since another import may still need the record.
+    static func recordFolderQuestion(in file: URL, archive: URL, result: ZipImportResult?) {
+        guard var record = load(from: file),
+              let index = record.entries.firstIndex(where: { $0.copyPath == archive.path }) else { return }
+        if let result {
+            record.entries[index].finished = FinishedArchive(
+                imported: result.books.count, skipped: result.skippedDuplicates, failed: result.failures.count
+            )
+        } else {
+            record.entries.remove(at: index)
+        }
+        try? record.save(to: file)
+    }
+
+    /// Tell completed archives first. "Add it again" applies only to
+    /// the items that still had work to do when TextMouth closed.
+    func launchReport(importedPaths: Set<String>) -> String? {
+        var words = entries.compactMap { entry -> String? in
+            guard let finished = entry.finished, let path = entry.copyPath else { return nil }
+            return ImportProgressWording.finished(
+                batch: URL(fileURLWithPath: path).lastPathComponent, imported: finished.imported,
+                skippedDuplicates: finished.skipped, failed: finished.failed
+            )
+        }
+        if let stopped = PhoneImportWording.stoppedWhenClosed(stoppedNames(importedPaths: importedPaths)) {
+            words.append(stopped)
+        }
+        return words.isEmpty ? nil : SentenceWording.joined(words)
+    }
+
     /// The names of the items TextMouth's closing stopped: every entry whose
     /// copy isn't the source of a book the library holds, `importedPaths`
-    /// being those books' `sourceFilePath`s. An archive or a folder is
-    /// always named: adding it again passes over the books already in.
+    /// being those books' `sourceFilePath`s. A completed archive has
+    /// its own report even when the books name their individual files.
     func stoppedNames(importedPaths: Set<String>) -> [String] {
         entries.filter { entry in
+            guard entry.finished == nil else { return false }
             guard let copyPath = entry.copyPath else { return true }
             return !importedPaths.contains(copyPath)
         }

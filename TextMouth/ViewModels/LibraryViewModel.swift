@@ -287,6 +287,10 @@ final class LibraryViewModel: ObservableObject {
     /// (`say(_:)`).
     private var isSayingWords = false
 
+    /// The phone records a completed archive before asking about its
+    /// folder, and retires the report (nil) when the question settles.
+    var archiveFolderReport: ((URL, ZipImportResult?) -> Void)?
+
     /// Later selections keep their own destinations and continuations.
     /// The archive question already on screen finishes first.
     var waitingProtectedImports: ArraySlice<ImportPasswordRequest> = []
