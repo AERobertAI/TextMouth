@@ -258,9 +258,9 @@ package class ArchiveFileProvider: DAISYFileProvider {
     ///   (never taken for damage in the archive: `WriteFailure`).
     package func copyFile(at path: String, to destination: URL) throws {
         let entry = try entry(at: path)
-        guard FileManager.default.createFile(atPath: destination.path, contents: nil) else {
-            throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: destination.path])
-        }
+        // Written, not made with `createFile`, which only says that it failed:
+        // a full disk was then taken for a track the book lacks (B78).
+        try Data().write(to: destination)
         do {
             let handle = try FileHandle(forWritingTo: destination)
             defer { try? handle.close() }
