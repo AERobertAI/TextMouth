@@ -593,139 +593,19 @@ struct DuplicateFinderView: View {
     @ObservedObject var libraryViewModel: LibraryViewModel
     @Environment(\.dismiss) private var dismiss
 
-    /// Which filters are active
-    @State private var activeFilters: Set<DuplicateFilter> = [.md5Hash]
-    /// Books selected for removal
-    @State private var selectedForRemoval: Set<UUID> = []
-    /// Cached scan results — only recomputed on explicit scan, not on selection changes
-    @State private var scanResults: [DuplicateGroup] = []
-    /// The page of `scanResults` shown (`DuplicateGroupPages`), from 0.
-    @State private var pageIndex = 0
-    /// Whether the scan has been performed
-    @State private var hasScanned = false
-    /// ISBN cache: loaded on demand from bookInfo.json for EPUB books
-    @State private var isbnCache = DuplicateISBNCache()
-    /// Whether ISBN loading is in progress
-    @State private var isLoadingISBNs = false
+    /// The criteria, the scan's groups, the selection, and the removal.
+    @StateObject private var finder: DuplicateFinderModel
     /// Whether removing asks first and where deleted files go, kept current
     /// so the button and its confirmation say what removal will do.
-    #if os(iOS)
-    private let removalPreferences = DuplicateRemoval.phonePreferences
-    @AccessibilityFocusState private var firstCriterion: DuplicateFilter?
-    #else
     @State private var removalPreferences = RemovalPreferences(ConfigService.shared.config)
-    #endif
-    /// The removal waiting for the user's confirmation.
-    @State private var pendingRemoval: PendingRemoval?
-    /// What the last removal did, shown under the buttons.
-    @State private var removalOutcome: OperationOutcome?
 
-    /// A removal waiting for confirmation: the books it captured when it
-    /// was requested, the groups it leaves without a book, and the words the
-    /// confirmation shows.
-    private struct PendingRemoval {
-        let bookIDs: Set<UUID>
-        let emptied: [DuplicateGroup]
-        let wording: RemovalWording
+    /// The finder over `libraryViewModel`'s books.
+    init(libraryViewModel: LibraryViewModel) {
+        self.libraryViewModel = libraryViewModel
+        _finder = StateObject(wrappedValue: DuplicateFinderModel(library: libraryViewModel))
     }
 
-    /// Confirmation belongs to the sheet, so cancelling leaves every
-    /// selection intact and confirming uses only the captured IDs.
     var body: some View {
-        content
-            .alert(
-                pendingRemoval?.wording.confirmationTitle ?? "",
-                isPresented: isConfirmingRemoval,
-                presenting: pendingRemoval
-            ) { removal in
-                Button(removal.wording.buttonTitle, role: .destructive) {
-                    finishRemoval(of: removal.bookIDs)
-                }
-                Button(DuplicateFinderWording.cancelTitle, role: .cancel) {}
-            } message: { removal in
-                Text(DuplicateRemoval.question(
-                    for: removal.wording, emptying: removal.emptied, syncIsOn: SyncCenter.shared.status.isOn
-                ))
-            }
-    }
-
-    /// An ISBN scan reads package metadata before the same grouping pass.
-    private var scanButton: some View {
-        Button(isLoadingISBNs ? DuplicateFinderWording.loadingISBNsTitle : DuplicateFinderWording.scanTitle) {
-            performScan()
-        }
-        .disabled(activeFilters.isEmpty || isLoadingISBNs)
-        .accessibilityHint(DuplicateFinderWording.scanHint)
-    }
-
-    #if os(iOS)
-    /// The filters, controls and paged results share one scrolling list.
-    /// Separate rows keep every button reachable at accessibility sizes.
-    private var content: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    ForEach(DuplicateFilter.allCases) { filter in
-                        Toggle(filter.title, isOn: binding(for: filter))
-                            .accessibilityHint(filter.hint)
-                            .accessibilityFocused($firstCriterion, equals: filter)
-                            .disabled(isLoadingISBNs)
-                    }
-                    scanButton
-                    if let message = removalOutcome?.message {
-                        Text(message).phonePrimaryText()
-                    }
-                    if hasScanned {
-                        Text(DuplicateFinderWording.scanResult(groupCount: scanResults.count))
-                            .phonePrimaryText()
-                        if !selectedBooks.isEmpty {
-                            DuplicateRemovalButton(
-                                wording: RemovalWording(.deletePermanently, books: selectedBooks),
-                                action: requestRemoval
-                            )
-                            .disabled(isLoadingISBNs)
-                        }
-                    } else {
-                        Text(DuplicateFinderWording.notScannedYet).phoneSecondaryText()
-                    }
-                } header: {
-                    Text(DuplicateFinderWording.criteriaHeading).phoneSecondaryText()
-                }
-                if pages.count > 1 {
-                    Text(pageLine).phonePrimaryText()
-                    Button(DuplicateFinderWording.previousPageTitle) { turnPage(by: -1) }
-                        .disabled(pageIndex == 0)
-                        .accessibilityHint(DuplicateFinderWording.previousPageHint)
-                    Button(DuplicateFinderWording.nextPageTitle) { turnPage(by: 1) }
-                        .disabled(pageIndex + 1 >= pages.count)
-                        .accessibilityHint(DuplicateFinderWording.nextPageHint)
-                }
-                ForEach(shownGroups) { group in
-                    Section {
-                        ForEach(group.books) { book in
-                            Toggle(isOn: DuplicateGroupList.selectionBinding(for: book.id, in: $selectedForRemoval)) {
-                                Text(DuplicateFinderWording.bookLabel(book)).phonePrimaryText()
-                            }
-                            .accessibilityLabel(RemovalMode.deletePermanently.spokenLabel(DuplicateFinderWording.bookLabel(book)))
-                        }
-                    } header: {
-                        Text(AudioEditorWording.labeled(group.matchDescription, group.matchKey))
-                            .phoneSecondaryText()
-                    }
-                }
-            }
-            .navigationTitle(DuplicateFinderWording.sheetTitle)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                Button(DuplicateFinderWording.doneTitle) { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-            }
-            .onAppear { PhoneListFocus.focus(DuplicateFilter.md5Hash, state: $firstCriterion) }
-        }
-        .accessibilityAction(.escape) { dismiss() }
-    }
-    #else
-    private var content: some View {
         VStack(spacing: 0) {
             // Header
             HStack {
@@ -761,12 +641,16 @@ struct DuplicateFinderView: View {
                 }
 
                 HStack {
-                    scanButton
+                    Button(finder.isLoadingISBNs ? DuplicateFinderWording.loadingISBNsTitle : DuplicateFinderWording.scanTitle) {
+                        finder.performScan()
+                    }
+                    .disabled(!finder.canScan)
+                    .accessibilityHint(DuplicateFinderWording.scanHint)
 
-                    if hasScanned && !selectedBooks.isEmpty {
+                    if finder.hasScanned && !finder.selectedBooks.isEmpty {
                         Spacer()
                         DuplicateRemovalButton(
-                            wording: RemovalWording(removalPreferences.deletionMode, books: selectedBooks),
+                            wording: RemovalWording(removalPreferences.deletionMode, books: finder.selectedBooks),
                             action: requestRemoval
                         )
                     }
@@ -774,7 +658,7 @@ struct DuplicateFinderView: View {
                 .padding(.top, 4)
 
                 // What the last removal did, also announced when it happened.
-                if let outcome = removalOutcome, let message = outcome.message {
+                if let outcome = finder.removalOutcome, let message = outcome.message {
                     Text(message)
                         .font(.callout)
                         .foregroundColor(outcome.succeeded ? .secondary : .red)
@@ -787,13 +671,13 @@ struct DuplicateFinderView: View {
             Divider()
 
             // Results
-            if !hasScanned {
+            if !finder.hasScanned {
                 Spacer()
                 Text(DuplicateFinderWording.notScannedYet)
                     .foregroundColor(.secondary)
                     .frame(maxWidth: .infinity)
                 Spacer()
-            } else if scanResults.isEmpty {
+            } else if finder.scanResults.isEmpty {
                 Spacer()
                 Text(DuplicateFinderWording.noDuplicates)
                     .foregroundColor(.secondary)
@@ -801,196 +685,68 @@ struct DuplicateFinderView: View {
                     .accessibilityLabel(DuplicateFinderWording.scanResult(groupCount: 0))
                 Spacer()
             } else {
-                if pages.count > 1 {
+                if finder.pages.count > 1 {
                     DuplicateGroupPager(
-                        line: pageLine,
-                        hasPrevious: pageIndex > 0,
-                        hasNext: pageIndex < pages.count - 1,
-                        onPrevious: { turnPage(by: -1) },
-                        onNext: { turnPage(by: 1) }
+                        line: finder.pageLine,
+                        hasPrevious: finder.pageIndex > 0,
+                        hasNext: finder.pageIndex < finder.pages.count - 1,
+                        onPrevious: { finder.turnPage(by: -1) },
+                        onNext: { finder.turnPage(by: 1) }
                     )
                     .padding(.horizontal)
                     .padding(.vertical, 8)
                     Divider()
                 }
-                DuplicateGroupList(groups: shownGroups, selection: $selectedForRemoval)
+                DuplicateGroupList(groups: finder.shownGroups, selection: $finder.selectedForRemoval)
                     // Made anew for each page, so a page opens at its top.
-                    .id(shownRange.lowerBound)
-                    .accessibilityLabel(DuplicateFinderWording.scanResult(groupCount: scanResults.count))
+                    .id(finder.shownRange.lowerBound)
+                    .accessibilityLabel(DuplicateFinderWording.scanResult(groupCount: finder.scanResults.count))
             }
         }
         .frame(width: 600, height: 550)
         .navigationTitle(DuplicateFinderWording.navigationTitle)
         .trackingRemovalPreferences($removalPreferences)
-    }
-    #endif
-
-    // MARK: - Scan Logic
-
-    /// Start a scan and say what it found. A scan by ISBN first brings the
-    /// ISBN cache up to date with the library: it reads the EPUBs added or
-    /// changed since the last scan, and only those (B36).
-    private func performScan() {
-        guard activeFilters.contains(.isbn) else {
-            runScan()
-            return
-        }
-        let books = libraryViewModel.booksForDuplicateScan
-        let toRead = isbnCache.booksToRead(in: books)
-        guard !toRead.isEmpty else {
-            isbnCache.update(keeping: books, read: [], isbns: [:])
-            runScan()
-            return
-        }
-        isLoadingISBNs = true
-        Task {
-            let isbns = await loadISBNs(from: toRead)
-            await MainActor.run {
-                isbnCache.update(keeping: books, read: toRead, isbns: isbns)
-                isLoadingISBNs = false
-                runScan()
+        // The confirmation is presented from the sheet itself, so the
+        // confirmation preference is honored here too.
+        .alert(
+            finder.pendingRemoval?.wording.confirmationTitle ?? "",
+            isPresented: isConfirmingRemoval,
+            presenting: finder.pendingRemoval
+        ) { removal in
+            Button(removal.wording.buttonTitle, role: .destructive) {
+                finder.finishRemoval(of: removal.bookIDs)
             }
+            Button(DuplicateFinderWording.cancelTitle, role: .cancel) {}
+        } message: { removal in
+            Text(DuplicateRemoval.question(
+                for: removal.wording, emptying: removal.emptied, syncIsOn: SyncCenter.shared.status.isOn
+            ))
         }
     }
 
-    /// Run the duplicate scan and cache results. A scan the user asked for
-    /// shows its first page of groups and says what it found. The scan made
-    /// again `afterRemoval` stays quiet, since the removal's outcome is
-    /// announced instead, and keeps the list where it was: on the page now
-    /// holding the group that headed the page shown.
-    private func runScan(afterRemoval: Bool = false) {
-        let headingGroupID = afterRemoval ? shownGroups.first?.id : nil
-        scanResults = DuplicateFinderEngine.findDuplicates(
-            books: libraryViewModel.booksForDuplicateScan,
-            filters: activeFilters,
-            isbnCache: isbnCache.isbns
-        )
-        selectedForRemoval = DuplicateRemoval.stillShown(selectedForRemoval, in: scanResults)
-        pageIndex = afterRemoval ? pages.page(keeping: headingGroupID, of: scanResults, orElse: pageIndex) : 0
-        hasScanned = true
-        if !afterRemoval {
-            DuplicateFinderWording.announceScanResult(groupCount: scanResults.count)
-        }
-    }
+    // MARK: - Helpers
 
-    // MARK: - Pages
-
-    /// The pages the scan's groups are shown in.
-    private var pages: DuplicateGroupPages {
-        DuplicateGroupPages(groups: scanResults)
-    }
-
-    /// The indices of the groups on the page shown.
-    private var shownRange: Range<Int> {
-        pages.groupIndices(onPage: pageIndex)
-    }
-
-    /// The groups on the page shown.
-    private var shownGroups: [DuplicateGroup] {
-        Array(scanResults[shownRange])
-    }
-
-    /// The line saying which groups are shown, while there are pages.
-    private var pageLine: String {
-        DuplicateFinderWording.pageLine(groups: shownRange, of: scanResults.count)
-    }
-
-    /// Turns `offset` pages on, back for a negative one, and says which
-    /// groups are shown now, since VoiceOver stays on the button pressed.
-    private func turnPage(by offset: Int) {
-        pageIndex = pages.clamped(pageIndex + offset)
-        VoiceOverAnnouncer.announce(pageLine)
-    }
-
-    // MARK: - Removal
-
-    /// The books selected for removal that are still in the library.
-    private var selectedBooks: [Book] {
-        libraryViewModel.library.books.filter { selectedForRemoval.contains($0.id) }
+    /// Asks the finder to remove the selected books, as the preferences are
+    /// now.
+    private func requestRemoval() {
+        finder.requestRemoval(preferences: removalPreferences)
     }
 
     /// Whether the removal confirmation is showing; dismissing it drops the
     /// pending removal.
     private var isConfirmingRemoval: Binding<Bool> {
         Binding(
-            get: { pendingRemoval != nil },
-            set: { isShowing in
-                if !isShowing { pendingRemoval = nil }
-            }
+            get: { finder.pendingRemoval != nil },
+            set: { if !$0 { finder.dropPendingRemoval() } }
         )
     }
 
-    /// Removes the selected books, first asking inside this sheet when
-    /// "Confirm before removing a book" is on.
-    private func requestRemoval() {
-        let books = selectedBooks
-        guard !books.isEmpty else { return }
-        let bookIDs = Set(books.map(\.id))
-        switch DuplicateRemoval.firstStep(removing: books, preferences: removalPreferences) {
-        case .confirm(let wording):
-            let present = Set(libraryViewModel.library.books.map(\.id))
-            let emptied = DuplicateRemoval.emptiedGroups(by: bookIDs, among: scanResults, present: present)
-            pendingRemoval = PendingRemoval(bookIDs: bookIDs, emptied: emptied, wording: wording)
-        case .removeNow:
-            finishRemoval(of: bookIDs)
-        }
-    }
-
-    /// Removes the books, shows what happened under the buttons and has
-    /// VoiceOver announce it, and scans again. A book that stayed in the
-    /// library keeps its check, to be tried again, while the new scan still
-    /// lists it.
-    private func finishRemoval(of bookIDs: Set<UUID>) {
-        let outcome = DuplicateRemoval.remove(bookIDs, from: libraryViewModel)
-        removalOutcome = outcome
-        if let message = outcome.message {
-            VoiceOverAnnouncer.announce(message)
-        }
-        runScan(afterRemoval: true)
-    }
-
-    // MARK: - Helpers
-
+    /// Whether `filter` is checked.
     private func binding(for filter: DuplicateFilter) -> Binding<Bool> {
         Binding(
-            get: { activeFilters.contains(filter) },
-            set: { isOn in
-                if isOn {
-                    activeFilters.insert(filter)
-                } else {
-                    activeFilters.remove(filter)
-                    if filter == .isbn { isbnCache = DuplicateISBNCache() }
-                }
-                hasScanned = false
-                scanResults = []
-                pageIndex = 0
-                selectedForRemoval = []
-            }
+            get: { finder.activeFilters.contains(filter) },
+            set: { finder.setFilter(filter, isOn: $0) }
         )
-    }
-
-    /// Load the ISBN values of `books`, EPUBs with a package
-    /// (`DuplicateISBNCache.booksToRead`), from their bookInfo.json
-    private func loadISBNs(from books: [Book]) async -> [UUID: String] {
-        await withTaskGroup(of: (UUID, String)?.self) { group in
-            for book in books {
-                group.addTask {
-                    let tmbDir = book.tmbDirectory
-                    guard let info = try? BookInfo.load(from: tmbDir),
-                          let isbn = info.metadata.isbn, !isbn.isEmpty else {
-                        return nil
-                    }
-                    return (book.id, isbn)
-                }
-            }
-            var result: [UUID: String] = [:]
-            for await pair in group {
-                if let (id, isbn) = pair {
-                    result[id] = isbn
-                }
-            }
-            return result
-        }
     }
 }
 
