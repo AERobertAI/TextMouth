@@ -42,7 +42,8 @@ final class RecordingWindowModel: ObservableObject {
         _ take: RecordedTake,
         _ title: String,
         _ folderPath: String,
-        _ policy: AudioOriginalPolicy
+        _ policy: AudioOriginalPolicy,
+        _ waiting: @escaping @MainActor @Sendable (LibraryViewModel) -> Void
     ) async throws -> Book
 
     // MARK: Published State
@@ -160,10 +161,13 @@ final class RecordingWindowModel: ObservableObject {
     /// A duplicate question owns the next step. The take stays on disk,
     /// so quitting and closing need not wait for a listener's answer.
     private var questionLibrary: LibraryViewModel?
+    /// A second window must not recover a take the first is still saving,
+    /// even if the first window closed while the question was open.
+    private static var savesInProgress = Set<URL>()
 
     /// Release close and quit waiters while the Library asks. The saving
     /// state still prevents a second save of the same take.
-    func waitingForDuplicate(in library: LibraryViewModel) {
+    private func waitingForDuplicate(in library: LibraryViewModel) {
         questionLibrary = library
         setStatus { ImportDecisionWording.duplicateTitle }
         resumeSettleWaiters()
@@ -849,6 +853,7 @@ final class RecordingWindowModel: ObservableObject {
         phase = .saving
         setStatus { RecordingWording.saving }
         takeBeingSaved = take.url
+        Self.savesInProgress.insert(take.url.standardizedFileURL)
         let bookTitle = recoveredTitle ?? TextImportPolicy.resolvedTitle(title.trimmingCharacters(in: .whitespacesAndNewlines))
         let policy = AudioOriginalPolicy.global(in: store)
         let slowNotice = Task { [weak self] in
@@ -859,11 +864,16 @@ final class RecordingWindowModel: ObservableObject {
         defer {
             slowNotice.cancel()
             questionLibrary = nil
+            Self.savesInProgress.remove(take.url.standardizedFileURL)
             takeBeingSaved = nil
             resumeSettleWaiters()
         }
         do {
-            let book = try await saver(take, bookTitle, folderPath, policy)
+            // Notify this save's model, never a later window that opened
+            // while the import waited on another book.
+            let book = try await saver(take, bookTitle, folderPath, policy) { [weak self] library in
+                self?.waitingForDuplicate(in: library)
+            }
             recoveredTitles[take.url] = nil
             phase = .saved(book)
             let savedTitle = book.title
@@ -883,7 +893,13 @@ final class RecordingWindowModel: ObservableObject {
             phase = .saveFailed(take, error.localizedDescription)
             let reason = error.localizedDescription
             setStatus { RecordingWording.saveFailed(reason: reason) }
+            #if os(iOS)
+            // The phone closed the recorder to ask. Save Again isn't on
+            // screen there. The original remains a recovered recording.
+            announceResult(questionLibrary == nil ? status : reason)
+            #else
             announceResult(status)
+            #endif
             // The take is the window's now; the recorder can be ready again
             // once it is saved or discarded.
             service.reset()
@@ -927,7 +943,7 @@ final class RecordingWindowModel: ObservableObject {
     func refreshRecoveredTakes() async {
         let found = await RecordingTakeFiles.readLeftovers(in: service.takesFolder)
         guard service.state != .starting else { return }
-        let owned = ownedTakes.union(RecordingService.takesInUse)
+        let owned = ownedTakes.union(RecordingService.takesInUse).union(Self.savesInProgress)
         recoveredTakes = found.filter {
             !owned.contains($0.url.standardizedFileURL) && FileManager.default.fileExists(atPath: $0.url.path)
         }
@@ -1074,7 +1090,7 @@ final class RecordingWindowModel: ObservableObject {
         _ library: LibraryViewModel,
         waitingForAnswer: @escaping @MainActor @Sendable () -> Void = {}
     ) -> Saver {
-        { take, title, folderPath, policy in
+        { take, title, folderPath, policy, waiting in
             let encoded = RecordingTakeFiles.encodingURL(for: take.url)
             defer { RecordingTakeFiles.remove(encoded) }
             try await RecordingEncoder.encode(take: take.url, to: encoded, title: title)
@@ -1092,7 +1108,10 @@ final class RecordingWindowModel: ObservableObject {
                 title: title,
                 toFolder: folderPath,
                 policy: policy,
-                waitingForAnswer: waitingForAnswer
+                waitingForAnswer: {
+                    waiting(library)
+                    waitingForAnswer()
+                }
             )
             RecordingTakeFiles.remove(take.url)
             return book

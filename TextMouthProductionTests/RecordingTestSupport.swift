@@ -431,6 +431,8 @@ final class FakeRecordingSaver {
     /// Whether saves wait, once asked, until `releaseSaves()`, as a slow
     /// save does, so a test can act while one is under way.
     var holdsSaves = false
+    /// Simulate a save which reaches a duplicate question before returning.
+    var asksIn: LibraryViewModel?
     /// The saves waiting for `releaseSaves()`.
     private var heldSaves: [CheckedContinuation<Void, Never>] = []
 
@@ -451,9 +453,10 @@ final class FakeRecordingSaver {
     /// window starts after its test ended fails rather than reaching a
     /// saver that is gone.
     var saver: RecordingWindowModel.Saver {
-        { [weak self] take, title, folderPath, policy in
+        { [weak self] take, title, folderPath, policy, waiting in
             guard let self else { throw CancellationError() }
             calls.append(Call(take: take, title: title, folderPath: folderPath, policy: policy))
+            if let asksIn { waiting(asksIn) }
             if holdsSaves {
                 await withCheckedContinuation { heldSaves.append($0) }
             }

@@ -189,7 +189,7 @@ final class RecordingWindowController: ObservableObject {
     /// leaves the take in the Recordings folder, offered again at the next
     /// launch.
     private func heldSaver(in library: LibraryViewModel) -> RecordingWindowModel.Saver {
-        { [weak self] take, title, folderPath, policy in
+        { [weak self] take, title, folderPath, policy, waiting in
             let endHold = self?.beginHold("Saving a recording") ?? {} // l10n: no (a background task's name, in the system's diagnostics only)
             // The root can ask only once this sheet is gone. End the
             // background hold too, since the take is safe on disk.
@@ -198,10 +198,11 @@ final class RecordingWindowController: ObservableObject {
             let save = RecordingWindowModel.librarySaver(library) { [weak self] in
                 holding = false
                 endHold()
-                self?.open?.screen.model.waitingForDuplicate(in: library)
-                self?.close()
+                if self?.open?.screen.model.ownedTakes.contains(take.url.standardizedFileURL) == true {
+                    self?.close()
+                }
             }
-            return try await save(take, title, folderPath, policy)
+            return try await save(take, title, folderPath, policy, waiting)
         }
     }
 
