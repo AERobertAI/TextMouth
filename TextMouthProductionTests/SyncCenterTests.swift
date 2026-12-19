@@ -631,6 +631,23 @@ final class SyncCenterTests: XCTestCase {
         XCTAssertEqual(try presence(of: lost, in: world), .bool(true))
     }
 
+    /// Leaving during the recorder flush retires a deferred merge. The
+    /// old run must not call the host, even though the host can still sync.
+    func testLeavingDuringARetryRetiresTheOldApply() async throws {
+        let world = try makeWorld()
+        let center = world.center
+        center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await center.setUp(in: world.parent)
+        await center.waitUntilIdle()
+        let applied = world.host.appliedCount
+        center.applyAtNextSync()
+        world.host.whileRecording = { [weak center] in center?.stop() }
+        center.moment(.active)
+        await center.waitUntilIdle()
+        XCTAssertFalse(center.status.isOn)
+        XCTAssertEqual(world.host.appliedCount, applied)
+    }
+
     /// What a sync had read when the library stopped being fit to sync is applied by the next one, which finds nothing new.
     func testWhatWasReadAsTheLibraryStoppedSyncingIsAppliedLater() async throws {
         let world = try makeWorld()
