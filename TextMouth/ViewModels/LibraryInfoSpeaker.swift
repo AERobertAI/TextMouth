@@ -4,19 +4,22 @@ import TextMouthBase
 
 // MARK: - Speak Info (October 7, 2026)
 
-/// What `LibraryInfoSpeaker` speaks through: the app's own
-/// `AVSpeechSynthesizer`, or a test's recorder, which plays nothing.
+/// What `LibraryInfoSpeaker` and the iPhone's Preview Voice
+/// (`PhoneSettingsVoicePreview`) speak through: the app's own
+/// `StoppableSynthesizer`, or a test's recorder, which plays nothing. A bare
+/// `AVSpeechSynthesizer` is not one: a stop it is sent before it has started
+/// speaking is lost (B53, FU38).
 protocol LibraryInfoSynthesizing: AnyObject {
     /// Told when an utterance ends.
     var delegate: (any AVSpeechSynthesizerDelegate)? { get set }
     /// Speaks `utterance`.
     func speak(_ utterance: AVSpeechUtterance)
-    /// Stops speaking at `boundary`; whether anything was speaking.
+    /// Stops speaking at `boundary`; whether the stop was taken: false with
+    /// nothing speaking, and, from a `StoppableSynthesizer`, before its
+    /// system synthesizer has started, which is then stopped at its start.
     @discardableResult
     func stopSpeaking(at boundary: AVSpeechBoundary) -> Bool
 }
-
-extension AVSpeechSynthesizer: LibraryInfoSynthesizing {}
 
 /// Tells a `LibraryInfoSpeaker` how each of its utterances ended, finished
 /// or cancelled, with the utterance itself, held as a `ReportedUtterance`,
@@ -79,10 +82,13 @@ final class LibraryInfoSpeechDelegate: NSObject, AVSpeechSynthesizerDelegate {
 @MainActor
 final class LibraryInfoSpeaker {
     /// Makes the synthesizers a speaker made without a factory of its own
-    /// speaks through: the app's own. A test replaces it with one making
-    /// recorders that play nothing before the first press in a hosted
-    /// Library window, whose speaker makes its synthesizer at that press.
-    static var makeSynthesizer: @MainActor () -> any LibraryInfoSynthesizing = { AVSpeechSynthesizer() }
+    /// speaks through: the app's own, a `StoppableSynthesizer` (FU38), so a
+    /// summary stopped before the synthesizer started it is not heard, and
+    /// one still speaking when the speaker is freed stops. A test replaces
+    /// it with one making recorders that play nothing before the first press
+    /// in a hosted Library window, whose speaker makes its synthesizer at
+    /// that press.
+    static var makeSynthesizer: @MainActor () -> any LibraryInfoSynthesizing = { StoppableSynthesizer() }
 
     /// An announcement speaking.
     private struct Announcement {

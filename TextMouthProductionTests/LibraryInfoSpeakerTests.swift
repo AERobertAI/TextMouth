@@ -339,10 +339,11 @@ final class LibraryInfoSpeakerTests: XCTestCase {
     }
 
     /// The app's own synthesizer is what a speaker made without one speaks
-    /// through; made here, it speaks nothing.
+    /// through: one whose stop holds even before it has started speaking
+    /// (`StoppableSynthesizer`, FU38). Made here, it speaks nothing.
     func testTheAppsSynthesizerIsTheDefault() {
         let synthesizer = LibraryInfoSpeaker.makeSynthesizer()
-        XCTAssertTrue(synthesizer is AVSpeechSynthesizer)
+        XCTAssertTrue(synthesizer is StoppableSynthesizer)
         XCTAssertNil(synthesizer.delegate)
     }
 

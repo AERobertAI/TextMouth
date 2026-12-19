@@ -158,8 +158,11 @@ struct SettingsTabPage: View {
 
 struct VoiceSettingsView: View {
     @EnvironmentObject var settingsViewModel: SettingsViewModel
-    /// Retained so it doesn't get deallocated while speaking
-    @State private var previewSynthesizer = AVSpeechSynthesizer()
+    /// Speaks Preview Voice's sample: a `StoppableSynthesizer` (FU38), so a
+    /// second press while the first has yet to start speaks the second at
+    /// once, never after the first, and a preview still speaking when the
+    /// view is freed stops.
+    @State private var previewSynthesizer = StoppableSynthesizer()
 
     var body: some View {
         Form {

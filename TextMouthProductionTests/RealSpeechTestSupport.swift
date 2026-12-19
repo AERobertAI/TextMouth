@@ -155,6 +155,22 @@ extension XCTestCase {
         return probe.end
     }
 
+    /// `voice`, or the compact voice when it is nil, once a word has been
+    /// written in it (`render(_:timeout:)`, which plays nothing), so that a
+    /// synthesizer handed a text in it starts speaking within a fraction of
+    /// a second, not after a cold voice's few seconds. Prints how the word's
+    /// render ended, after `label`. For the tests that speak aloud, on
+    /// GitHub's runners only (`SpeechStopSameTurnProbeTests`,
+    /// `StoppableSynthesizerSpeechTests`).
+    @MainActor
+    @discardableResult
+    func warmedUp(_ voice: AVSpeechSynthesisVoice?, printingAs label: String) throws -> AVSpeechSynthesisVoice {
+        let voice = try voice ?? OfflineRenderProbe.compactVoice()
+        let warmUp = render(OfflineRenderProbe("Ready.", voice: voice))
+        print("\(label) voice \(voice.identifier) warmed up: \(String(describing: warmUp))")
+        return voice
+    }
+
     /// Render `request` into `engine` in its turn on the app's render
     /// queue, as speech does, and return whether the render installed audio
     /// within `timeout` seconds, or nil when it did not report by then.
