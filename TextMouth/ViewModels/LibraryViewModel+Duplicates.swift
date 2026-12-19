@@ -333,7 +333,7 @@ extension LibraryViewModel {
         case .originalFile(let original):
             return settle(original, of: decision, with: answer)
         case .zipFolder(let batch):
-            return settle(batch, with: answer)
+            return settle(batch, of: decision, with: answer)
         case .transcriptionOffer(let offer):
             return settle(offer, of: decision, with: answer)
         }
@@ -924,11 +924,19 @@ extension LibraryViewModel {
     /// Answers a ZIP archive's folder question: moves its books into a new
     /// folder, or leaves them where they are. A folder that cannot be made
     /// keeps the question open, with the reason, so another name can be
-    /// tried.
-    private func settle(_ batch: ImportDecision.ZipBatch, with answer: ImportDecisionAnswer) -> OperationOutcome {
+    /// tried. Books imported at the Reading List are told of only now that
+    /// it is settled which folder they are in.
+    private func settle(
+        _ batch: ImportDecision.ZipBatch,
+        of decision: ImportDecision,
+        with answer: ImportDecisionAnswer
+    ) -> OperationOutcome {
         if case .createFolder(let name) = answer {
             let outcome = moveBooks(of: batch, intoNewFolderNamed: name)
             guard outcome.succeeded else { return outcome }
+        }
+        if decision.request.addsToReadingList {
+            tellOfJoiningTheReadingList(batch.books.compactMap { bookByID($0.id) })
         }
         importDecisions.settleCurrent()
         return .success(nil)

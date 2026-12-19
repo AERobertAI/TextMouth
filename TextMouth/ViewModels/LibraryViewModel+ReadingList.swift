@@ -107,13 +107,20 @@ extension LibraryViewModel {
     /// where the books went, after the import's own announcement (FR10).
     /// Books already in the list, as a replaced book's copy that
     /// took the old one's place, stay where they are, and nothing is said
-    /// when none joins it. An import made anywhere else changes nothing
-    /// here.
-    func addImportedBooksToReadingList(_ books: [Book], request: ImportRequest) {
+    /// when none joins it. Nor is it unless `isToldNow`, as for books a
+    /// question may still move (`tellOfJoiningTheReadingList(_:)`). An import
+    /// made anywhere else changes nothing here.
+    func addImportedBooksToReadingList(_ books: [Book], request: ImportRequest, isToldNow: Bool = true) {
         guard request.addsToReadingList else { return }
         let added = addToReadingList(books.map(\.id))
-        guard let folderPath = added.first?.folderPath else { return }
-        tellOfImport(ReadingListWording.importedAnnouncement(added: added.map(\.title), folderPath: folderPath))
+        if isToldNow { tellOfJoiningTheReadingList(added) }
+    }
+
+    /// Has VoiceOver say that `books`, which an import made, joined the
+    /// reading list, and the folder they are in.
+    func tellOfJoiningTheReadingList(_ books: [Book]) {
+        guard let folderPath = books.first?.folderPath else { return }
+        tellOfImport(ReadingListWording.importedAnnouncement(added: books.map(\.title), folderPath: folderPath))
     }
 
     /// `books` as the library holds them now, in their order and each once,

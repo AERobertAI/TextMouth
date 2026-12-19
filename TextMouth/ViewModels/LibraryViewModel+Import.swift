@@ -1102,7 +1102,8 @@ extension LibraryViewModel {
            let question = originalFileQuestion(for: originalURL, of: nil, request: request) {
             ask(question)
         }
-        if acceptedBooks.count > 1 {
+        let isAskedAboutAFolder = acceptedBooks.count > 1 && !request.isCancelled
+        if isAskedAboutAFolder {
             let batch = ImportDecision.ZipBatch(archiveURL: originalURL, books: acceptedBooks, folderPath: folderPath)
             ask(ImportDecision(kind: .zipFolder(batch), request: request))
         }
@@ -1111,7 +1112,10 @@ extension LibraryViewModel {
         for book in acceptedBooks {
             offerTranscription(of: book, request: request)
         }
-        tell(end, of: acceptedBooks, request: request)
+        tellEnd(end, isToldOtherwise: request.addsToReadingList)
+        // The answer about a folder, which may move them, tells where
+        // several books are.
+        addImportedBooksToReadingList(acceptedBooks, request: request, isToldNow: !isAskedAboutAFolder)
     }
 
     /// Tells the reader why an import failed: the library's alert says why,

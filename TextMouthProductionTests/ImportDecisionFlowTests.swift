@@ -1053,8 +1053,10 @@ final class ImportDecisionFlowTests: XCTestCase {
     }
 
     /// A ZIP archive's books imported at the Reading List join it in the
-    /// order they reach the library, said together; the archive's own
-    /// question is still asked.
+    /// order they reach the library. They are told of together, once the
+    /// archive's own question is answered: said before it, the words were cut
+    /// off as its sheet came up (B85), and the folder they name is the one
+    /// the answer puts the books in.
     func testAnArchiveImportedAtTheReadingListJoinsItInOrder() throws {
         let scene = try makeScene()
         useAfterImportingBehavior(.keepOriginal)
@@ -1063,15 +1065,21 @@ final class ImportDecisionFlowTests: XCTestCase {
         let recorder = recordingAnnouncements {
             scene.model.importFiles(urls: [archive], toFolder: scene.folder.path, addingToReadingList: true)
             drainImports(of: scene.model)
+            XCTAssertEqual(waitingQuestions(of: scene.model), ["folder: Logbooks.zip"])
+            XCTAssertEqual(scene.model.readingList.bookIDs, scene.model.library.books.map(\.id))
+            waitForWordsAfterAnswers()
+            XCTAssertTrue(scene.model.answerCurrentImportDecision(.createFolder("Logbooks")).succeeded)
+            waitForWordsAfterAnswers()
         }
 
         XCTAssertEqual(scene.model.library.books.count, 2)
         XCTAssertEqual(scene.model.readingList.bookIDs, scene.model.library.books.map(\.id))
-        XCTAssertEqual(
-            Self.readingListAnnouncements(recorder),
-            ["Added 2 books to the reading list. The books are in \(scene.folder.path)."]
+        let words = recorder.announcements.map(\.message)
+        XCTAssertEqual(words.count, 1, "\(words)")
+        XCTAssertTrue(
+            words.allSatisfy { $0.hasSuffix("Added 2 books to the reading list. The books are in \(scene.folder.path)/Logbooks.") },
+            "\(words)"
         )
-        XCTAssertEqual(waitingQuestions(of: scene.model), ["folder: Logbooks.zip"])
     }
 
     /// A duplicate imported at the Reading List joins it only once it is
