@@ -53,7 +53,15 @@ extension AudioEditorModel {
     /// it: the setting is on, and that preset hasn't been previewed on that
     /// target since Apply Filter opened, through Apply or through Preview.
     func applyWouldPreview(_ preset: AudioFilterPreset, on target: AudioEditorFilterTarget) -> Bool {
-        previewsFiltersFirst && previewedFilter != AudioEditorFilterPreview(presetID: preset.id, target: target)
+        Self.requiresPreview(preset, on: target, previous: previewedFilter, enabled: previewsFiltersFirst)
+    }
+
+    /// A preview counts only for that preset on that target.
+    static func requiresPreview(
+        _ preset: AudioFilterPreset, on target: AudioEditorFilterTarget,
+        previous: AudioEditorFilterPreview?, enabled: Bool
+    ) -> Bool {
+        enabled && previous != AudioEditorFilterPreview(presetID: preset.id, target: target)
     }
 
     /// What Apply's hint says for `preset` on `target`: that a press plays

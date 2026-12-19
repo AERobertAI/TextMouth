@@ -15,6 +15,39 @@ import XCTest
 @MainActor
 final class AudioEditorSettingsTests: XCTestCase {
 
+    /// Drive the phone command through a real editor with a silent player.
+    /// A change must reach the already open editor on its next command.
+    func testPhoneMovesAndApplyReadStorageAtEachCommand() async throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 6, for: self)
+        fixture.library.audioFilterEngine = { .builtIn }
+        let harness = try await EditorHarness.open(fixture, for: self)
+        let model = harness.model
+        defer { model.windowClosed() }
+        await model.loadPreview()
+        let settings = AudioEditingSettingsModel(store: harness.store, locate: { nil })
+        settings.playsAfterMoves = false
+        PhoneAudioEditorControls.adjust(model, by: .skip, forward: true)
+        XCTAssertTrue(harness.player.plays.isEmpty)
+        XCTAssertEqual(harness.player.seeks.last, 1)
+        settings.playsAfterMoves = true
+        PhoneAudioEditorControls.adjust(model, by: .skip, forward: true)
+        XCTAssertEqual(harness.player.plays.last, .init(from: 2, until: 2.5))
+        harness.player.finishPlaying(at: 2.5)
+        settings.choice = .deleteAfterDays
+        settings.days = 7
+        XCTAssertEqual(model.globalPolicy, .deleteAfter(days: 7))
+        let filter = AudioFilterPreset(id: UUID(), name: "Boost", chain: "volume=3dB")
+        model.perform(.editorApplyFilter)
+        settings.previewsFiltersFirst = true
+        await model.chooseApply(filter, to: .wholeFile)
+        XCTAssertFalse(model.session.canUndo)
+        model.endFilterPreview()
+        settings.previewsFiltersFirst = false
+        XCTAssertFalse(model.applyWouldPreview(filter, on: .selection))
+        await model.chooseApply(filter, to: .wholeFile)
+        XCTAssertTrue(model.session.canUndo)
+    }
+
     // MARK: - The Two Switches
 
     /// Both switches are on until turned off, and the group's model reads

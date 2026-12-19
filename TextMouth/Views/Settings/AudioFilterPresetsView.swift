@@ -269,6 +269,65 @@ struct AudioFilterPresetsView: View {
         self.close = close
     }
 
+    #if os(iOS)
+    /// A row keeps its identity across moves and renames.
+    private enum Row: Hashable { case add, preset(UUID) }
+    @AccessibilityFocusState private var focus: Row?
+    @State private var returnTo = Row.add
+
+    /// A single scrolling list leaves room for large type. Each menu offers
+    /// the same commands as the Mac buttons and VoiceOver actions.
+    var body: some View {
+        NavigationStack {
+            ScrollViewReader { proxy in
+                List {
+                    addButton
+                        .id(Row.add)
+                        .accessibilityFocused($focus, equals: .add)
+                    resetButton
+                    Text(AudioFilterPresetsWording.resetAllHint).phoneSecondaryText()
+                    if !problem.isEmpty {
+                        Text(AudioEditorWording.problemLabel(problem)).phonePrimaryText()
+                    }
+                    if library.presets.isEmpty {
+                        Text(AudioFilterPresetsWording.noPresets).phonePrimaryText()
+                    }
+                    ForEach(Array(library.presets.enumerated()), id: \.element.id) { index, preset in
+                        let commands = AudioFilterPresetCommand.available(for: preset, at: index, of: library.presets.count)
+                        Menu {
+                            ForEach(commands, id: \.self) { command in
+                                Button(command.title, role: command == .delete ? .destructive : nil) {
+                                    perform(command, on: preset)
+                                }
+                            }
+                        } label: {
+                            Text(AudioFilterPresetsWording.row(preset, isChangedPremade: commands.contains(.reset)))
+                                .phonePrimaryText()
+                        }
+                        .voiceOverActions(commands.map { command in
+                            VoiceOverAction(command.title) { perform(command, on: preset) }
+                        })
+                        .id(Row.preset(preset.id))
+                        .accessibilityFocused($focus, equals: .preset(preset.id))
+                    }
+                }
+                .onAppear { PhoneListFocus.focus(Row.add, state: $focus) }
+                .sheet(item: $draft, onDismiss: {
+                    PhoneListFocus.focus(returnTo, proxy: proxy, state: $focus)
+                }) { draft in
+                    AudioFilterPresetEditor(draft: draft, save: save, cancel: { self.draft = nil })
+                }
+            }
+            .navigationTitle(AudioFilterPresetsWording.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                Button(AudioFilterPresetsWording.doneButton, action: close)
+                    .keyboardShortcut(.cancelAction)
+            }
+        }
+        .accessibilityAction(.escape) { close() }
+    }
+    #else
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(AudioFilterPresetsWording.title)
@@ -279,14 +338,9 @@ struct AudioFilterPresetsView: View {
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
-                Button(AudioFilterPresetsWording.addButton) {
-                    draft = AudioFilterPresetDraft(id: UUID(), name: "", chain: "", isNew: true)
-                }
-                .modifier(InitialVoiceOverFocusModifier(isTarget: true))
+                addButton.modifier(InitialVoiceOverFocusModifier(isTarget: true))
                 Spacer()
-                Button(AudioFilterPresetsWording.resetAllButton) { change(saying: AudioFilterPresetsWording.resetAll) { try library.resetToDefaults() } }
-                    .accessibilityHint(AudioFilterPresetsWording.resetAllHint)
-                    .help(AudioFilterPresetsWording.resetAllHint)
+                resetButton
             }
             if library.presets.isEmpty {
                 Text(AudioFilterPresetsWording.noPresets)
@@ -330,12 +384,36 @@ struct AudioFilterPresetsView: View {
         }
     }
 
+    #endif
+
+    /// Start a new draft without changing the saved list.
+    private var addButton: some View {
+        Button(AudioFilterPresetsWording.addButton) {
+            #if os(iOS)
+            returnTo = .add
+            #endif
+            draft = AudioFilterPresetDraft(id: UUID(), name: "", chain: "", isNew: true)
+        }
+    }
+
+    /// Restore every premade preset in its original order.
+    private var resetButton: some View {
+        Button(AudioFilterPresetsWording.resetAllButton) {
+            change(saying: AudioFilterPresetsWording.resetAll) { try library.resetToDefaults() }
+        }
+        .accessibilityHint(AudioFilterPresetsWording.resetAllHint)
+        .help(AudioFilterPresetsWording.resetAllHint)
+    }
+
     // MARK: - Commands
 
     /// Carries out `command` on `preset`, whichever control asked for it.
     private func perform(_ command: AudioFilterPresetCommand, on preset: AudioFilterPreset) {
         switch command {
         case .edit:
+            #if os(iOS)
+            returnTo = .preset(preset.id)
+            #endif
             draft = AudioFilterPresetDraft(id: preset.id, name: preset.title, chain: preset.chain, isNew: false)
         case .reset:
             guard let premade = AudioFilterPresetCommand.premade(preset) else { return }
@@ -477,6 +555,10 @@ struct AudioFilterPresetEditor: View {
     /// Why the last Save failed.
     @State private var problem = ""
 
+    #if os(iOS)
+    @AccessibilityFocusState private var nameFocus: Bool?
+    #endif
+
     /// The editor of `draft`.
     init(draft: AudioFilterPresetDraft, save: @escaping (AudioFilterPresetDraft) -> String?, cancel: @escaping () -> Void) {
         self.draft = draft
@@ -494,7 +576,15 @@ struct AudioFilterPresetEditor: View {
             TextField(AudioFilterPresetsWording.nameLabel, text: $name)
                 .accessibilityLabel(AudioFilterPresetsWording.nameLabel)
                 .modifier(InitialVoiceOverFocusModifier(isTarget: true))
+                #if os(iOS)
+                .accessibilityFocused($nameFocus, equals: true)
+                .onAppear { PhoneListFocus.focus(true, state: $nameFocus) }
+                #endif
             TextField(AudioFilterPresetsWording.chainLabel, text: $chain)
+                #if os(iOS)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                #endif
                 .font(.system(.body, design: .monospaced))
                 .accessibilityLabel(AudioFilterPresetsWording.chainLabel)
                 .accessibilityHint(AudioFilterPresetsWording.chainHint)
@@ -519,6 +609,9 @@ struct AudioFilterPresetEditor: View {
             }
         }
         .padding()
-        .frame(minWidth: 460)
+        .audioEditorSheetFrame(minWidth: 460)
+        #if os(iOS)
+        .accessibilityAction(.escape) { cancel() }
+        #endif
     }
 }

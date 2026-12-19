@@ -23,6 +23,13 @@ enum AudioEditingSettingsWording {
         InterfaceText.line("audioEditingSettings.policyHint", "The original is the lossless take a recording is saved from, or a copy of an audiobook's file from before its first edit. Keeping it lets every edit be undone without loss; a recording's costs about 345 MB an hour. A change also applies to originals already kept, and in a cloud library an original syncs with its book.")
     }
 
+    /// Unlike the general hint, this also explains when cleanup runs and
+    /// why an existing book may keep its earlier policy (FU29).
+    static var cleanup: String {
+        // Translators: Original audio in iPhone Settings. The original is the audio before editing. A book can carry its own retention period.
+        InterfaceText.line("audioEditingSettings.cleanup", "At launch and after saves, TextMouth deletes expired originals. Books with a saved policy follow it.")
+    }
+
     /// The days stepper's label.
     static var daysLabel: String {
         // Translators: Label of the stepper that sets how many days an original audio is kept, in Storage settings (Audio Editing) and the audio editor's Audio Info.
@@ -234,6 +241,9 @@ struct AudioEditingSettingsSection: View {
     @StateObject private var settings: AudioEditingSettingsModel
     /// Whether the filter presets' sheet is open.
     @State private var showsPresets = false
+    #if os(iOS)
+    @AccessibilityFocusState private var presetFocus: Bool?
+    #endif
 
     /// The group for the settings kept in `store`, looking for ffmpeg with
     /// `locate`: on this Mac's disk, unless a test says what it finds.
@@ -242,73 +252,98 @@ struct AudioEditingSettingsSection: View {
     }
 
     var body: some View {
+        #if os(iOS)
+        // The phone already has a Storage section. Its subheadings are
+        // separate stops for the Headings rotor.
+        Text(AudioEditingSettingsWording.title)
+            .phonePrimaryText()
+            .accessibilityAddTraits(.isHeader)
+        controls
+        #else
         Section {
-            Picker(AudioEditingSettingsWording.policyLabel, selection: Binding(
-                get: { settings.choice },
-                set: { settings.choice = $0 }
-            )) {
-                ForEach(AudioOriginalPolicy.Choice.allCases, id: \.self) { choice in
-                    Text(AudioEditingSettingsWording.choiceTitle(choice)).tag(choice)
-                }
-            }
-            .pickerStyle(.menu)
-            .accessibilityLabel(AudioEditingSettingsWording.policyLabel)
-            .accessibilityHint(AudioEditingSettingsWording.policyHint)
-            .help(AudioEditingSettingsWording.policyHint)
-
-            if settings.choice == .deleteAfterDays {
-                Stepper(
-                    value: Binding(get: { settings.days }, set: { settings.days = $0 }),
-                    in: Int(SettingsPolicy.recordingOriginalDays.range.lowerBound)...Int(SettingsPolicy.recordingOriginalDays.range.upperBound)
-                ) {
-                    Text(AudioEditingSettingsWording.daysTitle(settings.days))
-                }
-                // A stepper's title does not become its accessibility label.
-                .accessibilityLabel(AudioEditingSettingsWording.daysLabel)
-                .accessibilityValue(AudioEditingSettingsWording.days(settings.days))
-            }
-
-            Text(AudioEditingSettingsWording.explanation(settings.policy))
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            if let ffmpeg = settings.installedFFmpeg {
-                Toggle(AudioEditingSettingsWording.ffmpegLabel, isOn: Binding(
-                    get: { settings.usesFFmpeg },
-                    set: { settings.usesFFmpeg = $0 }
-                ))
-                .accessibilityHint(AudioEditingSettingsWording.ffmpegHint(path: ffmpeg.executable.path))
-                .help(AudioEditingSettingsWording.ffmpegHint(path: ffmpeg.executable.path))
-            } else if settings.hasLookedForFFmpeg {
-                Text(AudioEditingSettingsWording.noFFmpeg)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            Toggle(AudioEditingSettingsWording.previewFiltersLabel, isOn: Binding(
-                get: { settings.previewsFiltersFirst },
-                set: { settings.previewsFiltersFirst = $0 }
-            ))
-            .accessibilityHint(AudioEditingSettingsWording.previewFiltersHint)
-            .help(AudioEditingSettingsWording.previewFiltersHint)
-
-            Toggle(AudioEditingSettingsWording.playAfterMovesLabel, isOn: Binding(
-                get: { settings.playsAfterMoves },
-                set: { settings.playsAfterMoves = $0 }
-            ))
-            .accessibilityHint(AudioEditingSettingsWording.playAfterMovesHint)
-            .help(AudioEditingSettingsWording.playAfterMovesHint)
-
-            Button(AudioEditingSettingsWording.presetsButton) { showsPresets = true }
-                .accessibilityHint(AudioEditingSettingsWording.presetsHint)
-                .help(AudioEditingSettingsWording.presetsHint)
-                .sheet(isPresented: $showsPresets) {
-                    AudioFilterPresetsView(close: { showsPresets = false })
-                }
+            controls
         } header: {
             Text(AudioEditingSettingsWording.title)
         }
+        #endif
+    }
+
+    /// Both platforms change the store the open editor reads at each command.
+    @ViewBuilder private var controls: some View {
+        #if os(iOS)
+        Text(AudioEditingSettingsWording.cleanup).phoneSecondaryText()
+        #endif
+        Picker(AudioEditingSettingsWording.policyLabel, selection: Binding(
+            get: { settings.choice },
+            set: { settings.choice = $0 }
+        )) {
+            ForEach(AudioOriginalPolicy.Choice.allCases, id: \.self) { choice in
+                Text(AudioEditingSettingsWording.choiceTitle(choice)).tag(choice)
+            }
+        }
+        .pickerStyle(.menu)
+        .accessibilityLabel(AudioEditingSettingsWording.policyLabel)
+        .accessibilityHint(AudioEditingSettingsWording.policyHint)
+        .help(AudioEditingSettingsWording.policyHint)
+
+        if settings.choice == .deleteAfterDays {
+            Stepper(
+                value: Binding(get: { settings.days }, set: { settings.days = $0 }),
+                in: Int(SettingsPolicy.recordingOriginalDays.range.lowerBound)...Int(SettingsPolicy.recordingOriginalDays.range.upperBound)
+            ) {
+                Text(AudioEditingSettingsWording.daysTitle(settings.days))
+            }
+            // A stepper's title does not become its accessibility label.
+            .accessibilityLabel(AudioEditingSettingsWording.daysLabel)
+            .accessibilityValue(AudioEditingSettingsWording.days(settings.days))
+        }
+
+        Text(AudioEditingSettingsWording.explanation(settings.policy))
+            .font(.caption)
+            .foregroundColor(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+
+        #if os(macOS)
+        if let ffmpeg = settings.installedFFmpeg {
+            Toggle(AudioEditingSettingsWording.ffmpegLabel, isOn: Binding(
+                get: { settings.usesFFmpeg },
+                set: { settings.usesFFmpeg = $0 }
+            ))
+            .accessibilityHint(AudioEditingSettingsWording.ffmpegHint(path: ffmpeg.executable.path))
+            .help(AudioEditingSettingsWording.ffmpegHint(path: ffmpeg.executable.path))
+        } else if settings.hasLookedForFFmpeg {
+            Text(AudioEditingSettingsWording.noFFmpeg)
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        #endif
+
+        Toggle(AudioEditingSettingsWording.previewFiltersLabel, isOn: Binding(
+            get: { settings.previewsFiltersFirst },
+            set: { settings.previewsFiltersFirst = $0 }
+        ))
+        .accessibilityHint(AudioEditingSettingsWording.previewFiltersHint)
+        .help(AudioEditingSettingsWording.previewFiltersHint)
+
+        Toggle(AudioEditingSettingsWording.playAfterMovesLabel, isOn: Binding(
+            get: { settings.playsAfterMoves },
+            set: { settings.playsAfterMoves = $0 }
+        ))
+        .accessibilityHint(AudioEditingSettingsWording.playAfterMovesHint)
+        .help(AudioEditingSettingsWording.playAfterMovesHint)
+
+        Button(AudioEditingSettingsWording.presetsButton) { showsPresets = true }
+            .accessibilityHint(AudioEditingSettingsWording.presetsHint)
+            .help(AudioEditingSettingsWording.presetsHint)
+            #if os(iOS)
+            .accessibilityFocused($presetFocus, equals: true)
+            .onChange(of: showsPresets) { _, showing in
+                if !showing { PhoneListFocus.focus(true, state: $presetFocus) }
+            }
+            #endif
+            .sheet(isPresented: $showsPresets) {
+                AudioFilterPresetsView(close: { showsPresets = false })
+            }
     }
 }

@@ -22,6 +22,56 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
                        ["Books: 0", "Folders: 0", "TMB Packages: 0 of 0"])
     }
 
+    /// Exercise the editor's decisions without starting a player. Reopen
+    /// the presets from disk just as Apply Filter does after Settings closes.
+    func testStorageAffectsMovesAndTheNextApplyFilter() throws {
+        let store = makeSandboxedPreferences("PhoneEditor")
+        let settings = AudioEditingSettingsModel(store: store, locate: { nil })
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        let library = AudioFilterPresetLibrary(url: url)
+        let draft = AudioFilterPresetDraft(id: UUID(), name: "Boost", chain: "volume=3dB", isNew: true)
+        _ = try AudioFilterPresetsView.save(draft, in: library)
+        let added = try XCTUnwrap(library.presets.last)
+        try library.move(added.id, .up)
+        let reopened = AudioFilterPresetLibrary(url: url)
+        XCTAssertEqual(reopened.presets.dropLast().last, added)
+        XCTAssertEqual(added.chain, "volume=3dB")
+        let previous = AudioEditorFilterPreview(presetID: added.id, target: .selection)
+        for enabled in [false, true] {
+            settings.previewsFiltersFirst = enabled
+            settings.playsAfterMoves = !enabled
+            let previews = AudioEditorPreferences.previewFiltersFirst.read(from: store)
+            let scrubs = AudioEditorPreferences.playAfterMoves.read(from: store)
+            XCTAssertEqual(AudioEditorModel.requiresPreview(added, on: .wholeFile, previous: previous, enabled: previews), enabled)
+            XCTAssertFalse(AudioEditorModel.requiresPreview(added, on: .selection, previous: previous, enabled: previews))
+            XCTAssertEqual(AudioEditorModel.scrubEnd(from: 1, duration: 2, enabled: scrubs), enabled ? nil : 1.5)
+            XCTAssertEqual(AudioEditorModel.scrubEnd(from: 1.9, duration: 2, enabled: scrubs), enabled ? nil : 2)
+        }
+        try library.remove(added.id)
+        XCTAssertFalse(AudioFilterPresetLibrary(url: url).presets.contains(added))
+        try library.resetToDefaults()
+        XCTAssertEqual(AudioFilterPresetLibrary(url: url).presets, AudioFilterPresetLibrary.standard)
+    }
+
+    /// The sweep uses the new time for an unstamped book. A saved policy
+    /// travels with its book, even if this device now deletes immediately.
+    func testStorageOriginalAudioDeadlineAndSavedPolicy() {
+        let store = makeSandboxedPreferences("PhoneOriginal")
+        let settings = AudioEditingSettingsModel(store: store, locate: { nil })
+        let start = Date(timeIntervalSince1970: 0)
+        settings.choice = .deleteAfterDays
+        settings.days = 3
+        let global = AudioOriginalPolicy.global(in: store)
+        XCTAssertFalse(global.isDue(lastEdited: start, now: start.addingTimeInterval(259_199)))
+        XCTAssertTrue(global.isDue(lastEdited: start, now: start.addingTimeInterval(259_200)))
+        settings.choice = .delete
+        XCTAssertEqual(AudioOriginalPolicy.global(in: store), .delete)
+        XCTAssertEqual(AudioOriginalPolicy.effective(own: nil, atLastEdit: global, global: settings.policy), .deleteAfter(days: 3))
+        settings.choice = .keep
+        XCTAssertEqual(AudioOriginalPolicy.global(in: store), .keep)
+    }
+
     /// The keys are the ones the phone's frame and reader read.
     func testTheKeysAreThePhonesOwn() {
         XCTAssertEqual(PhoneDefaults.textNavigationUnitKey, "phoneTextNavigationUnit")

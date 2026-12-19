@@ -292,6 +292,7 @@ struct PhoneSettingsView: View {
             if let library {
                 PhoneLibraryStatistics(library: library, feeds: library.feeds.store)
             }
+            AudioEditingSettingsSection(locate: { nil })
         case .statistics:
             statisticsRow
         case .interfaceLanguage:
