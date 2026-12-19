@@ -238,8 +238,10 @@ enum DuplicateRemoval {
         }
     }
 
-    /// A rescan can leave one book of a pair. An invisible selection must
-    /// never make the survivor a target on another page.
+    /// `selection` without the books that `groups`, a new scan, no longer
+    /// lists. A rescan drops a group once one book of it is left, and that
+    /// book, still selected where no row shows it, would go with the next
+    /// removal: the last copy, deleted unseen.
     static func stillShown(_ selection: Set<UUID>, in groups: [DuplicateGroup]) -> Set<UUID> {
         selection.intersection(groups.lazy.flatMap(\.books).map(\.id))
     }
@@ -829,7 +831,6 @@ struct DuplicateFinderView: View {
     /// ISBN cache up to date with the library: it reads the EPUBs added or
     /// changed since the last scan, and only those (B36).
     private func performScan() {
-        removalOutcome = nil
         guard activeFilters.contains(.isbn) else {
             runScan()
             return
@@ -864,9 +865,7 @@ struct DuplicateFinderView: View {
             filters: activeFilters,
             isbnCache: isbnCache.isbns
         )
-        #if os(iOS)
         selectedForRemoval = DuplicateRemoval.stillShown(selectedForRemoval, in: scanResults)
-        #endif
         pageIndex = afterRemoval ? pages.page(keeping: headingGroupID, of: scanResults, orElse: pageIndex) : 0
         hasScanned = true
         if !afterRemoval {
@@ -938,16 +937,15 @@ struct DuplicateFinderView: View {
     }
 
     /// Removes the books, shows what happened under the buttons and has
-    /// VoiceOver announce it, keeps any book that stayed in the library
-    /// selected so it can be tried again, and scans again.
+    /// VoiceOver announce it, and scans again. A book that stayed in the
+    /// library keeps its check, to be tried again, while the new scan still
+    /// lists it.
     private func finishRemoval(of bookIDs: Set<UUID>) {
         let outcome = DuplicateRemoval.remove(bookIDs, from: libraryViewModel)
         removalOutcome = outcome
         if let message = outcome.message {
             VoiceOverAnnouncer.announce(message)
         }
-        let remaining = Set(libraryViewModel.library.books.map(\.id))
-        selectedForRemoval.formIntersection(remaining)
         runScan(afterRemoval: true)
     }
 
@@ -963,7 +961,6 @@ struct DuplicateFinderView: View {
                     activeFilters.remove(filter)
                     if filter == .isbn { isbnCache = DuplicateISBNCache() }
                 }
-                removalOutcome = nil
                 hasScanned = false
                 scanResults = []
                 pageIndex = 0
