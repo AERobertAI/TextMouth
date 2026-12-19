@@ -232,6 +232,9 @@ struct PhoneLibraryView: View {
         .onReceive(PhoneFeedsHub.shared.moveToLibrarySheetClosings) { moved in
             moveToLibrarySheetClosed(moved: moved)
         }
+        // Feed Info's sheet is the root's too. Only the screen that opened it remembers an opener, so the other Library
+        // screens under it do nothing.
+        .onReceive(PhoneFeedsHub.shared.feedInfoClosings) { sheetClosed() }
         .navigationTitle(PhoneRowWording.screenTitle(for: rows.location))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -590,9 +593,25 @@ struct PhoneLibraryView: View {
     /// Shows `shown`, and remembers `opener` for focus to return to, with the
     /// rows as they were, for a row a sheet moves or deletes.
     private func open(_ shown: PhoneLibrarySheet, from opener: PhoneLibraryFocus) {
+        rememberOpener(opener)
+        sheet = shown
+    }
+
+    /// Opens Feed Info for the feed `feedID`, which the root shows, and
+    /// remembers `opener` for focus to return to once it has closed
+    /// (`PhoneFeedsHub.feedInfoClosings`). A feed gone meanwhile opens no
+    /// sheet, so there is nothing to remember.
+    private func openFeedInfo(_ feedID: UUID, from opener: PhoneLibraryFocus) {
+        PhoneFeedsHub.shared.perform(.feedInfo, feedID: feedID, in: library)
+        if PhoneFeedsHub.shared.isShowingFeedInfo {
+            rememberOpener(opener)
+        }
+    }
+
+    /// Remembers `opener`, and the rows as they are, for `sheetClosed()`.
+    private func rememberOpener(_ opener: PhoneLibraryFocus) {
         sheetOpener = opener
         rowsWhenSheetOpened = rows.rowIDs
-        sheet = shown
     }
 
     /// Once a sheet has closed: focus back on what opened it, or, for a row
@@ -772,7 +791,11 @@ struct PhoneLibraryView: View {
         feedFocus = command == .deleteFeed
             ? PhoneFeedFocusRequest(row: .feed(feedID), successor: nil, oldRows: rows.rowIDs)
             : nil
-        PhoneFeedsHub.shared.perform(command, feedID: feedID, in: library)
+        if command == .feedInfo {
+            openFeedInfo(feedID, from: .row(.feed(feedID)))
+        } else {
+            PhoneFeedsHub.shared.perform(command, feedID: feedID, in: library)
+        }
     }
 
     /// Runs a feed item's command from its own row or its downloaded book's,
@@ -937,12 +960,13 @@ struct PhoneLibraryView: View {
         }
     }
 
-    /// Both entry points follow the same folder. The Library returns focus
-    /// to the opener on dismissal. Feed Info stays with the feed presenter.
+    /// Opens the settings of `target`, a folder's or a feed's, as the bottom
+    /// bar's button and a folder row's command both ask. Focus returns to
+    /// `opener` once the sheet has closed, whichever of the two it was.
     private func openSettings(_ target: LibraryFolderSettingsTarget?, from opener: PhoneLibraryFocus) {
         LibraryFolderSettingsTarget.open(
             target,
-            showFeedInfo: { PhoneFeedsHub.shared.perform(.feedInfo, feedID: $0, in: library) },
+            showFeedInfo: { openFeedInfo($0, from: opener) },
             showFolderSettings: { open(.folder(.settings($0)), from: opener) },
             announce: { PhoneAnnouncer.say($0) }
         )
