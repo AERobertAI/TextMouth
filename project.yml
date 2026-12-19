@@ -1569,6 +1569,7 @@ targets:
       - TextMouthProductionTests/AppleConvertedImportTests.swift
       - TextMouthProductionTests/AppleConvertedSamples.swift
       - TextMouthProductionTests/ArchiveBudgetTests.swift
+      - TextMouthProductionTests/ArchiveListingTests.swift
       - TextMouthProductionTests/AudioEditTimelineTests.swift
       - TextMouthProductionTests/AudioPitchTapReading.swift
       - TextMouthProductionTests/AudioPitchTapTests.swift
