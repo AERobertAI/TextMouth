@@ -159,9 +159,10 @@ final class LibrarySearchAudioPlaceReader: Sendable {
     /// downloading one.
     func placing(
         _ result: LibrarySearchBookResult,
+        searched: ContentFileIdentity,
         fileAccess: any LibrarySearchFileAccess = LibrarySearchFiles.live
     ) -> LibrarySearchBookResult {
-        guard case .success(let places) = places(for: result.book, fileAccess: fileAccess) else { return result }
+        guard case .success(let places) = places(for: result.book, searched: searched, fileAccess: fileAccess) else { return result }
         return result.with(matches: places.placing(result.matches, bookTitle: result.book.title))
     }
 
@@ -170,6 +171,7 @@ final class LibrarySearchAudioPlaceReader: Sendable {
     /// time.
     func places(
         for book: LibrarySearchBook,
+        searched: ContentFileIdentity? = nil,
         fileAccess: any LibrarySearchFileAccess
     ) -> Result<LibrarySearchAudioPlaces, LibrarySearchAudioPlacesWithheld> {
         guard book.isAudiobook, let package = book.packageURL, let audioURL = book.audioURL else {
@@ -192,7 +194,8 @@ final class LibrarySearchAudioPlaceReader: Sendable {
                   transcript.statusChangeTimeNanoseconds <= file.modificationTimeNanoseconds,
                   source.comparison(with: transcript.stamp) == .same,
                   !fileAccess.isInCloud(book.contentURL),
-                  let content = ContentFileIdentity(of: book.contentURL) else { return .failure(.textChanged) }
+                  let content = ContentFileIdentity(of: book.contentURL),
+                  searched == nil || searched == content else { return .failure(.textChanged) }
             let stale = places.staleness(
                 text: content.stamp,
                 textDigest: {

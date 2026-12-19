@@ -417,11 +417,9 @@ final class LibrarySearchModel: ObservableObject {
             let fileAccess = fileAccess ?? LibrarySearchFiles.live
             return LibrarySearchEngine.search(
                 query: query, options: options, in: books, store: store, fileAccess: fileAccess,
-                limits: limits, isCancelled: isCancelled,
-                // A transcribed audiobook's matches name their audio
-                // chapters and say their times (DR04, DR05), on the search's
-                // own thread, before they reach the list.
-                report: { result, tally in report(result.map { audioPlaces.placing($0, fileAccess: fileAccess) }, tally) }
+                limits: limits,
+                placeAudio: { audioPlaces.placing($0, searched: $1, fileAccess: fileAccess) },
+                isCancelled: isCancelled, report: report
             )
         }
     }

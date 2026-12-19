@@ -222,6 +222,17 @@ final class LibrarySearchAudioPlacesTests: XCTestCase {
         XCTAssertEqual(audioTitles.count, 2)
     }
 
+    /// Even a perfectly current package cannot time offsets that came
+    /// from another file before the new transcript was installed.
+    func testAResultFromAnEarlierTranscriptKeepsItsOriginalLabel() throws {
+        let (book, _) = try makeTranscribedBook("Search Replaced While Scanning")
+        var earlier = try XCTUnwrap(ContentFileIdentity(of: book.contentURL))
+        earlier.inode ^= 1
+        let reader = LibrarySearchAudioPlaceReader()
+        XCTAssertNil(reader.places(for: book, fileAccess: MaintenanceFileAccess.live).failure)
+        XCTAssertEqual(reader.places(for: book, searched: earlier, fileAccess: MaintenanceFileAccess.live).failure, .textChanged)
+    }
+
     /// A cloud-only second track invalidates the whole timeline. Only
     /// the index may be read, even on the first search.
     func testCloudTrackIsNeverReadOrTimed() throws {
@@ -300,7 +311,8 @@ final class LibrarySearchAudioPlacesTests: XCTestCase {
         let result = LibrarySearchBookResult(
             book: searched, order: 0, matchCount: 1, countReachedLimit: false, matches: [makeMatch(chapter: 0, offset: 0)]
         )
-        XCTAssertEqual(reader.placing(result, fileAccess: MaintenanceFileAccess.live), result)
+        let identity = try XCTUnwrap(ContentFileIdentity(of: searched.contentURL))
+        XCTAssertEqual(reader.placing(result, searched: identity, fileAccess: MaintenanceFileAccess.live), result)
     }
 
     /// A text book, and an audiobook Search Library was given no audio
