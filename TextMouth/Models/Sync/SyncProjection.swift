@@ -273,6 +273,12 @@ struct SyncProjection: Equatable, Sendable {
     fileprivate var unreadableBooks: Set<UUID> = []
     /// Missing from the projection because their locations did not read.
     fileprivate var unreadableMarks: Set<SyncKey> = []
+    /// What a later TextMouth left in the two lists of a saved baseline (`SyncOwnList`): nothing here compares it, and
+    /// it is written back.
+    private var laterValues: [JSONValue] = [], laterByHand: [JSONValue] = []
+
+    /// Both, for the debug log.
+    var laterItems: [JSONValue] { laterValues + laterByHand }
 
     /// A new baseline needs all three options to recognize its next
     /// record. Keep these local defaults out of registers and the outbox.
@@ -383,14 +389,14 @@ struct SyncProjection: Equatable, Sendable {
     // MARK: Saving a baseline
 
     /// How a baseline is written: its values and hand-edited keys as sorted lists, so the same
-    /// baseline is always the same bytes, and a key a later TextMouth added is left out.
+    /// baseline is always the same bytes.
     private struct Stored: Codable {
         struct Pair: Codable {
             var key: SyncKey
             var value: JSONValue
         }
-        var values: [Pair]
-        var byHand: [SyncKey]
+        var values: SyncOwnList<Pair>
+        var byHand: SyncOwnList<SyncKey>
     }
 }
 
@@ -398,15 +404,18 @@ extension SyncProjection: Codable {
     /// Reads a baseline written by `encode(to:)`.
     init(from decoder: Decoder) throws {
         let stored = try Stored(from: decoder)
-        values = Dictionary(stored.values.map { ($0.key, $0.value) }, uniquingKeysWith: { _, last in last })
-        byHand = Set(stored.byHand)
+        values = Dictionary(stored.values.known.map { ($0.key, $0.value) }, uniquingKeysWith: { _, last in last })
+        byHand = Set(stored.byHand.known)
+        laterValues = stored.values.later
+        laterByHand = stored.byHand.later
     }
 
     /// Writes the baseline in a fixed order.
     func encode(to encoder: Encoder) throws {
+        let pairs = values.sorted { $0.key.text < $1.key.text }.map { Stored.Pair(key: $0.key, value: $0.value) }
         let stored = Stored(
-            values: values.sorted { $0.key.text < $1.key.text }.map { Stored.Pair(key: $0.key, value: $0.value) },
-            byHand: byHand.sorted { $0.text < $1.text }
+            values: SyncOwnList(known: pairs, later: laterValues),
+            byHand: SyncOwnList(known: byHand.sorted { $0.text < $1.text }, later: laterByHand)
         )
         try stored.encode(to: encoder)
     }

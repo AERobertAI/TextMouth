@@ -259,10 +259,74 @@ struct SyncEntry: Codable, Equatable, Sendable {
     }
 }
 
+// MARK: - Keys of a Later TextMouth in This Device's Own Files
+
+/// A list in one of this device's own sync files (`registers.json`, `baseline.json`). It keeps apart the items under
+/// keys this TextMouth does not know, which a later one wrote before the listener went back to this version.
+///
+/// Such an item takes no part in recording or merging, as in another device's file (`SyncFormats.decodeChangeFile`).
+/// It is kept: every save writes it back as it was, behind the items known here. The later TextMouth needs it after the
+/// next update, as a baseline without it would take the library's value, by then perhaps an old one, for a change made
+/// just now. Only this device's snapshots are without it until then. While such a key was an error (0.6.9 and earlier),
+/// the whole file read as nothing, and the whole library went out as new changes.
+struct SyncOwnList<Item: Codable> {
+    /// The items whose keys this TextMouth knows.
+    var known: [Item]
+    /// The items of a later TextMouth, each as the JSON it is.
+    var later: [JSONValue]
+}
+
+extension SyncOwnList: Codable {
+    /// Reads the list. An item that does not read for any reason but an unknown key is damage, and the list's error.
+    init(from decoder: Decoder) throws {
+        var list = try decoder.unkeyedContainer()
+        known = []
+        later = []
+        while !list.isAtEnd {
+            do {
+                known.append(try list.decode(Item.self))
+            } catch {
+                // After an error the list still stands at the same item.
+                let item = try list.decode(JSONValue.self)
+                guard let key = SyncKey.text(in: item), SyncKey(text: key) == nil else { throw error }
+                later.append(item)
+            }
+        }
+    }
+
+    /// Writes the known items, then the later TextMouth's.
+    func encode(to encoder: Encoder) throws {
+        var list = encoder.unkeyedContainer()
+        try list.encode(contentsOf: known)
+        try list.encode(contentsOf: later)
+    }
+}
+
+extension SyncKey {
+    /// The text of the key that `item`, of a list in a sync file, is under: its `key`, or the item itself in a list of keys.
+    fileprivate static func text(in item: JSONValue) -> String? { item["key"]?.stringValue ?? item.stringValue }
+
+    /// How many keys of each kind `items` are under, for the debug log, as in `1 book/voice, 12 feedSeen`. A kind is a
+    /// key's first word, with the field's name where the key is known to end in one. No ID, digest, or value is named.
+    static func kinds(of items: [JSONValue]) -> String {
+        var counts: [String: Int] = [:]
+        // A key with a value and a hand-edit mark is in two lists, and still one key.
+        for key in Set(items.compactMap(text(in:))) {
+            let words = key.split(separator: "/")
+            guard let first = words.first, let last = words.last else { continue }
+            let endsInAField = ["book", "folder", "feed", "readingListOption"].contains(first)
+            counts[endsInAField ? "\(first)/\(last)" : String(first), default: 0] += 1
+        }
+        return counts.sorted { $0.key < $1.key }.map { "\($0.value) \($0.key)" }.joined(separator: ", ")
+    }
+}
+
 /// Every key's winning entry, and the last outbox file merged into them.
 struct SyncRegisters: Codable, Equatable, Sendable {
     /// The winning entry of each key.
     private(set) var entries: [SyncKey: SyncEntry]
+    /// The entries a later TextMouth left in the file (`SyncOwnList`): no merge sees them, and they are written back.
+    private(set) var laterEntries: [JSONValue] = []
     /// The last outbox file (`seq`) in these registers.
     var throughSeq: Int
 
@@ -293,8 +357,9 @@ struct SyncRegisters: Codable, Equatable, Sendable {
     /// Reads the entry list into the dictionary.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        let list = try container.decode([SyncEntry].self, forKey: .entries)
-        entries = Dictionary(list.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+        let list = try container.decode(SyncOwnList<SyncEntry>.self, forKey: .entries)
+        entries = Dictionary(list.known.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+        laterEntries = list.later
         throughSeq = try container.decode(Int.self, forKey: .throughSeq)
     }
 
@@ -302,7 +367,7 @@ struct SyncRegisters: Codable, Equatable, Sendable {
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         let list = entries.values.sorted { ($0.stamp, "\($0.key)") < ($1.stamp, "\($1.key)") }
-        try container.encode(list, forKey: .entries)
+        try container.encode(SyncOwnList(known: list, later: laterEntries), forKey: .entries)
         try container.encode(throughSeq, forKey: .throughSeq)
     }
 }

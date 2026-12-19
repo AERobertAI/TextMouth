@@ -221,6 +221,109 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(restored.localWPM, 275)
     }
 
+    // MARK: - Keys of a later TextMouth
+
+    /// A device with a recorded library, to whose own files a later TextMouth then added keys before the listener went
+    /// back to this version.
+    private struct DeviceWithLaterKeys {
+        let files: SyncLocalFiles
+        let library: Library
+        /// What the files held before those keys came.
+        let registers: SyncRegisters, baseline: SyncProjection
+        /// The items added, each with its file and the list it is in.
+        let added: [(file: URL, list: String, items: [JSONValue])]
+    }
+
+    /// Such a device. The keys are of a kind never heard of here, and for a field of the book that was edited by hand.
+    private func makeDeviceWithLaterKeys(_ name: String) async throws -> DeviceWithLaterKeys {
+        let files = local(try makeSandboxDirectory(name), "a")
+        let shelf = BookFolder(name: "Talks")
+        var row = SyncTestFixtures.book(folderPath: shelf.fullPath)
+        row.markEditedByHand([.author])
+        var library = SyncTestFixtures.library(books: [row], folders: [shelf])
+        library.readingList = ReadingList(bookIDs: [row.id], continuation: .stop)
+        let engine = try SyncEngine(local: files, identity: identity())
+        try await engine.record(library: library)
+        let registers = files.loadRegisters(), baseline = files.loadBaseline()
+
+        let values: [(key: String, value: JSONValue)] = [
+            ("laterKind/0a1b2c", .bool(true)),
+            ("book/\(row.id.uuidString.lowercased())/laterField", .object(["pace": .number(1.5), "since": .unsigned(.max)])),
+        ]
+        let stamp = JSONValue.object(["wall": .integer(1), "counter": .integer(0), "device": .string("dev-b")])
+        let added: [(file: URL, list: String, items: [JSONValue])] = [
+            (files.registersURL, "entries", values.map {
+                .object(["key": .string($0.key), "value": $0.value, "stamp": stamp, "byHand": .bool(true)])
+            }),
+            (files.baselineURL, "values", values.map { .object(["key": .string($0.key), "value": $0.value]) }),
+            (files.baselineURL, "byHand", [.string(values[1].key)]),
+        ]
+        for (file, list, items) in added {
+            guard case .object(var members) = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: file)),
+                  case .array(let known)? = members[list] else {
+                XCTFail("\(file.lastPathComponent) has no list \(list)")
+                continue
+            }
+            // In front, as no order may matter to the reader.
+            members[list] = .array(items + known)
+            try SyncFormats.encode(JSONValue.object(members)).write(to: file)
+        }
+        return DeviceWithLaterKeys(files: files, library: library, registers: registers, baseline: baseline, added: added)
+    }
+
+    /// A later TextMouth's keys in this device's own files lose nothing else of those files. So the library is as it was
+    /// recorded, and nothing of it is sent as a new change (B119).
+    func testALaterTextMouthsKeysInOwnFilesSendNothing() async throws {
+        let device = try await makeDeviceWithLaterKeys("later-keys")
+        let registers = device.files.loadRegisters(), baseline = device.files.loadBaseline()
+        XCTAssertEqual(registers.entries, device.registers.entries)
+        XCTAssertEqual(registers.throughSeq, device.registers.throughSeq)
+        XCTAssertEqual(baseline.values, device.baseline.values)
+        XCTAssertEqual(baseline.byHand, device.baseline.byHand)
+
+        let sent = device.files.loadDevice()?.lastSeq
+        let reopened = try SyncEngine(local: device.files, identity: identity())
+        let again = try await reopened.record(library: device.library)
+        XCTAssertEqual(again.recorded, 0)
+        XCTAssertEqual(device.files.loadDevice()?.lastSeq, sent, "no new file for the other devices")
+        let applied = await reopened.application(for: device.library, voices: nil)
+        XCTAssertEqual(applied.library, device.library)
+    }
+
+    /// Those keys stay in both files as they were through this version's own saves: after the next update, a baseline
+    /// without them would take the library's old values for changes made just now. And what the listener changed before
+    /// the first record is still a new change, which it would not be after a lost baseline (B119).
+    func testALaterTextMouthsKeysStayInOwnFiles() async throws {
+        let device = try await makeDeviceWithLaterKeys("later-keys-stay")
+        let reopened = try SyncEngine(local: device.files, identity: identity())
+        var library = device.library
+        library.books[0].title = "Another Title"
+        let edited = try await reopened.record(library: library)
+        XCTAssertEqual(edited.recorded, 1)
+        let key = SyncKey.book(library.books[0].id, .title)
+        XCTAssertEqual(device.files.loadRegisters().entries[key]?.value, .string("Another Title"), "this version's own save")
+        XCTAssertEqual(device.files.loadBaseline().values[key], .string("Another Title"))
+        for (file, list, items) in device.added {
+            let saved = try JSONDecoder().decode(JSONValue.self, from: Data(contentsOf: file))[list]
+            guard case .array(let all)? = saved else {
+                XCTFail("\(file.lastPathComponent) has no list \(list)")
+                continue
+            }
+            XCTAssertEqual(all.filter(items.contains), items, "\(list) in \(file.lastPathComponent)")
+        }
+    }
+
+    /// The debug log says how many such keys a file holds and of which kinds, never an ID or a value. A key in two
+    /// lists counts once.
+    func testTheLogNamesTheKindsOfALaterTextMouthsKeys() async throws {
+        let files = try await makeDeviceWithLaterKeys("later-keys-log").files
+        XCTAssertEqual(
+            SyncLocalFiles.line(aboutLaterItems: files.loadBaseline().laterItems, in: files.baselineURL),
+            "SYNC_RUN: baseline.json holds keys of a later TextMouth, passed by and kept: 1 book/laterField, 1 laterKind"
+        )
+        XCTAssertNil(SyncLocalFiles.line(aboutLaterItems: [], in: files.baselineURL))
+    }
+
     // MARK: - A book missing at launch (R7)
 
     /// A book missing at launch is not recorded as removed, however many times the library is recorded

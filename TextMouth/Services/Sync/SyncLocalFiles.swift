@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - The Device's Own Sync Files (FR43)
 
@@ -111,12 +112,31 @@ struct SyncLocalFiles: Sendable {
     func saveCursors(_ cursors: SyncCursors) throws { try write(cursors, to: cursorsURL) }
 
     /// The registers, empty before the first merge.
-    func loadRegisters() -> SyncRegisters { read(SyncRegisters.self, at: registersURL) ?? SyncRegisters() }
+    func loadRegisters() -> SyncRegisters {
+        let registers = read(SyncRegisters.self, at: registersURL) ?? SyncRegisters()
+        log(laterItems: registers.laterEntries, in: registersURL)
+        return registers
+    }
     /// Saves the registers.
     func saveRegisters(_ registers: SyncRegisters) throws { try write(registers, to: registersURL) }
 
     /// The baseline, empty before the first record.
-    func loadBaseline() -> SyncProjection { read(SyncProjection.self, at: baselineURL) ?? SyncProjection() }
+    func loadBaseline() -> SyncProjection {
+        let baseline = read(SyncProjection.self, at: baselineURL) ?? SyncProjection()
+        log(laterItems: baseline.laterItems, in: baselineURL)
+        return baseline
+    }
+
+    /// Says in the debug log that `file` holds `items` of a later TextMouth, if it does.
+    private func log(laterItems items: [JSONValue], in file: URL) {
+        if let line = Self.line(aboutLaterItems: items, in: file) { DiagnosticLog.event(.storage, line) }
+    }
+
+    /// The debug log's line about `items`, which a later TextMouth left in `file` (`SyncOwnList`): how many keys, and
+    /// of which kinds. Nil when there are none.
+    static func line(aboutLaterItems items: [JSONValue], in file: URL) -> String? {
+        items.isEmpty ? nil : "SYNC_RUN: \(file.lastPathComponent) holds keys of a later TextMouth, passed by and kept: \(SyncKey.kinds(of: items))" // l10n: no (debug log text)
+    }
 
     /// The library of `dataDirectory` as the sync last recorded it on this device: the baseline of the store this
     /// device joined. Nil while sync is off, when nothing is read (R1), and before the first record.

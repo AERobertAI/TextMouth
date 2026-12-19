@@ -90,6 +90,10 @@ final class SyncOutboxTests: XCTestCase {
         try local.prepare()
         try Data("{not json".utf8).write(to: local.registersURL)
         XCTAssertEqual(local.loadRegisters(), SyncRegisters())
+        // Only an unknown key is passed by: an entry that lost its stamp is damage, not a later TextMouth's.
+        let damaged = #"{"entries":[{"key":"book/22222222-2222-2222-2222-222222222222/title","value":"A"}],"throughSeq":3}"#
+        try Data(damaged.utf8).write(to: local.registersURL)
+        XCTAssertEqual(local.loadRegisters(), SyncRegisters())
     }
 
     // MARK: - The outbox
