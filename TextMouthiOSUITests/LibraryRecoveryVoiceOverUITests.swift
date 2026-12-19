@@ -1,10 +1,10 @@
 import XCTest
 
 /// VoiceOver on the iPhone's library index recovery (B98), driven through Xcode 27's `XCUIDevice.shared.voiceOverService`
-/// as TL50's probe is: which element VoiceOver is on as the sheet shows at launch, after a Try Again that fails, once
-/// Continue Reading has closed the sheet, over a book that waited for it and over the Library, and after a rebuild and
-/// its result's Close. `LibraryUITests` reads the words and their order from the accessibility tree, which can't say
-/// where VoiceOver is.
+/// as TL50's probe is: which element VoiceOver is on after a Try Again that fails, once Continue Reading has closed the
+/// sheet, over a book that waited for it and over the Library, and after a rebuild and its result's Close. The sheet
+/// opens where iOS puts VoiceOver (B104): the log says where that is. `LibraryUITests` reads the words and their order
+/// from the accessibility tree, which can't say where VoiceOver is.
 ///
 /// **It turns VoiceOver on**, so it follows the probe's rule to the letter (`VoiceOverProbeUITests`): it skips unless the
 /// probe's variable is 1, which only a run sent by hand with the probe's request key sets, on a GitHub runner; it leaves
@@ -15,19 +15,28 @@ import XCTest
 /// job's log keeps what VoiceOver said.
 final class LibraryRecoveryVoiceOverUITests: TextMouthUITestCase {
     /// How long VoiceOver is listened to after each step, before its place is read: focus is sent about a third of a
-    /// second after a sheet opens, changes, or has gone.
+    /// second after a sheet changes or has gone.
     private static let listenSeconds: TimeInterval = 4
 
     /// More moves forward than the recovery sheet has elements, its scroll bar included.
     private static let movesThroughTheSheet = 14
 
-    /// Listens to what VoiceOver says by itself after `step`, and fails unless VoiceOver is then on the element whose
-    /// words hold `place`. Returns what it said by itself.
+    /// Listens to what VoiceOver says by itself after `step`, then reads where it is, and returns both. The log keeps them.
     ///
     /// The place is read by a move forward and a move back again, since `currentSpeech` gives only the last thing said:
     /// the sheet's heading and its result each come first on their screen, with nothing before them to come back from.
     @available(iOS 27.0, *)
     @discardableResult
+    private func readPlace(
+        after step: String, service: XCUIVoiceOverService, record: VoiceOverProbeRecord
+    ) -> (words: String?, heard: [String]) {
+        let heard = listen(service, record: record, after: step, for: Self.listenSeconds)
+        record.speech("moveForward to read VoiceOver's place") { try service.moveForward() }
+        return (record.speech("moveBackward to read VoiceOver's place") { try service.moveBackward() }, heard)
+    }
+
+    /// Fails unless VoiceOver is on the element whose words hold `place` after `step`.
+    @available(iOS 27.0, *)
     private func assertVoiceOver(
         isOn place: String,
         after step: String,
@@ -35,16 +44,13 @@ final class LibraryRecoveryVoiceOverUITests: TextMouthUITestCase {
         record: VoiceOverProbeRecord,
         file: StaticString = #filePath,
         line: UInt = #line
-    ) -> [String] {
-        let heard = listen(service, record: record, after: step, for: Self.listenSeconds)
-        record.speech("moveForward to read VoiceOver's place") { try service.moveForward() }
-        let words = record.speech("moveBackward to read VoiceOver's place") { try service.moveBackward() }
+    ) {
+        let (words, heard) = readPlace(after: step, service: service, record: record)
         XCTAssertEqual(
             words?.contains(place), true,
             "VoiceOver is not on \"\(place)\" after \(step), but on \"\(words ?? "nothing")\". By itself it said: \(heard)",
             file: file, line: line
         )
-        return heard
     }
 
     /// Moves VoiceOver forward to the sheet's button `name` and presses it until `isDone`. The sheet is longer than the
@@ -64,9 +70,10 @@ final class LibraryRecoveryVoiceOverUITests: TextMouthUITestCase {
         try pressUnderVoiceOver(app.buttons[name], called: name, until: isDone, service: service, record: record)
     }
 
-    /// The whole recovery, as a VoiceOver user goes through it. The sheet opens on its heading, at launch too; a failed
-    /// Try Again leads to what it says; Continue Reading leads to Play in the book that waited, and in the Library to the
-    /// button that brings the sheet back; and a rebuild leads to its result, whose Close leads to the first book.
+    /// The whole recovery, as a VoiceOver user goes through it. From where iOS puts VoiceOver in the sheet, its choices
+    /// are ahead, at launch too; a failed Try Again leads to what it says; Continue Reading leads to Play in the book that
+    /// waited, and in the Library to the button that brings the sheet back; and a rebuild leads to its result, whose
+    /// Close leads to the first book.
     func testVoiceOverGoesWhereEachStepOfTheRecoveryLeads() throws {
         try XCTSkipUnless(
             ProcessInfo.processInfo.environment[VoiceOverProbeUITests.probeVariable] == "1", VoiceOverProbeUITests.skipReason
@@ -85,14 +92,13 @@ final class LibraryRecoveryVoiceOverUITests: TextMouthUITestCase {
         // `launch` has a test end at its first failure. From here on one wrong place hides no other: a whole run on
         // GitHub is the price of each answer.
         continueAfterFailure = true
-        let heading = LibraryUITests.recoveryTitle
-        let title = app.staticTexts[heading]
+        let title = app.staticTexts[LibraryUITests.recoveryTitle]
         guard title.waitForExistence(timeout: Self.patience) else {
             throw VoiceOverTestStopped(what: "The recovery sheet never came", lines: record.lines)
         }
-        let heardAtLaunch = assertVoiceOver(isOn: heading, after: "the launch", service: service, record: record)
-        XCTAssertTrue(heardAtLaunch.contains { $0.contains(heading) }, "VoiceOver never said the sheet's heading by itself: \(heardAtLaunch)")
+        readPlace(after: "the launch", service: service, record: record)
 
+        // Moving forward reaches it only from inside the sheet, never from the Library behind it.
         let lastAttempt = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Last attempt'")).firstMatch
         try moveToAndPress("Try Again", in: app, until: { lastAttempt.exists }, service: service, record: record)
         assertVoiceOver(isOn: "Last attempt", after: "a Try Again that failed", service: service, record: record)
@@ -106,7 +112,7 @@ final class LibraryRecoveryVoiceOverUITests: TextMouthUITestCase {
         let back = app.navigationBars.buttons.element(boundBy: 0)
         try pressUnderVoiceOver(back, called: "Back", until: { options.exists }, service: service, record: record)
         try pressUnderVoiceOver(options, called: "Recovery Options", until: { title.exists }, service: service, record: record)
-        assertVoiceOver(isOn: heading, after: "Recovery Options", service: service, record: record)
+        readPlace(after: "Recovery Options", service: service, record: record)
         try moveToAndPress("Continue Reading", in: app, until: { !title.exists }, service: service, record: record)
         assertVoiceOver(isOn: "Recovery Options", after: "Continue Reading in the Library", service: service, record: record)
 

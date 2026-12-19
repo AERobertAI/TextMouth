@@ -202,7 +202,7 @@ struct LibraryIndexRecoverySheet: View {
     #if os(iOS)
     /// Incremented for every failure, including a repeated one.
     var attempt = 0
-    private enum Focus: Hashable, Sendable { case heading, lastAttempt }
+    private enum Focus: Hashable, Sendable { case lastAttempt }
     @AccessibilityFocusState private var focus: Focus?
     @State private var confirmingRebuild = false
     #endif
@@ -213,7 +213,6 @@ struct LibraryIndexRecoverySheet: View {
         #if os(iOS)
         ScrollViewReader { proxy in
             ScrollView { contents }
-                .onAppear { PhoneListFocus.focus(Focus.heading, state: $focus) }
                 .onChange(of: attempt) { _, count in
                     guard count > 0 else { return }
                     PhoneListFocus.focus(Focus.lastAttempt, proxy: proxy, state: $focus)
@@ -246,7 +245,6 @@ struct LibraryIndexRecoverySheet: View {
                 .accessibilityAddTraits(.isHeader)
                 #if os(iOS)
                 .phoneWholeWords()
-                .accessibilityFocused($focus, equals: .heading)
                 #else
                 .modifier(InitialVoiceOverFocusModifier(isTarget: true))
                 #endif
