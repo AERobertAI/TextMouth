@@ -39,19 +39,31 @@ struct SyncTwoDevices {
         self[keyPath: keyPath].engine = try SyncEngine(local: old.files, identity: old.identity)
     }
 
-    /// One whole sync of `engine`'s device while it holds `library`, as `SyncCenter` goes about one: it records,
-    /// reads the other devices' files, records again, and applies the merge, every key of which lands.
-    /// - Parameter voices: the voices the device has; nil counts every voice as there.
-    /// - Returns: the library the device then holds, and how much its next record sent. That is nothing: no
-    ///   person has changed anything, so whatever it sent was something that had just arrived.
-    func sync(_ engine: SyncEngine, holding library: Library, voices: Set<String>? = nil) async throws -> (library: Library, sentBack: Int) {
+    /// One whole sync of `engine`'s device while it holds `library`, as `SyncCenter` and the library go about one: it
+    /// records, reads the other devices' files, records again, and puts the merge in the library (`SyncRowMerge`).
+    /// - Parameters:
+    ///   - voices: the voices the device has; nil counts every voice as there.
+    ///   - open: the books open in a reader, whose removal waits.
+    ///   - meanwhile: what the listener changes while the merge is applied.
+    /// - Returns: the library the device then holds, and how much its next record sent. That is what the listener
+    ///   changed meanwhile, or else nothing: whatever more it sent was something that had just arrived.
+    func sync(
+        _ engine: SyncEngine, holding library: Library, voices: Set<String>? = nil, open: Set<UUID> = [],
+        meanwhile: (inout Library) -> Void = { _ in }
+    ) async throws -> (library: Library, sentBack: Int) {
         try await engine.record(library: library)
         _ = try await engine.exchange(in: folder)
         try await engine.record(library: library)
         let application = await engine.application(for: library, voices: voices)
-        var merged = application.library
-        merged.books += application.booksToAdd.map(\.book)
-        try await engine.didApply(application, keys: application.appliedKeys)
+        let added = application.booksToAdd.map(\.book)
+        var current = library
+        meanwhile(&current)
+        current = SyncRowMerge.folderMoves(applying: application, start: library, current: current, added: added).library
+        let merge = SyncRowMerge.make(applying: application, start: library, current: current, added: added)
+        var merged = merge.library
+        for book in application.booksToRemove where !open.contains(book) { merged.removeBook(id: book) }
+        let keys = merge.appliedKeys(of: application, failed: open.intersection(application.booksToRemove))
+        try await engine.didApply(application, keys: keys)
         try await engine.settleLaunch(library: merged)
         let sentBack = try await engine.record(library: merged).recorded
         return (merged, sentBack)
@@ -328,6 +340,72 @@ final class SyncTwoDeviceTests: XCTestCase {
         _ = try await world.sync(world.phone.engine, holding: Library())
         let after = try await world.sync(world.mac.engine, holding: mac)
         XCTAssertEqual(after.library.books, [])
+    }
+
+    /// The listener makes a folder on the iPhone while the Mac's library is being put there, so the merge's folders are
+    /// left for the next sync. Each book is in its folder all the same, and nothing tells the Mac to move it.
+    func testBooksAreInTheirFoldersThoughTheListenerMakesOneMeanwhile() async throws {
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("two-devices-folder-made-meanwhile"))
+        let talks = BookFolder(name: "Talks"), evenings = BookFolder(name: "Evenings", parentPath: "Talks"), empty = BookFolder(name: "Later")
+        let book = SyncTestFixtures.book(title: "Tide Tables", folderPath: evenings.fullPath)
+        let onMac = SyncTestFixtures.library(books: [book], folders: [talks, evenings, empty])
+        try await world.mac.engine.record(library: onMac)
+        try await world.mac.engine.recordContent(SyncTestFixtures.content(of: book), for: book.id)
+        _ = try await world.sync(world.mac.engine, holding: onMac)
+
+        let own = BookFolder(name: "Radio")
+        let phone = try await world.sync(world.phone.engine, holding: Library()) { $0.folders = [own] }
+        XCTAssertEqual(phone.library.books.map(\.folderPath), [evenings.fullPath])
+        XCTAssertEqual(Set(phone.library.folders.map(\.id)), [own.id, talks.id, evenings.id])
+        XCTAssertEqual(phone.sentBack, 3, "the listener's own folder: that it is there, its name, and its parent")
+
+        let settled = try await world.sync(world.phone.engine, holding: phone.library)
+        XCTAssertEqual(Set(settled.library.folders.map(\.id)), [own.id, talks.id, evenings.id, empty.id])
+        XCTAssertEqual(settled.sentBack, 0)
+        let mac = try await world.sync(world.mac.engine, holding: onMac).library
+        XCTAssertEqual(mac.books.map(\.folderPath), [evenings.fullPath])
+        XCTAssertEqual(Set(mac.folders.map(\.id)), Set(settled.library.folders.map(\.id)))
+    }
+
+    /// What the listener adds to a folder, or moves into it, while a merge is applied goes along with the folder: one
+    /// renamed on the Mac, one deleted there, and one that became the same as another.
+    func testABookPutInAFolderMeanwhileGoesWhereTheFolderGoes() async throws {
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("two-devices-book-added-meanwhile"))
+        let talks = BookFolder(name: "Talks", dateCreated: Date(timeIntervalSince1970: 1_000)), old = BookFolder(name: "Old", parentPath: "Talks")
+        let essays = BookFolder(name: "Essays", dateCreated: Date(timeIntervalSince1970: 2_000))
+        let moved = SyncTestFixtures.book(title: "Tide Tables")
+        var onMac = SyncTestFixtures.library(books: [moved], folders: [talks, old, essays])
+        try await world.mac.engine.record(library: onMac)
+        try await world.mac.engine.recordContent(SyncTestFixtures.content(of: moved), for: moved.id)
+        _ = try await world.sync(world.mac.engine, holding: onMac)
+        let shared = try await world.sync(world.phone.engine, holding: Library()).library
+        XCTAssertEqual(shared.folders.count, 3)
+
+        onMac.folders = [BookFolder(id: talks.id, name: "Lectures", dateCreated: talks.dateCreated), essays]
+        _ = try await world.sync(world.mac.engine, holding: onMac)
+        let inTalks = SyncTestFixtures.book(title: "Harbor Signals", folderPath: "Talks")
+        let inOld = SyncTestFixtures.book(title: "Signal Flags", folderPath: "Talks/Old")
+        let phone = try await world.sync(world.phone.engine, holding: shared) { library in
+            library.books.append(contentsOf: [inTalks, inOld])
+            library.books[0].folderPath = "Talks"
+        }
+        let paths = Dictionary(uniqueKeysWithValues: phone.library.books.map { ($0.title, $0.folderPath) })
+        XCTAssertEqual(paths, ["Tide Tables": "Lectures", "Harbor Signals": "Lectures", "Signal Flags": "Lectures"])
+        for book in [inTalks, inOld] { try await world.phone.engine.recordContent(SyncTestFixtures.content(of: book), for: book.id) }
+        _ = try await world.sync(world.phone.engine, holding: phone.library)
+
+        // Essays is renamed to Lectures as well, so it becomes one with the older folder of that name.
+        onMac = try await world.sync(world.mac.engine, holding: onMac).library
+        XCTAssertEqual(Set(onMac.books.map(\.folderPath)), ["Lectures"])
+        let entry = SyncTestFixtures.entry(.folder(essays.id, .name), .string("Lectures"), wall: 5)
+        let fold = SyncMerge.apply(SyncTestFixtures.registers([entry]), to: onMac, voices: nil)
+        var current = onMac
+        let late = SyncTestFixtures.book(title: "Fog Bells", folderPath: "Essays")
+        current.books.append(late)
+        let moves = SyncRowMerge.folderMoves(applying: fold, start: onMac, current: current, added: [])
+        XCTAssertEqual(moves.library.folders.map(\.fullPath), ["Lectures"])
+        XCTAssertEqual(moves.library.books.last?.folderPath, "Lectures")
+        XCTAssertEqual(moves.bookIDs, [late.id], "its package moves too")
     }
 
     /// The third device gets the iPhone's book before the Mac's folder it is in, and records once in between

@@ -6,14 +6,19 @@ import TextMouthBase
 /// in force when the disk work finishes, even if they changed meanwhile.
 struct FolderSortPaths: Sendable {
     var renamed: [String: String] = [:]
-    var removed: Set<String> = []
+    /// The paths of the folders that are gone, each with the path its books go to: that of the folder it was folded
+    /// into, or of the nearest one above it that stays.
+    var removed: [String: String] = [:]
 
     /// Move all paths together so a swap never overwrites either choice.
     func applying(to settings: [String: FolderSortSetting]) -> [String: FolderSortSetting] {
-        var result = settings.filter { !removed.contains($0.key) && renamed[$0.key] == nil }
+        var result = settings.filter { removed[$0.key] == nil && renamed[$0.key] == nil }
         for (old, new) in renamed { result[new] = settings[old] }
         return result
     }
+
+    /// Where a book in the folder at `path` goes.
+    func path(of path: String) -> String { renamed[path] ?? removed[path] ?? path }
 }
 
 /// The folders of a library once the merged state is applied (FR43, section 5
@@ -329,7 +334,7 @@ struct SyncFolderPlan {
             // `feedFolder` follows the folds alone, where `landing` would also climb to a parent.
             if let survivor = feedFolder(old.id), known.insert(survivor).inserted { folder = old.withID(survivor) }
             guard let path = pathByID[folder.id], let node = nodes[folder.id] else {
-                sortPaths.removed.insert(old.fullPath)
+                sortPaths.removed[old.fullPath] = self.path(landingOf: old.id)
                 changesFolders = true
                 continue
             }

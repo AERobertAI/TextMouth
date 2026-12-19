@@ -166,16 +166,70 @@ struct SyncRowMerge: Equatable {
         return (changed, stale)
     }
 
+    /// What the merge's folders do to the library, before its rows' other fields are merged.
+    struct FolderMoves {
+        /// The library with the folders in it, and the books where they go.
+        var library: Library
+        /// The books that go to another folder, whose packages move.
+        var bookIDs: Set<UUID> = []
+        /// Where the folders went, which the sort choices follow; nil when the library's own stay as they are.
+        var sortPaths: FolderSortPaths?
+    }
+
+    /// Works out what the merge's folders do to `current`, the library now, purely. No book is left in a folder that
+    /// the library doesn't hold: it would show in none, and the next record would tell the other devices to move it
+    /// to the top level.
+    ///
+    /// The library takes the merge's folders when its own are still `start`'s. When the person changed folders
+    /// meanwhile it keeps its own, and takes only those that the books the merge moves, and the new ones (`added`), go in.
+    static func folderMoves(
+        applying application: SyncApplication, start: Library, current: Library, added: [Book]
+    ) -> FolderMoves {
+        var moves = FolderMoves(library: current)
+        if current.folders == start.folders {
+            moves.library.folders = application.library.folders
+            moves.library.folderSortSettings = application.sortPaths.applying(to: current.folderSortSettings)
+            moves.sortPaths = application.sortPaths
+        }
+        let merged = Dictionary(application.library.folders.map { ($0.fullPath, $0) }, uniquingKeysWith: { first, _ in first })
+        var held = Set(moves.library.folders.map(\.fullPath))
+        // Puts the folder at a path in the library, and the ones above it, where it lacks them; false if the merge does too.
+        func hold(_ path: String) -> Bool {
+            var needed: [BookFolder] = [], path = path
+            while !path.isEmpty, !held.contains(path) {
+                guard let folder = merged[path] else { return false }
+                needed.append(folder)
+                path = folder.parentPath
+            }
+            moves.library.folders += needed.reversed()
+            held.formUnion(needed.map(\.fullPath))
+            return true
+        }
+        let startPaths = Dictionary(start.books.map { ($0.id, $0.folderPath) }, uniquingKeysWith: { first, _ in first })
+        let mergedPaths = Dictionary(application.library.books.map { ($0.id, $0.folderPath) }, uniquingKeysWith: { first, _ in first })
+        for (index, book) in current.books.enumerated() {
+            // A book added here meanwhile, or moved by the person, goes where its folder goes; any other where the merge has it.
+            let path = startPaths[book.id] == book.folderPath ? mergedPaths[book.id] : moves.sortPaths?.path(of: book.folderPath)
+            guard let path, path != book.folderPath, hold(path) else { continue }
+            moves.library.books[index].folderPath = path
+            moves.bookIDs.insert(book.id)
+        }
+        for book in added { _ = hold(book.folderPath) }
+        return moves
+    }
+
     /// The keys of `application` still worth reporting applied: those of
     /// rows left alone, of folders or the list changed meanwhile, and of
     /// books the library refused are taken out; `failed` are the books whose
     /// placeholders or removals did not happen.
     func appliedKeys(of application: SyncApplication, failed: Set<UUID>) -> Set<SyncKey> {
         let skipped = staleBookIDs.union(refusedBookIDs).union(failed)
+        // Where folders changed meanwhile, the merge's landed only where a book needed one (`folderMoves`).
+        let landed = Set(foldersAreStale ? Set(library.folders).intersection(application.library.folders).map(\.id) : [])
         return application.appliedKeys.filter { key in
             if let book = key.bookID, skipped.contains(book) { return false }
             switch key {
-            case .folder: return !foldersAreStale
+            case .folder(let id, _): return !foldersAreStale || landed.contains(id)
             case .readingList, .readingListOption: return !readingListIsStale
             default: return true
             }
@@ -288,7 +342,7 @@ extension LibraryViewModel: SyncLibraryHost {
         guard maySyncNow else { return [] }
 
         // 2. The folders and the moves, as the library is now.
-        guard await applyFolderChanges(of: application, start: start) else { return [] }
+        guard await applyFolderChanges(of: application, start: start, added: added) else { return [] }
         guard maySyncNow else { return [] }
 
         // 3. The fields, onto the library as the move left it.
@@ -369,47 +423,15 @@ extension LibraryViewModel: SyncLibraryHost {
         return (landing, waiting)
     }
 
-    /// Changes the folders and moves the packages the merge says, through
-    /// the library transition: the merge's folders when the library's are
-    /// still `start`'s, and each book whose row is still where `start` had it
-    /// moved to where the merge puts it. Returns false, changing nothing,
-    /// when the transition refuses, so the whole merge waits.
-    private func applyFolderChanges(of application: SyncApplication, start: Library) async -> Bool {
-        var proposed = library
-        // Use the same paths as the merge, with the latest local choices.
-        var sortPaths: FolderSortPaths?
-        if library.folders == start.folders {
-            proposed.folders = application.library.folders
-            sortPaths = application.sortPaths
-            proposed.folderSortSettings = application.sortPaths.applying(to: library.folderSortSettings)
-        }
-        let mergedFolderPaths = Dictionary(
-            application.library.folders.map { ($0.fullPath, $0) }, uniquingKeysWith: { first, _ in first }
-        )
-        let startRows = Dictionary(start.books.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        var moved: Set<UUID> = []
-        for merged in application.library.books {
-            guard let before = startRows[merged.id], merged.folderPath != before.folderPath,
-                  let index = proposed.books.firstIndex(where: { $0.id == merged.id }),
-                  proposed.books[index].folderPath == before.folderPath else { continue }
-            // The folders it moves into, and the ones above them, are in the
-            // list, though the person changed folders meanwhile: a row never
-            // lands in a folder the library does not hold.
-            let held = Set(proposed.folders.map(\.fullPath))
-            var needed: [String] = []
-            var path = merged.folderPath
-            while !path.isEmpty, !held.contains(path) {
-                needed.append(path)
-                path = (path as NSString).deletingLastPathComponent
-            }
-            guard needed.allSatisfy({ mergedFolderPaths[$0] != nil }) else { continue }
-            proposed.folders.append(contentsOf: needed.reversed().compactMap { mergedFolderPaths[$0] })
-            proposed.books[index].folderPath = merged.folderPath
-            moved.insert(merged.id)
-        }
-        guard proposed != library else { return true }
+    /// Changes the folders and moves the packages as the merge says
+    /// (`SyncRowMerge.folderMoves`), through the library transition. Returns
+    /// false, changing nothing, when the transition refuses, so the whole
+    /// merge waits.
+    private func applyFolderChanges(of application: SyncApplication, start: Library, added: [Book]) async -> Bool {
+        let moves = SyncRowMerge.folderMoves(applying: application, start: start, current: library, added: added)
+        guard moves.library != library else { return true }
         do {
-            try await performLibraryTransition(proposed, affectedBookIDs: moved, sortPaths: sortPaths)
+            try await performLibraryTransition(moves.library, affectedBookIDs: moves.bookIDs, sortPaths: moves.sortPaths)
             return true
         } catch {
             // Nothing moved: the rows stay as they were, to be merged again.
