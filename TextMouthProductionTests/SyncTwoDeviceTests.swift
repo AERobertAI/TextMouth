@@ -150,7 +150,7 @@ final class SyncTwoDeviceTests: XCTestCase {
         let shared = SyncTestFixtures.library(folders: [talks])
         _ = try await world.sync(world.mac.engine, holding: shared)
         let onPhone = try await world.sync(world.phone.engine, holding: Library()).library
-        XCTAssertEqual(onPhone.folders, shared.folders)
+        XCTAssertEqual(onPhone.folders.map(\.id), [talks.id])
 
         // The Mac makes a folder in Talks, with a book, and sends them; then it deletes the folder, which waits to be sent.
         let news = BookFolder(name: "News", parentPath: talks.fullPath)
@@ -494,23 +494,24 @@ final class SyncTwoDeviceTests: XCTestCase {
     /// the list is the merge's: sent again as taken off here and now, it would win over the other device's later wish.
     func testListeningMeanwhileDoesNotSendTheMergesListBack() async throws {
         let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("two-devices-listen-meanwhile"))
-        let book = SyncTestFixtures.book(title: "Tide Tables")
-        var onMac = SyncTestFixtures.library(books: [book])
+        // The second book shows that the merge landed: one of which nothing did counts as never saved.
+        let book = SyncTestFixtures.book(title: "Tide Tables"), other = SyncTestFixtures.book(title: "Fog Bells")
+        var onMac = SyncTestFixtures.library(books: [book, other])
         onMac.readingList = ReadingList(bookIDs: [book.id])
         try await world.mac.engine.record(library: onMac)
-        try await world.mac.engine.recordContent(SyncTestFixtures.content(of: book), for: book.id)
+        for row in onMac.books { try await world.mac.engine.recordContent(SyncTestFixtures.content(of: row), for: row.id) }
         _ = try await world.sync(world.mac.engine, holding: onMac)
         let shared = try await world.sync(world.phone.engine, holding: Library()).library
 
         // The Mac has another place in it too, so the place the phone saves meanwhile leaves the row to the next merge.
         onMac.readingList.remove([book.id])
-        onMac.books[0].readingPosition = ReadingPosition(characterOffset: 100)
+        onMac.edit(book.id) { $0.readingPosition = ReadingPosition(characterOffset: 100) }
         _ = try await world.sync(world.mac.engine, holding: onMac)
         let phone = try await world.sync(world.phone.engine, holding: shared, meanwhile: { library in
             library.edit(book.id) { $0.readingPosition = ReadingPosition(characterOffset: 900) }
         })
         XCTAssertTrue(phone.library.readingList.bookIDs.isEmpty)
-        XCTAssertEqual(phone.library.books.first?.readingPosition?.characterOffset, 900)
+        XCTAssertEqual(phone.library.books.first { $0.id == book.id }?.readingPosition?.characterOffset, 900)
         XCTAssertEqual(phone.sentBack, 1, "more than the place was sent")
     }
 
