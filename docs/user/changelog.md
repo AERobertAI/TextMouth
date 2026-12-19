@@ -300,6 +300,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
 ### Episodes and articles on the Reading List with sync on
 - Since version 0.6.0, with sync on, the first sync after each launch took every episode and article off your Reading List, on the Mac and the iPhone.
   Each device now keeps those items on its own list, even when the order of the books changes.
+  Those already gone don't come back by themselves, so add again the ones you still want.
 - See [What sync carries](syncing-your-library.md#what-sync-carries).
 
 ## 0.6.8 (December 14, 2026)
