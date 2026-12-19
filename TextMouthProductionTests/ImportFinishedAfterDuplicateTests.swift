@@ -348,15 +348,48 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(heard.map(\.words), [held])
     }
 
-    /// An import the reader cancelled holds no words for a question to say.
-    func testACancelledImportHoldsNoWords() {
+    // MARK: - After Cancel
+
+    /// "Cancelling after this book..." was the last word of an import that
+    /// Cancel did not stop, though its books had joined the library (B85).
+    /// One that came in whole now says so, a file's or an archive's, however
+    /// soon it ends. One that Cancel stopped says nothing here: its alert
+    /// says where it stopped, as a failure's says why it failed.
+    func testAnImportThatCancelDidNotStopSaysItFinished() {
+        let progress = ImportProgress(now: { Date(timeIntervalSince1970: 0) })
+        let books = ["One", "Two"].map { Book(title: $0, format: .txt, filePath: "/Users/reader/\($0).txt", md5Hash: $0) }
+        let archive = "Harbour Talks.zip"
+
+        /// What is heard as the import of `archive` ends as `ending`, Cancel
+        /// having been pressed while it ran.
+        func wordsAfterCancel(_ ending: ImportProgress.Ending) -> [String] {
+            progress.showBook(archive)
+            progress.cancel()
+            heard = []
+            progress.end(ending)
+            return heard.map(\.words)
+        }
+
+        XCTAssertEqual(wordsAfterCancel(.book), [ImportProgressWording.finished(book: archive)])
+        XCTAssertEqual(
+            wordsAfterCancel(.batch(ZipImportResult(books: books, failures: []))),
+            [ImportProgressWording.finished(batch: archive, imported: 2, skippedDuplicates: 0, failed: 0)]
+        )
+        let stopped = ZipImportResult(books: [books[0]], failures: [], cancellation: .afterBooks(completed: 1, total: 2))
+        XCTAssertEqual(wordsAfterCancel(.batch(stopped)), [])
+        XCTAssertEqual(wordsAfterCancel(.failure), [])
+    }
+
+    /// The same import of a book the library may already hold waits for the
+    /// answer to its question, like any other's.
+    func testTheEndCancelDidNotStopIsHeldForAQuestion() {
         let progress = model.importProgress
         progress.showBook("Harbour Talks.zip")
         progress.cancel()
         heard = []
 
-        XCTAssertNil(progress.endHoldingAnnouncement(.book))
-        XCTAssertTrue(heard.isEmpty)
+        XCTAssertEqual(progress.endHoldingAnnouncement(.book), ImportProgressWording.finished(book: "Harbour Talks.zip"))
+        XCTAssertTrue(heard.isEmpty, "said before its question was answered: \(heard.map(\.words))")
     }
 
     // MARK: - Package Warnings

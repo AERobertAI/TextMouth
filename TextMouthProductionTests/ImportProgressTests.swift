@@ -410,8 +410,11 @@ final class ImportProgressTests: XCTestCase {
         let copy = Book(title: "Harbour Talks", format: .audio, filePath: "/Users/reader/new", md5Hash: "same")
         let other = Book(title: "Harbour Talks", format: .audio, filePath: "/Users/reader/new", md5Hash: "other")
 
-        XCTAssertTrue(announcements(importing: other, among: [existing]).contains(words), "a book that is kept hears it")
-        XCTAssertFalse(announcements(importing: copy, among: [existing]).contains(words), "a duplicate's copy is not kept as it stands")
+        XCTAssertEqual(
+            announcements(importing: other, among: [existing]), ["Finished importing “Harbour Talks.zip”. " + words],
+            "a book that is kept hears it"
+        )
+        XCTAssertEqual(announcements(importing: copy, among: [existing]), [], "a duplicate's copy is not kept as it stands")
     }
 
     // MARK: - Imports Waiting
@@ -1032,8 +1035,7 @@ final class ImportProgressTests: XCTestCase {
     /// what it found (`LibraryViewModel.completeZIPImport`), and VoiceOver
     /// reads it there. A short batch with a failure, whose alert speaks for
     /// it, a short one cancelled, whose alert says where it stopped, and
-    /// one ended after Cancel stay quiet too, as every import's end after
-    /// Cancel does.
+    /// one ended after Cancel stay quiet too.
     func testABatchThatFindsNoNewBookIsLeftToItsAlert() {
         let clock = CommandClock()
         let progress = ImportProgress(now: { clock.now })

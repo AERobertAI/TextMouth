@@ -160,7 +160,7 @@ final class PhoneImportBranchTests: XCTestCase {
         XCTAssertTrue(book.contains("let finished: String? = ImportProgressWording.finished(book: subject)"))
         // The Mac's lines, in their #else branches.
         XCTAssertTrue(source.contains("    #else\n    static let unaskedPriority = NSAccessibilityPriorityLevel.medium\n    #endif"))
-        XCTAssertTrue(source.contains("let finished = ranLong ? ImportProgressWording.finished(book: subject) : nil"))
+        XCTAssertTrue(source.contains("let finished = isAwaited ? ImportProgressWording.finished(book: subject) : nil"))
     }
 
     /// The phone's alert for a failed import is titled Nothing Imported; the

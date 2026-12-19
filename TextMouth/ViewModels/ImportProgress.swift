@@ -268,7 +268,8 @@ struct ImportProgressState: Equatable {
 ///
 /// VoiceOver hears an import that runs long without having to find the
 /// overlay (FR10): each quarter of a ZIP batch's books, once, and how the
-/// import ended; and, at once, that Cancel was pressed. An import that ends
+/// import ended; and, at once, that Cancel was pressed, and then that the
+/// import came in whole, when Cancel did not stop it. An import that ends
 /// within `announcedAfter` stays quiet, as before: its questions and alerts
 /// speak for it. A ZIP batch that found no new book, and in which nothing
 /// failed, has neither, so what it found is said however short it was.
@@ -421,13 +422,11 @@ final class ImportProgress: ObservableObject {
     }
 
     /// Ends the import shown, which ended as `ending`: VoiceOver hears how,
-    /// when the import ran long and Cancel was not pressed (a cancelled
-    /// batch's alert says where it stopped), and the overlay shows nothing
+    /// when the import ran long or Cancel did not stop it
+    /// (`endAnnouncement(for:chapterNaming:)`), and the overlay shows nothing
     /// more. `chapterNaming`, for an import that named a talking book's
     /// chapters from its audio (FMT63), adds how that went to the same
-    /// announcement, and is heard however short the import was, and after
-    /// Cancel too, since a cancel that stopped the naming alone leaves the
-    /// book imported.
+    /// announcement, and is heard however short the import was.
     func end(_ ending: Ending, chapterNaming: ChapterNamingReport? = nil) {
         if let words = endHoldingAnnouncement(ending, chapterNaming: chapterNaming) {
             Self.announceEnd(words)
@@ -468,24 +467,24 @@ final class ImportProgress: ObservableObject {
     }
 
     /// What VoiceOver hears as the import shown ends as `ending`, or nil
-    /// when it hears nothing: the import was short, cancelled, or named
-    /// neither an archive nor a book. A ZIP batch that found no new book,
-    /// and in which nothing failed, is not announced, however long it ran:
-    /// the library's alert says what it found, on screen and to VoiceOver
+    /// when it hears nothing: the import was short, or named neither an
+    /// archive nor a book. A ZIP batch that found no new book, and in which
+    /// nothing failed, is not announced, however long it ran: the library's
+    /// alert says what it found, on screen and to VoiceOver
     /// (`ImportProgressWording.nothingImported(from:result:)`), and an
-    /// announcement too would say it twice.
+    /// announcement too would say it twice. So does the alert of a batch
+    /// that Cancel stopped, which says where, and a failure's after Cancel.
     private func endAnnouncement(for ending: Ending, chapterNaming: ChapterNamingReport?) -> String? {
         guard let subject else { return nil }
-        // Cancel silences the end of an import, but not the word that its
-        // naming of chapters was what it stopped: the book was imported.
-        if state.isCancelling {
-            guard case .book = ending, let chapterNaming, chapterNaming.wasCancelled else { return nil }
-            return ImportProgressWording.chapterNaming(chapterNaming)
-        }
         let ranLong = hasRunLong(at: now())
+        // Once Cancel is pressed, the listener waits to hear what came of
+        // it. An import that came in whole all the same, since Cancel came
+        // too late for it or stopped only the naming of its chapters, says
+        // so however short it was: nothing else would (B85).
+        let isAwaited = ranLong || state.isCancelling
         switch ending {
         case .batch(let result):
-            guard result.cancellation == nil, !result.foundNoNewBook, ranLong else { return nil }
+            guard result.cancellation == nil, !result.foundNoNewBook, isAwaited else { return nil }
             return ImportProgressWording.finished(
                 batch: subject,
                 imported: result.books.count,
@@ -499,13 +498,13 @@ final class ImportProgress: ObservableObject {
             // the book is in.
             let finished: String? = ImportProgressWording.finished(book: subject)
             #else
-            let finished = ranLong ? ImportProgressWording.finished(book: subject) : nil
+            let finished = isAwaited ? ImportProgressWording.finished(book: subject) : nil
             #endif
             // The book's end, and how its chapters were named, as one line.
             let sentences = [finished, chapterNaming.map(ImportProgressWording.chapterNaming)].compactMap { $0 }
             return sentences.isEmpty ? nil : SentenceWording.joined(sentences)
         case .failure:
-            return ranLong ? ImportProgressWording.failed(subject) : nil
+            return ranLong && !state.isCancelling ? ImportProgressWording.failed(subject) : nil
         }
     }
 
