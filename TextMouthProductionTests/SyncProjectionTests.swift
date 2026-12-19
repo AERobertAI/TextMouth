@@ -351,7 +351,8 @@ final class SyncProjectionTests: XCTestCase {
         }
         let future: JSONValue = .object(["offset": .integer(19)])
         position["characterOffset"] = future
-        bookmark["anchor"] = future
+        // An anchor of any object reads, with the keys it doesn't know.
+        bookmark["anchor"] = .string("future")
         object["readingPosition"] = .object(position)
         object["bookmarks"] = .array([.object(bookmark)])
         object["localWPM"] = future
