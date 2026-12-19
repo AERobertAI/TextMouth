@@ -7,10 +7,12 @@ import SwiftUI
 ///
 /// VoiceOver's order is the Mac's, after the bar: the heading "New Book from
 /// Text", Cancel, the Title field, which takes VoiceOver's focus as the
-/// screen opens, the Author field, Paste from Clipboard, the text area, the
-/// reason a paste did nothing, when there is one, and Add to Library, dimmed
-/// with the Mac's hint until there is text. Nothing moves the focus after
-/// the screen has opened.
+/// screen opens, the Author field, the folder the book goes in, Paste from
+/// Clipboard, the text area, the reason a paste did nothing, when there is
+/// one, and Add to Library, dimmed with the Mac's hint until there is text.
+/// On a screen that is back because its book could not be made (B106), the
+/// reason comes before the Title field. Nothing moves the focus after the
+/// screen has opened.
 ///
 /// Typed text goes only by Cancel (B106). No swipe closes the screen over it,
 /// and VoiceOver's two-finger scrub asks first, as the text editor's does

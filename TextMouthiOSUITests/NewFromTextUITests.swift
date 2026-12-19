@@ -81,16 +81,19 @@ final class NewFromTextUITests: TextMouthUITestCase {
 
     // MARK: - The Screen
 
-    /// The screen reads its title, Cancel, then the Mac's fields in the Mac's order: Title, Author, Paste from
-    /// Clipboard, the text area, and Add to Library, dimmed while there is no text. It passes the audit, and Cancel
-    /// returns to the Library with no book made.
+    /// The screen reads its title, Cancel, then the Mac's fields in the Mac's order: Title, Author, the folder the book
+    /// goes in, Paste from Clipboard, the text area, and Add to Library, dimmed while there is no text. It passes the
+    /// audit, and Cancel returns to the Library with no book made.
     func testTheScreenHasTheMacsFieldsInTheMacsOrder() throws {
         let app = try launch(sendingTheBook: false)
         openNewFromText(in: app)
 
         let elements = try elementsOfSheet(titled: Self.screenTitle, in: app)
         assertOrder(
-            [Self.screenTitle, "Cancel", "Title", "Author", "Paste from Clipboard", Self.textAreaLabel, "Add to Library"],
+            [
+                Self.screenTitle, "Cancel", "Title", "Author", "Save in, Library", "Paste from Clipboard",
+                Self.textAreaLabel, "Add to Library",
+            ],
             in: elements
         )
         XCTAssertEqual(app.textFields["Author"].value as? String, "Unknown")

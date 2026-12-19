@@ -535,8 +535,18 @@ struct TextDraftDestination: View {
     @ObservedObject var model: NewFromTextModel
 
     var body: some View {
-        LabeledContent(RecordingWording.folderLabel, value: RecordingWording.folderName(model.folderPath))
-            .accessibilityElement(children: .combine)
+        let name = RecordingWording.folderLabel
+        let folder = RecordingWording.folderName(model.folderPath)
+        Group {
+            #if os(iOS)
+            // In place of `LabeledContent`, whose value iOS draws in gray.
+            PhoneValueRow(name: name, value: folder)
+            #else
+            LabeledContent(name, value: folder)
+            #endif
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(SentenceWording.commaJoined([name, folder]))
         OperationFailureNotice(message: model.draftFailure)
     }
 }
