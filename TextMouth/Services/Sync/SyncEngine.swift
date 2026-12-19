@@ -259,7 +259,9 @@ actor SyncEngine {
         }
 
         let ordered = changes.sorted { "\($0.key)" < "\($1.key)" }
-        let joining = outbox.device.hasRecordedLibrary != true
+        // Without a baseline every value here looks new, and stamped now it would undo what the other devices changed
+        // since this one last heard from them (B98). A recorded baseline is never empty: it holds the reading list's options.
+        let joining = outbox.device.hasRecordedLibrary != true || baseline.values.isEmpty
         let recorded = try append(
             ordered.map { PendingChange(key: $0.key, value: $0.value, byHand: projection.byHand.contains($0.key)) },
             updatingBaseline: true, joining: joining

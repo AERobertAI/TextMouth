@@ -127,6 +127,36 @@ final class SyncTwoDeviceTests: XCTestCase {
         XCTAssertEqual(Set(onPhone.library.folders.map(\.id)), [novels.id, essays.id])
     }
 
+    /// A device that lost its own record of the library, its baseline damaged or gone, says again what it holds, but no
+    /// later than it did before (B98): what another device changed meanwhile stands, and comes to it.
+    func testALostBaselineOutranksNothing() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("two-devices-lost-baseline"))
+        let book = SyncTestFixtures.book(title: "Tide Tables"), listed = SyncTestFixtures.book(title: "Harbor Signals")
+        let onPhone = SyncTestFixtures.library(books: [book, listed])
+        try await world.mac.engine.record(library: onPhone)
+        try await world.phone.engine.record(library: onPhone)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        _ = try await world.phone.engine.exchange(in: world.folder)
+
+        var renamed = book
+        renamed.title = "Tide Tables, Corrected"
+        var onMac = SyncTestFixtures.library(books: [renamed, listed])
+        onMac.readingList = ReadingList(bookIDs: [listed.id], continuation: .stop)
+        try await world.mac.engine.record(library: onMac)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+
+        try FileManager.default.removeItem(at: world.phone.files.baselineURL)
+        try world.restart(\.phone)
+        let said = try await world.phone.engine.record(library: onPhone)
+        XCTAssertGreaterThan(said.recorded, 0)
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        let phoneAfterwards = await world.phone.engine.application(for: onPhone, voices: nil)
+        let macAfterwards = await world.mac.engine.application(for: onMac, voices: nil)
+        XCTAssertEqual(macAfterwards.library, onMac, "the Mac keeps what it changed")
+        XCTAssertEqual(phoneAfterwards.library, onMac, "and the iPhone takes it")
+    }
+
     /// A device restarted between exchanges, as after a crash, still ends with the same state.
     func testARestartBetweenExchangesChangesNothing() async throws {
         var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("two-devices-restart"))
