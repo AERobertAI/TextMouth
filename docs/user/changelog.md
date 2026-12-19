@@ -1334,7 +1334,9 @@ Every version of TextMouth, newest first, and what changed for you in each.
 ### Files built to stall an import
 - A Word, EPUB, DAISY, SSML, OpenDocument text, Word 2003 XML, or PEF file can hold one start tag with thousands of attributes, which takes the system's XML reader longer the more it holds, minutes for a tag of 200,000.
   TextMouth now refuses a tag with more than 1,024 attributes, 27 times the most any real file in its collection has, before reading it, as damaged: "The file “word/document.xml” in this document is damaged or incomplete: it has a tag with too many attributes for TextMouth to read safely.
-  Get a fresh copy of the document, then import it again." An EPUB says "this EPUB book", a DAISY book "this DAISY book", and an SSML file "This SSML file is damaged or incomplete: it has a tag with too many attributes for TextMouth to read safely." See [XML parts](import-errors-formats.md#xml-parts-textmouth-cant-safely-read).
+  Get a fresh copy of the document, then import it again."
+  An EPUB says "this EPUB book", a DAISY book "this DAISY book", and an SSML file "This SSML file is damaged or incomplete: it has a tag with too many attributes for TextMouth to read safely."
+  See [XML parts](import-errors-formats.md#xml-parts-textmouth-cant-safely-read).
 - The limit on the length of a start tag, one million bytes in OpenDocument text and Word 2003 XML, is gone, since the length of a tag costs nothing: only its attributes do.
   A Word document that holds a picture's data in one very long attribute (`o:gfxdata`, 267 KB in a government form) reads, and so do the words after a picture whose data passes 10 MB once encoded (a photo of about 7.5 MB), which the system's XML reader stopped at, losing every word after it.
 - A Word, EPUB, DAISY, or SSML file whose document type declaration defines entities of its own is refused, where only the declaration's presence was a problem for OpenDocument text and Word 2003 XML before:

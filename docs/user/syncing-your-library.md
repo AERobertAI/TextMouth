@@ -30,7 +30,6 @@ An episode or article on its Reading List follows the nearest book above it that
 A feed you subscribe to on one device appears on the other with its folder and checks at once.
 Delete Feed… on one device deletes the feed on the other, including a copy that device subscribed to separately, and its downloads there go where that device's own removal setting sends them.
 
-A book's files are not carried at once.
 A book you add on one device reaches the other as a row marked In Cloud, once its files have uploaded to iCloud Drive; opening the row, or Download Now, brings the files in.
 A book's files are on a device only where it is downloaded or kept; every other book there is a placeholder.
 
