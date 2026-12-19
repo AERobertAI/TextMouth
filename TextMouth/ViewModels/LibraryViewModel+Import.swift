@@ -325,8 +325,9 @@ extension LibraryViewModel {
     /// once imported, and with `addingToReadingList` it joins the end of the
     /// reading list (FR09), VoiceOver hearing both. A package the library
     /// lists opens where it is. Several packages chosen at once open one
-    /// reader, for the first, so `opensReader` is false for the others: they
-    /// are imported and not opened.
+    /// reader, for the first, so `opensReader` is false for the others, as
+    /// for every package picked on the iPhone: they are imported and not
+    /// opened, and the library's alert names each book it already has (B85).
     func openTMBPackage(
         from url: URL,
         toFolder folderPath: String = "",
@@ -350,9 +351,14 @@ extension LibraryViewModel {
                 DispatchQueue.main.sync {
                     if let listedBookID = self.listedBookID(for: source) {
                         isListed = true
-                        // Nothing is imported: the book opens instead.
+                        // Nothing is imported: the book opens instead, or
+                        // the alert says why nothing was.
                         progress.clear()
-                        if opensReader { self.readerOpener(listedBookID) }
+                        if opensReader {
+                            self.readerOpener(listedBookID)
+                        } else {
+                            self.presentAlreadyInLibrary(source.title, listed: self.bookByID(listedBookID))
+                        }
                     }
                 }
                 guard !isListed else { return }

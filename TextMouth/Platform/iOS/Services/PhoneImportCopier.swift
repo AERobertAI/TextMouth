@@ -181,14 +181,29 @@ final class PhoneImportCopier: ObservableObject {
 
     /// Copies and imports `urls`, picked in the Add to Library sheet that
     /// `request` made, into its folder, and into the reading list when it
-    /// asks (FU64). The sheet has closed first, so VoiceOver says "Importing
-    /// Dune" once it has, and the book is not opened.
+    /// asks (FU64), once that sheet has closed (`afterPicking`). The book is
+    /// not opened.
     func addPicked(_ urls: [URL], for request: PhoneAddToLibraryRequest) {
         guard !urls.isEmpty else { return }
-        if let sentence = PhoneImportWording.importing(urls.map(PhoneImportWording.displayName(of:))) {
-            VoiceOverAnnouncer.afterSheetCloses { PhoneAnnouncer.say(sentence) }
+        Self.afterPicking(urls) { [weak self] in
+            self?.enqueue(Request(urls: urls, destination: .library(request)))
         }
-        enqueue(Request(urls: urls, destination: .library(request)))
+    }
+
+    /// Says "Importing Dune" of `urls`, just picked, and then runs `start`,
+    /// both once the picker and the sheet over the Library have closed (B85):
+    /// - nothing starts sooner, because iOS refuses an alert while they are
+    ///   closing, and an import can end at once in one, as a package the
+    ///   library already has does;
+    /// - the sentence goes first, and waits for VoiceOver's own speech, so an
+    ///   import's end is never heard before its beginning.
+    static func afterPicking(_ urls: [URL], start: @escaping @MainActor () -> Void) {
+        VoiceOverAnnouncer.afterSheetCloses {
+            if let sentence = PhoneImportWording.importing(urls.map(PhoneImportWording.displayName(of:))) {
+                VoiceOverAnnouncer.announce(sentence, priority: .low)
+            }
+            start()
+        }
     }
 
     /// Takes `urls`, sent by another app: held until the library has

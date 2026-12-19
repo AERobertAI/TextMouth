@@ -431,6 +431,49 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(opened.ids, [imported.book.id])
     }
 
+    // MARK: - A Package the Library Already Has
+
+    /// A package whose book the library lists, chosen where packages do not
+    /// open (every one picked on the iPhone, and all but the first on the
+    /// Mac), says in the library's alert that the book is there, by the title
+    /// it is listed under (B85). It was passed over without a word.
+    func testAPackageAlreadyListedIsToldOfWhereItDoesNotOpen() throws {
+        let package = try makePackageOutside("Tide Tables")
+        let opened = OpenedBooks(recordingFor: model)
+        for (listed, sentence) in [
+            ("Tide Tables", "“Tide Tables” is already in your library."),
+            ("Harbour Tides", "“Tide Tables” is already in your library, as “Harbour Tides”."),
+        ] {
+            model.library = Library(books: [try matchingBook(titled: listed, of: package)])
+            model.showError = false
+
+            model.openTMBPackage(from: package, opensReader: false)
+            drainImports()
+
+            assertAlert(says: sentence)
+            XCTAssertEqual(model.library.books.map(\.title), [listed])
+            XCTAssertEqual(model.importProgress.state, ImportProgressState())
+        }
+        XCTAssertTrue(heard.isEmpty, "a package passed over said: \(heard.map(\.words))")
+        XCTAssertTrue(opened.ids.isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: package.path), "the chosen package was removed")
+    }
+
+    /// Chosen to be opened, the same package opens the book the library has,
+    /// which says enough: no alert takes the focus from its reader.
+    func testAPackageAlreadyListedOpensItsBookWithoutAnAlert() throws {
+        let package = try makePackageOutside("Tide Tables")
+        let listed = try matchingBook(titled: "Harbour Tides", of: package)
+        model.library = Library(books: [listed])
+        let opened = OpenedBooks(recordingFor: model)
+
+        model.openTMBPackage(from: package)
+        drainImports()
+
+        XCTAssertEqual(opened.ids, [listed.id])
+        XCTAssertFalse(model.showError, model.errorMessage ?? "")
+    }
+
     // MARK: - The Library Alert
 
     /// Two files that both fail are each told (B85). The second's message
