@@ -84,13 +84,40 @@ enum VoiceOverAnnouncer {
         poster(VoiceOverAnnouncement(message: message, priority: priority), window)
     }
 
+    /// One line for the whole screen, including imports. A test can give
+    /// it a private voice that reports interruptions without posting to iOS.
+    static var results = AnnouncementResults()
+
+    /// A Mac has no completion notice. Never ask about the listener's
+    /// VoiceOver in a process hosting unit tests.
+    static var reportsCompletion: Bool {
+        #if os(iOS)
+        return !TextMouthRuntime.current.hostsTestBundle && UIAccessibility.isVoiceOverRunning
+        #else
+        return false
+        #endif
+    }
+
+    /// Check both readers directly, even before the next screen refresh.
+    /// A book behind the screen needs the same protection as the one on it.
+    static var bookIsPlaying: Bool {
+        #if os(iOS)
+        guard !TextMouthRuntime.current.hostsTestBundle else { return false }
+        let session = TextMouthAppDelegate.model.session
+        return session.isAnyBookPlaying || session.reader?.isPlaybackActivelyAdvancing == true
+            || session.listeningReader?.isPlaybackActivelyAdvancing == true
+        #else
+        return false
+        #endif
+    }
+
     /// Runs `ended` once VoiceOver is done with `message`, about to be
     /// announced, with whether it said the words to their end. Only an iPhone tells
     /// that, while VoiceOver runs: anywhere else this returns false, and
     /// `ended` never runs.
     static func whenDone(saying message: String, _ ended: @escaping @MainActor (_ isWhole: Bool) -> Void) -> Bool {
         #if os(iOS)
-        guard !TextMouthRuntime.current.hostsTestBundle, UIAccessibility.isVoiceOverRunning else { return false }
+        guard reportsCompletion else { return false }
         let limit = importWaitLimit(for: message)
         PhoneAnnouncementWait.run(ended, after: message, atMost: limit, notificationCenter: .default)
         return true
@@ -170,6 +197,133 @@ enum VoiceOverAnnouncer {
         AccessibilityNotification.Announcement(spoken).post()
     }
     #endif
+}
+
+// MARK: - Results that can be interrupted as VoiceOver lands
+
+/// A result waits for earlier results, including during a retry. Only an
+/// explicit interruption justifies another post. UIKit identifies a finish
+/// by its words alone, so two owners must never wait on the same words.
+@MainActor
+final class AnnouncementResults {
+    typealias Wait = @MainActor (String, @escaping @MainActor (Bool) -> Void) -> Bool
+    typealias Work = @MainActor () -> Void
+
+    /// Keep the unsaid tail and its budget intact if an import question
+    /// takes the screen. Other owners simply discard an outdated result.
+    private struct Result {
+        let original: String
+        var sentences: ArraySlice<String>
+        let retries: Bool
+        var attempts = 0
+        let isCurrent: @MainActor () -> Bool
+        let hold: (@MainActor (@escaping Work) -> Void)?
+        let finished: Work
+        let post: @MainActor (String) -> Void
+    }
+
+    private let reports: @MainActor () -> Bool
+    private let playing: @MainActor () -> Bool
+    private let wait: Wait
+    private let settle: @MainActor (@escaping Work) -> Void
+    private var pending: ArraySlice<Result> = []
+    private var outstanding = Set<String>()
+    private var active: Result?
+
+    /// Tests supply a voice, a playback state and a manual settling delay.
+    init(
+        reports: @escaping @MainActor () -> Bool = { VoiceOverAnnouncer.reportsCompletion },
+        playing: @escaping @MainActor () -> Bool = { VoiceOverAnnouncer.bookIsPlaying },
+        wait: @escaping Wait = VoiceOverAnnouncer.whenDone,
+        settle: @escaping @MainActor (@escaping Work) -> Void = VoiceOverAnnouncer.afterSheetCloses
+    ) {
+        self.reports = reports
+        self.playing = playing
+        self.wait = wait
+        self.settle = settle
+    }
+
+    /// In the absence of reports, or during playback, leave the original
+    /// single post alone. Never turn one post over a book into several.
+    func say(
+        _ words: String,
+        retries: Bool = true,
+        isCurrent: @escaping @MainActor () -> Bool = { true },
+        hold: (@MainActor (@escaping Work) -> Void)? = nil,
+        finished: @escaping Work = {},
+        post: @escaping @MainActor (String) -> Void = { VoiceOverAnnouncer.announce($0, priority: .low) }
+    ) {
+        guard !words.isEmpty, !outstanding.contains(words) else { return finished() }
+        guard reports(), !playing() else {
+            if isCurrent() { post(words) }
+            return finished()
+        }
+        // A finish notice covers a whole utterance. Give each sentence
+        // its own notice so a later interruption can't replay an earlier one.
+        var sentences: [String] = []
+        words.enumerateSubstrings(in: words.startIndex..., options: .bySentences) { part, _, _, _ in
+            if let sentence = part?.trimmingCharacters(in: .whitespacesAndNewlines), !sentence.isEmpty {
+                sentences.append(sentence)
+            }
+        }
+        if sentences.isEmpty { sentences.append(words) }
+        enqueue(Result(original: words, sentences: sentences[...], retries: retries, isCurrent: isCurrent,
+                       hold: hold, finished: finished, post: post))
+    }
+
+    /// A resumed import joins behind whatever is already speaking.
+    private func enqueue(_ result: Result) {
+        guard outstanding.insert(result.original).inserted else { return result.finished() }
+        pending.append(result)
+        if active == nil { advance() }
+    }
+
+    /// Transfer one request to the voice. Release the slice when drained.
+    private func advance() {
+        active = pending.popFirst()
+        if pending.isEmpty { pending = [] }
+        if active != nil { speak() }
+    }
+
+    /// Recheck at delivery, including after the settling delay. Install
+    /// the observer first since an interruption can arrive during the post.
+    private func speak() {
+        guard let result = active, let sentence = result.sentences.first else { return }
+        guard result.isCurrent() else {
+            if let hold = result.hold {
+                hold { [weak self] in self?.enqueue(result) }
+                finish(held: true)
+            } else {
+                finish()
+            }
+            return
+        }
+        guard !playing(), reports() else { return finish() }
+        active?.attempts += 1
+        let waits = wait(sentence) { [weak self] whole in self?.ended(whole) }
+        result.post(sentence)
+        if !waits { finish() }
+    }
+
+    /// A missing notice counts as heard. A swipe or a key can interrupt
+    /// without changing the result. Yield to it and retry at low priority.
+    private func ended(_ whole: Bool) {
+        guard let result = active else { return }
+        if whole || !result.retries || result.attempts >= 3 {
+            active?.sentences = result.sentences.dropFirst()
+            active?.attempts = 0
+            guard active?.sentences.isEmpty == false else { return finish() }
+        }
+        settle { [weak self] in self?.speak() }
+    }
+
+    /// Keep the active slot through the callback, which may enqueue more.
+    private func finish(held: Bool = false) {
+        guard let result = active else { return }
+        outstanding.remove(result.original)
+        if !held { result.finished() }
+        advance()
+    }
 }
 
 // MARK: - Said Once a Sheet Has Closed

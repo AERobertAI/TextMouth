@@ -52,6 +52,69 @@ final class PhoneSheetFarewellTests: XCTestCase {
         )
     }
 
+    /// Drive the production observer with a private notification center,
+    /// including an unrelated notice and a duplicate result. A second
+    /// sentence can be interrupted without replaying the first.
+    func testResultsWaitTheirTurnAndRetryOnlyTheUnheardSentence() {
+        var resume: AnnouncementResults.Work?
+        let queue = AnnouncementResults(
+            reports: { true }, playing: { false },
+            wait: { [center] words, done in
+                PhoneAnnouncementWait.run(done, after: words, atMost: 60, notificationCenter: center)
+                return true
+            },
+            settle: { resume = $0 }
+        )
+        let posts = VoiceOverAnnouncer.collectingAnnouncements {
+            queue.say("Saved. Copy kept.")
+            queue.say("Saved. Copy kept.")
+            queue.say("Moved.")
+            postFinished("Other.", successful: false)
+            XCTAssertNil(resume)
+            postFinished("Saved.")
+            resume?()
+            for _ in 1...3 {
+                resume = nil
+                postFinished("Copy kept.", successful: false)
+                resume?()
+            }
+            postFinished("Moved.")
+            postFinished("Moved.", successful: false)
+            XCTAssertNil(resume)
+        }
+        XCTAssertEqual(posts.map(\.message), ["Saved.", "Copy kept.", "Copy kept.", "Copy kept.", "Moved."])
+        XCTAssertTrue(posts.allSatisfy { $0.priority == .low })
+    }
+
+    /// Moving on invalidates contextual words. Play cancels a pending
+    /// retry, and a result due during playback gets only its original post.
+    func testResultsRecheckContextAndPlaybackBeforePosting() {
+        var playing = false
+        var current = true
+        var finish: (@MainActor (Bool) -> Void)?
+        var resume: AnnouncementResults.Work?
+        let queue = AnnouncementResults(
+            reports: { true }, playing: { playing },
+            wait: { _, done in finish = done; return true },
+            settle: { resume = $0 }
+        )
+        let posts = VoiceOverAnnouncer.collectingAnnouncements {
+            queue.say("Here.", isCurrent: { current })
+            queue.say("Earlier.", isCurrent: { current })
+            queue.say("Saved.")
+            finish?(false)
+            current = false
+            resume?()
+            finish?(false)
+            playing = true
+            resume?()
+            finish = nil
+            queue.say("One. Two.")
+            XCTAssertNil(finish)
+        }
+        XCTAssertEqual(posts.map(\.message), ["Here.", "Saved.", "One. Two."])
+    }
+
     /// Trimming, stops and the single separating space belong to the posted
     /// words. Neither a fragment nor a duplicate should start the book.
     func testTwoSentenceFarewellStartsBookWhenJoinedWordsFinishNotAtLimit() {

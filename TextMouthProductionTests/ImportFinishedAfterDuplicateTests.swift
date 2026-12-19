@@ -818,7 +818,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     /// as a sheet closes, and cut off what was said of an import, so nobody
     /// heard that it had ended (B85). Where VoiceOver tells how it ended an
     /// announcement, the next waits until it has, and one it was cut off in
-    /// is said again, with what was left meanwhile. One that what follows
+    /// is said again before what was left meanwhile. One that what follows
     /// tells of too, as the opening of the book's reader does, is said once.
     func testWordsVoiceOverWasCutOffInAreSaidAgain() {
         let voice = TellingVoice(of: model)
@@ -828,13 +828,16 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
         voice.end(isWhole: false)
         waitForWordsAfterAnswers()
-        XCTAssertEqual(heard.map(\.words), ["One is in.", "One is in. Two is in."])
+        XCTAssertEqual(heard.map(\.words), ["One is in.", "One is in."])
+        voice.end(isWhole: true)
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(heard.map(\.words), ["One is in.", "One is in.", "Two is in."])
 
         voice.end(isWhole: true)
         model.tellEnd(ImportEndWords(sentence: "Three is in.", isSaidAtOnce: true, isOneBook: true), isToldOtherwise: true)
         voice.end(isWhole: false)
         waitForWordsAfterAnswers()
-        XCTAssertEqual(heard.map(\.words), ["One is in.", "One is in. Two is in.", "Three is in."])
+        XCTAssertEqual(heard.map(\.words), ["One is in.", "One is in.", "Two is in.", "Three is in."])
         XCTAssertTrue(heard.allSatisfy { Self.waitsForSpeechUnderWay($0.priority) })
     }
 
@@ -852,7 +855,10 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         model.tellOfImport("Next.")
         XCTAssertEqual(heard.map(\.words), ["First."])
         waitForWordsAfterAnswers()
-        XCTAssertEqual(heard.map(\.words), ["First.", "First. Next."])
+        XCTAssertEqual(heard.map(\.words), ["First.", "First."])
+        voice.end(isWhole: true)
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(heard.map(\.words), ["First.", "First.", "Next."])
         voice.end(isWhole: true)
     }
 
@@ -1316,10 +1322,10 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
         /// The voice `model` speaks with from now on.
         init(of model: LibraryViewModel) {
-            model.whenDoneSaying = { _, ended in
+            model.importResults = AnnouncementResults(reports: { true }, playing: { false }, wait: { _, ended in
                 self.tell = ended
                 return true
-            }
+            })
         }
 
         /// Ends the words under way: said to their end, or cut off.
@@ -1333,9 +1339,8 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
     /// Whether VoiceOver says an announcement posted at `priority` after
     /// the speech under way rather than cutting it off
-    /// (NSAccessibilityPriorityLevel+iOS.swift): on the Mac any priority
-    /// below high, on the iPhone only low, as medium posts there at UIKit's
-    /// default, which interrupts.
+    /// (NSAccessibilityPriorityLevel+iOS.swift). Imports specifically keep
+    /// B85's low priority on the phone.
     private static func waitsForSpeechUnderWay(_ priority: NSAccessibilityPriorityLevel) -> Bool {
         #if os(iOS)
         return priority == .low
