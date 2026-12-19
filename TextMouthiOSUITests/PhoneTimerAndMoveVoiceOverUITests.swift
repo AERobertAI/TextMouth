@@ -1,0 +1,134 @@
+import XCTest
+
+/// VoiceOver where FR98 and FR101 change the iPhone's screen under it, driven through Xcode 27's
+/// `XCUIDevice.shared.voiceOverService` as TL50's probe is: after a step of the restart gesture is added or removed in
+/// Settings, and after Move to Library… in the reader's Book Actions is cancelled, then done, and then Back.
+///
+/// **It turns VoiceOver on**, so it follows the probe's rule to the letter (`VoiceOverProbeUITests`): it skips unless the
+/// probe's variable is 1, which only a run sent by hand with the probe's request key sets, on a GitHub runner; it leaves
+/// VoiceOver alone when it is on already; and it turns it off in a teardown added before it is turned on. It plays
+/// nothing, and types the stand-in feed's address before VoiceOver is on.
+///
+/// Every call is written as it returns, on a line that begins `VOPROBE restart-gesture` or `VOPROBE reader-move`
+/// (`VoiceOverProbeRecord`), so the job's log keeps what VoiceOver said.
+final class PhoneTimerAndMoveVoiceOverUITests: TextMouthUITestCase {
+    /// How long VoiceOver is listened to after each press: focus is sent about a third of a second after the change, and
+    /// what there is to say waits behind VoiceOver's reading of the control it lands on.
+    private static let listenSeconds: TimeInterval = 5
+
+    // MARK: - Turning VoiceOver On
+
+    /// Skips the test where nobody asked for VoiceOver by hand, or where VoiceOver is on already. Asked before the app is
+    /// launched.
+    @available(iOS 27.0, *)
+    private func skipUnlessVoiceOverMayStart() throws {
+        try XCTSkipUnless(
+            ProcessInfo.processInfo.environment[VoiceOverProbeUITests.probeVariable] == "1", VoiceOverProbeUITests.skipReason
+        )
+        try XCTSkipIf(XCUIDevice.shared.voiceOverService.isEnabled, VoiceOverProbeUITests.alreadyOnReason)
+    }
+
+    /// Turns VoiceOver on until the test ends, and returns the record of what it says at `place`, or stops the test with
+    /// the record's lines. The screen is opened first: with VoiceOver on, a tap only moves VoiceOver.
+    @available(iOS 27.0, *)
+    private func turnOnVoiceOver(at place: String) throws -> VoiceOverProbeRecord {
+        let service = XCUIDevice.shared.voiceOverService
+        let record = VoiceOverProbeRecord(place: place, budget: VoiceOverProbeUITests.budget)
+        turnVoiceOverOffAtTheEnd(service, record: record)
+        guard record.action("enable", { try service.enable() }) else {
+            throw VoiceOverTestStopped(what: "VoiceOver did not start", lines: record.lines)
+        }
+        return record
+    }
+
+    // MARK: - Where VoiceOver Is, and What It Said
+
+    /// Presses `element` under VoiceOver until `isDone`, and fails unless VoiceOver is then on the element whose words
+    /// begin with `place`. Returns everything VoiceOver said by itself after the press. Its place is read by a move back
+    /// and a move forward again, since `currentSpeech` gives only the last thing said, which may be an announcement.
+    @available(iOS 27.0, *)
+    private func press(
+        _ element: XCUIElement,
+        called name: String,
+        until isDone: () -> Bool,
+        leavesVoiceOverOn place: String,
+        record: VoiceOverProbeRecord,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws -> [String] {
+        let service = XCUIDevice.shared.voiceOverService
+        try pressUnderVoiceOver(element, called: name, until: isDone, service: service, record: record)
+        let heard = listen(service, record: record, after: name, for: Self.listenSeconds)
+        record.speech("moveBackward to read VoiceOver's place") { try service.moveBackward() }
+        let words = record.speech("moveForward to read VoiceOver's place") { try service.moveForward() }
+        XCTAssertEqual(
+            words?.hasPrefix(place), true,
+            "VoiceOver is not on \"\(place)\" after \(name):\n\(record.lines.joined(separator: "\n"))", file: file, line: line
+        )
+        return heard
+    }
+
+    /// How many steps the last pattern among `heard` names, every one of them Previous track; nil when none was said.
+    private func stepsSaid(in heard: [String]) -> Int? {
+        heard.last { $0.contains("Current pattern: ") }.map { $0.components(separatedBy: "Previous track").count - 1 }
+    }
+
+    // MARK: - The Tests
+
+    /// Add gesture step leaves VoiceOver on itself, and the four steps of the pattern are heard after it. Remove step 2
+    /// takes VoiceOver to the step that is second now, and the three steps left are heard.
+    func testAddingAndRemovingAGestureStepSaysThePatternAndKeepsVoiceOversPlace() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        try skipUnlessVoiceOverMayStart()
+        let app = try launch(sendingTheBook: false)
+        let add = app.buttons["Add gesture step"]
+        let fourth = app.buttons["Step 4"]
+        try turnOnTheRestartGesture(in: app)
+        try scrollToTheRun(from: app.buttons["Step 1"], through: add, in: app)
+
+        let record = try turnOnVoiceOver(at: "restart-gesture")
+        let added = try press(
+            add, called: "Add gesture step", until: { fourth.exists }, leavesVoiceOverOn: "Add gesture step", record: record
+        )
+        XCTAssertEqual(stepsSaid(in: added), 4, "The pattern was not heard after Add gesture step: \(added)")
+
+        let removed = try press(
+            app.buttons["Remove step 2"], called: "Remove step 2", until: { !fourth.exists }, leavesVoiceOverOn: "Step 2",
+            record: record
+        )
+        XCTAssertEqual(stepsSaid(in: removed), 3, "The pattern was not heard after Remove step 2: \(removed)")
+    }
+
+    /// Move to Library… from Book Actions, with an episode open: cancelled, VoiceOver is back on Book Actions, and
+    /// nothing is said of a move; done, VoiceOver is back there too, and hears where the episode went; and Back takes
+    /// VoiceOver to the episode's row in its feed's folder, which says In Library.
+    func testTheReadersMoveReturnsVoiceOverToBookActionsAndBackToTheEpisode() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        try skipUnlessVoiceOverMayStart()
+        try requireSound("Typing the feed's address")
+        let app = try launchWithTheStandInFeed()
+        _ = try openTheNewestEpisode(in: app)
+
+        let record = try turnOnVoiceOver(at: "reader-move")
+        let service = XCUIDevice.shared.voiceOverService
+        let command = app.buttons["Move to Library…"]
+        let sheet = app.navigationBars["Move “\(StandInFeed.newestEpisode)” to Library"]
+        let moved = "It's a book of your library now"
+        // The sheet's two ways out, each after the sheet is opened from the menu.
+        for (way, saysItMoved) in [("Cancel", false), ("Move", true)] {
+            let menu = app.buttons["Book Actions"]
+            try pressUnderVoiceOver(menu, called: "Book Actions", until: { command.exists }, service: service, record: record)
+            try pressUnderVoiceOver(command, called: "Move to Library…", until: { sheet.exists }, service: service, record: record)
+            let heard = try press(
+                app.buttons[way], called: way, until: { !sheet.exists }, leavesVoiceOverOn: "Book Actions", record: record
+            )
+            XCTAssertEqual(heard.contains { $0.contains(moved) }, saysItMoved, "After \(way), VoiceOver said: \(heard)")
+        }
+
+        let folder = app.navigationBars[StandInFeed.title]
+        _ = try press(
+            app.navigationBars.buttons.element(boundBy: 0), called: "Back", until: { folder.exists },
+            leavesVoiceOverOn: "\(StandInFeed.newestEpisode), In Library", record: record
+        )
+    }
+}

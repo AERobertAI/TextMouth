@@ -246,19 +246,6 @@ final class FeedInfoUITests: TextMouthUITestCase {
         XCTAssertFalse(app.buttons["Move to Library…"].exists, "The reader still offers to move a library book")
     }
 
-    /// Subscribes to the stand-in feed, opens its folder, and opens its newest episode, which downloads it and opens the
-    /// reader on it; Play is never pressed. Returns the episode's row as it was before the download, "Not Downloaded",
-    /// for a test that goes back to the folder to wait for that row to go.
-    private func openTheNewestEpisode(in app: XCUIApplication) throws -> XCUIElement {
-        let feed = try subscribeToTheStandInFeed(in: app)
-        feed.tap()
-        let notDownloaded = button(beginning: "\(StandInFeed.newestEpisode), Not Downloaded", in: app)
-        XCTAssertTrue(notDownloaded.waitForExistence(timeout: Self.patience), "No row for the newest episode:\n\(app.debugDescription)")
-        notDownloaded.tap()
-        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: Self.patience), "The reader never opened on the episode:\n\(app.debugDescription)")
-        return notDownloaded
-    }
-
     // MARK: - An Episode's Book Information
 
     /// The line under an episode's read-only Book Information, in the Mac's words: why nothing can be changed, and the

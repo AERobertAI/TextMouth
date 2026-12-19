@@ -78,6 +78,7 @@
 "PhoneTextFieldScalingTests": 11.1,
 "PhoneTextRulesUITests": 267.1,
 "PhoneTextRulesVoiceOverUITests": 0.7,
+"PhoneTimerAndMoveVoiceOverUITests": 0.7,
 "PhoneWholeWordsTests": 1.0,
 "PlaceRelocatorTests": 1.5,
 "PlainSyncFolderAccessTests": 0.2,
