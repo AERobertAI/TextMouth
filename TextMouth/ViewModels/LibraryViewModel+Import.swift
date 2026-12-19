@@ -726,14 +726,17 @@ extension LibraryViewModel {
     }
 
     /// Starts telling what imports left to tell as the listener arrives
-    /// where it is heard (`listenerPlace`), which `center` posts (B85). The
-    /// library starts it once, with its other observers.
+    /// where it is heard (`listenerPlace`), which `center` posts (B85), and
+    /// bringing back an editor that waited for them (B106). The library
+    /// starts it once, with its other observers.
     func observeTheListenersPlace(in center: NotificationCenter = .default) {
         center.publisher(for: ListenerPlace.arrivalNotification)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                guard let self, !self.importWordsToTell.isEmpty || self.hasWaitingImportPresentation else { return }
-                self.bringWhatWaitsOnceClosed()
+                guard let self else { return }
+                textDrafts.schedule(in: self)
+                guard !importWordsToTell.isEmpty || hasWaitingImportPresentation else { return }
+                bringWhatWaitsOnceClosed()
             }
             .store(in: &cancellables)
     }

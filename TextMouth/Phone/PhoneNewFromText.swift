@@ -263,12 +263,16 @@ final class TextDraftRecovery {
 
     /// Let the question or earlier sheet finish closing. Recheck if the
     /// window is busy or has closed. Never replace an editor being used.
-    private func schedule(in library: LibraryViewModel) {
+    /// While the listener is away from TextMouth, perhaps for hours with a
+    /// book playing, nothing rechecks: the library calls this as they come
+    /// back (`LibraryViewModel.observeTheListenersPlace(in:)`).
+    func schedule(in library: LibraryViewModel) {
         guard !scheduled, showing == nil, !pending.isEmpty else { return }
         scheduled = true
         VoiceOverAnnouncer.afterSheetCloses { [weak self, weak library] in
-            guard let self, let library, let next = pending.first else { return }
+            guard let self else { return }
             scheduled = false
+            guard let library, let next = pending.first, library.listenerPlace() != .away else { return }
             if library.canReturnToText { ready.send(next.origin) }
             schedule(in: library)
         }

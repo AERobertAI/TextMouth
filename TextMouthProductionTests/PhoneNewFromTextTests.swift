@@ -333,6 +333,35 @@ final class PhoneNewFromTextTests: XCTestCase {
         }
     }
 
+    /// An editor whose book failed while TextMouth was away comes back with
+    /// the listener. Until then nothing keeps looking for its turn, since a
+    /// book playing in the background can keep TextMouth running for hours.
+    func testAnEditorComesBackWithTheListener() async throws {
+        let library = emptyLibrary()
+        let center = NotificationCenter()
+        library.observeTheListenersPlace(in: center)
+        var looks = 0
+        library.listenerPlace = { looks += 1; return .away }
+        let hub = PhoneNewFromTextHub()
+        let token = library.textDrafts.ready.sink { _ in library.textDrafts.present(in: hub, of: library) }
+        defer { token.cancel() }
+        let editor = NewFromTextModel(folderPath: "")
+
+        library.textDrafts.reopen(editor, from: nil, in: library)
+        let looked = await eventually(timeout: 5) { looks > 0 }
+        XCTAssertTrue(looked)
+        // Another look would follow the first by 0.6 seconds.
+        let firstLooks = looks
+        let goesOnLooking = await eventually(timeout: 1.5) { looks > firstLooks }
+        XCTAssertFalse(goesOnLooking, "It looks for a turn nobody can give it")
+        XCTAssertNil(hub.model)
+
+        library.listenerPlace = { .library }
+        center.post(name: ListenerPlace.arrivalNotification, object: nil)
+        let isBack = await eventually(timeout: 5) { hub.model === editor }
+        XCTAssertTrue(isBack, "The editor never came back")
+    }
+
     // MARK: - The Add to Library Sheet
 
     /// The Mac lists New from Text… third, after Import Folder… and before
