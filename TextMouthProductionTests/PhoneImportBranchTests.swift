@@ -156,11 +156,11 @@ final class PhoneImportBranchTests: XCTestCase {
         XCTAssertTrue(quarter.contains("priority: Self.unaskedPriority"))
         let end = try Self.iOSBranch(after: "static func announceEnd(_ words: String) {", in: source)
         XCTAssertTrue(end.contains("VoiceOverAnnouncer.announce(words, priority: unaskedPriority)"))
-        let book = try Self.iOSBranch(after: "case .book:", in: source)
-        XCTAssertTrue(book.contains("let finished: String? = ImportProgressWording.finished(book: subject)"))
+        let oneBook = try Self.iOSBranch(after: "let isAwaited = ranLong || state.isCancelling", in: source)
+        XCTAssertTrue(oneBook.contains("let saysOneBook = true"))
         // The Mac's lines, in their #else branches.
         XCTAssertTrue(source.contains("    #else\n    static let unaskedPriority = NSAccessibilityPriorityLevel.medium\n    #endif"))
-        XCTAssertTrue(source.contains("let finished = isAwaited ? ImportProgressWording.finished(book: subject) : nil"))
+        XCTAssertTrue(source.contains("        #else\n        let saysOneBook = isAwaited\n        #endif"))
     }
 
     /// The phone's alert for a failed import is titled Nothing Imported; the

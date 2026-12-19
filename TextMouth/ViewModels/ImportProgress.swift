@@ -482,9 +482,21 @@ final class ImportProgress: ObservableObject {
         // too late for it or stopped only the naming of its chapters, says
         // so however short it was: nothing else would (B85).
         let isAwaited = ranLong || state.isCancelling
+        #if os(iOS)
+        // On the phone the end of an import that added one book, from a file
+        // or an archive, is said however short it was: focus stays where it
+        // was, and nothing else says the book is in.
+        let saysOneBook = true
+        #else
+        let saysOneBook = isAwaited
+        #endif
         switch ending {
         case .batch(let result):
-            guard result.cancellation == nil, !result.foundNoNewBook, isAwaited else { return nil }
+            guard result.cancellation == nil, !result.foundNoNewBook else { return nil }
+            // A short archive's several books are asked about, and what
+            // failed in it or is missing from its book is in the alert.
+            let isOneWholeBook = result.books.count == 1 && result.failureSummary == nil
+            guard isOneWholeBook ? saysOneBook : isAwaited else { return nil }
             return ImportProgressWording.finished(
                 batch: subject,
                 imported: result.books.count,
@@ -492,14 +504,7 @@ final class ImportProgress: ObservableObject {
                 failed: result.failures.count
             )
         case .book:
-            #if os(iOS)
-            // On the phone the end of one book is said however short its
-            // import was: focus stays where it was, and nothing else says
-            // the book is in.
-            let finished: String? = ImportProgressWording.finished(book: subject)
-            #else
-            let finished = isAwaited ? ImportProgressWording.finished(book: subject) : nil
-            #endif
+            let finished = saysOneBook ? ImportProgressWording.finished(book: subject) : nil
             // The book's end, and how its chapters were named, as one line.
             let sentences = [finished, chapterNaming.map(ImportProgressWording.chapterNaming)].compactMap { $0 }
             return sentences.isEmpty ? nil : SentenceWording.joined(sentences)

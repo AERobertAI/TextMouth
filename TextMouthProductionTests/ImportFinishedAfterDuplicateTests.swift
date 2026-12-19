@@ -127,6 +127,36 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(model.errorMessage, ImportProgressWording.noNewBooks(in: archive.lastPathComponent, alreadyInLibrary: 3))
     }
 
+    /// An import that ends at once and adds one book says so on the iPhone,
+    /// from an archive as from a file: focus stays where it was, and nothing
+    /// else says the book is in. A zipped book said nothing there (B85). On
+    /// the Mac a short import stays quiet (FR10). On both, an archive that
+    /// adds several books asks about a folder for them, and one with a file
+    /// that failed has its alert.
+    func testAShortImportOfOneBookSaysItsEndOnTheIPhone() {
+        let progress = ImportProgress(now: { Date(timeIntervalSince1970: 0) })
+        let books = ["One", "Two"].map { Book(title: $0, format: .txt, filePath: "/Users/reader/\($0).txt", md5Hash: $0) }
+        progress.showBook("Rosters.txt")
+        progress.end(.book)
+        progress.showArchive("Rosters.zip")
+        progress.end(.batch(ZipImportResult(books: [books[0]], failures: [], skippedDuplicates: 2)))
+        progress.showArchive("Shelf.zip")
+        progress.end(.batch(ZipImportResult(books: books, failures: [])))
+        progress.showArchive("Damaged.zip")
+        let failure = ZipImportFailure(fileName: "Two.docx", message: "Reading its text failed: unreadable")
+        progress.end(.batch(ZipImportResult(books: [books[0]], failures: [failure])))
+
+        #if os(iOS)
+        let expected = [
+            ImportProgressWording.finished(book: "Rosters.txt"),
+            ImportProgressWording.finished(batch: "Rosters.zip", imported: 1, skippedDuplicates: 2, failed: 0)
+        ]
+        #else
+        let expected: [String] = []
+        #endif
+        XCTAssertEqual(heard.map(\.words), expected)
+    }
+
     // MARK: - A Duplicate Skipped
 
     /// One selection queues a duplicate, fails on a missing file and adds
