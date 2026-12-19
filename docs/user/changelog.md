@@ -220,7 +220,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
 
 ### More audiobooks on the iPhone
 - When you add an M4A, M4B, MP4 or MOV file with Opus, AC-3 or Vorbis sound, the iPhone converts it to AAC first, as the Mac does.
-  Books already in the library stay as they are. <!-- B88 -->
+  Books already in the library stay as they are.
 - See [Converted audio on the iPhone](reads-audiobooks.md#converted-audio-on-the-iphone) and [Audiobooks and other sound](formats-list.md#audiobooks-and-other-sound).
 
 ### Starting a book with the iPhone Sleep Timer
