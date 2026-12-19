@@ -127,7 +127,7 @@ final class PhoneImportCopier: ObservableObject {
         // A question that arose while the library's alert showed is asked
         // once the alert has closed (`PhoneImportQuestion.toShow(in:)`).
         library.$importDecisions.map { _ in () }
-            .merge(with: library.$questionsWaitForAlert.map { _ in () })
+            .merge(with: library.$isAlertUp.map { _ in () })
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.questionsChanged() }
             .store(in: &subscriptions)

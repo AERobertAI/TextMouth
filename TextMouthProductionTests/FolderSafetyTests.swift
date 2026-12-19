@@ -597,6 +597,14 @@ final class FolderSafetyTests: XCTestCase {
             XCTAssertFalse(viewModel.showError)
             let snapshot = viewModel.library.folders
 
+            /// Presses OK in the alert, and waits until it has closed, as the
+            /// next message would.
+            func closeAlert() async {
+                viewModel.showError = false
+                let hasClosed = await eventually(timeout: 10) { !viewModel.isAlertUp }
+                XCTAssertTrue(hasClosed, "the alert never closed")
+            }
+
             viewModel.createFolder(name: reports.uppercased(), parentPath: "")
             XCTAssertTrue(viewModel.showError)
             XCTAssertEqual(
@@ -605,7 +613,7 @@ final class FolderSafetyTests: XCTestCase {
                     + sameFolderHint
             )
 
-            viewModel.showError = false
+            await closeAlert()
             let archiveFolder = try XCTUnwrap(viewModel.library.folders.first { $0.fullPath == archive })
             await viewModel.renameFolder(archiveFolder, to: reports.lowercased()).value
             XCTAssertTrue(viewModel.showError)
@@ -615,7 +623,7 @@ final class FolderSafetyTests: XCTestCase {
                     + sameFolderHint
             )
 
-            viewModel.showError = false
+            await closeAlert()
             let quarter = try XCTUnwrap(viewModel.library.folders.first { $0.fullPath == "\(archive)/Q1" })
             await viewModel.moveFolder(quarter, toParent: reports).value
             XCTAssertTrue(viewModel.showError)

@@ -91,6 +91,8 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         XCTAssertEqual(model.errorTitle, "Already in Library")
         XCTAssertEqual(model.errorMessage, "“Hinges” is already in your library.")
         model.showError = false
+        // Once the alert has closed, the next shows at once.
+        waitForWordsAfterAnswers()
 
         // A readable file with no text fails during import, after copying.
         let blank = sources.appendingPathComponent("Blank.txt")

@@ -206,6 +206,8 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         func left(
             _ name: String, report: ExtractionReport? = nil, naming: ChapterNamingReport? = nil, request: ImportRequest = ImportRequest()
         ) -> String? {
+            // The alert of the one before has closed.
+            waitForWordsAfterAnswers()
             var imported = ImportedBook(book: Self.bareBook(name))
             if let report { imported.report = report }
             imported.chapterNaming = naming
@@ -918,7 +920,6 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             ("Harbour Tides", "“Tide Tables” is already in your library, as “Harbour Tides”."),
         ] {
             model.library = Library(books: [try matchingBook(titled: listed, of: package)])
-            model.showError = false
 
             model.openTMBPackage(from: package, opensReader: false)
             drainImports()
@@ -926,6 +927,8 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             assertAlert(says: sentence)
             XCTAssertEqual(model.library.books.map(\.title), [listed])
             XCTAssertEqual(model.importProgress.state, ImportProgressState())
+            model.showError = false
+            waitForWordsAfterAnswers()
         }
         XCTAssertTrue(heard.isEmpty, "a package passed over said: \(heard.map(\.words))")
         XCTAssertTrue(opened.ids.isEmpty)
@@ -972,8 +975,11 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     }
 
     /// A message raised while the alert shows another waits until that one
-    /// is dismissed, and keeps its own title. Messages that wait together
-    /// under one title are shown together, a line each, in their order.
+    /// has closed, and keeps its own title. Messages that wait together
+    /// under one title are shown together, a line each, in their order. One
+    /// raised as the alert closes waits too: shown at once on the iPhone, it
+    /// was taken for closed with the one before, so nothing that waited for
+    /// OK waited for it.
     func testMessagesWaitForTheAlertAndKeepTheirTitles() {
         model.presentAlert("First", title: "One")
         model.presentAlert("Second", title: "Two")
@@ -988,6 +994,12 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             model.showError = false
             XCTAssertFalse(model.showError, "the next message was shown before the alert had closed")
         }
+
+        model.presentAlert("Fifth")
+        XCTAssertFalse(model.showError, "a message was shown while the alert before it still closed")
+        XCTAssertTrue(eventually(within: 10) { self.model.showError }, "the message raised as the alert closed was lost")
+        XCTAssertEqual(model.errorMessage, "Fifth")
+        model.showError = false
         XCTAssertFalse(eventually(within: 1) { self.model.showError }, "a message was shown twice")
     }
 

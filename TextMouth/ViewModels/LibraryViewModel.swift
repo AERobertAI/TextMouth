@@ -204,16 +204,15 @@ final class LibraryViewModel: ObservableObject {
     @Published var showError = false {
         didSet {
             if showError {
-                if Self.alertAndQuestionsTakeTurns { questionsWaitForAlert = true }
+                isAlertUp = true
             } else {
                 errorTitle = nil
-                bringWhatWaitsOnceClosed()
+                VoiceOverAnnouncer.afterSheetCloses { [weak self] in self?.alertHasClosed() }
             }
         }
     }
-    /// Whether an import question must wait for the alert, as on the iPhone
-    /// it does until a moment after the alert has closed.
-    @Published private(set) var questionsWaitForAlert = false
+    /// Whether the library alert shows or, for a moment more, still closes.
+    @Published private(set) var isAlertUp = false
     /// The messages the library alert has still to show, oldest first
     /// (`presentAlert(_:title:)`). Published, as the words shown are, so each
     /// message raised still has every window look at the alert again.
@@ -684,15 +683,18 @@ final class LibraryViewModel: ObservableObject {
     }
 
     /// Whether the alert and the import questions come up one at a time: on
-    /// the iPhone, which shows one thing over its screen. A second one asked
-    /// for would be refused, never seen and never heard (B85). On the Mac
-    /// each is a sheet of a window, and that window may be another, so
-    /// neither waits.
+    /// the iPhone, which shows one thing over its screen. Asked for together,
+    /// neither is shown, and one asked for over the other takes its place
+    /// (measured on iOS 27.2, B85). On the Mac each is a sheet of a window,
+    /// and that window may be another, so neither waits.
     #if os(iOS)
     private static let alertAndQuestionsTakeTurns = true
     #else
     private static let alertAndQuestionsTakeTurns = false
     #endif
+
+    /// Whether an import question must wait for the alert.
+    var questionsWaitForAlert: Bool { Self.alertAndQuestionsTakeTurns && isAlertUp }
 
     /// Whether an import asks something now: about a book that came in, or
     /// for the password of one, or a protected or large archive's question.
@@ -710,12 +712,22 @@ final class LibraryViewModel: ObservableObject {
     /// nothing while it still closes a sheet, and VoiceOver, which moves as
     /// one closes, would cut off words said at once (B85).
     func bringWhatWaitsOnceClosed() {
-        VoiceOverAnnouncer.afterSheetCloses { [weak self] in
-            guard let self else { return }
-            if questionsWaitForAlert, !showError { questionsWaitForAlert = false }
-            showWaitingAlerts()
-            tellWhatImportsLeft()
-        }
+        VoiceOverAnnouncer.afterSheetCloses { [weak self] in self?.bringWhatWaits() }
+    }
+
+    /// Takes the library alert as gone, a moment after it was closed, and
+    /// brings what waited for it.
+    private func alertHasClosed() {
+        guard !showError else { return }
+        isAlertUp = false
+        bringWhatWaits()
+    }
+
+    /// Shows the alert's next message, and says what imports have left to
+    /// tell, each unless it must still wait.
+    private func bringWhatWaits() {
+        showWaitingAlerts()
+        tellWhatImportsLeft()
     }
 
     /// Shows the oldest message that waits, unless the alert shows one
@@ -724,7 +736,7 @@ final class LibraryViewModel: ObservableObject {
     /// ZIP archive are listed: a hundred files refused together take two
     /// presses of OK, not a hundred.
     private func showWaitingAlerts() {
-        guard !showError, !(Self.alertAndQuestionsTakeTurns && isImportAsking),
+        guard !isAlertUp, !(Self.alertAndQuestionsTakeTurns && isImportAsking),
               let oldest = waitingAlerts.first else { return }
         let together = waitingAlerts.prefix { $0.title == oldest.title }
         waitingAlerts.removeFirst(together.count)
@@ -742,7 +754,7 @@ final class LibraryViewModel: ObservableObject {
     private var wordsWait: Bool {
         switch listenerPlace() {
         case .away: return true
-        case .library: return isImportAsking || showError || questionsWaitForAlert
+        case .library: return isImportAsking || isAlertUp
         case .elsewhere: return false
         }
     }
