@@ -319,6 +319,13 @@ struct LibraryView: View {
                 libraryContent
             }
         }
+        // The command belongs to the window even when its list changes.
+        .onChange(of: showTextInput, initial: true) { _, requested in
+            guard requested else { return }
+            showTextInput = false
+            textHub.request(folderPath: currentFolderPath, addsToReadingList: location.addsImportedBooksToReadingList)
+            textHub.showRequested()
+        }
         // Outside the list, so the window is followed while it is closed too.
         .background(WindowAccessor(
             onWindowFound: { window in
@@ -390,7 +397,8 @@ struct LibraryView: View {
             hasDisplayedBooks: !allBooks.isEmpty || feedID != nil
         )
 
-        VStack(spacing: 0) {
+        // Give the list and the sheets separate expressions to type-check.
+        let listWithToolbar = VStack(spacing: 0) {
             // While the library index cannot be read, keep that visible after
             // the recovery sheet closes, with a way back to its options.
             if libraryViewModel.indexRecovery != nil {
@@ -755,6 +763,8 @@ struct LibraryView: View {
             takesCommand: takesCommand,
             openShownSettings: { openFolderSettings(folderSettingsTarget) }
         ))
+
+        listWithToolbar
         // Library index recovery: presented at launch when library.json
         // cannot be read, and again from the recovery banner.
         .sheet(isPresented: $libraryViewModel.showIndexRecoveryOptions) {
@@ -852,12 +862,6 @@ struct LibraryView: View {
             moveSelectedBook: { moveSelectedBookInManualOrder(direction: $0) },
             changeReadingList: { changeReadingList($0, with: selectedBooks) }
         ))
-        .onChange(of: showTextInput, initial: true) {
-            guard showTextInput else { return }
-            showTextInput = false
-            textHub.request(folderPath: currentFolderPath, addsToReadingList: location.addsImportedBooksToReadingList)
-            textHub.showRequested()
-        }
         // Rename folder sheet, handed its folder, so it never opens empty.
         .sheet(item: $folderToRename) { folder in
             RenameFolderSheet(
