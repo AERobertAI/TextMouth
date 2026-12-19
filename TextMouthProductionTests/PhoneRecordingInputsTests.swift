@@ -125,6 +125,19 @@ final class PhoneRecordingInputsTests: XCTestCase {
         ))
     }
 
+    /// In the iOS branch, finishing the announcement must resume directly.
+    /// The Mac's timer and silent background gap would delay the book.
+    func testPhoneDoesNotWaitForTheSummaryEndCue() throws {
+        let reader = try source("ViewModels/ReaderViewModel+WhereAmI.swift")
+        let finish = try XCTUnwrap(reader.range(of: "func whereAmIAnnouncementFinished()"))
+        let phone = try XCTUnwrap(reader.range(of: "#if os(iOS)", range: finish.upperBound..<reader.endIndex))
+        let other = try XCTUnwrap(reader.range(of: "#else", range: phone.upperBound..<reader.endIndex))
+        let code = reader[phone.upperBound..<other.lowerBound]
+        XCTAssertTrue(code.contains("resumeAfterWhereAmIEndSound()"))
+        XCTAssertFalse(code.contains("afterWhereAmIEndSound {"))
+        XCTAssertFalse(code.contains("silentGapBegan"))
+    }
+
     /// Check the iPhone wiring without calling the sound server. Both
     /// event and preview use the same handoff, outside the book session.
     func testEffectsRespectTheEntireRecordingHold() throws {
