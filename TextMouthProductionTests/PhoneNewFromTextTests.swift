@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// New from Text… on the iPhone (FR85): what its screen starts with, each of
 /// the Mac's refusals in the Mac's words, when the screen opens and closes,
