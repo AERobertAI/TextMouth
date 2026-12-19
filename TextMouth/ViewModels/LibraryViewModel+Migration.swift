@@ -1136,10 +1136,13 @@ extension LibraryViewModel {
             try access.requireOnThisMac(book, reading: needed)
             stamp = FileStamp(of: book.bookFileURL)
             return try access.read(book.bookFileURL) {
-                try committedTextCache(
-                    of: book, force: force, adoptingTableCommas: adoptingTableCommas,
-                    reading: needed, access: access, pages: pages, isOpenInReader: isOpenInReader
-                )
+                // The external helper reports a failed start just like document damage.
+                try TextutilConversion.$distinguishesHelperFailure.withValue(true) {
+                    try committedTextCache(
+                        of: book, force: force, adoptingTableCommas: adoptingTableCommas,
+                        reading: needed, access: access, pages: pages, isOpenInReader: isOpenInReader
+                    )
+                }
             }
         } catch where DatalessFiles.isDownloadRefusal(error) {
             skips.record(book)
