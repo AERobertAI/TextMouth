@@ -26,13 +26,10 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 - `VoiceOverAnnouncer.collectingAnnouncements(during:)` returns what a synchronous call announced, instead of posting it.
   A move uses it to sort what it says (`PhoneMoveFeedback`) before anything is heard.
 - Words that should follow VoiceOver's speech go through `say`: the sheets' farewell words and a folder's arrival words.
-- What an import tells unasked goes through `ImportProgress.announceUnasked(_:)`, low on the iPhone and medium on the Mac.
-- Measured on iOS 27.2 in GitHub's simulator (B85):
-  - Of two announcements posted together, the first is cut off at once and only the second is heard, whatever their priorities.
-  - VoiceOver landing on the screen, as TextMouth opens from another app or a sheet closes, cuts off what is being announced, up to 1.8 seconds after the sheet has gone.
-  - `UIAccessibility.announcementDidFinishNotification` comes for an announcement SwiftUI posted, and says whether it was heard to its end.
-- `VoiceOverAnnouncer.whenDone(saying:_:)` gives that answer to the code that announced.
-  An import's words that were cut off are said again (`LibraryViewModel.say(_:)`); no other announcement's are.
+- `ImportProgress.announceUnasked(_:)` posts progress and results at low priority on the iPhone and medium on the Mac.
+  Even a low-priority announcement can be cut off by another or by VoiceOver landing on a screen after a sheet closes.
+  For [import results](state/imports.md#telling-how-an-import-ended), `LibraryViewModel.say(_:)` waits for the completion notice before posting more.
+  The start and quarter announcements get no retry.
 
 ## Book content: PhonePassagePolicy
 <!-- id: phone-passage-policy; keys: page turn, Read All, causesPageTurn, Follow in Braille, Move VoiceOver to the spoken paragraph, Cover chapter, accessibilityScroll; src: TextMouth/Phone/PhonePassagePolicy.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/SpokenSentencePolicy.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookTextView.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouthProductionTests/PhonePassagePolicyTests.swift -->

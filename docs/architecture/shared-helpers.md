@@ -233,9 +233,13 @@ Say or write a key through them rather than naming it again.
 ## VoiceOverAnnouncer
 <!-- id: voiceoverannouncer; keys: accessibility post, speech after sheet closes, VoiceOver speech, PhoneAnnouncementWait, whenDone; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/Base/TextMouthRuntime.swift -->
 
-VoiceOverAnnouncer (Services/VoiceOverAnnouncer.swift): every VoiceOver announcement, recorded instead in a process that hosts a test bundle (`TextMouthRuntime.hostsTestBundle`).
-`whenDone(saying:_:)` tells whether an announcement just made was said to its end, on an iPhone while VoiceOver runs (`PhoneAnnouncementWait`, which the reader's sheets use too, capped at 60 seconds); anywhere else it returns false.
-VoiceOverAnnouncer.announceAfterSheetCloses(_:from:), and AnnouncementAfterSheet for a sheet's owner, say what a sheet's work did VoiceOverAnnouncer.afterSheetDelay, 0.6 seconds, after the sheet closes, so the closing never cuts it off (REV11 F6).
+The default poster records announcements in a process hosting a test bundle (`TextMouthRuntime.hostsTestBundle`).
+On an iPhone running VoiceOver outside that host, `whenDone(saying:_:)` registers a wait before posting and returns true.
+Otherwise it returns false without calling back.
+`PhoneAnnouncementWait` matches the exact text and passes the completion flag to its caller, counting a timeout as success.
+An import waits 5 seconds plus 0.15 seconds per character, capped at 60 seconds.
+[Reader sheets](platforms-phone-reader.md#going-to-a-result-and-the-phones-words) set their own limit.
+`VoiceOverAnnouncer.announceAfterSheetCloses(_:from:)` and `AnnouncementAfterSheet` delay speech by `VoiceOverAnnouncer.afterSheetDelay` (0.6 seconds) to reduce interruptions.
 A subscription, the Move sheet's note of the items it left, Move to Library…, and the Remove question's Delete Download use them.
 The feed's own confirmations, Unsubscribe's, Delete Episode's, and Delete Feed's, wait the same way through afterSheetCloses(_:), as does the feed downloads section's Cancel, which moves VoiceOver's focus to the list first and speaks after it (REV13 items 1 and 3).
 

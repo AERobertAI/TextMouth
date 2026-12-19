@@ -69,14 +69,23 @@ The page marks a paragraph only while the book rests, since a mark that went wit
   So a test finds VoiceOver's place by moving: a move answered by "Current location" alone is read again by a move back and a move forward (`wordsWhereVoiceOverIs`), twice at most.
 - The service moves VoiceOver and reads its words, and has no call for a double tap or the two-finger double tap, so a paragraph's press, a part button's press, and Play from VoiceOver's place stay hand checks; the links test uses the element's own double tap instead.
 
+## Folder Settings and Feed Settings
+<!-- id: folder-settings-voiceover-tests; keys: FR87, focus, Done, Back, Feed Info; src: TextMouthiOSUITests/PhoneFolderSettingsVoiceOverUITests.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift; status: incomplete; issues: B104 -->
+
+`PhoneFolderSettingsVoiceOverUITests` needs the probe and sound permissions because it turns on VoiceOver and types during setup.
+Both tests check the bottom button before the row, so a failure at Done can leave the row untested.
+After Done from the bottom button, VoiceOver can land on Back (B104).
+The log prefixes are `VOPROBE folder-settings` and `VOPROBE feed-settings`.
+
 ## How an import ends, under VoiceOver
 <!-- id: import-end-voiceover; keys: ImportEndUITests, VOPROBE, VoiceOverUITestSupport, pressUnderVoiceOver, currentSpeech, announcementDidFinishNotification; src: TextMouthiOSUITests/ImportEndUITests.swift, TextMouthiOSUITests/VoiceOverUITestSupport.swift -->
 
 - `ImportEndUITests` has three tests that turn VoiceOver on, by the probe's rules, with `"classes": ["ImportEndUITests"]`, `"voiceover_probe": true`, and leave to sound for the third, which types.
   Their lines begin `VOPROBE import-finished`, `VOPROBE import-alert`, and `VOPROBE import-answered`.
-  - `testVoiceOverHearsThatAnArchiveFinished`: an archive sent at a cold launch, where VoiceOver's landing on the screen cuts off its end so it is said again.
+  - `testVoiceOverHearsThatAnArchiveFinished` checks that the last words after a cold launch include the archive's finish.
   - `testVoiceOverHearsTheAlertAndThenTheQuestion`: the alert's words, OK pressed, then the question's.
-  - `testVoiceOverHearsTheEndAfterTheAnswer`: the end of a second copy once Keep Both has closed the question about it, which is said again for the same reason.
-- `VoiceOverUITestSupport.swift` holds what the tests under VoiceOver share: `pressUnderVoiceOver`, a tap and then a double tap, and `listen`, what VoiceOver says by itself for some seconds.
+  - `testVoiceOverHearsTheEndAfterTheAnswer` checks for "Finished importing" in the last words after Keep Both.
+- In `VoiceOverUITestSupport.swift`, `pressUnderVoiceOver` taps, then double taps only if the tap did not activate the control.
+  `listen` samples what VoiceOver says without further input.
 - `currentSpeech` gives announcements back too, as the last thing VoiceOver was given to say: words it was cut off in count as said.
-  Whether they were heard is told only to the app, by `UIAccessibility.announcementDidFinishNotification`.
+  Only the app gets `UIAccessibility.announcementDidFinishNotification`, so these tests cannot establish whether VoiceOver finished or retried the announcement.
