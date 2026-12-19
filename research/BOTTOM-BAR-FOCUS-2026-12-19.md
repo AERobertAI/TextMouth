@@ -39,35 +39,44 @@ The run fits two explanations.
    VoiceOver's own move to Back was heard more than half a second after Done had gone, and may have undone a request that worked.
    The run didn't record when `onDismiss` came, so the order isn't known.
 
-[One post](https://developer.apple.com/forums/thread/739256) on Apple's forum tells of a notification that took VoiceOver first to an element of the new screen and then to the Back button.
-[Another](https://developer.apple.com/forums/thread/655359) says that `.layoutChanged` "does not reliably change the first focus"; Apple explained neither.
-
 ## What the branch does now
 
-On `feature/fr87-iphone-folder-settings-astra-check`, meant for 0.6.9, commit b085b01cf gives up the focus state for Settings (or Folder Settings or Feed Settings), New Folder and Sort.
+On `feature/fr87-iphone-folder-settings-astra-check`, commit b085b01cf gives up the focus state for Settings (or Folder Settings or Feed Settings), New Folder and Sort.
+0.6.9 may go without it: I have asked.
 
 - Each has an accessibility identifier instead (`PhoneLibraryFocus.BarButton`).
 - 0.35 seconds after the sheet has closed, `PhoneBarButtonFocus` looks for the `UIToolbar` item with that identifier, and takes the UIKit control under the middle of the item's frame.
 - It posts `.layoutChanged` with that control, once, as `PhoneFocusRegistry` does for the reader's controls.
 
-Nobody has heard it.
-It rests on SwiftUI passing the identifier to UIKit's item, which `PhoneBarButtonFocusTests` checks without VoiceOver.
+Nobody has heard it, and it rests on two things I haven't seen:
+
+- **A `UIToolbar` in the window still has the items.**
+  It doesn't draw them: in the accessibility tree my run kept, the buttons stand in an element named Toolbar, as large as the screen.
+  Another project's [report](https://github.com/callstack/agent-device/issues/5240) names that element `_UIFloatingBarContainerView`.
+  A [third project's](https://github.com/arnaudmaillet/core-platform-ios/issues/562) says that on iOS 27 a toolbar's glass is outside the `UIToolbar`'s view tree.
+- **SwiftUI gives the item the identifier.**
+
+`PhoneBarButtonFocusTests` checks both without VoiceOver, and lists every view of the window if it fails.
 If no control is found, nothing is asked, and VoiceOver stays on Back.
 
 ## The ways to try
 
-The scratch test in the appendix goes through these by name:
+The scratch test in the appendix looks for the button in three places, writes what it finds in each, and uses the first view found:
+
+- `toolbar`: the branch's, by the item of a `UIToolbar` in the window.
+- `any item`: by that item, or the one among the `toolbarItems` the screen gave its navigation controller, whichever view draws it.
+- `identifier`: by a view's own identifier, with no item, which would serve a navigation bar too.
+
+Then it asks for VoiceOver's focus in these ways:
 
 - `none`: asks for nothing, to show where VoiceOver goes by itself.
-- `control`: what the branch does.
+- `control`: as the branch asks.
 - `control-now`: the same, the moment the sheet has closed.
   If it works, VoiceOver might land once, with no stop on Back.
 - `screen-now`: `.screenChanged` with the control, the moment the sheet has closed.
   It says where to start on a new screen, so it might replace VoiceOver's own move.
 - `screen`: the same after 0.35 seconds.
-- `marked`: `.layoutChanged` with the first view whose own identifier is the button's.
-  It is less code, if UIKit gives the view its item's identifier.
-- `item`: `.layoutChanged` with the `UIBarButtonItem` itself, less code still, if VoiceOver takes the item for its button.
+- `item`: `.layoutChanged` with the `UIBarButtonItem` itself, the least code, if VoiceOver takes the item for its button.
 
 Three more are not written:
 
@@ -94,7 +103,7 @@ Three more are not written:
 ## The same fault elsewhere
 
 By reading, Add Bookmark in the Bookmarks sheet (`PhoneBookmarksSheet.swift`) should fail alike: it is a `Label` in the navigation bar, given focus by `accessibilityFocused`.
-`PhoneBarButtonFocus` looks only in a `UIToolbar`, so it can't help there.
+`PhoneBarButtonFocus` looks only in a `UIToolbar`, so it can't help there; finding a view by its own identifier could.
 
 ## Appendix: the scratch test
 
@@ -103,32 +112,24 @@ It type-checks beside the files of a9c5a053c, and has never run.
 ### The app's side
 
 In `TextMouth/Platform/iOS/Views/PhoneBarButtonFocus.swift`, this takes the place of `focus(on:)`.
-With no ways given it does what the branch does.
+With no ways given it asks as the branch does.
 
 ```swift
     static func focus(on identifier: String) {
-        // SCRATCH: with no ways given, what the branch does, to the letter; else each request uses the next way.
+        // SCRATCH: each request uses the next way; with none given, every request is the branch's, "control".
         let way = scratchWays[min(scratchRound, scratchWays.count - 1)]
         scratchRound += 1
         let delay = way.hasSuffix("-now") ? 0 : PhoneListFocus.settleDelay
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-            scratchNote(way, identifier)
-            switch way.replacingOccurrences(of: "-now", with: "") {
-            case "marked":
-                guard let view = scratchView(marked: identifier) else { return }
-                UIAccessibility.post(notification: .layoutChanged, argument: view)
-            case "item":
-                guard let item = scratchItem(marked: identifier) else { return }
-                UIAccessibility.post(notification: .layoutChanged, argument: item)
-            case "screen":
-                guard let control = control(marked: identifier) else { return }
-                UIAccessibility.post(notification: .screenChanged, argument: control)
-            case "none":
-                return
-            default:
-                guard let control = control(marked: identifier) else { return }
-                UIAccessibility.post(notification: .layoutChanged, argument: control)
+            let found = scratchFound(identifier)
+            scratchNote(way, identifier, found: found)
+            let target: NSObject? = switch way {
+            case "none": nil
+            case "item": scratchItem(marked: identifier)
+            default: found.lazy.compactMap { $0.view }.first
             }
+            guard let target else { return }
+            UIAccessibility.post(notification: way.hasPrefix("screen") ? .screenChanged : .layoutChanged, argument: target)
         }
     }
 
@@ -148,27 +149,63 @@ With no ways given it does what the branch does.
         [view] + view.subviews.flatMap { scratchViews($0) }
     }
 
-    /// SCRATCH: the first view whose own identifier is `identifier`.
-    private static func scratchView(marked identifier: String) -> UIView? {
-        scratchWindows.flatMap { scratchViews($0) }.first { $0.accessibilityIdentifier == identifier }
+    /// SCRATCH: the items of every `UIToolbar` in the windows, where the branch looks.
+    private static var scratchToolbarItems: [UIBarButtonItem] {
+        scratchWindows.flatMap { toolbars(under: $0) }.flatMap { $0.items ?? [] }
     }
 
-    /// SCRATCH: the bar's item marked `identifier`.
+    /// SCRATCH: the items the screen on top of each navigation controller gave its bottom bar, whichever view draws them.
+    private static var scratchScreenItems: [UIBarButtonItem] {
+        scratchWindows.compactMap(\.rootViewController)
+            .flatMap { Array(sequence(first: $0, next: \.presentedViewController)) }
+            .flatMap { scratchScreenItems(under: $0) }
+    }
+
+    /// SCRATCH: the same, for `controller` and the controllers under it.
+    private static func scratchScreenItems(under controller: UIViewController) -> [UIBarButtonItem] {
+        ((controller as? UINavigationController)?.topViewController?.toolbarItems ?? [])
+            + controller.children.flatMap { scratchScreenItems(under: $0) }
+    }
+
+    /// SCRATCH: the bar's item marked `identifier`, from either place.
     private static func scratchItem(marked identifier: String) -> UIBarButtonItem? {
-        scratchWindows.flatMap { toolbars(under: $0) }.flatMap { $0.items ?? [] }.first { $0.accessibilityIdentifier == identifier }
+        (scratchToolbarItems + scratchScreenItems).first { $0.accessibilityIdentifier == identifier }
     }
 
-    /// SCRATCH: what each way finds, on the window's identifier, where the test reads it.
-    private static func scratchNote(_ way: String, _ identifier: String) {
+    /// SCRATCH: the control under the middle of the item marked `identifier`, in whichever window shows it.
+    private static func scratchControl(marked identifier: String) -> UIControl? {
+        guard let item = scratchItem(marked: identifier) else { return nil }
+        return scratchWindows.lazy.compactMap { window -> UIControl? in
+            guard let frame = item.frame(in: window),
+                  let touched = window.hitTest(CGPoint(x: frame.midX, y: frame.midY), with: nil)
+            else { return nil }
+            return sequence(first: touched, next: \.superview).lazy.compactMap { $0 as? UIControl }.first
+        }.first
+    }
+
+    /// SCRATCH: what each lookup finds for the button marked `identifier`: the branch's, by a `UIToolbar`'s item; by the
+    /// item from either place; and by the view's own identifier. The first that finds a view is the one VoiceOver is given.
+    private static func scratchFound(_ identifier: String) -> [(lookup: String, view: UIView?)] {
+        [
+            ("toolbar", control(marked: identifier)),
+            ("any item", scratchControl(marked: identifier)),
+            ("identifier", scratchWindows.flatMap { scratchViews($0) }.first { $0.accessibilityIdentifier == identifier }),
+        ]
+    }
+
+    /// SCRATCH: what each lookup found, on every window's identifier, where the test reads it.
+    private static func scratchNote(_ way: String, _ identifier: String, found: [(lookup: String, view: UIView?)]) {
         /// A view's class, spoken name, whether VoiceOver takes it for an element, and place.
         func name(_ view: UIView?) -> String {
             guard let view else { return "none" }
             return "\(type(of: view)) \"\(view.accessibilityLabel ?? "nil")\" element \(view.isAccessibilityElement) \(view.convert(view.bounds, to: nil))"
         }
-        let bars = scratchWindows.flatMap { toolbars(under: $0) }
-        let items = bars.flatMap { $0.items ?? [] }.map { "\($0.accessibilityIdentifier ?? "nil")/\($0.accessibilityLabel ?? "nil")" }
-        let note = "way \(way); control \(name(control(marked: identifier))); marked \(name(scratchView(marked: identifier))); "
-            + "item \(scratchItem(marked: identifier) != nil); bars \(bars.count); items \(items)"
+        /// Each item's identifier and spoken name.
+        func names(_ items: [UIBarButtonItem]) -> [String] {
+            items.map { "\($0.accessibilityIdentifier ?? "nil")/\($0.accessibilityLabel ?? "nil")" }
+        }
+        let note = (["way \(way)"] + found.map { "by \($0.lookup): \(name($0.view))" }
+            + ["toolbars' items \(names(scratchToolbarItems))", "screens' items \(names(scratchScreenItems))"]).joined(separator: "; ")
         for window in scratchWindows { window.accessibilityIdentifier = note }
     }
 ```
@@ -181,7 +218,7 @@ They use Sort at the top of the Library, which needs no book and no typing.
 ```swift
     /// SCRATCH: every way once, with what VoiceOver does when nothing is asked of it first.
     func testScratchEachWayBackToSort() throws {
-        try tryWays(["none", "control", "control-now", "screen-now", "screen", "marked", "item"])
+        try tryWays(["none", "control", "control-now", "screen-now", "screen", "item"])
     }
 
     /// SCRATCH: the four ways that differ only in when and how they ask, again, in another order.
