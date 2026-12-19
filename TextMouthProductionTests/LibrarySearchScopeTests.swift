@@ -438,6 +438,25 @@ final class LibrarySearchScopeModelTests: XCTestCase {
         XCTAssertTrue(group.heading.hasPrefix("Episode 12, from Orchard Radio"), "Actual: \(group.heading)")
     }
 
+    /// A match with a time says it in Search in Book's words, after its
+    /// place and before its book (DR04); one without a time says what it
+    /// always has.
+    func testATimedMatchSaysItsTimeAsSearchInBookDoes() {
+        let oak = makeSearchBook("Oak")
+        var match = BookSearchResult(
+            chapterIndex: 2, characterOffset: 0, matchedText: "needle", contextSnippet: "a needle", globalOffset: 0
+        )
+        match.locationTitle = "Chapter 3"
+        let untimed = LibrarySearchMatchRow(book: oak, match: match, ordinal: 1)
+        XCTAssertEqual(untimed.spokenLabel, "a needle, Chapter 3, in Oak")
+        match.time = 3_825
+        let timed = LibrarySearchMatchRow(book: oak, match: match, ordinal: 1)
+        XCTAssertEqual(
+            timed.spokenLabel, "a needle, Chapter 3, at 1 hour, 3 minutes, 45 seconds, in Oak",
+            "Actual: \(timed.spokenLabel)"
+        )
+    }
+
     /// The "Search in" choices name the folder or view the Library shows.
     func testTheChoicesNameThePlaceShown() {
         let view = LibrarySearchPlace(kind: .view(listed: []), name: "Unopened")

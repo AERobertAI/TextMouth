@@ -52,9 +52,16 @@ struct LibrarySearchMatchRow: Identifiable, Equatable, Sendable {
     let ordinal: Int
 
     /// What the row says: the match in its context, where it is, and the
-    /// book's title.
+    /// book's title. A match that has a time, one in a transcript (DR04),
+    /// says it as Search in Book does, in Search in Book's own label
+    /// (`BookSearchResult.timedLabel`), before the title.
     var spokenLabel: String {
-        LibrarySearchWording.matchLabel(context: match.contextSnippet, location: match.locationTitle, bookTitle: book.spokenTitle)
+        if let timed = match.timedLabel {
+            return LibrarySearchWording.matchLabel(context: timed, location: nil, bookTitle: book.spokenTitle)
+        }
+        return LibrarySearchWording.matchLabel(
+            context: match.contextSnippet, location: match.locationTitle, bookTitle: book.spokenTitle
+        )
     }
 }
 
