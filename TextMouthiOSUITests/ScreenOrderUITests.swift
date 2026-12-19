@@ -157,6 +157,35 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         }
     }
 
+    /// Only the screen can prove the switch reveals the editor, that
+    /// selecting an event changes the right row, and that the adjustable
+    /// control exposes seconds instead of a percentage.
+    func testRestartGestureRevealsTheStepsAndSpeaksTheWindowInSeconds() throws {
+        let app = try launch(sendingTheBook: false)
+        tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
+        let enable = app.switches["Enable restart-timer gesture"]
+        try scrollToTheRun(from: enable, through: enable, in: app)
+        XCTAssertEqual(enable.value as? String, "0")
+        let first = app.buttons["Step 1"]
+        XCTAssertFalse(first.exists)
+        enable.tap()
+        try scrollToTheRun(from: first, through: first, in: app)
+        XCTAssertEqual(first.value as? String, "Previous track")
+        tap(first, until: app.navigationBars["Step 1"], in: app, what: "Step 1")
+        XCTAssertTrue(app.buttons["Previous track"].isSelected)
+        app.buttons["Next track"].tap()
+        XCTAssertTrue(app.navigationBars["Step 1"].waitForNonExistence(timeout: Self.patience))
+        XCTAssertEqual(first.value as? String, "Next track")
+
+        let elements = try elementsScrolling(in: app)
+        assertOrder([
+            "Step 1", "Remove step 1", "Step 2", "Remove step 2", "Step 3", "Remove step 3",
+            "Add gesture step", "Current pattern: Next track, then Previous track, then Previous track",
+            "Gesture time window",
+        ], in: elements)
+        XCTAssertEqual(elements.first { $0.label == "Gesture time window" }?.value, "2 seconds")
+    }
+
     /// Settings passes Apple's audit, as it first appears, scrolled to the top.
     func testSettingsPassesTheAudit() throws {
         let app = try launch(sendingTheBook: false)
