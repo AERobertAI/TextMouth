@@ -75,6 +75,8 @@ struct ImportDecision: Identifiable {
         /// importing an audiobook" is on (FR05): transcribe it, or not now.
         /// Asked after the import's own questions, as the last of them.
         case transcriptionOffer(TranscriptionOffer)
+        /// One launch offer, regardless of how many editors were open.
+        case textDrafts([TextDraft])
     }
 
     /// An audiobook just imported, which TextMouth offers to transcribe
@@ -163,7 +165,7 @@ struct ImportDecision: Identifiable {
                 transcriptOutcome: duplicate.transcriptOutcome,
                 finishedWords: duplicate.finishedWords
             ))
-        case .originalFile, .transcriptionOffer:
+        case .originalFile, .transcriptionOffer, .textDrafts:
             // Neither holds a book's paths: an original file is outside
             // the library, and an offer names its book by ID.
             break
@@ -186,7 +188,7 @@ struct ImportDecision: Identifiable {
             return duplicate.book.id
         case .originalFile(let original):
             return original.bookID
-        case .zipFolder:
+        case .zipFolder, .textDrafts:
             return nil
         case .transcriptionOffer(let offer):
             return offer.bookID
@@ -210,6 +212,8 @@ enum ImportDecisionAnswer: Equatable {
     case createFolder(named: String)
     /// An audiobook just imported: transcribe it (FR05).
     case transcribe
+    /// Return to the editors found at launch, newest first.
+    case continueDrafts
     /// Any question: the sheet's Cancel, Keep, No Thanks, or Not Now, which
     /// Escape presses too. A duplicate's new copy is discarded, an original
     /// file is kept, a ZIP archive's books stay where they are, and an
@@ -223,7 +227,7 @@ enum ImportDecisionAnswer: Equatable {
              (.replaceExisting, .duplicate), (.keepBoth, .duplicate),
              (.deleteOriginal, .originalFile),
              (.createFolder, .zipFolder),
-             (.transcribe, .transcriptionOffer):
+             (.transcribe, .transcriptionOffer), (.continueDrafts, .textDrafts):
             return true
         default:
             return false
@@ -308,6 +312,10 @@ struct ImportDecisionWording: Equatable {
         case .zipFolder(let batch):
             title = Self.counted(Self.zipFolderTitle, position: position, total: total)
             message = Self.zipFolderMessage(count: batch.books.count, archive: batch.archiveURL.lastPathComponent)
+            originalFile = nil
+        case .textDrafts:
+            title = Self.counted(TextInputWording.windowTitle, position: position, total: total)
+            message = TextInputWording.continueQuestion
             originalFile = nil
         case .transcriptionOffer(let offer):
             title = Self.counted(TranscriptionWording.offerQuestionTitle, position: position, total: total)

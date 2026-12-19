@@ -26,6 +26,7 @@ struct PhoneImportQuestion: Equatable, Identifiable {
             case cancel
             case createFolder
             case transcribe
+            case continueDrafts
         }
 
         /// The Mac's title, which is the button's label, and its hint.
@@ -45,6 +46,7 @@ struct PhoneImportQuestion: Equatable, Identifiable {
             case .cancel: return .cancel
             case .createFolder: return .createFolder(named: folderName)
             case .transcribe: return .transcribe
+            case .continueDrafts: return .continueDrafts
             }
         }
     }
@@ -94,6 +96,13 @@ struct PhoneImportQuestion: Equatable, Identifiable {
             ]
             suggestedFolderName = batch.suggestedFolderName
             duplicateTitle = nil
+        case .textDrafts:
+            choices = [
+                Choice(words: .continueDrafts, action: .continueDrafts),
+                Choice(words: .laterDrafts, action: .cancel),
+            ]
+            suggestedFolderName = nil
+            duplicateTitle = nil
         case .transcriptionOffer:
             // "Transcribe", then "Not Now": the Mac's row, the default first.
             choices = [
@@ -132,7 +141,7 @@ struct PhoneImportQuestion: Equatable, Identifiable {
     static func automaticAnswer(for kind: ImportDecision.Kind) -> ImportDecisionAnswer? {
         switch kind {
         case .originalFile: return .cancel
-        case .duplicate, .zipFolder, .transcriptionOffer: return nil
+        case .duplicate, .zipFolder, .transcriptionOffer, .textDrafts: return nil
         }
     }
 

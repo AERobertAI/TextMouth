@@ -85,6 +85,9 @@ struct PhoneImportQuestionSheet: View {
             .navigationBarTitleDisplayMode(.inline)
         }
         .interactiveDismissDisabled(true)
+        // Give the question's own safe answer, including Not Now for
+        // draft recovery. A swipe must never just clear the sheet.
+        .accessibilityAction(.escape) { give(.cancel) }
         // A failure is for the name it was given: a new name clears it.
         .onChange(of: folderName) { failureMessage = nil }
         .task(id: question.decisionID) {

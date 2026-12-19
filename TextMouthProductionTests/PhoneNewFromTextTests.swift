@@ -256,6 +256,60 @@ final class PhoneNewFromTextTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(TextDraft.self, from: bytes), newer)
     }
 
+    /// Two windows ask for a scan. Only one question follows the existing
+    /// import. Not Now changes no bytes, and the next launch reopens both
+    /// editors in order without replacing an editor already on screen.
+    func testOneRecoveryOfferAndTwoEditors() async throws {
+        let store = TextDraftStore(folder: try makeSandboxDirectory("TextDraftLaunch"))
+        let first = TextDraft(title: "A", author: "", text: "A", folderPath: "Gone", addsToReadingList: false)
+        var second = first
+        second.id = UUID()
+        second.title = "B"
+        second.folderPath = "Notes"
+        second.modified = first.modified.addingTimeInterval(1)
+        for draft in [first, second] { store.write(draft) { XCTFail($0) } }
+        for answer in [ImportDecisionAnswer.cancel, .continueDrafts] {
+            let library = emptyLibrary()
+            library.library.folders = [BookFolder(name: "Notes")]
+            let earlier = ImportDecision(
+                kind: .transcriptionOffer(.init(bookID: UUID(), bookTitle: "Earlier", audioSeconds: nil)),
+                request: ImportRequest()
+            )
+            library.ask(earlier)
+            library.textDrafts.scan(in: library, store: store)
+            library.textDrafts.scan(in: library, store: store)
+            let offered = await eventually(timeout: 5) { library.importDecisions.waiting.count == 2 }
+            XCTAssertTrue(offered)
+            XCTAssertEqual(library.importDecisions.current?.id, earlier.id)
+            library.answerCurrentImportDecision(.cancel)
+            let question = try XCTUnwrap(library.importDecisions.current)
+            let words = try XCTUnwrap(library.currentImportDecisionWording)
+            let phone = try XCTUnwrap(PhoneImportQuestion(decision: question, wording: words))
+            XCTAssertEqual(phone.message, "Continue editing your unsaved text?")
+            XCTAssertEqual(phone.choices.map { $0.answer(folderName: "") }, [.continueDrafts, .cancel])
+            XCTAssertNil(PhoneImportQuestion.automaticAnswer(for: question.kind))
+            library.answerCurrentImportDecision(answer)
+            XCTAssertTrue(library.importDecisions.isEmpty)
+            let hub = PhoneNewFromTextHub()
+            library.textDrafts.present(in: hub)
+            if answer == .cancel {
+                XCTAssertNil(hub.model)
+            } else {
+                XCTAssertEqual(hub.model?.draftID, second.id)
+                XCTAssertEqual(hub.model?.folderPath, "Notes")
+                library.textDrafts.present(in: hub)
+                XCTAssertEqual(hub.model?.draftID, second.id)
+                hub.model = nil
+                hub.screenClosed(in: library)
+                library.textDrafts.present(in: hub)
+                XCTAssertEqual(hub.model?.draftID, first.id)
+                XCTAssertEqual(hub.model?.folderPath, "")
+            }
+            let unchanged = await store.recover()
+            XCTAssertEqual(unchanged, [second, first])
+        }
+    }
+
     // MARK: - The Add to Library Sheet
 
     /// The Mac lists New from Text… third, after Import Folder… and before

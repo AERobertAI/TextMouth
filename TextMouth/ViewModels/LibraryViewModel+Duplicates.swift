@@ -133,25 +133,27 @@ extension LibraryViewModel {
     /// A draft or take can go only after the package and its row are
     /// durable. A duplicate transfers the completion to the question, which
     /// may keep a different ID. The import queue never waits for a person.
+    @discardableResult
     func addAuthoredBook(
         _ book: Book,
         request: ImportRequest,
         finishedWords: ImportEndWords? = nil,
         waiting: @MainActor () -> Void = {},
         completion: @escaping @MainActor @Sendable (Result<Book, Error>) -> Void
-    ) {
+    ) -> Bool {
         var request = request
         request.authoredResult = completion
         if duplicateMatch(for: book) != nil {
             addBookCheckingDuplicate(book, request: request, finishedWords: finishedWords)
             waiting()
-            return
+            return false
         }
         guard listImportedBook(book), LibraryPersistenceService.saveAndWait(library) else {
             completion(.failure(DuplicateReplacement.IndexNotSaved()))
-            return
+            return false
         }
         completion(.success(book))
+        return true
     }
 
     /// Marks the package of `book`, a duplicate's new copy, as waiting for
@@ -358,6 +360,15 @@ extension LibraryViewModel {
             return settle(original, of: decision, with: answer)
         case .zipFolder(let batch):
             return settle(batch, of: decision, with: answer)
+        case .textDrafts(let drafts):
+            importDecisions.settleCurrent()
+            if answer == .continueDrafts {
+                for draft in drafts {
+                    let editor = NewFromTextModel(draft: draft.restored(in: library.folders))
+                    textDrafts.reopen(editor, from: decision.request.origin, in: self)
+                }
+            }
+            return .success(nil)
         case .transcriptionOffer(let offer):
             return settle(offer, of: decision, with: answer)
         }
@@ -417,7 +428,7 @@ extension LibraryViewModel {
             importDecisions.settleCurrent()
             decision.request.authoredResult?(.failure(ImportCancelled()))
             return .success(nil)
-        case .deleteOriginal, .createFolder, .transcribe:
+        case .deleteOriginal, .createFolder, .transcribe, .continueDrafts:
             // A duplicate does not take these (`ImportDecisionAnswer.fits`).
             return .success(nil)
         }
@@ -1037,7 +1048,7 @@ extension LibraryViewModel {
             decision.request.authoredResult?(.failure(ImportCancelled()))
         case .zipFolder(let batch):
             noteReadingListAdditions(batch, for: decision)
-        case .originalFile, .transcriptionOffer:
+        case .originalFile, .transcriptionOffer, .textDrafts:
             break
         }
     }

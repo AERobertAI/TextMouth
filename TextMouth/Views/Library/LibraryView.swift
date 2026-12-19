@@ -216,6 +216,8 @@ struct LibraryView: View {
     /// File > New from Text... can present the sheet through the router
     /// whichever window is key (TODO A05).
     @Binding var showTextInput: Bool
+    /// Each Library window can have an independent text draft.
+    @StateObject private var textHub = PhoneNewFromTextHub()
     let onOpenBook: (Book) -> Void
     /// What VoiceOver calls the View pop-up, whose items are the names of
     /// the views it offers. Until October 30, 2026 it was a segmented picker
@@ -850,24 +852,13 @@ struct LibraryView: View {
             moveSelectedBook: { moveSelectedBookInManualOrder(direction: $0) },
             changeReadingList: { changeReadingList($0, with: selectedBooks) }
         ))
-        .sheet(isPresented: $showTextInput) {
-            TextInputView(
-                onAdd: { title, author, text in
-                    // Made at the Reading List, the book joins it, and goes
-                    // to the folder this window showed last (FR09).
-                    libraryViewModel.createBookFromText(
-                        title: title,
-                        author: author,
-                        text: text,
-                        toFolder: currentFolderPath,
-                        from: ImportOrigin(window: hostWindow),
-                        addingToReadingList: location.addsImportedBooksToReadingList
-                    )
-                    showTextInput = false
-                },
-                onCancel: { showTextInput = false }
-            )
+        .onChange(of: showTextInput, initial: true) {
+            guard showTextInput else { return }
+            showTextInput = false
+            textHub.request(folderPath: currentFolderPath, addsToReadingList: location.addsImportedBooksToReadingList)
+            textHub.showRequested()
         }
+        .modifier(TextDraftPresentation(library: libraryViewModel, hub: textHub, window: hostWindow))
         // Rename folder sheet, handed its folder, so it never opens empty.
         .sheet(item: $folderToRename) { folder in
             RenameFolderSheet(

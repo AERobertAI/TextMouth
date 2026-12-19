@@ -1168,7 +1168,8 @@ extension LibraryViewModel {
 
     /// Create a new book from user-entered text (paste/type). The package is
     /// staged and published like every import's, so a failure leaves nothing
-    /// in the library and is told through the same alert. The Library window
+    /// in the library. A submitted editor returns with its fields intact
+    /// and the reason, even if the draft itself could not be written. The Library window
     /// `origin` asks the duplicate question, if one arises (TODO I01). With
     /// `addingToReadingList`, as at the Reading List, the book joins the
     /// end of the reading list (FR09). The import overlay names the book by
@@ -1179,7 +1180,8 @@ extension LibraryViewModel {
         text: String,
         toFolder folderPath: String = "",
         from origin: ImportOrigin? = nil,
-        addingToReadingList: Bool = false
+        addingToReadingList: Bool = false,
+        editor: NewFromTextModel? = nil
     ) {
         let bookTitle = TextImportPolicy.resolvedTitle(title)
         let fileName = TextImportPolicy.textFilename(for: bookTitle)
@@ -1207,15 +1209,38 @@ extension LibraryViewModel {
                     // in the library, not before a duplicate's question is
                     // answered (B69).
                     let finishedWords = self.importProgress.endHoldingAnnouncement(.book)
-                    if self.addBookCheckingDuplicate(imported.book, request: request, finishedWords: finishedWords) {
-                        self.save()
+                    let added = self.addAuthoredBook(
+                        imported.book, request: request, finishedWords: finishedWords
+                    ) { [weak self] outcome in
+                        switch outcome {
+                        case .success:
+                            editor?.retire()
+                        case .failure(let error):
+                            self?.returnText(editor, from: origin, error: error)
+                        }
+                    }
+                    if added {
                         self.tell(finishedWords, of: [imported.book], request: request)
                     }
                 }
             } catch {
-                DispatchQueue.main.async { self.presentImportError(error) }
+                DispatchQueue.main.async {
+                    self.importProgress.clear()
+                    self.returnText(editor, from: origin, error: error)
+                }
             }
         }
+    }
+
+    /// Cancel on a duplicate gives up only the published copy. Return to
+    /// the original text just as after a failed write, without a second alert.
+    private func returnText(_ editor: NewFromTextModel?, from origin: ImportOrigin?, error: Error) {
+        guard let editor else {
+            presentImportError(error)
+            return
+        }
+        editor.saveFailure = error.localizedDescription
+        textDrafts.reopen(editor, from: origin, in: self)
     }
 
     /// Import one or more files from URLs into the specified folder. A

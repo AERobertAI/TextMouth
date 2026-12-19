@@ -134,6 +134,13 @@ struct ImportDecisionSheet: View {
                 Spacer()
                 choiceButton(.declineFolder, shortcut: .cancelAction, answer: .cancel)
             }
+        case .textDrafts:
+            HStack {
+                choiceButton(.continueDrafts, shortcut: .defaultAction, answer: .continueDrafts)
+                    .firstQuestionControl($firstControlFocused, movingVoiceOver: takesFocus, after: voiceOverDelay)
+                Spacer()
+                choiceButton(.laterDrafts, shortcut: .cancelAction, answer: .cancel)
+            }
         case .transcriptionOffer:
             OperationFailureNotice(message: failureMessage)
             HStack {
@@ -230,6 +237,24 @@ struct ImportDecisionChoiceWording: Equatable {
     let title: String
     /// What choosing it does.
     let hint: String
+
+    /// Launch recovery opens the editors without submitting any books.
+    static var continueDrafts: ImportDecisionChoiceWording {
+        ImportDecisionChoiceWording(
+            title: BookTextEditWording.continueTitle,
+            // Translators: VoiceOver hint of Continue after TextMouth finds unsaved books typed or pasted in New from Text.
+            hint: InterfaceText.line("textInput.continueHint", "Opens your drafts, newest first.")
+        )
+    }
+
+    /// Escape leaves every file intact.
+    static var laterDrafts: ImportDecisionChoiceWording {
+        ImportDecisionChoiceWording(
+            title: TranscriptionWording.offerNotNowTitle,
+            // Translators: VoiceOver hint of Not Now when offered unsaved text at launch.
+            hint: InterfaceText.line("textInput.laterHint", "Asks again next time TextMouth opens.")
+        )
+    }
 
     /// A duplicate: keep both copies.
     static var keepBoth: ImportDecisionChoiceWording {

@@ -130,6 +130,91 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         }
     }
 
+    /// A file where the folder should be makes publishing fail even
+    /// under a privileged test host. Retry without retyping anything.
+    @MainActor
+    func testBlockedFolderReturnsEditorUntilIndexed() throws {
+        let library = emptyLibrary()
+        let store = TextDraftStore(folder: try makeSandboxDirectory("BlockedText"))
+        let blocker = TextMouthPaths.libraryDir.appendingPathComponent(folderPath)
+        try Data([1]).write(to: blocker)
+        let hub = PhoneNewFromTextHub()
+        let screen = NewFromTextModel(folderPath: folderPath, addsToReadingList: true)
+        hub.model = screen
+        screen.watch(in: store)
+        screen.title = "  Meeting  "
+        screen.author = "R. Patel"
+        screen.text = "Receipt 2\n\nPaid in full."
+        let token = library.textDrafts.ready.sink { _ in library.textDrafts.present(in: hub) }
+        defer { token.cancel() }
+        var covered = true
+        library.isScreenCovered = { covered }
+        hub.add(screen)
+        XCTAssertTrue(hub.screenClosed(in: library))
+        waitForQueuedImports(in: library)
+        store.drain()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.file(screen.draftID).path))
+        XCTAssertTrue(library.library.books.isEmpty)
+        XCTAssertNil(hub.model)
+        XCTAssertFalse(library.canReturnToText)
+        covered = false
+        XCTAssertTrue(eventually(within: Self.patience) { hub.model != nil })
+        let returned = try XCTUnwrap(hub.model)
+        XCTAssertTrue(returned === screen)
+        XCTAssertFalse(try XCTUnwrap(returned.saveFailure).isEmpty)
+        XCTAssertEqual(returned.title, "  Meeting  ")
+        XCTAssertEqual(returned.author, "R. Patel")
+        XCTAssertEqual(returned.text, "Receipt 2\n\nPaid in full.")
+        XCTAssertEqual(returned.folderPath, folderPath)
+        XCTAssertTrue(returned.addsToReadingList)
+
+        try FileManager.default.removeItem(at: blocker)
+        hub.add(returned)
+        XCTAssertTrue(hub.screenClosed(in: library))
+        waitForQueuedImports(in: library)
+        store.drain()
+        let book = try XCTUnwrap(library.library.books.first)
+        let index = try LibraryPersistenceService.decodeIndex(from: Data(contentsOf: TextMouthPaths.libraryIndexFile))
+        XCTAssertEqual(index.books.first?.id, book.id)
+        XCTAssertEqual(try writtenText(of: book), returned.text)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.file(screen.draftID).path))
+    }
+
+    /// Cancel Import cannot withdraw the typed book's question. Its own
+    /// Cancel returns the text. Keeping the copy after retry retires it.
+    @MainActor
+    func testDuplicateDraftOutlivesBatchCancelAndQuestionCancel() throws {
+        keepDeletionsOutOfTheTrash()
+        let library = emptyLibrary()
+        let store = TextDraftStore(folder: try makeSandboxDirectory("DuplicateText"))
+        let hub = PhoneNewFromTextHub()
+        let screen = NewFromTextModel(folderPath: folderPath)
+        hub.model = screen
+        screen.watch(in: store)
+        screen.text = "A typed duplicate."
+        try addBook(title: "Earlier", text: screen.text, to: library)
+        waitForQueuedImports(in: library)
+        let token = library.textDrafts.ready.sink { _ in library.textDrafts.present(in: hub) }
+        defer { token.cancel() }
+        for answer in [ImportDecisionAnswer.cancel, .keepBoth] {
+            hub.add(screen)
+            XCTAssertTrue(hub.screenClosed(in: library))
+            waitForQueuedImports(in: library)
+            let question = try XCTUnwrap(library.importDecisions.current)
+            library.cancelImports()
+            XCTAssertEqual(library.importDecisions.current?.id, question.id)
+            store.drain()
+            XCTAssertTrue(FileManager.default.fileExists(atPath: store.file(screen.draftID).path))
+            XCTAssertEqual(library.answerCurrentImportDecision(answer), .success(nil))
+            if answer == .cancel {
+                XCTAssertTrue(eventually(within: Self.patience) { hub.model === screen })
+            }
+        }
+        store.drain()
+        XCTAssertEqual(library.library.books.count, 2)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.file(screen.draftID).path))
+    }
+
     // MARK: - The Book
 
     /// The book has the title, the author, and the text typed, is a text

@@ -253,6 +253,16 @@ final class LibraryViewModel: ObservableObject {
     /// choose one, so its results never depend on what this Mac has.
     var audioFilterEngine: () -> AudioFilterEngine = { AudioFilterEngine.current() }
 
+    /// All windows share one launch scan and one line of drafts to reopen.
+    let textDrafts = TextDraftRecovery()
+
+    /// A returning editor waits for B85's sheets, including one in the
+    /// process of closing, and for the library to become available.
+    var canReturnToText: Bool {
+        !isAlertUp && !isImportAsking && phoneImportSheet == nil && dataDirectoryMove == nil
+            && dataDirectoryUnavailability == nil && listenerPlace() != .away && !isScreenCovered()
+    }
+
     /// The questions imports are waiting to ask, one at a time and in the
     /// order they arose (TODO I01): whether to replace or keep a duplicate,
     /// whether to delete an original file, and whether to put a ZIP

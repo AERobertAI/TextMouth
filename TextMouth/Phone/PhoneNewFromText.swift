@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import TextMouthBase
 
 // MARK: - New from Text… on the iPhone (FR85)
 
@@ -86,8 +87,9 @@ final class NewFromTextModel: ObservableObject, Identifiable {
         store.write(snapshot) { [weak self, revision] message in
             guard let self, self.revision == revision, self.store != nil else { return }
             dirty = true
-            if draftFailure != message { VoiceOverAnnouncer.announce(message) }
-            draftFailure = message
+            let warning = SentenceWording.joined([TextInputWording.draftFailed, message])
+            if draftFailure != warning { VoiceOverAnnouncer.announce(warning) }
+            draftFailure = warning
         }
     }
 
@@ -186,12 +188,14 @@ final class PhoneNewFromTextHub: ObservableObject {
     /// dimmed, stays as it is.
     func add(_ shown: PhoneNewFromTextModel) {
         guard shown.canAdd else { return }
+        shown.flush()
         accepted = shown
         model = nil
     }
 
     /// Takes Cancel: the screen closes and no book is made.
     func cancel() {
+        model?.retire()
         model = nil
     }
 
@@ -202,7 +206,8 @@ final class PhoneNewFromTextHub: ObservableObject {
     /// Returns whether a book was set going, so a test can tell what the hub
     /// decided from what the library does only later.
     @discardableResult
-    func screenClosed(in library: LibraryViewModel) -> Bool {
+    func screenClosed(in library: LibraryViewModel, from origin: ImportOrigin? = nil) -> Bool {
+        library.textDrafts.closed(by: self, in: library)
         guard let fields = accepted else { return false }
         accepted = nil
         library.createBookFromText(
@@ -210,8 +215,68 @@ final class PhoneNewFromTextHub: ObservableObject {
             author: fields.author,
             text: fields.text,
             toFolder: fields.folderPath,
-            addingToReadingList: fields.addsToReadingList
+            from: origin,
+            addingToReadingList: fields.addsToReadingList,
+            editor: fields
         )
         return true
+    }
+}
+
+/// One launch scan per library and one editor at a time for drafts that
+/// return. Each Mac window has its own hub. The phone has one for the app.
+@MainActor
+final class TextDraftRecovery {
+    private var scanned = false
+    private var pending: [(editor: NewFromTextModel, origin: ImportOrigin?)] = []
+    private weak var showing: PhoneNewFromTextHub?
+    private var scheduled = false
+    let ready = PassthroughSubject<ImportOrigin?, Never>()
+
+    /// Queue a single question for all drafts, newest first. No file is
+    /// removed by answering or ignoring it.
+    func scan(in library: LibraryViewModel, store: TextDraftStore = .shared) {
+        guard !scanned else { return }
+        scanned = true
+        Task { [weak library] in
+            let drafts = await store.recover()
+            guard let library, !drafts.isEmpty else { return }
+            library.ask(ImportDecision(kind: .textDrafts(drafts), request: ImportRequest()))
+        }
+    }
+
+    /// Keep the editor itself on a failed write. Even the draft folder
+    /// may be unwritable, in which case memory is the only copy.
+    func reopen(_ editor: NewFromTextModel, from origin: ImportOrigin?, in library: LibraryViewModel) {
+        pending.append((editor, origin))
+        schedule(in: library)
+    }
+
+    /// Let the question or earlier sheet finish closing. Recheck if the
+    /// window is busy or has closed. Never replace an editor being used.
+    private func schedule(in library: LibraryViewModel) {
+        guard !scheduled, showing == nil, !pending.isEmpty else { return }
+        scheduled = true
+        VoiceOverAnnouncer.afterSheetCloses { [weak self, weak library] in
+            guard let self, let library, let next = pending.first else { return }
+            scheduled = false
+            if library.canReturnToText { ready.send(next.origin) }
+            schedule(in: library)
+        }
+    }
+
+    /// Only the first eligible window takes the editor.
+    func present(in hub: PhoneNewFromTextHub) {
+        guard showing == nil, hub.model == nil, let next = pending.first else { return }
+        pending.removeFirst()
+        showing = hub
+        hub.model = next.editor
+    }
+
+    /// An unrelated window closing must not release the editor on screen.
+    func closed(by hub: PhoneNewFromTextHub, in library: LibraryViewModel) {
+        guard showing === hub else { return }
+        showing = nil
+        schedule(in: library)
     }
 }
