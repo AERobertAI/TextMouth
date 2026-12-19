@@ -564,12 +564,8 @@ package enum DAISYParser {
             if ext == "zip" || ext == "daisy" {
                 // ZIP archive; one with a password is refused in words that say so (B27).
                 try UnlockedSources.refuseIfLocked(at: url)
-                do {
-                    let archive = try UnlockedSources.openArchive(at: url)
-                    base = ArchiveFileProvider(archive: archive)
-                } catch {
-                    throw DAISYParserError.invalidArchive
-                }
+                let archive = try UnlockedSources.openArchive(at: url) { _ in DAISYParserError.invalidArchive }
+                base = ArchiveFileProvider(archive: archive)
             } else if ext == "xml", XMLDocumentSniffer.rootKind(ofFileAt: url) == .dtbook {
                 // A DTBook file on its own (FMT04): the book is that file
                 // and nothing beside it.
@@ -584,11 +580,10 @@ package enum DAISYParser {
                     entry: url.lastPathComponent,
                     wrapping: DirectoryFileProvider(baseURL: parentDir)
                 )
-            } else if let archive = Archive.openedForReading(at: url) {
-                // Try opening as ZIP anyway (some DAISY files don't have .zip extension)
-                base = ArchiveFileProvider(archive: archive)
             } else {
-                throw DAISYParserError.notDAISYBook
+                // Try opening as ZIP anyway (some DAISY files don't have .zip extension)
+                let archive = try UnlockedSources.openArchive(at: url) { _ in DAISYParserError.notDAISYBook }
+                base = ArchiveFileProvider(archive: archive)
             }
         }
 
@@ -654,7 +649,7 @@ package enum DAISYParser {
         let opfResult = try DAISYOPFParser(path: opfPath, in: provider).parse()
 
         // Collect DTBook content files, in the one order every launch reads them in
-        var dtbookPaths = orderedDTBookPaths(of: opfResult, opfPath: opfPath, in: provider)
+        var dtbookPaths = try orderedDTBookPaths(of: opfResult, opfPath: opfPath, in: provider)
 
         // Last resort: find any .xml file that looks like DTBook
         if dtbookPaths.isEmpty {
@@ -699,9 +694,10 @@ package enum DAISYParser {
     ///    nothing: the files it would have pointed at come last;
     /// 3. else the manifest's document order, never a dictionary's.
     /// - Returns: The paths, empty when the manifest holds no DTBook file.
+    /// - Throws: `ImportCancelled`, and no other error.
     private static func orderedDTBookPaths(
         of opfResult: DAISYOPFResult, opfPath: String, in provider: DAISYFileProvider
-    ) -> [String] {
+    ) throws -> [String] {
         let opfDir = (opfPath as NSString).deletingLastPathComponent
 
         /// Whether a manifest item is a DTBook content file.
@@ -734,7 +730,9 @@ package enum DAISYParser {
         var placed = Set<String>()
         for smil in spineItems where smil.mediaType.lowercased().contains("smil") {
             let smilPath = path(of: smil)
-            guard let sources = try? DAISYSMILParser(path: smilPath, in: provider).parseTextReferences() else { continue }
+            guard let sources = try ImportCancellation.attempt({
+                try DAISYSMILParser(path: smilPath, in: provider).parseTextReferences()
+            }) else { continue }
             for source in sources {
                 let target = ParserUtilities.resolvedPackagePath(source, relativeTo: smilPath, preserveFragment: false)
                 if let item = itemsByKey[target], placed.insert(target).inserted { ordered.append(item) }
@@ -792,7 +790,7 @@ package enum DAISYParser {
             // names the book by its file: the text extraction reports the
             // damage in its own words.
             guard let xmlPath = findDTBookXML(in: allFiles, provider: provider) else { return nil }
-            return try? DAISYDTBookHeadParser(path: xmlPath, in: provider).parse()
+            return try ImportCancellation.attempt { try DAISYDTBookHeadParser(path: xmlPath, in: provider).parse() }
         }
         let result = try DAISYOPFParser(path: opfPath, in: provider).parse()
         return DAISYMetadata(title: result.title, author: result.author)

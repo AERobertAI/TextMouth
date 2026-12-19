@@ -47,7 +47,7 @@ package enum IWorkPackage {
         } catch is EncryptedArchiveError {
             throw PasswordProtectedDocument()
         }
-        guard let archive = try? UnlockedSources.openArchive(at: url) else { throw IWorkDamage.malformed }
+        let archive = try UnlockedSources.openArchive(at: url) { _ in IWorkDamage.malformed }
         if let contents = try contents(of: archive) { return contents }
 
         // A zipped package: the objects are in an archive inside this one.

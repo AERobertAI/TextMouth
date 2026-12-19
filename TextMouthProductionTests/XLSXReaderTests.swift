@@ -316,16 +316,16 @@ final class XLSXReaderTests: XCTestCase {
     func testTitleAndAuthorComeFromTheCoreProperties() throws {
         var parts = xlsxParts(sheets: [XLSXTestSheet(name: "Only", rows: "<row r=\"1\">\(xlsxText("A1", "words"))</row>")])
         let bare = try makeSheetPackage(named: "Bare.xlsx", parts: parts)
-        XCTAssertNil(SpreadsheetReader.readMetadata(from: bare).title)
-        XCTAssertNil(SpreadsheetReader.readMetadata(from: bare).author)
+        XCTAssertNil(try SpreadsheetReader.readMetadata(from: bare).title)
+        XCTAssertNil(try SpreadsheetReader.readMetadata(from: bare).author)
         parts["docProps/core.xml"] = """
             <cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" \
             xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Harbour Ledger</dc:title><dc:creator>Odile Banerjee</dc:creator>\
             </cp:coreProperties>
             """
         let named = try makeSheetPackage(named: "Named.xlsx", parts: parts)
-        XCTAssertEqual(SpreadsheetReader.readMetadata(from: named).title, "Harbour Ledger")
-        XCTAssertEqual(SpreadsheetReader.readMetadata(from: named).author, "Odile Banerjee")
+        XCTAssertEqual(try SpreadsheetReader.readMetadata(from: named).title, "Harbour Ledger")
+        XCTAssertEqual(try SpreadsheetReader.readMetadata(from: named).author, "Odile Banerjee")
 
         // The direct reading has the same words under the same names.
         let content = try inEnglish { try SpreadsheetReader.parse(url: named) }
@@ -339,7 +339,7 @@ final class XLSXReaderTests: XCTestCase {
         // Damaged properties lose the names and nothing else.
         parts["docProps/core.xml"] = "<cp:coreProperties"
         let damaged = try makeSheetPackage(named: "Damaged.xlsx", parts: parts)
-        XCTAssertNil(SpreadsheetReader.readMetadata(from: damaged).title)
+        XCTAssertNil(try SpreadsheetReader.readMetadata(from: damaged).title)
         XCTAssertEqual(try sheetLines(of: damaged), ["# Only", "words"])
     }
 }

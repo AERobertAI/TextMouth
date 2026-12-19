@@ -104,6 +104,8 @@ package enum ODTDocumentReader {
             if let styles = try package.part(Package.stylesPath) {
                 try ODTStylesReader(data: styles, file: Package.stylesPath, sheet: sheet).read()
             }
+        } catch let cancelled as ImportCancelled {
+            throw cancelled
         } catch {
             reportDamagedPart(ODTPartDamage(file: Package.stylesPath, error: error))
         }
@@ -132,6 +134,8 @@ package enum ODTDocumentReader {
                 document.title = metadata.title
                 document.author = metadata.author
             }
+        } catch let cancelled as ImportCancelled {
+            throw cancelled
         } catch {
             reportDamagedPart(ODTPartDamage(file: Package.metaPath, error: error))
         }
@@ -203,8 +207,9 @@ package enum ODTDocumentReader {
         ///   for a text document) for a file that is not a ZIP archive, or
         ///   whose media type, when it states one, is that of another kind
         ///   of OpenDocument document (a spreadsheet with an `.odt` name,
-        ///   say), and `PasswordProtectedDocument` for one locked with a
-        ///   password.
+        ///   say); `PasswordProtectedDocument` for one locked with a
+        ///   password; and what stops a RAR or 7z archive's stand-in
+        ///   (`UnlockedSources.openArchive(at:orThrow:)`).
         package init(
             at url: URL,
             mediaType: String? = Package.textMediaType,
@@ -218,11 +223,7 @@ package enum ODTDocumentReader {
                 // The reader's own refusal for a package with a password.
                 throw PasswordProtectedDocument()
             }
-            do {
-                archive = IndexedArchive(try UnlockedSources.openArchive(at: url))
-            } catch {
-                throw unreadable
-            }
+            archive = IndexedArchive(try UnlockedSources.openArchive(at: url) { _ in unreadable })
             // The media type is the first entry of a package, stored
             // uncompressed: only one that names another kind refuses.
             if let mediaType, !allows(kind: mediaType) { throw unreadable }

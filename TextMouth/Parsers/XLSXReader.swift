@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - TextMouth's Reader of Excel Workbooks
 
@@ -64,8 +65,9 @@ package enum XLSXReader {
 
     /// Whether `package` is an Excel workbook: it holds the workbook part at
     /// its usual path, or a relationship that names one.
-    package static func isWorkbook(_ package: ODTDocumentReader.Package) -> Bool {
-        package.contains(Part.workbook) || workbookPath(in: package) != nil
+    /// - Throws: `ImportCancelled`, and no other error.
+    package static func isWorkbook(_ package: ODTDocumentReader.Package) throws -> Bool {
+        try package.contains(Part.workbook) || workbookPath(in: package) != nil
     }
 
     /// Writes the visible sheets of the workbook in `package` into `writer`.
@@ -73,7 +75,7 @@ package enum XLSXReader {
     ///   `DocumentTooLargeError` for a part or a text past the byte limit,
     ///   and `ImportCancelled` when the import was cancelled.
     package static func write(_ package: ODTDocumentReader.Package, into writer: SheetBookWriter) throws {
-        let workbookPath = Self.workbookPath(in: package) ?? Part.workbook
+        let workbookPath = try Self.workbookPath(in: package) ?? Part.workbook
         guard let workbookData = try package.part(workbookPath) else { throw SheetReadError() }
         let workbook = XLSXWorkbookReader(data: workbookData, file: workbookPath)
         try workbook.read()
@@ -110,10 +112,12 @@ package enum XLSXReader {
 
     /// The title and author the workbook's core properties name, each nil
     /// when it names none or the part is missing or damaged.
-    package static func metadata(of package: ODTDocumentReader.Package) -> (title: String?, author: String?) {
-        guard let data = try? package.part(Part.coreProperties),
-              let core = try? DOCXMetadataParser(data: data, file: Part.coreProperties).parse() else { return (nil, nil) }
-        return (core.namedTitle, core.namedAuthor)
+    /// - Throws: `ImportCancelled`, and no other error.
+    package static func metadata(of package: ODTDocumentReader.Package) throws -> (title: String?, author: String?) {
+        let core = try ImportCancellation.attempt {
+            try package.part(Part.coreProperties).map { try DOCXMetadataParser(data: $0, file: Part.coreProperties).parse() }
+        }
+        return (core?.namedTitle, core?.namedAuthor)
     }
 
     // MARK: Parts
@@ -129,9 +133,12 @@ package enum XLSXReader {
 
     /// The path of the workbook part the package's relationships name, or
     /// nil when they name none, or are damaged (the usual path is then tried).
-    private static func workbookPath(in package: ODTDocumentReader.Package) -> String? {
+    /// - Throws: `ImportCancelled`, and no other error.
+    private static func workbookPath(in package: ODTDocumentReader.Package) throws -> String? {
         // The package's own relationships are those of the empty path.
-        guard let relationships = try? Self.relationships(ofPartAt: "", in: package) else { return nil }
+        guard let relationships = try ImportCancellation.attempt({ try Self.relationships(ofPartAt: "", in: package) }) else {
+            return nil
+        }
         return relationships.firstPart(ofKind: RelationshipType.workbook).flatMap { package.contains($0) ? $0 : nil }
     }
 

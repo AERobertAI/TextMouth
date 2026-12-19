@@ -351,6 +351,27 @@ package enum UnlockedSources {
         return try Archive(url: url, accessMode: .read)
     }
 
+    /// The archive at `url`, opened as `openArchive(at:)` opens it, for a
+    /// reader with an error of its own for a file that is no archive.
+    ///
+    /// A RAR, 7z or tar archive is unpacked into its stand-in first, which
+    /// can end for reasons that are not the file's: the import is cancelled,
+    /// or the disk has no room. Those pass as they are, so Cancel stays quiet
+    /// and the listener is told of the disk, not of damage (B78).
+    /// - Parameter damage: Makes the reader's error from the one that kept
+    ///   the file from opening.
+    /// - Throws: What `damage` makes, `ImportCancelled`,
+    ///   `ArchiveBudgetError`, and the system's error for a full disk.
+    package static func openArchive(at url: URL, orThrow damage: (any Error) -> any Error) throws -> Archive {
+        do {
+            return try openArchive(at: url)
+        } catch where error is ImportCancelled || error is ArchiveBudgetError || ErrorLogDescription.isOutOfSpace(error) {
+            throw error
+        } catch {
+            throw damage(error)
+        }
+    }
+
     /// The archive at `url` as `Archive.openedForReading(at:)` gives it:
     /// nil when it cannot be opened.
     package static func archiveOpenedForReading(at url: URL) -> Archive? {

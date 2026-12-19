@@ -193,7 +193,7 @@ final class SheetHostileReaderTests: XCTestCase {
             XCTAssertTrue(error is PasswordProtectedDocument, "\(error)")
         }
         // Its names are not read, and reading them does not fail.
-        XCTAssertNil(SpreadsheetReader.readMetadata(from: url).title)
+        XCTAssertNil(try SpreadsheetReader.readMetadata(from: url).title)
         // The same package without the encryption data is only damaged.
         let damaged = try makeSheetPackage(named: "Damaged.ods", bytes: [
             "mimetype": Data(Self.odsMediaType.utf8),

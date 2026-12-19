@@ -93,6 +93,22 @@ package final class ImportCancellation: @unchecked Sendable {
         if current?.isCancelled == true { throw ImportCancelled() }
     }
 
+    /// What `body` reads of a file that an import can do without, such as
+    /// the title and author the file names, or nil when it cannot be read.
+    /// It is a `try?` that hears Cancel: a plain one takes a Cancel for a
+    /// file that names nothing, and the import goes on (B78).
+    /// - Throws: `ImportCancelled`, and no other error.
+    @discardableResult
+    package static func attempt<Value>(_ body: () throws -> Value?) throws -> Value? {
+        do {
+            return try body()
+        } catch let cancelled as ImportCancelled {
+            throw cancelled
+        } catch {
+            return nil
+        }
+    }
+
     /// Records in the console and the debug log that the import of
     /// `fileName` was cancelled, and where it stopped:
     /// `IMPORT_CANCELLED: <file>: <where>`, an event on one line

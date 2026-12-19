@@ -167,6 +167,154 @@ final class PackageImportCancellationTests: XCTestCase {
         try assertCancelled { try ImportedFileMetadata.readForImport(from: docx, format: .docx, fallbackTitle: nil) }
     }
 
+    /// Each reader that opens a RAR or tar archive under its format's name,
+    /// with an archive it opens. It reads the ZIP unpacked to stand in for it.
+    private func standInReaders() throws -> [(file: URL, open: (URL) throws -> Any)] {
+        /// A fresh copy of a RAR archive, named as a file of another format.
+        func rar(_ pathExtension: String) throws -> URL {
+            try copyOfFormatSample("rar/stored.rar", named: "Stored.\(pathExtension)")
+        }
+        return try [
+            (rar("zip"), { try ArchiveExtractor.open($0) }),
+            (rar("epub"), { try EPUBParser.openArchive(at: $0) }),
+            (rar("odt"), { try ODTDocumentReader.Package(at: $0) }),
+            (rar("daisy"), { try DAISYParser.makeFileProvider(from: $0) }),
+            (rar("docx"), { try DOCXParser.readStyles(from: $0) }),
+            (rar("kfx-zip"), { try KFXPackage.kind(ofArchiveAt: $0) }),
+            (copyOfFormatSample("tar/harbour-notices.cbt"), { try PageImageArchive(url: $0) })
+        ]
+    }
+
+    /// Cancel while a stand-in is written is no damage in any reader (B78).
+    /// The same files open once nothing is cancelled.
+    func testCancelWritingAStandInIsNeverReportedAsDamage() throws {
+        for (file, open) in try standInReaders() {
+            try assertCancelled { try open(file) }
+            XCTAssertNoThrow(try open(file), file.lastPathComponent)
+        }
+        // A RAR archive that holds no Pages document, so only Cancel is tried.
+        let pages = try copyOfFormatSample("rar/stored.rar", named: "Stored.pages")
+        try assertCancelled { try IWorkPackage.contents(of: pages) }
+    }
+
+    /// A disk with no room for the stand-in is told as one, where a comic was
+    /// said to be no comic book archive and the others to be damaged (B78).
+    func testAFullDiskWritingAStandInIsToldAsOne() throws {
+        let full = ArchiveBudgetTests.limits(audio: .max, other: .max, entries: 10_000, freeSpace: { _ in 0 })
+        for (file, open) in try standInReaders() {
+            try ArchiveLimits.$current.withValue(full) {
+                XCTAssertThrowsError(try open(file)) { error in
+                    guard case .notEnoughSpace? = error as? ArchiveBudgetError else {
+                        return XCTFail("\(file.lastPathComponent): \(error)")
+                    }
+                }
+            }
+        }
+    }
+
+    /// A deck's and a workbook's names are optional, Cancel while they are
+    /// read is not (B78). Each names part is too short for the guard and
+    /// long enough for the parser to hear Cancel.
+    func testCancelInTheNamesOfADeckOrAWorkbookStopsTheImport() throws {
+        let core = String(decoding: try parserPart(root: "coreProperties"), as: UTF8.self)
+        let meta = String(decoding: try parserPart(root: "meta"), as: UTF8.self)
+        let flat = odpFlatXML("", meta: String(repeating: "<extra/>", count: 1_024))
+        let books: [(file: URL, format: BookFormat)] = try [
+            (makePPTXPackage(slides: [], overrides: ["docProps/core.xml": core]), .slides),
+            (makeODPPackage(content: odpContentXML(""), meta: meta), .slides),
+            (makeSlideFile(flat, named: "Flat Deck.fodp"), .slides),
+            (makeSheetPackage(named: "Workbook.xlsx", parts: xlsxParts(sheets: []).merging(["docProps/core.xml": core]) { $1 }), .spreadsheet),
+            (makeODSPackage(content: odsContentXML(""), meta: meta), .spreadsheet)
+        ]
+        for (file, format) in books {
+            let named = try ImportedFileMetadata.readForImport(from: file, format: format, fallbackTitle: nil)
+            XCTAssertEqual(named.title, file.deletingPathExtension().lastPathComponent)
+            try assertCancelled { try ImportedFileMetadata.readForImport(from: file, format: format, fallbackTitle: nil) }
+        }
+    }
+
+    /// PowerPoint's names are the last part read. A deck stopped in them
+    /// once finished without them, and its import after Cancel (B78).
+    func testADeckStoppedInItsNamesDoesNotFinish() throws {
+        let core = String(decoding: try parserPart(root: "coreProperties"), as: UTF8.self)
+        // No slide, between which Cancel is heard too.
+        let deck = try makePPTXPackage(slides: [], overrides: ["docProps/core.xml": core])
+        XCTAssertNoThrow(try SlideDeckReader.deck(at: deck))
+        try assertCancelled { try SlideDeckReader.deck(at: deck) }
+    }
+
+    /// An OpenDocument text's styles and names are read past when damaged,
+    /// never when cancelled.
+    func testCancelInAnOptionalPartOfAnODTStopsIt() throws {
+        let content = "<office:document-content \(Self.odsNamespaces)><office:body><office:text>"
+            + "<text:p>Schedule</text:p></office:text></office:body></office:document-content>"
+        for part in [ODTDocumentReader.Package.stylesPath, ODTDocumentReader.Package.metaPath] {
+            let file = try makeSheetPackage(named: "Schedule.odt", parts: [
+                "mimetype": ODTDocumentReader.Package.textMediaType, ODTDocumentReader.Package.contentPath: content,
+                part: String(decoding: try parserPart(root: "part"), as: UTF8.self)
+            ])
+            XCTAssertTrue(try ODTDocumentReader.html(of: file, includesPages: true).contains("Schedule"), part)
+            try assertCancelled { try ODTDocumentReader.html(of: file, includesPages: true) }
+        }
+    }
+
+    /// The files of the DAISY fixture `files`, the one at `path` made long
+    /// enough to hear Cancel by elements every reader ignores, put before `marker`.
+    private func lengthened(_ path: String, before marker: String, in files: [String: String]) -> [String: String] {
+        var files = files
+        files[path] = files[path, default: ""]
+            .replacingOccurrences(of: marker, with: String(repeating: "<extra/>", count: 1_024) + marker)
+        return files
+    }
+
+    /// A DAISY audio archive's names are read before anything is staged.
+    /// Cancel there was lost, and the audio was converted all the same (B78).
+    func testCancelInTheNamesOfADAISYAudioArchiveStopsBeforeConversion() throws {
+        let files = lengthened("book.opf", before: "</metadata>", in: DAISYPackageFixtures.packageBook)
+        let book = try archive(
+            of: files.sorted { $0.key < $1.key }.map { TestZIPEntry($0.key, Data($0.value.utf8)) }, pathExtension: "zip"
+        )
+        let named = try ImportedFileMetadata.readForImport(from: book, format: .daisy, fallbackTitle: nil)
+        XCTAssertEqual(named.title, "Ferry Timetables of the Outer Sound")
+        try assertCancelled {
+            try FileImportService.importDAISYAudioZipWithReport(from: book) { step, _ in XCTFail("Reached \(step) after Cancel") }
+        }
+    }
+
+    /// What a DAISY book can do without, it reads past when damaged, never
+    /// when cancelled: the SMIL file that orders two texts, the head of a
+    /// text on its own, and either book's list of its own files, for which a
+    /// Cancel stood for damage and had the whole folder copied.
+    func testCancelInAnOptionalPartOfADAISYBookStopsIt() throws {
+        let folder = try makeSandboxDirectory("CancelDAISY")
+        /// Writes `files` into a folder of their own named `name`.
+        func book(_ name: String, _ files: [String: String]) throws -> URL {
+            try DAISYPackageFixtures.writeFolder(files, named: name, in: folder)
+        }
+        var twoTexts = lengthened("content/timetables.smil", before: "</seq>", in: DAISYPackageFixtures.packageBook)
+        twoTexts["content/fares.xml"] = twoTexts["content/timetables.xml"]
+        twoTexts["book.opf"] = twoTexts["book.opf", default: ""].replacingOccurrences(
+            of: "</manifest>",
+            with: "<item id=\"fares\" href=\"content/fares.xml\" media-type=\"application/x-dtbook+xml\"/></manifest>"
+        )
+        let ordered = try book("Two Texts", twoTexts)
+        XCTAssertNoThrow(try DAISYParser.extractMarkdown(from: ordered))
+        try assertCancelled { try DAISYParser.extractMarkdown(from: ordered) }
+
+        let text = try book("Text Alone", lengthened("content/timetables.xml", before: "</head>", in: DAISYPackageFixtures.packageBook))
+            .appendingPathComponent("content/timetables.xml")
+        XCTAssertEqual(try DAISYParser.readMetadata(from: text)?.title, "Ferry Timetables of the Outer Sound")
+        try assertCancelled { try DAISYParser.readMetadata(from: text) }
+
+        for loose in try [
+            book("Package", lengthened("book.opf", before: "</metadata>", in: DAISYPackageFixtures.packageBook)),
+            book("Navigation", lengthened("smil/part1.smil", before: "</seq>", in: DAISYPackageFixtures.navigationBook))
+        ] {
+            XCTAssertNil(try DAISYPackageInventory.make(for: loose).wholeFolderReason)
+            try assertCancelled { try DAISYPackageInventory.make(for: loose) }
+        }
+    }
+
     /// Exercise the library's error handler and its actual staging directory.
     /// A sentinel queued behind the import reaches the main queue after any
     /// error presentation. The observer stops a regression before it copies.
@@ -229,5 +377,7 @@ final class PackageImportCancellationTests: XCTestCase {
         let docx = try makeDOCXPackage(document: docxDocumentXML(docxParagraph(docxRun("Schedule"))))
         try assertQuietImport(of: docx, afterCopy: true)
         try assertQuietImport(of: copyOfFormatSample("tar/harbour-notices.cbt"), afterCopy: true)
+        // An archive under a document's name, whose stand-in Cancel stops (B78).
+        try assertQuietImport(of: copyOfFormatSample("rar/stored.rar", named: "Stored.odt"), afterCopy: true)
     }
 }

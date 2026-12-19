@@ -247,14 +247,7 @@ package enum DOCXParser {
     ) throws -> DOCXMetadata? {
         // Missing or unreadable properties leave the defaults. Cancel while
         // checking the archive must still stop the import before the copy.
-        let archive: IndexedArchive
-        do {
-            archive = IndexedArchive(try openArchive(at: url))
-        } catch let cancelled as ImportCancelled {
-            throw cancelled
-        } catch {
-            return nil
-        }
+        guard let archive = try ImportCancellation.attempt({ IndexedArchive(try openArchive(at: url)) }) else { return nil }
 
         // Core properties live in docProps/core.xml
         guard let coreData = try? extractData(from: archive, path: Part.coreProperties) else {
@@ -288,9 +281,11 @@ package enum DOCXParser {
     // when the package is opened (`IndexedArchive`, PERF20).
 
     /// Open the DOCX package at `url` for reading.
-    /// - Throws: `DOCXParserError.fileNotFound` when no file is there, or
-    ///   `.invalidArchive` when it cannot be opened as a ZIP archive, and
-    ///   `EncryptedArchiveError` when an entry is protected by a password.
+    /// - Throws: `DOCXParserError.fileNotFound` when no file is there,
+    ///   `.invalidArchive` when it cannot be opened as a ZIP archive,
+    ///   `PasswordProtectedDocument` when an entry is protected by a
+    ///   password, and what stops a RAR or 7z archive's stand-in
+    ///   (`UnlockedSources.openArchive(at:orThrow:)`).
     private static func openArchive(at url: URL) throws -> Archive {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw DOCXParserError.fileNotFound(url.path)
@@ -302,13 +297,7 @@ package enum DOCXParser {
             // The reader's own refusal for a package with a password.
             throw PasswordProtectedDocument()
         }
-        do {
-            return try UnlockedSources.openArchive(at: url)
-        } catch is ImportCancelled, is CancellationError {
-            throw ImportCancelled()
-        } catch {
-            throw DOCXParserError.invalidArchive
-        }
+        return try UnlockedSources.openArchive(at: url) { _ in DOCXParserError.invalidArchive }
     }
 
     /// Extract raw data from a ZIP archive entry

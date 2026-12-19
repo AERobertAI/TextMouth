@@ -268,7 +268,7 @@ final class SheetSampleImportTests: XCTestCase {
         XCTAssertThrowsError(try sheetLines(of: url)) { error in
             XCTAssertTrue(error is PasswordProtectedDocument, "\(error)")
         }
-        XCTAssertNil(SpreadsheetReader.readMetadata(from: url).title)
+        XCTAssertNil(try SpreadsheetReader.readMetadata(from: url).title)
         try UnlockedSources.unlock(fileAt: url, format: .spreadsheet, password: Secret("secret"))
         defer { UnlockedSources.release(url) }
         XCTAssertEqual(try sheetLines(of: url).prefix(3), ["# Supplies", "Item, Count, Needs a refill", "Pens, 12, true"])

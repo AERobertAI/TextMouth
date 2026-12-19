@@ -170,7 +170,7 @@ final class LegacyExcelSheetsTests: XCTestCase {
         XCTAssertThrowsError(try SpreadsheetReader.extractMarkdown(from: wordURL)) { error in
             XCTAssertTrue(error is SheetReadError, "\(error)")
         }
-        let names = SpreadsheetReader.readMetadata(from: wordURL)
+        let names = try SpreadsheetReader.readMetadata(from: wordURL)
         XCTAssertNil(names.title, "reading names never fails")
         XCTAssertNil(names.author)
     }

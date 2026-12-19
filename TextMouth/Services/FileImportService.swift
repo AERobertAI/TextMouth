@@ -321,7 +321,7 @@ struct ImportedFileMetadata {
 
         switch format {
         case .epub:
-            if let epub = try? EPUBParser.readMetadata(url: url) {
+            if let epub = try ImportCancellation.attempt({ try EPUBParser.readMetadata(url: url) }) {
                 metadata.epub = epub
                 adopt(title: epub.title, author: epub.author)
             }
@@ -342,7 +342,7 @@ struct ImportedFileMetadata {
             // An NLS BARD braille book names its title, author, publisher,
             // date, language, and identifier in its package (FMT56), which a
             // BRF's title page is no match for.
-            if let named = BardBraillePackage.readMetadata(from: url) {
+            if let named = try BardBraillePackage.readMetadata(from: url) {
                 adopt(title: named.title, author: named.author)
                 metadata.epub = named.epub
             }
@@ -391,7 +391,7 @@ struct ImportedFileMetadata {
             // (FMT42). Reading metadata never fails an import, so a book
             // that is protected or cannot be read keeps the defaults and the
             // import's own reading of the text fails with its sentence.
-            if let named = try? MOBIParser.readMetadata(url: url) {
+            if let named = try ImportCancellation.attempt({ try MOBIParser.readMetadata(url: url) }) {
                 adopt(title: named.title, author: named.author)
             }
         case .kfx:
@@ -399,12 +399,12 @@ struct ImportedFileMetadata {
             // Reading metadata never fails an import, so a book that is
             // protected or cannot be read keeps the defaults and the
             // import's own reading of the text fails with its sentence.
-            if let named = try? KFXParser.readMetadata(url: url) {
+            if let named = try ImportCancellation.attempt({ try KFXParser.readMetadata(url: url) }) {
                 adopt(title: named.title, author: named.author)
             }
         case .spreadsheet:
             // Title and author from the workbook's properties (FMT35, FMT36).
-            let named = SpreadsheetReader.readMetadata(from: url)
+            let named = try SpreadsheetReader.readMetadata(from: url)
             adopt(title: named.title ?? "", author: named.author ?? "")
         case .comic:
             // Title and writer from the archive's ComicInfo.xml (FMT34), when
@@ -417,11 +417,11 @@ struct ImportedFileMetadata {
             // read without its slides. A deck that names none, or that
             // cannot be read, keeps the defaults, and the import's own
             // reading of the slides fails with its sentence.
-            let named = SlideBookReader.readMetadata(from: url)
+            let named = try SlideBookReader.readMetadata(from: url)
             adopt(title: named.title, author: named.author)
         case .daisy:
             // Title and author from the OPF or ncc.html.
-            if let daisy = try? DAISYParser.readMetadata(from: url) {
+            if let daisy = try ImportCancellation.attempt({ try DAISYParser.readMetadata(from: url) }) {
                 adopt(title: daisy.title, author: daisy.author)
             }
         case .audio:
@@ -3063,7 +3063,8 @@ enum FileImportService {
             let archive = try ArchiveExtractor.open(zipURL)
             let budget = ArchiveBudget()
             let provider = ArchiveFileProvider(archive: archive, budget: budget)
-            let metadata = ImportedFileMetadata.read(from: zipURL, format: .daisy)
+            // Cancel is heard while the names are read (B78).
+            let metadata = try ImportedFileMetadata.readForImport(from: zipURL, format: .daisy, fallbackTitle: nil)
             let bookID = UUID()
             let dateAdded = Date()
 
