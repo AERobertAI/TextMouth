@@ -165,14 +165,32 @@ enum PhoneRowWording {
     // MARK: Removing a Book
 
     /// The removal question's message on a phone, which has no Trash a person
-    /// can open (the spec's).
-    static var removalMessage: String {
+    /// can open (the spec's): what goes from this iPhone, then what that
+    /// does to the Mac's library (`removalReach(count:syncIsOn:)`).
+    static func removalMessage(syncIsOn: Bool) -> String {
         SentenceWording.joined([
             // Translators: First sentence of the message of the iPhone's question before a book is removed: nothing is kept on this iPhone.
             InterfaceText.line("phoneRow.removalMessage.permanently", "Permanently deletes the book and its files from this iPhone."),
-            // Translators: Last sentence of the message of the iPhone's question before a book is removed: a copy of the book in a Mac's library stays.
-            InterfaceText.line("phoneRow.removalMessage.library", "Your Mac's library isn't touched."),
+            removalReach(count: 1, syncIsOn: syncIsOn),
         ])
+    }
+
+    /// What deleting `count` books from this iPhone does to the Mac's
+    /// library. With sync on, the removal travels
+    /// (`SyncProjection.changes(from:to:atLaunch:)`), and the Mac takes the books out of
+    /// its library too, for good or to its Trash as its own setting says. A
+    /// question that still promised "Your Mac's library isn't touched" would
+    /// let a listener delete their only copy believing that another is safe.
+    static func removalReach(count: Int, syncIsOn: Bool) -> String {
+        guard syncIsOn else {
+            // Translators: Last sentence of the message of the iPhone's question before a book is removed, while sync is off: a copy of the book in a Mac's library stays.
+            return InterfaceText.line("phoneRow.removalMessage.library", "Your Mac's library isn't touched.")
+        }
+        return count == 1
+            // Translators: Last sentence of the message of the iPhone's question before one book is deleted, while TextMouth keeps the iPhone's and the Mac's libraries the same (sync): the Mac loses the book as well.
+            ? InterfaceText.line("phoneRow.removalMessage.synced.one", "Sync is on, so the book is removed from your Mac's library too.")
+            // Translators: Last sentence of the message of the iPhone's question before two or more books are deleted, while TextMouth keeps the iPhone's and the Mac's libraries the same (sync): the Mac loses the books as well.
+            : InterfaceText.line("phoneRow.removalMessage.synced.several", "Sync is on, so the books are removed from your Mac's library too.")
     }
 
     /// The removal question's title, the Mac's "Remove Book?".

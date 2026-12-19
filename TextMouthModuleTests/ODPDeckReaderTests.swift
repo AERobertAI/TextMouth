@@ -271,7 +271,7 @@ final class ODPDeckReaderTests: XCTestCase {
             meta: meta("<dc:title>Tide Tables</dc:title><meta:initial-creator>First</meta:initial-creator><dc:creator>Second</dc:creator>")
         )
         XCTAssertEqual(deck(at: named).map { [$0.title, $0.author] }, ["Tide Tables", "Second"])
-        XCTAssertEqual(SlideDeckReader.names(at: named).map { [$0.title, $0.author] }, ["Tide Tables", "Second"])
+        XCTAssertEqual(try SlideDeckReader.names(at: named).map { [$0.title, $0.author] }, ["Tide Tables", "Second"])
 
         let first = try makeODPPackage(content: content, meta: meta("<meta:initial-creator>First</meta:initial-creator>"))
         XCTAssertEqual(deck(at: first).map { [$0.title, $0.author] }, ["", "First"])
@@ -288,10 +288,10 @@ final class ODPDeckReaderTests: XCTestCase {
             meta: "<dc:title>Flat Deck</dc:title><dc:creator>Ada Quill</dc:creator>"
         )
         XCTAssertEqual(
-            SlideDeckReader.names(at: try makeSlideFile(whole, named: "Flat.fodp")).map { [$0.title, $0.author] }, ["Flat Deck", "Ada Quill"]
+            try SlideDeckReader.names(at: makeSlideFile(whole, named: "Flat.fodp")).map { [$0.title, $0.author] }, ["Flat Deck", "Ada Quill"]
         )
         let cut = try makeSlideFile(String(whole.dropLast(60)), named: "Cut.fodp")
-        XCTAssertEqual(SlideDeckReader.names(at: cut).map { [$0.title, $0.author] }, ["Flat Deck", "Ada Quill"])
+        XCTAssertEqual(try SlideDeckReader.names(at: cut).map { [$0.title, $0.author] }, ["Flat Deck", "Ada Quill"])
         assertDeckRefused(cut, with: SlideDeckError.unreadable, "a flat document cut short")
     }
 

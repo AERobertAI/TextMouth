@@ -192,11 +192,41 @@ package class ArchiveFileProvider: DAISYFileProvider {
     /// A provider of `archive`'s files, read within `budget` when given, and
     /// each held to the size the archive records for it within a budget or
     /// when `holdingToDeclaredSizes` says so.
-    package init(archive: Archive, budget: ArchiveBudget? = nil, holdingToDeclaredSizes: Bool = false) {
-        self.archive = archive
+    package convenience init(archive: Archive, budget: ArchiveBudget? = nil, holdingToDeclaredSizes: Bool = false) {
+        self.init(index: IndexedArchive(archive), budget: budget, holdingToDeclaredSizes: holdingToDeclaredSizes)
+    }
+
+    /// Share the listing between conversion and the reads outside its budget.
+    private init(index: IndexedArchive, budget: ArchiveBudget?, holdingToDeclaredSizes: Bool) {
+        self.index = index
+        archive = index.archive
         self.budget = budget
         holdsToDeclaredSizes = holdingToDeclaredSizes || budget != nil
-        index = IndexedArchive(archive)
+    }
+
+    /// The optional title and the check for text left behind read the same
+    /// files without charging the audio conversion for them.
+    package var outsideBudget: ArchiveFileProvider {
+        ArchiveFileProvider(index: index, budget: nil, holdingToDeclaredSizes: false)
+    }
+
+    /// Count the entries in hand, including folders and links.
+    package var inspection: ArchiveInspection { ArchiveInspection(entries: index.entries) }
+
+    /// A provider of the files of `archive`, which an import takes for the
+    /// whole book, read within `budget` when given.
+    /// - Throws: What `ArchiveListing` throws for an archive that could be
+    ///   read only in part (B76): `DAISYParserError.malformedXML` names the
+    ///   first file left out.
+    package convenience init(wholeArchive archive: Archive, budget: ArchiveBudget? = nil) throws {
+        self.init(archive: archive, budget: budget)
+        try refuseShortListing(damage: DAISYParserError.malformedXML)
+    }
+
+    /// Refuses the archive when its listing left out an entry it holds, as
+    /// `ArchiveListing` does, with the error `damage` makes of the first.
+    package func refuseShortListing(damage: (_ file: String, _ reason: String) -> Error) throws {
+        try ArchiveListing.refuseShortListing(holding: index.entries.count, of: archive, damage: damage)
     }
 
     package func listFiles() -> [String] {
@@ -228,9 +258,9 @@ package class ArchiveFileProvider: DAISYFileProvider {
     ///   (never taken for damage in the archive: `WriteFailure`).
     package func copyFile(at path: String, to destination: URL) throws {
         let entry = try entry(at: path)
-        guard FileManager.default.createFile(atPath: destination.path, contents: nil) else {
-            throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: destination.path])
-        }
+        // Written, not made with `createFile`, which only says that it failed:
+        // a full disk was then taken for a track the book lacks (B78).
+        try Data().write(to: destination)
         do {
             let handle = try FileHandle(forWritingTo: destination)
             defer { try? handle.close() }
@@ -495,7 +525,11 @@ package enum DAISYParser {
 
     /// Read metadata (title, author) from a DAISY book
     package static func readMetadata(from url: URL) throws -> DAISYMetadata? {
-        let provider = try makeFileProvider(from: url)
+        try readMetadata(in: makeFileProvider(from: url))
+    }
+
+    /// An audio import already has the checked listing for this book.
+    package static func readMetadata(in provider: DAISYFileProvider) throws -> DAISYMetadata? {
         guard let version = detectVersion(in: provider) else {
             throw DAISYParserError.notDAISYBook
         }
@@ -564,12 +598,8 @@ package enum DAISYParser {
             if ext == "zip" || ext == "daisy" {
                 // ZIP archive; one with a password is refused in words that say so (B27).
                 try UnlockedSources.refuseIfLocked(at: url)
-                do {
-                    let archive = try UnlockedSources.openArchive(at: url)
-                    base = ArchiveFileProvider(archive: archive)
-                } catch {
-                    throw DAISYParserError.invalidArchive
-                }
+                let archive = try UnlockedSources.openArchive(at: url) { _ in DAISYParserError.invalidArchive }
+                base = try ArchiveFileProvider(wholeArchive: archive)
             } else if ext == "xml", XMLDocumentSniffer.rootKind(ofFileAt: url) == .dtbook {
                 // A DTBook file on its own (FMT04): the book is that file
                 // and nothing beside it.
@@ -584,11 +614,10 @@ package enum DAISYParser {
                     entry: url.lastPathComponent,
                     wrapping: DirectoryFileProvider(baseURL: parentDir)
                 )
-            } else if let archive = Archive.openedForReading(at: url) {
-                // Try opening as ZIP anyway (some DAISY files don't have .zip extension)
-                base = ArchiveFileProvider(archive: archive)
             } else {
-                throw DAISYParserError.notDAISYBook
+                // Try opening as ZIP anyway (some DAISY files don't have .zip extension)
+                let archive = try UnlockedSources.openArchive(at: url) { _ in DAISYParserError.notDAISYBook }
+                base = try ArchiveFileProvider(wholeArchive: archive)
             }
         }
 
@@ -654,7 +683,7 @@ package enum DAISYParser {
         let opfResult = try DAISYOPFParser(path: opfPath, in: provider).parse()
 
         // Collect DTBook content files, in the one order every launch reads them in
-        var dtbookPaths = orderedDTBookPaths(of: opfResult, opfPath: opfPath, in: provider)
+        var dtbookPaths = try orderedDTBookPaths(of: opfResult, opfPath: opfPath, in: provider)
 
         // Last resort: find any .xml file that looks like DTBook
         if dtbookPaths.isEmpty {
@@ -699,9 +728,10 @@ package enum DAISYParser {
     ///    nothing: the files it would have pointed at come last;
     /// 3. else the manifest's document order, never a dictionary's.
     /// - Returns: The paths, empty when the manifest holds no DTBook file.
+    /// - Throws: `ImportCancelled`, and no other error.
     private static func orderedDTBookPaths(
         of opfResult: DAISYOPFResult, opfPath: String, in provider: DAISYFileProvider
-    ) -> [String] {
+    ) throws -> [String] {
         let opfDir = (opfPath as NSString).deletingLastPathComponent
 
         /// Whether a manifest item is a DTBook content file.
@@ -734,7 +764,9 @@ package enum DAISYParser {
         var placed = Set<String>()
         for smil in spineItems where smil.mediaType.lowercased().contains("smil") {
             let smilPath = path(of: smil)
-            guard let sources = try? DAISYSMILParser(path: smilPath, in: provider).parseTextReferences() else { continue }
+            guard let sources = try ImportCancellation.attempt({
+                try DAISYSMILParser(path: smilPath, in: provider).parseTextReferences()
+            }) else { continue }
             for source in sources {
                 let target = ParserUtilities.resolvedPackagePath(source, relativeTo: smilPath, preserveFragment: false)
                 if let item = itemsByKey[target], placed.insert(target).inserted { ordered.append(item) }
@@ -792,7 +824,7 @@ package enum DAISYParser {
             // names the book by its file: the text extraction reports the
             // damage in its own words.
             guard let xmlPath = findDTBookXML(in: allFiles, provider: provider) else { return nil }
-            return try? DAISYDTBookHeadParser(path: xmlPath, in: provider).parse()
+            return try ImportCancellation.attempt { try DAISYDTBookHeadParser(path: xmlPath, in: provider).parse() }
         }
         let result = try DAISYOPFParser(path: opfPath, in: provider).parse()
         return DAISYMetadata(title: result.title, author: result.author)

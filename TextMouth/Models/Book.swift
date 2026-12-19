@@ -496,6 +496,8 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// unless the user changed its text, which is kept as it is. A note
     /// after the version, as in "1.0.0+failed-once", says that reader could
     /// not read the book's pages (`PageReaderVersions.stamp(for:pageRunFailed:previous:)`).
+    /// A row with no content.md here, whose file was refused, keeps that
+    /// note instead (`refusedReadingNote(stampedBefore:)`, B79).
     /// An analysis field, like the cache's own version.
     var pageReaderVersion: String? {
         get { storage.pageReaderVersion }

@@ -152,52 +152,83 @@ extension Archive {
 // MARK: - Listings That End Early
 
 /// Holds ZIPFoundation's listing of an archive to the archive's own count of
-/// its entries, before anything rewrites the archive from that listing (B65).
+/// its entries, before an import takes the listing for the whole archive
+/// (B76) and before anything rewrites the archive from it (B65).
 ///
 /// The listing (`for entry in archive`) ends at the first entry ZIPFoundation
 /// cannot read, and says nothing of those after it: an entry whose local
 /// header is not where the central directory puts it, or lies past what a
 /// file can hold (ZIPFoundation 0.9.20 trapped on an offset of 2^63 or more,
 /// and 0.9.21 ends the listing there), or one that is encrypted. A reader
-/// meets the entries after it as missing. A rewrite loses them for good:
-/// `Archive.remove`, which Edit Book Info's save into an EPUB ends in, copies
-/// only the entries listed and writes a directory of only those, so the
-/// saved file would hold nothing from that entry on.
+/// meets the entries after it as missing, so an import took part of a book
+/// without a word. A rewrite loses them for good: `Archive.remove`, which
+/// Edit Book Info's save into an EPUB ends in, copies only the entries listed
+/// and writes a directory of only those, so the saved file would hold
+/// nothing from that entry on.
+///
+/// Any entry left out refuses an import, even a picture no one hears, since
+/// the entries after it are lost with it, and most readers take a part that
+/// is not there (a slide, the styles) for one the document never had. An
+/// EPUB alone imports without the check: its own report names each chapter
+/// that is missing (`ExtractionReport`).
 package enum ArchiveListing {
 
     /// The words that complete "The file “…” in this book is damaged or
     /// incomplete: …" for the first entry a listing leaves out.
     package static let leftOutReason = "the archive records it, but it could not be read" // l10n: no (a parser's damage reason)
 
-    /// Refuses `archive`, opened from the ZIP archive at `url`, unless its
-    /// listing holds every entry the file's end record says the archive
-    /// holds (`ZipCentralDirectory.declaredEntryCount`). It lists the
-    /// archive once and reads its end record; the central directory is read
-    /// only to name the entry a short listing leaves out.
-    /// - Parameter damage: The caller's own error for a damaged file of its
-    ///   format, given the path of the first entry the listing leaves out,
-    ///   as TextMouth's own reading of the central directory names it, and
-    ///   `leftOutReason`.
-    /// - Throws: What `damage` makes, or `FileImportError.unreadableArchive`
-    ///   when no end record can be read, or when the entry cannot be named
-    ///   because the central directory itself does not hold together.
+    /// Whether a listing that ended early refuses the archive. False only
+    /// while a book already in the library is opened with no text of it kept
+    /// here (`BookContentAnalysisService.load`): it is read as far as its
+    /// archive goes, since such a book must never become unreadable.
+    @TaskLocal package static var isEnforced = true
+
+    /// Refuses `archive` when its listing left out an entry it holds
+    /// (`ZipCentralDirectory.shortfall(ofListing:of:)`). The caller counts
+    /// the entries as it reads them, so the archive is not listed again.
+    /// - Parameters:
+    ///   - listed: How many entries the listing held, folders and links
+    ///     among them.
+    ///   - damage: The caller's own error for a damaged file of its format,
+    ///     given the path of the first entry the listing left out, as
+    ///     TextMouth's own reading of the central directory names it, and
+    ///     `leftOutReason`.
+    /// - Throws: What `damage` makes; `EncryptedArchiveError` when that entry
+    ///   is encrypted; `FileImportError.unreadableArchive` when it has no
+    ///   name, because the central directory itself does not hold together;
+    ///   and `ArchiveBudgetError.tooManyEntries` for an archive of more
+    ///   entries than its count can say.
+    package static func refuseShortListing(
+        holding listed: Int,
+        of archive: Archive,
+        damage: (_ file: String, _ reason: String) -> Error
+    ) throws {
+        guard isEnforced else { return }
+        switch ZipCentralDirectory.shortfall(ofListing: listed, of: archive) {
+        case nil:
+            return
+        case .leftOut(let entry):
+            throw entry.isEncrypted ? EncryptedArchiveError(names: [entry.name]) : damage(entry.name, leftOutReason)
+        case .brokenDirectory:
+            throw FileImportError.unreadableArchive
+        case .uncounted(let total):
+            throw ArchiveBudgetError.tooManyEntries(
+                count: total, limit: ArchiveLimits.current.maximumEntries, withNestedArchives: false
+            )
+        }
+    }
+
+    /// Refuses `archive`, opened from the file at `url`, which is about to be
+    /// rewritten from its listing (B65), as the check above does, and also
+    /// with `FileImportError.unreadableArchive` when the file has no end
+    /// record to hold the listing to.
     package static func refuseShortListing(
         of archive: Archive,
         inFileAt url: URL,
         damage: (_ file: String, _ reason: String) -> Error
     ) throws {
-        var listed = 0
-        for _ in archive { listed += 1 }
-        guard let declared = ZipCentralDirectory.declaredEntryCount(ofFileAt: url) else {
-            throw FileImportError.unreadableArchive
-        }
-        guard UInt64(listed) < declared else { return }
-        // The listing stops at the entry it could not read, which is the
-        // central directory's record in that place.
-        guard let records = ZipCentralDirectory.records(ofFileAt: url), listed < records.count else {
-            throw FileImportError.unreadableArchive
-        }
-        throw damage(records[listed].name, leftOutReason)
+        guard ZipCentralDirectory.hasEndRecord(inFileAt: url) else { throw FileImportError.unreadableArchive }
+        try refuseShortListing(holding: archive.reduce(0) { count, _ in count + 1 }, of: archive, damage: damage)
     }
 }
 

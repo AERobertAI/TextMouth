@@ -471,7 +471,9 @@ final class HostedTestIsolationTests: XCTestCase {
     // MARK: - VoiceOver Announcements
 
     /// The app posts its announcements to VoiceOver; a process hosting tests
-    /// records them instead.
+    /// records them instead. The iPhone app an interface test launched posts
+    /// too: it only recorded them, so no test that turned VoiceOver on there
+    /// could hear one (B85).
     func testOnlyTheAppPostsAnnouncements() {
         let app = TextMouthRuntime.detect(
             environment: [:],
@@ -479,7 +481,12 @@ final class HostedTestIsolationTests: XCTestCase {
             temporaryDirectory: FileManager.default.temporaryDirectory
         )
 
+        let launchedByAnInterfaceTest = TextMouthRuntime(
+            isHostedTest: true, hostsTestBundle: false, homeDirectory: app.homeDirectory, preferences: app.preferences
+        )
+
         XCTAssertEqual(VoiceOverAnnouncer.defaultDelivery(for: app), .post)
+        XCTAssertEqual(VoiceOverAnnouncer.defaultDelivery(for: launchedByAnInterfaceTest), .post)
         XCTAssertEqual(VoiceOverAnnouncer.defaultDelivery(for: .current), .record)
     }
 
@@ -623,6 +630,61 @@ final class HostedTestIsolationTests: XCTestCase {
         window.title = title
         addTeardownBlock { window.close() }
         return window
+    }
+
+    // MARK: - The Shared Library (B85)
+
+    /// A book a test leaves in the library all tests share is gone once that
+    /// test has ended, whether its save reached library.json or still waits,
+    /// as a closing reader's does: the next library a test starts holds no
+    /// book of another's, and has no alert to begin with.
+    func testABookLeftInTheSharedLibraryIsGoneOnceItsTestEnds() {
+        XCTAssertTrue(SharedLibraryReset.shared.sawBundleStart, "the test bundle did not register the observer")
+        let saved = Book(title: "Saved", format: .txt, filePath: "/nonexistent/saved.txt", md5Hash: "left-saved")
+        let waiting = Book(title: "Waiting", format: .txt, filePath: "/nonexistent/waiting.txt", md5Hash: "left-waiting")
+        LibraryPersistenceService.save(Library(books: [saved]))
+        LibraryPersistenceService.flushPendingSave()
+        XCTAssertEqual(LibraryPersistenceService.load().library?.books.map(\.title), ["Saved"], "the first book was never left")
+        LibraryPersistenceService.save(Library(books: [saved, waiting]))
+
+        SharedLibraryReset.shared.testCaseDidFinish(self)
+
+        XCTAssertEqual(LibraryPersistenceService.load().library?.books.map(\.title), [], "a book stayed")
+        // Writes whatever save still waits, as its half second would.
+        LibraryPersistenceService.flushPendingSave()
+        XCTAssertEqual(LibraryPersistenceService.load().library?.books.map(\.title), [], "the waiting save came after")
+    }
+
+    /// Only the library in this process's own sandbox is ever emptied: none
+    /// outside it, not even in a folder whose name begins like the sandbox's,
+    /// and none of a process that is the app itself, where it is the
+    /// listener's.
+    func testOnlyTheSandboxsOwnLibraryMayBeEmptied() {
+        let runtime = TextMouthRuntime.current
+        XCTAssertTrue(SharedLibraryReset.mayEmptyLibrary(in: TextMouthPaths.root, of: runtime))
+
+        let home = URL(fileURLWithPath: "/nonexistent/home", isDirectory: true)
+        let library = home.appendingPathComponent(".TextMouth", isDirectory: true)
+        XCTAssertFalse(SharedLibraryReset.mayEmptyLibrary(in: library, of: runtime), "a library outside the sandbox")
+        let beside = URL(fileURLWithPath: runtime.homeDirectory.path + "-other/.TextMouth", isDirectory: true)
+        XCTAssertFalse(SharedLibraryReset.mayEmptyLibrary(in: beside, of: runtime), "a folder beside the sandbox")
+        let app = TextMouthRuntime(isHostedTest: false, homeDirectory: home, preferences: runtime.preferences)
+        XCTAssertFalse(SharedLibraryReset.mayEmptyLibrary(in: library, of: app), "the app's own library")
+    }
+
+    /// An index a test damaged, and left with its writes held, takes the
+    /// saves of the tests after it again, and holds no books.
+    func testADamagedSharedIndexIsMendedOnceItsTestEnds() throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        addTeardownBlock { sandbox.restore() }
+        try sandbox.stage(.truncated, at: sandbox.indexURL)
+        XCTAssertNil(LibraryPersistenceService.load().library, "the damaged index was read")
+        XCTAssertTrue(LibraryPersistenceService.areIndexWritesSuspended, "its writes were not held")
+
+        SharedLibraryReset.shared.testCaseDidFinish(self)
+
+        XCTAssertFalse(LibraryPersistenceService.areIndexWritesSuspended)
+        XCTAssertEqual(LibraryPersistenceService.load().library?.books.map(\.title), [])
     }
 
     // MARK: - Sandbox Lifetime (PERF26)

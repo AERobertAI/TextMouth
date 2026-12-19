@@ -38,8 +38,9 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         return copy
     }
 
-    /// Wait for the serial import queue, including a skipped package for
-    /// which no book, progress report or question need be published.
+    /// Wait for the serial import queue, including a package the library
+    /// already has, for which no book, progress report or question is
+    /// published.
     @MainActor
     private func deliver(_ copies: [URL], to model: LibraryViewModel, at category: LibraryCategory) {
         let request = PhoneAddToLibraryRequest(location: LibraryLocation(category: category, folderPath: ""))
@@ -48,7 +49,9 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
     }
 
     /// Exercise both branches after copying, without the system picker.
-    /// A package picked again after it left the list is a silent skip.
+    /// A package picked again after it left the list joins neither the
+    /// library nor the list, and the library's alert says the book is there:
+    /// after "Importing Hinges" nothing was said at all (B85).
     @MainActor
     func testPickerAddsFilesPackagesAndFoldersOnlyAtTheReadingList() throws {
         let sandbox = try LibraryIndexSandbox.capture()
@@ -84,7 +87,12 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         deliver([package], to: model, at: .readingList)
         XCTAssertEqual(model.library.books.count, 4)
         XCTAssertEqual(model.readingListBooks.map(\.title), Array(titles.dropFirst()))
-        XCTAssertFalse(model.showError, model.errorMessage ?? "")
+        XCTAssertTrue(model.showError, "A package the library already has was skipped in silence")
+        XCTAssertEqual(model.errorTitle, "Already in Library")
+        XCTAssertEqual(model.errorMessage, "“Hinges” is already in your library.")
+        model.showError = false
+        // Once the alert has closed, the next shows at once.
+        waitForWordsAfterAnswers()
 
         // A readable file with no text fails during import, after copying.
         let blank = sources.appendingPathComponent("Blank.txt")
@@ -99,6 +107,40 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         XCTAssertEqual(additions, titles.map {
             VoiceOverAnnouncement(message: "Added to reading list: \($0). The book is in Library Root.", priority: .low)
         })
+    }
+
+    /// Nothing starts while the picker and the sheet are closing, which would
+    /// cut words off, and "Importing Tools" is asked for before anything
+    /// does, waiting for VoiceOver's own speech: an import that ends at once
+    /// is heard to begin, then to end (B85).
+    @MainActor
+    func testAPickedImportIsSaidFirstAndStartsOnceTheSheetHasClosed() {
+        let previous = VoiceOverAnnouncer.poster
+        defer { VoiceOverAnnouncer.poster = previous }
+        var events: [String] = []
+        VoiceOverAnnouncer.poster = { announcement, _ in
+            events.append("\(announcement.message) at \(announcement.priority == .low ? "low" : "another") priority")
+        }
+        let started = expectation(description: "the import started")
+        started.assertForOverFulfill = false
+
+        // A first request cancelled while the picker closes must be
+        // silent and never start. Its cancellation must spare the next.
+        let queue = SerialImportQueue()
+        let skipped = URL(fileURLWithPath: "/Users/reader/Skipped.txt")
+        PhoneImportCopier.afterPicking([skipped], batch: queue.currentCancellation) {
+            events.append("started the cancelled copy")
+        }
+        queue.cancelEnqueued()
+        let tools = URL(fileURLWithPath: "/Users/reader/Tools.txt")
+        PhoneImportCopier.afterPicking([tools], batch: queue.currentCancellation) {
+            events.append("started")
+            started.fulfill()
+        }
+
+        XCTAssertEqual(events, [], "The import began while the sheet was closing")
+        wait(for: [started], timeout: 30)
+        XCTAssertEqual(events, ["Importing Tools at low priority", "started"])
     }
 
     /// Two requests over the same location are two requests, so the sheet

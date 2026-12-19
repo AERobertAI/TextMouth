@@ -88,8 +88,17 @@ struct ImportedBook {
     var isFromWeb = false
     /// How the naming of a talking book's chapters from its audio went, when
     /// the import tried it (FMT63); nil for every other import. Said once as
-    /// the import ends (`ImportProgress.end(_:chapterNaming:)`).
+    /// the import ends (`ImportProgress.endHoldingAnnouncement`).
     var chapterNaming: ChapterNamingReport?
+    /// Whether the book's package is a copy this import made of a TextMouth
+    /// package, so it may be removed again should the library refuse the
+    /// book (B85). False for every other import, and above all for a package
+    /// Remove from Library Only kept, which its import takes back where it
+    /// lies: that one is the listener's.
+    var packageIsOwnCopy = false
+    /// Directory seen before publication or reinstatement. A new occupant
+    /// of the same path must never be deleted or marked removed on refusal.
+    var packageIdentity: FileIdentity?
 
     /// Whether the original file must stay exactly where it is: an import
     /// that left chapters or pages out never deletes it or offers to,
@@ -309,6 +318,7 @@ struct ImportedFileMetadata {
     static func readForImport(
         from url: URL, format: BookFormat, fallbackTitle: String?,
         readingTextutilNames: Bool = false,
+        daisyProvider: DAISYFileProvider? = nil,
         brailleReading: (table: String, fileCode: String?)? = nil
     ) throws -> ImportedFileMetadata {
         var metadata = ImportedFileMetadata(title: fallbackTitle ?? url.deletingPathExtension().lastPathComponent)
@@ -321,7 +331,7 @@ struct ImportedFileMetadata {
 
         switch format {
         case .epub:
-            if let epub = try? EPUBParser.readMetadata(url: url) {
+            if let epub = try ImportCancellation.attempt({ try EPUBParser.readMetadata(url: url) }) {
                 metadata.epub = epub
                 adopt(title: epub.title, author: epub.author)
             }
@@ -342,7 +352,7 @@ struct ImportedFileMetadata {
             // An NLS BARD braille book names its title, author, publisher,
             // date, language, and identifier in its package (FMT56), which a
             // BRF's title page is no match for.
-            if let named = BardBraillePackage.readMetadata(from: url) {
+            if let named = try BardBraillePackage.readMetadata(from: url) {
                 adopt(title: named.title, author: named.author)
                 metadata.epub = named.epub
             }
@@ -391,7 +401,7 @@ struct ImportedFileMetadata {
             // (FMT42). Reading metadata never fails an import, so a book
             // that is protected or cannot be read keeps the defaults and the
             // import's own reading of the text fails with its sentence.
-            if let named = try? MOBIParser.readMetadata(url: url) {
+            if let named = try ImportCancellation.attempt({ try MOBIParser.readMetadata(url: url) }) {
                 adopt(title: named.title, author: named.author)
             }
         case .kfx:
@@ -399,12 +409,12 @@ struct ImportedFileMetadata {
             // Reading metadata never fails an import, so a book that is
             // protected or cannot be read keeps the defaults and the
             // import's own reading of the text fails with its sentence.
-            if let named = try? KFXParser.readMetadata(url: url) {
+            if let named = try ImportCancellation.attempt({ try KFXParser.readMetadata(url: url) }) {
                 adopt(title: named.title, author: named.author)
             }
         case .spreadsheet:
             // Title and author from the workbook's properties (FMT35, FMT36).
-            let named = SpreadsheetReader.readMetadata(from: url)
+            let named = try SpreadsheetReader.readMetadata(from: url)
             adopt(title: named.title ?? "", author: named.author ?? "")
         case .comic:
             // Title and writer from the archive's ComicInfo.xml (FMT34), when
@@ -417,11 +427,13 @@ struct ImportedFileMetadata {
             // read without its slides. A deck that names none, or that
             // cannot be read, keeps the defaults, and the import's own
             // reading of the slides fails with its sentence.
-            let named = SlideBookReader.readMetadata(from: url)
+            let named = try SlideBookReader.readMetadata(from: url)
             adopt(title: named.title, author: named.author)
         case .daisy:
             // Title and author from the OPF or ncc.html.
-            if let daisy = try? DAISYParser.readMetadata(from: url) {
+            if let daisy = try ImportCancellation.attempt({
+                try DAISYParser.readMetadata(in: daisyProvider ?? DAISYParser.makeFileProvider(from: url))
+            }) {
                 adopt(title: daisy.title, author: daisy.author)
             }
         case .audio:
@@ -564,8 +576,7 @@ struct ZipImportResult {
             sentences.append(InterfaceText.line("zipImportResult.failureSummary.importedCount", "Imported \(number: books.count) books, but \(sections.joined(separator: "\n"))"))
         } else if cancellation != .whileExtracting {
             // A cancellation alone: say what came of the books before it.
-            // Translators: Sentence of the alert about a ZIP batch that was cancelled after it imported some books. %lld is the number of books imported.
-            sentences.append(InterfaceText.line("zipImportResult.failureSummary.imported", "Imported \(number: books.count) books."))
+            sentences.append(ImportProgressWording.imported(books.count))
         }
         let text = SentenceWording.joined(sentences)
         // The original's notice is a paragraph of its own.
@@ -1194,7 +1205,7 @@ enum FileImportService {
                 brailleReading: brailleReading.map { (table: $0.table, fileCode: $0.fileCode) }
             )
             // A small part may have ended before the next periodic check.
-            if format == .comic || format == .docx { try ImportCancellation.throwIfCancelled() }
+            if format.stopsAtCancelWhileReadingText { try ImportCancellation.throwIfCancelled() }
             let bookID = UUID()
             let dateAdded = Date()
             try refuseProtectedKindleBook(at: sourceURL, format: format)
@@ -2099,6 +2110,9 @@ enum FileImportService {
             of: &staged, run: &run, refusingBlankText: refusingBlankText, adoptingDocumentNames: adoptingDocumentNames,
             guessingEncoding: guessingEncoding, adoptingTableCommas: adoptingTableCommas
         )
+        // Cancel can arrive after the last periodic check inside a reader.
+        // Only stop the formats whose overlay promises to stop this book.
+        if staged.format.stopsAtCancelWhileReadingText { try ImportCancellation.throwIfCancelled() }
         // A transcript beside the audio goes into the staged package before
         // its record is written; attaching one never fails the import.
         let transcriptNotice = pairing.flatMap { TranscriptPairing.attach($0, to: staged, index: content.index) }
@@ -3062,8 +3076,13 @@ enum FileImportService {
             let hash = try md5Hash(of: zipURL)
             let archive = try ArchiveExtractor.open(zipURL)
             let budget = ArchiveBudget()
-            let provider = ArchiveFileProvider(archive: archive, budget: budget)
-            let metadata = ImportedFileMetadata.read(from: zipURL, format: .daisy)
+            let provider = try ArchiveFileProvider(wholeArchive: archive, budget: budget)
+            // Keep the same checked listing for the names, budget, audio
+            // and leftovers. Only conversion draws on the audio budget.
+            let source = provider.outsideBudget
+            let metadata = try ImportedFileMetadata.readForImport(
+                from: zipURL, format: .daisy, fallbackTitle: nil, daisyProvider: source
+            )
             let bookID = UUID()
             let dateAdded = Date()
 
@@ -3079,7 +3098,7 @@ enum FileImportService {
 
             try run.begin(.convertingAudio, in: staging.directory)
             let audioDirectory = try makeAudioDirectory(in: staging)
-            try budget.admit(ArchiveInspection(of: archive), extractingInto: audioDirectory)
+            try budget.admit(provider.inspection, extractingInto: audioDirectory)
             // DAISY 2.02 books are navigated by ncc.html, DAISY 3 by an OPF.
             let isDAISY202 = provider.listFiles().contains { path in
                 let lowercased = path.lowercased()
@@ -3123,7 +3142,7 @@ enum FileImportService {
             // deleted. An audio-only talking book in an archive of its own
             // leaves nothing behind, so the preference stands.
             let leftovers = daisyArchiveLeftovers(
-                of: ArchiveFileProvider(archive: archive), archiveName: shown.lastPathComponent
+                of: source, archiveName: shown.lastPathComponent
             )
             imported.tookOnlyPartOfOriginal = !leftovers.isEmpty
             imported.archiveLeftovers = leftovers

@@ -193,19 +193,33 @@ final class LibraryViewModel: ObservableObject {
     /// instead of changing the library, so a playing reader no longer
     /// publishes this model once a second.
     let livePositions = LiveReadingPositions()
-    @Published var errorMessage: String?
+    /// What the library alert says. Only `presentAlert(_:title:)` sets it and
+    /// the title, so no message takes another's place before it is heard.
+    @Published private(set) var errorMessage: String?
     /// The library alert's title, or nil for "Error", which most of its
     /// messages are. An import that ends without bringing anything in, and
     /// without failing, has a title of its own (October 13, 2026).
-    @Published var errorTitle: String?
+    @Published private(set) var errorTitle: String?
     /// Whether the library alert shows. Once it closes, however it is
     /// closed, the title goes back to "Error", so the next alert, raised
-    /// anywhere, is never given a title meant for another.
+    /// anywhere, is never given a title meant for another, and what waited
+    /// behind this one follows.
     @Published var showError = false {
         didSet {
-            if !showError { errorTitle = nil }
+            if showError {
+                isAlertUp = true
+            } else {
+                errorTitle = nil
+                VoiceOverAnnouncer.afterSheetCloses { [weak self] in self?.alertHasClosed() }
+            }
         }
     }
+    /// Whether the library alert shows or, for a moment more, still closes.
+    @Published private(set) var isAlertUp = false
+    /// The messages the library alert has still to show, oldest first
+    /// (`presentAlert(_:title:)`). Only the visible alert needs publishing.
+    /// A slice drops one group without shifting every following message.
+    private var waitingAlerts: ArraySlice<WaitingAlert> = []
     /// Book IDs currently open in a reader window. A book that leaves it
     /// drops its live position (TODO PERF11): its reader saved its position
     /// to the library as it closed, and the row shows that one again. The
@@ -249,17 +263,44 @@ final class LibraryViewModel: ObservableObject {
     /// question code in LibraryViewModel+Import and LibraryViewModel+Duplicates
     /// changes it; each Library window's question sheet shows its current
     /// question (`ImportDecisionPresenter`).
-    @Published var importDecisions = ImportDecisionQueue()
+    @Published var importDecisions = ImportDecisionQueue() {
+        didSet { importQuestionsChanged() }
+    }
+    /// What imports have left to tell until the listener can hear it
+    /// (`bringWhatWaitsOnceClosed()`). The import and question code adds to
+    /// it.
+    var importWordsToTell = ImportWordsToTell()
+    /// Where the listener is now, which those words wait for (`wordsWait`);
+    /// a test says where.
+    var listenerPlace: @MainActor () -> ListenerPlace = { .current }
+    /// Whether a sheet or an editor covers the screen that the library alert
+    /// comes up over, which the alert then waits for (`waitForCoverToGo()`);
+    /// a test says whether.
+    var isScreenCovered: @MainActor () -> Bool = { ListenerPlace.isLibraryCovered }
+    /// Whether `waitForCoverToGo()` is to look again.
+    private var looksForCoverToGo = false
+    /// Waits for VoiceOver to be done with the words it was given last, where
+    /// it tells (`VoiceOverAnnouncer.whenDone(saying:_:)`); a test tells.
+    var whenDoneSaying: @MainActor (String, @escaping @MainActor (_ isWhole: Bool) -> Void) -> Bool = {
+        VoiceOverAnnouncer.whenDone(saying: $0, $1)
+    }
+    /// Whether VoiceOver is saying words of an import now, as far as it tells
+    /// (`say(_:)`).
+    private var isSayingWords = false
 
     /// The question about protected books being added, while one waits for
     /// its answer (FR41, `ImportPasswordRequest`); each Library window shows it as a sheet.
-    @Published var importPasswordRequest: ImportPasswordRequest?
+    @Published var importPasswordRequest: ImportPasswordRequest? {
+        didSet { importQuestionsChanged() }
+    }
 
     /// The question a protected or large archive being imported asks, while
     /// its import waits for the answer (FR65, FR66, `CollectionQuestion`);
     /// shown in the same sheet as `importPasswordRequest`, on the Mac and
     /// the iPhone.
-    @Published var collectionQuestion: CollectionQuestion?
+    @Published var collectionQuestion: CollectionQuestion? {
+        didSet { importQuestionsChanged() }
+    }
 
     /// Book removal confirmation (supports single or multi-book removal)
     @Published var showRemoveBookDialog = false
@@ -578,6 +619,9 @@ final class LibraryViewModel: ObservableObject {
         observeReadingListKeeping()
         // The import overlay follows the import queue (FR10).
         observeImportActivity()
+        // What imports have to tell waits until the listener is where it
+        // is heard (B85).
+        observeTheListenersPlace()
         // Speak Import Progress, from any window (FR10).
         observeImportProgressRequests()
         // Speak Download Progress, from any window (FR10's feed half).
@@ -627,6 +671,256 @@ final class LibraryViewModel: ObservableObject {
             },
             moves: $dataDirectoryMove.map { $0 != nil }.eraseToAnyPublisher()
         )
+    }
+
+    // MARK: - The Library Alert
+
+    /// A message for the library alert, and the title it goes under.
+    private struct WaitingAlert {
+        let message: String
+        let title: String?
+    }
+
+    /// Says `message` in the library alert, which a Library window, or the
+    /// iPhone's root, shows until OK is pressed.
+    ///
+    /// Without a `title` the alert says "Error", which only a failure may
+    /// carry. An import names what came of it instead: what a book brought in
+    /// is missing ("Book Imported"), or why nothing was ("Nothing Imported").
+    ///
+    /// While the alert shows another message, this one waits its turn. Files
+    /// imported together each raise their own, and one put in another's place
+    /// would leave a file whose end nobody heard (B85). On the iPhone it also
+    /// waits while an import question is asked (`alertAndQuestionsTakeTurns`),
+    /// and while a sheet or an editor covers the screen (`isScreenCovered`).
+    func presentAlert(_ message: String, title: String? = nil) {
+        waitingAlerts.append(WaitingAlert(message: message, title: title))
+        // With others ahead of it, the alert they wait for brings it along.
+        guard waitingAlerts.count == 1 else { return }
+        presentWaiting()
+    }
+
+    /// Whether the alert and the import questions come up one at a time: on
+    /// the iPhone, which shows one thing over its screen. Asked for together,
+    /// neither is shown, and one asked for over the other takes its place
+    /// (measured on iOS 27.2, B85). On the Mac each is a sheet of a window,
+    /// and that window may be another, so neither waits.
+    #if os(iOS)
+    private static let alertAndQuestionsTakeTurns = true
+    #else
+    private static let alertAndQuestionsTakeTurns = false
+    #endif
+
+    /// The two presenters share one screen on iPhone. Hold the current
+    /// sheet until it has its answer, even if the other also needs one.
+    enum ImportSheet {
+        case decision
+        case password
+    }
+
+    @Published private(set) var phoneImportSheet: ImportSheet?
+
+    /// On Mac each presenter manages its own window.
+    func mayPresentImportSheet(_ sheet: ImportSheet) -> Bool {
+        !Self.alertAndQuestionsTakeTurns || phoneImportSheet == sheet
+    }
+
+    /// Both the password prompt and the archive question use one sheet.
+    private var needsPasswordSheet: Bool {
+        importPasswordRequest != nil || collectionQuestion != nil
+    }
+
+    /// Whether an import asks something now: about a book that came in, or
+    /// for the password of one, or a protected or large archive's question.
+    private var isImportAsking: Bool {
+        !importDecisions.isEmpty || needsPasswordSheet
+    }
+
+    /// Never ask for two sheets at once. A request lost behind an editor
+    /// would block both the import queue and every subsequent library alert.
+    private func importQuestionsChanged() {
+        if Self.alertAndQuestionsTakeTurns {
+            switch phoneImportSheet {
+            case .decision where !importDecisions.isEmpty, .password where needsPasswordSheet:
+                return
+            case nil where isImportAsking:
+                presentWaiting()
+                return
+            case nil:
+                break
+            default:
+                phoneImportSheet = nil
+            }
+        } else if isImportAsking {
+            return
+        }
+        bringWhatWaitsOnceClosed()
+    }
+
+    /// Brings what waits for the alert, a question's sheet, or the last
+    /// import to be gone, a moment after it has closed: a window presents
+    /// nothing while it still closes a sheet, and VoiceOver, which moves as
+    /// one closes, would cut off words said at once (B85).
+    func bringWhatWaitsOnceClosed() {
+        VoiceOverAnnouncer.afterSheetCloses { [weak self] in self?.bringWhatWaits() }
+    }
+
+    /// Takes the library alert as gone, a moment after it was closed, and
+    /// brings what waited for it.
+    private func alertHasClosed() {
+        guard !showError else { return }
+        isAlertUp = false
+        bringWhatWaits()
+    }
+
+    /// Shows the alert's next message, and says what imports have left to
+    /// tell, each unless it must still wait.
+    private func bringWhatWaits() {
+        presentWaiting()
+        tellWhatImportsLeft()
+    }
+
+    /// App activation wakes pending sheets and alerts too. Neither needs
+    /// a timer while another app is in front, even during audio playback.
+    var hasWaitingImportPresentation: Bool {
+        Self.alertAndQuestionsTakeTurns && (!waitingAlerts.isEmpty || isImportAsking)
+    }
+
+    /// Shows the oldest message that waits, unless the alert shows one
+    /// already or, on the iPhone, a question is asked or the screen is
+    /// covered. Those right behind it under the same title come with it, a
+    /// line each, as the failures of a ZIP archive are listed: a hundred
+    /// files refused together take two presses of OK, not a hundred.
+    private func presentWaiting() {
+        guard !isAlertUp, phoneImportSheet == nil else { return }
+        let needsSheet = Self.alertAndQuestionsTakeTurns && isImportAsking
+        guard needsSheet || !waitingAlerts.isEmpty else { return }
+        if Self.alertAndQuestionsTakeTurns && listenerPlace() == .away { return }
+        guard !isScreenCovered() else { return waitForCoverToGo() }
+        if needsSheet {
+            phoneImportSheet = needsPasswordSheet ? .password : .decision
+            if needsPasswordSheet { announceCollectionQuestion() }
+            return
+        }
+        guard let oldest = waitingAlerts.first else { return }
+        let together = waitingAlerts.prefix { $0.title == oldest.title }
+        waitingAlerts.removeFirst(together.count)
+        // Release the slice's backing storage when the queue drains.
+        if waitingAlerts.isEmpty { waitingAlerts = [] }
+        errorTitle = oldest.title
+        errorMessage = together.map(\.message).joined(separator: "\n")
+        showError = true
+    }
+
+    /// Brings what waits once no sheet or editor covers the iPhone's screen:
+    /// the alert would take its place, with the text typed in it (B85). Each
+    /// screen opens its own, and none says here that it has closed, so this
+    /// looks again each moment. Another can follow it at once, as New Book
+    /// from Text follows the Add to Library sheet, so the last look is a
+    /// moment after the screen was found free.
+    private func waitForCoverToGo() {
+        guard !looksForCoverToGo else { return }
+        looksForCoverToGo = true
+        VoiceOverAnnouncer.afterSheetCloses { [weak self] in
+            guard let self else { return }
+            looksForCoverToGo = false
+            guard !waitingAlerts.isEmpty || hasWaitingImportPresentation else { return }
+            if Self.alertAndQuestionsTakeTurns && listenerPlace() == .away { return }
+            if isScreenCovered() { waitForCoverToGo() } else { bringWhatWaitsOnceClosed() }
+        }
+    }
+
+    // MARK: - What Imports Have Left to Tell
+
+    /// Whether what imports have to tell must wait: for what they told before
+    /// to be said, for the listener to come back to TextMouth, or for the
+    /// question or the alert where they are to be gone. As one comes up or
+    /// goes VoiceOver moves, which cuts off words, and words would cut off
+    /// what it reads there.
+    private var wordsWait: Bool {
+        if isSayingWords { return true }
+        switch listenerPlace() {
+        case .away: return true
+        case .library: return isImportAsking || isAlertUp
+        case .elsewhere: return false
+        }
+    }
+
+    /// Has VoiceOver say `sentence`, which the listener needs to hear of a
+    /// book that came in: after the speech under way or, while it must wait
+    /// (`wordsWait`), once nothing keeps it. The press that answers a
+    /// question closes its sheet or brings the next, and either would cut off
+    /// words said with the press (B85), as an alert would.
+    func tellOfImport(_ sentence: String) {
+        let words = ImportEndWords(sentence: sentence)
+        if wordsWait {
+            importWordsToTell.add(words)
+        } else {
+            say([words])
+        }
+    }
+
+    /// Has VoiceOver hear `end`, the end of an import: at once, or with the
+    /// others left to tell, once no import is left or what they wait for is
+    /// over. One that says only that a book came in is neither left nor said
+    /// again when `isToldOtherwise`: the reader the book opens in, or the
+    /// reading list's words, tell of it.
+    ///
+    /// Called once the import has raised its alert and its questions, which
+    /// the words then wait for: the sheet that comes up for them would cut
+    /// off words said before it (B85).
+    func tellEnd(_ end: ImportEndWords?, isToldOtherwise: Bool = false) {
+        guard var end else { return }
+        let isNeeded = !(isToldOtherwise && end.isOneBook)
+        if end.isSaidAtOnce, !wordsWait {
+            if !isNeeded { end.sayingsLeft = 1 }
+            say([end])
+        } else if isNeeded {
+            importWordsToTell.add(end)
+            // With no import left, as after a package's move to its folder,
+            // nothing else brings them.
+            if !isImporting { bringWhatWaitsOnceClosed() }
+        }
+    }
+
+    /// Says what imports have left to tell, unless it must wait.
+    private func tellWhatImportsLeft() {
+        guard !wordsWait else { return }
+        say(importWordsToTell.take(inLibrary: listenerPlace() == .library))
+    }
+
+    /// Has VoiceOver say `told` as one announcement and, where it tells, waits
+    /// until it has, then brings what was left meanwhile. Words it was cut off
+    /// in go back in front of that, and are said again with it.
+    ///
+    /// An iPhone's VoiceOver lands anew on the screen as TextMouth opens and
+    /// as a sheet closes, at no set time: it cut off everything said of an
+    /// archive that another app sent, and all but the first second of what
+    /// was said after Keep Both, 0.6 seconds after its sheet had closed
+    /// (measured on iOS 27.2, B85). A listener who moves on cuts words off
+    /// too, and should hear them after what they moved to, since unasked
+    /// words wait for VoiceOver's own speech.
+    private func say(_ told: [ImportEndWords]) {
+        guard let words = told.announcement else { return }
+        // Install the observer before posting. A finish notice can
+        // arrive during the post, including an immediate interruption.
+        isSayingWords = true
+        let waits = whenDoneSaying(words) { [weak self] isWhole in
+            guard let self else { return }
+            if !isWhole { importWordsToTell.putBack(told) }
+            // Keep new arrivals behind words already waiting during the
+            // pause before retrying. Otherwise a stream can starve them.
+            guard !importWordsToTell.isEmpty else {
+                isSayingWords = false
+                return
+            }
+            VoiceOverAnnouncer.afterSheetCloses { [weak self] in
+                self?.isSayingWords = false
+                self?.bringWhatWaits()
+            }
+        }
+        if !waits { isSayingWords = false }
+        ImportProgress.announceUnasked(words)
     }
 
     // MARK: - Book Update Helpers

@@ -934,7 +934,7 @@ struct LibraryView: View {
             }
         } message: {
             if libraryViewModel.pendingDeleteFolder != nil {
-                Text(deleteEverythingWording.confirmationMessage)
+                Text(deleteEverythingWording.confirmationMessage(syncIsOn: SyncCenter.shared.status.isOn))
             }
         }
         // Move contents destination picker

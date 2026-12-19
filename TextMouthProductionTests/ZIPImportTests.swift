@@ -37,7 +37,7 @@ final class ZIPImportTests: XCTestCase {
     func testSingleZIPBookRequestsDuplicateResolution() {
         let existing = Book(title: "Existing", format: .audio, filePath: "/tmp/existing", md5Hash: "same")
         let imported = Book(title: "Imported", format: .audio, filePath: "/tmp/imported", md5Hash: "same")
-        let viewModel = LibraryViewModel()
+        let viewModel = LibraryViewModel(initializeServices: false)
         viewModel.library = Library(books: [existing])
 
         viewModel.completeSingleImportedBook(ImportedBook(book: imported), originalURL: URL(fileURLWithPath: "/tmp/source.zip"))
@@ -96,7 +96,9 @@ final class ZIPImportTests: XCTestCase {
             ([], ZipImportResult(books: [first, second], failures: failed),
              "Some Files Not Imported", "Imported 2 books, but 1 file failed:"),
             ([first], ZipImportResult(books: [first], failures: [], incompleteBooks: [missing[0]]),
-             "Already in Library", "Imported 1 book, but 1 book is missing chapters:"),
+             "Already in Library", "Imported 0 books, but 1 book is missing chapters:"),
+            ([first], ZipImportResult(books: [first, second], failures: failed),
+             "Some Files Not Imported", "Imported 1 book, but 1 file failed:"),
         ]
         for (held, result, title, message) in cases {
             // An inert model, as in verifyOriginalHandling.
@@ -381,9 +383,9 @@ final class ZIPImportTests: XCTestCase {
     @MainActor
     func testTheLibraryAlertsTitleIsClearedAsItCloses() {
         let viewModel = LibraryViewModel(initializeServices: false)
-        viewModel.errorMessage = "No books were found in “Radio.zip”. It holds no files."
-        viewModel.errorTitle = ImportProgressWording.nothingImportedTitle
-        viewModel.showError = true
+        viewModel.presentAlert(
+            "No books were found in “Radio.zip”. It holds no files.", title: ImportProgressWording.nothingImportedTitle
+        )
         XCTAssertEqual(viewModel.errorTitle, ImportProgressWording.nothingImportedTitle)
 
         viewModel.showError = false

@@ -351,6 +351,27 @@ package enum UnlockedSources {
         return try Archive(url: url, accessMode: .read)
     }
 
+    /// The archive at `url`, opened as `openArchive(at:)` opens it, for a
+    /// reader with an error of its own for a file that is no archive.
+    ///
+    /// A RAR, 7z or tar archive is unpacked into its stand-in first, which
+    /// can end for reasons that are not the file's: the import is cancelled,
+    /// or the disk has no room. Those pass as they are, so Cancel stays quiet
+    /// and the listener is told of the disk, not of damage (B78).
+    /// - Parameter damage: Makes the reader's error from the one that kept
+    ///   the file from opening.
+    /// - Throws: What `damage` makes, `ImportCancelled`,
+    ///   `ArchiveBudgetError`, and the system's error for a full disk.
+    package static func openArchive(at url: URL, orThrow damage: (any Error) -> any Error) throws -> Archive {
+        do {
+            return try openArchive(at: url)
+        } catch where error is ImportCancelled || error is ArchiveBudgetError || ErrorLogDescription.isOutOfSpace(error) {
+            throw error
+        } catch {
+            throw damage(error)
+        }
+    }
+
     /// The archive at `url` as `Archive.openedForReading(at:)` gives it:
     /// nil when it cannot be opened.
     package static func archiveOpenedForReading(at url: URL) -> Archive? {
@@ -359,10 +380,17 @@ package enum UnlockedSources {
 
     /// Refuses a ZIP archive that holds encrypted files and is not unlocked
     /// for now, with the words that say a password is why (B27).
-    /// - Throws: `EncryptedArchiveError`.
-    package static func refuseIfLocked(at url: URL) throws {
+    /// - Parameter wholeArchive: Whether an archive that holds more files than
+    ///   it counts is refused too, as an import needs (B76). False where a
+    ///   damaged archive is opened as far as it goes: an EPUB, whose import
+    ///   names each chapter it lost, and a library book's formatted text.
+    /// - Throws: `EncryptedArchiveError`, or `FileImportError.unreadableArchive`
+    ///   if a whole listing is required and the count hides an entry.
+    package static func refuseIfLocked(at url: URL, wholeArchive: Bool = true) throws {
         guard archiveData(for: url) == nil else { return }
-        try EncryptedArchiveGuard.refuseEncrypted(at: url)
+        try EncryptedArchiveGuard.refuseEncrypted(at: url) {
+            if wholeArchive && ArchiveListing.isEnforced { throw FileImportError.unreadableArchive }
+        }
         // A protected RAR or 7z archive is refused in its own words (FMT58, FMT60).
         if ArchiveStandIn.isProtected(fileAt: url) { throw OwnArchives.passwordRequired(forFileAt: url) }
     }

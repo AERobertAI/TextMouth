@@ -55,16 +55,23 @@ final class PhoneLibraryOfferTests: XCTestCase {
         XCTAssertEqual(commands.filter { $0.action == .moveDown }.count, 1)
     }
 
-    /// A folder offers Rename, Move, and Delete where the Mac offers Delete; the Export command comes with books in it.
+    /// A folder offers its settings, Rename, Move, and Delete where the Mac offers Delete; the Export command comes with books in it.
     func testAFoldersCommands() {
         XCTAssertEqual(
             PhoneLibraryOffer.folderCommands(offersDelete: true).map(\.action),
-            [.renameFolder, .moveFolder, .deleteFolder]
+            [.folderSettings, .renameFolder, .moveFolder, .deleteFolder]
         )
         XCTAssertEqual(
             PhoneLibraryOffer.folderCommands(offersDelete: false).map(\.title),
-            ["Rename Folder...", "Move Folder..."]
+            ["Folder Settings", "Rename Folder...", "Move Folder..."]
         )
+    }
+
+    /// A feed folder in search results needs its feed's controls instead.
+    func testFeedFolderOffersOnlyFeedSettings() {
+        let commands = PhoneLibraryOffer.folderCommands(offersDelete: false, holdsFeed: true)
+        XCTAssertEqual(commands.filter { $0.action == .folderSettings }.map(\.title), ["Feed Settings"])
+        XCTAssertFalse(commands.contains { $0.title == "Folder Settings" })
     }
 
     /// A folder that holds books offers the Mac's Export command for them, after Move Folder... and before Delete
@@ -73,11 +80,11 @@ final class PhoneLibraryOfferTests: XCTestCase {
     func testAFolderOfBooksOffersExportInTheMacsWords() {
         XCTAssertEqual(
             PhoneLibraryOffer.folderCommands(offersDelete: true, bookCount: 12).map(\.action),
-            [.renameFolder, .moveFolder, .exportFolder, .deleteFolder]
+            [.folderSettings, .renameFolder, .moveFolder, .exportFolder, .deleteFolder]
         )
         XCTAssertEqual(
             PhoneLibraryOffer.folderCommands(offersDelete: true, bookCount: 12).map(\.title),
-            ["Rename Folder...", "Move Folder...", "Export 12 Books…", "Delete Folder..."]
+            ["Folder Settings", "Rename Folder...", "Move Folder...", "Export 12 Books…", "Delete Folder..."]
         )
         XCTAssertEqual(PhoneLibraryOffer.folderCommands(offersDelete: false, bookCount: 1).last?.title, "Export…")
         XCTAssertFalse(PhoneLibraryOffer.folderCommands(offersDelete: true, bookCount: 0).contains { $0.action == .exportFolder })
@@ -103,12 +110,16 @@ final class PhoneLibraryOfferTests: XCTestCase {
         let book = PhoneLibraryFixture.book("Dune")
         let removal = PhoneLibraryAlert.removal(book)
         XCTAssertEqual(removal.title, PhoneRowWording.removalTitle(for: book))
-        XCTAssertEqual(removal.message, PhoneRowWording.removalMessage)
+        // The question follows sync, which takes the book out of the Mac's library too.
+        for syncIsOn in [false, true] {
+            XCTAssertEqual(removal.message(syncIsOn: syncIsOn), PhoneRowWording.removalMessage(syncIsOn: syncIsOn))
+        }
+        XCTAssertNotEqual(removal.message(syncIsOn: true), removal.message(syncIsOn: false))
 
         let refusal = LibraryCloudRefusal(title: "Download Kept", message: "The book is in use, so its download can't be removed.")
         let refused = PhoneLibraryAlert.removeDownloadRefused(refusal)
         XCTAssertEqual(refused.title, refusal.title)
-        XCTAssertEqual(refused.message, refusal.message)
+        XCTAssertEqual(refused.message(syncIsOn: true), refusal.message)
         XCTAssertNotEqual(removal, refused)
     }
 }

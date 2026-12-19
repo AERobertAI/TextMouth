@@ -157,11 +157,18 @@ struct PhoneAddToLibrarySheet: View {
     }
 
     /// Takes what the picker returned: the sheet closes, then the files go
-    /// to the copier. A failure of the picker itself says nothing more than
-    /// the system did, and the sheet stays.
+    /// to the copier, which also says why the picker itself failed, if it
+    /// did. Closed without a choice, the picker leaves the sheet as it was.
     private func picked(_ result: Result<[URL], Error>) {
-        guard case .success(let urls) = result, !urls.isEmpty else { return }
-        dismiss()
-        copier.addPicked(urls, for: request)
+        switch result {
+        case .success(let urls):
+            guard !urls.isEmpty else { return }
+            dismiss()
+            copier.addPicked(urls, for: request)
+        case .failure(let error):
+            guard !error.isUserCancellation else { return }
+            dismiss()
+            copier.pickingFailed(error)
+        }
     }
 }
