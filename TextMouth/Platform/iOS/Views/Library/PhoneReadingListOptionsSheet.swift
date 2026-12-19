@@ -44,7 +44,13 @@ struct PhoneReadingListOptionsSheet: View {
             Form {
                 Section {
                     ForEach(ReadingList.Continuation.allCases) { option in
-                        continuationRow(option)
+                        PhoneContinuationRow(
+                            title: option.title, hint: ReadingListWording.continuationHint,
+                            isSelected: option == continuation
+                        ) {
+                            continuation = option
+                            library.setReadingListContinuation(option)
+                        }
                     }
                 } header: {
                     // A heading VoiceOver's Headings rotor moves by, naming
@@ -85,30 +91,6 @@ struct PhoneReadingListOptionsSheet: View {
         }
     }
 
-    /// One choice of When a book ends: a button that makes it the choice and
-    /// stays where it is. Its checkmark is for sight alone, since VoiceOver
-    /// hears the selected trait instead; its hint is the Mac's pop-up's.
-    private func continuationRow(_ option: ReadingList.Continuation) -> some View {
-        Button {
-            continuation = option
-            library.setReadingListContinuation(option)
-        } label: {
-            HStack {
-                Text(option.title)
-                    .phonePrimaryText()
-                    .phoneWholeWords()
-                Spacer()
-                if option == continuation {
-                    Image(systemName: "checkmark")
-                        .accessibilityHidden(true)
-                }
-            }
-        }
-        .accessibilityLabel(option.title)
-        .accessibilityAddTraits(option == continuation ? .isSelected : [])
-        .accessibilityHint(ReadingListWording.continuationHint)
-    }
-
     /// One switch: its label wrapped to the lines it needs at any text size,
     /// its value read by VoiceOver as the switch's own, and its hint.
     private func switchRow(_ label: String, hint: String, isOn: Binding<Bool>) -> some View {
@@ -117,6 +99,34 @@ struct PhoneReadingListOptionsSheet: View {
                 .phoneWholeWords()
         }
         .accessibilityLabel(label)
+        .accessibilityHint(hint)
+    }
+}
+
+/// One choice of "When a book ends" for a folder or the Reading List.
+/// The row stays under focus after selection. VoiceOver and braille get
+/// the selected trait in place of the checkmark.
+struct PhoneContinuationRow: View {
+    let title: String
+    let hint: String
+    let isSelected: Bool
+    let choose: () -> Void
+
+    var body: some View {
+        Button(action: choose) {
+            HStack {
+                Text(title)
+                    .phonePrimaryText()
+                    .phoneWholeWords()
+                Spacer()
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityHint(hint)
     }
 }
