@@ -229,7 +229,7 @@ final class SyncProjectionTests: XCTestCase {
     /// One future direction cannot discard the directions this version
     /// knows or be dropped by an unrelated save. Sorts are device-local.
     func testUnknownSortDirectionsSurvive() throws {
-        let value = Data(#"{"sortField":"later","sortAscending":true,"rememberedDirections":{"title":false,"later":"x"}}"#.utf8)
+        let value = Data(#"{"sortField":"later","sortAscending":true,"rememberedDirections":{"Title":false,"later":"x"}}"#.utf8)
         let decoder = JSONDecoder()
         let setting = try decoder.decode(FolderSortSetting.self, from: value)
         XCTAssertEqual(setting.rememberedDirections[.title], false)
