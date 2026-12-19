@@ -56,6 +56,8 @@ private struct PendingChange {
     var key: SyncKey
     var value: JSONValue
     var byHand: Bool
+    /// No complete baseline dates this value (including late-loading feeds).
+    var recovering = false
 }
 
 /// The sync engine for one store on one device: the device's own files, the
@@ -200,27 +202,37 @@ actor SyncEngine {
         // So is this device's first record of its books' shared values (FU25): what each book held before
         // they traveled is no fresh choice.
         let joinsSharedValues = outbox.device.hasRecordedSharedValues != true
-        let stamped = pairs.map { pair -> SyncEntry in
-            let stamp = joining || (joinsSharedValues && pair.key.isSharedValue)
+        var localOnly: [SyncEntry] = []
+        let outgoing = pairs.compactMap { pair -> SyncEntry? in
+            let stamp = joining || pair.recovering || (joinsSharedValues && pair.key.isSharedValue)
                 ? SyncMerge.joiningStamp(for: pair.key, value: pair.value, device: deviceID, now: now())
                 : clock.next(at: now())
-            return SyncEntry(key: pair.key, value: pair.value, stamp: stamp, byHand: pair.byHand)
+            let entry = SyncEntry(key: pair.key, value: pair.value, stamp: stamp, byHand: pair.byHand)
+            // An undated value can tie the original joining stamp. Device
+            // ID, text order or a stale hand-edit flag would then decide.
+            // Remember it locally for comparison until the winners land.
+            if pair.recovering, stamp.wall == 0, registers.entries[pair.key] != nil {
+                localOnly.append(entry)
+                return nil
+            }
+            return entry
         }
-        let seq = try outbox.append(stamped)
+        let seq = outgoing.isEmpty ? nil : try outbox.append(outgoing)
         // The outbox file is on disk: the registers and the baseline take the entries in memory at once, before any
         // save that may fail, so a snapshot made after a failed save still holds them (a snapshot that left them out
         // would make every device skip the files that do).
-        registers.merge(stamped)
-        registers.throughSeq = seq
+        registers.merge(outgoing)
+        if let seq { registers.throughSeq = seq }
         if updatingBaseline {
             // Only `absorb` writes the baseline: it forgets removals, notes hand edits, and keeps list orders.
-            baseline.absorb(stamped)
+            baseline.absorb(outgoing)
+            baseline.absorb(localOnly)
         }
         try stopAfter?(.outboxWrite)
         try local.saveClock(clock)
         try local.saveRegisters(registers)
         if updatingBaseline { try local.saveBaseline(baseline) }
-        return pairs.count
+        return outgoing.count
     }
 
     /// Compares `library`'s projection with the baseline and records each changed key
@@ -239,6 +251,12 @@ actor SyncEngine {
         // version is no change of this device's, and stays out of the baseline until its files are here (B37).
         let projection = SyncProjection.of(library, contents: heldContents(), feeds: feeds)
         if readAgain { launchHold = SyncLaunchHold() }
+        // A backup can write a content key into an otherwise lost
+        // baseline. Only a full library record can vouch for removals.
+        let joining = !baseline.hasLibraryRecord
+        if joining { baseline.keepOnlyContent() }
+        let joiningFeeds = feeds != nil && !launchHold.hasObservedFeeds
+            && !baseline.values.keys.contains { $0.feedID != nil }
         launchHold.observeLaunch(baseline: baseline, now: projection)
         var changes = SyncMerge.changes(from: baseline, to: projection, hold: launchHold)
 
@@ -259,14 +277,13 @@ actor SyncEngine {
         }
 
         let ordered = changes.sorted { "\($0.key)" < "\($1.key)" }
-        // Without a baseline every value here looks new, and stamped now it would undo what the other devices changed
-        // since this one last heard from them (B98). A recorded baseline is never empty: it holds the reading list's options.
-        let joining = outbox.device.hasRecordedLibrary != true || baseline.values.isEmpty
-        let recorded = try append(
-            ordered.map { PendingChange(key: $0.key, value: $0.value, byHand: projection.byHand.contains($0.key)) },
-            updatingBaseline: true, joining: joining
-        )
-        if joining && recorded > 0 {
+        let recorded = try append(ordered.map { key, value in
+            PendingChange(
+                key: key, value: value, byHand: projection.byHand.contains(key),
+                recovering: joining || (joiningFeeds && key.feedID != nil)
+            )
+        }, updatingBaseline: true)
+        if outbox.device.hasRecordedLibrary != true {
             try outbox.updateDevice { $0.hasRecordedLibrary = true }
         }
         // Every book's shared values were looked at: from now on one that changes is a person's choice.

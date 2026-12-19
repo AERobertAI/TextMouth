@@ -119,6 +119,52 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(drive.copiedNames.count, 2, "the change file and the snapshot")
     }
 
+    /// Losing the baseline cannot turn a stale title into a new edit,
+    /// even after a backup has written content into the empty file.
+    /// The date on a newer place still counts (B109).
+    func testLostBaselineDefersToKnownTitleAndKeepsNewerPlace() async throws {
+        let files = local(try makeSandboxDirectory("lost-title"), "a")
+        var row = SyncTestFixtures.book(title: "A")
+        var place = ReadingPosition(characterOffset: 1)
+        place.lastUpdated = Date(timeIntervalSince1970: 1_000)
+        row.readingPosition = place
+        let original = try SyncEngine(local: files, identity: identity())
+        try await original.record(library: SyncTestFixtures.library(books: [row]))
+        try files.saveBaseline(SyncProjection())
+        let reopened = try SyncEngine(local: files, identity: identity())
+        try await reopened.recordContent(SyncTestFixtures.content(of: row), for: row.id)
+        row.title = "Z"
+        place.characterOffset = 42
+        place.lastUpdated = Date(timeIntervalSince1970: 2_000)
+        row.readingPosition = place
+        let library = SyncTestFixtures.library(books: [row])
+        try await reopened.record(library: library)
+        let again = try await reopened.record(library: library)
+        XCTAssertEqual(again.recorded, 0)
+        let applied = await reopened.application(for: library, voices: nil)
+        XCTAssertEqual(applied.library.books.first?.title, "A")
+        XCTAssertEqual(applied.library.books.first?.readingPosition, place)
+        let entry = await reopened.entry(for: .book(row.id, .position))
+        XCTAssertEqual(entry?.stamp.wall, 2_000_000)
+    }
+
+    /// A feed can finish loading after the first library record. A
+    /// stale copy then must not revive a deleted subscription (B109).
+    func testLostBaselineAlsoCoversFeedsLoadedLater() async throws {
+        let files = local(try makeSandboxDirectory("lost-feed"), "a")
+        let original = try SyncEngine(local: files, identity: identity())
+        let address = try XCTUnwrap(URL(string: "https://example.com/program.xml"))
+        let feed = Feed(feedURL: address, folderID: UUID(), subscribedDate: Date(timeIntervalSince1970: 1_000))
+        try await original.record(library: Library(), feeds: [feed])
+        try await original.record(library: Library(), feeds: [])
+        try files.saveBaseline(SyncProjection())
+        let reopened = try SyncEngine(local: files, identity: identity())
+        try await reopened.record(library: Library())
+        try await reopened.record(library: Library(), feeds: [feed])
+        let applied = await reopened.application(for: Library(), feeds: [feed], voices: nil)
+        XCTAssertEqual(applied.feeds.feedsToRemove, [feed.id])
+    }
+
     // MARK: - A book missing at launch (R7)
 
     /// A book missing at launch is not recorded as removed, however many times the library is recorded

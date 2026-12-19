@@ -261,6 +261,25 @@ struct SyncProjection: Equatable, Sendable {
         self.leavesFeedsAlone = leavesFeedsAlone
     }
 
+    /// Even an empty library records all three options. A backup can
+    /// save a content key before the first library record, or after a
+    /// baseline went missing. Such a file cannot date library edits.
+    var hasLibraryRecord: Bool {
+        values[.readingListOption(.continuation)]?.stringValue != nil
+            && values[.readingListOption(.skipsFinished)] != nil
+            && values[.readingListOption(.removesFinished)] != nil
+    }
+
+    /// A book backup can save its manifest independently of a library
+    /// record. Keep those versions when rebuilding an incomplete baseline.
+    mutating func keepOnlyContent() {
+        values = values.filter { key, _ in
+            if case .book(_, .content) = key { return true }
+            return false
+        }
+        byHand.removeAll()
+    }
+
     // MARK: Keeping a baseline
 
     /// Takes `entries`, which this device just stamped and recorded, into the
@@ -515,7 +534,7 @@ struct SyncLaunchHold: Sendable {
     /// Whether the feeds have been looked at (FR56). The host gives them only once its feed
     /// store has loaded, which may be after the first record, so they are looked at, held,
     /// and settled on their own: at the first record and the first settle that have them.
-    private var hasObservedFeeds = false
+    private(set) var hasObservedFeeds = false
     /// Whether the feeds' hold has ended.
     private var hasSettledFeeds = false
 
