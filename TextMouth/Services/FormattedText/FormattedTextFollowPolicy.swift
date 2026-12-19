@@ -101,11 +101,10 @@ enum FormattedTextFollowPolicy {
     /// It is found again only when the place has left `cached`'s sentence,
     /// so a tick inside a sentence costs the word alone.
     ///
-    /// The word runs from the start of the word that holds the place to the
-    /// next white space (`SpeechService.wordStarting`); a place on the white
-    /// space just after a word paints that word, and one with white space
-    /// before it too paints none. A place at or past the text's end paints
-    /// nothing.
+    /// The word is the one that holds the place (`String.wordRange(at:within:)`);
+    /// a place on the white space just after a word paints that word, and
+    /// one with white space before it too paints none. A place at or past
+    /// the text's end paints nothing.
     ///
     /// - Parameters:
     ///   - text: The chapter's reading text.
@@ -122,9 +121,8 @@ enum FormattedTextFollowPolicy {
         } else {
             return .none
         }
-        let wordStart = text.snappedWordStart(at: offset)
-        let wordLength = SpeechService.wordStarting(at: wordStart, in: text).utf16Length
-        return Ranges(sentence: sentence, word: wordStart..<(wordStart + wordLength))
+        let word = text.wordRange(at: text.index(atUTF16Offset: offset))
+        return Ranges(sentence: sentence, word: text.utf16Offset(of: word.lowerBound)..<text.utf16Offset(of: word.upperBound))
     }
 
     /// The sentence at `offset`, sought in `block`'s text alone when the

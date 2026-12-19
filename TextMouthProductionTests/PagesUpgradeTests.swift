@@ -39,7 +39,8 @@ final class PagesUpgradeTests: XCTestCase {
     /// with its table styles and document defaults, and its symbols by font,
     /// since) and Word 2003 XML (.wordml, read by its own reader since FMT53,
     /// with hidden row marks and symbols by font since) at 1.3.0, OpenDocument
-    /// text (.odt) at 1.1.0, Kindle books (.mobi, .azw3) at 1.1.1 (page files preserve words, B73),
+    /// text (.odt) at 1.1.0, Kindle books (.mobi, .azw3) at 1.1.2 (a page file's pages preserve words, B73, and
+    /// begin at theirs in Chinese, Japanese, and Thai too, B81),
     /// DAISY at 1.0.1 (empty pages numbered through all of a book's files), braille at 1.2.0 (page numbers read where each layout puts them, B25; before it running heads, Roman change lines, Chapter rows that run into text, and stray long lines), and the rest at 1.0.0.
     private static func expectedVersion(of format: BookFormat) -> String {
         switch format {
@@ -49,7 +50,7 @@ final class PagesUpgradeTests: XCTestCase {
         case .rtf, .rtfd: return "1.2.0"
         case .doc, .docx, .wordml: return "1.3.0"
         case .odt: return "1.1.0"
-        case .mobi: return "1.1.1"
+        case .mobi: return "1.1.2"
         case .braille: return "1.2.0"
         case .daisy: return "1.0.1"
         default: return "1.0.0"
@@ -269,6 +270,26 @@ final class PagesUpgradeTests: XCTestCase {
         // Four: the license piece at the end has no heading and repeats the title before it, so it goes on with ACT THIRD (S4).
         XCTAssertEqual(content.chapters.count, 4, "the book is read from its KF8 half now")
         assertPlaces(of: row, areAt: Self.ghostsPlaces, in: content)
+    }
+
+    /// The previous Kindle reader already used the KF8 half. A change to
+    /// page boundaries must not snap a saved place or a bookmark inside a
+    /// word to that word's start when the text itself is unchanged.
+    func testKindleWordUpgradeKeepsBothPlacesInsideTheirWords() async throws {
+        let world = try makeIntegrationWorld("Kindle Word Upgrade")
+        let places = FixturePlaces(position: "ist still lies heavy over the landscape", bookmark: "éâtre Libre", skippedHeading: nil)
+        let fixture = try makeBookBeforePages(
+            sample: "mobi/pg8121-ghosts-hybrid.mobi", places: places, withPages: true, stamp: "1.1.1", in: world)
+        XCTAssertTrue(PageReaderVersions.isOutdated(fixture.book))
+
+        await runBatch(in: world)
+
+        let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+        XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .mobi))
+        XCTAssertEqual(row.readingPosition?.characterOffset, fixture.book.readingPosition?.characterOffset)
+        XCTAssertEqual(row.bookmarks.first?.characterOffset, fixture.book.bookmarks.first?.characterOffset)
+        assertPlaces(of: row, areAt: places, in: try MarkdownCacheService.loadFromCache(for: row))
+        XCTAssertTrue(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live).isEmpty)
     }
 
     func testAHybridKindleBookWhoseTextWasEditedIsStillCopied() async throws {
