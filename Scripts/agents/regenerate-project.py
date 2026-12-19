@@ -31,8 +31,9 @@ xcodegen's whole project is kept, and the script says so.
 `make set-version`, `make bump-patch`, and `make bump-minor` leave no
 copy-phase noise either.
 
-It works on the checkout it is in, wherever it is run from:
-    python3 -I -B Scripts/agents/regenerate-project.py
+It works on the checkout it is in, wherever it is run from, or on the one
+named, as the build train does with its own worktree:
+    python3 -I -B Scripts/agents/regenerate-project.py [CHECKOUT]
 """
 import re
 import shutil
@@ -151,4 +152,4 @@ def main(root=ROOT, xcodegen=None):
 
 
 if __name__ == "__main__":
-    main()
+    main(*(Path(argument).resolve() for argument in sys.argv[1:2]))

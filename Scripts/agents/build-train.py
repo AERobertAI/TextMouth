@@ -125,7 +125,8 @@ HUNG_RUN_MINUTES = 15
 # within half a minute, so this is ample.
 HUNG_AFTER_TESTS_MINUTES = 3
 BBS = ROOT / ".claude" / "skills" / "agent-bbs" / "scripts" / "bbs.py"
-XCODEGEN = "/opt/homebrew/bin/xcodegen"
+# Regenerates a checkout's Xcode project without the noise of xcodegen's copy-phase order.
+REGENERATE = Path(__file__).resolve().with_name("regenerate-project.py")
 DEFAULT_BASE = "train/base"
 # The fewest gigabytes free on the data volume for a train to start.
 MIN_FREE_GB = 3
@@ -385,8 +386,18 @@ def prepare_worktree(base, train_id):
 
 
 def regenerate_project():
-    """Regenerates the Xcode project in the train's worktree; True when it changed."""
-    subprocess.run([XCODEGEN, "generate", "-q"], cwd=WORKTREE, capture_output=True, text=True)
+    """Regenerates the Xcode project in the train's worktree; True when it changed.
+
+    regenerate-project.py keeps the committed order of the copy phases, which xcodegen deals out anew each time. So the
+    same branches on the same base always make the same tree: the one the merge makes, and the one by which a train knows
+    a run that an earlier train left (github_run.recorded_run, TL69). It prints why when the project could not be
+    regenerated; the train goes on with the merged one, since the run on GitHub generates its own."""
+    if git("ls-files", "--unmerged", "TextMouth.xcodeproj", cwd=WORKTREE).stdout:
+        # A conflict leaves the index no copy whose order could be kept: the train's own, before this merge, has one.
+        git("checkout", "HEAD", "--", "TextMouth.xcodeproj", cwd=WORKTREE)
+    result = subprocess.run([sys.executable, "-I", "-B", str(REGENERATE), str(WORKTREE)], capture_output=True, text=True)
+    if result.returncode != 0:
+        print(f"build-train: the project was not regenerated: {(result.stderr or result.stdout).strip()[:300]}")
     changed = git("status", "--porcelain", "TextMouth.xcodeproj", cwd=WORKTREE).stdout.strip()
     return bool(changed)
 
