@@ -91,8 +91,10 @@ final class DuplicateFinderModel: ObservableObject {
             return
         }
         isLoadingISBNs = true
-        Task {
+        Task { [weak self] in
             let isbns = await Self.loadISBNs(from: toRead)
+            // The finder goes with its sheet. What was found for one closed meanwhile isn't said over the next screen.
+            guard let self else { return }
             isbnCache.update(keeping: books, read: toRead, isbns: isbns)
             isLoadingISBNs = false
             runScan()
