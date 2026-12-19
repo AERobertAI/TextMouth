@@ -20,8 +20,7 @@ enum LibrarySearchAudioPlacesWithheld: Error, Equatable, Sendable {
     /// The layer is of an older version or is damaged
     /// (`BookContentTranscriptIndex.validationFailure(against:)`).
     case indexNotTrusted
-    /// content.md is not the text the layer was made with: edited, or
-    /// written again, since.
+    /// The source transcript or its reading text changed or disappeared.
     case textChanged
     /// An audio file is not the one that was transcribed: missing, another
     /// size, or another date. A date alone is not settled by reading the
@@ -75,13 +74,8 @@ struct LibrarySearchAudioPlaces: Sendable {
         ))
     }
 
-    /// Why the files are no longer the ones the index describes, or nil
-    /// when they are. content.md must have the size and date recorded, or,
-    /// when only its date moved, the recorded digest (`textDigest`, asked
-    /// only then; content.md is text, and small). Each audio file,
-    /// `audioStamp` giving its size and date now and whether it is only in
-    /// the cloud, must have the size and date recorded; one only in the
-    /// cloud is taken on trust, as opening the book takes it.
+    /// Only a redated text can be checked by digest. Search never reads
+    /// audio, so an unavailable or changed track rules out timing.
     func staleness(
         text current: FileStamp?,
         textDigest: () -> String?,
@@ -97,17 +91,13 @@ struct LibrarySearchAudioPlaces: Sendable {
             return .textChanged
         }
         let locations = TranscriptionPlan.audioFileLocations(ofBookFileAt: audioURL, paths: audioPaths)
-        guard Set(locations.map(\.path)) == Set(audioFiles.map(\.path)) else { return .audioChanged }
-        let urls = Dictionary(locations.map { ($0.path, $0.url) }) { first, _ in first }
+        // Every distinct playing path needs exactly one fingerprint.
+        guard !locations.isEmpty, locations.count == audioFiles.count else { return .audioChanged }
+        var urls = Dictionary(locations.map { ($0.path, $0.url) }) { first, _ in first }
         for file in audioFiles {
-            guard let url = urls[file.path] else { return .audioChanged }
+            guard let url = urls.removeValue(forKey: file.path) else { return .audioChanged }
             let now = audioStamp(url)
-            switch file.fingerprint.comparison(with: now.stamp, isDataless: now.isInCloud) {
-            case .same, .dataless:
-                continue
-            case .redated, .resized, .unexamined:
-                return .audioChanged
-            }
+            guard !now.isInCloud, file.fingerprint.comparison(with: now.stamp) == .same else { return .audioChanged }
         }
         return nil
     }
@@ -185,30 +175,59 @@ final class LibrarySearchAudioPlaceReader: Sendable {
         guard book.isAudiobook, let package = book.packageURL, let audioURL = book.audioURL else {
             return .failure(.noIndex)
         }
-        let read = index(of: book.id, at: TextMouthPaths.contentIndexPath(in: package), fileAccess: fileAccess)
-        guard case .success(let places) = read else { return read }
-        let stale = places.staleness(
-            text: fileAccess.isInCloud(book.contentURL) ? nil : FileStamp(of: book.contentURL),
-            textDigest: {
-                try? fileAccess.read(book.contentURL) { try FingerprintHasher.md5.digestOfFile(book.contentURL) }
-            },
-            audioAt: audioURL,
-            audioStamp: { url in
-                let isInCloud = fileAccess.isInCloud(url)
-                return (stamp: isInCloud ? nil : FileStamp(of: url), isInCloud: isInCloud)
-            }
-        )
-        if let stale { return .failure(stale) }
-        return read
+        // Even a metadata lookup can cross a folder just evicted by
+        // iCloud. Keep the no-download policy over the entire inspection.
+        return DatalessFiles.withoutDownloading {
+            let url = TextMouthPaths.contentIndexPath(in: package)
+            guard !fileAccess.isInCloud(package), !fileAccess.isInCloud(url),
+                  let file = ContentFileIdentity(of: url) else { return .failure(.noIndex) }
+            let read = index(of: book.id, at: url, file: file, fileAccess: fileAccess)
+            guard case .success(let places) = read else { return read }
+            let source = places.timing.transcript.index.textCacheFingerprint.source
+            let transcriptURL = TextMouthPaths.transcriptPath(in: package)
+            // A new recognition can leave the same words at different
+            // times. Its source must still be the one the layer describes.
+            guard !fileAccess.isInCloud(transcriptURL),
+                  let transcript = ContentFileIdentity(of: transcriptURL),
+                  transcript.statusChangeTimeNanoseconds <= file.modificationTimeNanoseconds,
+                  source.comparison(with: transcript.stamp) == .same,
+                  !fileAccess.isInCloud(book.contentURL),
+                  let content = ContentFileIdentity(of: book.contentURL) else { return .failure(.textChanged) }
+            let stale = places.staleness(
+                text: content.stamp,
+                textDigest: {
+                    try? fileAccess.read(book.contentURL) { try FingerprintHasher.md5.digestOfFile(book.contentURL) }
+                },
+                audioAt: audioURL,
+                audioStamp: { url in
+                    // Restoring a file's modification date cannot restore
+                    // its status-change time. A newer track might be a
+                    // replacement even if its length and date still match.
+                    guard !fileAccess.isInCloud(url) else { return (nil, true) }
+                    guard let track = ContentFileIdentity(of: url),
+                          track.statusChangeTimeNanoseconds <= source.modificationTimeNanoseconds else { return (nil, false) }
+                    return (track.stamp, false)
+                }
+            )
+            if let stale { return .failure(stale) }
+            // A redated text already passed its digest check. A newer
+            // status with the *original* stamp suggests a replacement.
+            if content.statusChangeTimeNanoseconds > file.modificationTimeNanoseconds,
+               places.text.comparison(with: content.stamp) == .same { return .failure(.textChanged) }
+            guard ContentFileIdentity(of: url) == file,
+                  ContentFileIdentity(of: book.contentURL) == content,
+                  ContentFileIdentity(of: transcriptURL) == transcript else { return .failure(.textChanged) }
+            return read
+        }
     }
 
     /// What the index file at `url` says, read once for each file it is.
     private func index(
         of bookID: UUID,
         at url: URL,
+        file: ContentFileIdentity,
         fileAccess: any LibrarySearchFileAccess
     ) -> Result<LibrarySearchAudioPlaces, LibrarySearchAudioPlacesWithheld> {
-        guard !fileAccess.isInCloud(url), let file = ContentFileIdentity(of: url) else { return .failure(.noIndex) }
         if let known = kept.withLock({ $0[bookID] }), known.file == file {
             return known.read
         }
@@ -232,6 +251,23 @@ final class LibrarySearchAudioPlaceReader: Sendable {
               let index = try? decoder.decode(BookContentIndex.self, from: data) else {
             return .failure(.noIndex)
         }
+        // A chapter rebuild can preserve the number of chapters and
+        // files yet move their boundaries. Require a layer written over
+        // these chapters. A transcript edit writes the source last.
+        if let pair = index.transcript?.textCacheFingerprint {
+            let latest = max(pair.source.modificationTimeNanoseconds, pair.cache.modificationTimeNanoseconds)
+            guard index.generatedAt.timeIntervalSince1970 <= Double(latest) / 1_000_000_000 else {
+                return .failure(.indexNotTrusted)
+            }
+        }
         return LibrarySearchAudioPlaces.reading(index)
+    }
+}
+
+private extension ContentFileIdentity {
+    /// Compare the same stat result with both the fingerprint and the
+    /// time limit. A second lookup could see a different file.
+    var stamp: FileStamp {
+        FileStamp(byteCount: byteCount, modificationTimeNanoseconds: modificationTimeNanoseconds)
     }
 }

@@ -164,8 +164,7 @@ final class LibrarySearchAudioPlacesTests: XCTestCase {
     }
 
     /// Audio of another size or date, or missing, or another file, is no
-    /// longer the audio transcribed: the times are withheld. Audio only in
-    /// the cloud is taken on trust, as opening the book takes it.
+    /// longer reliable. Cloud-only audio cannot be verified either.
     func testChangedAudioWithholdsTheTimes() throws {
         let places = try makePlaces()
         let resized = FileStamp(byteCount: 5_001, modificationTimeNanoseconds: audioStamp.modificationTimeNanoseconds)
@@ -175,7 +174,7 @@ final class LibrarySearchAudioPlacesTests: XCTestCase {
         XCTAssertEqual(staleness(of: places, text: textStamp, audio: nil), .audioChanged)
         let other = URL(fileURLWithPath: "/Users/reader/Library/Other.m4b")
         XCTAssertEqual(staleness(of: places, text: textStamp, audio: audioStamp, at: other), .audioChanged)
-        XCTAssertNil(staleness(of: places, text: textStamp, audio: nil, audioInCloud: true))
+        XCTAssertEqual(staleness(of: places, text: textStamp, audio: nil, audioInCloud: true), .audioChanged)
     }
 
     // MARK: A Real Package
@@ -221,6 +220,50 @@ final class LibrarySearchAudioPlacesTests: XCTestCase {
         XCTAssertEqual(ferry.time ?? -1, 3, accuracy: 0.11)
         XCTAssertEqual(ferry.locationTitle, audioTitles.last)
         XCTAssertEqual(audioTitles.count, 2)
+    }
+
+    /// A cloud-only second track invalidates the whole timeline. Only
+    /// the index may be read, even on the first search.
+    func testCloudTrackIsNeverReadOrTimed() throws {
+        let (searched, book) = try makeTranscribedBook("Search Cloud Track")
+        let index = try BookContentAnalysisService.load(book: book).index
+        let tracks = TranscriptionPlan.audioFileLocations(of: book, index: index)
+        let cloud = try XCTUnwrap(tracks.last?.url.path)
+        let reads = OSAllocatedUnfairLock<[String]>(initialState: [])
+        let access = MaintenanceFileAccess(isDataless: { $0.path == cloud }, refusesRead: { url in
+            reads.withLock { $0.append(url.path) }
+            return false
+        })
+        let reader = LibrarySearchAudioPlaceReader()
+        XCTAssertEqual(reader.places(for: searched, fileAccess: access).failure, .audioChanged)
+        XCTAssertEqual(reads.withLock { $0 }, [TextMouthPaths.contentIndexPath(in: book.tmbDirectory).path])
+    }
+
+    /// A replacement can preserve both fields in a stored file stamp.
+    func testReplacementWithOriginalSizeAndDateLosesTiming() throws {
+        let (searched, book) = try makeTranscribedBook("Search Replacement")
+        let index = try BookContentAnalysisService.load(book: book).index
+        let url = try XCTUnwrap(TranscriptionPlan.audioFileLocations(of: book, index: index).last?.url)
+        let reader = LibrarySearchAudioPlaceReader()
+        let original = try XCTUnwrap(FileStamp(of: url))
+        try Data(repeating: 0, count: Int(clamping: original.byteCount)).write(to: url, options: .atomic)
+        try setModificationTime(of: url, nanoseconds: original.modificationTimeNanoseconds)
+        let replacement = try XCTUnwrap(FileStamp(of: url))
+        XCTAssertEqual(original.byteCount, replacement.byteCount)
+        XCTAssertTrue(original.hasSameModificationTime(as: replacement))
+        XCTAssertEqual(reader.places(for: searched, fileAccess: MaintenanceFileAccess.live).failure, .audioChanged)
+    }
+
+    /// The text may not have changed yet when a new transcript arrives.
+    func testReplacedTranscriptAndNewerChaptersWithholdTimes() throws {
+        let (searched, book) = try makeTranscribedBook("Search New Transcript")
+        let reader = LibrarySearchAudioPlaceReader()
+        var index = try BookContentAnalysisService.load(book: book).index
+        try Data("{}".utf8).write(to: TextMouthPaths.transcriptPath(in: book.tmbDirectory), options: .atomic)
+        XCTAssertEqual(reader.places(for: searched, fileAccess: MaintenanceFileAccess.live).failure, .textChanged)
+        index.generatedAt = Date().addingTimeInterval(60)
+        try book.saveBookInfoThrowing(contentIndex: index)
+        XCTAssertEqual(reader.places(for: searched, fileAccess: MaintenanceFileAccess.live).failure, .indexNotTrusted)
     }
 
     /// The reader of stored indexes trusts a package as it was installed,
