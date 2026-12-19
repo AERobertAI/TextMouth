@@ -781,8 +781,7 @@ final class LibrarySearchModel: ObservableObject {
     /// their titles, as the Library sorts them by title. Feed items are left
     /// out, as the Library's lists leave them out.
     static func searchableBooks(in library: Library) -> [LibrarySearchBook] {
-        let books = library.libraryBooks.filter { !$0.tmbDirectoryName.isEmpty }
-        return LibraryBookSorter.sorted(books, by: .title, ascending: true).map(LibrarySearchBook.init)
+        LibrarySearchSelection.books(in: library, request: .wholeLibrary)
     }
 }
 

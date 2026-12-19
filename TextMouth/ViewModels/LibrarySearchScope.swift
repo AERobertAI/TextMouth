@@ -1,0 +1,110 @@
+import Foundation
+import TextMouthSearch
+
+// MARK: - Where Search Library Searches
+
+/// What the "Search in" control chooses (DR02): the whole library, which is
+/// the choice until the listener makes another, or the place the Library
+/// shows now, a folder with its subfolders or a library view.
+enum LibrarySearchScope: String, CaseIterable, Sendable {
+    /// Every book of the library.
+    case wholeLibrary
+    /// The folder or view the Library shows (`LibrarySearchPlace`).
+    case shownPlace
+}
+
+/// A place of the Library a search can be kept to (DR02): a folder with its
+/// subfolders, or a view with the rows it lists. It is read anew when each
+/// search starts, so a place renamed, emptied, or deleted since is searched
+/// as it is now, under the name it has now.
+struct LibrarySearchPlace: Equatable, Sendable {
+    /// Which rows belong to the place.
+    enum Kind: Equatable, Sendable {
+        /// The folder at `path`, with every folder below it.
+        case folder(path: String)
+        /// A library view, with the IDs of the rows it lists now.
+        case view(listed: Set<UUID>)
+    }
+
+    /// Which rows belong to the place.
+    let kind: Kind
+    /// The place's name, which the control, the results' heading, and the
+    /// announcement say: the folder's own name, or the view's.
+    let name: String
+
+    /// The place the Library shows at `location`, or nil where it shows
+    /// nothing a search can be kept to: the top of Folders, which with its
+    /// subfolders is the whole library, and a view that lists feeds alone,
+    /// whose rows are feeds and not things to read. `listed` gives the rows
+    /// a view lists now; it is not asked for a folder.
+    static func shown(at location: LibraryLocation, listed: () -> [Book]) -> LibrarySearchPlace? {
+        switch location.view.kind {
+        case .folders:
+            guard !location.folderPath.isEmpty else { return nil }
+            let name = location.folderPath.split(separator: "/").last.map(String.init) ?? location.folderPath
+            return LibrarySearchPlace(kind: .folder(path: location.folderPath), name: name)
+        case .readingList:
+            return LibrarySearchPlace(kind: .view(listed: Set(listed().map(\.id))), name: location.view.name)
+        case .filter:
+            guard location.view.filter?.listsOnlyFeeds != true else { return nil }
+            return LibrarySearchPlace(kind: .view(listed: Set(listed().map(\.id))), name: location.view.name)
+        }
+    }
+}
+
+/// What a search reads beside the library's rows to choose its books: the
+/// place it is kept to, whether feeds are included, and the feeds' names and
+/// folders.
+struct LibrarySearchRequest: Equatable, Sendable {
+    /// The place the search is kept to; nil searches the whole library.
+    var place: LibrarySearchPlace?
+    /// Whether the feeds' downloaded articles and episodes are searched
+    /// too (DR03); they are not unless the listener asks.
+    var includesFeeds = false
+    /// Each feed's name by its ID, which its items' results say.
+    var feedTitles: [UUID: String] = [:]
+    /// Each feed's folder by its ID ("" at the top), which says whether its
+    /// items are inside a folder searched; a feed without one is at the top.
+    var feedFolderPaths: [UUID: String] = [:]
+
+    /// The search of the whole library without feeds: Search Library's
+    /// first choice, and what the background preparation prepares.
+    static let wholeLibrary = LibrarySearchRequest()
+}
+
+// MARK: - The Books a Search Reads
+
+/// Chooses the books of a search (DR02, DR03): the one rule both apps'
+/// Search Library and the background preparation follow.
+enum LibrarySearchSelection {
+    /// The rows of `library` the search `request` describes reads, in the
+    /// order of their titles: the rows with a package (a row without one has
+    /// no content.md), a feed's downloaded items only when the request
+    /// includes feeds, each naming its feed, and only the rows of the
+    /// request's place when it has one. A feed's item is in a folder when
+    /// its feed is in it or below it, by the library's one rule of what is
+    /// in a folder's tree (`Library.isPath(_:inTreeAt:)`).
+    static func books(in library: Library, request: LibrarySearchRequest) -> [LibrarySearchBook] {
+        let chosen = library.books.filter { book in
+            guard !book.tmbDirectoryName.isEmpty else { return false }
+            let feedID = book.feedLink?.feedID
+            if book.isFeedItem, !request.includesFeeds { return false }
+            switch request.place?.kind {
+            case nil:
+                return true
+            case .folder(let path):
+                // A feed's item names no folder of its own (FR11): it is
+                // where its feed is.
+                let own = book.isFeedItem ? feedID.flatMap { request.feedFolderPaths[$0] } ?? "" : book.folderPath
+                return Library.isPath(own, inTreeAt: path)
+            case .view(let listed):
+                return listed.contains(book.id)
+            }
+        }
+        return LibraryBookSorter.sorted(chosen, by: .title, ascending: true).map { book in
+            var searched = LibrarySearchBook(book)
+            searched.feedTitle = book.feedLink.flatMap { request.feedTitles[$0.feedID] }
+            return searched
+        }
+    }
+}
