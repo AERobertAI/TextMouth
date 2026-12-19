@@ -601,7 +601,15 @@ extension LibraryViewModel {
     /// afterwards, and their questions, are not affected.
     func cancelImports() {
         importOperationQueue.cancelEnqueued()
+        // On the phone Cancel also stops files still being copied, before
+        // any import of theirs is queued. No import then ends to clear the
+        // progress, which would stay cancelling and keep the next Cancel
+        // from being heard (B85).
+        let nothingBegan = !isImporting && importProgress.state == ImportProgressState()
         importProgress.cancel()
+        if nothingBegan {
+            importProgress.clear()
+        }
         withdrawCancelledImportDecisions()
     }
 

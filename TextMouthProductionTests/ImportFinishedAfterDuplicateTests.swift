@@ -380,6 +380,19 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
     // MARK: - After Cancel
 
+    /// On the iPhone, Cancel can stop a file that is still being copied, so
+    /// no import began, and none ends to clear the progress. It went on
+    /// cancelling, and Cancel pressed while a later file was copied said
+    /// nothing (B85). Each press is now heard, and leaves nothing shown.
+    func testCancelBeforeAnyImportBeganIsHeardEachTime() {
+        model.cancelImports()
+        XCTAssertEqual(model.importProgress.state, ImportProgressState(), "still cancelling with nothing to cancel")
+        model.cancelImports()
+
+        let words = ImportProgressWording.cancelling(.atNextStep)
+        XCTAssertEqual(heard.map(\.words), [words, words])
+    }
+
     /// "Cancelling after this book..." was the last word of an import that
     /// Cancel did not stop, though its books had joined the library (B85).
     /// One that came in whole now says so, a file's or an archive's, however
