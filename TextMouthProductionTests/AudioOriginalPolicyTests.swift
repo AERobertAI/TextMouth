@@ -2,6 +2,7 @@ import os
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// What happens to the original audio of recordings and edited audiobooks
 /// (FR04): kept for good, never kept, or kept for some days after the last
