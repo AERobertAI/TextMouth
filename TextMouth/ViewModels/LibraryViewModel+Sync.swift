@@ -327,6 +327,19 @@ extension LibraryViewModel: SyncLibraryHost {
         }
         if !application.booksToRemove.isEmpty { save() }
 
+        // A baseline written while the index is still waiting to save
+        // makes a quit look like a local edit on relaunch. In particular
+        // an older list would remove the book just added elsewhere.
+        // Drain the queues off the main actor before acknowledging keys.
+        if library != start || PersistenceFailureCenter.shared.hasUnsavedChanges {
+            let saved = await OffMainWork.run {
+                LibraryPersistenceService.flushPendingSave()
+                return !LibraryPersistenceService.areIndexWritesSuspended
+                    && !PersistenceFailureCenter.shared.unsavedFailures().contains { $0.subsystem == .libraryIndex }
+            }
+            guard saved, maySyncNow else { return [] }
+        }
+
         // 6. The feeds (FR56), once the folders they list in are in place. A
         // feed whose change did not land keeps its keys for a later sync.
         let applied = merge.appliedKeys(of: application, failed: failed)

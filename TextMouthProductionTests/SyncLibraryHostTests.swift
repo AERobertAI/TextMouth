@@ -407,6 +407,23 @@ final class SyncLibraryHostTests: XCTestCase {
         XCTAssertFalse(kept.isKeptOnAllDevices(book), "a stop stays over an older set too")
     }
 
+    /// An abrupt quit after an apply must not leave the old list on
+    /// disk while the baseline already includes the new entry.
+    func testListIsOnDiskBeforeAcknowledgingTheMerge() async throws {
+        let model = LibraryViewModel(initializeServices: false)
+        let row = makeBook("Listed elsewhere")
+        model.library = Library(books: [row])
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(model.library))
+        var incoming = model.library
+        incoming.readingList = ReadingList(bookIDs: [row.id])
+        let key = SyncKey.readingList(book: row.id)
+        let applied = await model.applySync(makeApplication(library: incoming, keys: [key]))
+        XCTAssertTrue(applied.contains(key))
+        LibraryPersistenceService._discardPendingIndexSaveForTesting()
+        let saved = try XCTUnwrap(LibraryPersistenceService.load().library)
+        XCTAssertEqual(saved.readingList.bookIDs, [row.id])
+    }
+
     /// A remote rename carries the local order of the folder and of its child,
     /// including a sort chosen after the sync read the library (B111).
     func testSyncedRenameTakesCurrentSortOrders() async {
