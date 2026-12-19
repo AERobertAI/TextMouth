@@ -61,7 +61,7 @@ final class WordStartReaderTests: XCTestCase {
             let source = folder.appendingPathComponent("\(paragraph.language).txt")
             try Data(paragraph.text.utf8).write(to: source)
             let book = try world.importBook(from: source)
-            let inside = paragraph.words[1].range.lowerBound + 1
+            let inside = try XCTUnwrap(paragraph.words.last).range.lowerBound + 1
 
             let reader = world.openReader(for: book)
             waitForReaderToLoad(reader)

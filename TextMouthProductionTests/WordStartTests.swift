@@ -163,9 +163,9 @@ final class WordStartTests: XCTestCase {
     }
 
     /// On the white space just after a word a place gives that word, and after more white space no word.
-    func testAPlaceOnWhiteSpaceGivesTheWordJustBeforeIt() {
+    func testAPlaceOnWhiteSpaceGivesTheWordJustBeforeIt() throws {
         for (text, word) in [("one two  three", "two"), ("今日は　私　　が", "私")] {
-            let space = text.range(of: word)!.upperBound
+            let space = try XCTUnwrap(text.range(of: word)).upperBound
             XCTAssertEqual(String(text[text.wordRange(at: space)]), word)
             XCTAssertTrue(text.wordRange(at: text.index(after: space)).isEmpty)
         }
