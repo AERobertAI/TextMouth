@@ -129,7 +129,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             "Close sleep timer sheet after setting a timer", "Shake to restart the timer",
             "Move VoiceOver to the spoken paragraph", "Highlight each word", "Play from VoiceOver's place",
             "Ask before opening web links", "Use the book's style",
-            "Book content height", "Hide skip buttons from VoiceOver",
+            "Book content height", "Hide skip buttons from VoiceOver", "Sounds",
             "Braille code", "Braille file characters", "Guess the braille code of new books",
             // Transcription's language row and the Mac's offer switch, after Pictures (FU54, DR27).
             "Transcription language", "Offer to transcribe after importing an audiobook",
@@ -155,6 +155,35 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             let stepper = elements.first { $0.label == label }
             XCTAssertEqual(stepper?.value, value, "\(label) does not say its value: \(Self.describe(elements))")
         }
+    }
+
+    /// Open the actual sheet without selecting a cue or pressing Preview.
+    /// Distinct label and value checks catch a combined form row that hides
+    /// either the picker or the second button from a braille display.
+    func testSoundsOffersEachChoiceAndPreviewInReadingOrder() throws {
+        let app = try launch(sendingTheBook: false)
+        tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
+        let row = app.buttons["Sounds"]
+        try scrollToTheRun(from: row, through: row, in: app)
+        XCTAssertEqual(row.value as? String, "On")
+        let sheet = app.navigationBars["Sounds"]
+        tap(row, until: sheet, in: app, what: "Sounds")
+        let elements = try elementsScrolling(in: app)
+        let events = [
+            ("Play", "Two notes up"), ("Pause", "Two notes down"),
+            ("Skip Forward", "Three notes up"), ("Skip Backward", "Three notes down"),
+            ("Where Am I (Start)", "High notes up"), ("Where Am I (End)", "High notes down"),
+        ]
+        var labels = ["Sounds", "Done", "Enable Sound Effects", "Sound effect volume"]
+        XCTAssertEqual(elements.first { $0.label == "Sound effect volume" }?.value, "50 percent")
+        for (event, value) in events {
+            let label = "\(event) sound"
+            labels += [label, "Preview " + label]
+            XCTAssertEqual(elements.first { $0.label == label }?.value, value, label)
+        }
+        assertOrder(labels + ["Reset all sound effects to defaults"], in: elements)
+        sheet.buttons["Done"].tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Done left Sounds open")
     }
 
     /// Settings passes Apple's audit, as it first appears, scrolled to the top.
