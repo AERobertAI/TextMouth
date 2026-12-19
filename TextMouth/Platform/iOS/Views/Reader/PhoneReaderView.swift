@@ -94,10 +94,10 @@ struct PhoneReaderView: View {
             .task {
                 await arrive()
             }
-            // A transcription sheet, question, or file picker of this book closing returns focus to Book Actions,
-            // which opened it (DR27): sheets and alerts don't return focus by themselves.
+            // A transcription sheet, question, or file picker closing returns focus to Book Actions, which opened it (DR27),
+            // whichever book the reader shows by then: sheets and alerts don't return focus by themselves.
             .onReceive(PhoneTranscriptionHub.shared.closedBooks) { closing in
-                guard closing.origin == .reader, session.reader?.book.id == closing.bookID else { return }
+                guard closing.origin == .reader else { return }
                 returnFocus(to: PhoneReaderControl.bookActions.focusKind)
             }
             // Move to Library…'s sheet is the root's (FR101): as it closes, moved or cancelled, focus returns to Book Actions,
