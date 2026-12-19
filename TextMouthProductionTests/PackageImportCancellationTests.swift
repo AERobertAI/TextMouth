@@ -259,11 +259,13 @@ final class PackageImportCancellationTests: XCTestCase {
     }
 
     /// The files of the DAISY fixture `files`, the one at `path` made long
-    /// enough to hear Cancel by elements every reader ignores, put before `marker`.
+    /// enough to hear Cancel by elements every reader ignores, put before
+    /// `marker`. DAISY's small parsers don't ask for themselves: the guard
+    /// before them does, every 4,096 tags.
     private func lengthened(_ path: String, before marker: String, in files: [String: String]) -> [String: String] {
         var files = files
         files[path] = files[path, default: ""]
-            .replacingOccurrences(of: marker, with: String(repeating: "<extra/>", count: 1_024) + marker)
+            .replacingOccurrences(of: marker, with: String(repeating: "<extra/>", count: 4_096) + marker)
         return files
     }
 

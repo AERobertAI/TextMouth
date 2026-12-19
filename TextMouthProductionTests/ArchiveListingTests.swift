@@ -139,11 +139,11 @@ final class ArchiveListingTests: XCTestCase {
 
     // MARK: - Each Reader
 
-    /// Every reader reads a sound book the same in every form.
+    /// Every reader reads a sound book the same in every form it takes.
     func testEveryReaderTakesASoundBookInEveryForm() throws {
         for reader in try readers() {
             let whole = try reader.read(reader.book)
-            for form in SoundZIPForm.allCases {
+            for form in SoundZIPForm.allCases where form != .bytesInFront || !reader.goesByFirstBytes {
                 let book = try copy(of: reader.book)
                 try rewriteArchive(at: book, as: form)
                 XCTAssertEqual(try reader.read(book), whole, "\(reader.book.lastPathComponent), \(form)")
@@ -190,6 +190,9 @@ final class ArchiveListingTests: XCTestCase {
         let book: URL
         /// Whether its refusal names the file that could not be read.
         let namesTheFile: Bool
+        /// Whether it knows its format by the file's first bytes, a ZIP's, so
+        /// that with a program in front the file was never one of its own.
+        let goesByFirstBytes: Bool
         /// The book at a URL as the reader reads it.
         let read: (URL) throws -> String
     }
@@ -197,8 +200,10 @@ final class ArchiveListingTests: XCTestCase {
     /// Every reader of a book kept in a ZIP archive but the EPUB's.
     private func readers() throws -> [Reader] {
         /// `read` with the format sample at `path`.
-        func sample(_ path: String, namesTheFile: Bool = false, _ read: @escaping (URL) throws -> String) throws -> Reader {
-            Reader(book: try formatSampleURL(path), namesTheFile: namesTheFile, read: read)
+        func sample(
+            _ path: String, namesTheFile: Bool = false, goesByFirstBytes: Bool = false, _ read: @escaping (URL) throws -> String
+        ) throws -> Reader {
+            Reader(book: try formatSampleURL(path), namesTheFile: namesTheFile, goesByFirstBytes: goesByFirstBytes, read: read)
         }
         /// The reader of `format`, one of Pages, Numbers, and Keynote.
         func iWork(_ format: BookFormat) -> (URL) throws -> String {
@@ -213,10 +218,10 @@ final class ArchiveListingTests: XCTestCase {
         return try [
             sample("docx/libreoffice-footnote.docx", namesTheFile: true) { try DOCXParser.extractMarkdown(from: $0) },
             sample("odt/headings.odt") { try ODTDocumentReader.html(of: $0, includesPages: true) },
-            sample("ods/ledger.ods") { try SpreadsheetReader.extractMarkdown(from: $0) },
-            sample("xlsx/ledger.xlsx") { try SpreadsheetReader.extractMarkdown(from: $0) },
-            sample("odp/harbour.odp") { try SlideBookReader.extractMarkdown(from: $0) },
-            sample("pptx/harbour.pptx") { try SlideBookReader.extractMarkdown(from: $0) },
+            sample("ods/ledger.ods", goesByFirstBytes: true) { try SpreadsheetReader.extractMarkdown(from: $0) },
+            sample("xlsx/ledger.xlsx", goesByFirstBytes: true) { try SpreadsheetReader.extractMarkdown(from: $0) },
+            sample("odp/harbour.odp", goesByFirstBytes: true) { try SlideBookReader.extractMarkdown(from: $0) },
+            sample("pptx/harbour.pptx", goesByFirstBytes: true) { try SlideBookReader.extractMarkdown(from: $0) },
             sample("pages/allotment-minutes.pages", iWork(.iworkPages)),
             sample("numbers/plant-sale.numbers", iWork(.iworkNumbers)),
             sample("keynote/tide-table-talk.key", iWork(.iworkKeynote)),
@@ -224,9 +229,15 @@ final class ArchiveListingTests: XCTestCase {
                 let comic = try PageImageArchive(url: url)
                 return (0..<comic.pageCount).map(comic.title(ofPage:)).joined(separator: "\n")
             },
-            Reader(book: requireFile("daisy202_test.zip"), namesTheFile: true) { try DAISYParser.extractMarkdown(from: $0) },
-            Reader(book: braille, namesTheFile: true) { try String(describing: EBraillePackage.open(at: $0).pageListTitles()) },
-            Reader(book: kindleSet, namesTheFile: false) { try KFXParser.parse(url: $0).chapters.map(\.text).joined() }
+            Reader(book: requireFile("daisy202_test.zip"), namesTheFile: true, goesByFirstBytes: false) {
+                try DAISYParser.extractMarkdown(from: $0)
+            },
+            Reader(book: braille, namesTheFile: true, goesByFirstBytes: false) {
+                try String(describing: EBraillePackage.open(at: $0).pageListTitles())
+            },
+            Reader(book: kindleSet, namesTheFile: false, goesByFirstBytes: true) {
+                try KFXParser.parse(url: $0).chapters.map(\.text).joined()
+            }
         ]
     }
 
