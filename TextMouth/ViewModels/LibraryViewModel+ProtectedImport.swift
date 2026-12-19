@@ -58,36 +58,49 @@ extension LibraryViewModel {
         askForPasswords(of: Self.protectedFiles(in: urls), proceed: proceed)
     }
 
-    /// The phone has already inspected its copies off the main thread.
-    /// Keep a second selection waiting instead of silently adding it locked.
+    /// Asks about `files`, which the caller found protected: the iPhone has
+    /// looked at its copies off the main thread.
+    ///
+    /// The Mac asks about one selection at a time, and one added meanwhile
+    /// comes in locked, as it always has. Another app can send the iPhone a
+    /// second selection at any moment, so there it waits for a question of
+    /// its own (FR107).
     func askForPasswords(of files: [ImportPasswordRequest.File], proceed: @escaping @MainActor () -> Void) -> Bool {
         guard !files.isEmpty else { return false }
-        waitingProtectedImports.append(ImportPasswordRequest(remaining: files, proceed: proceed))
+        let request = ImportPasswordRequest(remaining: files, proceed: proceed)
+        #if os(macOS)
+        guard importPasswordRequest == nil else { return false }
+        importPasswordRequest = request
+        VoiceOverAnnouncer.announce(ProtectionWording.importHeading)
+        #else
+        waitingProtectedImports.append(request)
         advanceProtectedImports()
+        #endif
         return true
     }
 
-    /// Never replace a question in the shared password sheet. An archive
+    /// Asks about the next selection that waits (the iPhone's alone). Never
+    /// replace a question in the shared password sheet. An archive
     /// can also ask while a book waits, and gets the sheet after that book.
     func advanceProtectedImports() {
         guard importPasswordRequest == nil, collectionQuestion == nil,
               let next = waitingProtectedImports.popFirst() else { return }
         if waitingProtectedImports.isEmpty { waitingProtectedImports = [] }
         importPasswordRequest = next
-        #if os(macOS)
-        VoiceOverAnnouncer.announce(ProtectionWording.importHeading)
-        #endif
     }
 
-    /// A question's own Cancel drops just this selection. An archive
-    /// already waiting in the same sheet gets its heading now.
+    /// Ends the question about this selection alone. On the iPhone the next
+    /// one is asked now: an archive's that already waits in the same sheet,
+    /// which is told of, or the next selection's.
     private func finishProtectedSelection() {
         guard importPasswordRequest != nil else { return }
         importPasswordRequest = nil
+        #if os(iOS)
         if collectionQuestion != nil, mayPresentImportSheet(.password) {
             announceCollectionQuestion()
         }
         advanceProtectedImports()
+        #endif
     }
 
     /// Tries the password the person typed against each protected file still
@@ -138,14 +151,27 @@ extension LibraryViewModel {
             request.state.wrongAttempts += 1
             request.state.failure = opened.isEmpty ? ProtectionWording.wrongPassword : ProtectionWording.partlyOpened
             importPasswordRequest = request
-            #if os(macOS)
             VoiceOverAnnouncer.announce(request.state.failure ?? "")
-            #endif
             return
         }
+        // Told while the question is still up, so that on the iPhone it
+        // waits for the sheet to close.
+        if !opened.isEmpty { tellUnlocked() }
         finishProtectedSelection()
-        if !opened.isEmpty { tellOfImport(ProtectionWording.unlocked) }
         request.proceed()
+    }
+
+    /// Has VoiceOver hear "Unlocked." once a password has opened what asked
+    /// for it. The Mac says it at once. On the iPhone the question's sheet
+    /// closes, which moves VoiceOver and would cut it off, so it is said as
+    /// the other words of an import are: once the sheet has closed, and
+    /// again if it was cut off (B85).
+    func tellUnlocked() {
+        #if os(macOS)
+        VoiceOverAnnouncer.announce(ProtectionWording.unlocked)
+        #else
+        tellOfImport(ProtectionWording.unlocked)
+        #endif
     }
 
     /// Import Locked: adds the books as they are, with whatever is still locked.
@@ -161,6 +187,15 @@ extension LibraryViewModel {
     func cancelProtectedImport() {
         finishProtectedSelection()
     }
+
+    #if os(iOS)
+    /// Cancel Import: takes back every selection that asks for a password or
+    /// waits to. None has an import yet that the cancel could stop.
+    func withdrawProtectedImports() {
+        waitingProtectedImports = []
+        importPasswordRequest = nil
+    }
+    #endif
 
     /// Cancel for whichever question the import password sheet shows: what
     /// VoiceOver's escape does there (a two-finger scrub on the iPhone).

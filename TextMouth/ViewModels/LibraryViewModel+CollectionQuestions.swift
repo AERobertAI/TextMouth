@@ -215,7 +215,7 @@ extension LibraryViewModel {
     func endCollectionQuestion(id: UUID, unlocked: Bool) {
         guard collectionQuestion?.id == id else { return }
         collectionQuestion = nil
-        if unlocked { VoiceOverAnnouncer.announce(ProtectionWording.unlocked) }
+        if unlocked { tellUnlocked() }
     }
 }
 

@@ -144,7 +144,9 @@ struct UnlockBookPanel: View {
                     .accessibilityIdentifier("unlock.cancel")
                 if let importLocked {
                     Button(ProtectionWording.importLocked, action: importLocked)
+                        #if os(iOS)
                         .disabled(state.isWorking)
+                        #endif
                         .accessibilityHint(ProtectionWording.importLockedHint)
                         .accessibilityIdentifier("unlock.importLocked")
                 }
