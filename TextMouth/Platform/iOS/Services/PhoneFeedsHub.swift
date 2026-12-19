@@ -53,20 +53,116 @@ final class PhoneFeedsHub {
         presenter.announce = { message, _ in PhoneAnnouncer.say(message) }
     }
 
-    // MARK: - Hearing the Downloads End
+    // MARK: - Automatic refreshes and downloads
 
-    /// Starts saying how the downloads the listener asked for end, as `center` announces them; once only, whichever
-    /// screen asks first.
-    func listen(to center: FeedCenter) {
+    /// Background delivery must finish before the system suspends us.
+    private(set) var posting: Task<Void, Never>?
+    private var handled = Set<PhoneFeedAnnouncements.ItemKey>()
+    private var waiting = [UUID: FeedRefreshReport]()
+    private var audioSubscription: AnyCancellable?
+
+    /// Tests supply the state of the phone without touching audio or UIKit.
+    var inBackground: @MainActor () -> Bool = { PhoneBackgroundWork.isInBackground }
+    var isBusy: @MainActor () -> Bool = { false }
+
+    /// Install before launch returns, even if iOS never connects a scene.
+    func install(on model: PhoneAppModel) {
+        let audio = PhoneAudioSession.shared
+        isBusy = { [weak model] in
+            guard let model else { return true }
+            return PhoneRoute.showsReader(model.path) || model.session.isAnyBookPlaying || audio.isHeldForRecording
+        }
+        // Wait for sync already under way, particularly the launch exchange,
+        // before deciding which items a discretionary check found first.
+        model.library.feeds.beforeAutomaticRefresh = { await SyncCenter.shared.waitUntilIdle() }
+        listen(to: model.library)
+        let session = model.session
+        // Do not poll the system, or wake at every checkpoint in the book.
+        audioSubscription = Publishers.CombineLatest4(
+            model.$path.map { PhoneRoute.showsReader($0) },
+            session.$snapshot.map { $0?.isPlaying == true },
+            session.$listeningSnapshot.map { $0?.isPlaying == true },
+            audio.$recordingHolds.map { $0 > 0 }
+        )
+        .map { $0 || $1 || $2 || $3 }
+        .removeDuplicates()
+        .filter { !$0 }
+        .receive(on: DispatchQueue.main)
+        .sink { [weak self, weak model] _ in
+            guard let self, let model, !self.waiting.isEmpty else { return }
+            VoiceOverAnnouncer.afterSheetCloses { [weak self, weak model] in
+                if let model { self?.offerAlert(in: model.library) }
+            }
+        }
+    }
+
+    /// Register once. The engine sends on the main actor. Take refreshes
+    /// synchronously so the background task can await the post, and leave
+    /// download announcements on their usual next turn.
+    func listen(to library: LibraryViewModel) {
         guard eventSubscription == nil else { return }
-        eventSubscription = center.events
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self, weak center] event in
-                MainActor.assumeIsolated {
-                    guard let self, let center else { return }
-                    self.heard(event, in: center)
+        let center = library.feeds
+        eventSubscription = center.events.sink { [weak self, weak library, weak center] event in
+            if case .refreshedAll(let summary) = event {
+                if let library { self?.receive(summary, in: library) }
+            } else {
+                DispatchQueue.main.async { [weak self, weak center] in
+                    if let center { self?.heard(event, in: center) }
                 }
             }
+        }
+    }
+
+    /// Foreground checks use the library's turn. Background checks send
+    /// one silent notification, without ever asking for authorization.
+    private func receive(_ summary: FeedRefreshSummary, in library: LibraryViewModel) {
+        let center = library.feeds
+        let settings = center.settings
+        guard settings.refreshAlert || settings.notifications,
+              let fresh = PhoneFeedAnnouncements.take(summary, handled: &handled) else { return }
+        if inBackground() {
+            guard settings.notifications else { return }
+            let previous = posting
+            posting = Task { [notifier] in
+                await previous?.value
+                guard await notifier.authorization() == .allowed, center.settings.notifications else { return }
+                let arrivals = Self.arrivals(fresh, in: center)
+                guard let note = PhoneFeedAnnouncements.notification(for: arrivals, at: center.environment.now()) else { return }
+                await notifier.post(note)
+            }
+        } else if settings.refreshAlert {
+            for report in fresh.reports {
+                var merged = report
+                if let older = waiting[report.feedID] {
+                    merged.outcome = .updated(newItemIDs: report.newItemIDs + older.newItemIDs)
+                }
+                waiting[report.feedID] = merged
+            }
+            offerAlert(in: library)
+        }
+    }
+
+    /// Never announce a row played, opened, moved or removed while waiting.
+    private static func arrivals(_ summary: FeedRefreshSummary, in center: FeedCenter) -> [FeedArrival] {
+        FeedArrival.arrivals(in: summary, record: center.store.record(of:)) { feed, item in
+            feed.isSubscribed && item.deletedDate == nil && center.isNew(item, of: feed)
+        }
+    }
+
+    /// Recheck the audio at the front of the queue too. Starting a book
+    /// while a password sheet is open leaves the news for the next pause.
+    func offerAlert(in library: LibraryViewModel) {
+        guard !waiting.isEmpty, !isBusy() else { return }
+        library.requestFeedTurn { [weak self, weak library] in
+            guard let self, let library, !self.isBusy(), !self.waiting.isEmpty else { return }
+            let reports = self.waiting.values.sorted { $0.feedTitle.localizedStandardCompare($1.feedTitle) == .orderedAscending }
+            self.waiting.removeAll()
+            guard library.feeds.settings.refreshAlert else { return }
+            let arrivals = Self.arrivals(FeedRefreshSummary(origin: .scheduled, reports: reports), in: library.feeds)
+            guard !arrivals.isEmpty else { return }
+            let alert = FeedArrivalAlert(arrivals: arrivals)
+            library.presentAlert(alert.message, title: alert.title)
+        }
     }
 
     /// Says what `event` calls for (`PhoneFeedAnnouncements`), then forgets that the item it ends was being opened.
@@ -75,7 +171,7 @@ final class PhoneFeedsHub {
             for: event,
             in: center,
             opening: opening,
-            isInBackground: PhoneBackgroundWork.isInBackground,
+            isInBackground: inBackground(),
             isHeldOffCellular: isHeldOffCellular
         )
         if let words {
@@ -175,7 +271,7 @@ final class PhoneFeedsHub {
     /// Refreshes every feed of `library` now, because the person asked (FR53, phase F4): the Mac's own Refresh All Feeds,
     /// which says that it started and, once done, what came, each once and after VoiceOver's own speech, through the
     /// presenter's announcer. A refresh nobody asked for, at launch, on the interval, or in the background, never comes
-    /// this way, and says nothing (`PhoneFeedAnnouncements`).
+    /// this way, and uses the arrival switches (`PhoneFeedAnnouncements`).
     /// - Returns: The refresh, which the row that asked for it awaits.
     @discardableResult
     func refreshAll(in library: LibraryViewModel) -> Task<Void, Never> {

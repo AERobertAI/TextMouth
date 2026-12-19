@@ -28,6 +28,76 @@ final class PhoneFeedsHubTests: XCTestCase {
         wait(for: [drained], timeout: 5)
     }
 
+    /// Notification center with no system access, including at launch.
+    private final class Notices: FeedNotifying {
+        var allowed = true
+        var notes: [FeedNotification] = []
+
+        /// Simulate permission being withdrawn while the app was away.
+        func authorization() async -> FeedNotificationAuthorization { allowed ? .allowed : .denied }
+
+        /// An automatic check must never prompt.
+        func requestAuthorization() async -> FeedNotificationAuthorization {
+            XCTFail("An automatic refresh requested permission")
+            return .denied
+        }
+
+        /// Keep one entry per post so a duplicate is visible.
+        func post(_ notification: FeedNotification) async { notes.append(notification) }
+    }
+
+    /// Deliver through the actual event subscription with no phone scene.
+    /// No audio, network or global feed store participates.
+    func testAutomaticNewsUsesOneChannelAndWaitsForTheBook() async throws {
+        var environment = FeedEnvironment.app
+        environment.records = .folder(try makeSandboxDirectory("News"))
+        environment.preferences = makeSandboxedPreferences("News")
+        environment.finishedBooksSource = nil
+        let center = FeedCenter(environment: environment)
+        let model = library(folders: [])
+        model.feedEngine = center
+        let notices = Notices()
+        let hub = PhoneFeedsHub(notifier: notices)
+        hub.listen(to: model)
+        hub.listen(to: model)
+        let now = Date()
+        let url = try XCTUnwrap(URL(string: "https://example.org/articles"))
+        let feed = Feed(feedURL: url, folderID: UUID(), subscribedDate: now.addingTimeInterval(-60))
+        let items = ["Off", "Away", "Denied", "Read", "Here"].map { FeedItem(id: $0, title: $0, firstSeen: now) }
+        center.store.add(FeedRecord(feed: feed, items: items))
+        /// Deliver an automatic report as the engine does at launch.
+        func check(_ ids: [String]) {
+            let report = FeedRefreshReport(feedID: feed.id, feedTitle: "Notes", origin: .launch, outcome: .updated(newItemIDs: ids))
+            center.events.send(.refreshedAll(FeedRefreshSummary(origin: .launch, reports: [report])))
+        }
+        hub.inBackground = { true }
+        check(["Off"])
+        XCTAssertNil(hub.posting)
+        FeedSettings.notificationsPreference.write(true, to: environment.preferences)
+        FeedSettings.refreshAlertPreference.write(true, to: environment.preferences)
+        check(["Away"])
+        check(["Away"])
+        await hub.posting?.value
+        XCTAssertEqual(notices.notes.map(\.body), ["New article: “Away”"])
+        XCTAssertFalse(model.showError)
+        notices.allowed = false
+        check(["Denied"])
+        await hub.posting?.value
+        XCTAssertEqual(notices.notes.count, 1)
+        hub.inBackground = { false }
+        hub.isBusy = { true }
+        check(["Read"])
+        check(["Here"])
+        XCTAssertFalse(model.showError)
+        center.store.updateItem("Read", of: feed.id) { $0.playedDate = now }
+        hub.isBusy = { false }
+        hub.offerAlert(in: model)
+        XCTAssertEqual(model.errorTitle, "New Articles")
+        XCTAssertEqual(model.errorMessage, "Notes: 1 new article.")
+        XCTAssertEqual(notices.notes.count, 1)
+        await center.store.flush()
+    }
+
     // MARK: - Add Feed…
 
     /// Add Feed… opens its sheet, once the Add to Library sheet has closed, with the feed's folder first going in

@@ -47,7 +47,11 @@ enum PhoneFeedBackgroundRefresh {
                 PhoneFeedRefresh.run(
                     task,
                     reschedule: scheduleNow,
-                    refresh: { await center.refreshInBackground() },
+                    refresh: {
+                        await center.refreshInBackground()
+                        await PhoneFeedsHub.shared.posting?.value
+                        await center.store.flush()
+                    },
                     cutShort: { center.cutRefreshShort() }
                 )
             }

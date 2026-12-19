@@ -53,7 +53,7 @@ final class PhoneAudioSession {
 
     /// How many parts of the app hold the session for recording: the Record
     /// screen, from when it opens until it closes (`beginRecordingHold()`).
-    private var recordingHolds = 0
+    @Published private(set) var recordingHolds = 0
     /// Whether the session is held for recording: its category is then the
     /// record-and-play one, no book may start, and nothing lets it go.
     var isHeldForRecording: Bool { recordingHolds > 0 }

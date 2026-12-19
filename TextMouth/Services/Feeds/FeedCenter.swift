@@ -891,6 +891,10 @@ final class FeedCenter: ObservableObject {
         return await refresh(feedID)
     }
 
+    /// The iPhone lets an in-flight sync land its receipts before a check.
+    /// Engines outside the app, including tests, have no sync to consult.
+    var beforeAutomaticRefresh: (@MainActor () async -> Void)?
+
     // MARK: Refreshing
 
     /// Refreshes the feed `feedID` because the listener asked (Check Feed),
@@ -905,6 +909,7 @@ final class FeedCenter: ObservableObject {
     /// override to a choice of its own before it is refreshed (FR11).
     @discardableResult
     func refreshAll(origin: FeedRefreshOrigin = .listener) async -> FeedRefreshSummary {
+        if origin.isDiscretionary { await beforeAutomaticRefresh?() }
         await store.loadRecordsInCloud()
         moveKeptEntriesOverrides()
         let summary = await refresher.refreshAll(origin: origin)
