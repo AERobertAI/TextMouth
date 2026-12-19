@@ -72,6 +72,30 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
         XCTAssertEqual(AudioOriginalPolicy.global(in: store), .keep)
     }
 
+    /// The selected IDs survive paging, never a rescan that no longer
+    /// lists them. A file match alone cannot satisfy a combined search.
+    func testDuplicateSelectionAndPermanentQuestion() throws {
+        let first = Book(title: "Edition", format: .txt, filePath: "/first.txt", md5Hash: "same")
+        let second = Book(title: "Edition", format: .txt, filePath: "/second.txt", md5Hash: "same")
+        let third = Book(title: "Another", format: .txt, filePath: "/other.txt", md5Hash: "same")
+        let groups = DuplicateFinderEngine.findDuplicates(
+            books: [first, second, third], filters: [.md5Hash, .title], isbnCache: [:]
+        )
+        XCTAssertEqual(groups.count, 1)
+        XCTAssertEqual(Set(try XCTUnwrap(groups.first).books.map(\.id)), [first.id, second.id])
+        XCTAssertEqual(DuplicateRemoval.stillShown([second.id, third.id], in: groups), [second.id])
+        XCTAssertTrue(DuplicateRemoval.stillShown([second.id], in: []).isEmpty)
+        for selection in [[second], [first, second]] {
+            guard case .confirm(let wording) = DuplicateRemoval.firstStep(
+                removing: selection, preferences: DuplicateRemoval.phonePreferences
+            ) else { return XCTFail("A phone removal must ask first") }
+            XCTAssertEqual(wording.mode, .deletePermanently)
+            let warning = DuplicateRemoval.phoneWarning(wording)
+            XCTAssertTrue(warning.contains(wording.subject), warning)
+            XCTAssertTrue(warning.contains(selection.count == 1 ? PhoneRowWording.removalMessage : "cannot be recovered"), warning)
+        }
+    }
+
     /// The keys are the ones the phone's frame and reader read.
     func testTheKeysAreThePhonesOwn() {
         XCTAssertEqual(PhoneDefaults.textNavigationUnitKey, "phoneTextNavigationUnit")

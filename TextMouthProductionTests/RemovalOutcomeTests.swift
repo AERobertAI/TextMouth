@@ -194,6 +194,33 @@ final class RemovalOutcomeTests: XCTestCase {
         }
     }
 
+    /// Confirming only the second copy cannot replace the first copy's
+    /// place, merge its bookmarks or leave a dead Reading List entry.
+    func testDuplicateRemovalLeavesTheOtherCopysPlacesAlone() throws {
+        try withRemovalPreferences(confirmsFirst: true, movesToTrash: false) {
+            var kept = try makePackagedBook("Edition")
+            var removed = try makePackagedBook("Edition")
+            removed.md5Hash = kept.md5Hash
+            kept.readingPosition = ReadingPosition(characterOffset: 2)
+            kept.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 4)]
+            removed.readingPosition = ReadingPosition(characterOffset: 8)
+            removed.bookmarks = [Bookmark(number: 2, chapterIndex: 0, characterOffset: 9)]
+            try kept.saveBookInfoThrowing()
+            try removed.saveBookInfoThrowing()
+            let model = LibraryViewModel(initializeServices: false)
+            model.library = Library(books: [kept, removed], readingList: ReadingList(bookIDs: [removed.id, kept.id]))
+            let groups = DuplicateFinderEngine.findDuplicates(books: model.booksForDuplicateScan, filters: [.md5Hash], isbnCache: [:])
+            let selected = DuplicateRemoval.stillShown([removed.id], in: groups)
+            XCTAssertTrue(DuplicateRemoval.remove(selected, from: model).succeeded)
+            XCTAssertEqual(model.library.books.map(\.id), [kept.id])
+            XCTAssertEqual(model.library.readingList.bookIDs, [kept.id])
+            XCTAssertEqual(model.bookByID(kept.id)?.readingPosition?.characterOffset, 2)
+            XCTAssertEqual(model.bookByID(kept.id)?.bookmarks, kept.bookmarks)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: kept.bookFileURL.path))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: removed.tmbDirectory.path))
+        }
+    }
+
     /// VoiceOver hears each removal button say exactly what it does: the
     /// Duplicate Finder's and the library edit bar's, as an accessibility
     /// client finds them; the labels are covered by the wording tests too.

@@ -291,6 +291,7 @@ struct PhoneSettingsView: View {
         case .storage:
             if let library {
                 PhoneLibraryStatistics(library: library, feeds: library.feeds.store)
+                PhoneLibraryMaintenance(library: library)
             }
             AudioEditingSettingsSection(locate: { nil })
         case .statistics:
@@ -849,5 +850,29 @@ private struct PhoneLibraryStatistics: View {
                 .accessibilityLabel(line.label)
                 .accessibilityValue(line.value)
         }
+    }
+}
+
+/// Library Maintenance owns its presentations so that a dismissed sheet
+/// always returns focus to the control that opened it.
+private struct PhoneLibraryMaintenance: View {
+    let library: LibraryViewModel
+    @State private var finding = false
+    @AccessibilityFocusState private var finderFocus: Bool?
+
+    /// Use the live library. Books can arrive while the sheet is open.
+    var body: some View {
+        Text(StorageSettingsWording.libraryMaintenanceHeader)
+            .phonePrimaryText()
+            .accessibilityAddTraits(.isHeader)
+        Button(StorageSettingsWording.findDuplicatesTitle) { finding = true }
+            .accessibilityLabel(StorageSettingsWording.findDuplicatesLabel)
+            .accessibilityHint(StorageSettingsWording.findDuplicatesHint)
+            .accessibilityFocused($finderFocus, equals: true)
+            .sheet(isPresented: $finding, onDismiss: {
+                PhoneListFocus.focus(true, state: $finderFocus)
+            }) {
+                DuplicateFinderView(libraryViewModel: library)
+            }
     }
 }

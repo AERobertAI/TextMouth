@@ -188,6 +188,22 @@ enum DuplicateRemoval {
         case removeNow
     }
 
+    /// The phone has no Trash. Always confirm this batch, even when an
+    /// ordinary single-book removal would go ahead without asking.
+    static let phonePreferences = RemovalPreferences(confirmsFirst: true, movesToTrash: false)
+
+    /// The phone's existing warning names a single book. For a batch use
+    /// the plural permanent deletion warning with its count.
+    static func phoneWarning(_ wording: RemovalWording) -> String {
+        wording.count == 1 ? wording.subject + "\n" + PhoneRowWording.removalMessage : wording.confirmationMessage
+    }
+
+    /// A rescan can leave one book of a pair. An invisible selection must
+    /// never make the survivor a target on another page.
+    static func stillShown(_ selection: Set<UUID>, in groups: [DuplicateGroup]) -> Set<UUID> {
+        selection.intersection(groups.lazy.flatMap(\.books).map(\.id))
+    }
+
     /// The first step of removing `books` under `preferences`.
     static func firstStep(removing books: [Book], preferences: RemovalPreferences) -> Step {
         guard preferences.confirmsFirst else { return .removeNow }
@@ -540,7 +556,12 @@ struct DuplicateFinderView: View {
     @State private var isLoadingISBNs = false
     /// Whether removing asks first and where deleted files go, kept current
     /// so the button and its confirmation say what removal will do.
+    #if os(iOS)
+    private let removalPreferences = DuplicateRemoval.phonePreferences
+    @AccessibilityFocusState private var firstCriterion: DuplicateFilter?
+    #else
     @State private var removalPreferences = RemovalPreferences(ConfigService.shared.config)
+    #endif
     /// The removal waiting for the user's confirmation.
     @State private var pendingRemoval: PendingRemoval?
     /// What the last removal did, shown under the buttons.
@@ -553,7 +574,105 @@ struct DuplicateFinderView: View {
         let wording: RemovalWording
     }
 
+    /// Confirmation belongs to the sheet, so cancelling leaves every
+    /// selection intact and confirming uses only the captured IDs.
     var body: some View {
+        content
+            .alert(
+                pendingRemoval?.wording.confirmationTitle ?? "",
+                isPresented: isConfirmingRemoval,
+                presenting: pendingRemoval
+            ) { removal in
+                Button(removal.wording.buttonTitle, role: .destructive) {
+                    finishRemoval(of: removal.bookIDs)
+                }
+                Button(DuplicateFinderWording.cancelTitle, role: .cancel) {}
+            } message: { removal in
+                #if os(iOS)
+                Text(DuplicateRemoval.phoneWarning(removal.wording))
+                #else
+                Text(removal.wording.confirmationMessage)
+                #endif
+            }
+    }
+
+    /// An ISBN scan reads package metadata before the same grouping pass.
+    private var scanButton: some View {
+        Button(isLoadingISBNs ? DuplicateFinderWording.loadingISBNsTitle : DuplicateFinderWording.scanTitle) {
+            performScan()
+        }
+        .disabled(activeFilters.isEmpty || isLoadingISBNs)
+        .accessibilityHint(DuplicateFinderWording.scanHint)
+    }
+
+    #if os(iOS)
+    /// The filters, controls and paged results share one scrolling list.
+    /// Separate rows keep every button reachable at accessibility sizes.
+    private var content: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ForEach(DuplicateFilter.allCases) { filter in
+                        Toggle(filter.title, isOn: binding(for: filter))
+                            .accessibilityHint(filter.hint)
+                            .accessibilityFocused($firstCriterion, equals: filter)
+                            .disabled(isLoadingISBNs)
+                    }
+                    scanButton
+                    if let message = removalOutcome?.message {
+                        Text(message).phonePrimaryText()
+                    }
+                    if hasScanned {
+                        Text(DuplicateFinderWording.scanResult(groupCount: scanResults.count))
+                            .phonePrimaryText()
+                        if !selectedBooks.isEmpty {
+                            DuplicateRemovalButton(
+                                wording: RemovalWording(.deletePermanently, books: selectedBooks),
+                                action: requestRemoval
+                            )
+                            .disabled(isLoadingISBNs)
+                        }
+                    } else {
+                        Text(DuplicateFinderWording.notScannedYet).phoneSecondaryText()
+                    }
+                } header: {
+                    Text(DuplicateFinderWording.criteriaHeading).phoneSecondaryText()
+                }
+                if pages.count > 1 {
+                    Text(pageLine).phonePrimaryText()
+                    Button(DuplicateFinderWording.previousPageTitle) { turnPage(by: -1) }
+                        .disabled(pageIndex == 0)
+                        .accessibilityHint(DuplicateFinderWording.previousPageHint)
+                    Button(DuplicateFinderWording.nextPageTitle) { turnPage(by: 1) }
+                        .disabled(pageIndex + 1 >= pages.count)
+                        .accessibilityHint(DuplicateFinderWording.nextPageHint)
+                }
+                ForEach(shownGroups) { group in
+                    Section {
+                        ForEach(group.books) { book in
+                            Toggle(isOn: DuplicateGroupList.selectionBinding(for: book.id, in: $selectedForRemoval)) {
+                                Text(DuplicateFinderWording.bookLabel(book)).phonePrimaryText()
+                            }
+                            .accessibilityLabel(RemovalMode.deletePermanently.spokenLabel(DuplicateFinderWording.bookLabel(book)))
+                        }
+                    } header: {
+                        Text(AudioEditorWording.labeled(group.matchDescription, group.matchKey))
+                            .phoneSecondaryText()
+                    }
+                }
+            }
+            .navigationTitle(DuplicateFinderWording.sheetTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                Button(DuplicateFinderWording.doneTitle) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
+            .onAppear { PhoneListFocus.focus(DuplicateFilter.md5Hash, state: $firstCriterion) }
+        }
+        .accessibilityAction(.escape) { dismiss() }
+    }
+    #else
+    private var content: some View {
         VStack(spacing: 0) {
             // Header
             HStack {
@@ -589,11 +708,7 @@ struct DuplicateFinderView: View {
                 }
 
                 HStack {
-                    Button(isLoadingISBNs ? DuplicateFinderWording.loadingISBNsTitle : DuplicateFinderWording.scanTitle) {
-                        performScan()
-                    }
-                    .disabled(activeFilters.isEmpty || isLoadingISBNs)
-                    .accessibilityHint(DuplicateFinderWording.scanHint)
+                    scanButton
 
                     if hasScanned && !selectedBooks.isEmpty {
                         Spacer()
@@ -654,21 +769,8 @@ struct DuplicateFinderView: View {
         .frame(width: 600, height: 550)
         .navigationTitle(DuplicateFinderWording.navigationTitle)
         .trackingRemovalPreferences($removalPreferences)
-        // The confirmation is presented from the sheet itself, so the
-        // confirmation preference is honored here too.
-        .alert(
-            pendingRemoval?.wording.confirmationTitle ?? "",
-            isPresented: isConfirmingRemoval,
-            presenting: pendingRemoval
-        ) { removal in
-            Button(removal.wording.buttonTitle, role: .destructive) {
-                finishRemoval(of: removal.bookIDs)
-            }
-            Button(DuplicateFinderWording.cancelTitle, role: .cancel) {}
-        } message: { removal in
-            Text(removal.wording.confirmationMessage)
-        }
     }
+    #endif
 
     // MARK: - Scan Logic
 
@@ -676,6 +778,7 @@ struct DuplicateFinderView: View {
     /// ISBN cache up to date with the library: it reads the EPUBs added or
     /// changed since the last scan, and only those (B36).
     private func performScan() {
+        removalOutcome = nil
         guard activeFilters.contains(.isbn) else {
             runScan()
             return
@@ -710,6 +813,9 @@ struct DuplicateFinderView: View {
             filters: activeFilters,
             isbnCache: isbnCache.isbns
         )
+        #if os(iOS)
+        selectedForRemoval = DuplicateRemoval.stillShown(selectedForRemoval, in: scanResults)
+        #endif
         pageIndex = afterRemoval ? pages.page(keeping: headingGroupID, of: scanResults, orElse: pageIndex) : 0
         hasScanned = true
         if !afterRemoval {
@@ -804,6 +910,7 @@ struct DuplicateFinderView: View {
                     activeFilters.remove(filter)
                     if filter == .isbn { isbnCache = DuplicateISBNCache() }
                 }
+                removalOutcome = nil
                 hasScanned = false
                 scanResults = []
                 pageIndex = 0
@@ -881,7 +988,7 @@ struct DuplicateGroupList: View {
 
                     // Books in this group — each is a native checkbox Toggle
                     ForEach(group.books) { book in
-                        Toggle(isOn: selectionBinding(for: book.id)) {
+                        Toggle(isOn: Self.selectionBinding(for: book.id, in: $selection)) {
                             DuplicateBookLabel(book: book)
                         }
                         .checkboxToggleStyle()
@@ -898,14 +1005,14 @@ struct DuplicateGroupList: View {
     }
 
     /// Stable binding for a book's selection state
-    private func selectionBinding(for bookID: UUID) -> Binding<Bool> {
+    static func selectionBinding(for bookID: UUID, in selection: Binding<Set<UUID>>) -> Binding<Bool> {
         Binding(
-            get: { selection.contains(bookID) },
+            get: { selection.wrappedValue.contains(bookID) },
             set: { isOn in
                 if isOn {
-                    selection.insert(bookID)
+                    selection.wrappedValue.insert(bookID)
                 } else {
-                    selection.remove(bookID)
+                    selection.wrappedValue.remove(bookID)
                 }
             }
         )
