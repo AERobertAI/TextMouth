@@ -7,22 +7,31 @@ import XCTest
 final class PhoneFolderSettingsTests: XCTestCase {
     /// A folder choice made after opening the reader beats the global setting.
     /// The nearest finished book only takes the hand-over when skipping is off.
-    func testFolderChoicesReachTheHandOver() throws {
-        try checkEnd(.playBookAbove, skip: true, expected: "First")
-        try checkEnd(.playBookAbove, skip: false, expected: "Second")
-        try checkEnd(.playBookBelow, skip: true, expected: "Fourth")
-        try checkEnd(.stop, skip: true, expected: nil)
-        try checkEnd(nil, skip: true, expected: "Fourth")
+    func testFolderChoicesReachTheHandOver() {
+        // Each real finish records a book. Leave the hosted test library's
+        // statistics as they were before these five finishes.
+        let statistics = ReadingStatsService.shared
+        let saved = statistics.stats
+        defer {
+            statistics.stats = saved
+            statistics.save()
+        }
+        checkEnd(.playBookAbove, skip: true, expected: "First")
+        checkEnd(.playBookAbove, skip: false, expected: "Second")
+        checkEnd(.playBookBelow, skip: true, expected: "Fourth")
+        checkEnd(.stop, skip: true, expected: nil)
+        checkEnd(nil, skip: true, expected: "Fourth")
     }
 
     /// Finish the third book in manual order. Use a private global setting
     /// opposed to the chosen action and preserve the window set on the Mac.
-    private func checkEnd(_ choice: ReadingList.Continuation?, skip: Bool, expected: String?) throws {
-        let suite = UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
+    private func checkEnd(_ choice: ReadingList.Continuation?, skip: Bool, expected: String?) {
+        // Seed the private store directly. The settings setter would also
+        // mirror the value to the host's shared configuration.
+        let defaults = makeSandboxedPreferences("PhoneFolderSettings")
+        let global: EndOfBookBehavior = choice == .stop || choice == nil ? .continueNext : .stop
+        defaults.set(global.rawValue, forKey: SettingsPolicy.endOfBookBehavior.key)
         let settings = SettingsViewModel(initializeServices: false, userDefaults: defaults)
-        settings.endOfBookBehavior = choice == .stop || choice == nil ? .continueNext : .stop
 
         var folder = BookFolder(name: "Lectures")
         folder.listeningOptions = ListeningOptions(
@@ -57,7 +66,8 @@ final class PhoneFolderSettingsTests: XCTestCase {
         model.continuation = choice
         model.skipsFinished = skip
         XCTAssertEqual(model.nextBookWindow, .newWindow)
-        XCTAssertEqual(model.globalEndOfBookBehavior, settings.endOfBookBehavior)
+        XCTAssertEqual(model.globalEndOfBookBehavior, global)
+        XCTAssertEqual(settings.endOfBookBehavior, global)
         reader.handleEndOfBook()
         XCTAssertEqual(reader.nextBookHandOver?.nextBookTitle, expected)
         XCTAssertEqual(reader.hasFinishedBook, expected == nil)
