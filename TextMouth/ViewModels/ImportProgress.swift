@@ -551,14 +551,16 @@ final class ImportProgress: ObservableObject {
                 skippedDuplicates: result.skippedDuplicates,
                 failed: result.failures.count
             )
-            let hasAlert = result.failureSummary != nil || result.foundNoNewBook
+            // Avoid formatting the entire failure report a second time.
+            let hasAlert = result.keepsOriginal || result.foundNoNewBook
             let isOneBook = result.books.count == 1 && !hasAlert
             return ImportEndWords(
                 sentence: result.cancellation?.sentence ?? finished,
                 isSaidAtOnce: isOneBook
                     ? saysOneBookAtOnce
                     : isAwaited && result.cancellation == nil && !result.foundNoNewBook,
-                isOneBook: isOneBook,
+                // A count of new books would lose the skipped count.
+                isOneBook: isOneBook && result.skippedDuplicates == 0,
                 // The question about a folder for its several books tells of
                 // a short one.
                 isToldInLibrary: hasAlert || !(isOneBook || isAwaited)

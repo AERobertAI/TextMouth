@@ -551,7 +551,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     /// overlay. Only one book's may be told with others as a count of books:
     /// an archive's end keeps its own count, and a talking book's says how
     /// its chapters were named.
-    func testEndingAnImportHandsOverItsWordsInsteadOfSayingThem() {
+    func testEndingAnImportHandsOverItsWordsInsteadOfSayingThem() throws {
         let progress = model.importProgress
         let (one, two) = (Self.bareBook("One"), Self.bareBook("Two"))
 
@@ -568,6 +568,9 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(words(.book, chapterNaming: ChapterNamingReport(named: 2, heard: 3, stopped: nil))?.isOneBook, false)
         XCTAssertEqual(words(.batch(ZipImportResult(books: [one], failures: [])))?.isOneBook, true)
         XCTAssertEqual(words(.batch(ZipImportResult(books: [one, two], failures: [])))?.isOneBook, false)
+        let partial = try XCTUnwrap(words(.batch(ZipImportResult(books: [one], failures: [], skippedDuplicates: 2))))
+        let single = try XCTUnwrap(words(.book))
+        XCTAssertEqual([partial, single].announcement, SentenceWording.joined([partial.sentence, single.sentence]))
         XCTAssertTrue(heard.isEmpty, "handing over the words said them: \(heard.map(\.words))")
     }
 

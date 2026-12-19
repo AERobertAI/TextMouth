@@ -1109,7 +1109,9 @@ extension LibraryViewModel {
             nonBookFiles: result.nonBookFiles
         )
         let end = importProgress.endHoldingAnnouncement(.batch(progressResult))
-        if let failureSummary = result.failureSummary {
+        // Count only accepted books in the alert too. A matching book
+        // can arrive between the archive's snapshot and insertion.
+        if let failureSummary = progressResult.failureSummary {
             // Never the bare "Error": the books that came in are in the
             // library, so the title says what the batch left out.
             presentAlert(

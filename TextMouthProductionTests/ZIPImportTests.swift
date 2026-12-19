@@ -96,7 +96,9 @@ final class ZIPImportTests: XCTestCase {
             ([], ZipImportResult(books: [first, second], failures: failed),
              "Some Files Not Imported", "Imported 2 books, but 1 file failed:"),
             ([first], ZipImportResult(books: [first], failures: [], incompleteBooks: [missing[0]]),
-             "Already in Library", "Imported 1 book, but 1 book is missing chapters:"),
+             "Already in Library", "Imported 0 books, but 1 book is missing chapters:"),
+            ([first], ZipImportResult(books: [first, second], failures: failed),
+             "Some Files Not Imported", "Imported 1 book, but 1 file failed:"),
         ]
         for (held, result, title, message) in cases {
             // An inert model, as in verifyOriginalHandling.
