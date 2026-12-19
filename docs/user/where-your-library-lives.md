@@ -73,7 +73,8 @@ Each difference is one sentence, such as:
 - "Bookmark 2 in TITLE: only in the other copy, chapter 2, with the note “NOTE”."
 It lists books only in one copy, a book filed in different folders, positions, bookmarks, the reading list's books, order and options, and folders.
 A file it couldn't read is listed apart, under "Files not read", and is never counted as missing; the count says so, since the comparison may then be missing differences.
-In a cloud folder, files that are only in the cloud are brought to this Mac to be read, each waited for up to 30 seconds and the whole comparison up to 5 minutes.
+Compare Libraries requests each cloud-only file right away, even while TextMouth is busy.
+It waits up to 30 seconds for each file and five minutes for the comparison.
 While it works it says so, and every 30 seconds it says:
   "Still comparing: N seconds so far.
   Press Escape to stop."

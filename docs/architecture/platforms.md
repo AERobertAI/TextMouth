@@ -127,7 +127,7 @@ Each of the four closures is a one-line default or argument made into a closure 
   - `feature(_:)` takes an English phrase that completes "… is not available on iPhone yet", for the two callers that have not converted (`EPUBParser` and the library's migration).
 - The stand-ins phase 1 inherits, by what they stand in for:
   - Helper programs: WatchedProcess throws `IOSUnavailable` from `run`, `runCapturingOutput`, and `runStreaming` and has no memory reading; OrphanedConversionSweep does nothing.
-    The only document reading that needs textutil, and so a helper, is a compound-file Word document older than Word 6, which iOS refuses (`PhoneImportRefusal.wordSixOrNinetyFive`, DR36).
+    The only document reading that needs textutil, and so a helper, is a compound-file Word document older than Word 6, which iOS refuses (`PhoneImportRefusal.wordOlderThanSix`, DR36).
     Every other document format reads on iOS through TextMouth's own shared readers, with no AppKit and no process: rich text and RTFD, Word 6 to Word 2003, Word, OpenDocument text, Word 2003 XML, MOBI, and KFX (see [Imports](state/imports.md)).
   - Editing in another app: PackageFileEditing's workspace opener throws, and BookTextEditor and BookManifestEditor start no session (`canEditText` is false).
   - Windows and keys:

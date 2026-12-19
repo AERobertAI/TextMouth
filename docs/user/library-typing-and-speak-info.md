@@ -167,10 +167,11 @@ On the iPhone, Speak Info and Speak Full Info are commands, and say the summarie
   A book's row, a folder's, a feed's, and the row of a feed's item all have them.
   Without VoiceOver, touch and hold the row: they end its menu.
 - In the reader, they are the last two items of the Book Actions menu, and they are also actions of the Book Actions button, so VoiceOver can choose one without opening the menu.
-  They say the open book's summary, and the book goes on playing.
-- With VoiceOver on, VoiceOver says the summary once, after whatever it is saying, and its focus stays where it was.
+  Both give the open book's summary.
+- With VoiceOver on, the book plays on while VoiceOver says the summary once, after whatever it is saying, and its focus stays where it was.
   Every press says the summary again: a second press does not stop it.
-- With VoiceOver off, TextMouth's own voice speaks the summary, in the voice and at the speed set in Settings, in the Library and in the reader.
+- With VoiceOver off, TextMouth pauses a playing book and reads the summary in the voice and at the speed set in Settings.
+  The book resumes when the summary ends.
   A second press stops it, Speak Full Info pressed while the brief summary speaks switches to the full one, and a press on another row speaks that row's summary instead.
   During a phone call, when TextMouth can't play, it says nothing.
 - A book's full summary leaves out two sentences that are about the Mac: "Kept on this Mac" and "Open in a reader window".
