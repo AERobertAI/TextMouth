@@ -1197,7 +1197,7 @@ enum FileImportService {
                 brailleReading: brailleReading.map { (table: $0.table, fileCode: $0.fileCode) }
             )
             // A small part may have ended before the next periodic check.
-            if format == .comic || format == .docx { try ImportCancellation.throwIfCancelled() }
+            if format.stopsAtCancelWhileReadingText { try ImportCancellation.throwIfCancelled() }
             let bookID = UUID()
             let dateAdded = Date()
             try refuseProtectedKindleBook(at: sourceURL, format: format)
@@ -2102,6 +2102,9 @@ enum FileImportService {
             of: &staged, run: &run, refusingBlankText: refusingBlankText, adoptingDocumentNames: adoptingDocumentNames,
             guessingEncoding: guessingEncoding, adoptingTableCommas: adoptingTableCommas
         )
+        // Cancel can arrive after the last periodic check inside a reader.
+        // Only stop the formats whose overlay promises to stop this book.
+        if staged.format.stopsAtCancelWhileReadingText { try ImportCancellation.throwIfCancelled() }
         // A transcript beside the audio goes into the staged package before
         // its record is written; attaching one never fails the import.
         let transcriptNotice = pairing.flatMap { TranscriptPairing.attach($0, to: staged, index: content.index) }

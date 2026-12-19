@@ -417,7 +417,8 @@ final class PackageImportCancellationTests: XCTestCase {
         let docx = try makeDOCXPackage(document: docxDocumentXML(docxParagraph(docxRun("Schedule"))))
         let info = try parserPart(root: "ComicInfo")
         let files = try [
-            comic(), docx, comic(adding: [TestZIPEntry("ComicInfo.xml", info)]),
+            comic(), docx, copyOfFormatSample("xlsx/ledger.xlsx"), copyOfFormatSample("pptx/harbour.pptx"),
+            comic(adding: [TestZIPEntry("ComicInfo.xml", info)]),
             copyOfFormatSample("tar/harbour-notices.cbt"),
             copyOfFormatSample("rar/stored.rar", named: "Stored.cbr"),
             copyOfFormatSample("7z/harbour-notices.cb7")
@@ -431,6 +432,9 @@ final class PackageImportCancellationTests: XCTestCase {
     func testCancelDuringReadingDiscardsTheStagedBookQuietly() throws {
         let docx = try makeDOCXPackage(document: docxDocumentXML(docxParagraph(docxRun("Schedule"))))
         try assertQuietImport(of: docx, afterCopy: true)
+        // This small navigation book can finish between parser checks.
+        let entries = DAISYPackageFixtures.navigationBook.map { TestZIPEntry($0.key, Data($0.value.utf8)) }
+        try assertQuietImport(of: archive(of: entries, pathExtension: "daisy"), afterCopy: true)
         try assertQuietImport(of: copyOfFormatSample("tar/harbour-notices.cbt"), afterCopy: true)
         // An archive under a document's name, whose stand-in Cancel stops (B78).
         try assertQuietImport(of: copyOfFormatSample("rar/stored.rar", named: "Stored.odt"), afterCopy: true)
