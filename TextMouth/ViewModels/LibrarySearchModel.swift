@@ -540,7 +540,9 @@ final class LibrarySearchModel: ObservableObject {
         guard generation == self.generation else { return }
         // The place is read now, so one renamed, emptied, or deleted since
         // it was chosen is searched as it is, under the name it has now.
-        shownPlace = source.shownPlace()
+        // A search of the whole library never asks for it: listing a view's
+        // rows is work a plain search has no use for.
+        if scope == .shownPlace { shownPlace = source.shownPlace() }
         searchedPlace = scope == .shownPlace ? shownPlace : nil
         placeWasUnavailable = scope == .shownPlace && shownPlace == nil
         let books = source.books(LibrarySearchRequest(place: searchedPlace, includesFeeds: includesFeeds))

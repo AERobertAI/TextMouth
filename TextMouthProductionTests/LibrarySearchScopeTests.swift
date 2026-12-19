@@ -167,6 +167,8 @@ final class LibrarySearchScopeTests: XCTestCase {
 private final class FakeLibrary {
     /// The place the Library shows now.
     var place: LibrarySearchPlace?
+    /// How many times the model asked for the place.
+    private(set) var placeReads = 0
     /// The books every request is answered with.
     var books: [LibrarySearchBook]
     /// Every request the model made, in order.
@@ -182,7 +184,10 @@ private final class FakeLibrary {
     /// The source a model reads this library through.
     var source: LibrarySearchSource {
         LibrarySearchSource(
-            shownPlace: { self.place },
+            shownPlace: {
+                self.placeReads += 1
+                return self.place
+            },
             books: { request in
                 self.requests.append(request)
                 return self.books
@@ -302,6 +307,7 @@ final class LibrarySearchScopeModelTests: XCTestCase {
         model.query = "needle"
         await waitForSearch(model)
         XCTAssertEqual(library.requests, [LibrarySearchRequest()])
+        XCTAssertEqual(library.placeReads, 0, "A plain search listed the Library's place, which costs it time")
         XCTAssertEqual(model.status.text, LibrarySearchWording.found(matches: 0, books: 0, isLowerBound: false))
     }
 
