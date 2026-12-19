@@ -203,7 +203,8 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - In Storage settings, Compare Libraries now requests each cloud-only file right away, even while TextMouth is busy.
   If a file hasn't arrived after 30 seconds, it's listed under Files not read.
 - When you quit, TextMouth raises the priority of any work holding up removal of this Mac's session file.
-  The iPhone has no Compare Libraries, and its library, which only TextMouth there uses, needs no session file.
+  The iPhone's library needs no session file, since only TextMouth there uses it.
+- The iPhone has no Compare Libraries, because its library is kept inside the app, so there can be no second copy to compare it with.
 - See [Compare Libraries](where-your-library-lives.md#compare-libraries).
 
 ### Temporary copies of archives
