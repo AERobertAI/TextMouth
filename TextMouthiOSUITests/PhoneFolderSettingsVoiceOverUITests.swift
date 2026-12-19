@@ -3,17 +3,18 @@ import XCTest
 /// VoiceOver in the iPhone's Folder Settings and Feed Settings (FR87), driven through Xcode 27's
 /// `XCUIDevice.shared.voiceOverService` as TL50's probe is: what the folder's sheet reads, in order, with each fact one
 /// element; that a choice made keeps VoiceOver on its row; and that Done puts VoiceOver back on what opened the sheet,
-/// the bottom bar's button or the row whose menu did.
+/// the bottom bar's button or the row whose menu did. New Folder and Sort, the bar's other buttons with a sheet, are
+/// held to the same.
 ///
 /// **It turns VoiceOver on**, so it follows the probe's rule to the letter (`VoiceOverProbeUITests`): it skips unless the
 /// probe's variable is 1, which only a run sent by hand with the probe's request key sets, on a GitHub runner; it leaves
 /// VoiceOver alone when it is on already; and it turns it off in a teardown added before it is turned on. It types a
 /// folder's name or the stand-in feed's address before VoiceOver is on, and plays nothing.
 ///
-/// Every call is written as it returns, on a line that begins `VOPROBE folder-settings` or `VOPROBE feed-settings`
-/// (`VoiceOverProbeRecord`), so the job's log keeps what VoiceOver said. The service has no rotor, so a row's command is
-/// chosen from the row's menu while VoiceOver is off; and no gesture, so the two-finger scrub, which closes the sheet as
-/// Done does, stays a hand check.
+/// Every call is written as it returns, on a line that begins `VOPROBE folder-settings`, `VOPROBE feed-settings` or
+/// `VOPROBE library-bar` (`VoiceOverProbeRecord`), so the job's log keeps what VoiceOver said. The service has no rotor,
+/// so a row's command is chosen from the row's menu while VoiceOver is off; and no gesture, so the two-finger scrub,
+/// which closes the sheet as Done does, stays a hand check.
 final class PhoneFolderSettingsVoiceOverUITests: TextMouthUITestCase {
     /// The folder each test of Folder Settings makes, empty, so a row of it is "Lectures, 0 books".
     private static let folder = "Lectures"
@@ -22,9 +23,9 @@ final class PhoneFolderSettingsVoiceOverUITests: TextMouthUITestCase {
     /// opened the sheet a moment after it has gone.
     private static let settleSeconds: TimeInterval = 3
 
-    /// The moves forward that pass over the whole sheet: the title, Done, and the nine elements under them, with a few to
-    /// spare.
-    private static let movesThroughTheSheet = 14
+    /// The moves forward from the sheet's title, where VoiceOver opens it, to its last element: Done, the folder's name,
+    /// the two facts, the heading, the four choices, and the switch.
+    private static let movesThroughTheSheet = 10
 
     // MARK: - Turning VoiceOver On
 
@@ -70,26 +71,31 @@ final class PhoneFolderSettingsVoiceOverUITests: TextMouthUITestCase {
         }
     }
 
-    /// Presses the sheet's Done under VoiceOver, lets VoiceOver settle, and fails unless it is then on the element whose
-    /// words hold `words`. Its place is read by a move back and a move forward again, since `currentSpeech` gives only the
-    /// last thing said, which may be an announcement.
+    /// Presses the sheet's Done, or its `closing` button, under VoiceOver, lets VoiceOver settle, and fails unless it is
+    /// then on the element whose words hold `words`. Its place is read by a move back and a move forward again, since
+    /// `currentSpeech` gives only the last thing said, which may be an announcement.
+    ///
+    /// A failure doesn't stop the test (`continueAfterFailure`), so one way back that fails hides no other: these tests
+    /// run only by hand, and a whole run on GitHub is the price of each answer.
     @available(iOS 27.0, *)
-    private func assertDoneReturnsVoiceOver(
-        to words: String,
+    private func assertClosing(
+        _ closing: String = "Done",
+        returnsVoiceOverTo words: String,
         in app: XCUIApplication,
         service: XCUIVoiceOverService,
         record: VoiceOverProbeRecord,
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws {
-        let done = app.buttons["Done"]
-        try pressUnderVoiceOver(done, called: "Done", until: { !done.exists }, service: service, record: record)
-        _ = listen(service, record: record, after: "Done", for: Self.settleSeconds)
+        continueAfterFailure = true
+        let button = app.buttons[closing]
+        try pressUnderVoiceOver(button, called: closing, until: { !button.exists }, service: service, record: record)
+        _ = listen(service, record: record, after: closing, for: Self.settleSeconds)
         record.speech("moveBackward to read VoiceOver's place") { try service.moveBackward() }
         let place = record.speech("moveForward to read VoiceOver's place") { try service.moveForward() }
         XCTAssertEqual(
             place?.contains(words), true,
-            "VoiceOver is not back on \"\(words)\" after Done:\n\(record.lines.joined(separator: "\n"))",
+            "VoiceOver is not back on \"\(words)\" after \(closing):\n\(record.lines.joined(separator: "\n"))",
             file: file, line: line
         )
     }
@@ -108,10 +114,7 @@ final class PhoneFolderSettingsVoiceOverUITests: TextMouthUITestCase {
 
         // The folder is made, and its screen opened, before VoiceOver is on: with it on, a tap only moves VoiceOver.
         let app = try launch(sendingTheBook: false)
-        let row = app.buttons["\(Self.folder), 0 books"]
-        tap(app.buttons["Create new folder"], until: app.textFields["Folder name"], in: app, what: "New Folder")
-        try type(Self.folder, intoFieldLabeled: "Folder name", in: app)
-        tap(app.buttons["Create"], until: row, in: app, what: "Create")
+        let row = try makeFolder(named: Self.folder, in: app)
         let button = "Folder settings for \(Self.folder)"
         tap(row, until: app.buttons[button], in: app, what: "the folder's row")
 
@@ -139,7 +142,7 @@ final class PhoneFolderSettingsVoiceOverUITests: TextMouthUITestCase {
         record.speech("moveBackward from the choice") { try service.moveBackward() }
         let choice = record.speech("moveForward to the choice") { try service.moveForward() }
         assertHeard([["Play the book above", "selected"]], in: [choice ?? ""])
-        try assertDoneReturnsVoiceOver(to: button, in: app, service: service, record: record)
+        try assertClosing(returnsVoiceOverTo: button, in: app, service: service, record: record)
 
         // From the row: its menu is opened with VoiceOver off, since the service has no rotor for the row's actions.
         record.action("disable for the row's menu") { try service.disable() }
@@ -147,7 +150,7 @@ final class PhoneFolderSettingsVoiceOverUITests: TextMouthUITestCase {
         row.press(forDuration: 1.5)
         tap(app.buttons["Folder Settings"], until: done, in: app, what: "Folder Settings")
         try turnOn(service, record: record)
-        try assertDoneReturnsVoiceOver(to: "\(Self.folder), 0 books", in: app, service: service, record: record)
+        try assertClosing(returnsVoiceOverTo: "\(Self.folder), 0 books", in: app, service: service, record: record)
     }
 
     /// A feed's settings are Feed Info's, whose sheet the root shows: Done returns VoiceOver to the Feed Settings button
@@ -168,13 +171,34 @@ final class PhoneFolderSettingsVoiceOverUITests: TextMouthUITestCase {
         try turnOn(service, record: record)
         let done = app.buttons["Done"]
         try pressUnderVoiceOver(app.buttons[button], called: button, until: { done.exists }, service: service, record: record)
-        try assertDoneReturnsVoiceOver(to: button, in: app, service: service, record: record)
+        try assertClosing(returnsVoiceOverTo: button, in: app, service: service, record: record)
 
         record.action("disable for the row's menu") { try service.disable() }
         tap(app.navigationBars.buttons.element(boundBy: 0), until: row, in: app, what: "Back")
         row.press(forDuration: 1.5)
         tap(app.buttons["Feed Info…"], until: done, in: app, what: "Feed Info…")
         try turnOn(service, record: record)
-        try assertDoneReturnsVoiceOver(to: "\(StandInFeed.title), Feed", in: app, service: service, record: record)
+        try assertClosing(returnsVoiceOverTo: "\(StandInFeed.title), Feed", in: app, service: service, record: record)
+    }
+
+    /// The bar's other buttons with a sheet, New Folder and Sort: Cancel returns VoiceOver to the one pressed.
+    func testCancelReturnsVoiceOverToNewFolderAndToSort() throws {
+        try requireVoiceOver()
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        let service = try voiceOverService()
+
+        let app = try launch(sendingTheBook: false)
+        let newFolder = app.buttons["Create new folder"]
+        let sort = button(beginning: "Sort books by", in: app)
+        XCTAssertTrue(sort.waitForExistence(timeout: Self.patience), "The Library has no Sort:\n\(app.debugDescription)")
+
+        let record = VoiceOverProbeRecord(place: "library-bar", budget: VoiceOverProbeUITests.budget)
+        turnVoiceOverOffAtTheEnd(service, record: record)
+        try turnOn(service, record: record)
+        let cancel = app.buttons["Cancel"]
+        for (opener, words) in [(newFolder, "Create new folder"), (sort, "Sort books by")] {
+            try pressUnderVoiceOver(opener, called: words, until: { cancel.exists }, service: service, record: record)
+            try assertClosing("Cancel", returnsVoiceOverTo: words, in: app, service: service, record: record)
+        }
     }
 }
