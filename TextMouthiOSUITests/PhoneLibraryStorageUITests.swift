@@ -39,11 +39,16 @@ extension TextMouthUITestCase {
         tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
     }
 
-    /// Swipes down Settings, which is showing, to the button labeled `label`,
-    /// and presses it until `expected` shows.
+    /// Swipes Settings, which is showing, to the button labeled `label`, and
+    /// presses it until `expected` shows. It looks toward the list's end and
+    /// then back toward its start, since the list can stand past the button:
+    /// Apple's audit of a sheet tries every text size, and leaves the list
+    /// behind it at another place (run 50548322853).
     func pressInSettings(_ label: String, until expected: XCUIElement, in app: XCUIApplication) throws {
         let button = app.buttons[label]
-        try swipeThroughTheList(of: app, towardTheEnd: true) { button.exists && button.isHittable }
+        for towardTheEnd in [true, false] {
+            try swipeThroughTheList(of: app, towardTheEnd: towardTheEnd) { button.exists && button.isHittable }
+        }
         tap(button, until: expected, in: app, what: label)
     }
 
