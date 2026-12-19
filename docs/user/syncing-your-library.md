@@ -13,7 +13,7 @@ Nothing is asked of you after the set-up: sync runs by itself, and Sync Now runs
 Nothing exists until you choose a folder: with sync off, TextMouth makes no file, runs no task, and says nothing about sync.
 
 ## What sync carries
-<!-- id: sync-what-carries; keys: places, bookmarks, skipped headings, folders, reading list, removals, added books; src: TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncInterfaces.swift -->
+<!-- id: sync-what-carries; keys: places, bookmarks, skipped headings, folders, reading list, removals, added books; src: TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncInterfaces.swift -->
 
 Both ways, each device keeping the latest change of each thing:
 - the books you add, and the books you remove;
@@ -22,7 +22,7 @@ Both ways, each device keeping the latest change of each thing:
 - how each book is read: its text encoding, its braille code and braille file characters, and, for an HTML book, Article only or Whole page;
 - the web address of a book added from the web, and how often it reloads;
 - folders, and which book is in which;
-- the reading list, its order, and its options;
+- the reading list, its order, and its options (episodes and articles on the Reading List stay on each device's own list, in their places);
 - your feeds: each subscription, its folder, and its own settings (List and download, days after playing, listening options), and whether it is unsubscribed.
 
 A feed's downloaded episodes stay on each device, and each device reads the feed itself.
