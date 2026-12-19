@@ -1,6 +1,7 @@
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 @testable import TextMouthSearch
 
 /// Which books a search of Search Library reads (DR02, DR03): the whole
@@ -451,10 +452,13 @@ final class LibrarySearchScopeModelTests: XCTestCase {
         XCTAssertEqual(untimed.spokenLabel, "a needle, Chapter 3, in Oak")
         match.time = 3_825
         let timed = LibrarySearchMatchRow(book: oak, match: match, ordinal: 1)
+        // The time in Search in Book's own spoken form ("1 hour, 3 minutes,
+        // 45 seconds" where the interface's plural forms are loaded).
         XCTAssertEqual(
-            timed.spokenLabel, "a needle, Chapter 3, at 1 hour, 3 minutes, 45 seconds, in Oak",
+            timed.spokenLabel, "a needle, Chapter 3, at \(TimeFormatting.spoken(3_825)), in Oak",
             "Actual: \(timed.spokenLabel)"
         )
+        XCTAssertNotEqual(timed.spokenLabel, untimed.spokenLabel)
     }
 
     /// The "Search in" choices name the folder or view the Library shows.
