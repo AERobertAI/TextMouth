@@ -82,12 +82,12 @@ enum LibraryIndexRecoveryText {
     }
 
     static var unreadableFileLabel: String {
-        // Translators: Label of the path of the unreadable library index file, on the library index recovery sheet.
+        // Translators: Label of the unreadable library index file, on the library index recovery sheet. Its path follows on a Mac, and its name on an iPhone.
         InterfaceText.line("libraryIndexRecovery.unreadableFileLabel", "Unreadable file")
     }
 
     static var savedCopyLabel: String {
-        // Translators: Label of the path of the saved copy of the unreadable library index file, on the library index recovery sheet.
+        // Translators: Label of the saved copy of the unreadable library index file, on the library index recovery sheet. Its path follows on a Mac, and its name on an iPhone.
         InterfaceText.line("libraryIndexRecovery.savedCopyLabel", "Saved copy")
     }
 
@@ -96,12 +96,17 @@ enum LibraryIndexRecoveryText {
         InterfaceText.line("libraryIndexRecovery.lastAttemptLabel", "Last attempt")
     }
 
-    static var tryAgain: String {
+    /// What Try Again does, and when it helps. On an iPhone nobody can reach
+    /// the file itself, so the last sentence names updating TextMouth alone.
+    static func tryAgain(isPhone: Bool = ThisDevice.isPhone) -> String {
         SentenceWording.joined([
             // Translators: First sentence of what Try Again does on the library index recovery sheet.
             InterfaceText.line("libraryIndexRecovery.tryAgain.reads", "Reads the file again."),
-            // Translators: Last sentence of what Try Again does on the library index recovery sheet: when to use it.
-            InterfaceText.line("libraryIndexRecovery.tryAgain.restoring", "Use this after restoring the file from a backup, fixing its permissions, or updating TextMouth to the version that saved it."),
+            isPhone
+                // Translators: Last sentence of what Try Again does on the iPhone's library index recovery sheet: when to use it.
+                ? InterfaceText.line("libraryIndexRecovery.tryAgain.updatingPhone", "Use this after updating TextMouth to the version that saved the file.")
+                // Translators: Last sentence of what Try Again does on the library index recovery sheet: when to use it.
+                : InterfaceText.line("libraryIndexRecovery.tryAgain.restoring", "Use this after restoring the file from a backup, fixing its permissions, or updating TextMouth to the version that saved it."),
         ])
     }
 
@@ -119,8 +124,8 @@ enum LibraryIndexRecoveryText {
         ]
         sentences += [notKept.notReadSentence(in: .unreadable), notKept.restoredFromSyncSentence].compactMap { $0 }
         if let savedCopy {
-            // Translators: Last sentence of what Rebuild Library Index does: where the old data stays. %@ is the saved copy's path.
-            sentences.append(InterfaceText.line("libraryIndexRecovery.rebuild.saved", "The saved copy at \(savedCopy.path) keeps the old data."))
+            // Translators: Last sentence of what Rebuild Library Index does: where the old data stays. %@ is the saved copy's path on a Mac, and its name on an iPhone.
+            sentences.append(InterfaceText.line("libraryIndexRecovery.rebuild.saved", "The saved copy at \(LibraryIndexReadFailure.name(of: savedCopy)) keeps the old data."))
         } else {
             // Translators: Last sentence of what Rebuild Library Index does when no copy has been saved yet: it saves one first.
             sentences.append(InterfaceText.line("libraryIndexRecovery.rebuild.cannot", "TextMouth first saves a copy of the old file, and does not rebuild if it cannot."))
@@ -249,11 +254,10 @@ struct LibraryIndexRecoverySheet: View {
             paragraph(LibraryIndexRecoveryText.summary)
 
             detail(LibraryIndexRecoveryText.reasonLabel, recovery.failure.reason)
-            detail(LibraryIndexRecoveryText.unreadableFileLabel, recovery.failure.indexURL.path)
+            detail(LibraryIndexRecoveryText.unreadableFileLabel, LibraryIndexReadFailure.name(of: recovery.failure.indexURL))
             if let savedCopy = recovery.failure.quarantineURL {
-                detail(LibraryIndexRecoveryText.savedCopyLabel, savedCopy.path)
-                // Finder is the Mac's; the saved copy's path is already
-                // shown on the line above, so iOS has no button here.
+                detail(LibraryIndexRecoveryText.savedCopyLabel, LibraryIndexReadFailure.name(of: savedCopy))
+                // Nothing on an iPhone can show a file in the app's own folder.
                 #if os(macOS)
                 Button(LibraryIndexRecoveryText.showSavedCopyTitle) {
                     NSWorkspace.shared.activateFileViewerSelecting([savedCopy])
@@ -277,7 +281,7 @@ struct LibraryIndexRecoverySheet: View {
 
             option(
                 LibraryIndexRecoveryText.tryAgainTitle,
-                description: LibraryIndexRecoveryText.tryAgain,
+                description: LibraryIndexRecoveryText.tryAgain(),
                 shortcut: .defaultAction,
                 action: onTryAgain
             )
@@ -319,10 +323,10 @@ struct LibraryIndexRecoverySheet: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// A labelled value, such as the reason or a file path, read by VoiceOver
-    /// as one element ("Reason, The file is empty."). The value can be
-    /// selected and copied; Show Saved Copy in Finder reaches the saved copy
-    /// without selecting or typing its path.
+    /// A labelled value, such as the reason or a file, read by VoiceOver as
+    /// one element ("Reason, The file is empty."). The value can be selected
+    /// and copied; Show Saved Copy in Finder reaches the saved copy without
+    /// selecting or typing its path.
     private func detail(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label)

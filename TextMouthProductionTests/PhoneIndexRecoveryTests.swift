@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The iPhone's choices against real index files in the test host's
 /// isolated library. No sync folder or network is involved.
@@ -74,6 +75,37 @@ final class PhoneIndexRecoveryTests: XCTestCase {
         XCTAssertTrue(sheet.isPresented(in: library), "The result stays readable")
         sheet.dismiss(in: library)
         XCTAssertFalse(sheet.isPresented(in: library))
+    }
+
+    /// On an iPhone, nobody can reach the app's own folder. The sheet there names the files without their long paths,
+    /// which VoiceOver would read in full, and advises nothing that only a Mac allows. The Mac's words keep the paths.
+    func testTheWordsFitTheDevice() {
+        let folder = "/Users/reader/.TextMouth"
+        let index = URL(fileURLWithPath: "\(folder)/library.json")
+        let copy = URL(fileURLWithPath: "\(folder)/library.json.unreadable-20260921T141320Z")
+        let refused = LibraryIndexRecoveryError.couldNotPreserve(index)
+
+        XCTAssertEqual(LibraryIndexRecoveryText.tryAgain(isPhone: true),
+                       "Reads the file again. Use this after updating TextMouth to the version that saved the file.")
+        XCTAssertEqual(refused.description(isPhone: true),
+                       "TextMouth could not save a copy of library.json, so it left that file unchanged. "
+                           + "Free some space on this iPhone, then try again.")
+        XCTAssertTrue(LibraryIndexRecoveryText.tryAgain(isPhone: false).contains("from a backup, fixing its permissions"))
+        XCTAssertEqual(refused.description(isPhone: false),
+                       "TextMouth could not save a copy of \(folder)/library.json, so it left that file unchanged. "
+                           + "Make sure its folder can be written to, then try again.")
+
+        // What this device says takes its own side of each.
+        let sentences = [
+            LibraryIndexRecoveryText.rebuild(savedCopy: copy),
+            LibraryIndexRecoveryOutcome.rebuilt(bookCount: 2, preservedCopy: copy).message,
+            refused.localizedDescription,
+        ]
+        for sentence in sentences {
+            XCTAssertEqual(sentence.contains(folder), !ThisDevice.isPhone, sentence)
+            XCTAssertTrue(sentence.contains("library.json"), sentence)
+        }
+        XCTAssertEqual(LibraryIndexRecoveryText.tryAgain(), LibraryIndexRecoveryText.tryAgain(isPhone: ThisDevice.isPhone))
     }
 
     /// A genuinely absent file is distinct from a file we cannot open.

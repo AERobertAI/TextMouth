@@ -103,8 +103,8 @@ enum LibraryIndexRecoveryOutcome: Equatable {
     /// No recovery was in progress.
     case notRecovering
 
-    /// Plain sentences for VoiceOver and for the recovery sheet. Paths are
-    /// spelled out so the preserved copy can be found by name.
+    /// Plain sentences for VoiceOver and for the recovery sheet. They name
+    /// the preserved copy, so it can be found (`LibraryIndexReadFailure.name(of:)`).
     var message: String {
         switch self {
         case .restored(let bookCount):
@@ -151,8 +151,8 @@ enum LibraryIndexRecoveryOutcome: Equatable {
     /// Names the preserved copy of the old index, when there is one.
     private static func keptCopySentence(_ preservedCopy: URL?) -> String? {
         guard let preservedCopy else { return nil }
-        // Translators: Part of the outcome of saving a rebuilt library index: where the old index's copy is kept. %@ is the copy's path.
-        return InterfaceText.line("libraryIndexRecoveryOutcome.keptCopySentence", "The previous index is kept at \(preservedCopy.path).")
+        // Translators: Part of the outcome of saving a rebuilt library index: where the old index's copy is kept. %@ is the copy's path on a Mac, and its name on an iPhone.
+        return InterfaceText.line("libraryIndexRecoveryOutcome.keptCopySentence", "The previous index is kept at \(LibraryIndexReadFailure.name(of: preservedCopy)).")
     }
 }
 
