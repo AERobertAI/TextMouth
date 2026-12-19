@@ -222,7 +222,7 @@ struct SyncCenterEnvironment {
         installTask?.cancel()
         guard let bookmark = SyncPreferences.bookmark.read(from: preferences),
               let storeID = SyncPreferences.storeID.read(from: preferences) else { return }
-        let files = SyncLocalFiles(syncFolder: dataDirectory.appendingPathComponent(TextMouthPaths.syncFolderName, isDirectory: true), storeID: storeID)
+        let files = SyncLocalFiles(dataDirectory: dataDirectory, storeID: storeID)
         // R6 and this store's files are looked at off the main actor (R2); sync is on once they are found.
         installTask = Task { [weak self] in
             guard let self, await self.libraryIsLocal(dataDirectory) else { return }
@@ -262,7 +262,7 @@ struct SyncCenterEnvironment {
         guard let dataDirectory else { return false }
         let environment = environment
         let installID = SyncPreferences.installIDCreatingIfNeeded(in: environment.preferences)
-        let files = SyncLocalFiles(syncFolder: dataDirectory.appendingPathComponent(TextMouthPaths.syncFolderName, isDirectory: true), storeID: storeID)
+        let files = SyncLocalFiles(dataDirectory: dataDirectory, storeID: storeID)
         let identity = SyncDeviceIdentity(name: environment.deviceName, platform: environment.platform, appVersion: environment.appVersion, installID: installID)
         let now = environment.now
         // The engine reads the device's files, megabytes of JSON for a large library: not on the main actor (R2).

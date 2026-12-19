@@ -400,6 +400,55 @@ extension SyncProjection {
     }
 }
 
+// MARK: - After the library's index was lost
+
+extension SyncProjection {
+    /// `library`, whose rows were just made again from the books' own files because its index was lost (B98),
+    /// with what this baseline remembers of it and no book's file holds: each folder's ID, by its path, and, when
+    /// `readingList` is true, the reading list's books, their order, and its options.
+    ///
+    /// Without it the loss would travel. The next record measures the library against this baseline, so a list
+    /// that came back empty is the removal of every book on it, and a folder that came back under a new ID is a
+    /// move of every book in it, all stamped now: every device would lose its list, and a book that another
+    /// device moved or deleted meanwhile would be moved back, or come back.
+    ///
+    /// A folder or a book this baseline holds and `library` lacks is not added here: it was missing at launch, so
+    /// its removal is never recorded (`SyncLaunchHold`), and the next apply brings it back with its files.
+    func restoringArrangement(of library: Library, readingList: Bool) -> Library {
+        var restored = library
+        // The folders' paths by the merge's own rules, which leave no two folders at one path.
+        let pathByID = SyncFolderPlan(library: Library(), entries: entries { $0.folderID != nil }).pathByID
+        let idByPath = Dictionary(pathByID.map { ($0.value, $0.key) }, uniquingKeysWith: { first, _ in first })
+        // An ID that a row has already is never given to a second one.
+        var used = Set(library.folders.map(\.id))
+        restored.folders = library.folders.map { folder in
+            guard let id = idByPath[folder.fullPath], used.insert(id).inserted else { return folder }
+            return folder.withID(id)
+        }
+        guard readingList else { return restored }
+        // The list as the merge makes it from its keys alone.
+        let listed = SyncRegisters(entries: entries { key in
+            switch key {
+            case .readingList, .readingListOption: return true
+            default: return false
+            }
+        })
+        restored.readingList = SyncMerge.apply(listed, to: restored, voices: nil).library.readingList
+        return restored
+    }
+
+    /// The values whose keys `isIncluded` picks, in the form the merge reads: entries older than any other.
+    private func entries(where isIncluded: (SyncKey) -> Bool) -> [SyncKey: SyncEntry] {
+        var picked: [SyncKey: SyncEntry] = [:]
+        for (key, value) in values where isIncluded(key) {
+            picked[key] = SyncEntry(
+                key: key, value: value, stamp: SyncStamp(wall: 0, counter: 0, device: ""), byHand: byHand.contains(key)
+            )
+        }
+        return picked
+    }
+}
+
 // MARK: - Comparing values
 
 extension SyncValueCoding {

@@ -2,7 +2,7 @@ import Foundation
 import TextMouthBase
 
 struct BookFolder: Identifiable, Codable, Hashable, KeepsUnknownKeysBesideSynthesizedCoding {
-    let id: UUID
+    private(set) var id: UUID
     var name: String
     var parentPath: String  // empty for root-level folders
     var dateCreated: Date
@@ -20,6 +20,15 @@ struct BookFolder: Identifiable, Codable, Hashable, KeepsUnknownKeysBesideSynthe
         self.parentPath = parentPath
         self.dateCreated = dateCreated
         self.listeningOptions = nil
+    }
+
+    /// The same folder under `id`: a row made again from the folder on disk
+    /// takes back the ID its lost row had, which its feed and the sync know
+    /// it by (`SyncProjection.restoringArrangement(of:readingList:)`).
+    func withID(_ id: UUID) -> BookFolder {
+        var folder = self
+        folder.id = id
+        return folder
     }
 
     /// The keys of the folder's entry in library.json that this TextMouth

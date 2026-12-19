@@ -82,6 +82,51 @@ final class SyncTwoDeviceTests: XCTestCase {
         XCTAssertEqual(kept.count, 3)
     }
 
+    /// An iPhone whose index was lost, its library made again from the books on its disk, sends a Mac that still has
+    /// everything none of the loss (B98): the Mac keeps its reading list, its folders, and what it changed meanwhile,
+    /// and the iPhone takes those changes.
+    func testALibraryMadeAgainOnThePhoneTakesNothingFromTheMac() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("two-devices-lost-index"))
+        let novels = BookFolder(name: "Novels"), essays = BookFolder(name: "Essays")
+        let moved = SyncTestFixtures.book(title: "Moved", folderPath: "Novels")
+        let deleted = SyncTestFixtures.book(title: "Deleted", folderPath: "Novels")
+        let others = ["Novels", "Essays", "", "", ""].map { SyncTestFixtures.book(folderPath: $0) }
+        var onMac = SyncTestFixtures.library(books: [moved, deleted] + others, folders: [novels, essays])
+        onMac.readingList = ReadingList(bookIDs: [others[2].id, moved.id, others[0].id], continuation: .stop, skipsFinished: false, removesFinished: true)
+        // Both devices hold the library and have recorded it.
+        try await world.mac.engine.record(library: onMac)
+        try await world.phone.engine.record(library: onMac)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        _ = try await world.phone.engine.exchange(in: world.folder)
+
+        // While the iPhone can't read its index, the Mac moves a book, deletes another, and lists a third.
+        var madeAgain = SyncTestFixtures.library(books: onMac.books, folders: [BookFolder(name: "Essays"), BookFolder(name: "Novels")])
+        onMac.books[0].folderPath = "Essays"
+        onMac.removeBook(id: deleted.id)
+        onMac.readingList = ReadingList(bookIDs: [others[1].id, others[2].id, moved.id, others[0].id], continuation: .stop, skipsFinished: false, removesFinished: true)
+        try await world.mac.engine.record(library: onMac)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+
+        // The iPhone starts with the library made from its disk, and what its own baseline remembers.
+        try world.restart(\.phone)
+        madeAgain = world.phone.files.loadBaseline().restoringArrangement(of: madeAgain, readingList: true)
+        let sent = try await world.phone.engine.record(library: madeAgain)
+        XCTAssertEqual(sent.recorded, 0, "a library made again has nothing to say")
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        let onPhone = await world.phone.engine.application(for: madeAgain, voices: nil)
+        try await world.phone.engine.didApply(onPhone, keys: onPhone.appliedKeys)
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        let afterwards = await world.mac.engine.application(for: onMac, voices: nil)
+
+        XCTAssertEqual(afterwards.library, onMac, "the Mac keeps all it had")
+        XCTAssertTrue(afterwards.booksToAdd.isEmpty, "no deleted book comes back")
+        XCTAssertEqual(onPhone.library.readingList, onMac.readingList)
+        XCTAssertEqual(onPhone.booksToRemove, [deleted.id])
+        XCTAssertEqual(onPhone.library.books.first { $0.id == moved.id }?.folderPath, "Essays")
+        XCTAssertEqual(Set(onPhone.library.folders.map(\.id)), [novels.id, essays.id])
+    }
+
     /// A device restarted between exchanges, as after a crash, still ends with the same state.
     func testARestartBetweenExchangesChangesNothing() async throws {
         var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("two-devices-restart"))

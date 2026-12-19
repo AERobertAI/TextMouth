@@ -165,6 +165,75 @@ final class SyncProjectionTests: XCTestCase {
         XCTAssertEqual(SyncMerge.changes(from: baseline, to: now, atLaunch: false)[.readingList(book: books[1].id)], .null)
     }
 
+    // MARK: After the library's index was lost (B98)
+
+    /// A library as the sync recorded it: a shelf with a folder inside it, a book in each, a book at the top, and a
+    /// reading list of two of them with options of its own.
+    private func recordedLibrary() -> Library {
+        let shelf = BookFolder(name: "Shelf"), inner = BookFolder(name: "Inner", parentPath: "Shelf")
+        let books = ["Shelf", "Shelf/Inner", ""].map { Fixtures.book(folderPath: $0) }
+        var library = Fixtures.library(books: books, folders: [shelf, inner])
+        library.readingList = ReadingList(bookIDs: [books[2].id, books[0].id], continuation: .stop, skipsFinished: false, removesFinished: true)
+        return library
+    }
+
+    /// The baseline a device keeps once it has recorded `library`.
+    private func recording(_ library: Library) -> SyncProjection {
+        var baseline = SyncProjection()
+        let changes = SyncMerge.changes(from: baseline, to: SyncProjection.of(library, contents: [:]), atLaunch: true)
+        baseline.absorb(changes.map { Fixtures.entry($0.key, $0.value, wall: 1) })
+        return baseline
+    }
+
+    /// `library` as it is made again from the books' own files once its index is lost: the books where they were, a
+    /// new row for each folder on disk, and nothing on the reading list.
+    private func madeAgain(_ library: Library) -> Library {
+        Fixtures.library(books: library.books, folders: library.folders.map { BookFolder(name: $0.name, parentPath: $0.parentPath) })
+    }
+
+    /// With what the baseline remembers, a library made again has nothing to send: its folders have their IDs, and its
+    /// reading list its books, their order, and its options.
+    func testALibraryMadeAgainTakesItsFoldersAndReadingListFromTheBaseline() {
+        let library = recordedLibrary()
+        let baseline = recording(library)
+
+        let restored = baseline.restoringArrangement(of: madeAgain(library), readingList: true)
+
+        XCTAssertEqual(restored.folders.map(\.id), library.folders.map(\.id))
+        XCTAssertEqual(restored.folders.map(\.fullPath), library.folders.map(\.fullPath))
+        XCTAssertEqual(restored.books, library.books)
+        XCTAssertEqual(restored.readingList, library.readingList)
+        XCTAssertEqual(SyncMerge.changes(from: baseline, to: SyncProjection.of(restored, contents: [:]), atLaunch: true), [:])
+    }
+
+    /// A reading list the index still gave stays as it is, and the folders take their IDs all the same.
+    func testAReadingListThatWasReadIsLeftAlone() {
+        let library = recordedLibrary()
+        var again = madeAgain(library)
+        again.readingList = ReadingList(bookIDs: [library.books[1].id], continuation: .playBookAbove)
+
+        let restored = recording(library).restoringArrangement(of: again, readingList: false)
+
+        XCTAssertEqual(restored.readingList, again.readingList)
+        XCTAssertEqual(restored.folders.map(\.id), library.folders.map(\.id))
+    }
+
+    /// What the baseline doesn't know keeps its own: a folder it never recorded, and, when the folder of a recorded ID
+    /// has another path by now, the new folder at the old path, so no ID is ever two folders'. A listed book that
+    /// isn't in the library stays off the list.
+    func testALibraryMadeAgainNeverSharesAnIDOrListsAMissingBook() {
+        let library = recordedLibrary()
+        var renamed = library.folders[0]
+        renamed.name = "Renamed"
+        let new = BookFolder(name: "New"), atTheOldPath = BookFolder(name: "Shelf")
+        let again = Fixtures.library(books: [library.books[2]], folders: [renamed, new, atTheOldPath])
+
+        let restored = recording(library).restoringArrangement(of: again, readingList: true)
+
+        XCTAssertEqual(restored.folders, again.folders)
+        XCTAssertEqual(restored.readingList.bookIDs, [library.books[2].id])
+    }
+
     /// A removal mark takes a book's keys out of a baseline.
     func testAbsorbingARemovalForgetsTheBook() {
         let book = Fixtures.book()

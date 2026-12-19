@@ -45,6 +45,11 @@ struct SyncLocalFiles: Sendable {
         root = syncFolder.appendingPathComponent(SyncNames.id(storeID), isDirectory: true)
     }
 
+    /// The files of the store `storeID` in the data directory `dataDirectory`.
+    init(dataDirectory: URL, storeID: UUID) {
+        self.init(syncFolder: dataDirectory.appendingPathComponent(TextMouthPaths.syncFolderName, isDirectory: true), storeID: storeID)
+    }
+
     /// The files kept in `root`, for tests that make their own folder.
     init(root: URL) {
         self.root = root
@@ -112,6 +117,15 @@ struct SyncLocalFiles: Sendable {
 
     /// The baseline, empty before the first record.
     func loadBaseline() -> SyncProjection { read(SyncProjection.self, at: baselineURL) ?? SyncProjection() }
+
+    /// The library of `dataDirectory` as the sync last recorded it on this device: the baseline of the store this
+    /// device joined. Nil while sync is off, when nothing is read (R1), and before the first record.
+    static func lastRecordedLibrary(in dataDirectory: URL, preferences: UserDefaults) -> SyncProjection? {
+        guard SyncPreferences.bookmark.read(from: preferences) != nil,
+              let storeID = SyncPreferences.storeID.read(from: preferences) else { return nil }
+        let baseline = SyncLocalFiles(dataDirectory: dataDirectory, storeID: storeID).loadBaseline()
+        return baseline.values.isEmpty ? nil : baseline
+    }
     /// Saves the baseline.
     func saveBaseline(_ baseline: SyncProjection) throws { try write(baseline, to: baselineURL) }
 }

@@ -31,6 +31,19 @@ struct LibraryIndexArrangement: OptionSet, Equatable, Sendable {
     static let readingList = LibraryIndexArrangement(rawValue: 1 << 0)
     /// The sort setting saved for each folder and view.
     static let sortSettings = LibraryIndexArrangement(rawValue: 1 << 1)
+    /// The episodes and articles on the reading list, when its books came
+    /// back from the sync (`LibraryViewModel.takeArrangementFromSync(...)`),
+    /// which records no feed item.
+    static let listedFeedItems = LibraryIndexArrangement(rawValue: 1 << 2)
+
+    /// The sentence saying that the sync gave back the reading list's books
+    /// and no episode or article; nil unless it did. It fits both places
+    /// that say it: the recovery sheet, before a rebuild, and the outcome.
+    var restoredFromSyncSentence: String? {
+        guard contains(.listedFeedItems) else { return nil }
+        // Translators: Part of the library index recovery sheet, and of the outcome of saving a rebuilt library index: where the reading list came from, and what may be missing from it.
+        return InterfaceText.line("libraryIndexArrangement.restoredFromSync", "TextMouth restored the books on the reading list from the last sync, but not any episodes or articles.")
+    }
 
     /// The sentence saying these parts could not be read in the unreadable
     /// index, named `index` as the sentence's reader knows it: "TextMouth
@@ -128,7 +141,11 @@ enum LibraryIndexRecoveryOutcome: Equatable {
     /// The sentences that follow a saved index's first one: what of the
     /// arrangement could not be kept, and where the old index's copy is.
     private static func followingSentences(notKept: LibraryIndexArrangement, preservedCopy: URL?) -> [String] {
-        [notKept.notReadSentence(in: .previous), keptCopySentence(preservedCopy)].compactMap { $0 }
+        [
+            notKept.notReadSentence(in: .previous),
+            notKept.restoredFromSyncSentence,
+            keptCopySentence(preservedCopy),
+        ].compactMap { $0 }
     }
 
     /// Names the preserved copy of the old index, when there is one.
@@ -244,7 +261,8 @@ extension LibraryViewModel {
     /// index writes, puts the model into recovery: the library shown is
     /// rebuilt from disk and the recovery options are presented.
     func loadLibraryIndex() {
-        switch LibraryPersistenceService.load() {
+        let result = LibraryPersistenceService.load()
+        switch result {
         case .loaded(let loaded):
             library = loaded
         case .missing:
@@ -254,6 +272,11 @@ extension LibraryViewModel {
             beginIndexRecovery(failure)
         }
         migrateOldBooksIfNeeded()
+        // The repair just made a library without an index again from the
+        // books on disk, as the provisional one is made.
+        if case .missing = result, takeArrangementFromSync(readingList: true) {
+            save()
+        }
     }
 
     /// Reads library.json again once the data directory is back after it was
@@ -383,10 +406,47 @@ extension LibraryViewModel {
 
     /// Builds the provisional library shown while the index cannot be read:
     /// every package with a readable bookInfo.json, found by the existing
-    /// orphan adoption, and a row for every folder on disk. Nothing is saved.
+    /// orphan adoption, and a row for every folder on disk, with what the
+    /// sync still knows of them. Nothing is saved.
+    ///
+    /// The sync gives the reading list only while nothing else has, and so
+    /// once: what the listener changes on it after that stays when the
+    /// library is built again, as after an import.
     func buildProvisionalLibrary() {
         FileImportService.adoptOrphanedTMBPackages(library: &library)
         FileImportService.adoptLibraryFolders(library: &library)
+        let needsList = indexRecovery?.arrangementNotKept.contains(.readingList) == true
+        guard takeArrangementFromSync(readingList: needsList), needsList else { return }
+        indexRecovery?.arrangementNotKept.remove(.readingList)
+        // Only a library with feed items can have had any on its list.
+        if !library.feedShelf.isEmpty || library.books.contains(where: \.isFeedItem) {
+            indexRecovery?.arrangementNotKept.insert(.listedFeedItems)
+        }
+    }
+
+    /// Gives a library just made again from the books on disk what the sync
+    /// last recorded of it on this device and no book's record holds (B98):
+    /// the folders' IDs and, when `readingList` is true, the reading list
+    /// (`SyncProjection.restoringArrangement(of:readingList:)`). Returns
+    /// whether the sync had recorded the library; with sync off, nothing is
+    /// read and nothing changes.
+    ///
+    /// Without it, the next sync would send the loss to every other device:
+    /// an emptied reading list, and every book in a folder moved into a new
+    /// folder of the same name.
+    private func takeArrangementFromSync(readingList: Bool) -> Bool {
+        guard let recorded = SyncLocalFiles.lastRecordedLibrary(
+            in: TextMouthPaths.root,
+            preferences: TextMouthRuntime.current.preferences
+        ) else { return false }
+        library = recorded.restoringArrangement(of: library, readingList: readingList)
+        let list = CountWording.phrase(library.readingList.bookIDs.count, singular: "book", plural: "books") // l10n: no (debug log text)
+        DiagnosticLog.event(
+            .storage,
+            "LIBRARY_INDEX: took the folders' IDs from what the sync last recorded"
+                + (readingList ? ", and the reading list, which has \(list)" : "")
+        )
+        return true
     }
 
     // MARK: - Recovery Actions

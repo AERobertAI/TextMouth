@@ -108,7 +108,8 @@ enum LibraryIndexRecoveryText {
     /// What Rebuild Library Index keeps and loses, and where the old data
     /// stays: it keeps the reading list and the sort settings the temporary
     /// library began with (FR09), and names those of them, `notKept`, that
-    /// could not be read in the unreadable index.
+    /// could not be read in the unreadable index, or came back from the sync
+    /// without their episodes and articles.
     static func rebuild(savedCopy: URL?, notKept: LibraryIndexArrangement = []) -> String {
         var sentences = [
             // Translators: First sentence of what Rebuild Library Index does on the library index recovery sheet.
@@ -116,9 +117,7 @@ enum LibraryIndexRecoveryText {
             // Translators: Second sentence of what Rebuild Library Index does: what is lost.
             InterfaceText.line("libraryIndexRecovery.rebuild.placement", "Folder placement and manual order that were stored only in the unreadable index are lost from the library."),
         ]
-        if let notRead = notKept.notReadSentence(in: .unreadable) {
-            sentences.append(notRead)
-        }
+        sentences += [notKept.notReadSentence(in: .unreadable), notKept.restoredFromSyncSentence].compactMap { $0 }
         if let savedCopy {
             // Translators: Last sentence of what Rebuild Library Index does: where the old data stays. %@ is the saved copy's path.
             sentences.append(InterfaceText.line("libraryIndexRecovery.rebuild.saved", "The saved copy at \(savedCopy.path) keeps the old data."))
