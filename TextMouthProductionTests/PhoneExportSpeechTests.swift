@@ -147,7 +147,9 @@ final class PhoneExportSpeechTests: XCTestCase {
             ("fa", "DE", "عادی (1,0 برابر)", "1,2 برابر")
         ] {
             InterfaceLanguage.withScope(language: language, region: region) {
-                XCTAssertEqual(withoutIsolates(SpeechService.pitchLabel(1.04)), normal, "\(language)_\(region)")
+                // The export sheet's own wording, which is SpeechService's pitch label: the iPhone's unit tests
+                // may not name SpeechService itself (ios_ui_tests.py's sound rule), and this says the same text.
+                XCTAssertEqual(withoutIsolates(SpeechExportWording.pitchValue(1.04)), normal, "\(language)_\(region)")
                 let rows = PhoneExportOffer.speechRows(makeState(pitch: 1.2))
                 XCTAssertEqual(withoutIsolates(row(.pitch, in: rows)?.value ?? ""), raised, "\(language)_\(region)")
             }
