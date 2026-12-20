@@ -215,6 +215,21 @@ struct PhoneSettingsAdjustment: Sendable {
         (value * 1_000_000).rounded() / 1_000_000
     }
 
+    /// New Recording uses the same five-second steps as the Mac.
+    static var levelInterval: PhoneSettingsAdjustment {
+        let limits = RecordingWording.announceIntervals
+        return PhoneSettingsAdjustment(
+            label: RecordingWording.announceIntervalLabel,
+            hint: SpeechExportWording.rangeName(
+                from: RecordingWording.announceIntervalValue(seconds: limits.lowerBound),
+                through: RecordingWording.announceIntervalValue(seconds: limits.upperBound)
+            ),
+            range: SettingsPolicy.recordingLevelAnnouncementSeconds.range,
+            step: 5,
+            words: { RecordingWording.announceIntervalValue(seconds: Int($0.rounded())) }
+        )
+    }
+
     /// "Default speed": 50 to 650 words per minute, in steps of 25.
     static var defaultSpeed: PhoneSettingsAdjustment {
         PhoneSettingsAdjustment(

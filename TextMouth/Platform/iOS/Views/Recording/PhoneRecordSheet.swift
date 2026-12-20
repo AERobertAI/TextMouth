@@ -289,13 +289,13 @@ struct PhoneRecordSheet: View {
                 isOn: $model.announcesLevel
             )
             // Like the Mac, keep the interval adjustable even with the switch off.
-            Stepper(value: $model.levelAnnouncementInterval, in: RecordingWording.announceIntervals, step: 5) {
-                Text(RecordingWording.announceIntervalText(seconds: model.levelAnnouncementInterval))
-                    .phonePrimaryText()
-                    .phoneWholeWords()
-            }
-            .accessibilityLabel(RecordingWording.announceIntervalLabel)
-            .accessibilityValue(RecordingWording.announceIntervalValue(seconds: model.levelAnnouncementInterval))
+            PhoneStepperRow(
+                adjustment: .levelInterval,
+                value: Binding(
+                    get: { Double(model.levelAnnouncementInterval) },
+                    set: { model.levelAnnouncementInterval = Int($0.rounded()) }
+                )
+            )
         }
     }
 
