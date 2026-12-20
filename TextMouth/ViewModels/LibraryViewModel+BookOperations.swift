@@ -281,7 +281,11 @@ extension LibraryViewModel {
     /// to say: the Move sheet's owner once the sheet has closed, so its
     /// closing never cuts the words off (REV11 F6), and so a mixed
     /// selection's move never closes as if every item had moved.
-    func moveBooksReturningOutcome(_ books: [Book], toFolder path: String) async -> OperationOutcome {
+    /// The phone's edit bar reports even small moves after dismissal. Let
+    /// it suppress the immediate announcement of a large move too.
+    func moveBooksReturningOutcome(
+        _ books: [Book], toFolder path: String, announceCompletion: Bool = true
+    ) async -> OperationOutcome {
         let left = books.filter(\.isFeedItem)
         var proposed = library
         let ids = Set(books.filter { !$0.isFeedItem }.map(\.id))
@@ -290,7 +294,7 @@ extension LibraryViewModel {
         }
         do {
             if !ids.isEmpty {
-                try await performLibraryTransition(proposed, affectedBookIDs: ids)
+                try await performLibraryTransition(proposed, affectedBookIDs: ids, announceCompletion: announceCompletion)
                 lastMovedFolderPath = path
             }
             return .success(LibraryTransitionWording.feedItemsLeft(titles: left.map(\.title)))
@@ -371,6 +375,7 @@ extension LibraryViewModel {
         affectedBookIDs: Set<UUID>,
         equivalence: FolderPathEquivalence = .library,
         disk: LibraryTransitionDisk = .system,
+        announceCompletion: Bool = true,
         beforeMovingPackages: () throws -> Void = {}
     ) async throws {
         let plan = try planLibraryTransition(proposedLibrary, affectedBookIDs: affectedBookIDs, equivalence: equivalence)
@@ -401,7 +406,7 @@ extension LibraryViewModel {
             saveRowsChanged(during: plan)
             throw error
         }
-        if let announcement = LibraryTransitionWording.completion(movingPackagesOf: plan.movingBookIDs.count) {
+        if announceCompletion, let announcement = LibraryTransitionWording.completion(movingPackagesOf: plan.movingBookIDs.count) {
             VoiceOverAnnouncer.announce(announcement)
         }
         publish(plan)
@@ -1263,6 +1268,11 @@ enum LibraryTransitionWording {
     /// `announcedPackageCount`.
     static func completion(movingPackagesOf count: Int) -> String? {
         guard count >= announcedPackageCount else { return nil }
+        return movedBooks(count)
+    }
+
+    /// When a sheet reports its own result, even a single move is spoken.
+    static func movedBooks(_ count: Int) -> String {
         // Translators: VoiceOver announcement when a move of many books to a folder finishes. %lld is how many books were moved.
         return InterfaceText.line("libraryTransition.completion", "Done. Moved \(number: count) books.")
     }

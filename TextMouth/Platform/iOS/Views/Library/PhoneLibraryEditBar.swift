@@ -34,7 +34,7 @@ extension PhoneLibraryView {
         Button {
             withCheckedFiles(bar, moving: true) { books in
                 let move = PhoneFolderSheetModel(
-                    task: .moveBooks(books), library: library, operations: rows.checkingMoves(.calling(library)),
+                    task: .moveBooks(books), library: library, operations: rows.checkingMoves(.calling(library, announceMove: false)),
                     ownerSaysAfterClosing: { sayAfterSheet = $0 }
                 )
                 open(.moveSelection(move), from: .moveSelection)
@@ -42,7 +42,8 @@ extension PhoneLibraryView {
         } label: {
             Label(PhoneFolderVocabulary.move, systemImage: "folder")
         }
-        .accessibilityLabel(LibrarySubviewWording.moveToFolderLabel(count: bar.selected.count))
+        .accessibilityLabel(bar.moveLabel)
+        .accessibilityHint(bar.moveHint)
         .accessibilityFocused($focus, equals: .moveSelection)
         .disabled(bar.selected.isEmpty)
 

@@ -34,6 +34,18 @@ struct PhoneLibraryEdit {
         EditModeBar.offersDeselectAll(selectedCount: selected.count, totalCount: listedBooks.count)
     }
 
+    /// A mixed selection moves only ordinary books. Explain the others
+    /// before opening the sheet as well as when it closes.
+    var moveLabel: String {
+        LibrarySubviewWording.moveToFolderLabel(count: selected.filter { !$0.isFeedItem }.count)
+    }
+
+    /// Preserve the reason for a dimmed button in the accessibility tree.
+    var moveHint: String {
+        if selected.isEmpty { return LibraryCloudWording.noBooksSelected }
+        return LibraryTransitionWording.feedItemsLeft(titles: selected.filter(\.isFeedItem).map(\.title)) ?? ""
+    }
+
     /// The name of the selection button, including the count where it applies.
     var selectAllLabel: String {
         EditModeBar.selectAllLabel(selectedCount: selected.count, totalCount: listedBooks.count)
@@ -225,11 +237,15 @@ extension PhoneLibraryRows {
                     return .failure(MoveToLibraryError.folderMissing.localizedDescription)
                 }
                 let outcome = await operations.moveBooks(current, destination)
-                if outcome.succeeded {
-                    self.editSelection?.subtract(current.lazy.filter { !$0.isFeedItem }.map(\.id))
-                }
-                self.rebuild()
-                return outcome
+                defer { self.rebuild() }
+                guard outcome.succeeded else { return outcome }
+                let own = current.filter { !$0.isFeedItem }
+                self.editSelection?.subtract(own.map(\.id))
+                // Include only actual changes of folder. Hand the sheet
+                // one announcement including any downloads left behind.
+                let count = own.filter { $0.folderPath != destination }.count
+                let moved = LibraryTransitionWording.movedBooks(count)
+                return .success(PhoneAnnouncer.joined([moved, outcome.message ?? ""]))
             }
         }
         return checked

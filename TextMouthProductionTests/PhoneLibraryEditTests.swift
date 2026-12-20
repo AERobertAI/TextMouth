@@ -41,6 +41,7 @@ final class PhoneLibraryEditTests: XCTestCase {
         let bar = try XCTUnwrap(rows.editBar)
         XCTAssertEqual(bar.count, "Edit mode, 0 of 2 books selected")
         XCTAssertEqual(bar.selectAllLabel, "Select all 2 books")
+        XCTAssertEqual(bar.moveHint, "No books are selected.")
         rows.selectAll(bar)
         XCTAssertEqual(rows.editBar?.selected.map(\.id), [a.id, b.id])
         library.library.folderSortSettings[""] = FolderSortSetting(sortField: .title, sortAscending: false)
@@ -243,7 +244,7 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(failed, .failure("No space"))
         XCTAssertEqual(rows.editSelection, [a.id, b.id])
         let moved = await checked.moveBooks(books, "Travel")
-        XCTAssertTrue(moved.succeeded)
+        XCTAssertEqual(moved, .success("Done. Moved 2 books."))
         XCTAssertEqual(rows.editSelection, [])
         rows.selectAll(try XCTUnwrap(rows.editBar))
         library.library.books = [b]
@@ -428,6 +429,8 @@ extension PhoneLibraryEditTests {
         rows.selectAll(try XCTUnwrap(rows.editBar))
         let books = try XCTUnwrap(rows.editBar?.selected)
         XCTAssertEqual(books.map(\.id), [episode.id, own.id])
+        XCTAssertEqual(rows.editBar?.moveLabel, "Move 1 book to folder")
+        XCTAssertEqual(rows.editBar?.moveHint, LibraryTransitionWording.feedItemsLeft(titles: [episode.title]))
         library.openBookIDs = [episode.id, own.id]
         defer { library.openBookIDs = [] }
         let request = rows.removalQuestion(for: books, syncIsOn: false)
@@ -444,7 +447,8 @@ extension PhoneLibraryEditTests {
             .success(LibraryTransitionWording.feedItemsLeft(titles: current.filter(\.isFeedItem).map(\.title)))
         }
         let moved = await rows.checkingMoves(operations).moveBooks(books, "Travel")
-        XCTAssertEqual(moved, .success(LibraryTransitionWording.feedItemsLeft(titles: [episode.title])))
+        let left = try XCTUnwrap(LibraryTransitionWording.feedItemsLeft(titles: [episode.title]))
+        XCTAssertEqual(moved, .success("Done. Moved 1 book. " + left))
         XCTAssertEqual(rows.editSelection, [episode.id])
         let download = episode
         episode.feedLink = nil
