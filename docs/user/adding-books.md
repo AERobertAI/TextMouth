@@ -75,7 +75,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 - In a reader window the same key opens or closes the Sleep Timer sheet (Show Sleep Timer).
   There, and in Settings, the New Recording window, and an audio editor's window, File > New from Text… is dimmed and shows no key, so choose it from a Library window.
 - Either action can have another key, or work in another kind of window, from the Shortcuts tab of Settings (see Works in, under the Shortcuts tab).
-- The New Book from Text window has a Title and an Author field, a text area, Paste from Clipboard, Open in Editor (on the Mac), Reload from Editor once an editor has the text, Cancel, and Add to Library.
+- The Mac's New Book from Text window has Title, Author, Save in, Paste from Clipboard, Open in Editor, Reload from Editor once an editor has the text, the text area, Cancel and Add to Library.
 - A book whose title holds only spaces, or nothing, is called Untitled, and so is its file.
 - When something in that window does not work, a sentence beside the buttons says so, which VoiceOver also says once, and it goes when you change the text:
   - Paste from Clipboard with no text on the clipboard changes nothing: "The clipboard has no text to paste, so the text is unchanged.
@@ -94,7 +94,13 @@ The duplicate question, Replace Existing, and the questions that wait their turn
     - That note stays only while the text is as it was reloaded.
 - TextMouth keeps what you type or paste on this device as you go.
   If TextMouth closed first, its next start asks "Continue editing your unsaved text?"
-  Continue opens each text; Not Now waits.
+  Continue opens one draft at a time, newest first.
+  Not Now leaves them for the next start.
+  Cancel discards the draft.
+  A title without text saves no draft.
+  If you hear "Could not save the draft.", keep the window open until you save the text.
+  If adding the book fails, the text comes back with the reason.
+  Use Add to Library to try again.
 - On the iPhone, New from Text… is a row of the Add to Library sheet, and opens the New Book from Text screen.
   - VoiceOver reads its title, Cancel, the Title field, where its focus starts, the Author field, Save in, Paste from Clipboard, the text area, and Add to Library.
   - The text area takes typing, dictation, and the system's own Paste, and VoiceOver and braille read its text as its value.

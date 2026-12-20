@@ -39,7 +39,9 @@ Archive Extraction: the working folders of ZIP imports, under the same condition
 <!-- id: this-mac-recordings; keys: New Recording, Recovered recordings, Discard Recording, CAF, crash; src: TextMouth/Services/RecordingTake.swift -->
 
 Recordings: the takes being recorded, and any not yet saved as a book, each a CAF file named for when it started, in the form "Take yyyy-MM-dd HH.mm.ss 1A2B3C4D.caf".
-A take leaves once its book, with the original the original audio policy keeps, is in the library, or when Discard Recording deletes it.
+A take leaves when its book is saved or you discard the recording.
+If the library already has that recording, Cancel keeps the take here.
+Keep Both or Replace Existing finishes the save.
 A take cut off by a crash or a forced quit, or whose save failed after its window closed, stays here, still readable, and the New Recording window lists it under Recovered recordings until it is saved or discarded (see [Recording from a microphone](recording.md)).
 A punch-in's take, recorded in the audio editor, leaves once its edit holds it, or when it is discarded.
 
@@ -52,7 +54,7 @@ A save, or Discard, removes them, and they never sync, so nothing unsaved reache
 ### Text Drafts
 <!-- id: this-mac-text-drafts; keys: Text Drafts, New from Text, unsaved text, draft, ID.draft; src: TextMouth/Models/TextDraft.swift, TextMouth/Base/MachineLocalPaths.swift -->
 
-Text Drafts: what you typed or pasted in New from Text… and have not added, one file for each text, named by an ID.
+Text Drafts: what you typed or pasted in New from Text… and have not added, one file for each text, named ID.draft.
 A draft leaves once its book is in the library, or when Cancel throws it away.
 It never syncs, and stays on this device when the library moves.
 

@@ -50,6 +50,12 @@ Import questions.
   `presentWaiting()` waits for activation and an uncovered screen (`ListenerPlace.isLibraryCovered`).
   When both are waiting, it offers a question first, with password and collection requests ahead of other decisions.
 
+## Typed books and recordings
+<!-- id: import-authored-books; keys: AUTHORED_PACKAGE_LEFT, commitOnceSaved; src: TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Models/TextDraft.swift, TextMouth/ViewModels/RecordingWindowModel.swift -->
+
+For a recording or typed book, `commitOnceSaved` requires a durable index before the caller can discard the take or draft.
+On failure TextMouth tries to remove the new package and logs `AUTHORED_PACKAGE_LEFT` with the path and reason if cleanup fails.
+
 ## Unanswered duplicates
 <!-- id: unanswered-duplicates; keys: duplicate dialog, pending question, hidden marker file, orphaned package, grace period, abandoned import, iCloud; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/ImportDecision.swift, TextMouthProductionTests/ImportDecisionFlowTests.swift, TextMouthProductionTests/TMBPackageImportTests.swift -->
 
