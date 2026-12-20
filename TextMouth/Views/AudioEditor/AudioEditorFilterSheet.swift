@@ -6,7 +6,7 @@ import SwiftUI
 /// applying anything; and Apply.
 ///
 /// Every control is a native one VoiceOver reads by its label: the Filter
-/// choice, where VoiceOver starts, or on Mac, Cancel when there is no preset to
+/// choice, where VoiceOver starts on the Mac, or Cancel when there is no preset to
 /// list; the chain, as text; and the Apply to radio buttons. Return
 /// applies; Escape closes, stopping a preview. The presets are read from
 /// audio-filters.json as the sheet opens, so those edited in Settings are
@@ -47,7 +47,7 @@ struct AudioEditorFilterSheet: View {
                 Text(AudioEditorWording.noPresets)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Self.filterPicker(presets.presets, selection: $presetID)
+                ChoicePicker(AudioEditorWording.presetLabel, selection: $presetID, choices: Self.presetChoices(presets.presets))
                     .pickerStyle(.menu)
                     .accessibilityLabel(AudioEditorWording.presetLabel)
                     #if os(macOS)
@@ -105,11 +105,6 @@ struct AudioEditorFilterSheet: View {
             // back.
             model.endFilterPreview()
         }
-    }
-
-    /// Restore the Filter row as the iPhone's initial control, as it was before the picker was shared.
-    static func filterPicker(_ presets: [AudioFilterPreset], selection: Binding<UUID?>) -> ChoicePicker<UUID?> {
-        ChoicePicker(AudioEditorWording.presetLabel, selection: selection, choices: presetChoices(presets), startsOnRow: true)
     }
 
     /// Keep the library's order and identity even for identically named filters.
