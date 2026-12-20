@@ -157,6 +157,25 @@ final class PhoneShortcutTests: XCTestCase {
                        PhoneShortcutWording.helpKey)
     }
 
+    /// A scrolling Library must release its pending focus before help
+    /// appears. A covered list is left entirely alone.
+    func testHelpEndsPendingTitleFocus() {
+        var active = true
+        var cancelled = false
+        var presentations = 0
+        let screen = PhoneShortcuts(kind: .library, actions: [], available: { active },
+                                    endTyping: { cancelled = true }, handler: { _ in nil })
+        screen.presentHelp {
+            XCTAssertTrue(cancelled)
+            presentations += 1
+        }
+        active = false
+        cancelled = false
+        screen.presentHelp { presentations += 1 }
+        XCTAssertFalse(cancelled)
+        XCTAssertEqual(presentations, 1)
+    }
+
     /// Keep the reader's sheets on their own controls and the Library's
     /// selection commands on the row's rotor. Never dispatch through both.
     func testScreensAndControls() {

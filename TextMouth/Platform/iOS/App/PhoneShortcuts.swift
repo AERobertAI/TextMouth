@@ -34,8 +34,17 @@ struct PhoneShortcuts {
     let available: () -> Bool
     var target: () -> Target = { .screen }
     var typeTitle: ((String) -> Bool)? = nil
+    var endTyping: Handler? = nil
     var secondarySkip: ((Bool) -> Void)? = nil
     let handler: (ShortcutAction) -> Handler?
+
+    /// Finish any outstanding Library scroll before the sheet opens.
+    /// A delayed focus change must never land on top of the list.
+    func presentHelp(_ show: Handler?) {
+        guard available(), let show else { return }
+        endTyping?()
+        show()
+    }
 
     /// A Shift fallback is a second skip only if the primary command works.
     func run(_ trigger: ShortcutPressDispatcher.Trigger, for original: Target) {
@@ -175,7 +184,7 @@ final class PhoneShortcutHost: UIView {
         guard acceptsKeys, let shortcuts else { return false }
         if key == PhoneShortcuts.help {
             dispatcher = nil
-            showList?()
+            shortcuts.presentHelp(showList)
             return true
         }
         guard PhoneShortcuts.admits(key) else { return false }

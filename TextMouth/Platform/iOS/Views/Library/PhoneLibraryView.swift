@@ -263,6 +263,7 @@ struct PhoneLibraryView: View {
         .accessibilityAction(.escape) { scrubbed() }
         .phoneShortcuts(libraryShortcuts)
         .onDisappear { endTyping() }
+        .onChange(of: rows.buildCount) { _, _ in endTyping() }
         .onChange(of: sheet != nil || alert != nil) { _, covered in if covered { endTyping() } }
         .onChange(of: searchFieldFocused) { _, typingSearch in if typingSearch { endTyping() } }
         .onChange(of: focus) { _, target in
@@ -702,7 +703,7 @@ struct PhoneLibraryView: View {
 
     /// Shows `shown`, and remembers `opener` for focus to return to, with the
     /// rows as they were, for a row a sheet moves or deletes.
-    func open(_ shown: PhoneLibrarySheet, from opener: PhoneLibraryFocus) {
+    func open(_ shown: PhoneLibrarySheet, from opener: PhoneLibraryFocus?) {
         rememberOpener(opener)
         sheet = shown
     }
@@ -711,7 +712,7 @@ struct PhoneLibraryView: View {
     /// remembers `opener` for focus to return to once it has closed
     /// (`PhoneFeedsHub.feedInfoClosings`). A feed gone meanwhile opens no
     /// sheet, so there is nothing to remember.
-    private func openFeedInfo(_ feedID: UUID, from opener: PhoneLibraryFocus) {
+    private func openFeedInfo(_ feedID: UUID, from opener: PhoneLibraryFocus?) {
         PhoneFeedsHub.shared.perform(.feedInfo, feedID: feedID, in: library)
         if PhoneFeedsHub.shared.isShowingFeedInfo {
             rememberOpener(opener)
@@ -719,7 +720,7 @@ struct PhoneLibraryView: View {
     }
 
     /// Remembers `opener`, and the rows as they are, for `sheetClosed()`.
-    private func rememberOpener(_ opener: PhoneLibraryFocus) {
+    private func rememberOpener(_ opener: PhoneLibraryFocus?) {
         sheetOpener = opener
         rowsWhenSheetOpened = rows.rowIDs
     }
@@ -1050,7 +1051,8 @@ struct PhoneLibraryView: View {
                 && !searchFieldFocused && sheet == nil && alert == nil && !library.showError
                 && PhoneImportCopier.shared.addToLibraryFolder == nil && PhoneImportCopier.shared.question == nil
                 && !model.indexRecoverySheet.isPresented(in: library)
-        }, target: { .library(keyboardRow, rows.editSelection, rows.buildCount) }, typeTitle: typeTitle, handler: libraryHandler)
+        }, target: { .library(keyboardRow, rows.editSelection, rows.buildCount) }, typeTitle: typeTitle,
+           endTyping: endTyping, handler: libraryHandler)
     }
 
     /// Prefer a just-typed row while VoiceOver catches up to the scroll.
@@ -1086,12 +1088,13 @@ struct PhoneLibraryView: View {
             return true
         }
         typedRow = id
+        let revision = rows.buildCount
         scroller?.scrollTo(PhoneLibraryFocus.row(id))
         pendingFocus = Task { @MainActor in
             try? await Task.sleep(for: .seconds(PhoneListFocus.settleDelay))
             guard !Task.isCancelled else { return }
             pendingFocus = nil
-            guard libraryShortcuts.available(), rows.contains(id), typedRow == id else { return }
+            guard libraryShortcuts.available(), revision == rows.buildCount, rows.contains(id), typedRow == id else { return }
             focus = .row(id)
         }
         return true
@@ -1139,7 +1142,7 @@ struct PhoneLibraryView: View {
         case .searchLibrary: return { model.path.append(.librarySearch) }
         case .newFolder:
             guard bar == nil, rows.location.view.kind == .folders else { return nil }
-            return { open(.folder(.newFolder(parentPath: rows.location.folderPath)), from: .newFolder) }
+            return { open(.folder(.newFolder(parentPath: rows.location.folderPath)), from: focus) }
         case .togglePlayback:
             guard !rows.isSearching, rows.continueRow != nil else { return nil }
             return { _ = model.session.togglePlayPauseFromAnywhere() }
@@ -1172,7 +1175,7 @@ struct PhoneLibraryView: View {
         // under VoiceOver can be an unrelated child folder, even in search.
         if action == .folderOrFeedSettings {
             guard bar == nil else { return nil }
-            return { openSettings(rows.settingsTarget(), from: focus ?? .settings) }
+            return { openSettings(rows.settingsTarget(), from: focus) }
         }
         guard let id = keyboardRow else { return nil }
         if action == .openSelectedBook, rows.contains(id) {
@@ -1291,7 +1294,7 @@ struct PhoneLibraryView: View {
     /// Opens the settings of `target`, a folder's or a feed's, as the bottom
     /// bar's button and a folder row's command both ask. Focus returns to
     /// `opener` once the sheet has closed, whichever of the two it was.
-    private func openSettings(_ target: LibraryFolderSettingsTarget?, from opener: PhoneLibraryFocus) {
+    private func openSettings(_ target: LibraryFolderSettingsTarget?, from opener: PhoneLibraryFocus?) {
         LibraryFolderSettingsTarget.open(
             target,
             showFeedInfo: { openFeedInfo($0, from: opener) },
