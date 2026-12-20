@@ -1021,3 +1021,29 @@ extension PhoneLibraryEditTests {
         XCTAssertTrue(RecentlyDeletedWording.problem(POSIXError(.ENOTEMPTY)).contains("Recently Deleted"))
     }
 }
+
+extension PhoneLibraryEditTests {
+    /// No second owner for a feed ID or a missing package, even if the
+    /// folder contains no conflicting directory at the time of recovery.
+    func testRecoveryWaitsForMergeAndRespectsOtherOwners() throws {
+        let (store, book, folder) = try removalFixture(current: true)
+        let host = PhoneLibraryFixture.model(books: [book], folders: [folder])
+        let bin = RecentlyDeletedBooks()
+        host.recentlyDeleted = bin
+        host.removeBooksAndDelete([book])
+        let entries = try store.entries()
+        let entry = try XCTUnwrap(entries.first)
+        bin.applyingSync = true
+        XCTAssertTrue(host.recoverBooks(entries).contains(RecentlyDeletedWording.syncing))
+        bin.applyingSync = false
+        var episode = book
+        episode.feedLink = FeedBookLink(feedID: UUID(), itemID: "discussion")
+        var shelved = Library(feedShelf: FeedShelf(rows: [episode]))
+        XCTAssertNil(try store.recover(entry.id, into: &shelved))
+        var owner = PhoneLibraryFixture.book("Other", in: folder.name)
+        owner.tmbDirectoryName = book.tmbDirectoryName
+        var index = Library(books: [owner], folders: [folder])
+        XCTAssertThrowsError(try store.recover(entry.id, into: &index))
+        XCTAssertEqual(try store.entries().first?.record?.book.id, book.id)
+    }
+}

@@ -44,6 +44,12 @@ enum RecentlyDeletedWording {
         InterfaceText.line("recent.damaged", "Damaged Book")
     }
 
+    static var syncing: String {
+        // Translators: Last sentence of why an operation was refused while something else finishes.
+        let retry = InterfaceText.line("storageBusyError.tryAgainWhen", "Try again when that finishes.")
+        return SentenceWording.joined([SyncWording.announceSyncing, retry])
+    }
+
     static var busy: String {
         // Translators: An editor or background job still needs the book.
         InterfaceText.line("recent.busy", "This book is in use. Try again when you’ve finished working with it.")

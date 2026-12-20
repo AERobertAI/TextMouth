@@ -53,9 +53,9 @@ final class RecentlyDeletedBooks: ObservableObject {
     private var generation = 0
     private var lastSweep: Date?
     private var sweepRequested = false
-    /// During a merge another task can be writing a placeholder before
-    /// its row appears. Never install a recovered package underneath it.
-    var incoming = Set<UUID>()
+    /// A merge can be writing placeholders or about to remove a row
+    /// from an earlier snapshot. Recovery waits for both steps.
+    var applyingSync = false
 
     /// The production root follows the phone's current data directory.
     var store: RecentlyDeleted { RecentlyDeleted(root: TextMouthPaths.root) }
@@ -183,6 +183,7 @@ extension LibraryViewModel {
     /// Book ID as an ordinary addition, which records presence for sync.
     func recoverBooks(_ entries: [RecentlyDeleted.Entry]) -> [String] {
         guard let bin = recentlyDeleted else { return [] }
+        if bin.applyingSync { return [RecentlyDeletedWording.syncing] }
         if let busy = StorageBoundary.shared.heldFor { return [StorageBusyError(reason: busy).localizedDescription] }
         guard !LibraryPersistenceService.areIndexWritesSuspended else { return [MoveToLibraryError.libraryUnavailable.localizedDescription] }
         guard !entries.contains(where: { bin.erasing.contains($0.id) }) else { return [PhoneLibraryEditWording.changed] }
@@ -191,16 +192,18 @@ extension LibraryViewModel {
         var reports: [String] = []
         var restored: [UUID] = []
         var proposed = library
+        var batch = RecentlyDeleted.Recovery(library)
         for entry in entries {
             guard let record = entry.record else { reports.append(RecentlyDeletedWording.damaged); continue }
             let title = record.book.title
             do {
-                guard !bin.incoming.contains(record.book.id),
-                      let book = try bin.store.recover(entry.id, into: &proposed) else {
+                guard let book = try bin.store.recover(entry.id, in: &batch) else {
                     let name = proposed.books.first { $0.id == record.book.id }?.title ?? title
                     reports.append(ImportProgressWording.alreadyInLibrary(title, listedAs: name))
                     continue
                 }
+                // Deliberately allow duplicates by hash under distinct IDs.
+                proposed.books.append(book)
                 restored.append(entry.id)
                 let destination = book.folderPath.isEmpty ? PhoneAppWording.libraryTitle : book.folderPath
                 let result = RecentlyDeletedWording.recovered(title, in: destination)

@@ -156,6 +156,10 @@ extension LibraryViewModel {
         // The same rule `removeFolderAndContents` applies afterward, so a
         // package is deleted exactly when its record is dropped (a feed's
         // items, in no folder, are neither).
+        if recentlyDeleted?.applyingSync == true {
+            presentAlert(RecentlyDeletedWording.syncing)
+            return
+        }
         let booksToRemove = library.booksInFolderTree(path)
         var pending: [UUID] = []
         var failures: [String] = []

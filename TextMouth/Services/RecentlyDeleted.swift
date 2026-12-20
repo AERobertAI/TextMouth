@@ -167,24 +167,53 @@ struct RecentlyDeleted: Sendable {
         return book
     }
 
-    /// nil means the same ID is already listed. The existing row, package
-    /// and removed copy all stay untouched. Keep the receipt until save.
+    /// Resolve IDs and package ownership once for Recover All. Even a
+    /// shelved episode or a row missing its files still owns its place.
+    struct Recovery {
+        var ids: Set<UUID>
+        var packages: Set<String>
+        let folders: [UUID: String]
+        let kept: KeptRowPackages
+
+        /// Include rows that are intentionally absent from the book list.
+        init(_ index: Library) {
+            ids = Set(index.books.map(\.id)).union(index.unreadableBookIDs).union(index.feedShelf.rows.map(\.id))
+            packages = Set(index.books.lazy.filter { !$0.isFeedItem }.map(Self.key))
+            folders = Dictionary(index.folders.map { ($0.id, $0.fullPath) }, uniquingKeysWith: { first, _ in first })
+            kept = index.keptRowPackages
+        }
+
+        /// Match even alternate spellings of the same directory.
+        static func key(_ book: Book) -> String {
+            FolderPathEquivalence.caseInsensitive.comparisonKey(for: book.folderPath + "/" + book.tmbDirectoryName)
+        }
+    }
+
+    /// One recovery uses the same checks as Recover All.
     func recover(_ id: UUID, into index: inout Library) throws -> Book? {
+        var batch = Recovery(index)
+        guard let book = try recover(id, in: &batch) else { return nil }
+        index.books.append(book)
+        return book
+    }
+
+    /// Reserve each ID and destination only once the rename succeeds.
+    func recover(_ id: UUID, in batch: inout Recovery) throws -> Book? {
         var record = try read(id, name: Self.saved)
-        guard !index.books.contains(where: { $0.id == record.book.id }),
-              !index.unreadableBookIDs.contains(record.book.id) else { return nil }
-        let path = index.folders.first { $0.id == record.folderID }?.fullPath ?? ""
+        guard !batch.ids.contains(record.book.id) else { return nil }
+        let path = record.folderID.flatMap { batch.folders[$0] } ?? ""
         let book = try restored(record, to: path)
         let source = folder(id).appendingPathComponent(book.tmbDirectoryName)
-        guard try isDirectory(source), !index.keptRowPackages.owns(folderPath: path, tmbDirectoryName: book.tmbDirectoryName)
+        guard try isDirectory(source), !batch.packages.contains(Recovery.key(book)),
+              !batch.kept.owns(folderPath: path, tmbDirectoryName: book.tmbDirectoryName)
         else { throw CocoaError(.fileWriteFileExists) }
         let target = book.packageDirectory(inDataDirectory: root)
         try files.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         record.returningTo = path
         try JSONEncoder().encode(record).write(to: folder(id).appendingPathComponent(Self.saved), options: .atomic)
         try move(source, target)
-        // A deliberate recovery keeps even a duplicate by hash.
-        index.books.append(book)
+        batch.ids.insert(book.id)
+        batch.packages.insert(Recovery.key(book))
         return book
     }
 
