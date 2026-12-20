@@ -369,12 +369,18 @@ final class PreferenceStoreTests: XCTestCase {
 
         KeyboardShortcutManager.editsPreference.write(changed, to: store)
 
-        var expected = ShortcutEdits().effectiveBindings(defaults: ShortcutAction.defaultBindings)
-        expected[.whereAmI] = [KeyBinding(key: "w", option: true)]
+        // The stored record holds every default. In force are those a new manager starts with: all of them on the Mac,
+        // and on the iPhone only the keys it can use (a plain letter isn't one).
+        var saved = ShortcutEdits().effectiveBindings(defaults: ShortcutAction.defaultBindings)
+        saved[.whereAmI] = [KeyBinding(key: "w", option: true)]
+        var inForce = KeyboardShortcutManager(
+            userDefaults: makeSandboxedPreferences("shortcuts-untouched"), installsEventMonitor: false
+        ).bindings
+        inForce[.whereAmI] = [KeyBinding(key: "w", option: true)]
         XCTAssertEqual(manager.edits, changed)
-        XCTAssertEqual(manager.bindings, expected)
+        XCTAssertEqual(manager.bindings, inForce)
         XCTAssertEqual(manager.bindingsFor(.whereAmI), [KeyBinding(key: "w", option: true)])
-        XCTAssertEqual(KeyboardShortcutManager.bindingsPreference.read(from: store), expected)
+        XCTAssertEqual(KeyboardShortcutManager.bindingsPreference.read(from: store), saved)
         XCTAssertEqual(publications, 1)
         subscription.cancel()
     }

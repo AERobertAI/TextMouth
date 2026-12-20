@@ -44,9 +44,8 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         return model
     }
 
-    /// Types `title`, `author` (when given), and `text` on the iPhone's
-    /// screen, presses Add to Library, and lets the screen close, as the
-    /// phone does; the book is then being made in `library`.
+    /// Adds a book by the iPhone's screen (`fillIn(_:title:author:text:to:)`).
+    /// An async test must wait for the screen with `waitForMainQueueTurnAsync()` instead.
     @MainActor
     private func addBook(
         title: String,
@@ -54,10 +53,31 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         text: String,
         to library: LibraryViewModel
     ) throws {
+        let hub = requestScreen()
+        waitForMainQueueTurn()
+        try fillIn(hub, title: title, author: author, text: text, to: library)
+    }
+
+    /// Asks for New from Text…'s screen, which opens on the main queue's next turn.
+    @MainActor
+    private func requestScreen() -> PhoneNewFromTextHub {
         let hub = PhoneNewFromTextHub()
         hub.request(folderPath: folderPath, addsToReadingList: false)
         hub.showRequested()
-        waitForMainQueueTurn()
+        return hub
+    }
+
+    /// Types `title`, `author` (when given), and `text` on the screen that
+    /// `hub` has opened, presses Add to Library, and lets the screen close, as
+    /// the phone does; the book is then being made in `library`.
+    @MainActor
+    private func fillIn(
+        _ hub: PhoneNewFromTextHub,
+        title: String,
+        author: String? = nil,
+        text: String,
+        to library: LibraryViewModel
+    ) throws {
         let screen = try XCTUnwrap(hub.model, "The screen never opened")
         screen.title = title
         if let author {
@@ -86,7 +106,9 @@ final class PhoneNewFromTextImportTests: XCTestCase {
     @MainActor
     func testPutBackRoundTripKeepsEachVersionOnce() async throws {
         let library = emptyLibrary()
-        try addBook(title: "Notices", text: "The meeting starts at ten.", to: library)
+        let hub = requestScreen()
+        await waitForMainQueueTurnAsync()
+        try fillIn(hub, title: "Notices", text: "The meeting starts at ten.", to: library)
         let added = await eventually(timeout: Self.patience) { library.library.books.count == 1 }
         XCTAssertTrue(added)
         let book = try XCTUnwrap(library.library.books.first)

@@ -465,7 +465,9 @@ final class PhoneNewFromTextTests: XCTestCase {
 
         XCTAssertLessThan(importFolder.lowerBound, newFromText.lowerBound)
         XCTAssertLessThan(newFromText.lowerBound, newRecording.lowerBound)
-        XCTAssertTrue(source.contains("row(for: .newFromText) {\n            PhoneNewFromTextHub.shared.request(folderPath: request.folderPath, addsToReadingList: request.addsToReadingList)"))
+        // A touch and a key both go through choose(_:), which asks the hub.
+        XCTAssertTrue(source.contains("row(for: .newFromText) { choose(.newFromText) }"))
+        XCTAssertTrue(source.contains("case .newFromText:\n            PhoneNewFromTextHub.shared.request(folderPath: request.folderPath, addsToReadingList: request.addsToReadingList)"))
     }
 
     /// Every way the phone's Add to Library sheet adds a book hands on both
