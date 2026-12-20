@@ -401,25 +401,33 @@ extension PhoneLibraryEditTests {
 }
 
 extension PhoneLibraryEditTests {
-    /// A default-priority result can interrupt the returned focus or be
-    /// cut off by it. The phone queues one report after the menu settles.
-    func testMenuResultWaitsAndQueues() {
+    /// The phone queues one report after the menu settles, and says it
+    /// again when VoiceOver's return to the Library cuts it off.
+    func testMenuResultWaitsAndIsSaidAgainWhenCutOff() {
         let schedule = PhoneAnnouncer.schedule
-        let poster = VoiceOverAnnouncer.poster
+        let results = VoiceOverAnnouncer.results
         defer {
             PhoneAnnouncer.schedule = schedule
-            VoiceOverAnnouncer.poster = poster
+            VoiceOverAnnouncer.results = results
         }
-        var reports: [VoiceOverAnnouncement] = []
-        VoiceOverAnnouncer.poster = { announcement, _ in reports.append(announcement) }
         var delays: [TimeInterval] = []
         PhoneAnnouncer.schedule = { delay, work in
             delays.append(delay)
             work()
         }
-        PhoneLibraryEdit.announceResult("Report")
+        var finish: (@MainActor (Bool) -> Void)?
+        VoiceOverAnnouncer.results = AnnouncementResults(
+            reports: { true }, playing: { false },
+            wait: { _, done in finish = done; return true },
+            settle: { $0() }
+        )
+        let reports = VoiceOverAnnouncer.collectingAnnouncements {
+            PhoneLibraryEdit.announceResult("Report")
+            finish?(false)
+            finish?(true)
+        }
         XCTAssertEqual(delays, [VoiceOverAnnouncer.afterSheetDelay])
-        XCTAssertEqual(reports, [VoiceOverAnnouncement(message: "Report", priority: .low)])
+        XCTAssertEqual(reports, Array(repeating: VoiceOverAnnouncement(message: "Report", priority: .low), count: 2))
     }
 
     /// Let the menu say the result after dismissal. Exercise refusals so

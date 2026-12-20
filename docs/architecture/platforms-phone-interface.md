@@ -308,5 +308,6 @@ A reader or Search Library above the list leaves the checks intact.
 Reading progress alone cannot invalidate a selection.
 Export asks `checkedExport` before the sheet opens and, through `BookExportModel`'s `checkSelection`, again before it writes or shares.
 A sync command runs only if `checkedCloudCommand` finds the same kind for the same books after the menu has closed.
+`PhoneLibraryEdit.announceResult` says a command's result through `AnnouncementResults`, since VoiceOver's return from the menu cuts it off; over a playing book it says it once.
 `PhoneViewTarget` compares the definition and stored sort before using a menu command.
 `PhoneViewDraft` also checks the target at save so an outdated editor cannot overwrite a newer choice.

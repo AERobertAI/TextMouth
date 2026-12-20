@@ -136,10 +136,18 @@ enum PhoneLibraryEditWording {
 
 extension PhoneLibraryEdit {
     /// Queue the result behind the menu or question's dismissal and
-    /// VoiceOver's return to the Library. A phone has no source window.
+    /// VoiceOver's return to the Library, which cut it off (run 50652592310):
+    /// then it is said again. Over a playing book, where the results' queue
+    /// says nothing, it is said once, since the listener asked for it. A
+    /// phone has no source window.
     @MainActor
     static func announceResult(_ words: String, from _: PlatformWindow? = nil) {
-        PhoneAnnouncer.say(words, after: VoiceOverAnnouncer.afterSheetDelay)
+        let wait = VoiceOverAnnouncer.afterSheetDelay
+        if VoiceOverAnnouncer.audioIsBusy {
+            PhoneAnnouncer.say(words, after: wait)
+        } else {
+            PhoneAnnouncer.sayResult(words, after: wait)
+        }
     }
 
     /// The buttons always ask, including when single-row Remove acts at once.
