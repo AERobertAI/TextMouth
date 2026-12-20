@@ -216,6 +216,7 @@ final class IOSBranchTests: XCTestCase {
         }
 
         let launch = try Self.source("Platform/iOS/App/TextMouthAppDelegate.swift")
+        XCTAssertTrue(launch.contains("model.soundEffects.previewMayStart = { PhoneAudioSession.shared.previewMayStart() }"))
         XCTAssertTrue(launch.contains("model.lifeCycle.onWillEnterForeground { PhoneAudioSession.shared.returnsToTheScreen() }"))
     }
 

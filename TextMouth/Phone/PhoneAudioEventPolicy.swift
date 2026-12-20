@@ -176,6 +176,13 @@ struct PhoneAudioEventPolicy: Equatable, Sendable {
         wasPlayingWhenInterrupted = false
     }
 
+    /// The session became active for a sound's preview, mixing with another
+    /// app's audio (`PhoneSoundPreview.mix`). That gives the book nothing
+    /// back: one that the other app interrupted still waits for the end of it.
+    mutating func previewActivated() {
+        isActive = true
+    }
+
     /// The session is no longer the app's, or may not be: the app let it go,
     /// a recorder took it over, or iOS may have taken it from the suspended
     /// app without a word. Only the next activation makes it active again.
@@ -190,5 +197,29 @@ struct PhoneAudioEventPolicy: Equatable, Sendable {
     private mutating func respondToLostRoute(bookCountsAsPlaying: Bool) -> PhoneAudioResponse {
         wasPlayingWhenInterrupted = false
         return bookCountsAsPlaying ? .pauseForLostRoute : .noteLostRoute
+    }
+}
+
+/// How the iPhone's Settings play a short sound that the listener asks to
+/// hear (B49). Every other short sound is part of audio the app already holds;
+/// a preview has to be heard without any, and still stops no other app.
+enum PhoneSoundPreview: Equatable, Sendable {
+    /// The app holds the audio already: the sound is part of it.
+    case join
+    /// Another app plays: the sound mixes with it, and it plays on.
+    case mix
+    /// Nothing plays: the audio is asked for as the voice's preview asks for
+    /// it, which is refused, with a word, while a recording holds it.
+    case ask
+
+    /// The way for the session as it is now.
+    init(isActive: Bool, isHeldForRecording: Bool, anotherAppPlays: Bool) {
+        if isHeldForRecording {
+            self = .ask
+        } else if isActive {
+            self = .join
+        } else {
+            self = anotherAppPlays ? .mix : .ask
+        }
     }
 }

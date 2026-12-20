@@ -284,6 +284,11 @@ class SoundEffectService: ObservableObject {
     /// holds them, so nothing is written back.
     private var isFollowingStore = false
 
+    /// Asked before a preview, which may come while the app holds no audio:
+    /// the iPhone's audio session answers (`PhoneAudioSession.previewMayStart()`,
+    /// joined at launch). The Mac's sounds need no leave.
+    var previewMayStart: @MainActor () -> Bool = { true }
+
     /// Plays each sound handed over, on the sound queue.
     private let player: any SoundEffectPlaying
     /// The play under way, shared by the main thread, which hands sounds
@@ -437,6 +442,7 @@ class SoundEffectService: ObservableObject {
 
     /// Save an explicit choice. The phone gives immediate feedback, even
     /// when the same choice is selected again. Store changes never preview.
+    @MainActor
     func choose(_ name: String, for event: SoundEvent) {
         guard soundsEnabled, Self.availableSounds().contains(name) else { return }
         assignments[event] = name
@@ -446,7 +452,9 @@ class SoundEffectService: ObservableObject {
     }
 
     /// Preview a sound by name, whether or not sounds are on.
+    @MainActor
     func previewSound(_ name: String) {
+        guard previewMayStart() else { return }
         hand(name, for: "the preview of \(name)") // l10n: no (written to the debug log)
     }
 

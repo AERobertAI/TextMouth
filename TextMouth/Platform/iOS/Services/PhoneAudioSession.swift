@@ -348,6 +348,41 @@ final class PhoneAudioSession {
         Self.soundPermission.withLock { $0 = mayPlay }
     }
 
+    /// Readies the audio for a short sound's preview in Settings, and answers
+    /// whether it may play: in the session the app holds, mixed with another
+    /// app's audio, or in a session asked for as the voice's preview asks for
+    /// it (`PhoneSoundPreview`).
+    func previewMayStart() -> Bool {
+        let way = PhoneSoundPreview(
+            isActive: policy.isActive,
+            isHeldForRecording: isHeldForRecording,
+            anotherAppPlays: AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint
+        )
+        switch way {
+        case .join: return true
+        case .mix: return activateMixing()
+        case .ask: return audioMayStart()
+        }
+    }
+
+    /// Makes the session active beside another app's audio, which plays on.
+    /// The next Play sets the reader's category again (`isConfigured`).
+    private func activateMixing() -> Bool {
+        isConfigured = false
+        do {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .default, options: .mixWithOthers)
+            try session.setActive(true)
+            policy.previewActivated()
+            DiagnosticLog.event(.playback, "AUDIO_SESSION_ACTIVATED: mixing, for a sound's preview")
+            return true
+        } catch {
+            DiagnosticLog.event(.playback, "AUDIO_SESSION_ACTIVATION_FAILED: mixing, for a sound's preview, \(Self.describe(error))")
+            PhoneAnnouncer.important(PhoneAudioWording.cannotPlayNow)
+            return false
+        }
+    }
+
     /// The app is coming back to the screen. iOS ends the session of an app it
     /// suspends, and since iOS 16 tells no one (`startObserving()`), so a
     /// session that no book plays in may be gone. It counts as let go: a sound

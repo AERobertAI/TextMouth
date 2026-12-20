@@ -111,6 +111,38 @@ final class PhoneAudioEventPolicyTests: XCTestCase {
         XCTAssertFalse(policy.isActive, "a sound would take the audio back from another app")
     }
 
+    /// A preview heard beside another app makes the session active, and leaves
+    /// the book which that app interrupted its resume.
+    func testAPreviewBesideAnotherAppLeavesTheInterruptedBookItsResume() {
+        var policy = PhoneAudioEventPolicy()
+        policy.activationSucceeded()
+        _ = policy.respond(to: .interruptionBegan(becauseRouteDisconnected: false), bookCountsAsPlaying: true)
+
+        policy.previewActivated()
+
+        XCTAssertTrue(policy.isActive)
+        XCTAssertTrue(policy.isInterrupted)
+        XCTAssertEqual(policy.respond(to: .interruptionEnded(shouldResume: true), bookCountsAsPlaying: false), .resume)
+    }
+
+    /// A preview joins the audio the app holds, mixes with another app's, and
+    /// asks for the audio only when nothing plays, or while a recording holds
+    /// it, when the question is refused with a word.
+    func testAPreviewStopsNoOtherAppAndJoinsNoRecording() {
+        for anotherAppPlays in [false, true] {
+            XCTAssertEqual(
+                PhoneSoundPreview(isActive: true, isHeldForRecording: false, anotherAppPlays: anotherAppPlays), .join
+            )
+            for isActive in [false, true] {
+                XCTAssertEqual(
+                    PhoneSoundPreview(isActive: isActive, isHeldForRecording: true, anotherAppPlays: anotherAppPlays), .ask
+                )
+            }
+        }
+        XCTAssertEqual(PhoneSoundPreview(isActive: false, isHeldForRecording: false, anotherAppPlays: true), .mix)
+        XCTAssertEqual(PhoneSoundPreview(isActive: false, isHeldForRecording: false, anotherAppPlays: false), .ask)
+    }
+
     // MARK: - One disconnect, two events, either order
 
     func testRouteLossThenItsInterruption() {
