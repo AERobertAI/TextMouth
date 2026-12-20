@@ -4,31 +4,39 @@ import TextMouthBase
 /// One rendering of the Mac's edit bar over an iPhone list. Keep the books
 /// in screen order, including when a reading list or a feed sets that order.
 struct PhoneLibraryEdit {
-    let listed: [UUID]
+    let listedBooks: [Book]
     let selected: [Book]
     let readingList: [ReadingListCommand]
 
     /// Both apps use the same selection and reading list rules. The phone
     /// has checks only, with no separate native List selection.
     init(books: [Book], checked: Set<UUID>, inList: Set<UUID>, atReadingList: Bool) {
-        listed = books.map(\.id)
+        listedBooks = books
         selected = LibrarySelectionPolicy.selected(in: books, native: [], edit: checked)
         readingList = ReadingListCommand.editBarCommands(for: selected, inList: inList, atReadingList: atReadingList)
     }
 
+    /// A replacement import can reuse an ID and a title. A change in
+    /// reading progress alone must never invalidate a check.
+    static func sameBook(_ now: Book, _ then: Book) -> Bool {
+        now.id == then.id && now.feedLink == then.feedLink && now.title == then.title
+            && now.folderPath == then.folderPath && now.tmbDirectoryName == then.tmbDirectoryName
+            && now.md5Hash == then.md5Hash && now.dateAdded == then.dateAdded
+    }
+
     /// The value of Book Actions, reachable even at the end of a long list.
     var count: String {
-        EditModeBar.accessibilityLabel(selectedCount: selected.count, totalCount: listed.count)
+        EditModeBar.accessibilityLabel(selectedCount: selected.count, totalCount: listedBooks.count)
     }
 
     /// Select All becomes Deselect All only on a nonempty, fully checked list.
     var deselects: Bool {
-        EditModeBar.offersDeselectAll(selectedCount: selected.count, totalCount: listed.count)
+        EditModeBar.offersDeselectAll(selectedCount: selected.count, totalCount: listedBooks.count)
     }
 
     /// The name of the selection button, including the count where it applies.
     var selectAllLabel: String {
-        EditModeBar.selectAllLabel(selectedCount: selected.count, totalCount: listed.count)
+        EditModeBar.selectAllLabel(selectedCount: selected.count, totalCount: listedBooks.count)
     }
 }
 
@@ -56,7 +64,7 @@ extension PhoneLibraryRows {
     /// Check only books the button named, even if sync just added a row.
     func selectAll(_ bar: PhoneLibraryEdit) {
         guard editSelection != nil else { return }
-        editSelection = bar.deselects ? [] : Set(bar.listed).intersection(listedBookIDs)
+        editSelection = bar.deselects ? [] : unchangedIDs(from: bar.listedBooks)
     }
 
     /// Done, a scrub, leaving this screen and backgrounding all discard the
@@ -151,11 +159,7 @@ extension PhoneLibraryRows {
         guard editSelection != nil, !expected.isEmpty else { return nil }
         rebuild()
         guard let current = editBar?.selected, current.count == expected.count,
-              zip(current, expected).allSatisfy({ now, then in
-                  now.id == then.id && now.feedLink == then.feedLink && now.title == then.title
-                      && now.folderPath == then.folderPath && now.tmbDirectoryName == then.tmbDirectoryName
-                      && now.md5Hash == then.md5Hash
-              }) else { return nil }
+              zip(current, expected).allSatisfy({ PhoneLibraryEdit.sameBook($0, $1) }) else { return nil }
         return current
     }
 

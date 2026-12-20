@@ -56,7 +56,7 @@ final class PhoneLibraryEditTests: XCTestCase {
         rows.show(LibraryLocation(category: .allItems, folderPath: ""))
         XCTAssertEqual(rows.editSelection, [])
         rows.search(for: "no such book")
-        XCTAssertEqual(rows.editBar?.listed, [])
+        XCTAssertEqual(rows.editBar?.listedBooks, [])
         XCTAssertEqual(rows.editBar?.deselects, false)
     }
 
@@ -112,9 +112,30 @@ extension PhoneLibraryEditTests {
         replaced.md5Hash = "different"
         library.library.books = [replaced]
         XCTAssertNil(rows.currentSelection(matching: [b]))
+        // A same-ID replacement before the menu opens also needs a new
+        // check, even when every visible word stayed the same.
+        XCTAssertEqual(rows.editSelection, [])
+        XCTAssertNil(rows.currentSelection(matching: [replaced]))
+        XCTAssertTrue(rows.toggleCheck(b.id))
         XCTAssertEqual(rows.currentSelection(matching: [replaced])?.first?.md5Hash, "different")
         rows.endEditing()
         XCTAssertNil(rows.currentSelection(matching: [replaced]))
+    }
+
+    /// A delayed Select All cannot include a new import or a replacement
+    /// of a listed book. It can still check an unchanged row.
+    func testSelectAllCannotCheckAnIncomingBook() throws {
+        var a = PhoneLibraryFixture.book("Atlas")
+        let b = PhoneLibraryFixture.book("Reports")
+        let library = PhoneLibraryFixture.model(books: [a, b])
+        let rows = PhoneLibraryFixture.rows(of: library)
+        rows.toggleEditing()
+        let before = try XCTUnwrap(rows.editBar)
+        a.md5Hash = "replacement"
+        library.library.books = [a, b, PhoneLibraryFixture.book("New")]
+        rows.rebuild()
+        rows.selectAll(before)
+        XCTAssertEqual(rows.editSelection, [b.id])
     }
 
     /// One busy or unavailable book stops a file command before it touches

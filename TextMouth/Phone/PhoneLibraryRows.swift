@@ -86,12 +86,26 @@ final class PhoneLibraryRows: ObservableObject {
         }
     }
 
+    /// The same copy-on-write books that supplied the rows. A redraw
+    /// between an import and its publication must not silently adopt a
+    /// replacement as a checked book.
+    private var listedBooks: [Book] = []
+
+    /// Only visible, unchanged books can inherit a check from an older list.
+    func unchangedIDs(from earlier: [Book]) -> Set<UUID> {
+        let visible = Set(listedBookIDs)
+        return Set(earlier.compactMap { book in
+            guard visible.contains(book.id), let now = library.bookByID(book.id),
+                  PhoneLibraryEdit.sameBook(now, book) else { return nil }
+            return book.id
+        })
+    }
+
     /// Compute the bar once per render, outside the row loop.
     var editBar: PhoneLibraryEdit? {
         guard let editSelection else { return nil }
-        let books = listedBookIDs.compactMap { library.bookByID($0) }
         return PhoneLibraryEdit(
-            books: books, checked: editSelection, inList: Set(library.readingList.bookIDs),
+            books: listedBooks, checked: editSelection, inList: Set(library.readingList.bookIDs),
             atReadingList: !isSearching && location.keepsItsOwnOrder
         )
     }
@@ -539,12 +553,14 @@ final class PhoneLibraryRows: ObservableObject {
         let built = sections(of: contents)
         if built != sections {
             sections = built
-            // A filtered-out or moved book must never come back checked.
-            if let editSelection {
-                let remaining = editSelection.intersection(listedBookIDs)
-                if remaining != editSelection { self.editSelection = remaining }
-            }
         }
+        // Even an identical label can hide a replacement. Reconcile the
+        // checks before discarding the books the listener actually checked.
+        if let editSelection, !editSelection.isEmpty {
+            let remaining = unchangedIDs(from: listedBooks.filter { editSelection.contains($0.id) })
+            if remaining != editSelection { self.editSelection = remaining }
+        }
+        listedBooks = listedBookIDs.compactMap { library.bookByID($0) }
         let newSummary = summary(of: contents)
         if newSummary != summary {
             summary = newSummary

@@ -29,7 +29,7 @@ extension PhoneLibraryView {
                   systemImage: bar.deselects ? "square" : "checkmark.square")
         }
         .accessibilityLabel(bar.selectAllLabel)
-        .disabled(bar.listed.isEmpty)
+        .disabled(bar.listedBooks.isEmpty)
         sortButton
         Button {
             withCheckedFiles(bar, moving: true) { books in
