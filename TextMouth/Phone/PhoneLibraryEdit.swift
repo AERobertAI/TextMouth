@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// One rendering of the Mac's edit bar over an iPhone list. Keep the books
 /// in screen order, including when a reading list or a feed sets that order.
