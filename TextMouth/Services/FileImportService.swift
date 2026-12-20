@@ -312,7 +312,7 @@ struct ImportedFileMetadata {
         // Refresh and reconstruction can always fall back to the file name.
         let title = fallbackTitle ?? url.deletingPathExtension().lastPathComponent
         return (try? readForImport(
-            from: url, format: format, fallbackTitle: title,
+            from: url, format: format, fallbackTitle: fallbackTitle,
             readingTextutilNames: readingTextutilNames, brailleReading: brailleReading
         )) ?? ImportedFileMetadata(title: title)
     }
@@ -471,8 +471,14 @@ struct ImportedFileMetadata {
         guard (try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
               let handle = try? FileHandle(forReadingFrom: url) else { return }
         defer { try? handle.close() }
-        guard let bytes = try? handle.read(upToCount: 4096),
-              let header = try? TextFileDecoder.decode(bytes, fileName: url.lastPathComponent, format: format) else { return }
+        guard var bytes = try? handle.read(upToCount: 4096) else { return }
+        // A sample ending inside a UTF-8 character would make the decoder
+        // fall back for the entire header. Stop at a complete line in
+        // byte-oriented text. Leave UTF-16 and UTF-32 code units intact.
+        if !bytes.contains(0), let end = bytes.lastIndex(where: { $0 == 10 || $0 == 13 }) {
+            bytes = bytes.prefix(through: end)
+        }
+        guard let header = try? TextFileDecoder.decode(bytes, fileName: url.lastPathComponent, format: format) else { return }
         // A final partial line may end in the middle of a field. A valid
         // header always has a line ending before the first timing line.
         let lines = header.text.split(separator: "\n", omittingEmptySubsequences: false).dropLast()

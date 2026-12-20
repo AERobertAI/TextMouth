@@ -495,6 +495,23 @@ extension BookTextEncodingTests {
 }
 
 extension BookTextEncodingTests {
+    /// A byte-order mark and Windows line ends are signatures, and a cut
+    /// multibyte character in a later cue cannot change the title's encoding.
+    func testCaptionHeaderSurvivesATruncatedUTF8Sample() throws {
+        let file = try makeSandboxDirectory("CaptionSample").appendingPathComponent("Show.en.vtt")
+        let prefix = "\u{FEFF}WEBVTT\r\nTitle: Reçu\r\nLanguage: fr\r\n\r\n00:00 --> 00:02\r\n"
+        let padding = String(repeating: "x", count: max(0, 4095 - prefix.utf8.count))
+        try Data((prefix + padding + "字").utf8).write(to: file)
+        let metadata = ImportedFileMetadata.read(from: file, format: .webVTT)
+        XCTAssertEqual(metadata.title, "Reçu")
+        XCTAssertEqual(metadata.language, "fr")
+
+        // A refresh with no supplied title uses the same stem as import.
+        try Data("WEBVTT\n\n00:00 --> 00:02\nHello".utf8).write(to: file)
+        XCTAssertEqual(ImportedFileMetadata.read(from: file, format: .webVTT).title, "Show")
+        XCTAssertEqual(ImportedFileMetadata.read(from: file, format: .webVTT, fallbackTitle: "Kept").title, "Kept")
+    }
+
     /// A header wins over a filename hint. Title-like words inside a cue
     /// stay in the book. The language survives a package reconstruction.
     func testCaptionLanguageAndTitleComeFromHeaderThenFileName() throws {
