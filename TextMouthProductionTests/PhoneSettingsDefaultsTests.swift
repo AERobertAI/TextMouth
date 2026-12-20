@@ -225,8 +225,8 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
 
     /// The question before Redo Text Extraction says that it replaces text
     /// the listener changed with Edit Text, only when there is any: on the
-    /// Mac with where the copy is, and on the iPhone, where nobody can reach
-    /// that copy, that it can't be undone. The iPhone's ends with what
+    /// Mac with the package, on the iPhone with the Kept Copies list.
+    /// The iPhone's ends with what
     /// pauses the work.
     func testTheRedoQuestionNamesTheTextItReplaces() {
         let start = "This re-extracts the cached text of every book, which may take a while for a large library. "
@@ -242,10 +242,10 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
         XCTAssertEqual(StorageSettingsWording.redoMessage(editedBooks: 3, isPhone: false), start + several + copies + places)
         XCTAssertEqual(StorageSettingsWording.redoMessage(editedBooks: 0, isPhone: true), start + places + pause)
         XCTAssertEqual(
-            StorageSettingsWording.redoMessage(editedBooks: 1, isPhone: true), start + one + "You can't undo this. " + places + pause
+            StorageSettingsWording.redoMessage(editedBooks: 1, isPhone: true), start + one + KeptCopyWording.keeps + " " + places + pause
         )
         XCTAssertEqual(
-            StorageSettingsWording.redoMessage(editedBooks: 3, isPhone: true), start + several + "You can't undo this. " + places + pause
+            StorageSettingsWording.redoMessage(editedBooks: 3, isPhone: true), start + several + KeptCopyWording.keeps + " " + places + pause
         )
     }
 

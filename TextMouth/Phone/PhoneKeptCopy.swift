@@ -123,3 +123,69 @@ extension LibraryViewModel {
             || BookCloudStates.shared.state(of: book.id)?.isDownloading == true
     }
 }
+
+/// Words shared by the list, its questions and the messages that lead here.
+enum KeptCopyWording {
+    static var title: String {
+        // Translators: Row and list title in Book Information on iPhone. These are earlier versions retained on this device.
+        InterfaceText.line("keptCopy.title", "Kept Copies")
+    }
+
+    static var kept: String {
+        // Translators: After a save or replacement, where to find the text. Book Information and Kept Copies are screen names.
+        InterfaceText.line("keptCopy.kept", "A copy of the text was saved in Book Information under Kept Copies.")
+    }
+
+    static var keeps: String {
+        // Translators: Before replacing text, where the user's edit will go. Book Information and Kept Copies are screen names.
+        InterfaceText.line("keptCopy.keeps", "TextMouth saves the edited text in Book Information under Kept Copies. It won’t apply those edits to the new text.")
+    }
+
+    static var putBack: String {
+        // Translators: Button to use an earlier copy as the book's text again.
+        InterfaceText.line("keptCopy.putBack", "Put Back")
+    }
+
+    static var replace: String {
+        // Translators: Confirmation for Put Back. The name of the earlier copy is given separately.
+        InterfaceText.line("keptCopy.replace", "Replace the current text with this copy? TextMouth will keep a copy of the current text.")
+    }
+
+    static var unavailable: String {
+        // Translators: A file changed, disappeared or is busy while the list was open.
+        InterfaceText.line("keptCopy.unavailable", "This copy is unavailable. Try again later.")
+    }
+
+    /// Name the contents, never the internal file or its digest.
+    static func name(_ kind: PhoneKeptCopy.Kind) -> String {
+        switch kind {
+        case .text: return PhoneFileEditorWording.textLabel
+        case .transcript: return TranscriptionWording.bookInfoLabel
+        case .details:
+            // Translators: A saved record of the book's details.
+            return InterfaceText.line("keptCopy.details", "Book details")
+        case .index:
+            // Translators: The saved index of the book's contents.
+            return InterfaceText.line("keptCopy.index", "Book index")
+        case .download:
+            // Translators: An earlier file saved when downloading the book.
+            return InterfaceText.line("keptCopy.download", "Earlier file from a download")
+        }
+    }
+
+    /// The whole row, also spoken in the deletion question.
+    static func label(_ copy: PhoneKeptCopy) -> String {
+        SentenceWording.commaJoined([name(copy.kind), copy.date.interfaceFormatted(date: .abbreviated, time: .standard),
+                                     ImportProgressWording.size(copy.bytes)])
+    }
+
+    /// Name the same file the listener chose.
+    static func deleteQuestion(_ copy: PhoneKeptCopy) -> String {
+        RemovalText.question(RemovalMode.deletePermanently.spokenLabel(label(copy)))
+    }
+
+    static var noUndo: String {
+        // Translators: Warning before permanently deleting a copy of a book's text or another file.
+        InterfaceText.line("storageSettings.redoMessage.noUndo", "You can't undo this.")
+    }
+}

@@ -1,4 +1,5 @@
 import XCTest
+import TextMouthBase
 @testable import TextMouth
 
 /// Which Book Information the iPhone opens (FU62): the Library's command and
@@ -68,6 +69,18 @@ final class PhoneBookInfoKindTests: XCTestCase {
 }
 
 extension PhoneBookInfoKindTests {
+    /// Only the phone points to a list. Mac users still get the filename.
+    func testReplacedAndRefusedTextNameAPlaceTheListenerCanReach() {
+        let file = URL(fileURLWithPath: "/books/Notes.tmb/content.md.edited-1")
+        for line in [BookTextEditWording.kept(file), BookTextEditWording.earlierTextKept(file),
+                     BookTextEditWording.replaced(bookTitle: "Notes", keptCopy: file)] {
+            XCTAssertTrue(line.contains(ThisDevice.isPhone ? "Book Information under Kept Copies" : file.lastPathComponent), line)
+            XCTAssertEqual(line.contains("package"), !ThisDevice.isPhone, line)
+        }
+        XCTAssertEqual(TextEncodingWording.keptTextNote.contains("Kept Copies"), ThisDevice.isPhone)
+        XCTAssertFalse(BookTextEditWording.kept(nil).contains("Kept Copies"))
+    }
+
     /// The same package walk serves an episode and an ordinary book. Only
     /// the Markdown can pass through Edit Text, even with a transcript.
     func testKeptCopiesIncludeAllFiveKindsAndOnlyEditableTextCanGoBack() throws {
@@ -90,6 +103,12 @@ extension PhoneBookInfoKindTests {
         for copy in copies {
             XCTAssertEqual(copy.kind, expected[copy.id.lastPathComponent])
             XCTAssertEqual(copy.bytes, 5)
+            let question = KeptCopyWording.deleteQuestion(copy)
+            XCTAssertTrue(question.contains(KeptCopyWording.label(copy)), question)
+            XCTAssertTrue(question.contains("permanently"), question)
+            XCTAssertEqual(KeptCopyWording.noUndo, "You can't undo this.")
+            XCTAssertFalse(question.contains(copy.id.lastPathComponent))
+            XCTAssertTrue(question.contains(copy.date.interfaceFormatted(date: .abbreviated, time: .standard)))
             XCTAssertEqual(copy.canPutBack(in: episode, hasTranscript: true), copy.kind == .text)
             XCTAssertFalse(copy.canPutBack(in: episode, hasTranscript: false))
             XCTAssertFalse(copy.canPutBack(in: epubArticle, hasTranscript: true))
