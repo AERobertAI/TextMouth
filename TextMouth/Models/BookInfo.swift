@@ -758,6 +758,14 @@ struct StoredBookRecord {
     /// inside `info`.
     var keepsContentIndex: Bool
 
+    /// Package-only operations have no library row. Consult just the
+    /// record, never downloading a cloud file to resolve a reserved name.
+    static func sourceName(in package: URL) -> String? {
+        try? DatalessFiles.withoutDownloading {
+            try BookInfo.loadRecordFile(from: package).metadata.originalFileName
+        }
+    }
+
     /// The record in the package at `tmbDir`. Throws when bookInfo.json is
     /// missing or cannot be read, as `BookInfo.load(from:)` does.
     static func read(from tmbDir: URL) throws -> StoredBookRecord {

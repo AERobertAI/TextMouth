@@ -694,7 +694,9 @@ enum DuplicateReplacement {
         var carried = Carried()
 
         // The copies kept beside a save, each of which may be the only copy of an edit.
-        carried.keptCopyNames = names.filter(PackageFileNames.isKeptCopy).sortedStably()
+        carried.keptCopyNames = names.filter {
+            PackageFileNames.isKeptCopy($0, source: existing.bookFileURL.lastPathComponent)
+        }.sortedStably()
         for name in carried.keptCopyNames {
             try old.requireOnThisMac(old.package.appendingPathComponent(name))
         }

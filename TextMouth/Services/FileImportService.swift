@@ -4602,7 +4602,10 @@ enum FileImportService {
             tmbContents = []
         }
         let recordedName = info.metadata.originalFileName
-        let bookFileName = tmbContents.contains(recordedName) && isPackageContentName(recordedName)
+        // A reserved spelling cannot disqualify the very file named by
+        // the record. Keep all the other exclusions, including content.md.
+        let canBeSource = PackageFileNames.isPackageContentName(recordedName, source: recordedName)
+        let bookFileName = tmbContents.contains(recordedName) && canBeSource
             ? recordedName
             : tmbContents.first(where: isPackageContentName)
 
@@ -4610,7 +4613,7 @@ enum FileImportService {
         // another device has, not fetched yet (FR43): it is kept as a
         // placeholder, its file named as its record names it.
         let isPlaceholder = bookFileName == nil
-            && isPackageContentName(recordedName)
+            && canBeSource
             && StoreFetch.pointer(in: url) != nil
         guard let fileName = bookFileName ?? (isPlaceholder ? recordedName : nil) else { return nil }
         let bookFile = url.appendingPathComponent(fileName)

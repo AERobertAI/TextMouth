@@ -693,7 +693,10 @@ extension LibraryViewModel {
     /// The copies kept beside `book`'s content.md of text TextMouth did not
     /// write, oldest first (`LibraryIndexQuarantine.existingCopies`).
     private nonisolated static func keptTextCopies(of book: Book) -> [URL] {
-        LibraryIndexQuarantine.existingCopies(of: MarkdownCacheService.cacheURL(for: book), marker: TextMouthPaths.keptTextCopyMarker)
+        LibraryIndexQuarantine.existingCopies(
+            of: MarkdownCacheService.cacheURL(for: book), marker: TextMouthPaths.keptTextCopyMarker,
+            source: book.bookFileURL.lastPathComponent
+        )
     }
 
     /// The bytes of `book`'s content.md when they hold text TextMouth did not

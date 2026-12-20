@@ -65,9 +65,16 @@ package enum PackageFileNames {
     /// beside a later save of any of the book's files: its text, its
     /// transcript, its record, its index, or a file found during download.
     /// It goes along when another package takes the place of this one.
-    package static func isKeptCopy(_ name: String) -> Bool {
-        isKeptTextCopy(name) || isKeptMetadataCopy(name) || name.hasPrefix(transcriptFileName + keptTextCopyMarker)
-            || isKeptDownload(name)
+    package static func isKeptCopy(_ name: String, source: String? = nil) -> Bool {
+        guard isKeptTextCopy(name) || isKeptMetadataCopy(name)
+                || name.hasPrefix(transcriptFileName + keptTextCopyMarker) || isKeptDownload(name) else { return false }
+        return !isSource(name, of: source)
+    }
+
+    /// A row, record or manifest can name a book imported before these
+    /// names were reserved. Protect its file even on case-insensitive volumes.
+    package static func isSource(_ name: String, of source: String?) -> Bool {
+        source?.caseInsensitiveCompare(name) == .orderedSame
     }
 
     /// Name of the transcript a cleanup replaced, kept beside it so Undo
@@ -99,10 +106,10 @@ package enum PackageFileNames {
     /// beside a later save or one that could not be used (`TranscriptStore`, as in
     /// "transcript.json.unreadable-20261004T101500Z"): TextMouth's own
     /// files, never part of the book (`isPackageContentName`).
-    package static func isTranscriptFile(_ name: String) -> Bool {
+    package static func isTranscriptFile(_ name: String, source: String? = nil) -> Bool {
         name == transcriptFileName || name == transcriptBeforeCleanupFileName
             || name.hasPrefix(transcriptFileName + unreadableCopyMarker)
-            || name.hasPrefix(transcriptFileName + keptTextCopyMarker)
+            || (name.hasPrefix(transcriptFileName + keptTextCopyMarker) && !isSource(name, of: source))
     }
 
     /// Name of a podcast episode's chapters, kept beside its audio in its
@@ -160,7 +167,7 @@ package enum PackageFileNames {
     /// (`isPictureDescriptionsFile`), a Kindle book's page file
     /// (`isKindlePageFile`), the cachedAudio folder,
     /// and the removal marker).
-    package static func isPackageContentName(_ name: String) -> Bool {
+    package static func isPackageContentName(_ name: String, source: String? = nil) -> Bool {
         !name.hasPrefix(".")
             && name != bookInfoFileName
             && name != contentIndexFileName
@@ -171,8 +178,8 @@ package enum PackageFileNames {
             && name != cachedAudioFolderName
             && name != removedFromLibraryMarkerName
             && name != podcastChaptersFileName
-            && !isKeptCopy(name)
-            && !isTranscriptFile(name)
+            && !isKeptCopy(name, source: source)
+            && !isTranscriptFile(name, source: source)
             && !isPictureDescriptionsFile(name)
             && !isKindlePageFile(name)
     }

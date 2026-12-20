@@ -25,10 +25,8 @@ struct PhoneKeptCopy: Identifiable, Sendable {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withYear, .withMonth, .withDay, .withTime, .withTimeZone]
         let names = try FileManager.default.contentsOfDirectory(atPath: package.path)
-        var rows = names.filter(PackageFileNames.isKeptCopy).compactMap { name -> Self? in
-            // A source imported under its own name can itself begin with
-            // "content.md.edited-". The book's file is never a safety copy.
-            guard !isSource(name, of: source) else { return nil }
+        var rows = names.compactMap { name -> Self? in
+            guard PackageFileNames.isKeptCopy(name, source: source?.lastPathComponent) else { return nil }
             let url = package.appendingPathComponent(name, isDirectory: false)
             guard let identity = regularFile(url) else { return nil }
             let kind: Kind
@@ -69,7 +67,7 @@ struct PhoneKeptCopy: Identifiable, Sendable {
     /// Compare as on a case-insensitive volume, including when a package
     /// moved and its record still gives the source's earlier directory.
     private static func isSource(_ name: String, of source: URL?) -> Bool {
-        source?.lastPathComponent.caseInsensitiveCompare(name) == .orderedSame
+        PackageFileNames.isSource(name, of: source?.lastPathComponent)
     }
 
     /// Refuse links and folders, including a link swapped in after listing.

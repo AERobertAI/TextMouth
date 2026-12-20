@@ -1,4 +1,5 @@
 import XCTest
+@testable import TextMouthParsers
 @testable import TextMouth
 
 /// A book fetched from the store onto a device that lacks it (FR43, section
@@ -38,6 +39,38 @@ final class StoreFetchTests: XCTestCase {
         try StoreFetch.write(pointer, in: placeholder)
         let fetch = StoreFetch(folder: folder, storeID: storeID, staging: sandbox.appendingPathComponent("StagingB"))
         return World(drive: drive, fetch: fetch, backup: backup, placeholder: placeholder, original: original)
+    }
+
+    /// Each spelling can already belong to a real book. A sibling
+    /// safety copy must stay out of both the index and cloud checks.
+    func testRebuildRecognizesTheRecordedSourceEvenBesideKeptCopies() throws {
+        let library = try makeSandboxDirectory("reserved-source")
+        let names = ["content.md.edited-notes.txt", "bookInfo.json.edited-a.txt",
+                     "contentIndex.json.edited-b.txt", "transcript.json.edited-c.txt",
+                     "storeCopy.edited-" + String(repeating: "b", count: 64)]
+        let bytes = Data("The book itself".utf8)
+        for name in names {
+            let package = library.appendingPathComponent(UUID().uuidString + ".tmb", isDirectory: true)
+            try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+            let source = package.appendingPathComponent(name)
+            try bytes.write(to: source)
+            let book = Book(title: name, format: .txt, filePath: source.path, md5Hash: name,
+                            tmbDirectoryName: package.lastPathComponent)
+            try book.makeBookInfo().save(to: package)
+            XCTAssertTrue(PackageFileNames.isKeptCopy(name), name)
+            XCTAssertFalse(PackageFileNames.isKeptCopy(name, source: name.uppercased()), name)
+            XCTAssertFalse(FeedItemPackage.holdsListenersFiles(package), name)
+            let copy = try XCTUnwrap(BookTextEditSessions.keepCopy(
+                of: package.appendingPathComponent("content.md"), bytes: bytes
+            ))
+            XCTAssertNotEqual(copy, source, name)
+            XCTAssertTrue(FeedItemPackage.holdsListenersFiles(package), name)
+            XCTAssertEqual(try PhoneKeptCopy.list(in: package, excluding: source).map(\.id), [copy])
+        }
+        var rebuilt = Library()
+        XCTAssertEqual(FileImportService.adoptOrphanedTMBPackages(library: &rebuilt, libraryDirectory: library), names.count)
+        XCTAssertEqual(Set(rebuilt.books.map { $0.bookFileURL.lastPathComponent }), Set(names))
+        XCTAssertFalse(PackageFileNames.isPackageContentName("content.md", source: "content.md"))
     }
 
     /// Even a full download of an old backup must leave a deleted copy

@@ -325,7 +325,7 @@ enum FeedEpisodeImporter {
             try FeedItemPackage.recoverSetAside(of: keptPackage)
             let staging = try ImportStaging.makeEmpty(publishingTo: keptPackage)
             defer { staging.discard() }
-            try FeedItemPackage.copyWhatANewDownloadKeeps(from: keptPackage, to: staging.directory)
+            try FeedItemPackage.copyWhatANewDownloadKeeps(from: keptPackage, to: staging.directory, source: kept.bookFileURL.lastPathComponent)
             // An article's text, which the rules keep and may hold an edit,
             // is written anew from the new file: the earlier one is read
             // now, to stay beside the new one should they differ (REV11).
