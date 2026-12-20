@@ -4,7 +4,7 @@
 Part of [TextMouth's documentation](../../README.md).
 
 ## The tabs
-<!-- id: tabs; keys: Preferences, tab bar, Voice tab, Feeds tab, slider value, scrolling tab, VoiceOver slider, iPhone sections; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Phone/PhoneSettingsModel.swift; status: incomplete; issues: FR87, FR91, FR92, FR93 -->
+<!-- id: tabs; keys: Preferences, tab bar, Voice tab, Feeds tab, slider value, scrolling tab, VoiceOver slider, iPhone sections; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Phone/PhoneSettingsModel.swift -->
 
 Settings has these tabs.
 
@@ -17,7 +17,7 @@ They are Voice, Navigation, Rewind on Resume, Punctuation Pauses, Text, End of B
 Shortcuts is a row under Navigation, Views a button under Library, and Titles holds the leading articles choice (see [Settings: the Library tab](settings-library.md#on-the-iphone) and [Settings: the Shortcuts tab](settings-shortcuts.md#on-the-iphone)).
 Its Feeds section is in [Settings for feeds](feeds-on-iphone.md#settings-for-feeds).
 It has no Sounds settings.
-The Mac's sounds are files of macOS itself, outside the folders an iPhone app works in (see [Sound effects](reader-speech-problems.md#sound-effects)); the other missing settings are not built for the iPhone yet, as each tab's section or page says.
+The Mac's sounds are files of macOS itself, outside the folders an iPhone app works in (see [Sound effects](reader-speech-problems.md#sound-effects)).
 
 Four tabs have pages of their own, and this page holds the rest:
 

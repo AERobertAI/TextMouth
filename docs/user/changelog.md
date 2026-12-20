@@ -64,6 +64,7 @@ Older versions hide caption books and can undo changes you sync, such as deletin
 ### Storage and original audio
 
 - [Storage](settings-storage.md) on the iPhone now has Library Statistics, Find Duplicate Books…, Redo Text Extraction…, Audio Editing and Keep originals of converted audio.
+  Compare Libraries stays on the Mac because the iPhone keeps its library inside the app, with no second copy in Files to compare it with.
   The iPhone uses its own filters because iOS can't start an external copy of ffmpeg.
 - [Find Duplicate Books](settings-storage.md#find-duplicate-books) warns you if you selected every copy in a group.
   Confirming removes them all.
