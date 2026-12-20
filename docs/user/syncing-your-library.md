@@ -251,12 +251,16 @@ Stopping forgets the folder, says "Sync is off.", and leaves every book, the Tex
 To use the folder again, choose Join Sync Folder….
 
 ## Older versions
-<!-- id: sync-older-versions; keys: version 0.6.0, later TextMouth, placeholder; src: TextMouthProductionTests/SyncOlderVersionsTests.swift -->
+<!-- id: sync-older-versions; keys: version 0.6.0, later TextMouth, placeholder; src: TextMouthProductionTests/SyncOlderVersionsTests.swift, TextMouth/Parsers/BookFormat.swift -->
 
 A TextMouth before version 0.6.0 reads the library as before and ignores the sync files, but it can't open a book that is only in the cloud.
 Update every device before you set up sync.
 A TextMouth that finds a folder made by a later one leaves it alone and says "A later TextMouth made this sync folder.
 Update TextMouth to use it."
+
+A caption book (a .vtt or .srt file added as a book, see [Caption files as books](reads-text-files.md#caption-files-as-books)) needs 0.6.10 on every device.
+An older TextMouth hides it and syncs without it.
+After you go back to an older version, sync can drop the book from the Reading List.
 
 ## What isn't synced yet
 <!-- id: sync-not-yet; keys: settings, feeds, statistics, sorts, views, Dropbox, text edits, books imported on both; src: TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift; status: incomplete; issues: FR43 -->

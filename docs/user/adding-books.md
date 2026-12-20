@@ -176,18 +176,16 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 - Known wrong (FU48): Import Folder… on a folder of loose package files, where it is not one book, imports nothing: each .opf file is tried as a DAISY book and refused, one failure per file.
 
 ## A transcript chosen with its audio
-<!-- id: transcript-chosen-audio; keys: .vtt, .srt, WebVTT, SubRip, Attach Transcript, Dock icon, sidecar; src: TextMouth/Services/TranscriptPairing.swift, TextMouth/Services/FileImportService.swift -->
+<!-- id: transcript-chosen-audio; keys: .vtt, .srt, WebVTT, SubRip, Attach Transcript, Dock icon, sidecar; src: TextMouth/Services/TranscriptPairing.swift, TextMouth/Services/FileImportService.swift, TextMouth/Phone/PhoneImportCopy.swift -->
 
 - A WebVTT (.vtt) or SubRip (.srt) file chosen or opened together with its audio is attached to that audio's book as the audio is imported.
   It is not imported as a book of its own, and nothing is refused.
 - It works with Open Book… and when you open the files from Finder or drop them on the Dock icon.
 - The file must be the one the audio finds as its transcript: named as the track is, with its extension changed (01.vtt beside 01.mp3), and, when both are beside the audio, the .vtt (see [Transcribing an audiobook](transcribing.md)).
   A .srt chosen beside an audio file that has a .vtt of its own is not that audio's transcript.
-- A transcript file chosen without its audio, or with audio that does not find it, is refused as a book: "Unsupported file format: .vtt.
-  A .vtt file is a transcript, not a book.
-  To use it, import its audio, open the book, and choose Attach Transcript… from the Book menu."
-  For a .srt file it says ".srt".
-  On the iPhone it ends "choose Attach Transcript… in Book Actions."
+- A .vtt or .srt file chosen without its audio is a book of its own, a caption book (see [Caption files as books](reads-text-files.md#caption-files-as-books)).
+  So is one that sits in a folder of tracks under a name no track has; the import then says once that it was not attached, and where to attach it.
+  A caption chosen with an audio file that finds it is always attached, never a book.
 - If the audio's own import is skipped, as a duplicate or a refused file is, a transcript chosen with it is dropped too, silently.
 
 ## A Kindle book chosen with its .apnx file
