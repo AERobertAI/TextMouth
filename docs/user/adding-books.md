@@ -285,9 +285,9 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 
 - A picture inside a ZIP of books, an audiobook's tracks, or a DAISY archive is not a book; a ZIP holding only pictures imports nothing (rename it to .cbz to read it as a comic), and a .cbz inside a ZIP of books imports as a comic.
 - A ZIP of several books imports each of them (an .rtfd folder inside is one book, not its separate files), and TextMouth offers to create a folder for them.
-- The progress overlay's Cancel button stops a ZIP import after the book in progress, or at once when that book is, on the Mac, a Word document older than Word 6 that textutil is converting, or a braille file that the braille helper is translating.
-- In that case textutil or the helper is stopped, that book is not imported, and the alert says after how many books the import stopped.
-- A single file's import that Cancel stops that way ends with no alert.
+- [Cancel Import](import-progress-and-errors.md#cancel-and-speaking-the-overlay) leaves books already imported in the library.
+  For a ZIP stopped partway, the alert says how many books TextMouth got through.
+  For a single file that Cancel stops, VoiceOver says "Import cancelled." without an alert.
 
 ## A TextMouth package inside a ZIP
 <!-- id: textmouth-package-inside-zip; keys: .tmb in a ZIP, mailed package, compressed in Finder, duplicate; src: TextMouth/Services/FileImportService+Packages.swift, TextMouth/Services/FileImportService.swift -->
@@ -355,7 +355,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 
 - A ZIP holding a DAISY book with audio imports the book's audio alone, and the archive keeps its text and images, so the archive is kept whatever After Importing a Book says.
   And an alert titled "Book Imported" says why, as in "The original file was kept: TextMouth imported the audio of “Harbour Pilots” from the archive “pilots.zip”, and the archive is the only copy of its text."
-- The archive is kept even when a SMIL file in it is one TextMouth will not parse, such as one with a tag of more than 1,024 attributes (see XML parts TextMouth can't safely read, in [Import progress and errors](import-progress-and-errors.md)).
+- The archive is kept even when a SMIL file in it is one TextMouth will not parse, such as one with a tag of more than 1,024 attributes (see [XML parts TextMouth can't safely read](import-errors-formats.md#xml-parts-textmouth-cant-safely-read)).
   TextMouth still finds the text files that SMIL file names, by reading it as plain text, so it does not take the archive for one with no text and offer it for deletion.
 - For a talking book that has no text, in an archive of other books, it says "The original file was kept: TextMouth imported only the DAISY book “Harbour Pilots” from the archive “pilots.zip”."
   And, when the archive holds other books, adds " The archive also holds 2 other books that were not imported; unzip it to import them.", or, for one, "1 other book that was not imported; unzip it to import it."

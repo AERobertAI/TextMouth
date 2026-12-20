@@ -47,7 +47,8 @@ Storage settings say how many there are (see [Settings](settings-storage.md)).
 The package such a row names is left alone by the library's repairs:
 
 - no sweep for packages that no row lists adopts it as a second book, repairs it, or deletes it,
-- though Delete Folder… still removes the packages of kept books filed in the folder it deletes, and Delete Feed… those of a feed's kept books.
+- Delete Folder… leaves it where it is, with the folders that hold it,
+- though Delete Feed… still removes the packages of a feed's kept books.
 
 A sort that a later TextMouth saved by a field this one does not know reads as the default sort and is written back as it was until you choose another.
 A feed's index is read the same way.

@@ -199,7 +199,7 @@ A simulator run, or a deliberate break proven on a scratch copy, takes the same 
 <!-- id: tests-board-build-train; keys: unittest, discover, board tests, train tests, tools-tests; src: Scripts/agents/tools_tests.py, Scripts/agents/run_locked.py, Scripts/agents/run_suite.py, Scripts/agents/copy_phases.py, Scripts/agents/regenerate-project.py, .claude/skills/agent-bbs/tests/test_bbs.py, Scripts/agents/tests/test_build_train.py, Scripts/agents/tests/test_heavy_lock.py, Scripts/agents/tests/test_run_locked.py, Scripts/agents/tests/test_copy_phases.py, Scripts/agents/tests/test_regenerate_project.py, Scripts/agents/tests/test_run_suite_remote.py -->
 
 The board's tests run with `python3 -m unittest discover -s .claude/skills/agent-bbs/tests`, and those of the build train, the heavy-work lock, `run_locked.py`, `run_suite.py`, `copy_phases.py`, and `regenerate-project.py` with `make tools-tests`.
-It runs the files of `Scripts/agents/tests` five at a time, in about two minutes.
+It runs the files of `Scripts/agents/tests` five at a time at a low priority, in about two minutes, and waits for any other run on the same Mac.
 Run it by hand because `make check-selftest` selects only `test_*_paths.py` there, and import `heavy_lock_case` in [lock tests](../developer/heavy-work-lock.md#testing-the-heavy-work-lock) so the guard defaults to off even for a single file.
 The issue tracker's run with `python3 -I -B -m unittest discover -s .claude/skills/issue-library/tests`, which `make check-selftest` runs.
 

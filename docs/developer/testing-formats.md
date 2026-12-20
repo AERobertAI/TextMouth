@@ -121,7 +121,7 @@ The KF8 tests (FMT48, 0.4.2) read Kindle books in KF8 and are `KF8LayoutTests`, 
   - by `KF8ReviewFixTests.testEverySpellingOfASoftHyphenIsLeftOut` (every spelling `ParserUtilities.removingSoftHyphens` catches, and the ones it leaves alone: `&SHY;`, `&Shy;`, `&shy1`, `&shyx`, other numbers, and a huge one), and
   - by `MOBIBookStructureTests` for a MOBI 6 book's words, labels, Windows-1252 text, and plain PalmDOC text.
 
-  `MOBIReaderTests`, `PagesUpgradeTests`, and `OnDiskContractTests` expect the `.mobi` page reader line "1.1.1", which the page file fixes raised from the soft hyphens' "1.1.0".
+  `MOBIReaderTests`, `PagesUpgradeTests`, and `OnDiskContractTests` expect the `.mobi` page reader line "1.1.2", which the page file and word-start fixes raised from the soft hyphens' "1.1.0".
 - `PortableXMLDifferentialTests` lists two known differences for the new EPUB, its `toc.xhtml` and `toc.ncx`: they write the title across two lines with `&#13;`, which Foundation's tidy reading keeps and the portable tree collapses.
   The strict reading, which the EPUB reader uses on both platforms, agrees.
   The evidence is the root element's text, so the two entries also pass any other tidy difference in those two files.

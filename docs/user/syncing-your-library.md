@@ -13,7 +13,7 @@ Nothing is asked of you after the set-up: sync runs by itself, and Sync Now runs
 Nothing exists until you choose a folder: with sync off, TextMouth makes no file, runs no task, and says nothing about sync.
 
 ## What sync carries
-<!-- id: sync-what-carries; keys: places, bookmarks, skipped headings, folders, reading list, removals, added books; src: TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncInterfaces.swift -->
+<!-- id: sync-what-carries; keys: places, bookmarks, skipped headings, folders, reading list, removals, added books; src: TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncInterfaces.swift -->
 
 Both ways, each device keeping the latest change of each thing:
 - the books you add, and the books you remove;
@@ -22,14 +22,14 @@ Both ways, each device keeping the latest change of each thing:
 - how each book is read: its text encoding, its braille code and braille file characters, and, for an HTML book, Article only or Whole page;
 - the web address of a book added from the web, and how often it reloads;
 - folders, and which book is in which;
-- the reading list, its order, and its options;
+- the books on the Reading List, their order and the list's options;
 - your feeds: each subscription, its folder, and its own settings (List and download, days after playing, listening options), and whether it is unsubscribed.
 
-A feed's downloaded episodes stay on each device, and each device reads the feed itself.
+Each device keeps its own downloads and reads the feed itself.
+An episode or article on its Reading List follows the nearest book above it that stays on the list, or goes to the top if none stays.
 A feed you subscribe to on one device appears on the other with its folder and checks at once.
 Delete Feed… on one device deletes the feed on the other, including a copy that device subscribed to separately, and its downloads there go where that device's own removal setting sends them.
 
-A book's files are not carried at once.
 A book you add on one device reaches the other as a row marked In Cloud, once its files have uploaded to iCloud Drive; opening the row, or Download Now, brings the files in.
 A book's files are on a device only where it is downloaded or kept; every other book there is a placeholder.
 
@@ -167,7 +167,7 @@ A book reaches other devices once its copy has uploaded.
 A book already in the folder is not copied again, whichever device made it, and a book that is the same file on both devices stays one book on each.
 
 ## Saving space on this Mac
-<!-- id: sync-saving-space; keys: Books on this device, All books, Books you open or keep, Remove Download, unopened, days, Off; src: TextMouth/Services/Sync/StoreRemoval.swift, TextMouth/Services/Sync/SyncSpaceSettings.swift, TextMouth/Models/Sync/SyncDeviceSettings.swift, TextMouth/Views/Settings/SyncSpaceControls.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift -->
+<!-- id: sync-saving-space; keys: Books on this device, All books, Books you open or keep, Remove Download, unopened, days, Off, Remove from Library; src: TextMouth/Services/Sync/StoreRemoval.swift, TextMouth/Services/Sync/SyncSpaceSettings.swift, TextMouth/Models/Sync/SyncDeviceSettings.swift, TextMouth/Views/Settings/SyncSpaceControls.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift, TextMouth/Models/RemovalWording.swift -->
 
 While sync is on, the Sync section has two settings of this Mac alone; they never reach another device.
 - Books on this device: All books, or Books you open or keep.
@@ -183,6 +183,10 @@ While sync is on, the Sync section has two settings of this Mac alone; they neve
 Remove Download frees one book or a selection, from a book's context menu and VoiceOver actions, the Library menu, and Book Information.
 The book stays in the library with its place, bookmarks, and details, and its row says In Cloud; opening it downloads it again.
 Under All books, a book you freed stays freed until you open it, and the result says "Opening a book downloads it again."
+
+With sync on, even Remove from Library Only keeps the files on this Mac alone.
+The Mac's question about removing books ends with "Sync is on, so what you remove here is also deleted on your other devices."
+The same warning ends the second question after Delete Folder… when you choose Move Everything to Trash or Delete Everything Permanently.
 
 A download is removed only when the TextMouth Sync folder holds every file of the book.
 TextMouth reads the copy back and checks it against what was backed up, and looks again just before the files go.

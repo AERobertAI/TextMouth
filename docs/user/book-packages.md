@@ -107,7 +107,7 @@ DAISY 2.02 follows the same rule for what a page entry points at.
 A Word 6 or Word 95 document, which textutil read until version 0.4.1, with a table of contents or a link got every page, with the words kept apart at each break, where it got only its first page before.
 
 ### How the launch that adds pages treats your text
-<!-- id: how-launch-that-adds-pages; keys: page upgrade, changed text kept, copy of old text; src: TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Services/BookTextEditing.swift -->
+<!-- id: how-launch-that-adds-pages; keys: page upgrade, changed text kept, copy of old text; src: TextMouth/Services/RereadFailure.swift, TextMouth/Services/RereadJournal.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Services/BookTextEditing.swift -->
 
 First it compares the whole of the book's content.md with what the book's file gives.
 A book whose text you changed with Edit Text keeps that text, without pages, until Redo Text Extraction, and so does one whose content.md was changed in another editor since TextMouth last wrote it.
@@ -118,7 +118,12 @@ Any other book whose content.md differs from what its file gives,
 
 is read again with its pages too, once TextMouth has kept a copy of its text beside it as content.md.edited- followed by a date and time (below).
 If no copy can be made, the book keeps its text, without pages, and every automatic rebuild keeps it, as it keeps text you changed with Edit Text.
-A book whose file is missing keeps its text without pages; one whose file can't be read is tried again at the next launch, then keeps its text without pages; and one whose files are only in the cloud gains its pages at a launch when they're on this Mac.
+If the file is missing from its folder or TextMouth recognizes damage or copy protection, the book keeps its existing text and pages.
+TextMouth checks again when it detects a change to the file or has a new way to read it.
+It retries at each launch after a temporary problem such as a disconnected drive, a full disk or an empty file.
+It also retries when it can't read a DAISY or BARD book made up of several files in a folder.
+Files only in the cloud wait until they're on the device.
+If an automatic update or Redo Text Extraction stops halfway through saving a book's text, the next launch restores its earlier text unless you've edited it since.
 A Word document older than Word 6, which textutil reads, whose pages textutil couldn't read is tried again at the next launch, then keeps its text without pages until Redo Text Extraction.
 The debug log records a PAGES_REPLACED_TEXT line naming each copy kept, a PAGES_SKIPPED_CHANGED_TEXT line for each book that keeps its text, and one PAGES_UPGRADE_SUMMARY line counting the books given pages, replaced keeping a copy, kept as changed, skipped, and failed.
 
