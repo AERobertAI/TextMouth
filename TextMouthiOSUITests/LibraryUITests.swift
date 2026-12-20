@@ -133,6 +133,8 @@ final class LibraryUITests: TextMouthUITestCase {
         try recoveryButton("Continue Reading", in: app).tap()
         XCTAssertTrue(readersOwnButton(in: app).appears(within: Self.patience), "The book sent never opened:\n\(app.debugDescription)")
         let options = app.buttons["Recovery Options..."]
+        // The Library and its button are still there while the book slides in; `tap(_:until:)` would take them for the way back.
+        XCTAssertTrue(options.waitForNonExistence(timeout: Self.patience), "The Library never left the screen:\n\(app.debugDescription)")
         tap(app.navigationBars.buttons.element(boundBy: 0), until: options, in: app, what: "Back to the Library and its notice")
         let rowStart = "\(Self.bookTitle), by \(Self.bookAuthor)"
         assertOrder(
