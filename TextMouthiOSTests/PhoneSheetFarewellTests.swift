@@ -60,6 +60,10 @@ final class PhoneSheetFarewellTests: XCTestCase {
 
         let stillHere = PhoneAnnouncer.atPlace(of: reader)
         XCTAssertTrue(stillHere())
+        reader.unlockPrompt = UnlockPromptState()
+        XCTAssertFalse(stillHere(), "The password question already names this book")
+        reader.unlockPrompt = nil
+        XCTAssertTrue(stillHere())
         reader.pendingMoveGeneration += 1
         XCTAssertFalse(stillHere())
     }

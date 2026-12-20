@@ -578,7 +578,7 @@ struct PhoneReaderView: View {
         guard !Task.isCancelled else { return }
         PhoneAnnouncer.sayResult(snapshot.title) { [weak session] in
             session?.snapshot?.bookID == snapshot.bookID && session?.snapshot?.title == snapshot.title
-                && TextMouthAppDelegate.model.path.last == .reader
+                && PhoneAnnouncer.canHearReader(session?.reader)
         }
         guard session.snapshot?.isLoading == true, session.reader?.cloudPhase == nil else { return }
         try? await Task.sleep(for: .seconds(5))
@@ -587,7 +587,8 @@ struct PhoneReaderView: View {
         // would be announced over the Library as the listener leaves.
         guard !Task.isCancelled else { return }
         // A book that is being downloaded says so itself; "Loading" would be a second, wrong word for it.
-        if session.snapshot?.bookID == snapshot.bookID, session.snapshot?.isLoading == true, session.reader?.cloudPhase == nil {
+        if session.snapshot?.bookID == snapshot.bookID, session.snapshot?.isLoading == true,
+           session.reader?.cloudPhase == nil, PhoneAnnouncer.canHearReader(session.reader) {
             PhoneAnnouncer.say(PhoneReaderVocabulary.loading(snapshot.title))
         }
     }

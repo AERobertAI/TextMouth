@@ -43,6 +43,15 @@ enum PhoneAnnouncer {
     }
 
     #if os(iOS)
+    /// Unlock names the book in its own question. A title or jump
+    /// underneath it must not speak over the password field.
+    static func canHearReader(_ reader: ReaderViewModel?) -> Bool {
+        guard let reader, !reader.hasClosed, reader.unlockPrompt == nil else { return false }
+        guard VoiceOverAnnouncer.defaultDelivery(for: .current) == .post else { return true }
+        let model = TextMouthAppDelegate.model
+        return model.path.last == .reader && model.session.reader === reader
+    }
+
     /// A Reader jump is useful until the next move, Play or departure.
     /// Capture the place before the initial delay as well as any retry.
     static func atPlace(of reader: ReaderViewModel) -> @MainActor () -> Bool {
@@ -51,12 +60,10 @@ enum PhoneAnnouncer {
         let playback = reader.chapterPlaybackGeneration
         let search = reader.libraryJumpGeneration
         return { [weak reader] in
-            guard let reader, !reader.hasClosed, reader.pendingMoveGeneration == move,
+            guard let reader, reader.pendingMoveGeneration == move,
                   reader.chapterPlaybackGeneration == playback, reader.libraryJumpGeneration == search,
                   PhoneBookmarkPlace(readingIn: reader) == place else { return false }
-            guard VoiceOverAnnouncer.defaultDelivery(for: .current) == .post else { return true }
-            let model = TextMouthAppDelegate.model
-            return model.path.last == .reader && model.session.reader === reader
+            return canHearReader(reader)
         }
     }
     #endif
