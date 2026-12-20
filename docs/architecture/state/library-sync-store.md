@@ -58,11 +58,20 @@ Which books go when, in `SyncCenter.backUpBooks`:
 - each file is written at its manifest path, and the host sets the row's `filePath` (`syncDidFetch`); the device's own record is kept;
 - on the iPhone the package is left out of iCloud Backup.
 
+### A local edit during a download
+<!-- id: store-interrupted-download; keys: kept download, pointer, digest; src: TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreBookStorage.swift -->
+
+`StoreFetch` retains the previous digest until installation.
+Matching an older blob in the store alone cannot prove that a file is safe to overwrite.
+An ambiguous match is copied and both digests checked before replacement.
+A local change can remain in place for backup.
+Installation checks ownership again and cannot recreate a package removed during the fetch.
+
 ## A book's changed files
 <!-- id: library-sync-changed-content; keys: B37, StoreBackup.travels, StoreUpdatePlan, StoreFetch.update, SyncContentUpdate, heldContents, StoreBackupLook, carryPointer; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Services/DuplicateReplacement.swift -->
 
 After a book's first copy its package can change, and the change travels as the book's next version.
-`StoreBackup.travels(_:)` says which files count: every file but `bookInfo.json` (the device's own record) and the text each device reads for itself (`isDerivedText`: `content.md`, the copies Edit Text keeps, the content index).
+`StoreBackup.travels(_:)` excludes kept copies as well as `bookInfo.json` (the device's own record) and the text each device reads for itself (`isDerivedText`: `content.md`, the copies Edit Text keeps, the content index).
 So the book's own files, `descriptions.json`, and a transcript travel; a text cache or a record change alone makes no version, and Redo Text Extraction uploads nothing.
 A text book's Edit Text edit travels as `.editedText.json`, which `EditedTextTravel` writes from the device's content.md and reads back into it (FU26).
 A book reloaded from the web on a schedule backs up and takes no files (`Book.staysOffSyncBackup`, FR69).

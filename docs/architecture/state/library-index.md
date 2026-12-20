@@ -145,8 +145,8 @@ Titles as the lists read them (the Leading articles setting): what a leading art
   LibraryListCache keeps each title's inverted form (rowTitle(of:articles:), by the title and the book's language, at most invertedTitleLimit), and the rows letter navigation compares typed letters with (typedRows(of:)), each title folded once.
   LibraryViewModel.rowTitle(of:articles:), booksRotorEntries(of:articles:), and typedRows(of:) are its windows' ways to them.
 - Who may write it: nobody while TextMouth runs: FilingTitle, ArticleLanguage, and the cache's records are made from the titles and the setting.
-  The setting itself is written through SettingsViewModel (see [Preferences](preferences.md)).
-- How others observe it: every sort and search takes the setting as a parameter (articles:), read by LibraryViewModel.leadingArticles from the preferences store each time it is asked, and the iPhone's is always LeadingArticles.partOfTitle.
+  Both apps write the local choice (see [Preferences](preferences.md)).
+- How others observe it: every sort and search takes the setting as a parameter (articles:), read by LibraryViewModel.leadingArticles from the preferences store each time it is asked on both devices.
   A list's titles are read with the articles of English and of the book's epubLanguage, a feed's with English's alone (a feed names no language), and a folder's name with none.
   A search finds a book by its title as written, its author, or, while the setting shows titles inverted, its title as the row shows it (LibraryViewModel.book(_:isFoundBy:shownTitle:)).
   The Reading List is never sorted; a folder's manual order breaks the tie of books it has not numbered by title, so ManualBookOrder.orderedBooks, which Move Book Up and Down, a drag, and Continue to Next Book all follow, takes the setting too.
@@ -218,6 +218,10 @@ The on-disk contract (V02): what 0.2.0 writes, pinned so that a change is a deli
   The record alone has movedToLibrary ([Package records](package-records.md)).
   Each assertion's message says what a change forces: an older build's refusal, a re-read of the library, or a re-index.
   What other tests pin already, as the text cache format and the metadata reader's version, is not pinned again.
+
+A missing package can follow an interrupted move only on confirmed absence.
+`FileImportService` matches both package name and book ID, preferring the newest record and breaking ties by folder path.
+It checks the record time again before changing the row's location.
 
 See [Recently Deleted](../launch.md#recently-deleted) for iPhone removal receipts.
 
