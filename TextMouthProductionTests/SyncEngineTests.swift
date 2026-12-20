@@ -565,6 +565,23 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertFalse(meanwhile.bringsBack(from: mark))
     }
 
+    /// A full disk refuses the receipt, and is when a person deletes books. The removal goes ahead, and is noted once
+    /// the package has made room.
+    func testAFullDiskDoesNotRefuseARemoval() async throws {
+        let files = local(try makeSandboxDirectory("sync-removal-full-disk"), "a")
+        let engine = try SyncEngine(local: files, identity: identity())
+        let gone = SyncTestFixtures.book(), kept = SyncTestFixtures.book()
+        try await engine.record(library: SyncTestFixtures.library(books: [gone, kept]), removalIDs: [])
+        var isFull = true
+        try files.removing(gone.id, at: Date(), write: { data, file in
+            if isFull { throw CocoaError(.fileWriteOutOfSpace) }
+            try data.write(to: file, options: .atomic)
+        }, perform: { isFull = false })
+        try await engine.record(library: SyncTestFixtures.library(books: [kept]), removalIDs: files.removalIDs())
+        let mark = await engine.entry(for: .book(gone.id, .presence))
+        XCTAssertEqual(mark?.value, .null)
+    }
+
     /// A mass removal, as index recovery makes, is held back and reported, not sent.
     func testAMassRemovalIsHeldBack() async throws {
         let sandbox = try makeSandboxDirectory("sync-engine-mass")

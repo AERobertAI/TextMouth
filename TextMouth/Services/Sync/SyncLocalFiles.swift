@@ -127,14 +127,30 @@ struct SyncLocalFiles: Sendable {
 
     /// Put the person's request on disk before touching the package. The
     /// local clock dates it now even if the app next opens several days later.
-    func removing<T>(_ book: UUID, at date: Date, perform: () throws -> T) throws -> T {
-        guard let device = loadDevice() else { throw CocoaError(.fileReadCorruptFile) }
+    ///
+    /// The removal never waits for its receipt: a full disk refuses the file, and is a reason to delete books. The
+    /// receipt is then written once the package is gone. A device with no state has recorded nothing to take back.
+    /// - Parameter write: writes the receipt; a test gives its own.
+    func removing<T>(
+        _ book: UUID, at date: Date, write: (Data, URL) throws -> Void = { try $0.write(to: $1, options: .atomic) },
+        perform: () throws -> T
+    ) throws -> T {
+        guard let device = loadDevice() else { return try perform() }
         var clock = loadClock(device: device.deviceID)
         let request = Removal(id: UUID(), book: book, incarnation: device.incarnation, stamp: clock.next(at: date))
-        try FileManager.default.createDirectory(at: removals, withIntermediateDirectories: true)
-        try SyncFormats.encode(request).write(to: removals.appendingPathComponent(request.id.uuidString), options: .atomic)
+        func writeReceipt() throws {
+            try FileManager.default.createDirectory(at: removals, withIntermediateDirectories: true)
+            try write(SyncFormats.encode(request), removals.appendingPathComponent(request.id.uuidString))
+        }
+        let isWritten = (try? writeReceipt()) != nil
         do {
-            return try perform()
+            let result = try perform()
+            if !isWritten {
+                do { try writeReceipt() } catch {
+                    DiagnosticLog.event(.storage, "SYNC_RUN: the removal of \(book) could not be noted, so sync will not send it: \(error)") // l10n: no (debug log text)
+                }
+            }
+            return result
         } catch {
             finishRemoval(request.id)
             throw error
