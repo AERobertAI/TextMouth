@@ -565,6 +565,13 @@ class TextMouthUITestCase: XCTestCase {
 
     // MARK: - The Reader's Sheets
 
+    /// A button that only the reader's screen has, which tells that screen from the Library. Play can't: the Library's
+    /// Continue row has one as soon as a book is open. VoiceOver passes over that one, but XCUITest lists it, behind a
+    /// sheet too.
+    func readersOwnButton(in app: XCUIApplication) -> XCUIElement {
+        app.buttons["Where Am I?"]
+    }
+
     /// Opens the reader's sheet from its control, waits for the sheet's
     /// navigation bar and for the button `element`, and returns the sheet's
     /// elements in order. A control that isn't on the reader is looked for
