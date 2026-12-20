@@ -39,6 +39,7 @@ package struct StoredPreference<Value: Equatable & Sendable>: Sendable {
     /// Saves `value` to `store`, as the owner saves it.
     package func write(_ value: Value, to store: UserDefaults) {
         writeValue(value, store, key)
+        PreferenceObserver.wrote(key)
     }
 }
 
@@ -78,19 +79,26 @@ extension Dictionary where Key: RawRepresentable, Key.RawValue == String {
 /// a preferences store, whoever changed it: the key's owner, the settings
 /// model applying config.json, or `defaults write`.
 ///
-/// `UserDefaults` reports changes to individual keys through key-value
-/// observing. A change made in this process is reported at once, on the
-/// thread that made it, before the write returns, and a write that leaves
-/// the value as it was reports nothing. TextMouth writes its preferences on
-/// the main thread, so the handler runs within the write. A change another
-/// process makes is reported on another thread and handed to the main queue.
+/// Writes through StoredPreference reach us directly. Key-value observing
+/// still catches other writers, including other processes. Either can arrive
+/// first, so each observer compares what its own store says now with what it
+/// last told its handler. A main-thread write takes effect before it returns.
+/// Background reports meet on the main queue and can share a newer value.
 ///
-/// Observing ends when the observer is released.
-///
-/// `@unchecked Sendable`: its stored properties never change after `init`,
-/// `UserDefaults` is documented thread-safe, and the handler is only ever
-/// called on the main actor.
+/// `@unchecked Sendable`: registrations and the handler are immutable,
+/// UserDefaults is thread-safe, and all mutable state lives on the main actor.
 package final class PreferenceObserver: NSObject, @unchecked Sendable {
+    /// A delivery must not keep later observers alive. Iterating an array
+    /// of weak references also lets a handler install another observer.
+    private struct Watch {
+        weak var observer: PreferenceObserver?
+    }
+
+    @MainActor private static var watches: [Watch] = []
+    /// Raw property lists, with no entry for an absent key. Saving the
+    /// owner's fallback for the first time is a change to the store.
+    @MainActor private var last: [String: NSObject] = [:]
+
     /// The store being observed.
     private let store: UserDefaults
     /// The keys being observed.
@@ -103,6 +111,7 @@ package final class PreferenceObserver: NSObject, @unchecked Sendable {
     ///
     /// Key-value observing reads a dot in a key as a key path, so a key such
     /// as "sleepTimer.lastUsedDuration" cannot be observed this way.
+    @MainActor
     package init(keys: [String], in store: UserDefaults, handler: @escaping @MainActor (_ key: String) -> Void) {
         assert(keys.allSatisfy { !$0.contains(".") }, "Key-value observing would read a dotted key as a key path")
         self.store = store
@@ -110,8 +119,11 @@ package final class PreferenceObserver: NSObject, @unchecked Sendable {
         self.handler = handler
         super.init()
         for key in keys {
+            last[key] = store.object(forKey: key) as? NSObject
             store.addObserver(self, forKeyPath: key, options: [], context: context)
         }
+        Self.watches.removeAll { $0.observer == nil }
+        Self.watches.append(Watch(observer: self))
     }
 
     deinit {
@@ -126,8 +138,47 @@ package final class PreferenceObserver: NSObject, @unchecked Sendable {
         Unmanaged.passUnretained(self).toOpaque()
     }
 
-    /// Hands a reported change to the handler on the main actor: at once
-    /// when it was reported there, otherwise on the main queue's next turn.
+    /// Different UserDefaults objects can share a suite. Ask each watcher
+    /// of this key to read its own store, so separate suites stay separate.
+    fileprivate static func wrote(_ key: String) {
+        onMain {
+            for watch in watches {
+                guard let observer = watch.observer, observer.keys.contains(key) else { continue }
+                observer.check(key)
+            }
+        }
+    }
+
+    /// Catch changes missed while the app was away. An observer released by
+    /// its first handler must not receive the remaining keys.
+    @MainActor package static func refresh() {
+        for watch in watches {
+            for key in watch.observer?.keys ?? [] {
+                watch.observer?.check(key)
+            }
+        }
+    }
+
+    /// Read afresh for each handler: an earlier handler can change the same
+    /// key. Remember it before calling out, so writing it back ends here.
+    /// NSObject equality compares property lists by contents (isEqual).
+    @MainActor private func check(_ key: String) {
+        let current = store.object(forKey: key) as? NSObject
+        guard current != last[key] else { return }
+        last[key] = current
+        handler(key)
+    }
+
+    /// Keep main-thread delivery synchronous, even inside another write.
+    private static func onMain(_ work: @escaping @MainActor @Sendable () -> Void) {
+        if Thread.isMainThread {
+            MainActor.assumeIsolated { work() }
+        } else {
+            DispatchQueue.main.async(execute: work)
+        }
+    }
+
+    /// A late KVO report goes through the same comparison as a direct write.
     package override func observeValue(
         forKeyPath keyPath: String?,
         of object: Any?,
@@ -138,12 +189,6 @@ package final class PreferenceObserver: NSObject, @unchecked Sendable {
             super.observeValue(forKeyPath: keyPath, of: object, change: change, context: context)
             return
         }
-        if Thread.isMainThread {
-            MainActor.assumeIsolated { handler(key) }
-        } else {
-            DispatchQueue.main.async { [self] in
-                MainActor.assumeIsolated { handler(key) }
-            }
-        }
+        Self.onMain { [weak self] in self?.check(key) }
     }
 }

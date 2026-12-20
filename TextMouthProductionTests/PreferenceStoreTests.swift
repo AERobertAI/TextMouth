@@ -29,6 +29,132 @@ final class PreferenceStoreTests: XCTestCase {
 
     // MARK: - Observing
 
+    /// A real sandboxed store that never registers for KVO. Ignore the
+    /// matching removal too. The subclass adds no state to UserDefaults.
+    private final class SilentDefaults: UserDefaults, @unchecked Sendable {
+        /// Simulate a registration that never delivers.
+        override func addObserver(
+            _ observer: NSObject, forKeyPath keyPath: String,
+            options: NSKeyValueObservingOptions, context: UnsafeMutableRawPointer?
+        ) {}
+
+        /// There was no registration to remove.
+        override func removeObserver(_ observer: NSObject, forKeyPath keyPath: String, context: UnsafeMutableRawPointer?) {}
+    }
+
+    /// Keep the ordinary handle for writes through a second object on the
+    /// same suite. Both handles share one file and one teardown.
+    private func silentStore() throws -> (silent: SilentDefaults, ordinary: UserDefaults) {
+        let suite = SandboxedPreferences("silent")
+        addTeardownBlock { suite.discard() }
+        let silent = try XCTUnwrap(SilentDefaults(suiteName: suite.file.deletingPathExtension().path))
+        return (silent, suite.defaults)
+    }
+
+    /// The first save of the default is a change from absence. A write
+    /// through another handle reaches us, a different suite does not.
+    func testDirectWritesReachTheSameSuiteWithoutKVO() throws {
+        let (store, otherHandle) = try silentStore()
+        let separate = makeSandboxedPreferences("separate")
+        let flag = StoredPreference.flag("silentSwitch", default: false)
+        var reports: [Bool] = []
+        let observer = PreferenceObserver(keys: [flag.key], in: store) { _ in
+            reports.append(flag.read(from: store))
+        }
+        defer { withExtendedLifetime(observer) {} }
+
+        flag.write(false, to: store)
+        XCTAssertEqual(reports, [false])
+        flag.write(false, to: store)
+        flag.write(true, to: separate)
+        XCTAssertEqual(reports, [false])
+        flag.write(true, to: otherHandle)
+        XCTAssertEqual(reports, [false, true])
+    }
+
+    /// KVO and direct delivery can arrive in either order. Equal property
+    /// lists in distinct objects must compare by contents.
+    func testPropertyListsAreReportedOncePerChange() async {
+        let store = makeSandboxedPreferences("lists")
+        let lists = StoredPreference<[String: [Int]]>(
+            key: "listSetting",
+            read: { $0.dictionary(forKey: $1) as? [String: [Int]] ?? [:] },
+            write: { $1.set($0, forKey: $2) }
+        )
+        var reports = 0
+        let observer = PreferenceObserver(keys: [lists.key], in: store) { _ in reports += 1 }
+        defer { withExtendedLifetime(observer) {} }
+
+        lists.write(["a": [1, 2]], to: store)
+        XCTAssertEqual(reports, 1)
+        lists.write(["a": [1, 2]], to: store)
+        lists.write(["a": [2, 1]], to: store)
+        XCTAssertEqual(reports, 2)
+        await waitForMainQueueTurnAsync()
+        XCTAssertEqual(reports, 2)
+    }
+
+    /// The first handler writes its value back, then changes it. The second
+    /// sees only the current value, never a replay of the superseded one.
+    func testNestedWriteReadsAfreshForEachObserver() throws {
+        let store = try silentStore().silent
+        let flag = StoredPreference.flag("nested", default: false)
+        var first: [Bool] = []
+        var second: [Bool] = []
+        let a = PreferenceObserver(keys: [flag.key], in: store) { _ in
+            first.append(flag.read(from: store))
+            // Bound the recursion even if deduplication breaks.
+            guard first.count == 1 else { return }
+            flag.write(true, to: store)
+            flag.write(false, to: store)
+        }
+        let b = PreferenceObserver(keys: [flag.key], in: store) { _ in second.append(flag.read(from: store)) }
+        defer { withExtendedLifetime((a, b)) {} }
+
+        flag.write(true, to: store)
+        XCTAssertEqual(first, [true, false])
+        XCTAssertEqual(second, [false])
+    }
+
+    /// Taking a snapshot of strong references would keep both registrations
+    /// alive for the whole delivery.
+    func testHandlerCanReleaseItselfAndTheNextObserver() throws {
+        let store = try silentStore().silent
+        let flag = StoredPreference.flag("release", default: false)
+        var a: PreferenceObserver?
+        var b: PreferenceObserver?
+        var heard: [String] = []
+        a = PreferenceObserver(keys: [flag.key], in: store) { _ in
+            heard.append("a")
+            a = nil
+            b = nil
+        }
+        b = PreferenceObserver(keys: [flag.key], in: store) { _ in heard.append("b") }
+        flag.write(true, to: store)
+        flag.write(false, to: store)
+        XCTAssertNil(a)
+        XCTAssertNil(b)
+        XCTAssertEqual(heard, ["a"])
+    }
+
+    /// The background writer never needs a KVO callback to make the hop.
+    func testBackgroundWriteReachesTheMainThreadWithoutKVO() async throws {
+        let store = try silentStore().silent
+        let flag = StoredPreference.flag("background", default: false)
+        var mainThread: [Bool] = []
+        let observer = PreferenceObserver(keys: [flag.key], in: store) { _ in mainThread.append(Thread.isMainThread) }
+        defer { withExtendedLifetime(observer) {} }
+
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global().async {
+                flag.write(true, to: store)
+                continuation.resume()
+            }
+        }
+        await waitForMainQueueTurnAsync()
+        XCTAssertEqual(mainThread, [true])
+    }
+
     /// A change made on the main thread reaches the handler before the write
     /// returns, naming its key. Writing the same value again, and changing a
     /// key nobody observes, report nothing; removing a value is a change.
