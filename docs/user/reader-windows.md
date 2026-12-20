@@ -3,23 +3,25 @@
 
 Part of [TextMouth's documentation](../../README.md).
 
-The rest of reading a book has pages of its own:
-
-- [Pages in a reader](reader-pages.md): Go to Page and skipping by page.
-- [Media keys and the sleep timer](reader-media-and-sleep-timer.md): headphones, AirPods, the timer.
-- [When a book ends, and your saved places](reader-book-end.md): what plays next.
-- [When speech or audio goes wrong](reader-speech-problems.md): refusals, stalls, memory limits.
+- [Pages in a reader](reader-pages.md)
+- [Media keys and the sleep timer](reader-media-and-sleep-timer.md)
+- [When a book ends, and your saved places](reader-book-end.md)
+- [When speech or audio goes wrong](reader-speech-problems.md)
 
 ## A window for each book
-<!-- id: reader-window-each-book; keys: one window per book, several books open, BookReaderWindowView, open book; src: TextMouth/Views/Reader/BookReaderWindowView.swift, TextMouth/ViewModels/ReaderViewModel.swift -->
+<!-- id: reader-window-each-book; keys: one window per book, several books open, BookReaderWindowView, open book; src: TextMouth/Views/Reader/BookReaderWindowView.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift -->
 
-Each book opens in its own window, and several can be open at once.
-On the iPhone, one book is open at a time, on its one reader screen (see [The reader on the iPhone](reader-on-iphone.md)).
+On the Mac, each open book has its own window.
+When a book opens in front, VoiceOver goes to Play.
+If VoiceOver is already there, TextMouth leaves it there.
+The [iPhone](reader-on-iphone.md) shows one reader at a time.
 
 ## Book content
 <!-- id: reader-book-content; keys: text area, scroll area, braille display, maxDisplayChars, 20000 characters; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/ViewModels/ReaderViewModel.swift; status: incomplete; issues: DR09 -->
 
-Just above the playback controls, the book's text, up to 20,000 characters of the chapter around the reading position, is in a scroll area VoiceOver calls Book content: interact with it to read the text with VoiceOver or on a braille display, whether the book is playing or paused.
+Above the playback controls, VoiceOver calls the scroll area Book content.
+It holds up to 20,000 characters around your place in the chapter.
+Interact with it to read with VoiceOver or a braille display, even while the book plays.
 The part shown always holds the reading position, keeps whole paragraphs where it can, and never begins or ends inside a word, except in a language written without spaces.
 The area doesn't scroll to the reading position, so in a long chapter the text begins up to about 10,000 characters before it.
 
@@ -239,12 +241,16 @@ When the book has left the library, as when it was removed while its reader stay
 And VoiceOver says, once focus has settled, "Could not add the bookmark: “Moby-Dick” is no longer in the library." or "Could not remove the bookmark: “Moby-Dick” is no longer in the library."
 
 ## The reader's panels
-<!-- id: reader-panels; keys: sheets, panels, headings list, bookmarks list, jump panels; src: TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/Views/Reader/BookmarkPanelView.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift -->
+<!-- id: reader-panels; keys: sheets, panels, headings list, bookmarks list, jump panels; src: TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/Views/Reader/BookmarkPanelView.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Views/Reader/SleepTimerView.swift -->
+
+Close Headings or the Sleep Timer and VoiceOver returns to the control you left, or to Play if the control has gone.
 
 ### Show Headings
 <!-- id: reader-show-headings; keys: heading list, Actions menu, Skip Section, Include Section, Show levels, level filter; src: TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift -->
 
-The reader's panels: in Show Headings, each heading's row offers Go To and Skip Section, or Include Section, among its actions in VoiceOver's Actions menu (VO-Command-Space), as its context menu does, and its hint says "Goes to this heading and closes the list."
+VoiceOver starts on the current heading, or the first if none is current.
+Each row offers Go To and Skip Section or Include Section in its context menu and VoiceOver's Actions menu (VO-Command-Space).
+Its hint says "Goes to this heading and closes the list."
 The level filter, Show levels, offers Level 1, Levels 1 to 2, and so on, and All levels.
 
 ### Show Bookmarks

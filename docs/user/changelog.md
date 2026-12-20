@@ -89,6 +89,13 @@ Older versions hide caption books and can undo changes you sync, such as deletin
 - Changing how long to keep [original audio](editing-audio.md#the-original-audio) could erase older originals while you were still choosing the number of days.
   In a synced library, originals from version 0.6.4 or earlier now stay until you save the audio again or choose how long to keep that book's original.
 
+### VoiceOver on the Mac and iPhone
+
+- When you open a window or sheet, VoiceOver should go just once to the control you need, such as Play when you open a book.
+  If VoiceOver gets there on its own, TextMouth leaves it there.
+- On the Mac, closing Headings or the Sleep Timer brings VoiceOver back to where it was in the [reader](reader-windows.md).
+  If that control has gone, VoiceOver goes to Play.
+
 ### Listening, typing and recording on the iPhone
 
 - Choose separate forward and backward steps for text and audio under Navigation.

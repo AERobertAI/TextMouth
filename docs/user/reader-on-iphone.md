@@ -5,9 +5,13 @@ Part of [TextMouth's documentation](../../README.md).
 The Mac's reader windows are in [Reader windows](reader-windows.md); this page says how the iPhone's reader is laid out and what VoiceOver reads there.
 
 ## What VoiceOver passes, in order
-<!-- id: iphone-reader-order; keys: swipe order, controls, Book Actions, skips hidden, timer under Play; src: TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Phone/PhoneReaderState.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift -->
+<!-- id: iphone-reader-order; keys: swipe order, controls, Book Actions, skips hidden, timer under Play; src: TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Phone/PhoneReaderState.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneHeadingsSheet.swift -->
 
-After Back and the title, VoiceOver passes these, one swipe each:
+When you open a book, VoiceOver goes to Play once the controls are ready.
+When you open Headings, it goes to the current heading or, if that heading isn't listed, the first one.
+If you used the Headings button, closing the sheet takes you back to it.
+
+If you start at Back and swipe past the title, VoiceOver passes these, one swipe each:
 
 - Book content.
 - Skip backward, Play, and Skip forward.
@@ -60,7 +64,7 @@ It is the main area of the screen, about twelve lines by default (see Settings f
 - While the book plays, a new passage replaces the text about every 10 seconds, under the same rules.
 
 ## Book Actions and the Sleep Timer
-<!-- id: iphone-reader-book-actions; keys: menu, Sleep Timer, Reset Timer, Cancel Timer, shake, Search in Book, Voice, focus; src: TextMouth/Phone/PhoneImportWording.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneControlDescription.swift, TextMouth/Phone/PhoneShakeRestart.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Phone/PhoneReaderState.swift -->
+<!-- id: iphone-reader-book-actions; keys: menu, Sleep Timer, Reset Timer, Cancel Timer, shake, Search in Book, Voice, focus; src: TextMouth/Phone/PhoneImportWording.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneControlDescription.swift, TextMouth/Phone/PhoneShakeRestart.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Phone/PhoneReaderState.swift, TextMouth/Platform/iOS/Views/Reader/PhoneSearchSheet.swift -->
 
 - Book Actions is a menu: double tap it, then choose Search in Book, Sleep Timer, Voice, Book Info, or Export this book.
   Each opens its sheet, and when the sheet closes, VoiceOver's focus returns to Book Actions.
@@ -69,7 +73,9 @@ It is the main area of the screen, about twelve lines by default (see Settings f
 - Speak Info and Speak Full Info are the menu's last two items, for every book, and are also actions of the Book Actions button: swipe up or down on it to one of them, then double tap.
   Each says the book's summary and opens nothing.
   With VoiceOver on, it speaks behind VoiceOver's own speech while the book goes on playing; with VoiceOver off, it speaks in TextMouth's voice, with the book paused until the summary ends (see Speak Info on the iPhone in [Letter keys and Speak Info](library-typing-and-speak-info.md)).
-- Search in Book has two switches after its status line, Match Case and Use regular expression, both off until you turn them on; each change searches again.
+- Search in Book opens on the Search text field.
+  After the status line are two switches, Match Case and Use regular expression.
+  Both start off, and each change searches again.
   In a text book, Display after them chooses whether each result says its place as a percentage, a time or, where the book has several pages, a page.
   It starts at Percentage each time you open the sheet.
 - VoiceOver's rotor lists the headings in Headings, the results in Search in Book and the bookmarks in Bookmarks.

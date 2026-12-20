@@ -14,6 +14,28 @@ Each test skips unless `TEXTMOUTH_VOICEOVER_PROBE` is 1.
 `run-ios-ui-tests.py` hands that variable to the test runner on a GitHub runner only, and a Python test fails if any other tracked file names the key or the variable.
 A test also leaves VoiceOver alone when it is on already, and turns it off in a teardown added before it turns it on.
 
+## Testing where VoiceOver lands
+<!-- id: testing-voiceover-arrival; keys: B104, VoiceOverArrivalTests, VoiceOverLandingTests, PhoneValueRowTests, focus, retry, silent landing; src: TextMouthProductionTests/VoiceOverArrivalTests.swift, TextMouthProductionTests/VoiceOverLandingTests.swift, TextMouthiOSTests/PhoneValueRowTests.swift, TextMouth/Services/VoiceOverArrival.swift, Scripts/test/areas.conf, project.yml -->
+
+A landing tells the app where VoiceOver went.
+It does not prove that VoiceOver spoke.
+A silent landing on the requested control ends the wait just as a spoken one does.
+
+The [arrival rules](../architecture/state/windows-sheets.md#where-voiceover-lands) can be tested without turning VoiceOver on.
+
+- `VoiceOverArrivalTests` runs on both platforms and tries every order of up to six events.
+  A clock and a recorder check when the app asks, including when the first system landing comes after the request.
+  A repeat on the same control must leave a retry possible.
+  A move to a different control after that landing must cancel it.
+- On the Mac, `VoiceOverLandingTests` uses windows that never appear.
+  It checks Play in a background reader, a return to a sheet's opener and repeated landings on the same segment through different AppKit objects.
+  The Mac's `accessibility` area includes both classes.
+- On the iPhone, `PhoneValueRowTests` checks that the right sheet is in front, that Back cannot pass for a list row and that a paragraph counts as a landing in its web view.
+
+On a GitHub runner, check the words separately from the destination.
+Listen before moving VoiceOver to check its place, since the move itself can interrupt speech.
+Record a missing, repeated or cut-off reading even if the final control is right.
+
 ## What works on a runner
 <!-- id: voiceover-tests-what-works; keys: VoiceOverProbeUITests, VoiceOverMacProbeUITests, Navigation Style, XCTDaemonErrorDomain, FR78; src: TextMouthiOSUITests/VoiceOverProbeUITests.swift, TextMouthiOSUITests/VoiceOverProbeRecord.swift, Scripts/agents/probes/VoiceOverMacProbeUITests.swift, Scripts/agents/probes/voiceover-mac/VoiceOverMacProbe.yml, Scripts/agents/probes/voiceover-service-probe.swift; status: incomplete; issues: FU42 -->
 
@@ -29,7 +51,7 @@ A test also leaves VoiceOver alone when it is on already, and turns it off in a 
   `moveIn` and `moveOut` work there.
 - Every call is written as it returns, on a line that begins `VOPROBE` in `ios-ui.log` or the Mac job's log, and is bounded by a budget, so a call that never returns still leaves its record.
 
-Not done: a Mac test with a book open, so that VoiceOver starts in the book, and the rest of Formatted Text's focus tests.
+The Mac probe above opens the Library, so it cannot check what VoiceOver says on Play in a reader.
 The research page holds the runs and the times.
 
 ## The formatted text tests
@@ -70,11 +92,12 @@ The page marks a paragraph only while the book rests, since a mark that went wit
 - The service moves VoiceOver and reads its words, and has no call for a double tap or the two-finger double tap, so a paragraph's press, a part button's press, and Play from VoiceOver's place stay hand checks; the links test uses the element's own double tap instead.
 
 ## Folder Settings and Feed Settings
-<!-- id: folder-settings-voiceover-tests; keys: FR87, focus, Done, Back, Feed Info; src: TextMouthiOSUITests/PhoneFolderSettingsVoiceOverUITests.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift; status: incomplete; issues: B104 -->
+<!-- id: folder-settings-voiceover-tests; keys: FR87, focus, Done, Back, Feed Info; src: TextMouthiOSUITests/PhoneFolderSettingsVoiceOverUITests.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift -->
 
 `PhoneFolderSettingsVoiceOverUITests` needs the probe and sound permissions because it turns on VoiceOver and types during setup.
 Both tests check the bottom button before the row, so a failure at Done can leave the row untested.
-After Done from the bottom button, VoiceOver can land on Back (B104).
+Check that Done returns VoiceOver to the button or row that opened the sheet.
+A landing on Back alone does not establish where VoiceOver ended up.
 The log prefixes are `VOPROBE folder-settings` and `VOPROBE feed-settings`.
 
 ## How an import ends, under VoiceOver

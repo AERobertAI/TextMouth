@@ -238,7 +238,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   `PhoneFormattedFocusWatcher` reads where VoiceOver is from the frame of the element it focused, and from the page's own `focusin`.
   There are three answers: in the text, outside it (also while a sheet covers the reader), and unknown, in which the view holds still.
   `FORMATTED_FOCUS` logs the block, with `by=point` when it was read from a frame.
-  `PhoneReaderModel.goToSpokenPassage` waits 0.35 seconds so the closing Book Actions menu doesn't take focus back, and only for the same book.
+  [Go to Spoken Passage](platforms-phone-reader.md#book-content-and-the-magic-tap) lets Book Actions finish closing before it moves the page.
 - Pressing a paragraph while the book is paused plays from its start: on the Mac a double click or VoiceOver's press, on the iPhone every click with VoiceOver on and a second tap within 0.4 seconds (an estimate) without it.
   On the iPhone it plays through `PhoneReaderModel.listen`, Listen from Here's way in, so the book counts as opened.
 - A focus asked for while a page loads waits in `focusWhenReady`, with the view outside the text that held the keyboard when it was asked (B57).
@@ -246,7 +246,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   `FormattedTextView.keyboardHolder(outside:)` and `windowIsActive` answer on the Mac.
   Control-Tab to the controls (`ReaderBookContent.moveFocusToControls`) drops it by `focusWentElsewhere()`, and so does each landing of VoiceOver outside the text on the iPhone (`PhoneFormattedFocusWatcher`), which has no keyboard holder to ask.
   `owesFocus` counts a waiting focus as focus in the text, so Control-Tab pressed twice during a load goes in and out.
-- Known limits of B57: a move between SwiftUI controls that share one hosting view is not seen on the Mac, and on the iPhone a Book Actions menu that returns focus later than the 0.35 seconds of Go to Spoken Passage's wait would lose a focus waiting for a load.
+- On the Mac, the keyboard check cannot see a move between SwiftUI controls that share a hosting view.
 - Each iPhone reader has its own view and coordinator (`.id` of the reader), so a book that takes the screen's place never gets the last book's page.
 - `FormattedTextVoiceOverUITests` ran on GitHub's iPhone simulator with Xcode's VoiceOver service (see [Testing VoiceOver](../developer/testing-voiceover.md#the-formatted-text-tests)).
   VoiceOver stayed on its paragraph for 10 seconds of playing, and its moves into and out of the text reached the app, so the view followed and then stopped.
