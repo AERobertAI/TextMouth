@@ -4321,9 +4321,11 @@ enum FileImportService {
     ///
     /// The walk and every check run with dataless files left in the cloud
     /// (FR02). A folder that cannot be listed without downloading is passed
-    /// over, and a package whose folder, record, removal marker, or book file
-    /// is in the cloud is neither adopted nor rewritten: it is counted in
-    /// `skips`, and adopted at a launch that finds it on this Mac. A package
+    /// over, and a package whose folder, record, or removal marker is in the
+    /// cloud, or whose book file can't be looked for without a download, is
+    /// neither adopted nor rewritten: it is counted in `skips`, and adopted at
+    /// a launch that finds it on this Mac. A book file that is there, only not
+    /// downloaded, keeps no package out. A package
     /// holding a duplicate question's marker is likewise counted, and not
     /// recorded in `unanswered`, while its folder or the marker is in the
     /// cloud, where another Mac sharing the library may still be asking its
@@ -4572,8 +4574,9 @@ enum FileImportService {
     /// record cannot be read, its book was taken out with Remove from Library
     /// Only, or it has no book file.
     /// - Throws: a download refusal (`DatalessFiles.isDownloadRefusal`) when
-    ///   the package, its record, its removal marker, or its book file is in
-    ///   the cloud (FR02), so nothing is decided about the package.
+    ///   the package, its record, or its removal marker is in the cloud, or
+    ///   its book file can't be looked for without a download (FR02), so
+    ///   nothing is decided about the package.
     private static func orphanedBook(
         in url: URL,
         libraryDirectory libraryDir: URL,
