@@ -99,8 +99,8 @@ final class VoiceOverArrivalTests: XCTestCase {
     func testRetryRechecksTheSystemAndFinishesOnceOnBothPlatforms() {
         XCTAssertEqual(VoiceOverArrival.macRetryDelay, 1.2)
         XCTAssertEqual(VoiceOverArrival.phoneRetryDelay, 2)
-        let origin = VoiceOverArrival.Landing.other(ObjectIdentifier(NSString.self))
-        let third = VoiceOverArrival.Landing.other(ObjectIdentifier(NSNumber.self))
+        let origin = VoiceOverArrival.Landing.other(1)
+        let third = VoiceOverArrival.Landing.other(2)
         for delay in [VoiceOverArrival.macRetryDelay, VoiceOverArrival.phoneRetryDelay] {
             for position in [nil, .target, .title, origin, third] {
                 let record = Clock()
@@ -133,7 +133,7 @@ final class VoiceOverArrivalTests: XCTestCase {
             switch stop {
             case .cancel: wait.cancel()
             case .target: wait.landed(.target)
-            case .other: wait.landed(.other(ObjectIdentifier(NSString.self)))
+            case .other: wait.landed(.other(1))
             default: break
             }
             record.fireAll()
@@ -145,7 +145,7 @@ final class VoiceOverArrivalTests: XCTestCase {
     @MainActor
     func testFirstFlickAfterAnUnpromptedRequestCancelsTheRetry() {
         for notified in [false, true] {
-            let position = VoiceOverArrival.Landing.other(ObjectIdentifier(NSString.self))
+            let position = VoiceOverArrival.Landing.other(1)
             let clock = Clock()
             let wait = clock.wait(retry: 2, position: position)
             wait.begin(at: nil, patience: 1.5, immediately: true)
@@ -313,7 +313,7 @@ final class VoiceOverArrivalTests: XCTestCase {
             let wait = clock.wait(retry: 2, reveal: row.whenShown)
             wait.begin(at: .title, patience: 1.5)
             XCTAssertTrue(clock.delays.isEmpty)
-            if moved { wait.landed(.other(ObjectIdentifier(NSString.self))) }
+            if moved { wait.landed(.other(1)) }
             row.isShown = true
             XCTAssertEqual(clock.delays, moved ? [] : [2])
             clock.fireAll()
@@ -354,7 +354,7 @@ final class VoiceOverArrivalTests: XCTestCase {
             switch ending {
             case .target: wait.landed(.target)
             case .cancel: wait.cancel()
-            case .other: wait.landed(.other(ObjectIdentifier(NSString.self)))
+            case .other: wait.landed(.other(1))
             default: break
             }
             clock.fireAll()
@@ -445,8 +445,8 @@ final class VoiceOverArrivalTests: XCTestCase {
             case .ready: return arrival.placeIsReady()
             case .target: return arrival.voiceOverLanded(.target)
             case .title: return arrival.voiceOverLanded(.title)
-            case .other: return arrival.voiceOverLanded(.other(ObjectIdentifier(NSString.self)))
-            case .third: return arrival.voiceOverLanded(.other(ObjectIdentifier(NSNumber.self)))
+            case .other: return arrival.voiceOverLanded(.other(1))
+            case .third: return arrival.voiceOverLanded(.other(2))
             case .cancel:
                 arrival.cancel()
                 return false

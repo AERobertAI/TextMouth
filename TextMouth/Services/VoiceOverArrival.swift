@@ -13,9 +13,10 @@ struct VoiceOverArrival: Equatable, Sendable {
     static let phoneRetryDelay: TimeInterval = 2
 
     /// The title can arrive late, even after a successful request is on its way. A different control
-    /// from the one the system chose is evidence that the listener has moved.
+    /// from the one the system chose is evidence that the listener has moved. Controls are told apart by
+    /// their elements' `hash`: AppKit hands out a new object, equal to the last, at each landing on a segment.
     enum Landing: Equatable, Sendable {
-        case target, title, other(ObjectIdentifier)
+        case target, title, other(Int)
     }
 
     private var isReady = false

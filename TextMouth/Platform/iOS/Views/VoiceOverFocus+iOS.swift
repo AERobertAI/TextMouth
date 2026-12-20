@@ -280,7 +280,7 @@ final class VoiceOverLanding: NSObject {
     static func position(_ element: NSObject, for target: Target) -> VoiceOverArrival.Landing {
         if target.holds(element) { return .target }
         if isTitle(element) { return .title }
-        return .other(ObjectIdentifier(element))
+        return .other(element.hash)
     }
 
     /// Follow UIKit's accessibility containers to the first view. SwiftUI's elements need not

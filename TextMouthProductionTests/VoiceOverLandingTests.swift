@@ -56,6 +56,24 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertEqual(moves, [], "VoiceOver was moved though it had landed on the control")
     }
 
+    /// AppKit makes a new object for a segment each time it is asked for one. As Headings opens, VoiceOver lands on
+    /// "Duration" three times, through three objects (rounds 3 and 4): that is one control, not the listener moving on.
+    func testEveryObjectForOneSegmentIsTheSameControl() throws {
+        let place = Place()
+        defer { place.window.close() }
+        let segments = NSSegmentedControl(labels: ["Duration", "Level"], trackingMode: .selectOne, target: nil, action: nil)
+        place.window.contentView?.addSubview(segments)
+        func landing(on index: Int) throws -> (element: NSObject, at: VoiceOverArrival.Landing) {
+            let element = try XCTUnwrap(segments.cell?.accessibilityChildren()?[index] as? NSObject)
+            return (element, VoiceOverLanding.position(element, target: place.marked, in: place.window))
+        }
+        let first = try landing(on: 0)
+        let again = try landing(on: 0)
+        XCTAssertFalse(first.element === again.element, "AppKit keeps its segments' objects now, so this test shows nothing")
+        XCTAssertEqual(first.at, again.at, "The same segment passed for another control")
+        XCTAssertNotEqual(first.at, try landing(on: 1).at)
+    }
+
     /// The marked control comes into a window VoiceOver is already in, as Play does when a book has loaded: no landing
     /// of VoiceOver's own will follow, so it is asked at once.
     func testAControlThatComesUnderVoiceOverIsAskedForAtOnce() {

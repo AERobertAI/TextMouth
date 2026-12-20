@@ -372,7 +372,7 @@ final class VoiceOverLanding: NSObject {
         // VoiceOver can already be in the window when the control comes.
         var initial: VoiceOverArrival.Landing?
         if Self.isFront(window), let last = lastLanding, last.window.element === window {
-            initial = last.element.element.map { Self.position($0, target: found, in: window) }
+            initial = (last.element.element as? NSObject).map { Self.position($0, target: found, in: window) }
         }
         let wait = VoiceOverWait(
             retryDelay: VoiceOverArrival.macRetryDelay,
@@ -406,10 +406,10 @@ final class VoiceOverLanding: NSObject {
     }
 
     /// AppKit identifies the window title separately from its controls.
-    private static func position(_ element: AnyObject, target: Any, in window: NSWindow) -> VoiceOverArrival.Landing {
+    static func position(_ element: NSObject, target: Any, in window: NSWindow) -> VoiceOverArrival.Landing {
         if isSame(element, target) { return .target }
         if let title = window.accessibilityTitleUIElement(), isSame(element, title) { return .title }
-        return .other(ObjectIdentifier(element))
+        return .other(element.hash)
     }
 
     /// VoiceOver landed on `element`: its window's arrival hears of it. A control's cell, which is what VoiceOver lands
