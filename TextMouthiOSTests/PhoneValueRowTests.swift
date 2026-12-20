@@ -75,6 +75,15 @@ final class PhoneValueRowTests: XCTestCase {
         XCTAssertFalse(VoiceOverLanding.isTitle(title))
     }
 
+    /// The filter picker is an existing arrival target. Ordinary choice buttons never start a new one.
+    func testFilterStartsOnTheChoiceRowWithoutChangingOtherPickers() {
+        let preset = AudioFilterPreset(id: UUID(), name: "Quieter", chain: "volume=-6dB")
+        let filter = AudioEditorFilterSheet.filterPicker([preset], selection: .constant(preset.id))
+        XCTAssertTrue(filter.phoneRow.startsOnRow)
+        let ordinary = ChoicePicker("Choice", selection: .constant(1), choices: [LabeledChoice(id: 1, label: "One")])
+        XCTAssertFalse(ordinary.phoneRow.startsOnRow)
+    }
+
     // MARK: - Fixtures
 
     /// A narrow phone's row, in points: a Form's rows are inset from the

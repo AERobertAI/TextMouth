@@ -69,9 +69,15 @@ struct ChoicePicker<Value: Hashable>: View {
 
     /// A re-read must wait until the list is gone to present its question.
     private var asksForConfirmation = false
+    /// Opt in only when this row is the existing opening control of its parent sheet.
+    private var startsOnRow = false
 
     /// A list with explicit identities, including the Library Root's nil ID.
-    init(_ label: String, selection: Binding<Value>, choices: [LabeledChoice<Value>], spokenValue: String? = nil) {
+    init(
+        _ label: String, selection: Binding<Value>, choices: [LabeledChoice<Value>],
+        spokenValue: String? = nil, startsOnRow: Bool = false
+    ) {
+        self.startsOnRow = startsOnRow
         self.label = label
         self.selection = selection
         name = { id in choices.first { $0.id == id }?.label ?? "" }
@@ -107,7 +113,7 @@ struct ChoicePicker<Value: Hashable>: View {
         return PhoneChoiceRow(
             title: label, value: name(selected), choices: { options(selected) },
             selected: .some(selected), spokenValue: spokenValue,
-            waitsForDismissal: asksForConfirmation
+            waitsForDismissal: asksForConfirmation, startsOnRow: startsOnRow
         ) { selection.wrappedValue = $0 }
     }
     #endif

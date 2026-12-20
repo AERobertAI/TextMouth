@@ -17,6 +17,7 @@ struct PhoneChoiceRow<ID: Hashable>: View {
     let selected: ID?
     var spokenValue: String? = nil
     var waitsForDismissal = false
+    var startsOnRow = false
     let onChoose: (ID) -> Void
 
     @State private var isChoosing = false
@@ -38,6 +39,15 @@ struct PhoneChoiceRow<ID: Hashable>: View {
     /// Let iOS choose where to start. Choosing, cancelling and swiping the
     /// sheet away all return to this button after its value has updated.
     var body: some View {
+        if startsOnRow {
+            button.accessibilityIdentifier(voiceOverFocusID).voiceOverLands(on: Focus.button, $focus)
+        } else {
+            button
+        }
+    }
+
+    /// The parent may target this button. The new list it presents still opens under iOS control.
+    private var button: some View {
         Button {
             isChoosing = true
         } label: {
