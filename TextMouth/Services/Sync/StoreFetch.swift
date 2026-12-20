@@ -89,6 +89,24 @@ struct StoreFetch: Sendable {
 
     // MARK: Fetching
 
+    /// Remove Download marks a file away before removing it. After a stop
+    /// the bytes left there may be the backed-up file or a later local save.
+    private enum Destination {
+        case install, present, changedHere
+    }
+
+    /// Only replace a file whose bytes are known to be the previous version.
+    /// A read failure stops the fetch without treating the file as missing.
+    private static func destination(
+        _ url: URL, for file: StoreManifest.File, replacing previous: String?
+    ) throws -> Destination {
+        guard FileManager.default.fileExists(atPath: url.path) else { return .install }
+        if file.role == "record" { return .present }
+        let digest = try FileDigest.sha256(of: url)
+        if digest == file.sha256 { return .present }
+        return digest == previous ? .install : .changedHere
+    }
+
     /// Fetches the files of the package at `package` that aren't here yet.
     ///
     /// `progress` is told, after each file, how many files and bytes are here, and the totals, which the
@@ -123,7 +141,8 @@ struct StoreFetch: Sendable {
         pointer.files = manifest.files.map { file in
             let here = hereAlready.contains(file.path)
             let known = pointer.files.first { $0.path == file.path }
-            return StorePointer.File(path: file.path, sha256: file.sha256, size: file.size, modified: known?.modified ?? 0, onThisDevice: here)
+            // Keep the previous digest until the file lands, even across a failed fetch.
+            return StorePointer.File(path: file.path, sha256: known?.sha256 ?? file.sha256, size: file.size, modified: known?.modified ?? 0, onThisDevice: here)
         }
         try Self.write(pointer, in: package)
 
@@ -135,15 +154,19 @@ struct StoreFetch: Sendable {
             let existing = pointer.files.firstIndex { $0.path == file.path }
             if let existing, pointer.files[existing].onThisDevice { continue }
             let destination = package.appendingPathComponent(file.path)
-            // The device's own record stays as it is. Any other file already there is present only if its digest is the
-            // manifest's; otherwise it is the old version, and the new one is fetched over it.
-            let there = FileManager.default.fileExists(atPath: destination.path)
-            let isWhole = there && (file.role == "record" || (try? FileDigest.sha256(of: destination)) == file.sha256)
-            if !isWhole {
+            let previous = existing.map { pointer.files[$0].sha256 }
+            var state = try Self.destination(destination, for: file, replacing: previous)
+            if state == .install {
                 let staged = try await stage(file, from: bookFolder)
-                try Self.moveIn(staged, to: destination)
+                defer { try? FileManager.default.removeItem(at: staged) }
+                // A download may have taken minutes. Recheck before replacing anything.
+                state = try Self.destination(destination, for: file, replacing: previous)
+                if state == .install { try Self.moveIn(staged, to: destination) }
             }
-            let entry = StorePointer.File(path: file.path, sha256: file.sha256, size: file.size, modified: Self.modified(destination), onThisDevice: true)
+            // Like StoreUpdatePlan, keep the manifest digest but no matching
+            // time for a local edit. The next backup must hash it even at the same size.
+            let modified = state == .changedHere ? 0 : Self.modified(destination)
+            let entry = StorePointer.File(path: file.path, sha256: file.sha256, size: file.size, modified: modified, onThisDevice: true)
             if let existing { pointer.files[existing] = entry } else { pointer.files.append(entry) }
             // The pointer follows each file, so a stop leaves the next fetch where this one was.
             try Self.write(pointer, in: package)

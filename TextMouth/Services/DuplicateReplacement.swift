@@ -506,10 +506,17 @@ enum DuplicateReplacement {
         /// The names at the top of the new package before anything was
         /// carried into it.
         let namesBefore: Set<String>
-        /// The new copy read again in the old copy's braille file
-        /// characters, with its files as its import wrote them; nil when it
-        /// was not read again.
+        /// The files the re-read wrote, and the import's original record
+        /// even when the replacement needs no re-read.
         fileprivate let copyReadAgain: CopyReadAgain?
+        fileprivate let originalRecord: PackageFileBeforeInstall
+        fileprivate var committedRecordDigest: String?
+
+        /// The commit writes the record a second time, under the kept ID.
+        /// Capture that write before the marker or index can fail.
+        mutating func noteRecordWritten(_ bytes: Data) {
+            committedRecordDigest = FingerprintHasher.md5.digestOfData(bytes)
+        }
 
         /// Puts the new package back as its import published it, as a
         /// replacement that could not be committed must leave it: moved back
@@ -521,7 +528,11 @@ enum DuplicateReplacement {
         func undo() {
             DuplicateReplacement.undo(publishedAt: publishedAt, movedTo: movedTo, namesBefore: namesBefore)
             // Once the package is back where its files were kept.
-            copyReadAgain?.putBack()
+            if let copyReadAgain {
+                copyReadAgain.putBack(committedRecordDigest: committedRecordDigest)
+            } else if let committedRecordDigest {
+                originalRecord.putBack(overDigest: committedRecordDigest, of: book, logTag: DuplicateReplacement.undoneLogTag)
+            }
         }
     }
 
@@ -609,6 +620,7 @@ enum DuplicateReplacement {
             try readCopyAgain(copy, as: $0, access: access)
         }
         let newCopy = readAgain?.copy ?? copy
+        let originalRecord = readAgain?.record ?? PackageFileBeforeInstall(TextMouthPaths.bookInfoPath(in: publishedAt))
         // Whatever fails from here puts the copy's files back as its import
         // wrote them, after the catch below has undone what was carried in.
         var isPrepared = false
@@ -660,7 +672,8 @@ enum DuplicateReplacement {
             publishedAt: publishedAt,
             movedTo: movedTo,
             namesBefore: namesBefore,
-            copyReadAgain: readAgain
+            copyReadAgain: readAgain,
+            originalRecord: originalRecord
         )
     }
 
@@ -1342,11 +1355,9 @@ enum DuplicateReplacement {
             choice = .textEncoding(option)
         }
         // The files the re-read writes, as the import wrote them.
-        let filesBefore = [
-            MarkdownCacheService.cacheURL(for: copy),
-            TextMouthPaths.contentIndexPath(in: copy.tmbDirectory),
-            TextMouthPaths.bookInfoPath(in: copy.tmbDirectory),
-        ].map { PackageFileBeforeInstall($0) }
+        let text = PackageFileBeforeInstall(MarkdownCacheService.cacheURL(for: copy))
+        let index = PackageFileBeforeInstall(TextMouthPaths.contentIndexPath(in: copy.tmbDirectory))
+        let record = PackageFileBeforeInstall(TextMouthPaths.bookInfoPath(in: copy.tmbDirectory))
         let reread = LibraryViewModel.rereadText(
             of: copy, as: choice, access: access, isOpenInReader: { _ in false }
         )
@@ -1361,7 +1372,13 @@ enum DuplicateReplacement {
             // a re-read's commit: the new text's analysis, and the choice.
             var readCopy = copy
             update.summary?.apply(to: &readCopy)
-            return CopyReadAgain(copy: readCopy, filesBefore: filesBefore)
+            // Capture the metadata writes now, before preparation can fail
+            // or move the package. The text digest comes from the writer.
+            return CopyReadAgain(
+                copy: readCopy, text: text, index: index, record: record,
+                indexDigest: try? access.hasher.digestOfFile(index.url),
+                recordDigest: try? access.hasher.digestOfFile(record.url)
+            )
         }
     }
 
@@ -1397,26 +1414,17 @@ enum DuplicateReplacement {
         /// The new copy as its package now records it: read as the old copy
         /// is, with the new text's analysis.
         let copy: Book
-        /// content.md, contentIndex.json, and bookInfo.json as the import
-        /// wrote them, before the copy was read again.
-        let filesBefore: [PackageFileBeforeInstall]
+        /// The import's files and the digests of the writes that replaced them.
+        let text, index, record: PackageFileBeforeInstall
+        let indexDigest, recordDigest: String?
 
-        /// Puts back, with its bytes and dates, each of the copy's files
-        /// written since it was kept: by the re-read, or by a commit of the
-        /// replacement's record that failed after it, so the new package is
-        /// as its import published it. Called with the package where its
-        /// import published it, where the files were kept. What cannot be put
-        /// back is logged, and nothing is put back when a file the re-read
-        /// wrote over could not be kept (`PackageFileBeforeInstall.putBack`).
-        func putBack() {
-            // Each file's stamp now stands for the write to undo, so a file
-            // written since is put back, and one never written is left.
-            PackageFileBeforeInstall.putBack(
-                filesBefore.map { (file: $0, written: FileStamp(of: $0.url)) },
-                of: copy,
-                after: "the replacement", // l10n: no (log-only: the debug log's wording)
-                logTag: DuplicateReplacement.undoneLogTag
-            )
+        /// The package is back at its original location. Undo only the
+        /// writes we can identify, including a later commit of the record.
+        func putBack(committedRecordDigest: String? = nil) {
+            let tag = DuplicateReplacement.undoneLogTag
+            index.putBack(overDigest: indexDigest, of: copy, logTag: tag)
+            record.putBack(overDigest: committedRecordDigest ?? recordDigest, of: copy, logTag: tag)
+            text.putBack(overDigest: copy.textCacheFingerprint?.cache.digest, of: copy, logTag: tag)
         }
     }
 }

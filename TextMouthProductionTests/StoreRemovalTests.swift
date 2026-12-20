@@ -581,6 +581,35 @@ final class StoreRemovalTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: world.file("book.txt")), text)
     }
 
+    /// Stop before the first deletion, then edit the file that the pointer
+    /// calls away. Even a same-size save must be seen by the next backup.
+    func testFetchAfterStoppedRemovalKeepsALaterSaveForBackup() async throws {
+        let world = try makeWorld()
+        var removal = world.removal
+        removal.checkpoint = { if $0 == .pointerWritten { throw Stop() } }
+        do {
+            _ = try await removal.removeDownload(of: world.package, bookID: bookID, mayDownload: true)
+            XCTFail("Remove Download did not stop")
+        } catch is Stop {}
+        XCTAssertTrue(StoreFetch.isMissingFiles(world.package))
+        let file = world.file("book.txt")
+        let later = Data(repeating: 66, count: text.count)
+        try later.write(to: file, options: .atomic)
+
+        let fetch = StoreFetch(folder: world.folder, storeID: world.storeID, staging: world.staging)
+        try await fetch.fetch(package: world.package)
+
+        XCTAssertEqual(try Data(contentsOf: file), later)
+        XCTAssertFalse(StoreFetch.isMissingFiles(world.package))
+        let pointer = try XCTUnwrap(StoreFetch.pointer(in: world.package))
+        XCTAssertTrue(StoreBackup.looksChanged(world.package, since: pointer))
+        let backup = StoreBackup(folder: world.folder, storeID: world.storeID, staging: world.staging)
+        let next = try backup.back(up: world.package, bookID: bookID)
+        XCTAssertEqual(next.manifest.files.first { $0.path == "book.txt" }?.sha256, try FileDigest.sha256(of: file))
+        XCTAssertNotEqual(next.manifestName, world.backup.manifestName)
+        try assertNeitherLost(world, "the earlier file is still in the sync folder")
+    }
+
     // MARK: - Through the book storage
 
     /// The storage over a synced library: the live storage answers every book, the removal goes through `remover`.

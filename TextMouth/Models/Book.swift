@@ -1671,13 +1671,15 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// Move to Library… made the book the library's own, which the record
     /// notes (`BookMetadata.movedToLibrary`, risk 4); nil keeps the note
     /// the record holds, if any.
+    /// - Returns: The exact record bytes written, even if another writer saves immediately afterwards.
+    @discardableResult
     func saveBookInfoThrowing(
         contentIndex: BookContentIndex? = nil,
         inPackageAt tmbDir: URL,
         notingMoveToLibraryAt movedToLibrary: Date? = nil
-    ) throws {
+    ) throws -> Data {
         let stored = try? StoredBookRecord.read(from: tmbDir)
-        try bookInfo(replacing: stored, contentIndex: contentIndex, notingMoveToLibraryAt: movedToLibrary)
+        return try bookInfo(replacing: stored, contentIndex: contentIndex, notingMoveToLibraryAt: movedToLibrary)
             .saveRecord(to: tmbDir)
     }
 
