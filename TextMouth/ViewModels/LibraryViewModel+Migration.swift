@@ -38,14 +38,14 @@ extension LibraryViewModel {
         var finish: (() throws -> Void)?
         if let bin = recentlyDeleted {
             do { finish = try bin.store.reconcile(&library) }
-            catch { presentAlert(error.localizedDescription) }
+            catch { presentAlert(RecentlyDeletedWording.problem(error)) }
         }
         DatalessFiles.withoutDownloading {
             repairLibrary(access: access)
         }
         if let finish, indexRecovery == nil, LibraryPersistenceService.saveAndWait(library) {
             do { try finish() }
-            catch { presentAlert(error.localizedDescription) }
+            catch { presentAlert(RecentlyDeletedWording.problem(error)) }
         }
         recentlyDeleted?.refresh(sweep: indexRecovery == nil)
     }

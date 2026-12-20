@@ -938,6 +938,7 @@ extension PhoneLibraryEditTests {
         host.audioEditActivity.beginUse(of: busy.id)
         defer { host.audioEditActivity.endUse(of: busy.id) }
         host.removeFolderAndEverything(folder)
+        XCTAssertTrue(host.errorMessage?.contains(RecentlyDeletedWording.busy) == true)
         XCTAssertEqual(host.library.books, [busy])
         XCTAssertEqual(host.library.folders, [folder])
         XCTAssertTrue(FileManager.default.fileExists(atPath: busy.tmbDirectory.path))
@@ -1000,5 +1001,23 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(host.recoverBooks([entry]), ["Recovered “Venice” in Travel. The book file was already missing."])
         XCTAssertEqual(host.bookByID(book.id)?.bookmarks, book.bookmarks)
         XCTAssertFalse(FileManager.default.fileExists(atPath: book.filePath))
+    }
+}
+
+extension PhoneLibraryEditTests {
+    /// Duplicates and single removals use the same last check after
+    /// closing a reader. A refusal names the action that can clear it.
+    func testRemovalExplainsAnOpenBookAndStorageFailures() throws {
+        let (store, book, folder) = try removalFixture(current: true)
+        let host = PhoneLibraryFixture.model(books: [book], folders: [folder])
+        host.recentlyDeleted = RecentlyDeletedBooks()
+        host.audioEditActivity.setOpenInReader(book.id, true)
+        defer { host.audioEditActivity.setOpenInReader(book.id, false) }
+        let refusal = DuplicateRemoval.remove([book.id], from: host)
+        XCTAssertFalse(refusal.succeeded)
+        XCTAssertTrue(refusal.message?.contains("open in a reader") == true, "\(refusal)")
+        XCTAssertTrue(try store.entries().isEmpty)
+        XCTAssertEqual(RecentlyDeletedWording.problem(POSIXError(.ENOSPC)), ImportFailure.outOfSpaceDescription)
+        XCTAssertTrue(RecentlyDeletedWording.problem(POSIXError(.ENOTEMPTY)).contains("Recently Deleted"))
     }
 }

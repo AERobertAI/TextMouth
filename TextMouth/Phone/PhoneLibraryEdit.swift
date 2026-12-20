@@ -232,7 +232,8 @@ extension PhoneLibraryRows {
 }
 
 /// A refusal is spoken directly before a sheet, or shown by the sheet itself.
-struct PhoneLibraryEditFailure: Error {
+struct PhoneLibraryEditFailure: LocalizedError {
+    var errorDescription: String? { message }
     let message: String
 }
 

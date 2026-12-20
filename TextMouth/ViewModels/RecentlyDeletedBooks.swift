@@ -42,7 +42,7 @@ final class RecentlyDeletedBooks: ObservableObject {
             let title = copy.record?.book.title ?? RecentlyDeletedWording.damaged
             switch result {
             case .success: removed.append(title)
-            case .failure(let error): failures.append("\(title): \(error.localizedDescription)")
+            case .failure(let error): failures.append("\(title): \(RecentlyDeletedWording.problem(error))")
             }
         }
         guard date == nil, !removed.isEmpty else { return failures }
@@ -108,13 +108,29 @@ final class RecentlyDeletedBooks: ObservableObject {
                 }
                 if generation == token { entries = rows.filter { !erasing.contains($0.id) } }
             } catch {
-                if generation == token { problem = error.localizedDescription }
+                if generation == token { problem = RecentlyDeletedWording.problem(error) }
             }
         }
     }
 }
 
 extension LibraryViewModel {
+    /// Recheck every entry point before closing a reader. In particular
+    /// a refused export must not stop a book playing behind Settings.
+    func phoneRemovalRefusal(_ book: Book) -> String? {
+        guard recentlyDeleted != nil, !book.isFeedItem else { return nil }
+        if let reason = PhoneLibraryEdit.fileRefusal(
+            for: [book], moving: false, transcribing: TranscribedBooks.shared.transcribingBookID,
+            exporting: BookExportModel.booksBeingExported, cloud: { BookCloudStates.shared.state(of: $0) }
+        ) { return reason }
+        if let reason = textEncodingChangeRefusal(of: book) { return reason }
+        if audioEditActivity.isBeingEdited(book.id) || textEditSessions.isEditing(book.id)
+            || BookManifestEditSessions.shared.isEditing(book.id) || booksBeingFreed.contains(book.id) {
+            return "\(book.title): \(RecentlyDeletedWording.busy)"
+        }
+        return nil
+    }
+
     /// Both the folder loop and all single and multiple removals use this
     /// boundary. The phone keeps packages, including cloud placeholders.
     func takePackage(_ book: Book, pending: inout [UUID]) throws {
@@ -125,15 +141,20 @@ extension LibraryViewModel {
             return
         }
         guard !book.isFeedItem, !LibraryPersistenceService.areIndexWritesSuspended else {
-            throw CocoaError(.fileWriteNoPermission)
+            throw MoveToLibraryError.libraryUnavailable
         }
         // A reader closes first. A download, render or transcription that
         // still owns the package must finish before we can move it.
-        guard !isBookBusyForSync(book.id) else { throw POSIXError(.EBUSY) }
+        if isBookOpenNow(book.id) { throw FeedDownloadInUseError(title: book.title, use: .openInReader) }
+        guard !isBookBusyForSync(book.id) else { throw PhoneLibraryEditFailure(message: RecentlyDeletedWording.busy) }
         let folderID = library.folders.first { $0.fullPath == book.folderPath }?.id
         LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
-        let id = try bin.store.put(book, folderID: folderID, retention: RecentlyDeletedBooks.retention)
-        pending.append(id)
+        do {
+            let id = try bin.store.put(book, folderID: folderID, retention: RecentlyDeletedBooks.retention)
+            pending.append(id)
+        } catch {
+            throw PhoneLibraryEditFailure(message: RecentlyDeletedWording.problem(error))
+        }
     }
 
     /// One index write for the batch. If it fails, the files and the
@@ -144,7 +165,7 @@ extension LibraryViewModel {
         guard bin.saveIndex(library) else { return }
         for id in pending {
             do { try bin.store.commit(id) }
-            catch { presentAlert(error.localizedDescription) }
+            catch { presentAlert(RecentlyDeletedWording.problem(error)) }
         }
     }
 
@@ -163,10 +184,10 @@ extension LibraryViewModel {
     func recoverBooks(_ entries: [RecentlyDeleted.Entry]) -> [String] {
         guard let bin = recentlyDeleted else { return [] }
         if let busy = StorageBoundary.shared.heldFor { return [StorageBusyError(reason: busy).localizedDescription] }
-        guard !LibraryPersistenceService.areIndexWritesSuspended else { return [CocoaError(.fileWriteNoPermission).localizedDescription] }
+        guard !LibraryPersistenceService.areIndexWritesSuspended else { return [MoveToLibraryError.libraryUnavailable.localizedDescription] }
         guard !entries.contains(where: { bin.erasing.contains($0.id) }) else { return [PhoneLibraryEditWording.changed] }
         do { try settleRemovals(entries, in: bin) }
-        catch { bin.refresh(); return [error.localizedDescription] }
+        catch { bin.refresh(); return [RecentlyDeletedWording.problem(error)] }
         var reports: [String] = []
         var restored: [UUID] = []
         var proposed = library
@@ -185,14 +206,14 @@ extension LibraryViewModel {
                 let result = RecentlyDeletedWording.recovered(title, in: destination)
                 reports.append(entry.missingFile ? SentenceWording.joined([result, RecentlyDeletedWording.missing]) : result)
                 LibraryPersistenceService.saveBookInfo(for: book, asMerged: true)
-            } catch { reports.append("\(title): \(error.localizedDescription)") }
+            } catch { reports.append("\(title): \(RecentlyDeletedWording.problem(error))") }
         }
         if !restored.isEmpty {
             library = proposed
             if bin.saveIndex(library) {
                 for id in restored {
                     do { try bin.store.finish(id) }
-                    catch { reports.append(error.localizedDescription) }
+                    catch { reports.append(RecentlyDeletedWording.problem(error)) }
                 }
             }
         }
@@ -207,7 +228,7 @@ extension LibraryViewModel {
     func eraseConfirmed(_ copies: [RecentlyDeleted.Entry]) async -> [String] {
         guard let bin = recentlyDeleted else { return [] }
         do { try settleRemovals(copies, in: bin) }
-        catch { bin.refresh(); return [error.localizedDescription] }
+        catch { bin.refresh(); return [RecentlyDeletedWording.problem(error)] }
         let messages = await bin.erase(copies)
         bin.refresh()
         return messages

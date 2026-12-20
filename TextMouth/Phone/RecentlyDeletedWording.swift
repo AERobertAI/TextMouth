@@ -44,6 +44,21 @@ enum RecentlyDeletedWording {
         InterfaceText.line("recent.damaged", "Damaged Book")
     }
 
+    static var busy: String {
+        // Translators: An editor or background job still needs the book.
+        InterfaceText.line("recent.busy", "This book is in use. Try again when you’ve finished working with it.")
+    }
+
+    /// Avoid filenames such as removing.json in speech and braille.
+    static func problem(_ error: Error) -> String {
+        if ImportFailure.isOutOfSpace(error) { return ImportFailure.outOfSpaceDescription }
+        if let refusal = error as? MoveToLibraryError { return refusal.localizedDescription }
+        if let refusal = error as? StorageBusyError { return refusal.localizedDescription }
+        if error is DecodingError { return damaged }
+        // Translators: A storage failure while listing, moving or erasing removed books.
+        return InterfaceText.line("recent.access", "TextMouth can’t access the files in Recently Deleted. Try again later.")
+    }
+
     static var missing: String {
         // Translators: Recently Deleted can return the library row and notes, but the book file was absent before removal.
         InterfaceText.line("recent.missing", "The book file was already missing.")

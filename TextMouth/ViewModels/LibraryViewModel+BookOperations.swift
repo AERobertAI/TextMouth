@@ -179,7 +179,7 @@ extension LibraryViewModel {
         // Leave a refused book open. Close the others before reading
         // their rows, since a reader saves its place as it closes.
         let allowed = books.filter { book in
-            if let refusal = removalRefusalWhileMoving(book) {
+            if let refusal = removalRefusalWhileMoving(book) ?? (deletingPackages ? phoneRemovalRefusal(book) : nil) {
                 failures.append(refusal)
                 return false
             }
@@ -229,7 +229,8 @@ extension LibraryViewModel {
         )
         let completion = Self.removalCompletion(removed, mode: mode, kept: kept, retained: !pending.isEmpty)
         guard !failures.isEmpty else { return .success(completion) }
-        let report = [completion, mode.failureMessage(failures)].compactMap { $0 }
+        let failureMode: RemovalMode = recentlyDeleted == nil ? mode : .keepFiles
+        let report = [completion, failureMode.failureMessage(failures)].compactMap { $0 }
         return .failure(report.joined(separator: "\n\n"))
     }
 

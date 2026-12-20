@@ -160,6 +160,10 @@ extension LibraryViewModel {
         var pending: [UUID] = []
         var failures: [String] = []
         for original in booksToRemove {
+            if let refusal = phoneRemovalRefusal(original) {
+                failures.append(refusal)
+                continue
+            }
             readerCloser(original.id)
             // Closing the reader can advance the place we are keeping.
             guard let book = bookByID(original.id) else { continue }
@@ -192,7 +196,7 @@ extension LibraryViewModel {
         saveRemoval(pending)
         if !failures.isEmpty {
             let wording = FolderRemovalWording(
-                mode: removalPreferences.deletionMode,
+                mode: recentlyDeleted == nil ? removalPreferences.deletionMode : .keepFiles,
                 folderName: folder.name,
                 bookCount: booksToRemove.count
             )
