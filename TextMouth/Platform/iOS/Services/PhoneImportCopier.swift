@@ -171,6 +171,15 @@ final class PhoneImportCopier: ObservableObject {
         install()
         guard !hasRootAppeared else { return }
         hasRootAppeared = true
+        #if DEBUG
+        // Exercise the real import sheet once without unpacking gigabytes.
+        // No importer waits on this answer or acts on it.
+        if let name = PhoneLaunchRequest.largeArchiveName(ProcessInfo.processInfo.environment) {
+            library.askLargeCollection(
+                id: UUID(), name: name, unpackedSize: 5_000_000_000, suggested: .oneAudiobook, answer: CollectionAnswer()
+            )
+        }
+        #endif
         guard lastRun != nil else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.launchSentenceDelay) {
             self.tellOfLastRun()

@@ -16,13 +16,21 @@ struct SyncSpaceControls: View {
     private let longestWait = SyncDeviceSettings.longestWait
 
     var body: some View {
-        // The choice is a pop-up that speaks its label and the chosen words as its value.
+        #if os(iOS)
+        PhoneChoiceRow(
+            title: SyncWording.booksOnDeviceLabel,
+            hint: SyncWording.booksOnDeviceHint,
+            choices: PhoneSettingsModel.booksOnDeviceChoices,
+            selected: settings.settings.books
+        ) { settings.setBooks($0) }
+        #else
         Picker(SyncWording.booksOnDeviceLabel, selection: booksBinding) {
             Text(SyncWording.booksOnDeviceAll).tag(BooksOnThisDevice.allBooks)
             Text(SyncWording.booksOnDeviceOpenedOrKept).tag(BooksOnThisDevice.openedOrKept)
         }
         .accessibilityLabel(SyncWording.booksOnDeviceLabel)
         .accessibilityHint(SyncWording.booksOnDeviceHint)
+        #endif
 
         // The days apply only to "Books you open or keep", so under "All books" there is nothing to set.
         if settings.settings.books == .openedOrKept {

@@ -155,6 +155,31 @@ final class LargeTextUITests: TextMouthUITestCase {
         try audit(app, screen: "Add to Library sheet at the largest text", types: Self.sizeFindings, accepting: [.navigationTitle("Add to Library"), .barItem("Cancel")])
     }
 
+    /// A long file name pushes the answers below the screen. Check the
+    /// accessibility order and reach every button by touch before answering.
+    func testLargeArchiveQuestionScrollsAtTheLargestText() throws {
+        let name = "Recordings of the annual meeting, morning and afternoon sessions, including questions from the audience.rar"
+        let app = try launch(sendingBookAt: nil, textSize: Self.largestText, environment: ["TEXTMOUTH_UI_LARGE_ARCHIVE": name])
+        let heading = app.staticTexts["Large Archive"]
+        XCTAssertTrue(heading.appears(within: Self.patience), "Missing archive question:\n\(app.debugDescription)")
+        let last = app.buttons["largeCollection.oneAudiobook"]
+        assertOrder(["Large Archive", "“\(name)” unpacks to …"], in: try elementsInOrder(of: app))
+        XCTAssertFalse(last.exists && last.isHittable, "The fixture must require scrolling")
+        try swipeThroughTheList(of: app, towardTheEnd: true) { last.exists && last.isHittable }
+        for id in ["largeCollection.cancel", "largeCollection.separateBooks", "largeCollection.oneAudiobook"] {
+            let button = app.buttons[id]
+            XCTAssertTrue(button.exists && button.isHittable, "Cannot reach \(id):\n\(app.debugDescription)")
+        }
+        assertOrder(["Cancel", "Separate Books", "One Audiobook"], in: try elementsInOrder(of: app))
+        try audit(
+            app, screen: "Large Archive answers", types: Self.sizeFindings,
+            accepting: [.scrolledPastTheEdge], acceptingTextCutByTheScroll: true
+        )
+        last.tap()
+        XCTAssertTrue(last.waitForNonExistence(timeout: Self.patience))
+        XCTAssertTrue(app.buttons["Add to Library"].appears(within: Self.patience))
+    }
+
     // MARK: - The Search in Book sheet
 
     /// What the Search sheet's text sizes are checked on: the search field, the line that says what was found, the

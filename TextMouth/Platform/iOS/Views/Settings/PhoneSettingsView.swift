@@ -278,12 +278,15 @@ struct PhoneSettingsView: View {
         case .library:
             if let library { PhoneLibraryViews(library: library) }
         case .titles:
-            Picker(LeadingArticleWording.pickerLabel, selection: noted($settings.leadingArticles)) {
-                ForEach(LeadingArticles.allCases, id: \.self) { choice in
-                    Text(LeadingArticleWording.name(choice)).tag(choice)
-                }
+            PhoneChoiceRow(
+                title: LeadingArticleWording.pickerLabel,
+                hint: LeadingArticleWording.pickerHint,
+                choices: PhoneSettingsModel.leadingArticleChoices,
+                selected: settings.leadingArticles
+            ) { choice in
+                settings.leadingArticles = choice
+                noteChange()
             }
-            .accessibilityHint(LeadingArticleWording.pickerHint)
             readableCaption(LeadingArticleWording.caption(for: settings.leadingArticles))
         case .reading:
             switchRow(.moveVoiceOverToSpokenParagraph, isOn: noted($settings.movesVoiceOverToSpokenParagraph))

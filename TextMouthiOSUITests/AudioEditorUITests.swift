@@ -98,6 +98,31 @@ final class AudioEditorUITests: TextMouthUITestCase {
         XCTAssertFalse(app.buttons["Position"].exists)
     }
 
+    /// Exercise the choice sheet inside Apply Filter without playing or
+    /// applying anything. Cancel must preserve both the row and its value.
+    func testFilterChoiceAndCancelReturnToThePresetRow() throws {
+        let app = try launchIntoTheEditor()
+        let row = app.buttons["Filter"]
+        tap(app.buttons["Apply Filter…"], until: row, in: app, what: "Apply Filter…")
+        XCTAssertEqual(row.value as? String, "Remove Rumble")
+
+        let bar = app.navigationBars["Filter"]
+        tap(row, until: bar, in: app, what: "Filter")
+        assertOrder(["Filter", "Cancel", "Remove Rumble", "Clearer Voice"], in: try elementsOfSheet(titled: "Filter", in: app))
+        XCTAssertTrue(app.buttons["Remove Rumble"].isSelected)
+        app.buttons["Clearer Voice"].tap()
+        XCTAssertTrue(bar.waitForNonExistence(timeout: Self.patience))
+        XCTAssertTrue(row.appears(within: Self.patience))
+        XCTAssertEqual(row.value as? String, "Clearer Voice")
+
+        tap(row, until: bar, in: app, what: "Filter")
+        XCTAssertTrue(app.buttons["Clearer Voice"].isSelected)
+        bar.buttons["Cancel"].tap()
+        XCTAssertTrue(bar.waitForNonExistence(timeout: Self.patience))
+        XCTAssertTrue(row.appears(within: Self.patience))
+        XCTAssertEqual(row.value as? String, "Clearer Voice")
+    }
+
     // MARK: - From the Reader
 
     /// The reader's Book Actions menu offers Edit Audio… for an audiobook, after Export this book (FR61). It closes

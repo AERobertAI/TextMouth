@@ -82,6 +82,15 @@ enum PhoneLaunchRequest {
         return TextDraft(title: "Left Behind", author: "", text: text, folderPath: "", addsToReadingList: false) // l10n: no (a UI test's title)
     }
 
+    /// A file name for the large archive question. No archive is opened.
+    static let largeArchiveVariable = "TEXTMOUTH_UI_LARGE_ARCHIVE"
+
+    /// Only a sandboxed launch may ask a question without an import.
+    static func largeArchiveName(_ environment: [String: String]) -> String? {
+        guard runsInSandbox(environment), let name = environment[largeArchiveVariable], !name.isEmpty else { return nil }
+        return name
+    }
+
     /// "1": the library starts with an index that can't be read.
     static let damagedIndexVariable = "TEXTMOUTH_UI_DAMAGED_INDEX"
 
