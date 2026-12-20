@@ -242,7 +242,7 @@ final class AddToLibraryToolbarTests: XCTestCase {
         XCTAssertTrue(text.contains("Label(AddToLibraryWording.buttonTitle, systemImage: \"plus\")"))
         XCTAssertTrue(text.contains(".accessibilityLabel(AddToLibraryWording.buttonLabel)"))
         XCTAssertTrue(text.contains(".accessibilityHint(AddToLibraryWording.buttonHint)"))
-        XCTAssertTrue(text.contains("isEnabled: focusTarget == .importButton"))
+        XCTAssertTrue(text.contains("InitialVoiceOverFocusModifier(isTarget: focusTarget == .importButton)"))
         XCTAssertTrue(text.contains("addToLibraryButton(focusTarget: focusTarget)"))
         for gone in ["importBookButton", "Label(\"New from Text\"", "FeedWording.addFeedToolbarTitle", "FeedWording.addFeedButtonLabel"] {
             XCTAssertFalse(text.contains(gone), "\(gone) is still in the Library window")
