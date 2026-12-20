@@ -67,3 +67,109 @@ extension PhoneLibraryRows {
         return true
     }
 }
+
+/// A stale question must never authorize a different set of books.
+enum PhoneLibraryEditWording {
+    /// Also used when sync changed the effect of deleting a book.
+    static var changed: String {
+        // Translators: A Library command stopped because the books selected or their status changed before confirmation. Ask the listener to review the selection.
+        InterfaceText.line("phoneLibraryEdit.changed", "The library changed. Check your selection and try again.")
+    }
+}
+
+extension PhoneLibraryEdit {
+    /// The buttons always ask, including when single-row Remove acts at once.
+    /// The phone has no Trash and offers no choice to leave files behind.
+    var removal: LibraryRemoveCommandWording {
+        LibraryRemoveCommandWording(
+            preferences: RemovalPreferences(confirmsFirst: true, movesToTrash: false), books: selected
+        )
+    }
+
+    /// The open reader follows a move and closes before deletion. Leave an
+    /// export or transcription alone even if the book is also open. A cloud
+    /// book may join the reading list, but wait for its files before either
+    /// file operation. A mixed move leaves feed downloads in place.
+    static func fileRefusal(
+        for books: [Book], moving: Bool, transcribing: UUID?, exporting: Set<UUID>,
+        cloud: (UUID) -> BookCloudState?
+    ) -> String? {
+        if moving && books.allSatisfy(\.isFeedItem) {
+            return LibraryTransitionWording.feedItemsLeft(titles: books.map(\.title))
+        }
+        var missing: [String] = []
+        for book in books where !moving || !book.isFeedItem {
+            if book.id == transcribing { return TranscriptionError.busy(book.title).localizedDescription }
+            if exporting.contains(book.id) { return TextEncodingWording.exportingRefusal(bookTitle: book.title) }
+            switch cloud(book.id) {
+            case nil, .local, .downloaded: break
+            case .inCloud, .downloading, .downloadFailed, .waitingForSync: missing.append(book.title)
+            }
+        }
+        return missing.isEmpty ? nil : LibraryCloudWording.notDownloaded(titles: missing)
+    }
+}
+
+/// The books named by one question, including the reach of the deletion at
+/// the moment it was asked. Never let a later change to sync widen consent.
+struct PhoneLibraryRemoval: Equatable {
+    let books: [Book]
+    let syncIsOn: Bool
+
+    /// The shared title and destructive button name downloads when alone.
+    var question: RemovalChoiceWording {
+        RemovalChoiceWording(books: books, movesToTrash: false)
+    }
+
+    /// In a mixed selection count the books and downloads separately.
+    /// Only the library's own books disappear from other synced libraries.
+    var message: String {
+        let own = books.filter { !$0.isFeedItem }
+        let downloads = books.filter(\.isFeedItem)
+        var parts: [String] = []
+        if !own.isEmpty {
+            parts.append(RemovalWording(.deletePermanently, books: own).confirmationMessage)
+            parts.append(PhoneRowWording.removalReach(count: own.count, syncIsOn: syncIsOn))
+        }
+        if !downloads.isEmpty {
+            parts.append(FeedDownloadRemovalWording(.deletePermanently, items: downloads).confirmationMessage)
+        }
+        return SentenceWording.joined(parts)
+    }
+}
+
+extension PhoneLibraryRows {
+    /// Bring pending library publications forward before acting. A replacement
+    /// with the same ID, a changed feed link or a move during a question
+    /// invalidates it. Reading progress alone never does.
+    func currentSelection(matching expected: [Book]) -> [Book]? {
+        guard editSelection != nil, !expected.isEmpty else { return nil }
+        rebuild()
+        guard let current = editBar?.selected, current.count == expected.count,
+              zip(current, expected).allSatisfy({ now, then in
+                  now.id == then.id && now.feedLink == then.feedLink && now.title == then.title
+                      && now.folderPath == then.folderPath && now.tmbDirectoryName == then.tmbDirectoryName
+                      && now.md5Hash == then.md5Hash
+              }) else { return nil }
+        return current
+    }
+
+    /// Run a file command only on a still-visible selection, checking busy
+    /// books at the point of use, even after a long wait in a sheet.
+    func checkedFiles(_ expected: [Book], moving: Bool) -> Result<[Book], PhoneLibraryEditFailure> {
+        guard let books = currentSelection(matching: expected) else {
+            return .failure(PhoneLibraryEditFailure(message: PhoneLibraryEditWording.changed))
+        }
+        let refusal = PhoneLibraryEdit.fileRefusal(
+            for: books, moving: moving, transcribing: TranscribedBooks.shared.transcribingBookID,
+            exporting: BookExportModel.booksBeingExported, cloud: { BookCloudStates.shared.listedState(of: $0) }
+        )
+        if let refusal { return .failure(PhoneLibraryEditFailure(message: refusal)) }
+        return .success(books)
+    }
+}
+
+/// A refusal is spoken directly before a sheet, or shown by the sheet itself.
+struct PhoneLibraryEditFailure: Error {
+    let message: String
+}
