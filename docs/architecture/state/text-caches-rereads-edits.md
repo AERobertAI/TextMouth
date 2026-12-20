@@ -235,6 +235,8 @@ The iPhone edits content.md, manifest.json, and interface_text.json in one scree
 
 On return from a share or a completed change, the refreshed list asks for the same copy, a neighbor if that copy has gone, or the title if the list is empty.
 Closing the list returns to Kept Copies in Book Information if that row remains.
+The row presents the list, so the row stays as it is while the list shows, even after the last copy is deleted.
+`KeptCopiesUITests` puts a copy back and deletes the rest through the list.
 
 `PhoneKeptCopy` excludes the active source and checks the selected file's identity again at use.
 `PhoneBookTextEditing` takes Put Back through the edit session so transcript checks and reader relocation still run.

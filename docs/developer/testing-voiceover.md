@@ -114,7 +114,7 @@ The log prefixes are `VOPROBE folder-settings` and `VOPROBE feed-settings`.
   Only the app gets `UIAccessibility.announcementDidFinishNotification`, so these tests cannot establish whether VoiceOver finished or retried the announcement.
 
 ## Recovery, storage and reader commands
-<!-- id: recovery-storage-voiceover-tests; keys: index-recovery, VOPROBE, timers, presets, drafts; src: TextMouthiOSUITests/LibraryRecoveryVoiceOverUITests.swift, TextMouthiOSUITests/PhoneLibraryStorageVoiceOverUITests.swift, TextMouthiOSUITests/PhoneTimerAndMoveVoiceOverUITests.swift, TextMouthiOSUITests/TextDraftUITests.swift, TextMouthiOSUITests/ProtectedImportUITests.swift -->
+<!-- id: recovery-storage-voiceover-tests; keys: index-recovery, VOPROBE, timers, presets, drafts; src: TextMouthiOSUITests/LibraryRecoveryVoiceOverUITests.swift, TextMouthiOSUITests/PhoneLibraryStorageVoiceOverUITests.swift, TextMouthiOSUITests/PhoneTimerAndMoveVoiceOverUITests.swift, TextMouthiOSUITests/PhoneChoicesVoiceOverUITests.swift, TextMouthiOSUITests/TextDraftUITests.swift, TextMouthiOSUITests/ProtectedImportUITests.swift -->
 
 - `LibraryRecoveryVoiceOverUITests` records where iOS starts focus without requiring a particular control.
   For VoiceOver at launch, launch once first with it off so a slow first start cannot exhaust the wait.
@@ -124,5 +124,8 @@ The log prefixes are `VOPROBE folder-settings` and `VOPROBE feed-settings`.
 - `PhoneTimerAndMoveVoiceOverUITests` checks adding and removing steps, then in a separate test follows Move to Library back to Book Actions and the feed row.
   Its comparison takes the first 64 characters because the service truncates announcements.
   After Move it listens for 24 seconds: each of the two sentences waits for the end of what VoiceOver says before it.
+- `PhoneChoicesVoiceOverUITests` checks that VoiceOver returns to a setting, with its new value, from its list of choices.
+  Its four tests named `testMeasure…` record where VoiceOver lands once a command is chosen from a menu, without requiring a place.
+  They choose one that does no harm, since nothing else closes an open menu here: with VoiceOver on, Escape leaves it open.
 - `TextDraftUITests` listens for the unsaved text question.
   `ProtectedImportUITests` checks the password refusal and that focus stays in the locked reader's question.

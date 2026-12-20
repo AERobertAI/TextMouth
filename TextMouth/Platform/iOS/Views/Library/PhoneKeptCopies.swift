@@ -23,26 +23,30 @@ struct PhoneInfoDetails<Details: View>: View {
                 .accessibilityValue(summary)
                 .accessibilityFocused($focused)
                 .disabled(readingAgain)
+                // On the row and never on the section, whose modifiers SwiftUI gives to each of its rows: five sheets
+                // for one state closed this one as it opened, and Book Information with it.
+                .sheet(isPresented: $showing, onDismiss: {
+                    Task {
+                        await refresh()
+                        if summary != nil { PhoneListFocus.focus($focused) }
+                    }
+                }) {
+                    PhoneKeptCopies(book: book, library: library)
+                }
             }
         }
+        // This one does run once for each row, and finds the same count each time. The row itself may not be there yet.
         .task(id: readingAgain) { if !readingAgain { await refresh() } }
-        .sheet(isPresented: $showing, onDismiss: {
-            Task {
-                await refresh()
-                if summary != nil { PhoneListFocus.focus($focused) }
-            }
-        }) {
-            PhoneKeptCopies(book: book, library: library)
-        }
     }
 
-    /// A re-read or a deletion can change the count while this form is up.
+    /// A re-read or a deletion can change the count while this form is up. While the copies show, the row stays as it
+    /// is: their sheet would close with it, and the row goes with the last copy.
     private func refresh() async {
         guard !book.tmbDirectoryName.isEmpty else { return }
         let package = book.tmbDirectory
         let source = book.bookFileURL
         let copies = await OffMainWork.run { (try? PhoneKeptCopy.list(in: package, excluding: source)) ?? [] }
-        if !Task.isCancelled { summary = KeptCopyWording.summary(copies) }
+        if !Task.isCancelled && !showing { summary = KeptCopyWording.summary(copies) }
     }
 }
 

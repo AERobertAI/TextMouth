@@ -81,11 +81,12 @@ Tests that act as a person does find what tests of the parts miss.
 <!-- id: ios-ui-tests-bundle; keys: XCUITest, UI tests, ImportEndUITests, ReaderUITests, LibraryUITests, VoiceOver probes; src: TextMouthiOSUITests/ListeningFlowUITests.swift, TextMouthiOSUITests/PhoneFolderSettingsVoiceOverUITests.swift, TextMouthiOSUITests/ReaderUITests.swift, TextMouthiOSUITests/LibraryUITests.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, TextMouthiOSUITests/LargeTextUITests.swift, TextMouthiOSUITests/SearchUITests.swift, TextMouthiOSUITests/PlaybackUITests.swift, TextMouthiOSUITests/ImportEndUITests.swift, TextMouthiOSUITests/TextMouthUITestCase.swift -->
 
 - `TextMouthiOSUITests` is an XCUITest bundle that drives the app from outside, in the simulator.
-  Of its 137 tests in 37 classes, those that play, type, or move the audio editor's cursor need permission to make sound, and ten classes include tests that turn VoiceOver on (see [VoiceOver tests on GitHub](testing-voiceover.md)).
+  Of its 149 tests in 39 classes, those that play, type, or move the audio editor's cursor need permission to make sound, and eleven classes include tests that turn VoiceOver on (see [VoiceOver tests on GitHub](testing-voiceover.md)).
   - Each test launches the app with a library of its own and, usually, a public-domain book sent to it: Alice's Adventures in Wonderland, Project Gutenberg #11, from `TestData/alice.epub` (see PhoneLaunchRequest in [The two apps and the platform folders](../architecture/platforms.md)).
   - `ReaderUITests` (7 tests): the reader's order, its first values, Book content as one element and the main area, Show text as's three ways (see [Tests of the formatted Book content](testing-formatted-text.md)), Book Actions' menu, 44-point controls, and its audit.
   - `LibraryUITests` (6 tests) covers order, audits and recovery from an unreadable index.
   - `ScreenOrderUITests` (13 tests) checks order and audits in Add to Library, Transcribe Audio, Settings, Feeds, Bookmarks, Headings, Go To, Sleep Timer, Voice, Book Information and the navigation unit picker, while `BookInfoRereadUITests` (2 tests) checks the rows that read a book again.
+  - `KeptCopiesUITests` (1 test, typed) puts a kept text back and deletes the copies, from a list that must stay open until Done.
   - `LargeTextUITests` (5 tests): see [LargeTextUITests](testing-iphone-audit.md#largetextuitests).
   - `SearchUITests` (8 tests, 7 typed, see [SearchUITests](testing-iphone-audit.md#searchuitests)), and `LibrarySearchUITests` (4 tests, 3 typed): Search Library's button, its screen's order, a result opening its book and Back returning, Match Case, and the audit.
   - `PlaybackUITests` (7 tests): see [PlaybackUITests](testing-iphone-audit.md#playbackuitests).

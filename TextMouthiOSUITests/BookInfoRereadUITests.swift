@@ -104,7 +104,7 @@ final class BookInfoRereadUITests: TextMouthUITestCase {
     }
 }
 
-// Also used to make a kept copy through a real re-read.
+// Also used to make a kept copy through a real re-read (`openKeptCopies`).
 extension TextMouthUITestCase {
     /// Waits until `row` of Book Information says `value`, and fails with
     /// what it says instead when it never does.

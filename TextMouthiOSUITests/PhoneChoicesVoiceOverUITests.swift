@@ -87,34 +87,29 @@ final class PhoneChoicesVoiceOverUITests: TextMouthUITestCase {
         return app
     }
 
-    /// Escape closes a menu without choosing a command or moving focus to
-    /// an outside tap. Require an actual open and close, never a particular
-    /// landing. Log the opener too for comparison with the return.
+    /// Opens the menu of `opener`, chooses `command`, which does no harm, and records where VoiceOver lands: how a
+    /// listener leaves a menu. Nothing else closes one here: with VoiceOver on, Escape left it open (run 50641986289).
+    /// Require an actual open and close, never a particular landing.
     @available(iOS 27.0, *)
     private func measureMenu(
-        _ opener: XCUIElement, offering command: String, in app: XCUIApplication,
+        _ opener: XCUIElement, choosing command: String, in app: XCUIApplication,
         service: XCUIVoiceOverService, record: VoiceOverProbeRecord
     ) throws {
         XCTAssertTrue(opener.appears(within: Self.patience), app.debugDescription)
-        let name = opener.label
         let item = app.buttons[command]
-        try pressUnderVoiceOver(opener, called: name, until: { item.exists }, service: service, record: record)
-        record.note("Escape from \(name) offering \(command)")
-        app.typeKey(.escape, modifierFlags: [])
-        guard item.waitForNonExistence(timeout: Self.patience) else {
-            throw VoiceOverTestStopped(what: "Escape did not close \(name)", lines: record.lines)
-        }
-        _ = landing(after: "Escape from \(name)", service: service, record: record)
+        try pressUnderVoiceOver(opener, called: opener.label, until: { item.exists }, service: service, record: record)
+        try pressUnderVoiceOver(item, called: command, until: { !item.exists }, service: service, record: record)
+        _ = landing(after: command, service: service, record: record)
     }
 
-    /// The first built-in view can move down. Leave it where it is.
+    /// The first built-in view can move down.
     func testMeasureViewCommands() throws {
         guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
         let (service, record) = try voiceOver(place: "choices-views")
         let app = try openViews()
         let row = button(beginning: "Folders, built in,", in: app)
         try turnOn(service, record: record)
-        try measureMenu(row, offering: "Move Down", in: app, service: service, record: record)
+        try measureMenu(row, choosing: "Move Down", in: app, service: service, record: record)
     }
 
     /// Select only the bundled test book in this launch's empty sandbox.
@@ -134,13 +129,13 @@ final class PhoneChoicesVoiceOverUITests: TextMouthUITestCase {
         let app = try selectBook()
         try turnOn(service, record: record)
         try measureMenu(
-            button(beginning: "Book Actions", in: app), offering: "Add 1 book to the reading list", in: app, service: service,
+            button(beginning: "Book Actions", in: app), choosing: "Add 1 book to the reading list", in: app, service: service,
             record: record
         )
     }
 
-    /// Move the fixture to Recently Deleted, then measure both the book
-    /// and the toolbar. Never issue a permanent deletion command.
+    /// Move the fixture to Recently Deleted, then recover it. Never issue
+    /// a permanent deletion command.
     func testMeasureRecentlyDeletedCommands() throws {
         guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
         let (service, record) = try voiceOver(place: "choices-recent")
@@ -155,31 +150,20 @@ final class PhoneChoicesVoiceOverUITests: TextMouthUITestCase {
         try pressInSettings("Recently Deleted", until: app.navigationBars["Recently Deleted"], in: app)
         let row = button(beginning: Self.bookTitle, in: app)
         try turnOn(service, record: record)
-        try measureMenu(row, offering: "Recover", in: app, service: service, record: record)
-        try measureMenu(app.buttons["More"], offering: "Recover All", in: app, service: service, record: record)
+        try measureMenu(row, choosing: "Recover", in: app, service: service, record: record)
     }
 
-    /// Save a real edit, then replace it by reading the source again.
-    /// That preserves the edit in Kept Copies. No file is shared or erased.
+    /// Put Back asks first. Its question and the return from Cancel are
+    /// measured, and no file is changed.
     func testMeasureKeptCopyCommands() throws {
         guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
         let (service, record) = try voiceOver(place: "choices-kept")
         try requireSound("Typing the edit")
-        let file = try writeFileToSend(named: "Agenda.txt", data: Data("The meeting begins at ten.\n".utf8))
-        let app = try launchIntoTheReader(sendingBookAt: file)
-        try saveTextEdit("Revised ", in: app)
-        _ = try openReaderSheet("Book Info", titled: "Book Information", waitingFor: "Cancel", in: app)
-        let encoding = app.buttons["Text Encoding"]
-        let other = "Windows-1252 (Western European)"
-        try waitForValue("UTF-8", of: encoding, in: app)
-        try chooseInBookInformation(other, from: encoding, listedUnder: app.navigationBars["Text Encoding"], selected: "UTF-8", in: app)
-        let question = app.alerts.firstMatch
-        XCTAssertTrue(question.appears(within: Self.patience))
-        question.buttons["Read Again"].tap()
-        try waitForValue("\(other), chosen", of: encoding, in: app)
-        let row = button(beginning: "Text,", in: app)
-        tap(app.buttons["Kept Copies"], until: row, in: app, what: "Kept Copies")
+        let (app, copy) = try openKeptCopies()
         try turnOn(service, record: record)
-        try measureMenu(row, offering: "Share…", in: app, service: service, record: record)
+        try measureMenu(copy, choosing: "Put Back…", in: app, service: service, record: record)
+        let question = app.alerts.firstMatch
+        try pressUnderVoiceOver(question.buttons["Cancel"], called: "Cancel", until: { !question.exists }, service: service, record: record)
+        _ = landing(after: "Cancel", service: service, record: record)
     }
 }
