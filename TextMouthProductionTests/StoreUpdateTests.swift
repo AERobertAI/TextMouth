@@ -533,6 +533,56 @@ final class StoreUpdateTests: XCTestCase {
         }
     }
 
+    /// Another program saves over a file while TextMouth reads it and finds the bytes it looks for. The pointer never
+    /// takes the save for those bytes, by a date read after them: the next backup finds it, and it goes up.
+    func testASaveWhileAFileIsReadIsFoundByTheNextBackup() async throws {
+        let winter = "The timetable, with the winter sailings."
+        let summer = "The timetable, with the summer sailings."
+        for updates in [false, true] {
+            let world = try await makeWorld()
+            let next = try nextVersion(world) { try self.write(winter, as: Name.book, in: $0) }
+            let file = world.second.appendingPathComponent(Name.book)
+            let save = try makeSandboxDirectory("a-save").appendingPathComponent(Name.book)
+            try Data(summer.utf8).write(to: save)
+            if updates {
+                // The new version is here, and the pointer doesn't say so, as after a stop. The plan is made twice; the
+                // save comes during the second.
+                try write(winter, as: Name.book, in: world.second)
+                _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false, mayReplace: {
+                    StoreUpdateTests.replace(file, by: save, whileItIsReadAs: winter)
+                })
+            } else {
+                var pointer = try XCTUnwrap(StoreFetch.pointer(in: world.second))
+                pointer.manifest = next.manifestName
+                let index = try XCTUnwrap(pointer.files.firstIndex { $0.path == Name.book })
+                pointer.files[index].onThisDevice = false
+                try StoreFetch.write(pointer, in: world.second)
+                XCTAssertTrue(Self.replace(file, by: save, whileItIsReadAs: winter))
+                try await world.fetch.fetch(package: world.second)
+            }
+            XCTAssertEqual(text(of: Name.book, in: world.second), summer)
+            XCTAssertEqual(StoreFetch.pointer(in: world.second)?.manifest, next.manifestName)
+            XCTAssertTrue(hasChange(world.second, world, recorded: next.manifestName, held: next.manifestName), "updates: \(updates)")
+        }
+    }
+
+    /// Puts a pipe in the place of `file` that gives its reader `bytes`, with the file `save` moved over it before the
+    /// reading ends. False when the pipe can't be made.
+    private static func replace(_ file: URL, by save: URL, whileItIsReadAs bytes: String) -> Bool {
+        try? FileManager.default.removeItem(at: file)
+        guard mkfifo(file.path, 0o600) == 0 else { return false }
+        // A date of its own, so that it can't be the save's by chance.
+        try? FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000)], ofItemAtPath: file.path)
+        Thread.detachNewThread {
+            // Opening the pipe waits for its reader, which then waits for the bytes.
+            guard let pipe = try? FileHandle(forWritingTo: file) else { return }
+            _ = rename(save.path, file.path)
+            try? pipe.write(contentsOf: Data(bytes.utf8))
+            try? pipe.close()
+        }
+        return true
+    }
+
     /// The ways a package can hold a version of the book's file that its pointer does not name: an earlier
     /// TextMouth gave a file it was removing the new version's digest, a placeholder's pointer lists no files,
     /// and a file came in just before the app stopped, so the pointer names the version before it.

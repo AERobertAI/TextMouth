@@ -140,7 +140,10 @@ struct StoreFetch: Sendable {
     /// Remove Download marks a file away before removing it. After a stop
     /// the bytes left there may be the backed-up file or a later local save.
     private enum Destination: Equatable {
-        case install, present, changedHere
+        case install, changedHere
+        /// The file's date from before its bytes were read, as `StoreBackup.back(up:)` takes it: a save made
+        /// meanwhile leaves a later one, which the next backup finds changed.
+        case present(modified: Int64)
         case keepBeforeInstalling(String)
 
         /// Whether to fetch, subject to a second check after the download.
@@ -162,9 +165,10 @@ struct StoreFetch: Sendable {
         listed: inout Set<String>?
     ) throws -> Destination {
         guard FileManager.default.fileExists(atPath: url.path) else { return .install }
-        if file.role == "record" { return .present }
+        let modified = Self.modified(url)
+        if file.role == "record" { return .present(modified: modified) }
         let digest = try FileDigest.sha256(of: url)
-        if digest == file.sha256 { return .present }
+        if digest == file.sha256 { return .present(modified: modified) }
         if digest == previous { return .install }
         // A book with many interrupted tracks needs just one listing.
         if listed == nil { listed = Set(try folder.access.list(bookFolder).map(\.name)) }
@@ -260,9 +264,14 @@ struct StoreFetch: Sendable {
                 // previous progress callback returned control to the host.
                 try Self.requirePackage(package, holding: pointer)
             }
+            let modified: Int64
+            switch state {
+            case .present(let seen): modified = seen
+            case .install, .keepBeforeInstalling: modified = Self.modified(destination)
             // Like StoreUpdatePlan, keep the manifest digest but no matching
             // time for a local edit. The next backup must hash it even at the same size.
-            let modified = state == .changedHere ? 0 : Self.modified(destination)
+            case .changedHere: modified = 0
+            }
             let entry = file.pointerEntry(here: true, modified: modified)
             if let existing { pointer.files[existing] = entry } else { pointer.files.append(entry) }
             // The pointer follows each file, so a stop leaves the next fetch where this one was.

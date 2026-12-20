@@ -253,11 +253,15 @@ extension StoreFetch {
             return outcome
         }
 
+        /// Each file's date from before its bytes were read for the plan: a
+        /// save made meanwhile leaves a later one for the next backup to find.
+        var seen: [String: Int64] = [:]
         /// Repeated after the fetch because another writer can save a
         /// file while its replacement or another track is in transit.
         func currentPlan() throws -> StoreUpdatePlan {
             try StoreUpdatePlan.make(from: pointer, to: manifest, takesDerivedText: takesDerivedText) { path in
-                try Self.localFile(at: path, in: package)
+                seen[path] = Self.modified(package.appendingPathComponent(path))
+                return try Self.localFile(at: path, in: package)
             }
         }
         let plan = try currentPlan()
@@ -284,11 +288,14 @@ extension StoreFetch {
         // says what every file holds, so a file that came in is never taken for this device's own change by the
         // next update, which may bring yet another version. The pointer names the old manifest until the end.
         var following = pointer
+        var here = plan.present.map { $0.pointerEntry(here: true, modified: seen[$0.path] ?? 0) }
         for item in staged {
             let destination = package.appendingPathComponent(item.file.path)
             try Self.moveIn(item.url, to: item.file.path, in: package)
-            following.files.removeAll { $0.path == item.file.path }
-            following.files.append(item.file.pointerEntry(here: true, modified: Self.modified(destination)))
+            let entry = item.file.pointerEntry(here: true, modified: Self.modified(destination))
+            here.append(entry)
+            following.files.removeAll { $0.path == entry.path }
+            following.files.append(entry)
             try Self.write(following, in: package)
         }
         // Then the dropped ones go, and the pointer names the new version last.
@@ -296,9 +303,6 @@ extension StoreFetch {
         // look like a new local addition on the next backup.
         for path in plan.remove {
             try FileManager.default.removeItem(at: package.appendingPathComponent(path))
-        }
-        let here = (plan.present + plan.fetch).map { file in
-            file.pointerEntry(here: true, modified: Self.modified(package.appendingPathComponent(file.path)))
         }
         pointer.manifest = manifestName
         pointer.uploaded = manifestName
