@@ -1,5 +1,11 @@
 import SwiftUI
 
+extension EnvironmentValues {
+    /// Leave VoiceOver where iOS puts it throughout a new sheet and its
+    /// sub-sheets. Existing presentations keep their own arrival policy.
+    @Entry var systemFocusOnArrival = false
+}
+
 /// The phone's way to pick from a list of choices: a sheet with one row for
 /// each, the current one marked selected, where choosing closes the sheet.
 ///
@@ -43,6 +49,8 @@ struct PhoneChoiceSheet<ID: Hashable>: View {
 
     /// Closes the sheet, whichever way it's left.
     @Environment(\.dismiss) private var dismiss
+    /// A destination picker opened by Edit Mode inherits the move sheet's policy.
+    @Environment(\.systemFocusOnArrival) private var systemFocus
     /// Which row has VoiceOver's focus: set once, on arrival.
     @AccessibilityFocusState private var focusedChoice: ID?
 
@@ -66,7 +74,7 @@ struct PhoneChoiceSheet<ID: Hashable>: View {
                     }
                 }
                 .task {
-                    await focusCurrentChoice(scrollingWith: proxy)
+                    if !systemFocus { await focusCurrentChoice(scrollingWith: proxy) }
                 }
             }
             .navigationTitle(title)

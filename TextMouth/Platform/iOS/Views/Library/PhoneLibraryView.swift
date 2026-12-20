@@ -578,7 +578,8 @@ struct PhoneLibraryView: View {
         case .folder(let request):
             folderSheet(request)
         case .moveSelection(let move):
-            PhoneFolderSheet(model: move, systemFocus: true) { _ in }
+            PhoneFolderSheet(model: move) { _ in }
+                .environment(\.systemFocusOnArrival, true)
         case .export(let bookID):
             // A book gone meanwhile has no sheet. What keeps the app running
             // while an export does is the life cycle's.
