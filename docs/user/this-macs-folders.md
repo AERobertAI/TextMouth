@@ -60,6 +60,8 @@ Whatever an interrupted download left here is removed at the next launch.
 
 Reread Journals: a book's text, as it was, kept from just before Book Information reads the book again (in another text encoding or braille code) until the new reading is saved.
 If the system ended TextMouth or the power failed in between, the next launch puts the book back as it was, with its text, place, and bookmarks.
+If you saved an edit of the text in between, in another app or in Edit Text, the next launch keeps your edit, saves the earlier text in the book's package as content.md.edited- followed by the date and time, and VoiceOver says where.
+A journal an older TextMouth wrote keeps both texts the same way.
 A folder is there only while a re-read runs or after one was cut off.
 
 ### Kept Books.json

@@ -184,6 +184,7 @@ Replace Existing makes the new copy the same book as the existing one, under the
   - "TextMouth couldn't keep the edited text of the copy in your library beside the new copy's text, so it left both copies as they are."
   - "TextMouth couldn't save the library's index, so it left both copies as they are."
 - Any other failure gives the system's own reason.
+- When a replacement is undone, TextMouth puts back only the files it wrote itself: a change you saved meanwhile stays, and so do the earlier copies.
 
 ## When the replaced copy's files can't be removed
 <!-- id: when-replaced-copy-files-cant; keys: could not be moved to the Trash, Move to Trash instead of deleting, hidden name; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/Models/RemovalWording.swift -->
