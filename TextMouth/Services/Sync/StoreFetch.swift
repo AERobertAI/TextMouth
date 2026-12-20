@@ -46,8 +46,11 @@ struct StoreFetch: Sendable {
     static func pointer(in package: URL) -> StorePointer? {
         // A folder that is dataless is not downloaded to look for the pointer.
         let data = DatalessFiles.withoutDownloading { try? Data(contentsOf: package.appendingPathComponent(StorePointer.fileName)) }
-        guard let data else { return nil }
-        return try? SyncFormats.decodePointer(data)
+        guard let data, var pointer = try? SyncFormats.decodePointer(data) else { return nil }
+        // An older upload or interrupted fetch can list a kept text as
+        // away. It must neither block the next backup nor require a download.
+        pointer.files.removeAll { PackageFileNames.isKeptCopy($0.path) }
+        return pointer
     }
 
     /// Writes `pointer` atomically in the package at `package`.
@@ -166,10 +169,7 @@ struct StoreFetch: Sendable {
         guard var pointer = Self.pointer(in: package) else { throw SyncProblem.notASyncFolder }
         if pointer.storeID != storeID { throw SyncProblem.anotherStore }
         let bookFolder = folder.bookFolder(pointer.bookID)
-        var manifest = try await readManifest(named: pointer.manifest, of: pointer.bookID)
-        // Older backups included kept text. Leave each device's copies alone,
-        // including those deleted here, and never mark them as missing.
-        manifest.files.removeAll { PackageFileNames.isKeptCopy($0.path) }
+        let manifest = try await readManifest(named: pointer.manifest, of: pointer.bookID)
         try Self.requirePackage(package, holding: pointer)
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
 
@@ -249,11 +249,14 @@ struct StoreFetch: Sendable {
     func readManifest(named name: String, of bookID: UUID) async throws -> StoreManifest {
         let data = try await folder.access.read(folder.bookFolder(bookID).appendingPathComponent(name), within: perFile)
         guard StoreBackup.manifestName(for: data) == name,
-              let manifest = try? SyncFormats.decodeManifest(data, named: name),
+              var manifest = try? SyncFormats.decodeManifest(data, named: name),
               manifest.bookID == bookID else {
             throw SyncProblem.damaged(file: name)
         }
         if let unsafe = manifest.files.first(where: { !Self.isSafe($0) }) { throw SyncProblem.damaged(file: unsafe.path) }
+        // Validate the whole legacy manifest first. Neither an update nor
+        // a full fetch should read, restore or track a local safety copy.
+        manifest.files.removeAll { PackageFileNames.isKeptCopy($0.path) }
         return manifest
     }
 
