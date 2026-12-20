@@ -363,7 +363,7 @@ struct PackageFileBeforeInstall {
     /// Undo only the bytes this operation installed (B124). The stamp
     /// checked by putBack closes the gap while we read and hash the file.
     /// If someone saved since, keep the earlier version beside their save.
-    func putBack(overDigest written: String, of book: Book, logTag: String) {
+    func putBack(overDigest written: String?, of book: Book, logTag: String) {
         let stamp = FileStamp(of: url)
         let current = try? SavedFile.readWithoutDownloading(url)
         if let current, FingerprintHasher.md5.digestOfData(current) == written,
@@ -377,8 +377,11 @@ struct PackageFileBeforeInstall {
             return
         }
         DiagnosticLog.event(.storage, "\(logTag): \(book.title): earlier text kept as \(copy.lastPathComponent)")
-        Task { @MainActor [title = book.title] in
-            VoiceOverAnnouncer.announce(SentenceWording.labelled(title, BookTextEditWording.earlierTextKept(copy)))
+        Task { @MainActor [title = book.title, name = url.lastPathComponent] in
+            // For a record or index the earlier text belongs to that file.
+            let label = PackageFileNames.isKeptMetadataCopy(copy.lastPathComponent)
+                ? SentenceWording.commaJoined([title, name]) : title
+            VoiceOverAnnouncer.announce(SentenceWording.labelled(label, BookTextEditWording.earlierTextKept(copy)))
         }
     }
 

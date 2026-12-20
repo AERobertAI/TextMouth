@@ -1,5 +1,6 @@
 import SwiftUI
 import TextMouthBase
+import TextMouthParsers
 
 /// The questions imports ask the user (TODO I01): whether to replace or keep
 /// a duplicate, whether to delete an original file, and whether to put a ZIP
@@ -605,8 +606,12 @@ extension LibraryViewModel {
         whileOpenInReader: Bool = false,
         prepare: @escaping ReplacementPreparer = LibraryViewModel.replacementPreparer
     ) async -> OperationOutcome {
-        /// Gives the new copy up, and answers `outcome`.
+        /// A web replacement normally gives the new copy up. Do not delete
+        /// a later save and the earlier text its rollback just kept.
         func givingUpCopy(_ outcome: OperationOutcome) -> OperationOutcome {
+            guard let names = try? FeedItemPackage.listedEntryNames(of: copy.tmbDirectory),
+                  !names.contains(where: { TextMouthPaths.isKeptTextCopy($0) || PackageFileNames.isKeptMetadataCopy($0) })
+            else { return outcome }
             try? FileImportService.deleteBookPackage(copy)
             return outcome
         }
@@ -639,7 +644,7 @@ extension LibraryViewModel {
             putBack(prepared)
             return givingUpCopy(.failure(refusal.sentence))
         }
-        let preparation: DuplicateReplacement.Preparation
+        var preparation: DuplicateReplacement.Preparation
         switch prepared {
         case .success(let made):
             preparation = made
@@ -649,7 +654,7 @@ extension LibraryViewModel {
             return givingUpCopy(.failure(error.localizedDescription))
         }
         do {
-            try commitReplacement(of: current, by: preparation)
+            try commitReplacement(of: current, by: &preparation)
         } catch {
             preparation.undo()
             return givingUpCopy(.failure(error.localizedDescription))
@@ -732,7 +737,7 @@ extension LibraryViewModel {
         with duplicate: ImportDecision.DuplicateBook,
         of decision: ImportDecision
     ) -> OperationOutcome {
-        let preparation: DuplicateReplacement.Preparation
+        var preparation: DuplicateReplacement.Preparation
         switch prepared {
         case .success(let made):
             preparation = made
@@ -742,12 +747,9 @@ extension LibraryViewModel {
             return .failure(Self.replaceFailureContext, error)
         }
         do {
-            try commitReplacement(of: existing, by: preparation)
+            try commitReplacement(of: existing, by: &preparation)
         } catch {
             preparation.undo()
-            // The new copy's record names the import's own ID again, should
-            // the record have been written before the index failed.
-            try? duplicate.book.saveBookInfoThrowing()
             // The question stays, so the copy is marked again as waiting for
             // its answer, should the commit have taken the marker off.
             markAwaitingAnswer(duplicate.book)
@@ -821,7 +823,7 @@ extension LibraryViewModel {
     /// unmarked and unlisted names the listed book, which no launch adopts.
     /// - Throws: why the new copy's record, its marker, or the library's
     ///   index could not be written or removed.
-    private func commitReplacement(of existing: Book, by preparation: DuplicateReplacement.Preparation) throws {
+    private func commitReplacement(of existing: Book, by preparation: inout DuplicateReplacement.Preparation) throws {
         let book = preparation.book
         LibraryPersistenceService.writePendingBookInfoNow(bookID: existing.id)
         // Move to Library's note, if the old copy's record holds one, goes
@@ -830,7 +832,8 @@ extension LibraryViewModel {
         // (risk 4). Read now, while the old package is still in place, and
         // without downloading it.
         let movedToLibrary = existing.ownStoredRecord()?.metadata.movedToLibrary
-        try book.saveBookInfoThrowing(inPackageAt: book.tmbDirectory, notingMoveToLibraryAt: movedToLibrary)
+        let written = try book.saveBookInfoThrowing(inPackageAt: book.tmbDirectory, notingMoveToLibraryAt: movedToLibrary)
+        preparation.noteRecordWritten(written)
         try DuplicateQuestionMarker.remove(from: preparation.movedTo)
         var replaced = library
         if let index = replaced.books.firstIndex(where: { $0.id == existing.id }) {

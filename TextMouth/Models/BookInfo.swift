@@ -645,18 +645,22 @@ extension BookInfo {
     /// on disk yet. A failure between the two leaves the new index beside the
     /// older record: every load checks a saved index against the book's text
     /// before it trusts it, and the next save writes both again.
-    func saveRecord(to tmbDir: URL) throws {
+    /// - Returns: The bytes written to bookInfo.json, for a guarded rollback.
+    @discardableResult
+    func saveRecord(to tmbDir: URL) throws -> Data {
         if let contentIndex {
             try Self.writeContentIndex(contentIndex, in: tmbDir)
         }
-        try writeRecordFile(in: tmbDir)
+        return try writeRecordFile(in: tmbDir)
     }
 
     /// Writes bookInfo.json alone, which never holds the content index
     /// (`encode(to:)`), replacing it atomically.
-    private func writeRecordFile(in tmbDir: URL) throws {
+    @discardableResult
+    private func writeRecordFile(in tmbDir: URL) throws -> Data {
         let data = try Self.encoder.encode(self)
         try data.write(to: TextMouthPaths.bookInfoPath(in: tmbDir), options: .atomic)
+        return data
     }
 
     /// Writes `index` as the package's contentIndex.json, replacing it
