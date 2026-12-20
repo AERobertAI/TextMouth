@@ -688,6 +688,24 @@ final class OwnAudioImportTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: source), sourceBytes)
     }
 
+    #if os(iOS)
+    /// A lossless WavPack never asks for a correction. The hybrid without
+    /// one still publishes a playable file and explains how to restore quality.
+    func testOnlyLossyWavPackImportsGiveTheCorrectionAdvice() throws {
+        let hybrid = try copySample("wv/hybrid16.wv", alone: true)
+        let lossy = try FileImportService.importChosenFile(from: hybrid, toFolder: "", observer: nil)
+        importedPackages.append(lossy.book.tmbDirectory)
+        XCTAssertEqual(lossy.notice, PhoneImportWording.missingCorrection("hybrid16.wv"))
+        XCTAssertTrue(lossy.notice?.contains("hybrid16.wvc") == true)
+        XCTAssertTrue(lossy.notice?.contains("AAC") == true)
+        XCTAssertTrue(lossy.notice?.contains("Apple Lossless") == true)
+        let ordinary = try copySample("wv/stereo16.wv")
+        let lossless = try FileImportService.importChosenFile(from: ordinary, toFolder: "", observer: nil)
+        importedPackages.append(lossless.book.tmbDirectory)
+        XCTAssertNil(lossless.notice)
+    }
+    #endif
+
     /// A hybrid WavPack file chosen with its correction file beside it
     /// imports as Apple Lossless that holds the source's samples; neither
     /// file is left in the package, and both originals are untouched.
@@ -700,6 +718,7 @@ final class OwnAudioImportTests: XCTestCase {
 
         let audio = URL(fileURLWithPath: imported.book.filePath)
         XCTAssertEqual(audio.lastPathComponent, "hybrid16.m4a")
+        XCTAssertNil(imported.notice)
         // The import waits on its own thread for its conversions, so this test is not an async one.
         // Read back with Apple's audio file reader, which only the Mac's host names (as above).
         #if os(macOS)

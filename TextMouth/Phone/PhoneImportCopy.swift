@@ -35,6 +35,8 @@ enum PhoneImportCopyPlan {
         var books: [Pair: Int] = [:]
         var companions: [Pair: [String: Int]] = [:]
         var firstTrack: [String: Int] = [:]
+        var wavPacks: [Pair: Int] = [:]
+        let correction = OwnAudioFormat.wavPack.companionExtension
         for (index, name) in names.enumerated() {
             let pair: Pair
             let companion: String?
@@ -45,13 +47,16 @@ enum PhoneImportCopyPlan {
                 let url = URL(fileURLWithPath: name, isDirectory: false)
                 let ext = url.pathExtension.lowercased()
                 let caption = TimedTextFormat.cueFileFormat(forExtension: ext)
-                guard caption != nil || BookFormat.audio.fileExtensions.contains(ext) else { continue }
+                guard caption != nil || ext == correction || BookFormat.audio.fileExtensions.contains(ext) else { continue }
                 // Preserve the source parent before each copy gets its own
                 // UUID. Otherwise different folders' 01 files can pair.
                 let parent = source(index)?.deletingLastPathComponent().standardizedFileURL.path
                 pair = Pair(stem: CompanionFiles.caseFolded(url.deletingPathExtension().lastPathComponent), audio: true, parent: parent)
-                companion = caption?.fileExtension
-                if caption == nil, let parent, firstTrack[parent] == nil { firstTrack[parent] = index }
+                companion = ext == correction ? ext : caption?.fileExtension
+                if OwnAudioFormat.wavPack.fileExtensions.contains(ext), wavPacks[pair] == nil {
+                    wavPacks[pair] = index
+                }
+                if companion == nil, let parent, firstTrack[parent] == nil { firstTrack[parent] = index }
             }
             if let companion {
                 if companions[pair]?[companion] == nil { companions[pair, default: [:]][companion] = index }
@@ -63,8 +68,12 @@ enum PhoneImportCopyPlan {
         for (pair, files) in companions {
             // Keep an unmatched caption beside selected audio too, under
             // its own name. The importer will explain Attach Transcript.
-            guard let book = books[pair] ?? pair.parent.flatMap({ firstTrack[$0] }) else { continue }
-            for index in files.values { folders[index] = book }
+            let book = books[pair] ?? pair.parent.flatMap { firstTrack[$0] }
+            for (ext, index) in files {
+                // A correction must belong to a .wv, even if the selection
+                // also holds a same-stem MP3. It never uses the caption fallback.
+                if let owner = ext == correction ? wavPacks[pair] : book { folders[index] = owner }
+            }
         }
         return folders
     }
@@ -152,10 +161,15 @@ enum PhoneImportCopyPlan {
                 for track in sheet.files { used.insert(key(track.url)) }
             }
         }
-        guard !used.isEmpty else { return copies }
+        // Match before removing tracks, so a listed WavPack track takes
+        // its correction too. A lone correction stays for its own refusal.
+        let books = CompanionFiles.droppingCompanionsChosenWithTheirFiles(
+            copies, isCompanion: { $0.pathExtension.lowercased() == OwnAudioFormat.wavPack.companionExtension },
+            companionOf: OwnAudioConverter.companion(of:))
+        guard !used.isEmpty else { return books }
         // Keep the caption beside its track for publishTracks, without also
         // handing it to the library as a standalone text book.
-        return TranscriptPairing.droppingTranscriptsChosenWithTheirAudio(copies).filter {
+        return TranscriptPairing.droppingTranscriptsChosenWithTheirAudio(books).filter {
             !used.contains(key($0))
         }
     }

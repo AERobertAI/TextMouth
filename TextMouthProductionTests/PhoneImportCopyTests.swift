@@ -448,3 +448,34 @@ extension PhoneImportCopyTests {
         #endif
     }
 }
+
+extension PhoneImportCopyTests {
+    /// A correction can arrive first. Never give it to an MP3, to a
+    /// different folder's book, or a second time to the import queue.
+    func testCorrectionFollowsOnlyItsWavPackFile() throws {
+        let sandbox = try makeSandboxDirectory("PhoneCorrection")
+        let other = try makeSandboxDirectory("PhoneOtherCorrection")
+        let wv = sandbox.appendingPathComponent("Interview.wv")
+        let mp3 = sandbox.appendingPathComponent("Interview.mp3")
+        let correction = sandbox.appendingPathComponent("interview.WVC")
+        let orphan = other.appendingPathComponent("Interview.wvc")
+        for file in [wv, mp3, correction, orphan] { try Data([1]).write(to: file) }
+        let copies = try scratchCopies([correction, mp3, orphan, wv], in: sandbox)
+        XCTAssertEqual(copies.map(\.lastPathComponent), ["Interview.mp3", "Interview.wvc", "Interview.wv"])
+        let audio = try XCTUnwrap(copies.last)
+        let companion = try XCTUnwrap(OwnAudioConverter.companion(of: audio))
+        XCTAssertEqual(companion.lastPathComponent, "Interview.wvc")
+        XCTAssertFalse(copies.contains(companion))
+        let alone = try XCTUnwrap(copies.first { $0.pathExtension == "wvc" })
+        XCTAssertEqual(PhoneImportWording.starting([wv, correction]), "Importing 2 files")
+        XCTAssertEqual(PhoneImportCopyPlan.folderSharing(forItemsNamed: ["X.wvc", "X.wv", "X.WVC"]), [1, 1, 2])
+        XCTAssertEqual(PhoneImportCopyPlan.folderSharing(forItemsNamed: ["X.mp3", "X.wvc"]), [0, 1])
+        #if os(iOS)
+        XCTAssertThrowsError(try FileImportService.importChosenFile(from: alone, toFolder: "", observer: nil)) {
+            XCTAssertEqual($0.localizedDescription, "“Interview” is a correction file. Choose it together with the .wv file of the same name.")
+        }
+        #else
+        XCTAssertNotEqual(companion, alone)
+        #endif
+    }
+}
