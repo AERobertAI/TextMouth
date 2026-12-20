@@ -155,6 +155,31 @@ final class LibraryTransitionOffMainTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: row.tmbDirectory.path))
     }
 
+    /// A refusal leaves the reader open. The other button in the Mac
+    /// question must not retire the book by its old path either. A stale
+    /// move notification on its own cannot prevent a later removal.
+    @MainActor
+    func testBothRemovalChoicesLeaveAMovingBookOpen() throws {
+        let (model, _) = try makeShelf(bookCount: 1)
+        let book = try XCTUnwrap(model.library.books.first)
+        var closed: [UUID] = []
+        model.readerCloser = { closed.append($0) }
+        model.bookUpdates.packagesWillMove([book.id])
+        defer { model.bookUpdates.packagesDidMove([book.id]) }
+        do {
+            let hold = try StorageBoundary.shared.holdWork(for: .movingBooksBetweenFolders)
+            defer { hold.release() }
+            let result = model.removeBooksAndDeleteReturningOutcome([book])
+            XCTAssertFalse(result.succeeded)
+            XCTAssertTrue(closed.isEmpty)
+            model.removeBooksFromLibraryOnly([book])
+            XCTAssertNotNil(model.bookByID(book.id))
+            XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.bookID, book.id)
+        }
+        model.removeBooksFromLibraryOnly([book])
+        XCTAssertNil(model.bookByID(book.id))
+    }
+
     /// A failed move is put back off the main thread: every package is where
     /// it was, the library is unchanged, and the edit says why.
     @MainActor

@@ -31,6 +31,15 @@ extension LibraryViewModel {
         }
     }
 
+    /// Deletion and Remove from Library Only both need the package's
+    /// current path. Until publication, the old path can look empty, so
+    /// neither deletion nor its removal marker would reach the package.
+    private func removalRefusalWhileMoving(_ book: Book) -> String? {
+        guard StorageBoundary.shared.heldFor == .movingBooksBetweenFolders,
+              bookUpdates.isPackageMoving(book.id) else { return nil }
+        return "\(book.title): \(StorageBusyError(reason: .movingBooksBetweenFolders).localizedDescription)"
+    }
+
     /// Remove books from the library index only, keeping each .tmb package
     /// and its content file on disk for a later re-import (TODO S06). Each
     /// package is retired before its row is removed
@@ -49,6 +58,10 @@ extension LibraryViewModel {
             // the current row, so a book moved meanwhile is marked where its
             // package is now; a book no longer listed needs nothing.
             guard let book = bookByID(requested.id) else { continue }
+            if let refusal = removalRefusalWhileMoving(book) {
+                refused.append(refusal)
+                continue
+            }
             // A feed item stays in its feed while its file is here, and
             // retiring its package would delete its record, with its place
             // and bookmarks (FR11, branch A2): Delete Download removes it.
@@ -165,18 +178,17 @@ extension LibraryViewModel {
         }
         var removed: [Book] = []
         var failures: [String] = []
-        // Closed before the rows are read: a reader saves its place into its
-        // book's row as it closes.
-        books.forEach { readerCloser($0.id) }
-        for book in books.compactMap({ bookByID($0.id) }) {
-            // Until the folder edit ends, the row names the book's old place.
-            // A deletion there would find nothing and report the book gone,
-            // while its package stayed at the new place and the next launch
-            // brought it back.
-            if deletingPackages, StorageBoundary.shared.heldFor == .movingBooksBetweenFolders, bookUpdates.isPackageMoving(book.id) {
-                failures.append("\(book.title): \(StorageBusyError(reason: .movingBooksBetweenFolders).localizedDescription)")
-                continue
+        // Leave a refused book open. Close the others before reading
+        // their rows, since a reader saves its place as it closes.
+        let allowed = books.filter { book in
+            if let refusal = removalRefusalWhileMoving(book) {
+                failures.append(refusal)
+                return false
             }
+            return true
+        }
+        allowed.forEach { readerCloser($0.id) }
+        for book in allowed.compactMap({ bookByID($0.id) }) {
             // A feed item's Remove is its Delete Download (FR11, branch A2):
             // its file goes, and its package stays while it holds the
             // listener's place, bookmarks, settings, or transcript.
