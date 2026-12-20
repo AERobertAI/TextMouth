@@ -311,6 +311,10 @@ struct LibraryWindowView: View {
         // Record folder changes into the navigation history and announce them.
         // The sort shown follows the location without any loading: the window
         // title and the list restore it from the library whenever they draw.
+        // Search Library's "Search in" reads where this window is (DR02).
+        .onChange(of: LibraryLocation(view: shownView, folderPath: currentFolderPath), initial: true) { _, location in
+            libraryViewModel.shownLocation = location
+        }
         .onChange(of: currentFolderPath) { _, newPath in
             folderNav.recordVisit(to: newPath)
             announceFolderChange(newPath)

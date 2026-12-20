@@ -31,11 +31,11 @@ struct LibrarySearchWindowView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField(LibrarySearchWording.fieldPrompt, text: $model.query)
+            TextField(model.fieldPrompt, text: $model.query)
                 .textFieldStyle(.roundedBorder)
                 .focused($isFieldFocused)
                 .accessibilityLabel(LibrarySearchWording.fieldLabel)
-                .accessibilityHint(LibrarySearchWording.fieldHint)
+                .accessibilityHint(model.fieldHint)
                 .accessibilityIdentifier(voiceOverFocusID)
                 .background(VoiceOverFocus(delay: 1.2))
                 // Return takes the keyboard to the first result, ready for
@@ -44,11 +44,30 @@ struct LibrarySearchWindowView: View {
 
             // Plain text right after the field, which VoiceOver reads in
             // place; each finished search also announces it once.
-            Text(model.status.text)
+            Text(model.statusLine)
                 .font(.callout)
                 .foregroundColor(model.status.isError ? .red : .secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
+
+            // Where to search (DR02) and whether feeds are searched (DR03):
+            // a pop-up button and a checkbox, both reached by Tab; the
+            // whole library without feeds until the listener chooses.
+            HStack(spacing: 16) {
+                Picker(LibrarySearchWording.searchIn, selection: $model.scope) {
+                    ForEach(LibrarySearchScope.allCases, id: \.self) { scope in
+                        Text(scope.title(showing: model.shownPlace)).tag(scope)
+                    }
+                }
+                // Keep the checkbox reachable beside a long folder name.
+                .accessibilityHint(LibrarySearchWording.searchInHint)
+                .lineLimit(1)
+                Toggle(LibrarySearchWording.includeFeeds, isOn: $model.includesFeeds)
+                    .checkboxToggleStyle()
+                    .accessibilityLabel(LibrarySearchWording.includeFeeds)
+                    .accessibilityHint(LibrarySearchWording.includeFeedsHint)
+                Spacer()
+            }
 
             HStack(spacing: 16) {
                 Toggle(BookSearchWording.matchCaseLabel, isOn: $model.matchCase)
@@ -232,7 +251,7 @@ struct LibrarySearchMatchRowView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(row.match.contextSnippet)
                 .lineLimit(2)
-            if let location = row.match.locationTitle {
+            if let location = row.placeLine {
                 Text(location)
                     .font(.caption)
                     .foregroundColor(.secondary)

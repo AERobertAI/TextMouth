@@ -87,7 +87,7 @@ final class PhoneLibrarySearchTests: XCTestCase {
         )
         let listed = books
         let model = PhoneLibrarySearch.makeModel(
-            books: { listed },
+            source: LibrarySearchSource(shownPlace: { nil }, books: { _ in listed }),
             opener: opener,
             // The files are the test's own, so they are read plainly, and no
             // background preparation is there to pause.
@@ -121,6 +121,22 @@ final class PhoneLibrarySearchTests: XCTestCase {
             headings: content.allHeadings,
             bookTitle: book.title
         )
+    }
+
+    // MARK: - Search In
+
+    /// The Search in sheet offers the Mac's choices under the Mac's titles:
+    /// the whole library, then the folder or view the Library shows.
+    func testTheSearchInSheetOffersTheWholeLibraryAndThePlaceShown() {
+        let trees = LibrarySearchPlace(kind: .folder(path: "Shelf/Trees"), name: "Trees")
+        let choices = PhoneLibrarySearchChoices.scopes(showing: trees)
+        XCTAssertEqual(choices.map(\.id), [.wholeLibrary, .shownPlace])
+        XCTAssertEqual(choices.map(\.label), ["Whole library", "Folder Trees and its subfolders"])
+        XCTAssertEqual(
+            PhoneLibrarySearchChoices.scopes(showing: nil).map(\.label),
+            [LibrarySearchWording.wholeLibrary, LibrarySearchWording.shownPlaceChoice]
+        )
+        XCTAssertTrue(choices.allSatisfy(\.isEnabled))
     }
 
     // MARK: - The Words

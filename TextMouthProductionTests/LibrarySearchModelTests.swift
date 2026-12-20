@@ -604,6 +604,25 @@ final class LibrarySearchModelTests: XCTestCase {
         XCTAssertEqual(log.queries, ["ferry", "ferryman"])
     }
 
+    /// New searches normally leave old results visible during debounce.
+    /// A selection change instead removes rows that might now be excluded.
+    func testOldRowsDisappearAsSoonAsScopeOrFeedsChange() async {
+        let book = makeBook(1)
+        let result = makeResult(book, order: 0, kept: 1)
+        let model = makeModel(BookList([book]), AnnouncementLog()) { _, _, books, _, _, report in
+            reportEach([result], given: books.count, report: report)
+        }
+        await searchAndWait(model)
+        XCTAssertFalse(model.groups.isEmpty)
+        model.scope = .shownPlace
+        XCTAssertTrue(model.groups.isEmpty)
+        await model.searchTask?.value
+        XCTAssertFalse(model.groups.isEmpty)
+        model.includesFeeds = true
+        XCTAssertTrue(model.groups.isEmpty)
+        await model.searchTask?.value
+    }
+
     /// The two checkboxes restart the search and reach the runner as its
     /// options.
     func testTheCheckboxesRestartTheSearchWithTheirOptions() async {
@@ -1157,6 +1176,33 @@ final class LibrarySearchModelTests: XCTestCase {
     }
 
     // MARK: Show All
+
+    /// A download's ID survives a move to the library but its original
+    /// path and feed byline do not. Deleting it ends further requests.
+    func testShowAllFollowsAMovedFeedItemAndReportsItsRemoval() async {
+        var episode = makeBook(0, title: "Discussion")
+        episode.feedTitle = "Minutes"
+        let list = BookList([episode])
+        let announcements = AnnouncementLog()
+        let model = makeModel(list, announcements) { _, _, books, _, _, report in
+            let results = books.map { makeResult($0, order: 0, kept: 22) }
+            return reportEach(results, given: books.count, report: report)
+        }
+        await searchAndWait(model)
+        XCTAssertTrue(model.sections.first?.moreLabel.contains(episode.spokenTitle) == true)
+        let moved = LibrarySearchBook(
+            id: episode.id, title: episode.title, author: episode.author,
+            contentURL: URL(fileURLWithPath: "/nonexistent/Moved.tmb/content.md"), packageURL: nil, isAudiobook: false
+        )
+        list.books = [moved]
+        model.showAllMatches(in: moved.id)
+        await model.showAllTask?.value
+        XCTAssertEqual(model.groups.first?.book, moved)
+        list.books = []
+        model.showAllMatches(in: moved.id)
+        await model.showAllTask?.value
+        XCTAssertEqual(announcements.messages.last, LibrarySearchWording.bookGone(title: moved.title))
+    }
 
     /// Show All searches that one book again with whole-book limits, lists
     /// every match kept, offers nothing more, and says how many it lists.

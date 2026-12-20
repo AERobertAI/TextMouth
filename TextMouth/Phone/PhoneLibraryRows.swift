@@ -313,6 +313,12 @@ final class PhoneLibraryRows: ObservableObject {
         return shown.fellBack ? LibraryViewPickerWording.deletedView(nowShowing: shown.view.name) : nil
     }
 
+    /// Take the location from the screen that actually opens Search
+    /// Library. Back reveals an existing parent without changing its rows.
+    func prepareLibrarySearch() {
+        library.shownLocation = location
+    }
+
     /// Shows `location`, as when the view or the sort changes.
     func show(_ location: LibraryLocation) {
         // A different view starts unchecked. A sort keeps the same location.

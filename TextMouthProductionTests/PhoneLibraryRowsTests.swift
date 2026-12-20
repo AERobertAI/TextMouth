@@ -83,6 +83,18 @@ enum PhoneLibraryFixture {
 /// change under a listener while a book plays (the engineering review's F11).
 @MainActor
 final class PhoneLibraryRowsTests: XCTestCase {
+    /// Back returns to an existing screen. Its location has no didSet
+    /// when the child goes away, but its Search Library button is current.
+    func testSearchLibraryUsesTheParentAfterLeavingASubfolder() {
+        let model = PhoneLibraryFixture.model(books: [])
+        let parent = PhoneLibraryFixture.rows(of: model, at: LibraryLocation(category: .folders, folderPath: "Talks"))
+        let child = PhoneLibraryFixture.rows(of: model, at: LibraryLocation(category: .folders, folderPath: "Talks/June"))
+        child.prepareLibrarySearch()
+        XCTAssertEqual(model.librarySearchSource.shownPlace()?.name, "June")
+        parent.prepareLibrarySearch()
+        XCTAssertEqual(model.librarySearchSource.shownPlace()?.name, "Talks")
+    }
+
     // MARK: - A Book's Row
 
     /// A book's row says exactly what the Mac's row says, title first.

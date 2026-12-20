@@ -497,6 +497,7 @@ struct PhoneLibraryView: View {
     private var searchLibraryButton: some View {
         Button {
             searchFieldFocused = false
+            rows.prepareLibrarySearch()
             model.path.append(.librarySearch)
         } label: {
             Label(PhoneLibrarySearchVocabulary.title, systemImage: "text.magnifyingglass")

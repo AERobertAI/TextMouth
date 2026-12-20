@@ -1715,6 +1715,7 @@ targets:
       - TextMouthProductionTests/LibrarySearchEngineTests.swift
       - TextMouthProductionTests/LibrarySearchModelTests.swift
       - TextMouthProductionTests/LibrarySearchPrefilterTests.swift
+      - TextMouthProductionTests/LibrarySearchScopeTests.swift
       - TextMouthProductionTests/LibrarySearchSpecialsTests.swift
       - TextMouthProductionTests/LibrarySearchTextStoreTests.swift
       - TextMouthProductionTests/LibraryViewDefinitionListTests.swift
