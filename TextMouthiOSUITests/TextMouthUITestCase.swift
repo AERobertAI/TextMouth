@@ -331,9 +331,10 @@ class TextMouthUITestCase: XCTestCase {
     /// on, nine of them with a start UIKit took 69 to 95 ms over (train 1126-2301).
     static let switchPress: TimeInterval = 0.25
 
-    /// Presses `control`, a switch's row, held for `switchPress` at 0.88 of its width: the row is one element whose
-    /// middle is its words, and the switch itself is at its trailing edge. Waits until it reads on when `isOn`, or off
-    /// otherwise, and fails with the screen's tree when it never does.
+    /// Presses `control`, a switch's row, held for `switchPress` on the switch itself, which is an element inside the row.
+    /// The row's middle is its words, and where a caption stands under them the switch is above the middle (New Recording's
+    /// level announcements, train 1220-0559). A row without such an element is pressed at 0.88 of its width. Waits until
+    /// it reads on when `isOn`, or off otherwise, and fails with the screen's tree when it never does.
     func press(
         switch control: XCUIElement,
         expecting isOn: Bool,
@@ -341,7 +342,9 @@ class TextMouthUITestCase: XCTestCase {
         file: StaticString = #filePath,
         line: UInt = #line
     ) {
-        control.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.5)).press(forDuration: Self.switchPress)
+        let inner = control.switches.firstMatch
+        let (pressed, across) = inner.exists ? (inner, 0.5) : (control, 0.88)
+        pressed.coordinate(withNormalizedOffset: CGVector(dx: across, dy: 0.5)).press(forDuration: Self.switchPress)
         let read = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", isOn ? "1" : "0"), object: control)
         XCTAssertEqual(
             XCTWaiter().wait(for: [read], timeout: Self.patience), .completed,
