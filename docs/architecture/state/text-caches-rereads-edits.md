@@ -214,7 +214,7 @@ The user edits it in an editor of their own (Edit Text in Default Editor and Edi
   A transcribed audiobook's edit is rebuilt over once TranscriptTextLoader has kept it beside content.md (see [Transcripts](package-records-places-and-files.md)).
 
 ### The iPhone's editor
-<!-- id: edited-text-iphone-editor; keys: PhoneFileEditorHub, PhoneEditCheckResults, Edit Text…, Edit Manifest…, put back, FR84; src: TextMouth/Phone/PhoneFileEditor.swift, TextMouth/Phone/PhoneBookTextEditing.swift, TextMouth/Phone/PhoneBookManifestEditing.swift, TextMouth/Platform/iOS/Services/BookTextEditor+iOS.swift -->
+<!-- id: edited-text-iphone-editor; keys: PhoneFileEditorHub, PhoneEditCheckResults, Edit Text…, Edit Manifest…, put back, FR84; src: TextMouth/Phone/PhoneFileEditor.swift, TextMouth/Phone/PhoneBookTextEditing.swift, TextMouth/Phone/PhoneBookManifestEditing.swift, TextMouth/Platform/iOS/Services/BookTextEditor+iOS.swift, TextMouth/Platform/iOS/Views/Editor/PhoneFileEditorPresentations.swift -->
 
 The iPhone edits content.md, manifest.json, and interface_text.json in one screen (FR84).
 - Owner: `PhoneFileEditorHub.shared` holds the one `PhoneFileEditorModel` on screen; a `PhoneFileEditorDocument` gives its text, save, and close.
@@ -226,10 +226,15 @@ The iPhone edits content.md, manifest.json, and interface_text.json in one scree
 - A session `pauseEditing(of:)` ended begins again at the next Save; a replaced book refuses it with `BookTextEditWording.stoppedBookReplaced`.
 - The iPhone's `BookManifestEditor.handle(_:for:in:)` gives the library an edit found outside the editor, as the Mac's does (FR18).
 - `PhoneFileEditorDrafts` keeps unsaved changes in `MachineLocalPaths.editorDrafts`, never synced; a save taken or Discard removes them, and a failed write logs `EDITOR_DRAFT_NOT_KEPT`.
+- Clearing the model starts dismissal, while the editor still covers the control that opened it.
+  Once the cover has gone, `PhoneFileEditorHub.screenDismissed()` notifies the opener to [return VoiceOver](windows-sheets.md#where-voiceover-lands) and queues any words from Save.
 - `PhoneFileEditorLimits` holds the largest text and the text system, which `PhoneFileEditorMemoryTests` measures.
 
 ## Putting back an earlier text on the iPhone
 <!-- id: phone-restore-text; keys: Kept Copies, Put Back; src: TextMouth/Phone/PhoneBookTextEditing.swift, TextMouth/Phone/PhoneKeptCopy.swift, TextMouth/Platform/iOS/Views/Library/PhoneKeptCopies.swift -->
+
+On return from a share or a completed change, the refreshed list asks for the same copy, a neighbor if that copy has gone, or the title if the list is empty.
+Closing the list returns to Kept Copies in Book Information if that row remains.
 
 `PhoneKeptCopy` excludes the active source and checks the selected file's identity again at use.
 `PhoneBookTextEditing` takes Put Back through the edit session so transcript checks and reader relocation still run.
