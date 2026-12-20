@@ -292,6 +292,29 @@ final class VoiceOverArrivalTests: XCTestCase {
         }
     }
 
+    /// Test the immediate path, a queued notice, a lazy row and both deadlines after departure.
+    @MainActor
+    func testAPlaceThatLeftCannotRequestOrReleaseWords() {
+        for step in 0...4 {
+            let clock = Clock()
+            let row = VoiceOverLandingRow()
+            row.isShown = step != 2
+            let wait = clock.wait(retry: 2, reveal: row.whenShown)
+            clock.present = step != 0
+            wait.begin(at: nil, patience: 1.5, immediately: step == 0)
+            if step == 2 || step == 4 { wait.landed(.title) }
+            clock.present = false
+            if step == 1 { wait.landed(.title) }
+            row.isShown = true
+            clock.fireAll()
+            clock.fireAll()
+            wait.landed(.target)
+            XCTAssertEqual(clock.requests, step == 4 ? 1 : 0, "departure at step \(step)")
+            XCTAssertEqual(clock.finishes, 1)
+            XCTAssertEqual(clock.confirmed, 0)
+        }
+    }
+
     /// Only a real landing can release follow-up speech. Cancellation and a lost request never do.
     @MainActor
     func testOnlyConfirmedLandingsReleaseWords() {
@@ -317,6 +340,7 @@ final class VoiceOverArrivalTests: XCTestCase {
         var reads = 0
         var finishes = 0
         var confirmed = 0
+        var present = true
         var delays: [TimeInterval] = []
         var jobs: [@MainActor () -> Void] = []
 
@@ -333,6 +357,7 @@ final class VoiceOverArrivalTests: XCTestCase {
                     self.finishes += 1
                     if reached { self.confirmed += 1 }
                 },
+                stillHere: { self.present },
                 reveal: reveal,
                 schedule: { delay, job in
                     self.delays.append(delay)

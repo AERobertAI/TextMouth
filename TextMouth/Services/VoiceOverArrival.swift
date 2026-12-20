@@ -109,7 +109,7 @@ final class VoiceOverWait {
         } else {
             schedule(patience) { [weak self] in
                 guard let self, !self.arrival.isOver, !self.arrival.requested else { return }
-                guard self.stillHere() else { return self.finish(false) }
+                guard self.canContinue() else { return }
                 // A notice can be missing even when the system returned to the row on its own.
                 if let position = self.current() { self.landed(position) }
                 else if self.arrival.patienceRanOut() { self.request() }
@@ -119,7 +119,7 @@ final class VoiceOverWait {
 
     /// A landing may settle either wait, or bring forward the first request.
     func landed(_ landing: VoiceOverArrival.Landing) {
-        guard !arrival.isOver else { return }
+        guard canContinue() else { return }
         if arrival.voiceOverLanded(landing) { request() }
         else if arrival.isOver { finish(landing == .target) }
     }
@@ -127,6 +127,18 @@ final class VoiceOverWait {
     /// Stop both deadlines when the listener acts or the place goes away.
     func cancel() {
         arrival.cancel()
+    }
+
+    /// A sheet can disappear before a notice, during scrolling, or before either deadline.
+    /// Abandon the wait once, even if an obsolete callback still holds it.
+    private func canContinue() -> Bool {
+        guard !arrival.isOver else { return false }
+        guard stillHere() else {
+            cancel()
+            finish(false)
+            return false
+        }
+        return true
     }
 
     /// Offscreen rows may not exist yet. A reveal cannot outlive the listener's decision,
@@ -137,12 +149,12 @@ final class VoiceOverWait {
 
     /// Only sending the request starts the retry clock. A synchronous landing can end the wait inside ask().
     private func sendFirstRequest() {
-        guard !arrival.isOver else { return }
+        guard canContinue() else { return }
         ask()
         guard !arrival.isOver else { return }
         schedule(retryDelay) { [weak self] in
             guard let self, !self.arrival.isOver else { return }
-            guard self.stillHere() else { return self.finish(false) }
+            guard self.canContinue() else { return }
             let position = self.current()
             guard !self.arrival.isOver else { return }
             if self.arrival.retryIfNeeded(current: position) { self.ask() }
