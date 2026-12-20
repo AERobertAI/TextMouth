@@ -177,7 +177,7 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
   An empty cell, one holding only a no-break space or a picture without a description adds nothing.
   A heading, list, quotation, code block or table in a cell stands apart, except in a heading's label.
 - Books already in the library read their tables as before: cells one space apart, or, in rich text, OpenDocument, Word 97-2003 and web archive books, each cell on its own line.
-  To change them, choose [Redo Text Extraction…](settings-storage.md#redo-text-extraction) under Library Maintenance in the Mac's Storage settings.
+  To change them, choose [Redo Text Extraction…](settings-storage.md#redo-text-extraction) under Library Maintenance in Storage settings, on the Mac or the iPhone.
   It reads every text book again and moves places with their words.
   The iPhone has no such command: a book synced with the Mac changes there too, but a feed article doesn't.
 - Update every device, since an older version reads a new Markdown or Word book's tables with spaces.

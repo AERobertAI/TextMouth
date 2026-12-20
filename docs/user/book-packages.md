@@ -91,7 +91,7 @@ Earlier versions of TextMouth kept the index inside bookInfo.json: TextMouth mov
 content.md: the text cache, the book's text as Markdown, so a text book opens without parsing its source again.
 For the new table reading it begins with `<!-- TextMouth: table commas -->` and a blank line.
 TextMouth rebuilds it when the source file changes or when a newer version of TextMouth reads that format better, but these automatic rebuilds keep text you changed with Edit Text.
-Redo Text Extraction, a button in the Storage tab of Settings, rebuilds it on request for every text book (see [Editing a book's text](editing-book-text.md) for what it does to that text).
+Redo Text Extraction, a button in Storage settings on the Mac and the iPhone, rebuilds it on request for every text book (see [Editing a book's text](editing-book-text.md) for what it does to that text).
 If TextMouth needs to move your places and content.md is only in the cloud, it skips that book until the file is on this Mac and you run the command again.
 A choice in a book's Text Encoding pop-up in Book Information rebuilds it for that book alone, in the encoding chosen (see [The Library window](book-information.md)).
 

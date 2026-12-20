@@ -51,6 +51,10 @@ The package such a row names is left alone by the library's repairs:
 - though Delete Feed… still removes the packages of a feed's kept books.
 
 A sort that a later TextMouth saved by a field this one does not know reads as the default sort and is written back as it was until you choose another.
+Entries and options of the Reading List, a book's bookmarks and settings, and a feed's own choices that this TextMouth can't read are kept the same way, and the standard option applies meanwhile.
+Your own choice takes the place of a kept one.
+A Reading List that can't be read at all shows as empty, and the books you add start a new list in its place.
+Sync takes nothing it can't read for a removal, so your other devices keep those books on their lists.
 A feed's index is read the same way.
 An index that is cut short or is not JSON at all, or whose folders, or whose list of books, are in a layout this TextMouth cannot read, is still unreadable as a whole (below).
 
@@ -64,10 +68,14 @@ It names those books, so that a launch after a crash takes their newer positions
 <!-- id: library-json-unreadable-copies-rebuild; keys: Recovery Options, damaged index, corrupt library.json, quarantine; src: TextMouth/Services/LibraryIndexQuarantine.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/Views/Library/LibraryIndexRecoveryViews.swift, TextMouth/Services/LibraryLoadResult.swift -->
 
 library.json.unreadable- followed by a date and time: a preserved copy of an index that could not be read.
-When library.json cannot be read, TextMouth never overwrites it, and the Library window's Recovery Options… offer Try Again and Rebuild Library Index, which rebuilds the index from the books on disk.
+When library.json cannot be read, TextMouth never overwrites it, and both apps offer Try Again and Rebuild Library Index, which rebuilds the index from the books on disk: the Mac under Recovery Options… in the Library window, the iPhone as it opens and under Recovery Options… at the top of the Library.
 Rebuild Library Index keeps your reading list and the sort settings of your folders and views: those TextMouth held when the index became unreadable, or else those it can still read in the unreadable file itself, each on its own.
-When neither gives one, as when the file was cut short, the Rebuild choice says so, and so does its result, as in "TextMouth could not read the reading list or the sort settings in the previous index.", as does Try Again when the unreadable file has gone and it saves the rebuilt library instead.
+When nothing gives one, as when the file was cut short, the Rebuild choice says so, and so does its result, as in "TextMouth could not read the reading list or the sort settings in the previous index.", as does Try Again when the unreadable file has gone and it saves the rebuilt library instead.
 The preserved copy keeps them.
+With sync on, a reading list that neither gives comes from this device's last sync, without its episodes and articles, and the Rebuild choice and its result say so.
+Your folders stay the ones sync knows, so your other devices keep their reading list and their folders.
+Your folders keep their Folder Settings the same way, and each podcast and article feed keeps its folder.
+When the folders can't be read either, as in a file cut short, and sync is off, each feed's row says "Folder missing", and nothing downloads, until you choose the feed's folder again in Feed Info.
 
 ### Older TextMouths find the index unreadable
 <!-- id: older-textmouths-find-index-unreadable; keys: older version, downgrade, compatibility, new format names; src: TextMouth/Models/Library.swift, TextMouth/Services/LibraryPersistenceService.swift -->

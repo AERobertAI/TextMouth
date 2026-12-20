@@ -252,7 +252,7 @@ The count never counts a feed's episodes and articles as books: where the Feeds 
 In Recently Opened and the Reading List, which list episodes and articles beside books, it counts each kind, as in "9 books, 1 article", as the list's heading does, "Books (9), Articles (1)".
 And in a feed's folder it counts the feed's episodes instead (see Feeds in the library, under [Podcasts and article feeds](feeds.md)).
 VoiceOver hears the same words entering a folder, as in "Library, 743 books, 2 feeds", and in a folder's row, as in "Podcasts, 3 books, 2 feeds".
-Storage settings' Library Statistics count the books, then the feeds, where there are any, the folders, and the books kept in packages, and Use This Library's confirmation counts the library in use the same way.
+Storage settings' Library Statistics, on the Mac and the iPhone, count the books, then the feeds, where there are any, the folders, and the books kept in packages, and Use This Library's confirmation counts the library in use the same way.
 
 ## The Continue button
 <!-- id: continue-button; keys: Continue listening, last opened book, resume, time left; src: TextMouth/Views/Library/LibraryView.swift, TextMouth/Models/ReaderTimeWording.swift -->

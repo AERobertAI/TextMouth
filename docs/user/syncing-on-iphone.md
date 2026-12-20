@@ -13,6 +13,9 @@ Everything here is words that VoiceOver and a braille display read; nothing depe
 Settings ends with the Sync section, after About.
 VoiceOver reads, in order, the heading Sync, "Keeps your books, places, and bookmarks the same on your Mac and iPhone, through iCloud Drive.", the status line, and the buttons.
 The status line and the lines after it (who was last heard from, how far the backup is) are one element.
+While the library's index can't be read, the status line says "Sync is unavailable because the library index could not be read."
+Sync Now says the same and does nothing, and Set Up Sync… and Join Sync Folder… are dimmed.
+Books that a newer TextMouth added and this one can't show are counted after the status, and at the top of the Library, as in "2 books in this library need a newer version of TextMouth".
 
 - With sync off the status line says "Sync is off." and the buttons are Set Up Sync… and Join Sync Folder….
 - With sync on they are Sync Now and Stop Syncing….

@@ -136,7 +136,7 @@ Nothing is deleted on its own: a recording neither saved nor discarded is listed
 A recording is first made as its original take, lossless audio of about 345 megabytes an hour, from which the audiobook's audio is encoded.
 What happens to it follows the original audio policy of [Editing audio](editing-audio.md).
 Original audio, in the Storage tab's Audio Editing group, offers Keep, Don't keep, and Keep for a number of days, the default, with Days to keep an original, from 1 to 365, 1 by default, counted from when the recording was saved, or from its last edit.
-A change applies to the originals already kept too.
+A change applies to the recordings you save from then on (see [The original audio](editing-audio.md#the-original-audio)).
 
 ### Deleting old originals
 <!-- id: new-recording-delete-originals; keys: expired originals, cleanup at launch, cloud library, sync; src: TextMouth/Models/AudioOriginalPolicy.swift, TextMouth/Services/RecordingTake.swift -->

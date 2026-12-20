@@ -18,10 +18,10 @@ Nothing exists until you choose a folder: with sync off, TextMouth makes no file
 Both ways, each device keeping the latest change of each thing:
 - the books you add, and the books you remove;
 - each book's place, bookmarks, and skipped headings;
-- each book's details, such as title and author, and its own voice and speed settings;
+- each book's details, such as title and author, and its own voice and speed settings; a device that doesn't have the voice reads the book with its usual one, and the book keeps the voice where you chose it;
 - how each book is read: its text encoding, its braille code and braille file characters, and, for an HTML book, Article only or Whole page;
 - the web address of a book added from the web, and how often it reloads;
-- folders, and which book is in which;
+- folders, and which book is in which; two folders with the same name, one from each device, become one;
 - the books on the Reading List, their order and the list's options;
 - your feeds: each subscription, its folder, and its own settings (List and download, days after playing, listening options), and whether it is unsubscribed.
 
@@ -49,6 +49,7 @@ A book new to a device is read there as you chose, and a book that device has re
 A guess TextMouth made on import changes no book a device has read already.
 A choice a device can't use, such as a braille table it doesn't have, leaves that device's book as it was.
 The days after which an edited recording's original audio is deleted travel with the book, as they were set where it was last edited, so every device deletes on the same day.
+A book whose audio was last saved by version 0.6.4 or older carries no such number, and its original is kept (see [The original audio](editing-audio.md#the-original-audio)).
 
 A book from the web that reloads by itself is the one book whose files stay out of the sync folder.
 Another device makes its row from the address and fetches the page itself; until it has, the row says "Not loaded on this Mac yet" or "Not loaded on this iPhone yet".
@@ -149,6 +150,7 @@ A sync runs
 
 Only one sync runs at a time; a moment that comes during one makes one more run after it.
 Syncing waits while the library is busy with a move, a recovery, or other storage work, and never blocks the Library window.
+A sync that came due meanwhile runs within a minute after that ends, and one runs at once after a recovery.
 In Settings, Sync, the pop-up button Automatic syncing uses has Wi-Fi only, the default, and Any connection.
 Its hint says that Sync Now always uses any connection, and that Low Data Mode holds automatic syncing back.
 It is each device's own choice.
@@ -242,6 +244,7 @@ Check the library on this Mac, then choose Sync Now."
 Choosing Sync Now confirms exactly the removals held then and sends them; any other removal held later stays held.
 A book or folder that is missing when TextMouth launches is put back, unless its package holds the mark of a removal you made.
 A removal arriving from another device waits while the book is open in a reader, being edited, exported, transcribed, or fetched, and is tried at the next sync.
+It keeps its place on the Reading List here until then.
 
 ## Stop Syncing
 <!-- id: sync-stop; keys: Stop Syncing, confirmation, nothing is deleted, forget the folder; src: TextMouth/Platform/macOS/Views/SyncSettingsSection.swift, TextMouth/Services/Sync/SyncCenter.swift -->

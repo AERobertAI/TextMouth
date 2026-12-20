@@ -1,11 +1,11 @@
 # Settings: the Storage tab
-<!-- id: settings-storage-tab; keys: Storage settings, data directory, library folder, disk space, maintenance; src: TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift; status: incomplete; issues: FR91, FR93 -->
+<!-- id: settings-storage-tab; keys: Storage settings, data directory, library folder, disk space, maintenance; src: TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift -->
 
 Part of [TextMouth's documentation](../../README.md).
 
-Of this tab, the iPhone's Settings has Sync, and Removal Behavior with only "Confirm before removing a book"; Share Logs…, in its About section, stands for the Logs group (see [Library logs](library-logs.md#choosing-where-the-logs-go)).
+Of this tab, the iPhone's Settings has Sync, Removal Behavior with only "Confirm before removing a book", and a Storage section, after Removal Behavior, with Library Statistics, Library Maintenance, and Audio Editing; Share Logs…, in its About section, stands for the Logs group (see [Library logs](library-logs.md#choosing-where-the-logs-go)).
 Its library stays in the app's own folder, which the Files app doesn't show, and a book it deletes is deleted for good, with no "Move to Trash instead of deleting".
-Storage Directory, Import Behavior, Library Statistics, Library Maintenance, and Audio Editing are not built for it yet.
+Storage Directory and Import Behavior are not built for it yet, except the switch for originals of converted audio (see Import Behavior, below).
 
 ## Storage Directory
 <!-- id: storage-directory; keys: data directory, library location, dataDirectoryPath, Status, newer version of TextMouth, library.json, feed index; src: TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift -->
@@ -19,8 +19,10 @@ The count joins the books of library.json to those of the feeds' indexes, and th
 ## Audio Editing storage
 <!-- id: audio-editing-storage; keys: original audio, recordingOriginalPolicy, recordingOriginalDays, useInstalledFFmpeg, filter presets, Filter Presets; src: TextMouth/Views/Settings/AudioEditingSettingsSection.swift, TextMouth/Views/Settings/AudioFilterPresetsView.swift, TextMouth/Models/AudioEditWording.swift -->
 
-The Storage tab's Audio Editing group sets how long the original audio of recordings and edited audiobooks is kept, whether an installed ffmpeg runs the audio editor's filters.
+The Storage tab's Audio Editing group sets how long the original audio of recordings and edited audiobooks is kept, and whether an installed ffmpeg runs the audio editor's filters.
 It also sets whether the editor previews a filter before applying it and plays half a second after each move, and, through Filter Presets…, the editor's filter presets (see [Editing audio](editing-audio.md)).
+The iPhone's Storage section has the same group without the ffmpeg switch.
+There, Original audio opens a list of the three choices, and Days to keep an original is one row whose value you change by swiping up or down.
 
 ## Import Behavior
 <!-- id: import-behavior; keys: importDeleteBehavior, keepsOriginalOfConvertedAudio, .convertedOriginals, Keep Original, Delete After Import, Ask Each Time, Ogg; src: TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/Models/ConvertedOriginalWording.swift, TextMouth/Models/OriginalFileDeletionWording.swift, TextMouth/Models/ImportDecision.swift -->
@@ -52,6 +54,13 @@ And the books you check, on every page, are moved to the Trash or deleted togeth
 The groups are shown a page at a time: whole groups listing at most 40 books in all, or one larger group on a page of its own.
 While there is more than one page, a line above the list, shown and spoken alike, says which groups are shown, as in "Showing groups 1 to 5 of 116", and Previous Groups and Next Groups, each dimmed where there is no page to turn to, turn the page and announce the new line.
 Each page opens at its top.
+The question begins with any group in which you checked every book, as in "You selected every book in the group “Atlas”, so none of them stays in your library."
+While sync is on, it also says "Sync is on, so what you remove here is also deleted on your other devices."
+On the iPhone, Find Duplicate Books… is in the Storage section of Settings, with the same criteria and the same scan.
+Its list has no pages: each group is a heading, and each book a switch that selects it.
+A book's row says what its row in the Library says: whether it is in the Reading List, new or Now Reading, or in the cloud, and how far you have read it, which tells the copy you are reading from the others.
+Once a book is selected, a button before the groups deletes the selected books ("Delete 2 selected books permanently"), and every book's row has it as an action too.
+It always asks first, and the books are deleted for good; a book that is open closes first.
 If the question warns that no copy of a book would stay, or a sync takes the copy that was to stay while the question is open, answering Yes removes nothing.
 It says "The library changed.
   Check your selection and try again" and scans again.
@@ -61,7 +70,10 @@ Before the first scan, the sheet says "Check the criteria above, then Scan for D
 ## Redo Text Extraction
 <!-- id: redo-text-extraction; keys: re-read text, reextract, Library Maintenance, text encoding, edited text; src: TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift -->
 
-The Storage tab's Redo Text Extraction…, in its Library Maintenance group, reads every text book's file again after asking first.
+The Storage tab's Redo Text Extraction…, in its Library Maintenance group, and in the Storage section of the iPhone's Settings, reads every text book's file again after asking first.
+When that would replace text you changed with Edit Text, the question says in how many books: "The changes you made with Edit Text in 2 books are replaced by the text of the books' files."
+What it did stays under its button until the next time, also once Settings has been closed.
+On the iPhone, locking it or switching apps may pause the work until you return, and if TextMouth quits, you run it again; the books already done keep their new text.
 It also shows its progress (see [Where TextMouth keeps your library](book-packages.md), under content.md, and [Editing a book's text](editing-book-text.md) for what it does to text you edited).
 VoiceOver calls the button "Redo text extraction".
 If any books couldn't be read again, the status line gives the count, the first three titles at most and how many more there are.

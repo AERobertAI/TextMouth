@@ -160,7 +160,9 @@ Original audio, in the Storage tab's Audio Editing group, decides how long:
 - Don't keep, which edits the book's file in place, so undo then stops at the audio as last saved.
 - Keep for a number of days (1 to 365, 1 by default) after the last edit, or, for a recording never edited, after it was saved.
 
-A change applies to the originals already kept, too.
+A change applies to the recordings and edits you save from then on: an original already kept follows the choice in force when its book's audio was last saved.
+A book whose audio was last saved by version 0.6.4 or older holds no such choice.
+Its original follows the choice that kept originals longest on this device, and in a library that syncs it is kept until you save the book's audio again or give the book a policy of its own.
 A book can also have a policy of its own, set in the editor's Audio Info, which wins.
 Originals whose time is up are deleted when TextMouth starts, after a recording or an edit is saved, and when a book's own policy changes, never while the book is open in a reader or being edited, nor while undone edits or edits not yet saved need them, and nothing is downloaded to do it.
 
@@ -210,7 +212,10 @@ Export writes the edits as they stand, saved or not, to a new file in any of tho
 Settings: "Preview filters before applying" and "Play half a second after each move", in the Audio Editing group of Storage settings, are on by default, and config.json keeps them as audioEditorPreviewsFilters and audioEditorPlaysAfterMoves.
 Filter Presets…, in the same group, lists the presets, to edit, add, reorder, delete, or reset them, each command a button of the preset's row and, when it can act, one of the row's VoiceOver actions and context menu items.
 The presets are saved in the library in use: a preset saved while the library is being moved is saved again in the moved library, even if the list was closed meanwhile, and a list left open through a move writes to the moved library afterwards.
-The iPhone's Settings has neither switch nor Filter Presets… yet.
+On the iPhone the two switches and Filter Presets… are in the Storage section of Settings, under Audio Editing.
+There, double-tapping a preset edits it, and its actions, also in a menu that a long press opens, are Reset, Move Up, Move Down, and Delete.
+Reset All to Defaults asks first there.
+The presets don't sync: each device has its own.
 
 ## Tracks and the manifest
 <!-- id: audio-editor-tracks; keys: manifest order, renamed track, Ogg to m4a; src: TextMouth/Services/AudioEditing/AudioEditBookRender.swift -->
