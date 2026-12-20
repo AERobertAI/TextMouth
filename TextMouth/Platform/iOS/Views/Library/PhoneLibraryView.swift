@@ -230,6 +230,12 @@ struct PhoneLibraryView: View {
             prompt: Text(PhoneLibraryVocabulary.searchPrompt)
         )
         .searchFocused($searchFieldFocused)
+        // While Settings covers the list, leave its announcements alone.
+        // On return, arrive() reads the latest definition and sort together.
+        .onReceive(LibraryViewDefinitionStore.shared.$list.dropFirst()) { list in
+            guard model.path.isEmpty, !isFolderScreen else { return }
+            if let words = rows.followViews(in: list, opening: false) { PhoneAnnouncer.say(words) }
+        }
         // A push leaves no checks behind on the covered Library screen.
         // Sheets such as Sort stay on the same path and preserve checks.
         .onReceive(model.$path.removeDuplicates().dropFirst()) { _ in rows.endEditing() }
@@ -786,7 +792,10 @@ struct PhoneLibraryView: View {
     /// its words once; a return sends focus to the row left, or to the row
     /// now in its place, or the Continue row.
     private func arrive() {
-        rows.rebuild()
+        if let words = rows.followViews(in: LibraryViewDefinitionStore.shared.list, opening: !hasAppeared) {
+            PhoneAnnouncer.say(words)
+        }
+
         guard hasAppeared else {
             hasAppeared = true
             if isFolderScreen {

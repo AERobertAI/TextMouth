@@ -259,6 +259,24 @@ final class PhoneLibraryRows: ObservableObject {
         publish(gather())
     }
 
+    /// A fresh Library starts with the first offered view. A live one
+    /// keeps even a hidden view, but picks up edits and falls back if the
+    /// definition disappeared. Pushed folders have their own location.
+    func followViews(in list: LibraryViewDefinitionList, opening: Bool) -> String? {
+        guard location.folderPath.isEmpty else {
+            rebuild()
+            return nil
+        }
+        let shown = library.shownView(opening ? nil : location.view.id, in: list, center: library.feeds)
+        if shown.view != location.view {
+            show(LibraryLocation(view: shown.view, folderPath: ""))
+        } else {
+            // A sort-only edit lives in library.json, outside the definition.
+            rebuild()
+        }
+        return shown.fellBack ? LibraryViewPickerWording.deletedView(nowShowing: shown.view.name) : nil
+    }
+
     /// Shows `location`, as when the view or the sort changes.
     func show(_ location: LibraryLocation) {
         // A different view starts unchecked. A sort keeps the same location.
