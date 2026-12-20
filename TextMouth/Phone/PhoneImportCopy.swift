@@ -365,8 +365,7 @@ struct PhoneImportCopyItem: Equatable, Sendable {
             if !DatalessFiles.isDataless(file.source), FileManager.default.fileExists(atPath: file.source.path) {
                 downloaded += 1
             }
-            let values = try? file.source.resourceValues(forKeys: [.fileAllocatedSizeKey])
-            localBytes += Int64(values?.fileAllocatedSize ?? 0)
+            localBytes += SyncFolderIO.allocatedBytes(of: file.source) ?? 0
         }
         return PhoneImportStallWatch.Marker(downloadedFiles: downloaded, localBytes: localBytes)
     }

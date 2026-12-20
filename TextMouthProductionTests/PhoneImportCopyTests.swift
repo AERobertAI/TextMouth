@@ -123,6 +123,21 @@ final class PhoneImportCopyTests: XCTestCase {
 
     // MARK: - The Stall Limit
 
+    /// A file that grows as it downloads is seen to, asked twice through the
+    /// same item: a `URL` would give its first answer again, and a download of
+    /// more than two minutes would read as stalled.
+    func testTheMarkerSeesAFileGrow() throws {
+        let file = try makeSandboxDirectory("growing").appendingPathComponent("The Long Crossing.m4b")
+        try Data(count: 4_096).write(to: file)
+        let item = try PhoneImportCopyItem.plan(for: file)
+        let first = item.marker()
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.seekToEnd()
+        try handle.write(contentsOf: Data(count: 1_000_000))
+        try handle.close()
+        XCTAssertGreaterThanOrEqual(item.marker().localBytes, first.localBytes + 1_000_000)
+    }
+
     /// No change in the marker for two minutes is a stall; any change starts
     /// the count again; the first marker is only the baseline.
     func testStallWatch() {
