@@ -94,6 +94,16 @@ final class PhoneLibraryRows: ObservableObject {
         )
     }
 
+    /// Check the live reader and transcription stores before closing any
+    /// reader. Their published row notes may still be a turn behind.
+    func fileRefusal(for books: [Book], moving: Bool) -> String? {
+        PhoneLibraryEdit.fileRefusal(
+            for: books, moving: moving, transcribing: transcribedBooks.transcribingBookID,
+            exporting: BookExportModel.booksBeingExported, open: library.openBookIDsNow,
+            cloud: { BookCloudStates.shared.listedState(of: $0) }
+        )
+    }
+
     /// How many books and folders the search found, for what is said once
     /// typing stops.
     private(set) var searchCounts = (books: 0, folders: 0)

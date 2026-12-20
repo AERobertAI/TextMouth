@@ -86,19 +86,23 @@ extension PhoneLibraryEdit {
         )
     }
 
-    /// The open reader follows a move and closes before deletion. Leave an
+    /// The open reader follows a move and closes before an ordinary book's
+    /// deletion. A feed download in use keeps the feed's refusal. Leave an
     /// export or transcription alone even if the book is also open. A cloud
     /// book may join the reading list, but wait for its files before either
     /// file operation. A mixed move leaves feed downloads in place.
     static func fileRefusal(
         for books: [Book], moving: Bool, transcribing: UUID?, exporting: Set<UUID>,
-        cloud: (UUID) -> BookCloudState?
+        open: Set<UUID> = [], cloud: (UUID) -> BookCloudState?
     ) -> String? {
         if moving && books.allSatisfy(\.isFeedItem) {
             return LibraryTransitionWording.feedItemsLeft(titles: books.map(\.title))
         }
         var missing: [String] = []
         for book in books where !moving || !book.isFeedItem {
+            if book.isFeedItem && open.contains(book.id) {
+                return FeedDownloadInUseError(title: book.title, use: .openInReader).sentence
+            }
             if book.id == transcribing { return TranscriptionError.busy(book.title).localizedDescription }
             if exporting.contains(book.id) { return TextEncodingWording.exportingRefusal(bookTitle: book.title) }
             switch cloud(book.id) {
@@ -160,11 +164,7 @@ extension PhoneLibraryRows {
         guard let books = currentSelection(matching: expected) else {
             return .failure(PhoneLibraryEditFailure(message: PhoneLibraryEditWording.changed))
         }
-        let refusal = PhoneLibraryEdit.fileRefusal(
-            for: books, moving: moving, transcribing: TranscribedBooks.shared.transcribingBookID,
-            exporting: BookExportModel.booksBeingExported, cloud: { BookCloudStates.shared.listedState(of: $0) }
-        )
-        if let refusal { return .failure(PhoneLibraryEditFailure(message: refusal)) }
+        if let refusal = fileRefusal(for: books, moving: moving) { return .failure(PhoneLibraryEditFailure(message: refusal)) }
         return .success(books)
     }
 }

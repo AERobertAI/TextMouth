@@ -317,3 +317,45 @@ extension PhoneLibraryEditTests {
         ])
     }
 }
+
+extension PhoneLibraryEditTests {
+    /// An open episode keeps its protection even when a removal path closes
+    /// readers automatically. Moving ordinary books leaves the download
+    /// selected and reports it. A later conversion needs a fresh question.
+    func testMixedMoveAndDownloadInUse() async throws {
+        var episode = PhoneLibraryFixture.audiobook("Discussion")
+        episode.feedLink = FeedBookLink(feedID: UUID(), itemID: "discussion")
+        let own = PhoneLibraryFixture.book("Atlas")
+        let library = PhoneLibraryFixture.model(books: [own, episode], readingList: [episode.id, own.id])
+        let jobs = TranscribedBooks()
+        let rows = PhoneLibraryFixture.rows(
+            of: library, at: LibraryLocation(category: .readingList, folderPath: ""), transcribedBooks: jobs
+        )
+        rows.toggleEditing()
+        rows.selectAll(try XCTUnwrap(rows.editBar))
+        let books = try XCTUnwrap(rows.editBar?.selected)
+        XCTAssertEqual(books.map(\.id), [episode.id, own.id])
+        library.openBookIDs = [episode.id, own.id]
+        defer { library.openBookIDs = [] }
+        let request = PhoneLibraryRemoval(books: books, syncIsOn: false)
+        let outcome = rows.removeConfirmed(request, syncIsOn: false, close: { _ in XCTFail("Reader closed") }) { _ in
+            XCTFail("Deleted an open episode")
+            return .success(nil)
+        }
+        XCTAssertEqual(outcome.failureMessage, FeedDownloadInUseError(title: episode.title, use: .openInReader).sentence)
+        jobs.setTranscribing(own.id)
+        XCTAssertNotNil(rows.fileRefusal(for: books, moving: true))
+        jobs.setTranscribing(nil)
+        var operations = PhoneFolderOperations.calling(library)
+        operations.moveBooks = { current, _ in
+            .success(LibraryTransitionWording.feedItemsLeft(titles: current.filter(\.isFeedItem).map(\.title)))
+        }
+        let moved = await rows.checkingMoves(operations).moveBooks(books, "Travel")
+        XCTAssertEqual(moved, .success(LibraryTransitionWording.feedItemsLeft(titles: [episode.title])))
+        XCTAssertEqual(rows.editSelection, [episode.id])
+        let download = episode
+        episode.feedLink = nil
+        library.library.books = [own, episode]
+        XCTAssertNil(rows.currentSelection(matching: [download]))
+    }
+}
