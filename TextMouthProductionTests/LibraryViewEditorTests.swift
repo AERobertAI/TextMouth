@@ -418,7 +418,11 @@ extension LibraryViewEditorTests {
         let reading = try XCTUnwrap(model.addCondition(.readingState))
         XCTAssertEqual(reading.condition.test, .readingState(.unopened))
         XCTAssertEqual(LibraryViewEditorWording.phrase(of: reading.condition) { _ in "" }, "reading state is Unopened")
+        let current = model.stillShows(reading, number: 1)
+        XCTAssertTrue(current())
+        XCTAssertFalse(model.stillShows(reading, number: 2)())
         model.removeCondition(reading.id)
+        XCTAssertFalse(current())
         let kinds = LibraryViewCondition.Kind.allCases
         for kind in kinds { model.addCondition(kind) }
         XCTAssertEqual(model.filter.conditions.map { $0.test.kind }, kinds)

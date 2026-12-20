@@ -171,6 +171,15 @@ final class LibraryViewEditorModel: ObservableObject, Identifiable {
         return draft
     }
 
+    /// A delayed confirmation belongs only to this condition in this
+    /// position. The speech queue must not keep a closed editor alive.
+    func stillShows(_ draft: LibraryViewConditionDraft, number: Int) -> @MainActor () -> Bool {
+        { [weak self] in
+            guard let position = self?.conditions.firstIndex(of: draft) else { return false }
+            return position + 1 == number
+        }
+    }
+
     /// Capture raw inputs before editing. Comparing the saved definition
     /// would miss unfinished text, disabled controls and a sort-only edit.
     struct Inputs: Equatable {

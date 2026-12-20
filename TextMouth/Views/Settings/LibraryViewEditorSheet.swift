@@ -208,9 +208,10 @@ struct LibraryViewEditorSheet: View {
                     let words = Self.conditionValue(added, folders: folders)
                     let number = model.conditions.count
                     let result = SentenceWording.labelled(Wording.conditionLabel(number), words)
-                    PhoneAnnouncer.sayResult(result, after: VoiceOverAnnouncer.afterSheetDelay) { [weak model] in
-                        model?.conditions.firstIndex(of: added) == number - 1
-                    }
+                    PhoneAnnouncer.sayResult(
+                        result, after: VoiceOverAnnouncer.afterSheetDelay,
+                        isCurrent: model.stillShows(added, number: number)
+                    )
                 }
             }
         }
