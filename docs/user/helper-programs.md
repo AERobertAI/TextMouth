@@ -105,7 +105,7 @@ At each launch TextMouth also stops any textutil an earlier run left behind, tou
 The debug log records TEXTUTIL_LEFTOVERS_SWEPT, with how many processes it stopped and how many folders it removed, when it did either.
 
 ## TextMouthBraille, the braille helper
-<!-- id: textmouthbraille-braille-helper; keys: liblouis, braille translation, print to braille, helper limits, Mac tables; src: TextMouth/Services/BrailleTranslator.swift, TextMouth/Services/MacBrailleTableCheck.swift, TextMouthBraille/main.c; status: incomplete; issues: FU02, B20 -->
+<!-- id: textmouthbraille-braille-helper; keys: liblouis, braille translation, print to braille, helper limits, Mac tables; src: TextMouth/Services/BrailleTranslator.swift, TextMouth/Services/MacBrailleTableCheck.swift, TextMouthBraille/main.c; status: incomplete; issues: FU02 -->
 
 TextMouth translates between print and braille with liblouis, which runs in TextMouthBraille, a helper program of TextMouth's own inside the app, also as a separate process that TextMouth watches (see [What TextMouth reads](reads-daisy-and-braille.md)).
 TextMouth stops it:
@@ -128,8 +128,8 @@ The debug log records BRAILLE_TABLES_UNAVAILABLE when a braille table cannot be 
 Cancel in the import overlay stops it at once.
 The iPhone can start no program, so it runs the same translation, liblouis 3.39.0, inside the app, one call at a time on a thread of its own.
 It keeps the Mac's limits as nearly as one process allows: its batches read the same limits on time and output, and a call still running 5 seconds past its limit is abandoned, since nothing in an app can stop one of its threads.
-A translation abandoned so says "TextMouth stopped the braille translation because it ran longer than N seconds, and won't try again until TextMouth is closed and opened again.", with N its limit in seconds.
-  Near the end of a book's time, N is only the time the book had left, not the book's whole time.
+When the iPhone abandons a translation, it says "TextMouth stopped the braille translation because it ran longer than N seconds, and won't try again until TextMouth is closed and opened again."
+N is the time allowed for the whole translation, even when an earlier batch used most of it.
 Every translation after it says "TextMouth stopped the braille translation earlier because it took too long, and won't try again until TextMouth is closed and opened again."
 A translation's time counts only while TextMouth is running, so switching to another app in the middle of a translation no longer stops braille until TextMouth is closed and opened again.
 A crash in liblouis, which the Mac's helper survives, would end the iPhone app (FU02).
