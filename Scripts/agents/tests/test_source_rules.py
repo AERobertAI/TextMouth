@@ -21,12 +21,11 @@ def sample(test):
     return textwrap.dedent(rules.required(test, r'let sample = """\n(.*?)\n *"""'))
 
 
-class SourceRulesTests(unittest.TestCase):
-    def setUp(self):
+class SourceTree:
+    """A small passing tree shared by the lint and the train's request tests."""
+
+    def write_sources(self):
         """Copy the policies, reducing only file counts and the sample import table."""
-        folder = tempfile.TemporaryDirectory(prefix="astra-tl88-")
-        self.addCleanup(folder.cleanup)
-        self.root = Path(folder.name)
         for name in (rules.IOS, "SourceScanTestSupport.swift", *(item[0] for item in rules.MAKERS)):
             self.write(f"{rules.TESTS}/{name}", (TESTS / name).read_text().replace("51", "1"))
         self.write("TextMouthiOSTests/Example.swift", "")
@@ -71,6 +70,15 @@ class SourceRulesTests(unittest.TestCase):
         file = self.root / path
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(text, encoding="utf-8")
+
+
+class SourceRulesTests(SourceTree, unittest.TestCase):
+    def setUp(self):
+        """Keep each edited copy in its own folder."""
+        folder = tempfile.TemporaryDirectory(prefix="astra-tl88-")
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        self.write_sources()
 
     def run_lint(self, expected=0):
         """Check the exit code as well as what the agent would read."""
@@ -137,12 +145,16 @@ PhoneName()
 
     def test_exemptions_use_the_right_path(self):
         """Only config compares the full path. Engines compare the basename."""
+        fixture = next(name for name, field in rules.MAKERS if field == "allowed")
+        helper = next(path for path in rules.array((TESTS / fixture).read_text(), "allowed")
+                      if Path(path).name != fixture)
         self.write("TextMouthiOSUITests/FeedTestSupport.swift", "FeedCenter(environment: env)")
-        self.write(f"{rules.TESTS}/ConfigTestSupport.swift", "ConfigService(fileURL: url)")
+        self.write(helper, "ConfigService(fileURL: url)")
         self.assertEqual(self.run_lint(), [])
-        self.write("TextMouthiOSUITests/ConfigTestSupport.swift", "ConfigService(fileURL: url)")
+        other = f"TextMouthiOSUITests/{Path(helper).name}"
+        self.write(other, "ConfigService(fileURL: url)")
         finding, = self.run_lint(1)
-        self.assertIn("TextMouthiOSUITests/ConfigTestSupport.swift:1:", finding)
+        self.assertIn(f"{other}:1:", finding)
 
     def test_import_ignores_spaces_and_names_the_missing_argument(self):
         """Removing an argument can still compile. Its call site should be reported."""
@@ -158,6 +170,12 @@ PhoneName()
         finding, = self.run_lint(1)
         self.assertIn(rules.IMPORT, finding)
         self.assertIn("routes", finding)
+
+    def test_missing_fixture_still_fails_the_working_tree_lint(self):
+        """Only the request command accepts commits from before a rule existed."""
+        (self.root / rules.TESTS / rules.IMPORT).rename(self.root / "Moved.swift")
+        finding, = self.run_lint(1)
+        self.assertIn(f"{rules.TESTS}/{rules.IMPORT}:1:", finding)
 
     def test_literal_checks(self):
         """Break each historical literal assertion in the relevant file."""
