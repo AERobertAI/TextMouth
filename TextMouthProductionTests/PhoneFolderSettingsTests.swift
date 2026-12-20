@@ -6,13 +6,21 @@ import XCTest
 /// the end of a book. Run against both apps without starting playback.
 @MainActor
 final class PhoneFolderSettingsTests: XCTestCase {
-    /// A reader on a private notification center. No session listens to
-    /// it. Neither test calls Play or lets a hand-over reach another reader.
-    private func makeReader(_ book: Book, in library: LibraryViewModel, settings: SettingsViewModel) -> ReaderViewModel {
-        ReaderViewModel(
-            book: book, libraryViewModel: library, settingsViewModel: settings,
-            notificationCenter: NotificationCenter()
-        )
+    /// One stopped reader per case. The iPhone unit bundle checks the
+    /// no-argument maker for any call that could start speech or audio.
+    @MainActor
+    private struct ReaderFixture {
+        let book: Book
+        let library: LibraryViewModel
+        let settings: SettingsViewModel
+
+        /// A private notification center keeps requests inside this test.
+        func makeReader() -> ReaderViewModel {
+            ReaderViewModel(
+                book: book, libraryViewModel: library, settingsViewModel: settings,
+                notificationCenter: NotificationCenter()
+            )
+        }
     }
 
     /// A folder choice made after opening the reader beats the global setting.
@@ -54,7 +62,7 @@ final class PhoneFolderSettingsTests: XCTestCase {
             current,
             PhoneLibraryFixture.book("Fourth", in: folder.fullPath, order: 4),
         ], folders: [folder])
-        let reader = makeReader(current, in: library, settings: settings)
+        let reader = ReaderFixture(book: current, library: library, settings: settings).makeReader()
         // Inspect the pending request synchronously and cancel it before
         // the main queue can ask for another reader.
         defer {
@@ -117,7 +125,7 @@ final class PhoneFolderSettingsTests: XCTestCase {
         XCTAssertEqual(model.feed?.isSubscribed, false)
         XCTAssertNil(model.episodeEnd)
         XCTAssertTrue(model.continuesToAnotherEpisode)
-        let reader = makeReader(current, in: library, settings: settings)
+        let reader = ReaderFixture(book: current, library: library, settings: settings).makeReader()
         defer {
             reader.cancelPendingMoves()
             reader.close()
