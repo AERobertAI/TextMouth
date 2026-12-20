@@ -76,10 +76,12 @@ Part of [TextMouth's documentation](../../README.md).
 - "Include feeds" is off until you turn it on.
   A checkbox on the Mac and a switch on the iPhone, it adds the downloaded articles and episodes of feeds.
   A view's feed items are searched only with it on.
+  In a folder search an episode or article belongs to its feed's folder.
 - A feed item's heading and rows say "Episode 12, from Orchard Radio".
   Its match opens like a book's; when the feed has been deleted, the result says the book is gone.
 - Changing "Search in" or Include feeds clears the results and starts the search again.
-  Opening a result and coming back does not, unless you moved the Library window to another folder or view meanwhile.
+  Coming back from a result keeps your place, even in Unopened.
+  If you limited the search to a place and changed folders or views on the Mac, returning searches the new place.
 
 ## The status line
 <!-- id: library-search-status-line; keys: Searching, Searched, Preparing books, No matches, Stopped after, More than 41,000 matches; src: TextMouth/Models/LibrarySearchWording.swift, TextMouth/ViewModels/LibrarySearchModel.swift -->
