@@ -183,6 +183,42 @@ final class IOSBranchTests: XCTestCase {
         XCTAssertTrue(source.contains("#if os(iOS)\n    /// The iPhone's hooks into this reader"), "phoneHooks is not iOS's alone")
     }
 
+    // MARK: - Short Sounds (B49)
+
+    /// A short sound plays only in audio the app already holds, so it takes
+    /// none from another app and never ends up in a recording. The sound queue
+    /// asks right before it plays, and the answer turns to no before the
+    /// session is let go, as a recording takes it over, and as the app returns
+    /// from where iOS may have suspended it.
+    func testAShortSoundPlaysOnlyInAudioTheAppHolds() throws {
+        let play = try Self.text(
+            from: "func play(contentsOf url: URL, volume: Float) {", upTo: "player.play()\n",
+            in: Self.source("Services/SoundEffectService.swift")
+        )
+        let made = try XCTUnwrap(play.range(of: "try? AVAudioPlayer(contentsOf: url)"), "the player is made elsewhere")
+        XCTAssertTrue(
+            play[made.upperBound...].contains("guard PhoneAudioSession.soundsMayPlay else { return }"),
+            "a sound would activate the session by itself, and stop another app"
+        )
+
+        let session = try Self.source("Platform/iOS/Services/PhoneAudioSession.swift")
+        XCTAssertTrue(session.contains("let mayPlay = policy.isActive && !isHeldForRecording\n"))
+        XCTAssertEqual(
+            session.components(separatedBy: "didSet { shareWhetherSoundsMayPlay() }").count, 3,
+            "the sound queue does not hear every change of the answer"
+        )
+        for (function, next) in [
+            ("func deactivateIfIdle() {", "setActive(false"),
+            ("func beginRecordingHold() {", "setRecordingCategory()"),
+            ("func returnsToTheScreen() {", "\n    }\n"),
+        ] {
+            XCTAssertTrue(try Self.text(from: function, upTo: next, in: session).contains("policy.sessionLetGo()"), function)
+        }
+
+        let launch = try Self.source("Platform/iOS/App/TextMouthAppDelegate.swift")
+        XCTAssertTrue(launch.contains("model.lifeCycle.onWillEnterForeground { PhoneAudioSession.shared.returnsToTheScreen() }"))
+    }
+
     // MARK: - Reading the Source
 
     /// The lines of `text` the Mac's code holds outside every iOS branch, each

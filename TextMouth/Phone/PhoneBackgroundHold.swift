@@ -57,8 +57,10 @@ final class PhoneBackgroundHold {
         endGapHold != nil
     }
 
-    /// A summary has its own closing timer, independent of any chapter
-    /// download or wait for speech that began before the summary.
+    /// Holds the app running while Where Am I?'s end sound plays, in a hold
+    /// of its own, which the caller ends as the book resumes. Held as a gap of
+    /// the book's, it was never ended, since that resume asks no one whether
+    /// audio may start, and the gap between two chapters then went unheld.
     func holdSummaryGap() -> @MainActor () -> Void {
         beginHold(Self.gapHoldName)
     }

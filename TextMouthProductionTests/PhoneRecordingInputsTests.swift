@@ -138,76 +138,6 @@ final class PhoneRecordingInputsTests: XCTestCase {
         ))
     }
 
-    /// Finishing Where Am I waits for the 250 ms end sound on both platforms
-    /// and opens the iOS background silent-gap hold so the book never resumes
-    /// underneath the end chime.
-    func testPhoneWaitsForTheSummaryEndCueWithSilentGap() throws {
-        let reader = try source("ViewModels/ReaderViewModel+WhereAmI.swift")
-        let finish = try XCTUnwrap(reader.range(of: "func whereAmIAnnouncementFinished()"))
-        let end = try XCTUnwrap(reader.range(of: "private func afterWhereAmIEndSound", range: finish.upperBound..<reader.endIndex))
-        let code = reader[finish.upperBound..<end.lowerBound]
-        XCTAssertTrue(code.contains("isWhereAmIEndSoundPlaying = true"))
-        XCTAssertTrue(reader.contains("guard let end = phoneHooks.beginSummary()"))
-        XCTAssertFalse(reader.contains("phoneHooks.audioMayStart()"))
-        XCTAssertTrue(reader.contains("whereAmIEndSoundDelay: TimeInterval = 0.3"))
-        XCTAssertEqual(reader.components(separatedBy: "phoneHooks.takeSummaryEnd()?()").count, 3)
-        XCTAssertTrue(code.contains("let endGap = phoneHooks.holdSummaryGap()"))
-        XCTAssertTrue(code.contains("defer { endGap() }"))
-        XCTAssertTrue(code.contains("let endSummary = phoneHooks.takeSummaryEnd()"))
-        let session = try source("Platform/iOS/Services/PhoneAudioSession.swift")
-        XCTAssertTrue(session.contains("guard audio.beginSummary(id)"))
-        XCTAssertTrue(session.contains("guard beginCue(id, allowed: { true })"))
-        XCTAssertTrue(session.contains("return { audio.endCue(id) }"))
-        XCTAssertTrue(session.contains("reader.isWhereAmISpeakingOrSoundingItsEnd"))
-        XCTAssertTrue(code.contains("afterWhereAmIEndSound {"))
-    }
-
-    /// Check the iPhone wiring without playing audio. Effects use AVAudioPlayer
-    /// inside the app's audio session (media volume, AirPods routing, audible in
-    /// Silent Mode, no temp files), stop on recording holds and idle deactivation,
-    /// and never activate AVAudioSession themselves.
-    func testEffectsRespectTheEntireRecordingHold() throws {
-        let session = try source("Platform/iOS/Services/PhoneAudioSession.swift")
-        XCTAssertTrue(session.contains("SoundEffectAccess.shared.setHeld(true)"))
-        XCTAssertTrue(session.contains("SoundEffectAccess.shared.setHeld(false)"))
-        // Both ownership changes must join the stop before changing hardware.
-        for (method, operation) in [("func beginRecordingHold()", "setRecordingCategory()"),
-                                    ("func deactivateIfIdle()", "deactivate()")] {
-            let start = try XCTUnwrap(session.range(of: method))
-            let next = try XCTUnwrap(session.range(of: operation, range: start.upperBound..<session.endIndex))
-            let code = session[start.upperBound..<next.lowerBound]
-            XCTAssertTrue(code.contains("let stopped = SoundEffectAccess.shared.stopSounding()"))
-            XCTAssertTrue(code.contains("await stopped.value"))
-        }
-        let hub = try source("Phone/PhoneAudioEditorHub.swift")
-        let punch = try XCTUnwrap(hub.range(of: "await model.togglePunchIn()"))
-        XCTAssertTrue(hub[..<punch.lowerBound].contains("await ready?.value"))
-        let service = try source("Services/SoundEffectService.swift")
-        XCTAssertTrue(service.contains("guard let allowed = SoundEffectAccess.shared.permission()"))
-        XCTAssertTrue(service.contains("guard allowed(), volume.isFinite, volume > 0 else { return }"))
-        XCTAssertTrue(service.contains("guard await PhoneAudioSession.shared.beginCue("))
-        XCTAssertTrue(session.contains("calls.calls.contains { !$0.hasEnded }"))
-        XCTAssertTrue(session.contains("interrupted: policy.blocksCues, inCall: calls.inCall"))
-        XCTAssertTrue(service.contains("await PhoneAudioSession.shared.endCue(id)"))
-        XCTAssertTrue(session.contains("setCategory(.playback, mode: .default, options: [.mixWithOthers])"))
-        let cue = try XCTUnwrap(session.range(of: "func beginCue("))
-        let release = try XCTUnwrap(session.range(of: "func endCue(", range: cue.upperBound..<session.endIndex))
-        let reservation = session[cue.lowerBound..<release.lowerBound]
-        XCTAssertFalse(reservation.contains("setActive(true)"))
-        XCTAssertTrue(session.contains("if wasMixing { deactivate() }"))
-        XCTAssertTrue(session.contains("if !isConfigured && !isHeldForRecording { configure() }"))
-        XCTAssertTrue(session.contains("if !isConfigured { configure() }"))
-        XCTAssertTrue(session.contains("guard isConfigured else { return false }"))
-        XCTAssertTrue(session.contains("cues.bookBegan()"))
-        XCTAssertTrue(session.contains("if cues.ended(id) { deactivate() }"))
-        XCTAssertTrue(service.contains("AVAudioPlayer(contentsOf: url)"))
-        XCTAssertTrue(service.contains("await self?.stopAll()"))
-        XCTAssertFalse(service.contains("AudioServicesPlaySystemSound"))
-        XCTAssertFalse(service.contains("temporaryDirectory"))
-        XCTAssertFalse(service.contains("AVAudioSession"))
-        XCTAssertFalse(service.contains("activateForPlayback("))
-    }
-
     /// While the audio session is held for recording, no book may start, the
     /// session is not let go when the app leaves the screen, a media reset
     /// sets the recording category again, and the Record screen hears the
@@ -228,7 +158,7 @@ final class PhoneRecordingInputsTests: XCTestCase {
         // The controller pauses the books before it takes the hold, and gives the hold back as the screen closes.
         let controller = try source("Platform/iOS/Views/Recording/RecordingWindowController+iOS.swift")
         let pause = try XCTUnwrap(controller.range(of: "let pausedBooks = pauseBooks()"))
-        let hold = try XCTUnwrap(controller.range(of: "if let ready = beginAudioHold()"))
+        let hold = try XCTUnwrap(controller.range(of: "        beginAudioHold()\n"))
         XCTAssertLessThan(pause.lowerBound, hold.lowerBound, "the session's category would change under a book that plays")
         XCTAssertTrue(controller.contains("        endAudioHold()\n"))
     }

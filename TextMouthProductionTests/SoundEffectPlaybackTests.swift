@@ -205,7 +205,7 @@ actor HeldSoundEffectPlayer: SoundEffectPlaying {
         begunSounds.withLock { $0 }
     }
 
-    func play(contentsOf url: URL, volume: Float, allowed: @Sendable () -> Bool) {
+    func play(contentsOf url: URL, volume: Float) {
         begunSounds.withLock { $0.append(Begun(url: url, volume: volume, onMainThread: Thread.isMainThread)) }
         if isHolding.withLock({ $0 }) {
             _ = releaseSignal.wait(timeout: .now() + 30)

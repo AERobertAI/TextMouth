@@ -4,109 +4,6 @@ import XCTest
 /// What the iPhone does for each thing the system does to its audio, and that
 /// each answer holds however the events of one disconnect are ordered.
 final class PhoneAudioEventPolicyTests: XCTestCase {
-    // MARK: - Session ownership for sounds
-
-    /// A preview, summary and closing cue share one mixing activation.
-    /// Whichever finishes last releases it, exactly once.
-    func testIdleCuesBorrowOneMixAndRetryFailedConfiguration() {
-        var policy = PhoneCuePolicy()
-        let preview = UUID(), summary = UUID(), closing = UUID()
-        XCTAssertFalse(policy.begin(preview, recording: false, interrupted: false, inCall: false) { false })
-        XCTAssertFalse(policy.ended(preview))
-        var starts = 0
-        for id in [preview, summary, closing] {
-            XCTAssertTrue(policy.begin(id, recording: false, interrupted: false, inCall: false) {
-                starts += 1
-                return true
-            })
-        }
-        XCTAssertEqual(starts, 1)
-        XCTAssertFalse(policy.ended(summary))
-        XCTAssertFalse(policy.ended(preview))
-        XCTAssertTrue(policy.ended(closing))
-        XCTAssertFalse(policy.ended(closing))
-    }
-
-    /// A playing or paused book keeps its category and its session until
-    /// the actual exit, including when Play races a previous preview.
-    func testBookTakesOwnershipFromPreviewOrPendingExit() throws {
-        var policy = PhoneCuePolicy()
-        let preview = UUID()
-        XCTAssertTrue(policy.begin(preview, recording: false, interrupted: false, inCall: false) { true })
-        policy.bookBegan()
-        XCTAssertFalse(policy.ended(preview))
-        let pause = UUID()
-        XCTAssertTrue(policy.begin(pause, recording: false, interrupted: false, inCall: false) { false })
-        XCTAssertFalse(policy.ended(pause))
-        let old = try XCTUnwrap(policy.beginExit())
-        XCTAssertNil(policy.beginExit())
-        XCTAssertFalse(policy.begin(UUID(), recording: false, interrupted: false, inCall: false) { true })
-        policy.bookBegan()
-        XCTAssertFalse(policy.finishExit(old, bookWaiting: false))
-        let waiting = try XCTUnwrap(policy.beginExit())
-        XCTAssertFalse(policy.finishExit(waiting, bookWaiting: true))
-        XCTAssertTrue(policy.bookActive)
-        let idle = try XCTUnwrap(policy.beginExit())
-        XCTAssertTrue(policy.finishExit(idle, bookWaiting: false))
-        XCTAssertFalse(policy.bookActive)
-    }
-
-    /// An exit already stopping the last cue can't leave the mix active
-    /// if a book begins waiting, or hand it live to a recorder.
-    func testMixIsReleasedEvenIfAnotherRequestArrivesDuringStop() throws {
-        var policy = PhoneCuePolicy()
-        let id = UUID()
-        XCTAssertTrue(policy.begin(id, recording: false, interrupted: false, inCall: false) { true })
-        let exit = try XCTUnwrap(policy.beginExit())
-        XCTAssertFalse(policy.ended(id))
-        XCTAssertTrue(policy.finishExit(exit, bookWaiting: true))
-        XCTAssertFalse(policy.takeForRecording())
-        XCTAssertTrue(policy.begin(id, recording: false, interrupted: false, inCall: false) { true })
-        let old = try XCTUnwrap(policy.beginExit())
-        XCTAssertTrue(policy.takeForRecording())
-        XCTAssertFalse(policy.finishExit(old, bookWaiting: false))
-        XCTAssertFalse(policy.ended(id))
-        policy.bookBegan()
-        XCTAssertFalse(policy.takeForRecording())
-        XCTAssertFalse(policy.bookActive)
-    }
-
-    /// Neither an incoming interruption nor a call already in progress
-    /// may activate audio. A recording supersedes even a queued exit.
-    func testCallsAndRecordingBlockCuesAndForgetOldCompletions() throws {
-        var policy = PhoneCuePolicy()
-        let old = UUID()
-        XCTAssertTrue(policy.begin(old, recording: false, interrupted: false, inCall: false) { true })
-        let exit = try XCTUnwrap(policy.beginExit())
-        policy.reset()
-        XCTAssertFalse(policy.finishExit(exit, bookWaiting: false))
-        XCTAssertFalse(policy.ended(old))
-        for active in [false, true] {
-            if active { policy.bookBegan() }
-            XCTAssertFalse(policy.begin(UUID(), recording: true, interrupted: false, inCall: false) { true })
-            XCTAssertFalse(policy.begin(UUID(), recording: false, interrupted: true, inCall: false) { true })
-            XCTAssertFalse(policy.begin(UUID(), recording: false, interrupted: false, inCall: true) { true })
-        }
-    }
-
-    /// A call blocks sound until it ends or Play takes the session.
-    /// A reset rebuilds the audio objects and has no end notification.
-    func testOnlyAnOutstandingInterruptionBlocksCues() {
-        var policy = PhoneAudioEventPolicy()
-        let call = PhoneAudioEvent.interruptionBegan(becauseRouteDisconnected: false)
-        _ = policy.respond(to: call, bookCountsAsPlaying: false)
-        XCTAssertTrue(policy.blocksCues)
-        _ = policy.respond(to: .interruptionEnded(shouldResume: false), bookCountsAsPlaying: false)
-        XCTAssertFalse(policy.blocksCues)
-        _ = policy.respond(to: call, bookCountsAsPlaying: false)
-        policy.activationSucceeded()
-        XCTAssertFalse(policy.blocksCues)
-        _ = policy.respond(to: call, bookCountsAsPlaying: false)
-        _ = policy.respond(to: .mediaServicesReset, bookCountsAsPlaying: false)
-        XCTAssertTrue(policy.isInterrupted)
-        XCTAssertFalse(policy.blocksCues)
-    }
-
     // MARK: - Interruptions
 
     func testAnInterruptionOfAPlayingBookPausesAndSaves() {
@@ -184,6 +81,34 @@ final class PhoneAudioEventPolicyTests: XCTestCase {
         policy.activationSucceeded()
         XCTAssertFalse(policy.isInterrupted)
         XCTAssertEqual(policy.respond(to: .interruptionEnded(shouldResume: true), bookCountsAsPlaying: false), .nothing)
+    }
+
+    // MARK: - Short sounds (B49)
+
+    /// The session counts as active from an activation until anything takes it
+    /// or lets it go, and only another activation makes it active again: the
+    /// end of a call gives nothing back by itself.
+    func testTheSessionIsActiveOnlyFromAnActivationUntilItIsLost() {
+        var policy = PhoneAudioEventPolicy()
+        XCTAssertFalse(policy.isActive, "a sound would activate the session before the first Play")
+
+        policy.activationSucceeded()
+        XCTAssertTrue(policy.isActive)
+        _ = policy.respond(to: .routeChanged(.newDeviceAvailable), bookCountsAsPlaying: true)
+        XCTAssertTrue(policy.isActive, "AirPods put in change nothing")
+
+        _ = policy.respond(to: .interruptionBegan(becauseRouteDisconnected: false), bookCountsAsPlaying: true)
+        XCTAssertFalse(policy.isActive, "a call has the audio")
+        _ = policy.respond(to: .interruptionEnded(shouldResume: false), bookCountsAsPlaying: false)
+        XCTAssertFalse(policy.isActive, "the call's end activates nothing")
+
+        policy.activationSucceeded()
+        _ = policy.respond(to: .mediaServicesReset, bookCountsAsPlaying: false)
+        XCTAssertFalse(policy.isActive, "the reset ended the session")
+
+        policy.activationSucceeded()
+        policy.sessionLetGo()
+        XCTAssertFalse(policy.isActive, "a sound would take the audio back from another app")
     }
 
     // MARK: - One disconnect, two events, either order

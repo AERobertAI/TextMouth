@@ -50,9 +50,9 @@ extension ReaderViewModel {
             speakWhereAmISummary(replacement)
         case .speak(let summary):
             #if os(iOS)
-            // Even the speech must mix if no book has taken the session.
-            guard let end = phoneHooks.beginSummary() else { return }
-            phoneHooks.summaryEnd = end
+            // The announcement speaks through the app's audio session, which
+            // must be the app's first (the engineer's review, F7).
+            guard phoneHooks.audioMayStart() else { return }
             #endif
             pauseBookForWhereAmI()
             speakWhereAmISummary(summary)
@@ -505,9 +505,6 @@ extension ReaderViewModel {
         guard isWhereAmISpeaking else { return }
         stopWhereAmISynthesizer()
         isWhereAmISpeaking = false
-        #if os(iOS)
-        phoneHooks.takeSummaryEnd()?()
-        #endif
     }
 
     /// The synthesizer says `finished` ended by itself, on the main queue.
@@ -558,9 +555,6 @@ extension ReaderViewModel {
         liveWhereAmIUtterance = nil
         replaceWhereAmISynthesizer()
         endWhereAmIWithoutResuming()
-        #if os(iOS)
-        phoneHooks.takeSummaryEnd()?()
-        #endif
         startPlayHeldByWhereAmI()
     }
 
@@ -615,15 +609,14 @@ extension ReaderViewModel {
         // The window opens; the work below closes it.
         isWhereAmIEndSoundPlaying = true
         #if os(iOS)
-        // Direct resume never asks audioMayStart again. End this hold
-        // explicitly, even when the reader closes or a pause wins the race.
+        // Nothing of the book plays while the end sound does, and the book it
+        // paused resumes only after it: the app is held running until then.
         let endGap = phoneHooks.holdSummaryGap()
-        let endSummary = phoneHooks.takeSummaryEnd()
         #endif
         afterWhereAmIEndSound { [weak self] in
             #if os(iOS)
+            // Also when the reader has closed, or a pause took the resume.
             defer { endGap() }
-            endSummary?()
             #endif
             self?.resumeAfterWhereAmIEndSound()
         }

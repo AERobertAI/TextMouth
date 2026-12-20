@@ -13,21 +13,10 @@ struct ReaderPhoneHooks {
     /// The audio slice adds the places that ask, in `ReaderViewModel+Playback`.
     var audioMayStart: @MainActor () -> Bool = { true }
 
-    /// A summary needs the app's session until it ends. Nil means that
-    /// audio cannot start. A second press can replace the speech in place.
-    typealias SummaryEnd = @MainActor () -> Void
-    var beginSummary: @MainActor () -> SummaryEnd? = { {} }
-    var summaryEnd: SummaryEnd?
-
-    /// Give the timer only this announcement's release. Another summary
-    /// can start before the first one's closing sound has finished.
-    mutating func takeSummaryEnd() -> SummaryEnd? {
-        defer { summaryEnd = nil }
-        return summaryEnd
-    }
-
-    /// Keep the app running until the short closing timer fires.
-    var holdSummaryGap: @MainActor () -> SummaryEnd = { {} }
+    /// Holds the app running while Where Am I?'s end sound plays, and gives
+    /// back what ends that hold. The book then resumes without asking
+    /// `audioMayStart`, which is what ends a gap that `silentGapBegan` began.
+    var holdSummaryGap: @MainActor () -> (@MainActor () -> Void) = { {} }
 
     /// Moves forward by the reader's unit in place of `skipForward()`, for a
     /// system command's skip (the AirPods' double press, Control Center), so

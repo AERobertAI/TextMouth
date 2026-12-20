@@ -65,8 +65,6 @@ final class RecordingWindowController: ObservableObject {
     /// Whether the screen showing has appeared: a screen launch asked for
     /// that the root could not present is withdrawn (`withdrawIfNotShown`).
     private var hasAppeared = false
-    /// A second show cannot start while the sound queue drains.
-    private var opening = false
     /// The saved recording to open in the reader once the screen has closed.
     private var bookToOpen: UUID?
 
@@ -76,7 +74,7 @@ final class RecordingWindowController: ObservableObject {
     /// Holds the audio session for recording as the screen opens: the app's
     /// session (`PhoneAudioSession.beginRecordingHold()`); a test counts the
     /// calls, so that no test changes the simulator's audio session.
-    var beginAudioHold: @MainActor () -> Task<Void, Never>? = { PhoneAudioSession.shared.beginRecordingHold() }
+    var beginAudioHold: @MainActor () -> Void = { PhoneAudioSession.shared.beginRecordingHold() }
     /// Gives the audio session back to the reader as the screen closes
     /// (`PhoneAudioSession.endRecordingHold()`); a test counts the calls.
     var endAudioHold: @MainActor () -> Void = { PhoneAudioSession.shared.endRecordingHold() }
@@ -133,13 +131,13 @@ final class RecordingWindowController: ObservableObject {
     }
 
     /// `show(library:recovered:)`, with the folder the screen starts on.
-    private func show(library: LibraryViewModel?, recovered: [RecoveredTake], folderPath: String, atLaunch: Bool = false) {
+    private func show(library: LibraryViewModel?, recovered: [RecoveredTake], folderPath: String) {
         if let library {
             self.library = library
         }
         // One screen at a time: neither while one shows, nor while one that
         // was dismissed has not yet given back what it holds.
-        guard !opening, screen == nil, open == nil else { return }
+        guard screen == nil, open == nil else { return }
         guard let library = self.library else {
             DiagnosticLog.event(.app, "RECORDING_WINDOW_REFUSED: no library to save recordings into yet")
             return
@@ -147,25 +145,7 @@ final class RecordingWindowController: ObservableObject {
         // Every book is paused before the session's category changes, so it
         // never changes under one that plays, and no book is recorded.
         let pausedBooks = pauseBooks()
-        opening = true
-        // Build the model only once the category offers microphone inputs.
-        let present = {
-            self.opening = false
-            self.present(library, recovered: recovered, folderPath: folderPath, pausedBooks: pausedBooks)
-            if atLaunch { self.withdrawIfNotShown() }
-        }
-        if let ready = beginAudioHold() {
-            Task {
-                await ready.value
-                present()
-            }
-        } else {
-            present()
-        }
-    }
-
-    /// Present after the hold is ready, preserving the requested folder.
-    private func present(_ library: LibraryViewModel, recovered: [RecoveredTake], folderPath: String, pausedBooks: Int) {
+        beginAudioHold()
         let stayAwake = PhoneScreenSleep.hold()
         hasAppeared = false
 
@@ -317,7 +297,8 @@ final class RecordingWindowController: ObservableObject {
             let recovered = await RecordingTakeFiles.readLeftBehind()
             guard !recovered.isEmpty, let self, self.screen == nil else { return }
             DiagnosticLog.event(.playback, "RECORDING_TAKES_RECOVERED: \(recovered.count) take(s) left in the Recordings folder")
-            self.show(library: nil, recovered: recovered, folderPath: "", atLaunch: true)
+            self.show(recovered: recovered)
+            self.withdrawIfNotShown()
         }
     }
 

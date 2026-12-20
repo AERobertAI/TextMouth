@@ -106,9 +106,11 @@ struct PhoneAudioEventPolicy: Equatable, Sendable {
     /// the text.
     private(set) var isInterrupted = false
 
-    /// A media reset still explains a cancelled utterance, but unlike a
-    /// call it has no matching end event to unblock the next preview.
-    private(set) var blocksCues = false
+    /// Whether the app holds an active audio session, as far as it was told:
+    /// from an activation that succeeded until the session is let go, the
+    /// system takes it, or its media services are reset. A short sound joins
+    /// the session that is there, and never activates one (B49).
+    private(set) var isActive = false
 
     /// What happens on `event`.
     ///
@@ -120,7 +122,7 @@ struct PhoneAudioEventPolicy: Equatable, Sendable {
         switch event {
         case .interruptionBegan(let becauseRouteDisconnected):
             isInterrupted = true
-            blocksCues = true
+            isActive = false
             if becauseRouteDisconnected {
                 return respondToLostRoute(bookCountsAsPlaying: bookCountsAsPlaying)
             }
@@ -130,7 +132,6 @@ struct PhoneAudioEventPolicy: Equatable, Sendable {
 
         case .interruptionEnded(let shouldResume):
             isInterrupted = false
-            blocksCues = false
             let plays = shouldResume && wasPlayingWhenInterrupted && !bookCountsAsPlaying
             wasPlayingWhenInterrupted = false
             return plays ? .resume : .nothing
@@ -154,7 +155,7 @@ struct PhoneAudioEventPolicy: Equatable, Sendable {
 
         case .mediaServicesReset:
             isInterrupted = true
-            blocksCues = false
+            isActive = false
             wasPlayingWhenInterrupted = false
             return .rebuildAudioObjects
         }
@@ -170,9 +171,16 @@ struct PhoneAudioEventPolicy: Equatable, Sendable {
     /// The session became active, so the audio is the app's again, whether or
     /// not the end of an interruption was ever told. A late end changes nothing.
     mutating func activationSucceeded() {
+        isActive = true
         isInterrupted = false
-        blocksCues = false
         wasPlayingWhenInterrupted = false
+    }
+
+    /// The session is no longer the app's, or may not be: the app let it go,
+    /// a recorder took it over, or iOS may have taken it from the suspended
+    /// app without a word. Only the next activation makes it active again.
+    mutating func sessionLetGo() {
+        isActive = false
     }
 
     /// The output went away: the interruption that came with it, or came
@@ -182,80 +190,5 @@ struct PhoneAudioEventPolicy: Equatable, Sendable {
     private mutating func respondToLostRoute(bookCountsAsPlaying: Bool) -> PhoneAudioResponse {
         wasPlayingWhenInterrupted = false
         return bookCountsAsPlaying ? .pauseForLostRoute : .noteLostRoute
-    }
-}
-
-/// Ownership of the phone's playback session. A paused book keeps its
-/// ordinary nonmixing session until an explicit exit or interruption.
-/// Cues and idle summaries may borrow it but may only open a mixing one.
-struct PhoneCuePolicy {
-    private(set) var bookActive = false
-    private var borrowers: Set<UUID> = []
-    private(set) var pendingExit: UUID?
-
-    /// A phone call can already be under way when the app launches, so
-    /// there may have been no interruption notification for it.
-    /// Configure once for overlapping idle cues and summaries. A failure
-    /// creates no borrower and a later request tries again. Borrowing the
-    /// book's session gives the cue no right to deactivate it.
-    mutating func begin(
-        _ id: UUID, recording: Bool, interrupted: Bool, inCall: Bool,
-        configureMix: () -> Bool
-    ) -> Bool {
-        guard !recording, !interrupted, !inCall, pendingExit == nil else { return false }
-        if bookActive { return true }
-        guard !borrowers.isEmpty || configureMix() else { return false }
-        borrowers.insert(id)
-        return true
-    }
-
-    /// Only the last live borrower gives back a mixing session.
-    mutating func ended(_ id: UUID) -> Bool {
-        // An exit owns the whole mix until the stop completes. Keep its
-        // ownership visible even if the timer fires during the stop.
-        guard pendingExit == nil else { return false }
-        return borrowers.remove(id) != nil && borrowers.isEmpty
-    }
-
-    /// Play takes over even midway through a cue. Its late completion
-    /// must not clear the book's new Now Playing ownership.
-    mutating func bookBegan() {
-        reset()
-        bookActive = true
-    }
-
-    /// Reserve an idle exit before awaiting the sound queue. Joining a
-    /// second exit is unnecessary, and a stale exit must not win a race.
-    mutating func beginExit() -> UUID? {
-        guard pendingExit == nil else { return nil }
-        let id = UUID()
-        pendingExit = id
-        return id
-    }
-
-    /// Recheck ownership and new requests after the asynchronous stop.
-    mutating func finishExit(_ id: UUID, bookWaiting: Bool) -> Bool {
-        guard pendingExit == id else { return false }
-        pendingExit = nil
-        // Play itself cancels the exit. A queued request that hasn't
-        // activated anything cannot inherit a mix whose players stopped.
-        guard !bookWaiting || !borrowers.isEmpty else { return false }
-        reset()
-        return true
-    }
-
-    /// A recording must deactivate a live mix after stopping its players,
-    /// before switching to the recorder's nonmixing category.
-    mutating func takeForRecording() -> Bool {
-        let mustDeactivate = !borrowers.isEmpty
-        reset()
-        return mustDeactivate
-    }
-
-    /// Interruptions, media resets and recording invalidate old callbacks.
-    mutating func reset() {
-        borrowers.removeAll()
-        pendingExit = nil
-        bookActive = false
     }
 }

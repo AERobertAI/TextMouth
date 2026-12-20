@@ -83,6 +83,8 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
     /// - the import copier (Slice 3), which takes the files other apps hand
     ///   over, so a file sent at a cold launch is copied under its scope
     ///   rather than imported directly;
+    /// - the audio session's note of each return to the screen, for the short
+    ///   sounds (B49);
     /// - Speak Info's speaker (FR86), with whether VoiceOver runs, which
     ///   decides how a summary is said, the audio session's answer, and what
     ///   pauses a playing book while the app's voice speaks;
@@ -108,6 +110,7 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
             PlaybackMemoryGuard.mayRenderAhead()
         }
         PhoneBackgroundWork.install(on: model)
+        model.lifeCycle.onWillEnterForeground { PhoneAudioSession.shared.returnsToTheScreen() }
         PhoneSpeakInfo.shared.voiceOverRuns = { UIAccessibility.isVoiceOverRunning }
         PhoneSpeakInfo.shared.audioMayStart = { PhoneAudioSession.shared.audioMayStart() }
         PhoneSpeakInfo.shared.audioEnded = { PhoneAudioSession.shared.deactivateIfIdle() }

@@ -112,91 +112,30 @@ enum BundledSoundWording {
 
 // MARK: - Playing a Sound, Off the Main Thread
 
-/// Fence the effects queue before the phone changes audio ownership.
-/// The lock only protects bookkeeping. Never wait on audio under it (B07).
-final class SoundEffectAccess: Sendable {
-    static let shared = SoundEffectAccess()
-
-    private struct State {
-        var held = false
-        var drains = 0
-        var generation: UInt64 = 0
-        var nextStopToken: UInt64 = 0
-        var stopHandlers: [UInt64: @Sendable () async -> Void] = [:]
-    }
-
-    private let state = OSAllocatedUnfairLock(initialState: State())
-
-    /// Keep new requests out for the entire recording hold.
-    func setHeld(_ held: Bool) {
-        state.withLock {
-            $0.held = held
-            if held { $0.generation &+= 1 }
-        }
-    }
-
-    /// Cancel pending starts synchronously. The returned task completes
-    /// only after every actor has stopped its players, including a start
-    /// that passed its final permission check just before this call.
-    func stopSounding() -> Task<Void, Never> {
-        let handlers = state.withLock {
-            $0.generation &+= 1
-            $0.drains += 1
-            return Array($0.stopHandlers.values)
-        }
-        return Task {
-            for stop in handlers { await stop() }
-            state.withLock { $0.drains -= 1 }
-        }
-    }
-
-    /// The handler itself must await the player's stop.
-    func registerStopHandler(_ handler: @escaping @Sendable () async -> Void) -> UInt64 {
-        state.withLock {
-            $0.nextStopToken &+= 1
-            let token = $0.nextStopToken
-            $0.stopHandlers[token] = handler
-            return token
-        }
-    }
-
-    /// Unregisters a previously registered stop callback.
-    func unregisterStopHandler(_ token: UInt64) {
-        state.withLock { _ = $0.stopHandlers.removeValue(forKey: token) }
-    }
-
-    /// Capture the current generation at request time and check it again
-    /// immediately before playback. Nothing waits for a hold to end.
-    func permission() -> (@Sendable () -> Bool)? {
-        let snapshot = state.withLock { ($0.held || $0.drains > 0, $0.generation) }
-        guard !snapshot.0 else { return nil }
-        return { [state] in state.withLock { $0.generation == snapshot.1 } }
-    }
-}
-
 /// Plays a sound effect's file, on the sound effects' own serial queue
 /// (`SoundEffectService`), never on the main thread. A play may take as long
 /// as the system's audio takes to start it, or never return: only that queue
 /// waits for it.
 protocol SoundEffectPlaying: Actor {
     /// Play the sound in the file at `url` at `volume`, from 0 to 1.
-    func play(contentsOf url: URL, volume: Float, allowed: @Sendable () -> Bool) async
+    func play(contentsOf url: URL, volume: Float)
 }
 
-/// Plays sound effects through AVFoundation's `AVAudioPlayer` on both platforms,
-/// on a serial queue of its own: the actor's executor (B07).
+/// Plays sound effects through AVFoundation's `AVAudioPlayer`, on a serial
+/// queue of its own: the actor's executor (B07).
 ///
-/// On iOS, playing through `AVAudioPlayer` uses the app's audio session
-/// (mixing when idle) so cues follow media volume and AirPods or
-/// headphone routing and stay audible in Silent Mode, unlike iOS System Sound
-/// Services, and need no temporary files.
-/// On the Mac, `AVAudioPlayer` is used because nothing ties it to the main thread.
+/// `AVAudioPlayer` is used because nothing ties it to the main thread.
 /// AppKit's `NSSound`, which played the sounds before, is built on it
 /// (`-[NSSound play]` calls `-[AVAudioPlayer play]`), and AppKit's thread
 /// safety summary names no sound class as safe off the main thread. On
 /// October 14, 2026, with Apple's Vorbis decoder stuck in AudioToolbox, the
 /// pause sound's play waited for good on a lock in `AudioQueuePrime`, on the
 /// main thread, and froze TextMouth's window.
+///
+/// On the iPhone it also makes a sound part of the book's audio (B49): it
+/// plays in the app's audio session, so through the AirPods, at the book's
+/// volume, and with silent mode on. The system's sound services promise none
+/// of that.
 actor SystemSoundEffectPlayer: SoundEffectPlaying {
     /// The serial queue every sound effect plays on.
     private let queue = DispatchSerialQueue(label: "TextMouth.soundEffects", qos: .userInitiated)
@@ -206,76 +145,22 @@ actor SystemSoundEffectPlayer: SoundEffectPlaying {
         queue.asUnownedSerialExecutor()
     }
 
-    #if os(iOS)
-    /// An effect holds its player until it ends or a recording stops it.
-    private var sounding: [UUID: AVAudioPlayer] = [:]
-    /// The access gate whose recording holds stop any active players.
-    private let access: SoundEffectAccess
-    /// Token for removing the stop handler when this player is deallocated.
-    private let stopToken = OSAllocatedUnfairLock<UInt64?>(initialState: nil)
-
-    /// Creates a player whose active effects stop when `access` holds or stops.
-    init(access: SoundEffectAccess = .shared) {
-        self.access = access
-        let token = access.registerStopHandler { [weak self] in
-            await self?.stopAll()
-        }
-        stopToken.withLock { $0 = token }
-    }
-
-    deinit {
-        if let token = stopToken.withLock({ $0 }) {
-            access.unregisterStopHandler(token)
-        }
-    }
-
-    /// Reserve the correct session before constructing the player.
-    /// An actor hop can admit a recording, so recheck after the hop and
-    /// again after file loading. A failed start gives back its use too.
-    func play(contentsOf url: URL, volume: Float, allowed: @Sendable () -> Bool) async {
-        guard allowed(), volume.isFinite, volume > 0 else { return }
-        let id = UUID()
-        guard await PhoneAudioSession.shared.beginCue(id, allowed: allowed) else { return }
-        guard allowed(), let player = try? AVAudioPlayer(contentsOf: url), allowed() else {
-            await PhoneAudioSession.shared.endCue(id)
-            return
-        }
-        player.volume = volume
-        guard player.play() else {
-            await PhoneAudioSession.shared.endCue(id)
-            return
-        }
-        sounding[id] = player
-        // Our short PCM files have known finite durations. Give the
-        // hardware a little headroom and bound the lifetime even if an
-        // interruption prevents a completion delegate from being called.
-        let lifetime = min(0.5, player.duration + 0.1)
-        Task {
-            try? await Task.sleep(for: .seconds(lifetime))
-            sounding.removeValue(forKey: id)?.stop()
-            await PhoneAudioSession.shared.endCue(id)
-        }
-    }
-
-    /// Runs on the same serial executor as play. A caller awaiting this
-    /// has joined every earlier synchronous player start and stop.
-    private func stopAll() {
-        for player in sounding.values { player.stop() }
-        sounding.removeAll()
-    }
-    #else
-    /// Keep the Mac's player lifetime and audio session behavior unchanged.
+    /// The players still sounding. A player released while it plays falls
+    /// silent at once, so each is kept until a later play finds it done.
     private var sounding: [AVAudioPlayer] = []
 
-    /// Release completed players on the next play, as before B49.
-    func play(contentsOf url: URL, volume: Float, allowed: @Sendable () -> Bool) {
+    func play(contentsOf url: URL, volume: Float) {
         sounding.removeAll { !$0.isPlaying }
         guard let player = try? AVAudioPlayer(contentsOf: url) else { return }
         player.volume = volume
+        #if os(iOS)
+        // Asked last, right before a play that would activate the app's
+        // session by itself, and so stop another app's audio.
+        guard PhoneAudioSession.soundsMayPlay else { return }
+        #endif
         player.play()
         sounding.append(player)
     }
-    #endif
 }
 
 /// Whether a sound effect's play is under way: handed to the sound queue,
@@ -589,8 +474,7 @@ class SoundEffectService: ObservableObject {
     ///   - name: The sound's name, such as "Tink".
     ///   - purpose: What the sound was for, as the log names it.
     private func hand(_ name: String, for purpose: String) {
-        guard let allowed = SoundEffectAccess.shared.permission(),
-              let file = Self.soundFile(named: name) else { return }
+        guard let file = Self.soundFile(named: name) else { return }
         switch gate.withLock({ $0.ask(at: ProcessInfo.processInfo.systemUptime) }) {
         case .play:
             // Only Sendable values cross to the sound queue: the actor that
@@ -599,7 +483,7 @@ class SoundEffectService: ObservableObject {
             let gate = self.gate
             let volume = self.volume
             Task {
-                await player.play(contentsOf: file, volume: volume, allowed: allowed)
+                await player.play(contentsOf: file, volume: volume)
                 gate.withLock { $0.playReturned() }
             }
         case .drop(let seconds, let isFirstDrop):

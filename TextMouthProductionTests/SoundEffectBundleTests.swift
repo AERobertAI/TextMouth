@@ -1,4 +1,3 @@
-import os
 import XCTest
 @testable import TextMouth
 
@@ -73,37 +72,6 @@ final class SoundEffectBundleTests: XCTestCase {
         XCTAssertEqual(sounds.chosenSound(for: .play), "None")
         XCTAssertEqual(sounds.chosenSound(for: .pause), "None")
         XCTAssertEqual(sounds.chosenSound(for: .skipForward), "tm-dip")
-    }
-
-    /// A stop includes the asynchronous part of each handler, not just
-    /// its submission. A hold stays closed after the stop has completed.
-    @MainActor
-    func testRecordingDropsPendingAndStopsActiveEffects() async throws {
-        let access = SoundEffectAccess()
-        let stopCount = OSAllocatedUnfairLock(initialState: 0)
-        let token = access.registerStopHandler {
-            await Task.yield()
-            stopCount.withLock { $0 += 1 }
-        }
-        defer { access.unregisterStopHandler(token) }
-        let pending = try XCTUnwrap(access.permission())
-        access.setHeld(true)
-        let stopped = access.stopSounding()
-        XCTAssertFalse(pending())
-        XCTAssertNil(access.permission())
-        await stopped.value
-        XCTAssertEqual(stopCount.withLock { $0 }, 1)
-        XCTAssertNil(access.permission())
-        access.setHeld(false)
-        XCTAssertFalse(pending())
-        let fresh = try XCTUnwrap(access.permission())
-        XCTAssertTrue(fresh())
-
-        let idle = access.stopSounding()
-        XCTAssertFalse(fresh(), "an idle exit must cancel queued starts too")
-        await idle.value
-        XCTAssertEqual(stopCount.withLock { $0 }, 2)
-        XCTAssertNotNil(access.permission())
     }
 
     /// Choosing a cue updates the same preferences the book reads. Only a
@@ -189,8 +157,8 @@ final class SoundEffectBundleTests: XCTestCase {
 private actor CueSpy: SoundEffectPlaying {
     private(set) var requests: [(url: URL, volume: Float)] = []
 
-    /// Record what the sound queue received, respecting the recording hold.
-    func play(contentsOf url: URL, volume: Float, allowed: @Sendable () -> Bool) {
-        if allowed() { requests.append((url, volume)) }
+    /// Record what the sound queue received.
+    func play(contentsOf url: URL, volume: Float) {
+        requests.append((url, volume))
     }
 }

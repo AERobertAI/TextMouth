@@ -1,5 +1,4 @@
 import AVFAudio
-import CallKit
 import Combine
 import os
 import TextMouthBase
@@ -19,11 +18,11 @@ final class PhoneAudioSession {
     static let shared = PhoneAudioSession()
 
     /// What an earlier event means for a later one.
-    private var policy = PhoneAudioEventPolicy()
-    /// True only while configured for a book (plain spoken playback).
+    private var policy = PhoneAudioEventPolicy() {
+        didSet { shareWhetherSoundsMayPlay() }
+    }
+    /// Whether the category was set: at launch, and again after a media reset.
     private var isConfigured = false
-    /// A reset while recording is being prepared must not bypass the sound queue.
-    private var preparingRecording = false
     /// The notification observers, kept for as long as the app runs. Apple
     /// (QA1749): after a media reset, "Don't re-register notifications".
     private var observers: [NSObjectProtocol] = []
@@ -57,14 +56,9 @@ final class PhoneAudioSession {
 
     /// How many parts of the app hold the session for recording: the Record
     /// screen, from when it opens until it closes (`beginRecordingHold()`).
-    @Published private(set) var recordingHolds = 0
-    /// Joined by a second hold while the first is still stopping effects.
-    private var recordingReady: Task<Void, Never>?
-    /// Tracks actual successful book activations, independently of whether
-    /// a reader currently reports playing (a pause keeps the session).
-    private var cues = PhoneCuePolicy()
-    /// An already active call may have begun before the app launched.
-    private let calls = PhoneCallState()
+    @Published private(set) var recordingHolds = 0 {
+        didSet { shareWhetherSoundsMayPlay() }
+    }
     /// Whether the session is held for recording: its category is then the
     /// record-and-play one, no book may start, and nothing lets it go.
     var isHeldForRecording: Bool { recordingHolds > 0 }
@@ -168,15 +162,6 @@ final class PhoneAudioSession {
             guard askedBefore() else { return false }
             return PhoneAudioSession.shared.audioMayStart()
         }
-        reader.phoneHooks.beginSummary = {
-            let audio = PhoneAudioSession.shared
-            let id = UUID()
-            guard audio.beginSummary(id) else {
-                PhoneAnnouncer.important(PhoneAudioWording.cannotPlayNow)
-                return nil
-            }
-            return { audio.endCue(id) }
-        }
         reader.nowPlayingService.installPhoneHandlers(NowPlayingService.PhoneHandlers(
             onInterruptionPause: { [weak reader] in reader?.pauseForAudioInterruption() },
             nowPlayingDetails: { [weak reader] in reader?.phoneNowPlayingDetails ?? .none },
@@ -216,7 +201,7 @@ final class PhoneAudioSession {
     /// is set instead, as after a media reset with the Record screen open.
     func configure() {
         guard !isHeldForRecording else {
-            if !preparingRecording { setRecordingCategory() }
+            setRecordingCategory()
             return
         }
         do {
@@ -241,22 +226,14 @@ final class PhoneAudioSession {
     /// - Returns: Whether the session is active. It never throws at its caller.
     @discardableResult
     func activateForPlayback() -> Bool {
-        // Promote a temporary mixing session before starting a book. If
-        // promotion fails, fail Play instead of losing Now Playing.
         if !isConfigured { configure() }
-        guard isConfigured else { return false }
         let started = Date()
         do {
             try AVAudioSession.sharedInstance().setActive(true)
-            cues.bookBegan()
             policy.activationSucceeded()
             DiagnosticLog.event(.playback, "AUDIO_SESSION_ACTIVATED: \(Self.milliseconds(since: started)) ms")
             return true
         } catch {
-            // A failed promotion must not leave a plain category marked
-            // as a reusable mix. Cancel pending starts before trying again.
-            cues.reset()
-            _ = SoundEffectAccess.shared.stopSounding()
             DiagnosticLog.event(
                 .playback,
                 "AUDIO_SESSION_ACTIVATION_FAILED: \(Self.milliseconds(since: started)) ms \(Self.describe(error))"
@@ -278,49 +255,6 @@ final class PhoneAudioSession {
             return false
         }
         return true
-    }
-
-    /// Summary speech has always required explicit activation before
-    /// starting its synthesizer. It may share a mix with a pending preview.
-    private func beginSummary(_ id: UUID) -> Bool {
-        guard beginCue(id, allowed: { true }) else { return false }
-        if cues.bookActive { return true }
-        do {
-            try AVAudioSession.sharedInstance().setActive(true)
-            return true
-        } catch {
-            DiagnosticLog.event(.playback, "AUDIO_SESSION_ACTIVATION_FAILED: summary \(Self.describe(error))")
-            endCue(id)
-            return false
-        }
-    }
-
-    /// Serialize category changes with Play and recording. Leave cue-only
-    /// activation to AVAudioPlayer on its own queue, after mixing is set.
-    func beginCue(_ id: UUID, allowed: @Sendable () -> Bool) -> Bool {
-        guard allowed() else { return false }
-        // If the system has already handed priority to another app but
-        // its interruption has not yet reached us, skip this stale request.
-        if cues.bookActive && AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint { return false }
-        return cues.begin(id, recording: isHeldForRecording, interrupted: policy.blocksCues, inCall: calls.inCall) {
-            let audio = AVAudioSession.sharedInstance()
-            isConfigured = false
-            do {
-                try audio.setCategory(.playback, mode: .default, options: [.mixWithOthers])
-                return true
-            } catch {
-                DiagnosticLog.event(.playback, "AUDIO_SESSION_CONFIGURE_FAILED: mixed cue \(Self.describe(error))")
-                // Leave a failed mix alone. Play will retry the ordinary
-                // category before its next activation.
-                return false
-            }
-        }
-    }
-
-    /// Release only the temporary session. An overlapping preview, summary
-    /// or newly started book keeps its own audio.
-    func endCue(_ id: UUID) {
-        if cues.ended(id) { deactivate() }
     }
 
     /// Lets the session go, with word to other apps that they may resume
@@ -348,23 +282,11 @@ final class PhoneAudioSession {
             DiagnosticLog.trace(.playback, "audio session kept: a book plays or waits to")
             return
         }
-        guard let exit = cues.beginExit() else { return }
         nowPlaying.prepareReadersForSessionDeactivation()
-        let stopped = SoundEffectAccess.shared.stopSounding()
-        Task {
-            await stopped.value
-            guard cues.finishExit(exit, bookWaiting: aBookPlaysOrWaits()) else { return }
-            deactivate()
-        }
-    }
-
-    /// No running effect may outlive the session it uses.
-    private func deactivate() {
+        // Noted first, so that no short sound starts behind the session's end.
+        policy.sessionLetGo()
         do {
             try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-            // Restore the plain category only when inactive. Changing a
-            // live mix to nonmixing could itself interrupt another app.
-            if !isConfigured && !isHeldForRecording { configure() }
             DiagnosticLog.event(.playback, "AUDIO_SESSION_DEACTIVATED: other apps were told they may resume")
         } catch {
             DiagnosticLog.event(.playback, "AUDIO_SESSION_DEACTIVATION_FAILED: \(Self.describe(error))")
@@ -393,8 +315,7 @@ final class PhoneAudioSession {
         if NowPlayingService.shared.anyReaderCountsAsPlaying { return true }
         let open = [session?.reader, session?.listeningReader].compactMap { $0 }
         return open.contains { reader in
-            reader.isWhereAmISpeakingOrSoundingItsEnd || reader.isPlaybackUnderWay ||
-                reader.autoplayRequests.waitingRequest(for: reader.book.id) != nil
+            reader.isPlaybackUnderWay || reader.autoplayRequests.waitingRequest(for: reader.book.id) != nil
         }
     }
 
@@ -402,6 +323,38 @@ final class PhoneAudioSession {
     /// interruption's end leaves the book paused.
     func listenerPaused() {
         policy.listenerPaused()
+    }
+
+    // MARK: - Short Sounds
+
+    /// Whether a short sound may play now (B49): only while the app holds an
+    /// active session, and never while it's held for recording. A sound never
+    /// activates the session, changes its category, or lets it go, so it can
+    /// neither take the audio from another app nor change how the book plays.
+    ///
+    /// The sounds ask on their own queue, right before they play
+    /// (`SystemSoundEffectPlayer`), since `AVAudioPlayer` would activate a
+    /// session that isn't active. Nothing waits for audio under the lock (B07).
+    nonisolated static var soundsMayPlay: Bool {
+        soundPermission.withLock { $0 }
+    }
+    /// What `soundsMayPlay` answers, kept by `shareWhetherSoundsMayPlay()`.
+    nonisolated private static let soundPermission = OSAllocatedUnfairLock(initialState: false)
+
+    /// Gives the sounds' queue the answer as it is now, after each change of
+    /// what it's made of.
+    private func shareWhetherSoundsMayPlay() {
+        let mayPlay = policy.isActive && !isHeldForRecording
+        Self.soundPermission.withLock { $0 = mayPlay }
+    }
+
+    /// The app is coming back to the screen. iOS ends the session of an app it
+    /// suspends, and since iOS 16 tells no one (`startObserving()`), so a
+    /// session that no book plays in may be gone. It counts as let go: a sound
+    /// would otherwise activate it anew, and stop what another app has begun.
+    func returnsToTheScreen() {
+        guard !aBookPlaysOrWaits() else { return }
+        policy.sessionLetGo()
     }
 
     // MARK: - Recording
@@ -413,23 +366,13 @@ final class PhoneAudioSession {
     /// activates the session as a take starts. The caller pauses every book
     /// first, so the category never changes under one that plays, and ends
     /// the hold with `endRecordingHold()`.
-    /// Await the returned task before listing microphones or starting a take.
-    func beginRecordingHold() -> Task<Void, Never> {
+    func beginRecordingHold() {
         recordingHolds += 1
-        if let recordingReady { return recordingReady }
-        let wasMixing = cues.takeForRecording()
-        SoundEffectAccess.shared.setHeld(true)
-        preparingRecording = true
-        let stopped = SoundEffectAccess.shared.stopSounding()
-        let ready = Task {
-            await stopped.value
-            guard isHeldForRecording else { return }
-            if wasMixing { deactivate() }
-            preparingRecording = false
-            setRecordingCategory()
-        }
-        recordingReady = ready
-        return ready
+        guard recordingHolds == 1 else { return }
+        // The recorder activates the session and lets it go by itself, so
+        // after the hold only the next Play knows that it's active.
+        policy.sessionLetGo()
+        setRecordingCategory()
     }
 
     /// Ends one hold for recording. With the last, the reader's category is
@@ -438,10 +381,7 @@ final class PhoneAudioSession {
         guard recordingHolds > 0 else { return }
         recordingHolds -= 1
         guard recordingHolds == 0 else { return }
-        recordingReady = nil
-        preparingRecording = false
         configure()
-        SoundEffectAccess.shared.setHeld(false)
     }
 
     /// Sets the record-and-play category, logging a failure, which leaves
@@ -502,15 +442,6 @@ final class PhoneAudioSession {
 
     /// Hands `event` to the policy, logs what it decided, and carries it out.
     private func handle(_ event: PhoneAudioEvent, detail: String) {
-        switch event {
-        case .interruptionBegan, .mediaServicesReset:
-            // The system has taken the session. Invalidate old completions
-            // and pending starts before the interruption pauses a reader.
-            cues.reset()
-            _ = SoundEffectAccess.shared.stopSounding()
-        default:
-            break
-        }
         if event == .mediaServicesReset {
             // QA1749: reset the category, options, and mode after a reset.
             isConfigured = false
@@ -628,43 +559,5 @@ private final class AttachedReader {
         steps = PreferenceObserver(keys: PhoneDefaults.remoteCommandKeys, in: TextMouthRuntime.current.preferences) { [weak reader] _ in
             reader?.nowPlayingService.phoneRemoteCommandsMayHaveChanged()
         }
-    }
-}
-
-/// CallKit can block retrieving its initial state. Keep that work and the
-/// observer on one background queue. Until it answers, omit cues. Only a
-/// yes/no answer crosses queues, protected by the lock.
-private final class PhoneCallState: NSObject, CXCallObserverDelegate, Sendable {
-    private let queue = DispatchQueue(label: "TextMouth.callState")
-    /// Retain CallKit's observer for the life of the session. All access
-    /// to the observer itself stays on the callback queue.
-    private struct State {
-        var observer: CXCallObserver?
-        var busy = true
-    }
-    private let state = OSAllocatedUnfairLock(uncheckedState: State())
-
-    /// Read the initial list and subscribe on the same queue as callbacks.
-    override init() {
-        super.init()
-        queue.async { [self] in
-            let calls = CXCallObserver()
-            state.withLockUnchecked { $0.observer = calls }
-            calls.setDelegate(self, queue: queue)
-            update(calls)
-        }
-    }
-
-    var inCall: Bool { state.withLockUnchecked { $0.busy } }
-
-    /// Check all calls, since ending one can leave another on hold.
-    func callObserver(_ callObserver: CXCallObserver, callChanged call: CXCall) {
-        update(callObserver)
-    }
-
-    /// Keep no call details and never hold the lock across a system call.
-    private func update(_ calls: CXCallObserver) {
-        let active = calls.calls.contains { !$0.hasEnded }
-        state.withLockUnchecked { $0.busy = active }
     }
 }
