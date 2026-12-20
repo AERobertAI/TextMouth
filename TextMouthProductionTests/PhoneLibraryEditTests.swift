@@ -153,8 +153,10 @@ extension PhoneLibraryEditTests {
                     $0 == book.id ? state : nil
                 }
             }
-            for state in [BookCloudState.inCloud, .downloading(progress), .downloadFailed("offline"), .waitingForSync] {
-                XCTAssertEqual(refusal(state), LibraryCloudWording.notDownloaded(titles: [book.title]))
+            let missing = LibraryCloudWording.notDownloaded(titles: [book.title])
+            XCTAssertEqual(refusal(.downloading(progress)), missing)
+            for state in [BookCloudState.inCloud, .downloadFailed("offline"), .waitingForSync] {
+                XCTAssertEqual(refusal(state), moving ? missing : nil)
             }
             XCTAssertNil(refusal(nil))
             XCTAssertNil(refusal(.local))
@@ -561,8 +563,9 @@ extension PhoneLibraryEditTests {
 
 extension PhoneLibraryEditTests {
     /// A real package with a nested file and a complete library row.
-    private func removalFixture() throws -> (RecentlyDeleted, Book, BookFolder) {
-        let store = RecentlyDeleted(root: try makeSandboxDirectory("recently-deleted"))
+    private func removalFixture(current: Bool = false) throws -> (RecentlyDeleted, Book, BookFolder) {
+        let root = try current ? makeCurrentDataDirectory("phone-removal") : makeSandboxDirectory("recently-deleted")
+        let store = RecentlyDeleted(root: root)
         let folder = BookFolder(name: "Travel")
         var book = PhoneLibraryFixture.book("Venice", in: folder.name, percent: 28)
         book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 28, label: "Note")]
@@ -715,6 +718,106 @@ extension PhoneLibraryEditTests {
         try store.reconcile(&index) { _ in true }
         XCTAssertNil(try XCTUnwrap(store.entries().first).record)
         try store.erase(id)
+        XCTAssertTrue(try store.entries().isEmpty)
+    }
+}
+
+extension PhoneLibraryEditTests {
+    /// Exercise the host, including the live reader guard. Do not count a
+    /// removal as applied while the last place could still change.
+    func testSyncedRemovalWaitsForReaderThenKeepsPackageAndNotes() async throws {
+        let (store, book, folder) = try removalFixture(current: true)
+        let host = PhoneLibraryFixture.model(books: [book], folders: [folder], readingList: [book.id])
+        host.recentlyDeleted = RecentlyDeletedBooks()
+        let key = SyncKey.book(book.id, .presence)
+        let changes = SyncTestFixtures.registers([SyncTestFixtures.entry(key, .null, wall: 8)])
+        let incoming = SyncMerge.apply(changes, to: host.library, voices: nil)
+        host.audioEditActivity.setOpenInReader(book.id, true)
+        let held = await host.applySync(incoming, from: host.library)
+        XCTAssertFalse(held.contains(key))
+        XCTAssertTrue(try store.entries().isEmpty)
+        XCTAssertEqual(host.library.books, [book])
+        host.audioEditActivity.setOpenInReader(book.id, false)
+        let applied = await host.applySync(incoming, from: host.library)
+        XCTAssertTrue(applied.contains(key))
+        XCTAssertTrue(host.library.books.isEmpty)
+        XCTAssertTrue(host.library.readingList.bookIDs.isEmpty)
+        let entry = try XCTUnwrap(store.entries().first)
+        XCTAssertEqual(entry.record?.book.bookmarks, book.bookmarks)
+        XCTAssertEqual(host.recoverBooks([entry]), ["Recovered “Venice” in Travel."])
+        XCTAssertEqual(host.library.books, [book])
+        XCTAssertTrue(try store.entries().isEmpty)
+    }
+
+    /// A folder removal has a separate loop. Save the last place made
+    /// during close and fall back to Library when the folder goes away.
+    func testDeleteEverythingRetainsLastPlaceAndReportsDestination() throws {
+        let (store, book, folder) = try removalFixture(current: true)
+        let host = PhoneLibraryFixture.model(books: [book], folders: [folder])
+        host.recentlyDeleted = RecentlyDeletedBooks()
+        host.readerCloser = { [weak host] id in
+            host?.library.updateReadingPosition(bookID: id, position: ReadingPosition(characterOffset: 53))
+        }
+        host.removeFolderAndEverything(folder)
+        XCTAssertTrue(host.library.folders.isEmpty)
+        XCTAssertTrue(host.library.books.isEmpty)
+        let entry = try XCTUnwrap(store.entries().first)
+        XCTAssertEqual(entry.record?.book.readingPosition?.characterOffset, 53)
+        XCTAssertEqual(host.recoverBooks([entry]), ["Recovered “Venice” in Library."])
+        XCTAssertEqual(host.library.books.first?.folderPath, "")
+        XCTAssertEqual(host.library.books.first?.localWPM, 275)
+    }
+
+    /// The phone and Mac remove independently. Regardless of which sends
+    /// its removal first, a later recovery must reach the Mac with its ID.
+    func testRecoverAfterTwoRemovalsInEitherOrder() async throws {
+        for phoneFirst in [false, true] {
+            let (store, book, _) = try removalFixture()
+            let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("sync-recovery"))
+            let full = Library(books: [book])
+            try await world.mac.engine.record(library: full)
+            try await world.mac.engine.recordContent(SyncTestFixtures.content(of: book), for: book.id)
+            _ = try await world.sync(world.mac.engine, holding: full)
+            let phone = try await world.sync(world.phone.engine, holding: Library()).library
+            XCTAssertEqual(phone.books.first?.id, book.id)
+            let id = try store.put(book, folderID: nil, retention: .month)
+            try store.commit(id)
+            let first = phoneFirst ? world.phone.engine : world.mac.engine
+            let second = phoneFirst ? world.mac.engine : world.phone.engine
+            _ = try await world.sync(first, holding: Library())
+            _ = try await world.sync(second, holding: Library())
+            _ = try await world.sync(first, holding: Library())
+            var restored = Library()
+            XCTAssertNotNil(try store.recover(id, into: &restored))
+            _ = try await world.sync(world.phone.engine, holding: restored)
+            let returned = try await world.sync(world.mac.engine, holding: Library()).library
+            XCTAssertEqual(returned.books.map(\.id), [book.id])
+            XCTAssertEqual(returned.books.first?.bookmarks.first?.label, "Note")
+        }
+    }
+
+    /// No expiry while browsing and no repeat sweep after a clock rollback.
+    func testExpiryTurnAndIndefiniteBooks() throws {
+        let bin = RecentlyDeletedBooks()
+        let now = Date()
+        bin.isOpen = true
+        XCTAssertFalse(bin.maySweep(at: now))
+        bin.isOpen = false
+        XCTAssertTrue(bin.maySweep(at: now))
+        XCTAssertFalse(bin.maySweep(at: now.addingTimeInterval(-1)))
+        XCTAssertFalse(bin.maySweep(at: now.addingTimeInterval(86_399)))
+        XCTAssertTrue(bin.maySweep(at: now.addingTimeInterval(86_400)))
+        let (store, book, folder) = try removalFixture()
+        let id = try store.put(book, folderID: folder.id, retention: .indefinitely)
+        try store.commit(id)
+        try store.erase(id, expiredAt: .distantFuture)
+        XCTAssertEqual(try store.entries().count, 1)
+        var index = Library(folders: [folder])
+        _ = try store.recover(id, into: &index)
+        try store.finish(id)
+        let next = try store.put(book, folderID: folder.id, retention: .week, now: now)
+        try store.commit(next)
+        try store.erase(next, expiredAt: now.addingTimeInterval(7 * 86_400))
         XCTAssertTrue(try store.entries().isEmpty)
     }
 }

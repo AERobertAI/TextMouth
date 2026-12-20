@@ -157,11 +157,14 @@ extension LibraryViewModel {
         // package is deleted exactly when its record is dropped (a feed's
         // items, in no folder, are neither).
         let booksToRemove = library.booksInFolderTree(path)
+        var pending: [UUID] = []
         var failures: [String] = []
-        for book in booksToRemove {
-            readerCloser(book.id)
+        for original in booksToRemove {
+            readerCloser(original.id)
+            // Closing the reader can advance the place we are keeping.
+            guard let book = bookByID(original.id) else { continue }
             do {
-                try FileImportService.deleteBookPackage(book)
+                try takePackage(book, pending: &pending)
                 removeDeletedBook(book)
             } catch {
                 failures.append("\(book.title): \(error.localizedDescription)")
@@ -186,7 +189,7 @@ extension LibraryViewModel {
                 failures.append("\(folder.name): \(error.localizedDescription)")
             }
         }
-        save()
+        saveRemoval(pending)
         if !failures.isEmpty {
             let wording = FolderRemovalWording(
                 mode: removalPreferences.deletionMode,

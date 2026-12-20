@@ -132,8 +132,8 @@ extension PhoneLibraryEdit {
     /// The open reader follows a move and closes before an ordinary book's
     /// deletion. A feed download in use keeps the feed's refusal. Leave an
     /// export or transcription alone even if the book is also open. A cloud
-    /// book may join the reading list, but wait for its files before either
-    /// file operation. A mixed move leaves feed downloads in place.
+    /// placeholder moves intact to Recently Deleted. Ordinary folder moves
+    /// still wait for the files. A mixed move leaves feed downloads in place.
     static func fileRefusal(
         for books: [Book], moving: Bool, transcribing: UUID?, exporting: Set<UUID>,
         open: Set<UUID> = [], cloud: (UUID) -> BookCloudState?
@@ -150,7 +150,9 @@ extension PhoneLibraryEdit {
             if exporting.contains(book.id) { return TextEncodingWording.exportingRefusal(bookTitle: book.title) }
             switch cloud(book.id) {
             case nil, .local, .downloaded: break
-            case .inCloud, .downloading, .downloadFailed, .waitingForSync: missing.append(book.title)
+            case .downloading: missing.append(book.title)
+            case .inCloud, .downloadFailed, .waitingForSync:
+                if moving || book.isFeedItem { missing.append(book.title) }
             }
         }
         return missing.isEmpty ? nil : LibraryCloudWording.notDownloaded(titles: missing)

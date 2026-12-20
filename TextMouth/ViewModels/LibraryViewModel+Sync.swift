@@ -326,6 +326,10 @@ extension LibraryViewModel: SyncLibraryHost {
         var failed: Set<UUID> = []
         var added: [Book] = []
         let known = Set(library.books.map(\.id))
+        // Reserve the IDs until the placeholders and their rows agree.
+        let arriving = Set(application.booksToAdd.map(\.book.id) + application.webBooksToAdd.map(\.id))
+        recentlyDeleted?.incoming.formUnion(arriving)
+        defer { recentlyDeleted?.incoming.subtract(arriving) }
         for newBook in application.booksToAdd where !known.contains(newBook.book.id) {
             do {
                 added.append(try await OffMainWork.runThrowing {

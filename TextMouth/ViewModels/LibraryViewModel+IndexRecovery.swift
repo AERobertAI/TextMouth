@@ -282,6 +282,15 @@ extension LibraryViewModel {
         case .unreadable(let failure):
             beginIndexRecovery(failure)
         }
+        // Finish interrupted renames before any repair can adopt a package
+        // or follow an obsolete row. A provisional index must not be saved.
+        if let bin = recentlyDeleted {
+            if case .loaded = result {
+                do { try bin.store.reconcile(&library, save: LibraryPersistenceService.saveAndWait) }
+                catch { presentAlert(error.localizedDescription) }
+            }
+            bin.refresh(sweep: indexRecovery == nil)
+        }
         migrateOldBooksIfNeeded()
         // The repair just made a library without an index again from the
         // books on disk, as the provisional one is made.

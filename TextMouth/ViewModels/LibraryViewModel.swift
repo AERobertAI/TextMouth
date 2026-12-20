@@ -132,6 +132,8 @@ enum LibraryCategory: String, CaseIterable, Codable {
 /// Per-window navigation state (folder path, category, search) lives in the views.
 @MainActor
 final class LibraryViewModel: ObservableObject {
+    /// The Mac uses the system Trash and never scans the phone's store.
+    var recentlyDeleted: RecentlyDeletedBooks? = ThisDevice.isPhone ? RecentlyDeletedBooks() : nil
     /// Every change is offered first to `listCache`, so no Library window
     /// reads a list derived from the library before it (TODO PERF10), then
     /// to `bookUpdates`, which keeps the readers with a book open up to date

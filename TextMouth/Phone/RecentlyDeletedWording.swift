@@ -1,0 +1,95 @@
+import Foundation
+import TextMouthBase
+import TextMouthParsers
+
+/// Phone removal, the two doors to the list, and the list's own actions.
+enum RecentlyDeletedWording {
+    static var title: String {
+        // Translators: The iPhone Library's list of recoverable books.
+        InterfaceText.line("recent.title", "Recently Deleted")
+    }
+
+    static var keep: String {
+        // Translators: Label of a setting followed by a duration, e.g. 30 days.
+        InterfaceText.line("recent.keep", "Keep Removed Books For")
+    }
+
+    static var indefinitely: String {
+        // Translators: Choice in Keep Removed Books For. Books never expire.
+        InterfaceText.line("recent.indefinite", "Until I Delete Them")
+    }
+
+    static var recover: String {
+        // Translators: Restores one removed book to the library.
+        InterfaceText.line("recent.recover", "Recover")
+    }
+
+    static var recoverAll: String {
+        // Translators: Restores all removed books to the library.
+        InterfaceText.line("recent.recoverAll", "Recover All")
+    }
+
+    static var eraseAll: String {
+        // Translators: The command to empty Recently Deleted after confirmation.
+        InterfaceText.line("recent.eraseAll", "Delete All Permanently")
+    }
+
+    static var more: String {
+        // Translators: The menu of commands for the whole list.
+        InterfaceText.line("recent.more", "More")
+    }
+
+    static var damaged: String {
+        // Translators: A book whose recovery information cannot be read.
+        InterfaceText.line("recent.damaged", "Damaged Book")
+    }
+
+    static var empty: String {
+        // Translators: Empty list after recovery or deletion.
+        InterfaceText.line("recent.empty", "No recently deleted books.")
+    }
+
+    static var finalWarning: String {
+        // Translators: Last warning before permanent deletion.
+        InterfaceText.line("recent.final", "This cannot be undone.")
+    }
+
+    static var remove: String {
+        // Translators: Removes a book or a folder from the library.
+        InterfaceText.line("common.remove", "Remove")
+    }
+
+    /// The duration shown in Settings, using the same day counts as sync.
+    static func duration(_ retention: BookRetention) -> String {
+        retention == .indefinitely ? indefinitely : SyncWording.daysPhrase(retention.rawValue)
+    }
+
+    /// The consequence shared by all the phone's book removal questions.
+    static func warning(_ retention: BookRetention) -> String {
+        if retention == .indefinitely {
+            // Translators: Confirmation with no automatic expiry. Recently Deleted is a list.
+            return InterfaceText.line("recent.unlimited", "Books stay in Recently Deleted until you recover or permanently delete them. Their files still take up space.")
+        }
+        // Translators: Confirmation. %@ is a duration such as 30 days. Recently Deleted is a list.
+        return InterfaceText.line("recent.limited", "You can recover books from Recently Deleted for \(duration(retention)). Their files still take up space.")
+    }
+
+    /// What remains of this entry's original duration, independent of Settings.
+    static func timeLeft(_ days: Int?) -> String {
+        guard let days else { return indefinitely }
+        // Translators: Value of a book row. %@ is a duration such as 1 day or 23 days.
+        return InterfaceText.line("recent.remaining", "\(SyncWording.daysPhrase(days)) left")
+    }
+
+    /// A title in quotes, or a count of books for a selection.
+    static func moved(_ subject: String) -> String {
+        // Translators: %@ is the quoted title or count of the books removed.
+        InterfaceText.line("recent.moved", "Moved \(subject) to Recently Deleted.")
+    }
+
+    /// Say the actual destination, especially when the old folder is gone.
+    static func recovered(_ title: String, in folder: String) -> String {
+        // Translators: %1$@ is the book title. %2$@ is the folder or Library.
+        InterfaceText.line("recent.recovered", "Recovered “\(title)” in \(folder).")
+    }
+}
