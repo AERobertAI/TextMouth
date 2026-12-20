@@ -233,6 +233,7 @@ final class AnnouncementResults {
     /// takes the screen. Other owners simply discard an outdated result.
     private struct Result {
         let original: String
+        let queuedAt: ContinuousClock.Instant
         var sentences: ArraySlice<String>
         let retries: Bool
         var attempts = 0
@@ -242,6 +243,8 @@ final class AnnouncementResults {
         let post: @MainActor (String) -> Void
     }
 
+    private let now: @MainActor () -> ContinuousClock.Instant
+    private var landingUntil: ContinuousClock.Instant?
     private let reports: @MainActor () -> Bool
     private let playing: @MainActor () -> Bool
     private let wait: Wait
@@ -256,15 +259,23 @@ final class AnnouncementResults {
 
     /// Tests supply a voice, a playback state and a manual settling delay.
     init(
+        now: @escaping @MainActor () -> ContinuousClock.Instant = { .now },
         reports: @escaping @MainActor () -> Bool = { VoiceOverAnnouncer.reportsCompletion },
         playing: @escaping @MainActor () -> Bool = { VoiceOverAnnouncer.bookIsPlaying },
         wait: @escaping Wait = VoiceOverAnnouncer.whenDone,
         settle: @escaping @MainActor (@escaping Work) -> Void = VoiceOverAnnouncer.afterSheetCloses
     ) {
+        self.now = now
         self.reports = reports
         self.playing = playing
         self.wait = wait
         self.settle = settle
+    }
+
+    /// Cold launches cut off even the second attempt at 2.1 seconds
+    /// (B100). Reserve the landing before spending any of the three tries.
+    func sceneBecameActive() {
+        landingUntil = now().advanced(by: .seconds(3))
     }
 
     /// In the absence of reports, or during playback, leave the original
@@ -291,7 +302,7 @@ final class AnnouncementResults {
             }
         }
         if sentences.isEmpty { sentences.append(words) }
-        enqueue(Result(original: words, sentences: sentences[...], retries: retries, isCurrent: isCurrent,
+        enqueue(Result(original: words, queuedAt: now(), sentences: sentences[...], retries: retries, isCurrent: isCurrent,
                        hold: hold, finished: finished, post: post))
     }
 
@@ -323,6 +334,13 @@ final class AnnouncementResults {
             active?.sentences.removeFirst()
         }
         guard let result = active, let sentence = result.sentences.first else { return finish() }
+        // Drop stale work after suspension or a long backlog. The observer
+        // has its own bound per sentence, which cannot bound the entire line.
+        guard result.queuedAt.duration(to: now()) < .seconds(60) else { return finish() }
+        if let landingUntil, now() < landingUntil {
+            settle { [weak self] in self?.speak() }
+            return
+        }
         guard result.isCurrent() else {
             if let hold = result.hold {
                 hold { [weak self] in self?.enqueue(result) }

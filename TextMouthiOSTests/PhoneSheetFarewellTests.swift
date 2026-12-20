@@ -101,6 +101,35 @@ final class PhoneSheetFarewellTests: XCTestCase {
         )
     }
 
+    /// A quick archive at launch keeps all three attempts through the
+    /// landing. No queued sentence should arrive after a long suspension.
+    func testLandingDoesNotSpendRetriesOrReleaseStaleResults() {
+        var time = ContinuousClock.now
+        var resume: AnnouncementResults.Work?
+        var finish: (@MainActor (Bool) -> Void)?
+        let queue = AnnouncementResults(
+            now: { time }, reports: { true }, playing: { false },
+            wait: { _, done in finish = done; return true },
+            settle: { resume = $0 }
+        )
+        var posts: [String] = []
+        queue.sceneBecameActive()
+        queue.say("Archive finished.", post: { posts.append($0) })
+        queue.say("Sorted.", post: { posts.append($0) })
+        time = time.advanced(by: .milliseconds(2100))
+        resume?()
+        XCTAssertTrue(posts.isEmpty)
+        time = time.advanced(by: .seconds(1))
+        resume?()
+        finish?(false)
+        resume?()
+        XCTAssertEqual(posts, ["Archive finished.", "Archive finished."])
+        time = time.advanced(by: .seconds(3600))
+        finish?(false)
+        resume?()
+        XCTAssertEqual(posts.count, 2)
+    }
+
     /// Drive the production observer with a private notification center,
     /// including an unrelated notice and a duplicate result. A second
     /// sentence can be interrupted without replaying the first.

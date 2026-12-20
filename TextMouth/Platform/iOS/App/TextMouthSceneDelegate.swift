@@ -67,6 +67,7 @@ final class TextMouthSceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     /// The scene became active.
     func sceneDidBecomeActive(_ scene: UIScene) {
+        VoiceOverAnnouncer.results.sceneBecameActive()
         TextMouthAppDelegate.model.lifeCycle.sceneDidBecomeActive()
     }
 }
