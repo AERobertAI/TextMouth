@@ -126,6 +126,7 @@ It forgets the announcement before it silences the synthesizer, so the cancel th
 An announcement that ends by itself (whereAmIAnnouncementFinished()) plays the end sound, makes the resume of the book it paused owed (isWhereAmIResumePending), and opens the end sound's window (isWhereAmIEndSoundPlaying).
 It runs resumeAfterWhereAmIEndSound() after whereAmIEndSoundDelay, 0.3 seconds (afterWhereAmIEndSound(_:); tests take the work through _afterWhereAmIEndSoundForTesting and run it with a WhereAmIEndSoundClock).
 That closes the window first and then resumes that book, unless whatever settled the book meanwhile took the resume, and starts a held Play.
+On the iPhone a background task of its own holds the app through the window (ReaderPhoneHooks.holdSummaryGap): the resume never asks audioMayStart, which is what ends a gap that silentGapBegan began.
 ReaderViewModel.resumeBookPausedForWhereAmI() plays the book afresh through restartPlaybackAtCursor() when restartPlaybackBackendOnNextResume is set, as when AirPods connected or the library moved a paused audiobook's files during the announcement.
 Otherwise it tells Now Playing that the book plays only when the backend's resume returns true, and settles the pause when it does not (WHERE_AM_I_RESUME_REJECTED).
 A resumed book lets a Play held for it go.

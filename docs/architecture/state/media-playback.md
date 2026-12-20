@@ -227,9 +227,20 @@ A time unmoved for stallLimit with the rate above zero fails as .stoppedRespondi
 Once a stuck player answers its pause, each pitch tap is taken out of its item's mix on the main actor (`takePitchTaps(outOf:)`; see [An audiobook's pitch](media-playback-audio-pitch.md#the-tap-that-shifts-the-pitch)).
 
 ## Sound effect playback
-<!-- id: sound-effect-playback; keys: sounds, system sound, click, chime, effect; src: TextMouth/Services/SoundEffectService.swift -->
+<!-- id: sound-effect-playback; keys: system sound, chime, soundsMayPlay, PhoneSoundPreview, mixWithOthers, BundledSound, wav; src: TextMouth/Services/SoundEffectService.swift, TextMouth/Platform/iOS/Services/PhoneAudioSession.swift, TextMouth/Phone/PhoneAudioEventPolicy.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, Scripts/generate_sounds.py -->
 
 SoundEffectService plays through SystemSoundEffectPlayer, an actor on its own serial queue, and drops sounds while one is still starting (SoundEffectGate).
+`Scripts/generate_sounds.py` writes TextMouth's own sounds (`BundledSound`).
+`chosenSound(for:)` plays an event's default for a name this device doesn't have, and leaves the stored name alone.
+
+On the iPhone a sound joins the audio session that is there, and never activates it, changes its category, or lets it go:
+- The player asks `PhoneAudioSession.soundsMayPlay` right before it plays, since `AVAudioPlayer` would activate the session by itself and stop another app.
+- The answer is `PhoneAudioEventPolicy.isActive`, unless the session is held for recording: yes from an activation until the session is let go, interrupted, or reset.
+  It turns to no as well when the app returns to the screen with nothing playing, since iOS ends a suspended app's session without a word.
+- Only a preview may activate the session (`PhoneSoundPreview`): it mixes with an app that plays, and otherwise asks as Preview Voice does.
+- Nothing waits for a sound, neither the session's end nor a recording, since a play may never return (B07).
+- `PhoneReaderModel.move(on:forward:unit:isSecondSkip:source:)` asks for the skips' sounds, since the phone's moves never call `skipForward()` or `skipBackward()`.
+- `pauseForAudioRouteChange()` makes no sound there: with the headphones gone, it would come from the phone's speaker.
 
 ## Refusing converted formats in playback
 <!-- id: refusing-converted-formats-playback; keys: Ogg, Vorbis, unplayable, last guard, converted format; src: TextMouth/Services/AudioPlaybackService.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioEditing/AudioEditorPlayer.swift -->
