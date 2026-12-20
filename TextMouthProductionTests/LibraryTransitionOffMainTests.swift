@@ -81,6 +81,7 @@ final class LibraryTransitionOffMainTests: XCTestCase {
                 // The first move happens while a reader saves its position.
                 if checkpointMade.count == 0 {
                     checkpointMade.note()
+                    guard !Thread.isMainThread else { return XCTFail("Package move ran on the main thread") }
                     DispatchQueue.main.sync {
                         MainActor.assumeIsolated {
                             model.persistReadingPosition(
@@ -129,6 +130,8 @@ final class LibraryTransitionOffMainTests: XCTestCase {
         let disk = LibraryTransitionDisk(
             moveItem: { try FileManager.default.moveItem(at: $0, to: $1) },
             writeRecord: { moved in
+                // Fail safely if the worker ever regresses to the main queue.
+                guard !Thread.isMainThread else { return XCTFail("Record write ran on the main thread") }
                 // The package is at its new place, and the row still names the old one.
                 DispatchQueue.main.sync {
                     MainActor.assumeIsolated {
