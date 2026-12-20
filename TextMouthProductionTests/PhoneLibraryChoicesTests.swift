@@ -214,7 +214,7 @@ extension PhoneLibraryChoicesTests {
         environment.fetchStateFolder = nil
         environment.finishedBooksSource = nil
         environment.transfers = nil
-        model.feedEngine = FeedCenter(environment: environment)
+        model.feedEngine = makeFeedEngine(on: environment)
         let address = try XCTUnwrap(URL(string: "https://example.org/weekly.xml"))
         var feed = Feed(feedURL: address, folderID: folder.id, subscribedDate: Date())
         feed.title = "The Weekly"

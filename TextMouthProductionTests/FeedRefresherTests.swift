@@ -217,7 +217,7 @@ final class FeedRefresherTests: XCTestCase {
         XCTAssertEqual(first.store.unsavedFeedIDs, [feed.id], "the record was written while its data directory was away")
         // TextMouth quits with the data directory still away: the engine
         // stops, and every write it asked for lands but the record's.
-        await FeedTestWorld.finish(first)
+        await first.finishForTest()
 
         let next = await world.relaunch(self)
         XCTAssertEqual(next.store.record(of: feed.id)?.items.map(\.id), ["guid:ep-1", "guid:ep-2"])
@@ -399,7 +399,7 @@ final class FeedRefresherTests: XCTestCase {
         world.server.serve("/feed.xml", .feed(FeedXML.rss(items: [old])), .feed(FeedXML.rss(items: [fresh, known, old])))
         let feed = try await world.subscribe("/feed.xml")
         world.center.store.update(feed.id) { $0.feed.rememberItems([WebFetcher.digest(ofText: "guid:known")]) }
-        await FeedTestWorld.finish(world.center)
+        await world.center.finishForTest()
         let next = world.engine(self, on: world.environment)
         await next.start(library: world.library)?.value
         world.advance(by: 86_400)

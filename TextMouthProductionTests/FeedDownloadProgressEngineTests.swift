@@ -458,7 +458,7 @@ final class FeedDownloadProgressEngineTests: XCTestCase {
         world.center.downloads.download("guid:ep-1", of: feed.id, origin: .window)
         world.center.cancelEveryDownload()
         await waitFor("the download under way stops") { !world.center.downloads.isDownloading("guid:ep-1", of: feed.id) }
-        await FeedTestWorld.finish(world.center)
+        await world.center.finishForTest()
         world.server.serve("/audio/ep-1.m4a", FeedMediaFixtures.file(audio, mimeType: "audio/mp4"))
 
         let next = await world.relaunch(self)

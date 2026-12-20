@@ -133,8 +133,7 @@ final class PhoneFolderSettingsTests: XCTestCase {
         environment.records = .folder(try makeSandboxDirectory("PhoneFeedListening"))
         environment.preferences = defaults
         environment.finishedBooksSource = nil
-        let center = FeedCenter(environment: environment)
-        addTeardownBlock { @MainActor in await center.store.flush() }
+        let center = makeFeedEngine(on: environment)
 
         /// The feed link decides which options govern a book in this folder.
         func article(_ title: String, finished: Bool = false) -> Book {

@@ -55,7 +55,7 @@ final class PhoneFeedsHubTests: XCTestCase {
         environment.records = .folder(try makeSandboxDirectory("News"))
         environment.preferences = makeSandboxedPreferences("News")
         environment.finishedBooksSource = nil
-        let center = FeedCenter(environment: environment)
+        let center = makeFeedEngine(on: environment)
         let model = library(folders: [])
         model.feedEngine = center
         let notices = Notices()
@@ -134,7 +134,7 @@ final class PhoneFeedsHubTests: XCTestCase {
         environment.records = .folder(try makeSandboxDirectory("Tap"))
         environment.preferences = makeSandboxedPreferences("Tap")
         environment.finishedBooksSource = nil
-        let center = FeedCenter(environment: environment)
+        let center = makeFeedEngine(on: environment)
         model.feedEngine = center
         let hub = PhoneFeedsHub(notifier: Notices())
         let folder = try XCTUnwrap(model.library.folders.first)
@@ -403,7 +403,7 @@ final class PhoneFeedsHubTests: XCTestCase {
         var environment = FeedEnvironment.app
         environment.records = .folder(try makeSandboxDirectory("ReaderMove"))
         environment.finishedBooksSource = nil
-        model.feedEngine = FeedCenter(environment: environment)
+        model.feedEngine = makeFeedEngine(on: environment)
         let feed = Feed(
             feedURL: try XCTUnwrap(URL(string: "https://feeds.textmouth.test/reader.xml")),
             folderID: UUID(), subscribedDate: Date()
