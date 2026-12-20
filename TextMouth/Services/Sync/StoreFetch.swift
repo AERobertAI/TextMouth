@@ -95,16 +95,31 @@ struct StoreFetch: Sendable {
         case install, present, changedHere
     }
 
-    /// Only replace a file whose bytes are known to be the previous version.
+    /// Only replace a file whose bytes are known to be a version of the book: the previous one, which the
+    /// pointer names, or any other the store holds. The pointer can't always tell. An earlier TextMouth named a
+    /// file it was removing by its new digest, a placeholder's pointer may list no files at all, and a stop
+    /// between a file's arrival and the pointer's write leaves the file unnamed. Such a file is not a change
+    /// made here: kept as one, it would go up as the next version, over the newer one, on every device.
     /// A read failure stops the fetch without treating the file as missing.
-    private static func destination(
-        _ url: URL, for file: StoreManifest.File, replacing previous: String?
+    private func destination(
+        _ url: URL, for file: StoreManifest.File, replacing previous: String?, in bookFolder: URL
     ) throws -> Destination {
         guard FileManager.default.fileExists(atPath: url.path) else { return .install }
         if file.role == "record" { return .present }
         let digest = try FileDigest.sha256(of: url)
         if digest == file.sha256 { return .present }
-        return digest == previous ? .install : .changedHere
+        if digest == previous { return .install }
+        return try storeHolds(digest, at: file.path, in: bookFolder) ? .install : .changedHere
+    }
+
+    /// Whether the store holds the bytes with the SHA-256 `digest` as a file of the book at `path`. No blob is
+    /// ever deleted from the store (R4), so every version a device uploaded is found here, under its digest.
+    /// Only a fetch may ask this. A book with a file away makes no new version (`StoreBackup.FilesAreAway`), so
+    /// what the store holds was recorded before the file went. In `update`, it may be this device's own copy
+    /// that has yet to be recorded.
+    private func storeHolds(_ digest: String, at path: String, in bookFolder: URL) throws -> Bool {
+        let blob = SyncNames.blobName(sha256: digest, pathExtension: (path as NSString).pathExtension)
+        return try folder.access.list(bookFolder).contains { $0.name == blob }
     }
 
     /// Fetches the files of the package at `package` that aren't here yet.
@@ -155,12 +170,12 @@ struct StoreFetch: Sendable {
             if let existing, pointer.files[existing].onThisDevice { continue }
             let destination = package.appendingPathComponent(file.path)
             let previous = existing.map { pointer.files[$0].sha256 }
-            var state = try Self.destination(destination, for: file, replacing: previous)
+            var state = try self.destination(destination, for: file, replacing: previous, in: bookFolder)
             if state == .install {
                 let staged = try await stage(file, from: bookFolder)
                 defer { try? FileManager.default.removeItem(at: staged) }
                 // A download may have taken minutes. Recheck before replacing anything.
-                state = try Self.destination(destination, for: file, replacing: previous)
+                state = try self.destination(destination, for: file, replacing: previous, in: bookFolder)
                 if state == .install { try Self.moveIn(staged, to: destination) }
             }
             // Like StoreUpdatePlan, keep the manifest digest but no matching

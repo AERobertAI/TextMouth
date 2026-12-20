@@ -433,6 +433,52 @@ final class StoreUpdateTests: XCTestCase {
         }
     }
 
+    /// The ways a package can hold a version of the book's file that its pointer does not name: an earlier
+    /// TextMouth gave a file it was removing the new version's digest, a placeholder's pointer lists no files,
+    /// and a file came in just before the app stopped, so the pointer names the version before it.
+    private enum Unnamed: CaseIterable {
+        case namedByTheNewDigest, listsNoFiles, arrivedBeforeAStop
+    }
+
+    /// An old version the pointer does not name gives way to the newest, whichever way it was left. Taken for
+    /// a change made here, it would go up as the next version and put the old book back on every device. A
+    /// save the store has never held stays, and goes up.
+    func testAFetchReplacesAnyVersionTheStoreHoldsAndKeepsALaterSave() async throws {
+        let summer = "The timetable, with the summer sailings."
+        let winter = "The timetable, with the winter sailings."
+        let saved = "The harbour office struck out the noon sailing."
+        for left in Unnamed.allCases {
+            for edited in [false, true] {
+                let world = try await makeWorld()
+                _ = try nextVersion(world) { try self.write(summer, as: Name.book, in: $0) }
+                let newest = try nextVersion(world) { try self.write(winter, as: Name.book, in: $0) }
+                let newestDigest = try XCTUnwrap(newest.manifest.files.first { $0.path == Name.book }).sha256
+                // The pointer waits for the newest version, its book file away, while an earlier one is here.
+                var pointer = try XCTUnwrap(StoreFetch.pointer(in: world.second))
+                pointer.manifest = newest.manifestName
+                pointer.files = left == .listsNoFiles ? [] : pointer.files.map { entry in
+                    guard entry.path == Name.book else { return entry }
+                    var entry = entry
+                    entry.onThisDevice = false
+                    if left == .namedByTheNewDigest { entry.sha256 = newestDigest }
+                    return entry
+                }
+                try StoreFetch.write(pointer, in: world.second)
+                if left == .arrivedBeforeAStop { try write(summer, as: Name.book, in: world.second) }
+                if edited { try write(saved, as: Name.book, in: world.second) }
+
+                try await world.fetch.fetch(package: world.second)
+
+                XCTAssertEqual(text(of: Name.book, in: world.second), edited ? saved : winter, "\(left)")
+                XCTAssertFalse(StoreFetch.isMissingFiles(world.second), "\(left)")
+                XCTAssertEqual(
+                    hasChange(world.second, world, recorded: newest.manifestName, held: newest.manifestName), edited,
+                    "only a save made here is the book's next version: \(left)"
+                )
+            }
+        }
+    }
+
     /// A placeholder only names the new version, and fetches nothing until it is asked to.
     func testAPlaceholderOnlyNamesTheNewVersion() async throws {
         let world = try await makeWorld()
