@@ -20,36 +20,55 @@ enum PhoneImportCopyPlan {
     /// import makes from it.
     static let roomFactor: Int64 = 2
 
-    /// Which scratch folder each of the items named `names` is copied into, as the index of the
-    /// item whose folder it shares: its own, except for the first page file picked with a Kindle
-    /// book (`KindlePageFile.pairing(ofItemNamed:)`), which shares the first such book's, so the
-    /// book's import finds it beside the book and keeps it (DR13). A further page file for the
-    /// same book has a folder of its own, as one picked without its book has: its copy keeps its
-    /// own name, meets no other copy, and is refused as the Mac refuses it, under its own name.
+    /// A companion and its book must reach the shared importer as neighbors.
+    /// Kindle and audio files with the same name have independent companions.
+    private struct Pair: Hashable {
+        let stem: String
+        let audio: Bool
+    }
+
+    /// Share the first matching book's folder with one companion of each
+    /// extension. Additional copies keep their own folders and cannot overwrite
+    /// each other. WebVTT preference is decided by TranscriptPairing as on Mac.
     static func folderSharing(forItemsNamed names: [String]) -> [Int] {
-        let pairings = names.map(KindlePageFile.pairing(ofItemNamed:))
-        // The first book of each name.
-        var books: [String: Int] = [:]
-        for (index, pairing) in pairings.enumerated() {
-            if let pairing, !pairing.isPageFile, books[pairing.stem] == nil { books[pairing.stem] = index }
+        var books: [Pair: Int] = [:]
+        var companions: [Pair: [String: Int]] = [:]
+        for (index, name) in names.enumerated() {
+            let pair: Pair
+            let companion: String?
+            if let kindle = KindlePageFile.pairing(ofItemNamed: name) {
+                pair = Pair(stem: kindle.stem, audio: false)
+                companion = kindle.isPageFile ? KindlePageFile.fileExtension : nil
+            } else {
+                let url = URL(fileURLWithPath: name, isDirectory: false)
+                let ext = url.pathExtension.lowercased()
+                let caption = TimedTextFormat.cueFileFormat(forExtension: ext)
+                guard caption != nil || BookFormat.audio.fileExtensions.contains(ext) else { continue }
+                pair = Pair(stem: CompanionFiles.caseFolded(url.deletingPathExtension().lastPathComponent), audio: true)
+                companion = caption?.fileExtension
+            }
+            if let companion {
+                if companions[pair]?[companion] == nil { companions[pair, default: [:]][companion] = index }
+            } else if books[pair] == nil {
+                books[pair] = index
+            }
         }
-        // The books that have taken their page file.
-        var pagedBooks: Set<Int> = []
-        return pairings.enumerated().map { index, pairing in
-            guard let pairing, pairing.isPageFile, let book = books[pairing.stem],
-                  pagedBooks.insert(book).inserted else { return index }
-            return book
+        var folders = Array(names.indices)
+        for (pair, files) in companions {
+            guard let book = books[pair] else { continue }
+            for index in files.values { folders[index] = book }
         }
+        return folders
     }
 
     /// Where each of the items named `names` is copied, in one pass: the item whose scratch
     /// folder it shares (`folderSharing(forItemsNamed:)`), and the name its copy takes. A copy
-    /// keeps its item's own name (a book's title comes from it), except the page file that shares
-    /// a Kindle book's folder, which takes the book's name with the extension `apnx` (FU53). The
+    /// keeps its item's own name (a book's title comes from it), except a caption or page file sharing
+    /// its book's folder, which takes the book's stem and a lowercase extension (FU53). The
     /// book's import looks for its page file under the book's own name with `apnx` or `APNX`
     /// only, and the iPhone's disk tells case apart, so `harbour.APNX` picked with `Harbour.azw3`
     /// is copied as `Harbour.apnx`. No two copies meet in one folder: a folder holds one item, or
-    /// a book and its page file, whose extensions differ.
+    /// a book and companions whose extensions differ.
     static func copyPlaces(forItemsNamed names: [String]) -> [(folder: Int, name: String)] {
         folderSharing(forItemsNamed: names).enumerated().map { index, folder in
             guard folder != index else { return (folder, names[index]) }
@@ -57,8 +76,8 @@ enum PhoneImportCopyPlan {
             // (`CompanionFiles.file(beside:withExtension:)`), from the book's own name: a name,
             // not a path, so `isDirectory` spares a look at the disk.
             let book = URL(fileURLWithPath: names[folder], isDirectory: false)
-            let pageFileName = book.deletingPathExtension().appendingPathExtension(KindlePageFile.fileExtension).lastPathComponent
-            return (folder, pageFileName)
+            let ext = (names[index] as NSString).pathExtension.lowercased()
+            return (folder, book.deletingPathExtension().appendingPathExtension(ext).lastPathComponent)
         }
     }
 
@@ -69,8 +88,8 @@ enum PhoneImportCopyPlan {
 
     /// The scratch folder of one item: `tmp/PhoneImport/<id>`, a folder of
     /// its own, so two items with one name never meet. The copy inside keeps
-    /// the item's own name, since the book's title comes from it; only a Kindle
-    /// book's page file takes its book's name (`copyPlaces(forItemsNamed:)`).
+    /// the item's own name, since the book's title comes from it; only a
+    /// companion takes its book's name (`copyPlaces(forItemsNamed:)`).
     static func scratchFolder(in temporary: URL, id: UUID) -> URL {
         scratchRoot(in: temporary).appendingPathComponent(id.uuidString, isDirectory: true)
     }
@@ -458,7 +477,7 @@ final class PhoneImportCopyRun {
     private func planned(_ planned: [PhoneImportCopyItem], scoped: [URL], failure: Outcome?) {
         scopedURLs = scoped
         items = planned
-        // A folder for each item, but one shared by a book and the page file picked with it,
+        // A folder for each item, shared by a book and each companion picked with it,
         // which is copied under the book's name.
         let places = PhoneImportCopyPlan.copyPlaces(forItemsNamed: planned.map(\.name))
         copyNames = places.map(\.name)
