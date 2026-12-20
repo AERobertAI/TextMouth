@@ -238,6 +238,23 @@ final class SyncCenterTests: XCTestCase {
         withExtendedLifetime(host) {}
     }
 
+    /// A check after suspension reads pending changes without speaking.
+    /// A manual refresh does not make a sync request.
+    func testScheduledFeedRefreshMakesASilentExchange() async throws {
+        let world = try makeWorld()
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        world.spoken.lines = []
+        let before = world.host.appliedCount
+        world.center.applyAtNextSync()
+        await world.center.beforeFeedCheck(.listener)
+        XCTAssertEqual(world.host.appliedCount, before)
+        await world.center.beforeFeedCheck(.scheduled)
+        XCTAssertEqual(world.host.appliedCount, before + 1)
+        XCTAssertTrue(world.spoken.lines.isEmpty)
+    }
+
     // MARK: - Sync Now
 
     /// Sync Now says "Syncing." at once, then "Nothing new" when a run finds none.

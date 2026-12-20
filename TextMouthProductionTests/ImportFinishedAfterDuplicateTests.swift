@@ -1335,6 +1335,22 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertFalse(model.canReturnToText)
     }
 
+    /// New episodes get a turn only after both the question and another
+    /// presenter's alert, even if the news arrived before that alert.
+    func testFeedNewsWaitsForQuestionsAndOtherAlerts() {
+        model.askCollectionPassword(id: UUID(), name: "Locked.zip", failure: nil, answer: CollectionAnswer())
+        let playback = UUID()
+        model.requestFeedTurn { [weak model] in model?.presentAlert("Atlas", title: "New Episodes") }
+        model.requestPhoneAlert(playback, showing: true)
+        XCTAssertFalse(model.showError)
+        model.cancelCollectionQuestion()
+        XCTAssertTrue(eventually(within: 10) { self.model.phoneAlertPresenter == playback })
+        XCTAssertFalse(model.showError)
+        model.requestPhoneAlert(playback, showing: false)
+        XCTAssertTrue(eventually(within: 10) { self.model.errorMessage == "Atlas" })
+        XCTAssertEqual(model.errorTitle, "New Episodes")
+    }
+
     /// Simulate a presented sheet replaced by another cover. A missing
     /// sheet must receive a fresh turn with the very same decision.
     func testDisplacedQuestionReturnsAndReleasesTheNextAlert() throws {

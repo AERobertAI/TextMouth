@@ -415,6 +415,17 @@ struct SyncCenterEnvironment {
         requestRun(reason)
     }
 
+    /// A suspended phone can wake for a scheduled check without an
+    /// activation. Read the other devices' receipts silently. Launch has
+    /// its own exchange, unless that exchange ran before the feeds loaded.
+    func beforeFeedCheck(_ origin: FeedRefreshOrigin) async {
+        guard origin.isDiscretionary else { return }
+        await waitUntilIdle()
+        guard status.isOn, !Task.isCancelled, origin == .scheduled || applyAgain else { return }
+        moment(.feedRefresh)
+        await waitUntilIdle()
+    }
+
     /// Called from `LibraryViewModel.library`'s `didSet`: the recorder runs two seconds later,
     /// and a run three minutes after the first change not yet sent.
     func libraryDidChange() {

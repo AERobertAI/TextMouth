@@ -2,6 +2,7 @@ import Combine
 import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthFeeds
 
 /// What the iPhone adds to the feed reader (FR53, phase F1): the hub that opens
@@ -26,6 +27,117 @@ final class PhoneFeedsHubTests: XCTestCase {
         let drained = expectation(description: "the main queue ran")
         DispatchQueue.main.async { drained.fulfill() } // lint-ok: one block, so fulfilled once
         wait(for: [drained], timeout: 5)
+    }
+
+    /// Notification center with no system access, including at launch.
+    private final class Notices: FeedNotifying {
+        var allowed = true
+        var notes: [FeedNotification] = []
+
+        /// Simulate permission being withdrawn while the app was away.
+        func authorization() async -> FeedNotificationAuthorization { allowed ? .allowed : .denied }
+
+        /// An automatic check must never prompt.
+        func requestAuthorization() async -> FeedNotificationAuthorization {
+            XCTFail("An automatic refresh requested permission")
+            return .denied
+        }
+
+        /// Keep one entry per post so a duplicate is visible.
+        func post(_ notification: FeedNotification) async { notes.append(notification) }
+    }
+
+    /// Deliver through the actual event subscription with no phone scene.
+    /// No audio, network or global feed store participates.
+    func testAutomaticNewsUsesOneChannelAndWaitsForTheBook() async throws {
+        var environment = FeedEnvironment.app
+        environment.records = .folder(try makeSandboxDirectory("News"))
+        environment.preferences = makeSandboxedPreferences("News")
+        environment.finishedBooksSource = nil
+        let center = FeedCenter(environment: environment)
+        let model = library(folders: [])
+        model.feedEngine = center
+        let notices = Notices()
+        let hub = PhoneFeedsHub(notifier: notices)
+        hub.listen(to: model)
+        hub.listen(to: model)
+        let now = Date()
+        let url = try XCTUnwrap(URL(string: "https://example.org/articles"))
+        let feed = Feed(feedURL: url, folderID: UUID(), subscribedDate: now.addingTimeInterval(-60))
+        let items = ["Off", "Away", "Denied", "Withdrawn", "Read", "Here"].map { FeedItem(id: $0, title: $0, firstSeen: now) }
+        center.store.add(FeedRecord(feed: feed, items: items))
+        /// Deliver an automatic report as the engine does at launch.
+        func check(_ ids: [String]) {
+            let report = FeedRefreshReport(feedID: feed.id, feedTitle: "Notes", origin: .launch, outcome: .updated(newItemIDs: ids))
+            center.events.send(.refreshedAll(FeedRefreshSummary(origin: .launch, reports: [report])))
+        }
+        hub.inBackground = { true }
+        check(["Off"])
+        XCTAssertNil(hub.posting)
+        FeedSettings.notificationsPreference.write(true, to: environment.preferences)
+        FeedSettings.refreshAlertPreference.write(true, to: environment.preferences)
+        check(["Away"])
+        check(["Away"])
+        await hub.posting?.value
+        XCTAssertEqual(notices.notes.map(\.body), ["New article: “Away”"])
+        XCTAssertFalse(model.showError)
+        notices.allowed = false
+        check(["Denied"])
+        await hub.posting?.value
+        XCTAssertEqual(notices.notes.count, 1)
+        hub.inBackground = { false }
+
+        // A listener can change their mind while the book is still going.
+        hub.isBusy = { true }
+        check(["Withdrawn"])
+        FeedSettings.refreshAlertPreference.write(false, to: environment.preferences)
+        hub.isBusy = { false }
+        hub.offerAlert(in: model)
+        XCTAssertFalse(model.showError)
+
+        // The next batch may only include items still new at presentation.
+        FeedSettings.refreshAlertPreference.write(true, to: environment.preferences)
+        hub.isBusy = { true }
+        check(["Read"])
+        check(["Here"])
+        XCTAssertFalse(model.showError)
+        center.store.updateItem("Read", of: feed.id) { $0.playedDate = now }
+        hub.isBusy = { false }
+        hub.offerAlert(in: model)
+        XCTAssertEqual(model.errorTitle, "New Articles")
+        XCTAssertEqual(model.errorMessage, "Notes: 1 new article.")
+        XCTAssertEqual(notices.notes.count, 1)
+        await center.store.flush()
+    }
+
+    /// A tap can reach both delegates before startup reads the feed.
+    /// A removed item lands at its folder instead of starting a download.
+    func testTapWaitsForRecordsAndOpensItsFolderOnce() async throws {
+        let model = library(folders: ["Moved"])
+        var environment = FeedEnvironment.app
+        environment.records = .folder(try makeSandboxDirectory("Tap"))
+        environment.preferences = makeSandboxedPreferences("Tap")
+        environment.finishedBooksSource = nil
+        let center = FeedCenter(environment: environment)
+        model.feedEngine = center
+        let hub = PhoneFeedsHub(notifier: Notices())
+        let folder = try XCTUnwrap(model.library.folders.first)
+        let url = try XCTUnwrap(URL(string: "https://example.org/feed"))
+        let feed = Feed(feedURL: url, folderID: folder.id, subscribedDate: Date())
+        let info = ["feed": feed.id.uuidString, "item": WebFetcher.digest(ofText: "gone")]
+        let target = try XCTUnwrap(PhoneFeedAnnouncements.Destination(info: info))
+        var paths: [String] = []
+        hub.open(target, requestID: "tap", in: model) { paths.append($0) }
+        XCTAssertTrue(hub.hasOpenedNotification)
+        XCTAssertTrue(paths.isEmpty)
+        center.store.add(FeedRecord(feed: feed))
+        await center.store.flush()
+        await center.store.load()
+        drainMainQueue()
+        XCTAssertEqual(paths, ["Moved"])
+        hub.open(target, requestID: "tap", in: model) { paths.append($0) }
+        drainMainQueue()
+        XCTAssertEqual(paths, ["Moved"])
     }
 
     // MARK: - Add Feed…

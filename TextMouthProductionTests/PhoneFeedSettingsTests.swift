@@ -10,6 +10,63 @@ import XCTest
 @MainActor
 final class PhoneFeedSettingsTests: XCTestCase {
 
+    /// A system answer without any real notification center or prompt.
+    private final class Permission: FeedNotifying {
+        var current = FeedNotificationAuthorization.notDetermined
+        var asks = 0
+
+        /// Simply reading permission is harmless.
+        func authorization() async -> FeedNotificationAuthorization { current }
+
+        /// The listener declines the only request.
+        func requestAuthorization() async -> FeedNotificationAuthorization {
+            asks += 1
+            current = .denied
+            return current
+        }
+
+        /// Settings never sends a notification.
+        func post(_ notification: FeedNotification) async { XCTFail("Settings posted a notification") }
+    }
+
+    /// Defaults, labels and the refusal heard even with hints off.
+    func testArrivalSwitchesUseTheMacsDefaultsAndWords() {
+        XCTAssertFalse(FeedSettings.standard.refreshAlert)
+        XCTAssertFalse(FeedSettings.standard.notifications)
+        XCTAssertEqual(PhoneSettingsSwitch.feedAlert.label, FeedSettingsWording.refreshAlert)
+        XCTAssertEqual(PhoneSettingsSwitch.feedAlert.hint, FeedSettingsWording.refreshAlertHint)
+        XCTAssertEqual(PhoneSettingsSwitch.feedNotifications(refused: false).label, FeedSettingsWording.notifications)
+        XCTAssertEqual(PhoneSettingsSwitch.feedNotifications(refused: false).hint, FeedSettingsWording.notificationsHint)
+        XCTAssertTrue(PhoneSettingsSwitch.feedNotifications(refused: true).label.contains(PhoneSettingsWording.notificationsOff))
+        XCTAssertEqual(PhoneSettingsWording.openNotificationSettings, "Open Notification Settings")
+    }
+
+    /// Viewing Settings never asks. A refusal never appears on, a later
+    /// grant allows the switch, and revocation overrides a saved true.
+    func testOnlyTurningOnAsksAndRefusalOverridesThePreference() async {
+        let notifier = Permission()
+        let permission = PhoneFeedPermission()
+        var saved = true
+        await permission.refresh(notifier)
+        XCTAssertFalse(permission.isOn(saved))
+        XCTAssertEqual(notifier.asks, 0)
+        await permission.enable(notifier) { saved = $0 }
+        XCTAssertEqual(notifier.asks, 1)
+        XCTAssertFalse(saved)
+        XCTAssertEqual(permission.authorization, .denied)
+        await permission.enable(notifier) { saved = $0 }
+        XCTAssertEqual(notifier.asks, 1)
+        notifier.current = .allowed
+        await permission.refresh(notifier)
+        XCTAssertFalse(permission.isOn(saved))
+        await permission.enable(notifier) { saved = $0 }
+        XCTAssertTrue(permission.isOn(saved))
+        notifier.current = .denied
+        await permission.refresh(notifier)
+        XCTAssertFalse(permission.isOn(saved))
+        XCTAssertEqual(notifier.asks, 1)
+    }
+
     // MARK: - The Section and Its Rows
 
     /// The section is called what the Mac's tab is, and stands after

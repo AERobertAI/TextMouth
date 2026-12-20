@@ -891,6 +891,12 @@ final class FeedCenter: ObservableObject {
         return await refresh(feedID)
     }
 
+    /// The iPhone lets an in-flight sync land its receipts before a check.
+    /// Engines outside the app, including tests, have no sync to consult.
+    var beforeAutomaticRefresh: (@MainActor (FeedRefreshOrigin) async -> Void)?
+    /// Expiry may arrive during sync, before the refresher has a task to cancel.
+    private var refreshGeneration = UUID()
+
     // MARK: Refreshing
 
     /// Refreshes the feed `feedID` because the listener asked (Check Feed),
@@ -905,6 +911,11 @@ final class FeedCenter: ObservableObject {
     /// override to a choice of its own before it is refreshed (FR11).
     @discardableResult
     func refreshAll(origin: FeedRefreshOrigin = .listener) async -> FeedRefreshSummary {
+        if origin.isDiscretionary, let beforeAutomaticRefresh {
+            let generation = refreshGeneration
+            await beforeAutomaticRefresh(origin)
+            guard generation == refreshGeneration, !Task.isCancelled else { return FeedRefreshSummary(origin: origin, reports: []) }
+        }
         await store.loadRecordsInCloud()
         moveKeptEntriesOverrides()
         let summary = await refresher.refreshAll(origin: origin)
@@ -937,6 +948,7 @@ final class FeedCenter: ObservableObject {
     /// Cuts the refreshes under way short (`FeedRefresher.cutShort()`), as
     /// when the system ends the time it gave a refresh in the background.
     func cutRefreshShort() {
+        refreshGeneration = UUID()
         refresher.cutShort()
     }
 

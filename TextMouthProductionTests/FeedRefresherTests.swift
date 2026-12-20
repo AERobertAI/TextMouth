@@ -348,6 +348,60 @@ final class FeedRefresherTests: XCTestCase {
         XCTAssertEqual(world.center.listedItems(of: feed.id).map(\.title), ["D", "A", "B", "C"])
     }
 
+    /// Respect an exchange already in flight, but never put a sync wait
+    /// in front of Refresh All Feeds Now.
+    func testAutomaticCheckTakesReceiptsBeforeReading() async throws {
+        let world = try FeedTestWorld(self, label: "FeedSyncBeforeRefresh")
+        let old = FeedXML.Item(guid: "old", title: "Old", published: world.day(-1))
+        let fresh = FeedXML.Item(guid: "fresh", title: "Fresh", published: world.day(0.5))
+        world.server.serve("/feed.xml", .feed(FeedXML.rss(items: [old])), .feed(FeedXML.rss(items: [fresh, old])))
+        let feed = try await world.subscribe("/feed.xml")
+        world.advance(by: 86_400)
+        var waits = 0
+        world.center.beforeAutomaticRefresh = { [weak center = world.center] origin in
+            XCTAssertEqual(origin, .launch)
+            waits += 1
+            center?.store.update(feed.id) { $0.feed.rememberItems([WebFetcher.digest(ofText: "guid:fresh")]) }
+        }
+        let summary = await world.center.refreshAll(origin: .launch)
+        XCTAssertEqual(summary.newItemCount, 0)
+        XCTAssertNotNil(world.center.store.record(of: feed.id)?.item("guid:fresh"))
+        await world.center.refreshAll()
+        XCTAssertEqual(waits, 1)
+    }
+
+    /// An expiry before the network stage must not start a late request.
+    func testExpiryDuringSyncStopsBeforeTheNetwork() async throws {
+        let world = try FeedTestWorld(self, label: "FeedSyncExpired")
+        let old = FeedXML.Item(guid: "old", title: "Old")
+        world.server.serve("/feed.xml", .feed(FeedXML.rss(items: [old])))
+        _ = try await world.subscribe("/feed.xml")
+        world.center.beforeAutomaticRefresh = { [weak center = world.center] _ in center?.cutRefreshShort() }
+        let end = await world.center.refreshAll(origin: .scheduled)
+        XCTAssertTrue(end.reports.isEmpty)
+        XCTAssertEqual(world.server.requests(to: "/feed.xml").count, 1)
+    }
+
+    /// A device that knows only an item's digest still lists it on arrival,
+    /// but counts only its previously unseen neighbour, even after a restart.
+    func testSeenIdentitySurvivesRelaunchWithoutItsRow() async throws {
+        let world = try FeedTestWorld(self, label: "FeedAlreadySeen")
+        let old = FeedXML.Item(guid: "old", title: "Old", published: world.day(-1))
+        let known = FeedXML.Item(guid: "known", title: "Known", published: world.day(0.5))
+        let fresh = FeedXML.Item(guid: "fresh", title: "Fresh", published: world.day(0.6))
+        world.server.serve("/feed.xml", .feed(FeedXML.rss(items: [old])), .feed(FeedXML.rss(items: [fresh, known, old])))
+        let feed = try await world.subscribe("/feed.xml")
+        world.center.store.update(feed.id) { $0.feed.rememberItems([WebFetcher.digest(ofText: "guid:known")]) }
+        await FeedTestWorld.finish(world.center)
+        let next = world.engine(self, on: world.environment)
+        await next.start(library: world.library)?.value
+        world.advance(by: 86_400)
+        let report = try await unwrap(next.refresh(feed.id))
+        XCTAssertEqual(report.newItemIDs, ["guid:fresh"])
+        XCTAssertEqual(next.listedItems(of: feed.id).map(\.id), ["guid:fresh", "guid:known", "guid:old"])
+        XCTAssertEqual(next.store.record(of: feed.id)?.feed.seenItemDigests?.count, 3)
+    }
+
     /// An item the listener deleted stays deleted while the feed lists it,
     /// and is forgotten once the feed no longer lists it and 90 days have
     /// passed since its deletion.

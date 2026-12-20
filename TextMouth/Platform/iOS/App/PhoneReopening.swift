@@ -56,6 +56,9 @@ private enum PhoneReopeningAtLaunch {
     private static func reopen(_ model: PhoneAppModel) {
         guard !hasRun else { return }
         hasRun = true
+        // A notification is a request to open something else, even if
+        // its feed records have not finished loading yet.
+        guard !PhoneFeedsHub.shared.hasOpenedNotification else { return }
         let reopened = model.lifeCycle.reopenAtLaunch(in: model)
         guard let words = reopened.lowPriorityWords else { return }
         PhoneAnnouncer.schedule(PhoneLifeCycle.wordsDelay) { [weak model] in

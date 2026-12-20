@@ -113,6 +113,7 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
         PhoneImportCopier.shared.install()
         // A launch with no screen (a remote Play) has no foreground yet: its first opening is a moment of its own.
         PhoneSyncLifeCycle.install(on: model.lifeCycle, launchedInBackground: UIApplication.shared.applicationState == .background)
+        PhoneFeedsHub.shared.install(on: model)
         PhoneFeedBackgroundRefresh.install(on: model)
         _ = PhoneReaderModel.attached(to: model.session)
         PhoneAudioEditorWiring.install(on: model)

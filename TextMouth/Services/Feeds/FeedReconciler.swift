@@ -179,13 +179,21 @@ enum FeedReconciler {
         let keptIDs = Set(kept.map(\.id))
 
         result.addedItemIDs = kept.filter { addedIDs.contains($0.id) }.map(\.id)
+        // A fresh listing may include an identity pruned here or seen on
+        // another device. Keep the row, but never count its return as news.
+        var additions = Set<String>()
         result.newItemIDs = kept.filter { item in
-            guard addedIDs.contains(item.id), !backCatalogIDs.contains(item.id) else { return false }
+            guard addedIDs.contains(item.id) else { return false }
+            let digest = WebFetcher.digest(ofText: item.id)
+            additions.insert(digest)
+            guard record.feed.seenItemDigests?.contains(digest) != true,
+                  !backCatalogIDs.contains(item.id) else { return false }
             if let published = item.published {
                 return published > newestBefore
             }
             return !isFirstRefresh
         }.map(\.id)
+        record.feed.rememberItems(additions)
         result.removedItemIDs = record.items.map(\.id).filter { !keptIDs.contains($0) }
 
         // The feed's own fields.

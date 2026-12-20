@@ -721,6 +721,17 @@ final class LibraryViewModel: ObservableObject {
         var presenter: UUID?
     }
 
+    /// Automatic news gets the next free turn only after the listener's
+    /// questions and alerts. Resolve its rows then, since a long book can
+    /// leave it waiting while the listener plays or deletes an episode.
+    private var phoneFeedTurn: (@MainActor () -> Void)?
+
+    /// A later request covers all outstanding feed news.
+    func requestFeedTurn(_ action: @escaping @MainActor () -> Void) {
+        phoneFeedTurn = action
+        presentWaiting()
+    }
+
     /// The phone presenter whose alert has the screen until it closes.
     @Published private(set) var phoneAlertPresenter: UUID?
 
@@ -841,7 +852,7 @@ final class LibraryViewModel: ObservableObject {
     /// App activation wakes pending sheets and alerts too. Neither needs
     /// a timer while another app is in front, even during audio playback.
     var hasWaitingImportPresentation: Bool {
-        Self.alertAndQuestionsTakeTurns && (!waitingAlerts.isEmpty || isImportAsking)
+        Self.alertAndQuestionsTakeTurns && (!waitingAlerts.isEmpty || isImportAsking || phoneFeedTurn != nil)
     }
 
     /// Shows the oldest message that waits, unless the alert shows one
@@ -857,7 +868,7 @@ final class LibraryViewModel: ObservableObject {
             return
         }
         let needsSheet = Self.alertAndQuestionsTakeTurns && isImportAsking
-        guard needsSheet || !waitingAlerts.isEmpty else { return }
+        guard needsSheet || !waitingAlerts.isEmpty || phoneFeedTurn != nil else { return }
         if Self.alertAndQuestionsTakeTurns && listenerPlace() == .away { return }
         guard !isCoveredOrAboutToBe else { return waitForCoverToGo() }
         if needsSheet {
@@ -866,7 +877,12 @@ final class LibraryViewModel: ObservableObject {
             if watchesPhoneImportSheet { waitForCoverToGo() }
             return
         }
-        guard let oldest = waitingAlerts.first else { return }
+        guard let oldest = waitingAlerts.first else {
+            let turn = phoneFeedTurn
+            phoneFeedTurn = nil
+            turn?()
+            return
+        }
         // A Delete question, for example, cannot join a group of
         // errors even when both use the default title.
         if let presenter = oldest.presenter {
