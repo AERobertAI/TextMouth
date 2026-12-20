@@ -215,9 +215,9 @@ final class StoreBookStorage: BookCloudStorage {
 
     /// The contract's error for a fetch's: offline and stalled keep their own, anything else is the provider's.
     static func cloudError(for error: Error) -> Error {
-        // The book moved to another folder meanwhile: asked again, the download goes on there. A deleted book
-        // has no row left to say this (`LibraryCloudCommands.downloadQueuedBook`).
-        if error is StoreFetch.PackageGone {
+        // The package moved or changed during the download. A new
+        // attempt starts from its current location and pointer.
+        if error is StoreFetch.PackageGone || error is StoreFetch.UpdateDeferred {
             // Translators: Last sentence of why a cloud operation was refused for now: wait and try again.
             return BookCloudError.provider(InterfaceText.line("common.tryAgainInAMoment", "Try again in a moment."))
         }

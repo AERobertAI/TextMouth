@@ -291,7 +291,10 @@ extension StoreFetchTests {
                 }
             }
             XCTFail("The fetch wrote to a different book")
-        } catch is StoreFetch.UpdateDeferred {}
+        } catch {
+            XCTAssertTrue(error is StoreFetch.UpdateDeferred, "\(error)")
+            XCTAssertEqual(StoreBookStorage.cloudError(for: error) as? BookCloudError, .provider("Try again in a moment."))
+        }
         XCTAssertEqual(StoreFetch.pointer(in: package)?.bookID, other)
         XCTAssertFalse(FileManager.default.fileExists(atPath: package.appendingPathComponent("contentIndex.json").path))
     }
