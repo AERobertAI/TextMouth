@@ -14,24 +14,33 @@ import SwiftUI
 struct PhoneBookRow: View, Equatable {
     /// The row's words and commands.
     let value: PhoneRowValue
-    /// Opens the book.
+    /// Nil outside Edit Mode. An unchecked book is distinct from an ordinary row.
+    let selected: Bool?
+    /// Opens the book or toggles its check.
     let open: () -> Void
     /// Runs one of the row's commands.
     let perform: (PhoneLibraryOffer.Action) -> Void
 
     var body: some View {
         Button(action: open) {
-            PhoneRowLines(title: value.title, detail: value.detail)
+            HStack {
+                if let selected {
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .accessibilityHidden(true)
+                }
+                PhoneRowLines(title: value.title, detail: value.detail)
+            }
         }
         // The Mac's label replaces the lines read together, title first.
         .accessibilityLabel(value.label)
-        .accessibilityHint(BookRow.accessibilityHint(isEditMode: false, isEditSelected: false))
-        .phoneRowCommands(value.offeredCommands, perform: perform)
+        .accessibilityAddTraits(selected == true ? .isSelected : [])
+        .accessibilityHint(BookRow.accessibilityHint(isEditMode: selected != nil, isEditSelected: selected == true))
+        .phoneRowCommands(PhoneLibraryOffer.actions(onBook: value, editing: selected != nil), perform: perform)
     }
 
-    /// Rows compare by their value alone.
+    /// A change of mode or check must redraw the actions, trait and hint.
     nonisolated static func == (lhs: PhoneBookRow, rhs: PhoneBookRow) -> Bool {
-        lhs.value == rhs.value
+        lhs.value == rhs.value && lhs.selected == rhs.selected
     }
 }
 

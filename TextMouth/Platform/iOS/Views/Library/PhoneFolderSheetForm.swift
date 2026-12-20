@@ -41,6 +41,9 @@ struct PhoneFolderSheetForm: View {
     /// Closes the sheet: with what was done after a success, or nil.
     let finish: @MainActor (PhoneFolderSheetResult?) -> Void
 
+    /// Edit Mode and its New Folder sheet leave arrival to the system.
+    @Environment(\.systemFocusOnArrival) private var systemFocus
+
     /// Whether the name field has the keyboard.
     @FocusState private var nameHasKeyboard: Bool
     /// Where VoiceOver's focus is asked to go, on arrival and on return.
@@ -104,7 +107,7 @@ struct PhoneFolderSheetForm: View {
                 }
             }
             .task {
-                arrive(proxy: proxy)
+                if !systemFocus { arrive(proxy: proxy) }
             }
         }
     }

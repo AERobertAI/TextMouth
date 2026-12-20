@@ -1,0 +1,361 @@
+import XCTest
+@testable import TextMouth
+
+/// Exercise the iPhone's actual list and command inputs on both platforms.
+@MainActor
+final class PhoneLibraryEditTests: XCTestCase {
+    /// Only a book can start checked. Taps select and deselect, and the
+    /// first escape consumes Edit Mode without clearing a folder's search.
+    func testEntryTapsAndEscape() throws {
+        let folder = BookFolder(name: "Travel")
+        let book = PhoneLibraryFixture.book("Venice", in: folder.fullPath)
+        let library = PhoneLibraryFixture.model(books: [book], folders: [folder])
+        let location = LibraryLocation(category: .folders, folderPath: folder.fullPath)
+        let rows = PhoneLibraryFixture.rows(of: library, at: location)
+        rows.search(for: "Ven")
+        XCTAssertFalse(rows.toggleCheck(book.id))
+        rows.toggleEditing(selecting: folder.id)
+        XCTAssertNil(rows.editBar)
+        rows.toggleEditing(selecting: book.id)
+        XCTAssertEqual(rows.editBar?.count, "Edit mode, 1 of 1 book selected")
+        XCTAssertTrue(rows.toggleCheck(book.id))
+        XCTAssertEqual(rows.editSelection, [])
+        XCTAssertTrue(rows.toggleCheck(book.id))
+        XCTAssertEqual(rows.editSelection, [book.id])
+        XCTAssertTrue(rows.endEditing())
+        XCTAssertNil(rows.editBar)
+        XCTAssertEqual(rows.searchText, "Ven")
+        XCTAssertEqual(rows.location, location)
+        XCTAssertFalse(rows.endEditing())
+    }
+
+    /// A sort refresh keeps checks. Narrowing search drops hidden books for
+    /// good, and changing view clears even a book the new view also lists.
+    func testSelectAllSortSearchAndViewChanges() throws {
+        let a = PhoneLibraryFixture.book("Almanac")
+        let b = PhoneLibraryFixture.book("Venice")
+        let folder = BookFolder(name: "Travel")
+        let library = PhoneLibraryFixture.model(books: [b, a], folders: [folder])
+        let rows = PhoneLibraryFixture.rows(of: library)
+        rows.toggleEditing()
+        let bar = try XCTUnwrap(rows.editBar)
+        XCTAssertEqual(bar.count, "Edit mode, 0 of 2 books selected")
+        XCTAssertEqual(bar.selectAllLabel, "Select all 2 books")
+        rows.selectAll(bar)
+        XCTAssertEqual(rows.editBar?.selected.map(\.id), [a.id, b.id])
+        library.library.folderSortSettings[""] = FolderSortSetting(sortField: .title, sortAscending: false)
+        rows.show(rows.location)
+        XCTAssertEqual(rows.editBar?.selected.map(\.id), [b.id, a.id])
+        XCTAssertEqual(rows.editBar?.selectAllLabel, "Deselect all books")
+        rows.selectAll(try XCTUnwrap(rows.editBar))
+        XCTAssertEqual(rows.editSelection, [])
+        rows.selectAll(bar)
+        rows.search(for: "Venice")
+        rows.search(for: "")
+        XCTAssertEqual(rows.editSelection, [b.id])
+        rows.show(LibraryLocation(category: .allItems, folderPath: ""))
+        XCTAssertEqual(rows.editSelection, [])
+        rows.search(for: "no such book")
+        XCTAssertEqual(rows.editBar?.listed, [])
+        XCTAssertEqual(rows.editBar?.deselects, false)
+    }
+
+    /// A reading list with books selected in reverse order still acts in
+    /// list order. Its empty selection suggests Remove, except in search.
+    func testReadingListUsesTheDisplayedOrderAndMembership() throws {
+        let a = PhoneLibraryFixture.book("Atlas")
+        let b = PhoneLibraryFixture.book("Venice")
+        let c = PhoneLibraryFixture.book("Songs")
+        let library = PhoneLibraryFixture.model(books: [a, b, c], readingList: [b.id, a.id])
+        let rows = PhoneLibraryFixture.rows(of: library, at: LibraryLocation(category: .readingList, folderPath: ""))
+        XCTAssertNil(rows.editBar)
+        rows.toggleEditing()
+        XCTAssertEqual(rows.editBar?.readingList.first?.kind, .remove)
+        XCTAssertTrue(rows.toggleCheck(a.id))
+        XCTAssertTrue(rows.toggleCheck(b.id))
+        XCTAssertEqual(rows.editBar?.selected.map(\.id), [b.id, a.id])
+        rows.search(for: "Halvorsen")
+        rows.selectAll(try XCTUnwrap(rows.editBar))
+        let commands = try XCTUnwrap(rows.editBar?.readingList)
+        XCTAssertEqual(commands.map(\.kind), [.add, .remove])
+        XCTAssertEqual(commands.map { $0.books.map(\.id) }, [[c.id], [a.id, b.id]])
+        rows.selectAll(try XCTUnwrap(rows.editBar))
+        XCTAssertEqual(rows.editBar?.readingList.first?.kind, .add)
+    }
+}
+
+extension PhoneLibraryEditTests {
+    /// Don't rely on the main queue having delivered a library publication
+    /// by the time the listener answers a question. Don't substitute a new row.
+    func testSyncDuringAQuestionInvalidatesTheSelection() throws {
+        var a = PhoneLibraryFixture.book("Atlas")
+        let b = PhoneLibraryFixture.book("Venice")
+        let library = PhoneLibraryFixture.model(books: [a, b])
+        let rows = PhoneLibraryFixture.rows(of: library)
+        rows.toggleEditing(selecting: a.id)
+        XCTAssertEqual(rows.currentSelection(matching: [a])?.map(\.id), [a.id])
+        let original = a
+        a.folderPath = "Travel"
+        library.library.books = [a, b]
+        XCTAssertNil(rows.currentSelection(matching: [original]))
+        XCTAssertEqual(rows.editSelection, [])
+        library.library.books = [original, b]
+        rows.rebuild()
+        XCTAssertEqual(rows.editSelection, [])
+        XCTAssertTrue(rows.toggleCheck(original.id))
+        library.library.books = [b]
+        XCTAssertNil(rows.currentSelection(matching: [original]))
+        XCTAssertEqual(rows.editSelection, [])
+        rows.toggleEditing(selecting: b.id)
+        XCTAssertNil(rows.currentSelection(matching: [original]))
+        var replaced = b
+        replaced.md5Hash = "different"
+        library.library.books = [replaced]
+        XCTAssertNil(rows.currentSelection(matching: [b]))
+        XCTAssertEqual(rows.currentSelection(matching: [replaced])?.first?.md5Hash, "different")
+        rows.endEditing()
+        XCTAssertNil(rows.currentSelection(matching: [replaced]))
+    }
+
+    /// One busy or unavailable book stops a file command before it touches
+    /// any package. Reading-list membership doesn't depend on a download.
+    func testFileCommandsWaitForDownloadsTranscriptionAndExport() {
+        let book = PhoneLibraryFixture.audiobook("Atlas")
+        let other = PhoneLibraryFixture.book("Venice")
+        let books = [other, book]
+        let progress = BookDownloadProgress(completedFiles: 0, totalFiles: 2, completedBytes: 0, totalBytes: 10)
+        for moving in [false, true] {
+            /// Only the second book is busy, to catch checking the first alone.
+            func refusal(_ state: BookCloudState?, transcribing: UUID? = nil, exporting: Set<UUID> = []) -> String? {
+                PhoneLibraryEdit.fileRefusal(for: books, moving: moving, transcribing: transcribing, exporting: exporting) {
+                    $0 == book.id ? state : nil
+                }
+            }
+            for state in [BookCloudState.inCloud, .downloading(progress), .downloadFailed("offline"), .waitingForSync] {
+                XCTAssertEqual(refusal(state), LibraryCloudWording.notDownloaded(titles: [book.title]))
+            }
+            XCTAssertNil(refusal(nil))
+            XCTAssertNil(refusal(.local))
+            XCTAssertNil(refusal(.downloaded, transcribing: UUID(), exporting: [UUID()]))
+            XCTAssertEqual(refusal(nil, transcribing: book.id), TranscriptionError.busy(book.title).localizedDescription)
+            XCTAssertEqual(refusal(nil, exporting: [book.id]), TextEncodingWording.exportingRefusal(bookTitle: book.title))
+        }
+    }
+
+    /// The download-only question never promises to remove a library book.
+    /// A mixed question must explain both kinds and the scope of sync.
+    func testDownloadAndOrdinaryRemovalQuestions() {
+        var episode = PhoneLibraryFixture.audiobook("Discussion")
+        episode.feedLink = FeedBookLink(feedID: UUID(), itemID: "discussion")
+        let book = PhoneLibraryFixture.book("Venice")
+        let other = PhoneLibraryFixture.book("Atlas")
+        let feed = PhoneLibraryRemoval(books: [episode], syncIsOn: true)
+        XCTAssertEqual(feed.question.title, "Delete Download?")
+        XCTAssertEqual(feed.question.deleteButtonTitle, "Delete Download")
+        XCTAssertEqual(feed.message, FeedDownloadRemovalWording(.deletePermanently, items: [episode]).confirmationMessage)
+        let own = PhoneLibraryRemoval(books: [book, other], syncIsOn: false)
+        XCTAssertEqual(own.question.title, "Remove 2 Books?")
+        XCTAssertEqual(own.question.deleteButtonTitle, PhoneRowWording.removalDeleteButton)
+        XCTAssertTrue(own.message.contains("deleted permanently"), own.message)
+        XCTAssertTrue(own.message.contains(PhoneRowWording.removalReach(count: 2, syncIsOn: false)), own.message)
+        let mixed = PhoneLibraryRemoval(books: [book, other, episode], syncIsOn: true)
+        XCTAssertEqual(mixed.question.title, "Remove 3 Books?")
+        XCTAssertTrue(mixed.message.contains(PhoneRowWording.removalReach(count: 2, syncIsOn: true)), mixed.message)
+        XCTAssertTrue(mixed.message.contains(feed.message), mixed.message)
+        XCTAssertTrue(mixed.message.contains("2 books"), mixed.message)
+        let bar = PhoneLibraryEdit(books: [episode], checked: [episode.id], inList: [], atReadingList: false)
+        XCTAssertEqual(bar.removal.menuTitle, "Delete Download…")
+        XCTAssertEqual(
+            PhoneLibraryEdit.fileRefusal(for: [episode], moving: true, transcribing: nil, exporting: []) { _ in nil },
+            LibraryTransitionWording.feedItemsLeft(titles: [episode.title])
+        )
+        XCTAssertNil(PhoneLibraryEdit.fileRefusal(for: mixed.books, moving: true, transcribing: episode.id, exporting: []) { _ in nil })
+    }
+}
+
+extension PhoneLibraryEditTests {
+    /// A changed Reading List must never increase the scope of Remove
+    /// from Reading List. Only books still listed keep their checks.
+    func testListCommandRechecksMembershipAndPrunesChecks() throws {
+        let a = PhoneLibraryFixture.book("Atlas")
+        let b = PhoneLibraryFixture.book("Venice")
+        let library = PhoneLibraryFixture.model(books: [a, b], readingList: [a.id])
+        let rows = PhoneLibraryFixture.rows(of: library)
+        rows.toggleEditing()
+        rows.selectAll(try XCTUnwrap(rows.editBar))
+        let removeOne = try XCTUnwrap(rows.editBar?.readingList.first { $0.kind == .remove })
+        library.library.readingList = ReadingList(bookIDs: [a.id, b.id])
+        XCTAssertFalse(rows.changeReadingList(removeOne) { _ in XCTFail("Removed more than the menu named") })
+        rows.show(LibraryLocation(category: .readingList, folderPath: ""))
+        rows.toggleEditing(selecting: a.id)
+        XCTAssertTrue(rows.changeReadingList(removeOne) { command in
+            XCTAssertEqual(command.books.map(\.id), [a.id])
+            library.library.readingList = ReadingList(bookIDs: [b.id])
+        })
+        XCTAssertEqual(rows.editSelection, [])
+        XCTAssertEqual(rows.listedBookIDs, [b.id])
+        XCTAssertNotNil(library.bookByID(a.id))
+    }
+
+    /// A rollback keeps checks, a retry uses current rows, and a successful
+    /// move clears checks even if All Items still shows those books.
+    func testMoveRetryAndStaleSheet() async throws {
+        let a = PhoneLibraryFixture.book("Atlas")
+        let b = PhoneLibraryFixture.book("Venice")
+        let library = PhoneLibraryFixture.model(books: [a, b])
+        let rows = PhoneLibraryFixture.rows(of: library, at: LibraryLocation(category: .allItems, folderPath: ""))
+        rows.toggleEditing()
+        rows.selectAll(try XCTUnwrap(rows.editBar))
+        let books = try XCTUnwrap(rows.editBar?.selected)
+        var operations = PhoneFolderOperations.calling(library)
+        operations.moveBooks = { current, destination in
+            XCTAssertEqual(current.map(\.id), [a.id, b.id])
+            return destination == "Full" ? .failure("No space") : .success(nil)
+        }
+        let checked = rows.checkingMoves(operations)
+        let failed = await checked.moveBooks(books, "Full")
+        XCTAssertEqual(failed, .failure("No space"))
+        XCTAssertEqual(rows.editSelection, [a.id, b.id])
+        let moved = await checked.moveBooks(books, "Travel")
+        XCTAssertTrue(moved.succeeded)
+        XCTAssertEqual(rows.editSelection, [])
+        rows.selectAll(try XCTUnwrap(rows.editBar))
+        library.library.books = [b]
+        let refused = await checked.moveBooks(books, "Travel")
+        XCTAssertEqual(refused, .failure(PhoneLibraryEditWording.changed))
+        XCTAssertEqual(rows.editSelection, [b.id])
+    }
+
+    /// A partial removal reports exactly what the model returned and keeps
+    /// the survivor checked. A change to sync or to the visible rows must
+    /// block even the reader close, as must replaying an answered question.
+    func testConfirmationReachAndPartialRemoval() throws {
+        let a = PhoneLibraryFixture.book("Atlas")
+        let b = PhoneLibraryFixture.book("Venice")
+        let c = PhoneLibraryFixture.book("Songs")
+        let library = PhoneLibraryFixture.model(books: [a, b, c])
+        let rows = PhoneLibraryFixture.rows(of: library)
+        rows.toggleEditing(selecting: a.id)
+        XCTAssertTrue(rows.toggleCheck(b.id))
+        let request = PhoneLibraryRemoval(books: [a, b], syncIsOn: false)
+        var closed: [UUID] = []
+        let changed = rows.removeConfirmed(request, syncIsOn: true, close: { closed.append($0) }) { _ in
+            XCTFail("Deleted after sync changed")
+            return .success(nil)
+        }
+        XCTAssertFalse(changed.succeeded)
+        XCTAssertTrue(closed.isEmpty)
+        let report = OperationOutcome.failure("Deleted Atlas. Couldn't delete Venice.")
+        let result = rows.removeConfirmed(request, syncIsOn: false, close: { closed.append($0) }) { current in
+            XCTAssertEqual(current.map(\.id), [a.id, b.id])
+            XCTAssertEqual(closed, [a.id, b.id])
+            library.library.books = [b, c]
+            return report
+        }
+        XCTAssertEqual(result, report)
+        XCTAssertEqual(rows.editSelection, [b.id])
+        let replay = rows.removeConfirmed(request, syncIsOn: false, close: { closed.append($0) }) { _ in
+            XCTFail("Replayed a stale question")
+            return .success(nil)
+        }
+        XCTAssertFalse(replay.succeeded)
+        XCTAssertEqual(closed, [a.id, b.id])
+        let retry = PhoneLibraryRemoval(books: [b], syncIsOn: false)
+        let done = rows.removeConfirmed(retry, syncIsOn: false, close: { closed.append($0) }) { _ in
+            library.library.books = [c]
+            return .success("Deleted Venice.")
+        }
+        XCTAssertTrue(done.succeeded)
+        XCTAssertNil(rows.editBar)
+        XCTAssertEqual(rows.listedBookIDs, [c.id])
+    }
+}
+
+extension PhoneLibraryEditTests {
+    /// The same commands drive the Actions rotor and the context menu. An
+    /// edit check must not coexist with a destructive single-row shortcut.
+    func testSelectAndTheCheckedRowsActions() throws {
+        let book = PhoneLibraryFixture.book("Census")
+        let commands = PhoneLibraryOffer.bookCommands(
+            for: book, isInReadingList: false,
+            moves: LibraryManualMoves(canMoveUp: true, canMoveDown: true),
+            removal: RemovalPreferences(confirmsFirst: false, movesToTrash: false)
+        )
+        let row = PhoneRowValue(id: .book(book.id), label: book.title, title: book.title, detail: nil, commands: commands)
+        let ordinary = PhoneLibraryOffer.actions(onBook: row, editing: false)
+        XCTAssertEqual(ordinary.map(\.action), [
+            .bookInfo, .select, .addToReadingList, .moveToFolder, .export,
+            .moveUp, .moveDown, .remove, .spokenInfo(.brief), .spokenInfo(.full),
+        ])
+        XCTAssertEqual(ordinary.first { $0.action == .select }?.title, "Select")
+        let editing = PhoneLibraryOffer.actions(onBook: row, editing: true)
+        XCTAssertEqual(editing.map(\.action), [.bookInfo, .spokenInfo(.brief), .spokenInfo(.full)])
+        let bar = PhoneLibraryEdit(books: [book], checked: [book.id], inList: [], atReadingList: false)
+        XCTAssertTrue(bar.removal.preferences.confirmsFirst)
+        XCTAssertEqual(bar.removal.preferences.deletionMode, .deletePermanently)
+        let request = PhoneLibraryRemoval(books: bar.selected, syncIsOn: true)
+        let alert = PhoneLibraryAlert.selection(request)
+        XCTAssertEqual(alert.title, "Remove Book?")
+        XCTAssertEqual(alert.message(syncIsOn: false), request.message)
+        XCTAssertTrue(request.message.contains("Census"))
+    }
+}
+
+extension PhoneLibraryEditTests {
+    /// Let the menu say the result after dismissal. Exercise refusals so
+    /// neither command writes an index or starts a cloud download.
+    func testBothListCommandsHandTheMenuTheirOwnReport() {
+        let listed = PhoneLibraryFixture.book("Atlas")
+        let other = PhoneLibraryFixture.book("Venice")
+        let library = PhoneLibraryFixture.model(books: [listed, other], readingList: [listed.id])
+        var reports: [String] = []
+        library.addToReadingList([listed], announcingFrom: nil) { words, _ in reports.append(words) }
+        library.removeFromReadingList([other], announcingFrom: nil) { words, _ in reports.append(words) }
+        XCTAssertEqual(reports, [
+            ReadingListWording.addRefusal(selected: [listed.title]),
+            ReadingListWording.removeRefusal(selected: [other.title]),
+        ])
+    }
+}
+
+extension PhoneLibraryEditTests {
+    /// An open episode keeps its protection even when a removal path closes
+    /// readers automatically. Moving ordinary books leaves the download
+    /// selected and reports it. A later conversion needs a fresh question.
+    func testMixedMoveAndDownloadInUse() async throws {
+        var episode = PhoneLibraryFixture.audiobook("Discussion")
+        episode.feedLink = FeedBookLink(feedID: UUID(), itemID: "discussion")
+        let own = PhoneLibraryFixture.book("Atlas")
+        let library = PhoneLibraryFixture.model(books: [own, episode], readingList: [episode.id, own.id])
+        let jobs = TranscribedBooks()
+        let rows = PhoneLibraryFixture.rows(
+            of: library, at: LibraryLocation(category: .readingList, folderPath: ""), transcribedBooks: jobs
+        )
+        rows.toggleEditing()
+        rows.selectAll(try XCTUnwrap(rows.editBar))
+        let books = try XCTUnwrap(rows.editBar?.selected)
+        XCTAssertEqual(books.map(\.id), [episode.id, own.id])
+        library.openBookIDs = [episode.id, own.id]
+        defer { library.openBookIDs = [] }
+        let request = PhoneLibraryRemoval(books: books, syncIsOn: false)
+        let outcome = rows.removeConfirmed(request, syncIsOn: false, close: { _ in XCTFail("Reader closed") }) { _ in
+            XCTFail("Deleted an open episode")
+            return .success(nil)
+        }
+        XCTAssertEqual(outcome.failureMessage, FeedDownloadInUseError(title: episode.title, use: .openInReader).sentence)
+        jobs.setTranscribing(own.id)
+        XCTAssertNotNil(rows.fileRefusal(for: books, moving: true))
+        jobs.setTranscribing(nil)
+        var operations = PhoneFolderOperations.calling(library)
+        operations.moveBooks = { current, _ in
+            .success(LibraryTransitionWording.feedItemsLeft(titles: current.filter(\.isFeedItem).map(\.title)))
+        }
+        let moved = await rows.checkingMoves(operations).moveBooks(books, "Travel")
+        XCTAssertEqual(moved, .success(LibraryTransitionWording.feedItemsLeft(titles: [episode.title])))
+        XCTAssertEqual(rows.editSelection, [episode.id])
+        let download = episode
+        episode.feedLink = nil
+        library.library.books = [own, episode]
+        XCTAssertNil(rows.currentSelection(matching: [download]))
+    }
+}

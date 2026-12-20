@@ -1,0 +1,236 @@
+import Foundation
+import TextMouthBase
+
+/// One rendering of the Mac's edit bar over an iPhone list. Keep the books
+/// in screen order, including when a reading list or a feed sets that order.
+struct PhoneLibraryEdit {
+    let listed: [UUID]
+    let selected: [Book]
+    let readingList: [ReadingListCommand]
+
+    /// Both apps use the same selection and reading list rules. The phone
+    /// has checks only, with no separate native List selection.
+    init(books: [Book], checked: Set<UUID>, inList: Set<UUID>, atReadingList: Bool) {
+        listed = books.map(\.id)
+        selected = LibrarySelectionPolicy.selected(in: books, native: [], edit: checked)
+        readingList = ReadingListCommand.editBarCommands(for: selected, inList: inList, atReadingList: atReadingList)
+    }
+
+    /// The value of Book Actions, reachable even at the end of a long list.
+    var count: String {
+        EditModeBar.accessibilityLabel(selectedCount: selected.count, totalCount: listed.count)
+    }
+
+    /// Select All becomes Deselect All only on a nonempty, fully checked list.
+    var deselects: Bool {
+        EditModeBar.offersDeselectAll(selectedCount: selected.count, totalCount: listed.count)
+    }
+
+    /// The name of the selection button, including the count where it applies.
+    var selectAllLabel: String {
+        EditModeBar.selectAllLabel(selectedCount: selected.count, totalCount: listed.count)
+    }
+}
+
+extension PhoneLibraryRows {
+    /// Toggle the toolbar's Edit button, or enter from a listed book's Select.
+    func toggleEditing(selecting id: UUID? = nil) {
+        if let id {
+            guard contains(.book(id)) else { return }
+            editSelection = [id]
+        } else {
+            editSelection = editSelection == nil ? [] : nil
+        }
+    }
+
+    /// Whether Edit Mode took the activation, leaving ordinary taps to Open.
+    /// Keep the same row identity and let its selected trait say the change.
+    func toggleCheck(_ id: UUID) -> Bool {
+        guard let editSelection else { return false }
+        if contains(.book(id)) {
+            self.editSelection = LibrarySelectionPolicy.toggled(editSelection, id: id)
+        }
+        return true
+    }
+
+    /// Check only books the button named, even if sync just added a row.
+    func selectAll(_ bar: PhoneLibraryEdit) {
+        guard editSelection != nil else { return }
+        editSelection = bar.deselects ? [] : Set(bar.listed).intersection(listedBookIDs)
+    }
+
+    /// Done, a scrub, leaving this screen and backgrounding all discard the
+    /// checks. Return whether a scrub was consumed before search or Back.
+    @discardableResult
+    func endEditing() -> Bool {
+        guard editSelection != nil else { return false }
+        editSelection = nil
+        return true
+    }
+}
+
+/// A stale question must never authorize a different set of books.
+enum PhoneLibraryEditWording {
+    /// Also used when sync changed the effect of deleting a book.
+    static var changed: String {
+        // Translators: A Library command stopped because the books selected or their status changed before confirmation. Ask the listener to review the selection.
+        InterfaceText.line("phoneLibraryEdit.changed", "The library changed. Check your selection and try again.")
+    }
+}
+
+extension PhoneLibraryEdit {
+    /// The buttons always ask, including when single-row Remove acts at once.
+    /// The phone has no Trash and offers no choice to leave files behind.
+    var removal: LibraryRemoveCommandWording {
+        LibraryRemoveCommandWording(
+            preferences: RemovalPreferences(confirmsFirst: true, movesToTrash: false), books: selected
+        )
+    }
+
+    /// The open reader follows a move and closes before an ordinary book's
+    /// deletion. A feed download in use keeps the feed's refusal. Leave an
+    /// export or transcription alone even if the book is also open. A cloud
+    /// book may join the reading list, but wait for its files before either
+    /// file operation. A mixed move leaves feed downloads in place.
+    static func fileRefusal(
+        for books: [Book], moving: Bool, transcribing: UUID?, exporting: Set<UUID>,
+        open: Set<UUID> = [], cloud: (UUID) -> BookCloudState?
+    ) -> String? {
+        if moving && books.allSatisfy(\.isFeedItem) {
+            return LibraryTransitionWording.feedItemsLeft(titles: books.map(\.title))
+        }
+        var missing: [String] = []
+        for book in books where !moving || !book.isFeedItem {
+            if book.isFeedItem && open.contains(book.id) {
+                return FeedDownloadInUseError(title: book.title, use: .openInReader).sentence
+            }
+            if book.id == transcribing { return TranscriptionError.busy(book.title).localizedDescription }
+            if exporting.contains(book.id) { return TextEncodingWording.exportingRefusal(bookTitle: book.title) }
+            switch cloud(book.id) {
+            case nil, .local, .downloaded: break
+            case .inCloud, .downloading, .downloadFailed, .waitingForSync: missing.append(book.title)
+            }
+        }
+        return missing.isEmpty ? nil : LibraryCloudWording.notDownloaded(titles: missing)
+    }
+}
+
+/// The books named by one question, including the reach of the deletion at
+/// the moment it was asked. Never let a later change to sync widen consent.
+struct PhoneLibraryRemoval: Equatable {
+    let books: [Book]
+    let syncIsOn: Bool
+
+    /// The shared title and destructive button name downloads when alone.
+    var question: RemovalChoiceWording {
+        RemovalChoiceWording(books: books, movesToTrash: false)
+    }
+
+    /// In a mixed selection count the books and downloads separately.
+    /// Only the library's own books disappear from other synced libraries.
+    var message: String {
+        let own = books.filter { !$0.isFeedItem }
+        let downloads = books.filter(\.isFeedItem)
+        var parts: [String] = []
+        if !own.isEmpty {
+            parts.append(RemovalWording(.deletePermanently, books: own).confirmationMessage)
+            parts.append(PhoneRowWording.removalReach(count: own.count, syncIsOn: syncIsOn))
+        }
+        if !downloads.isEmpty {
+            parts.append(FeedDownloadRemovalWording(.deletePermanently, items: downloads).confirmationMessage)
+        }
+        return SentenceWording.joined(parts)
+    }
+}
+
+extension PhoneLibraryRows {
+    /// Bring pending library publications forward before acting. A replacement
+    /// with the same ID, a changed feed link or a move during a question
+    /// invalidates it. Reading progress alone never does.
+    func currentSelection(matching expected: [Book]) -> [Book]? {
+        guard editSelection != nil, !expected.isEmpty else { return nil }
+        rebuild()
+        guard let current = editBar?.selected, current.count == expected.count,
+              zip(current, expected).allSatisfy({ now, then in
+                  now.id == then.id && now.feedLink == then.feedLink && now.title == then.title
+                      && now.folderPath == then.folderPath && now.tmbDirectoryName == then.tmbDirectoryName
+                      && now.md5Hash == then.md5Hash
+              }) else { return nil }
+        return current
+    }
+
+    /// Run a file command only on a still-visible selection, checking busy
+    /// books at the point of use, even after a long wait in a sheet.
+    func checkedFiles(_ expected: [Book], moving: Bool) -> Result<[Book], PhoneLibraryEditFailure> {
+        guard let books = currentSelection(matching: expected) else {
+            return .failure(PhoneLibraryEditFailure(message: PhoneLibraryEditWording.changed))
+        }
+        if let refusal = fileRefusal(for: books, moving: moving) { return .failure(PhoneLibraryEditFailure(message: refusal)) }
+        return .success(books)
+    }
+}
+
+/// A refusal is spoken directly before a sheet, or shown by the sheet itself.
+struct PhoneLibraryEditFailure: Error {
+    let message: String
+}
+
+extension PhoneLibraryRows {
+    /// Recheck the exact subset the menu named. A sync that changed list
+    /// membership must not turn "Remove 1 book" into "Remove 2 books".
+    func changeReadingList(_ offered: ReadingListCommand, perform: (ReadingListCommand) -> Void) -> Bool {
+        guard editSelection != nil, !offered.books.isEmpty else { return false }
+        rebuild()
+        guard let current = editBar?.readingList.first(where: { $0.kind == offered.kind }),
+              current.books.map(\.id) == offered.books.map(\.id) else { return false }
+        perform(current)
+        // In Reading List the books just taken off disappear and lose their
+        // checks. Elsewhere a second action on the same books is still useful.
+        rebuild()
+        return true
+    }
+
+    /// Wrap the folder sheet's own operation, so even a retry or a trip
+    /// through New Folder checks the selection again on pressing Move.
+    /// A rollback leaves everything checked. On success only feed items stay
+    /// checked, including in All Items where moving doesn't hide a row.
+    func checkingMoves(_ operations: PhoneFolderOperations) -> PhoneFolderOperations {
+        var checked = operations
+        checked.moveBooks = { books, destination in
+            switch self.checkedFiles(books, moving: true) {
+            case .failure(let reason):
+                return .failure(reason.message)
+            case .success(let current):
+                let outcome = await operations.moveBooks(current, destination)
+                if outcome.succeeded {
+                    self.editSelection?.subtract(current.lazy.filter { !$0.isFeedItem }.map(\.id))
+                }
+                self.rebuild()
+                return outcome
+            }
+        }
+        return checked
+    }
+
+    /// Answer a permanent removal question once. Keep the feed service's
+    /// protection for an open episode. For ordinary books close only readers
+    /// being deleted, just as the single-row command does. Let the shared
+    /// removal report name successes and failures together, then rebuild to
+    /// keep only the failed, still-visible rows checked.
+    func removeConfirmed(
+        _ request: PhoneLibraryRemoval, syncIsOn: Bool,
+        close: (UUID) -> Void, remove: ([Book]) -> OperationOutcome
+    ) -> OperationOutcome {
+        guard request.syncIsOn == syncIsOn else { return .failure(PhoneLibraryEditWording.changed) }
+        switch checkedFiles(request.books, moving: false) {
+        case .failure(let reason):
+            return .failure(reason.message)
+        case .success(let current):
+            for book in current where !book.isFeedItem { close(book.id) }
+            let outcome = remove(current)
+            rebuild()
+            if outcome.succeeded { endEditing() }
+            return outcome
+        }
+    }
+}
