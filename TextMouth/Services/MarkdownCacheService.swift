@@ -91,7 +91,7 @@ enum MarkdownCacheService {
         var tableReading: TableReading? = nil
     }
 
-    /// A batch worker owns one write until the package record accepts the new analysis.
+    /// A batch or a Book Information re-read owns one write until the package record accepts the new analysis.
     /// Take the backup only after extraction, just before the write, so a refused file
     /// costs no backup and a save made during a long extraction is kept.
     final class BatchWrite {
@@ -103,18 +103,34 @@ enum MarkdownCacheService {
         private var baseline: BookTextBaseline?
         private let access: MaintenanceFileAccess
 
-        /// The batch's cloud policy applies to backups as well as source reads.
-        init(access: MaintenanceFileAccess) {
+        /// Book Information must keep both files or refuse the re-read.
+        private let requiresJournal: Bool
+
+        /// Redo may deliberately replace a dataless cache without downloading it (FR02).
+        init(access: MaintenanceFileAccess, requiresJournal: Bool = false) {
             self.access = access
+            self.requiresJournal = requiresJournal
         }
 
-        /// Use the same recovery as a change of encoding. Redo may deliberately
-        /// replace a dataless cache without downloading it (FR02).
+        /// Back up the text at the point of replacement, with the digest the index will use.
         fileprivate func begin(_ book: Book, cache: URL, digest: String) throws {
-            guard !access.isInCloud(cache) else { return }
+            if access.isInCloud(cache) {
+                if requiresJournal { throw RereadJournal.NotBegun() }
+                return
+            }
             let text = PackageFileBeforeInstall(cache)
             let index = PackageFileBeforeInstall(TextMouthPaths.contentIndexPath(in: book.tmbDirectory))
-            journal = try RereadJournal.begin(for: book, text: text, index: index, batchDigest: digest)
+            do {
+                journal = try RereadJournal.begin(for: book, text: text, index: index, batchDigest: digest)
+            } catch where requiresJournal {
+                // Book Information gives a refusal without a path. Batches report
+                // the original error themselves through TEXT_CACHE_FAILED.
+                let failure = error as NSError
+                DiagnosticLog.event(
+                    .storage, "\(RereadJournal.logTag): \(book.title): not begun, error \(failure.code) in \(failure.domain)"
+                )
+                throw RereadJournal.NotBegun()
+            }
             previous = (text, index)
             baseline = BookTextEditSessions.shared.baseline(of: book.id)
         }

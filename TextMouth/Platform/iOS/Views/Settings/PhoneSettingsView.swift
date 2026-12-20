@@ -4,6 +4,8 @@ import TextMouthBase
 
 /// The Mac's words, which the Voice rows read.
 private typealias Words = PhoneSettingsVocabulary
+/// The words of the restart gesture, the Mac's Miscellaneous tab's own (FR98).
+private typealias GestureWords = MiscellaneousSettingsWording
 
 /// The iPhone's Settings screen: a pushed `Form`, in the spec's order and
 /// words, with fewer settings than the Mac and the same words for each. Each
@@ -72,6 +74,8 @@ struct PhoneSettingsView: View {
     /// Why iOS runs no feed refresh in the background, as the Feeds section says it, or nil for nothing: read again at each
     /// moment it may change (`PhoneFeedBackgroundRefresh.refusalNoteChanges`), so the words never outlast what they say.
     @State private var backgroundRefreshNote = PhoneFeedBackgroundRefresh.refusalNote
+    /// Rechecked when the listener comes back from the system's Settings.
+    @StateObject private var feedPermission = PhoneFeedPermission()
 
     /// - Parameters:
     ///   - settings: The app's settings model.
@@ -220,8 +224,8 @@ struct PhoneSettingsView: View {
             sliderRow(.defaultSpeed, value: noted($settings.wordsPerMinute))
             sliderRow(.defaultPitch, value: noted($settings.pitchMultiplier))
         case .navigation:
-            choiceRow(.textNavigationUnit, value: textNavigationUnit.title)
-            choiceRow(.audioNavigationUnit, value: audioNavigationUnit.title)
+            choiceRow(.textNavigationUnit, value: skipValue(isAudio: false))
+            choiceRow(.audioNavigationUnit, value: skipValue(isAudio: true))
             switchRow(.autoPlayAfterNavigation, isOn: noted($settings.autoPlayOnNavigate))
         case .rewindOnResume:
             choiceRow(.rewindTo, value: settings.rewindOnResumeUnit.title)
@@ -256,6 +260,7 @@ struct PhoneSettingsView: View {
             stepperRow(.fadeOutDuration, value: noted($settings.sleepFadeOutDuration))
             switchRow(.closeSleepTimerSheet, isOn: noted($settings.sleepTimerAutoClose))
             switchRow(.shakeToRestartTimer, isOn: shakeRestartsSleepTimer)
+            restartGestureRows
         case .times:
             switchRow(.includeSpeedWithTimes, isOn: noted($settings.includeSpeedWithTimes))
         case .pages:
@@ -266,6 +271,11 @@ struct PhoneSettingsView: View {
             PictureSettingsRows(settings: settings)
         case .feeds:
             feedRows
+        case .library:
+            if let library { PhoneLibraryViews(library: library) }
+        case .titles:
+            Toggle(PhoneSettingsWording.ignoreArticles, isOn: noted($settings.ignoresArticlesWhenSorting))
+            if settings.ignoresArticlesWhenSorting { readableCaption(LeadingArticleWording.languagesNote) }
         case .reading:
             switchRow(.moveVoiceOverToSpokenParagraph, isOn: noted($settings.movesVoiceOverToSpokenParagraph))
             switchRow(.highlightEachWord, isOn: noted($settings.highlightsEachWord))
@@ -386,6 +396,52 @@ struct PhoneSettingsView: View {
         readableCaption(words).accessibilityHidden(true)
     }
 
+    /// The restart gesture (FR98), the Mac's editor in the Mac's order and words: its heading; its switch, which keeps its
+    /// place, and VoiceOver's focus, as the rows below it come and go; and, while it is on, each step of the pattern with
+    /// its Remove button, Add step, the whole pattern in words, and the time window. The steps are choices, as every
+    /// choice of Settings is, and the two buttons rows of their own, so each is one flick away at any text size.
+    @ViewBuilder private var restartGestureRows: some View {
+        Text(GestureWords.restartGestureHeader).phonePrimaryText().accessibilityAddTraits(.isHeader)
+        switchRow(
+            PhoneSettingsSwitch(title: GestureWords.restartGestureTitle, hint: GestureWords.restartGestureHint),
+            isOn: noted($settings.restartTimerGestureEnabled)
+        )
+        readableCaption(GestureWords.restartGestureExplanation)
+        if settings.restartTimerGestureEnabled {
+            let editor = gesturePattern
+            Text(GestureWords.patternHeading).phonePrimaryText().accessibilityAddTraits(.isHeader)
+            readableCaption(GestureWords.patternExplanation)
+            ForEach(Array(editor.pattern.enumerated()), id: \.offset) { index, event in
+                choiceRow(.gestureStep(index), value: event.displayName)
+                PhoneActionButton(title: GestureWords.removeStepLabel(index + 1), role: .destructive) {
+                    stepsChanged(.removing(index, from: editor))
+                }
+                .disabled(!editor.canRemoveStep)
+            }
+            let add = PhoneSettingsRow.addGestureStep
+            PhoneActionButton(title: add.title) { stepsChanged(.adding(to: editor)) }
+                .disabled(!editor.canAddStep)
+                .accessibilityLabel(add.label)
+                .accessibilityHint(add.hint ?? "")
+                .accessibilityFocused($focusedRow, equals: add)
+                .id(add)
+            readableCaption(editor.summary)
+            sliderRow(.gestureWindow, value: noted($settings.restartTimerGestureWindow))
+        }
+    }
+
+    /// A step was added or removed: focus goes to the row `change` names, if it names one, and the pattern as it is now is
+    /// heard, as a deleted text rule's words are.
+    private func stepsChanged(_ change: PhoneGestureStepChange) {
+        if let row = change.focus { returnFocus(to: row) }
+        PhoneTextRulesModel.sayOnceFocusIsBack([change.words])
+    }
+
+    /// The pattern the rows and a step's sheet change, which the open reader's media controls follow at once, as on the Mac.
+    private var gesturePattern: GesturePattern {
+        GesturePattern(patternString: noted($settings.restartTimerGesturePattern))
+    }
+
     // MARK: - Feeds (FR53, phases F2 and F3)
 
     /// The Feeds section's rows, the Mac's Feeds tab in the phone's controls and the Mac's words, in VoiceOver's order:
@@ -426,10 +482,43 @@ struct PhoneSettingsView: View {
         // the iPhone since phase F4 gave its Feed Info the feed's settings.
         readableCaption(FeedSettingsWording.perFeedNote)
         switchRow(.downloadFeedsOnCellular, isOn: downloadsFeedsOnCellular)
+        switchRow(.feedAlert, isOn: noted(settings.feedSetting(\.refreshAlert)))
+        feedNotificationRows
         // The commands on every feed, last (FR53, phase F4): Refresh All Feeds Now, Import OPML…, and Export OPML…, which
         // the Mac has in its Library menu. Their file pickers, the Import sheet, and the focus they return are their own.
         if let library {
             PhoneFeedCommandRows(library: library)
+        }
+    }
+
+    /// A refused switch says why even with hints off. The separate button
+    /// reaches iOS without making another request for permission.
+    @ViewBuilder
+    private var feedNotificationRows: some View {
+        let notifier = PhoneFeedsHub.shared.notifier
+        let preference = noted(settings.feedSetting(\.notifications))
+        let refused = feedPermission.authorization == .denied
+        switchRow(.feedNotifications(refused: refused), isOn: Binding(
+            get: { feedPermission.isOn(preference.wrappedValue) },
+            set: { on in
+                guard on else { preference.wrappedValue = false; return }
+                Task {
+                    await feedPermission.enable(notifier) { preference.wrappedValue = $0 }
+                    feedPermission.announceRefusal()
+                }
+            }
+        ), isEnabled: feedPermission.authorization != nil && !refused && !feedPermission.asking)
+        .task { await feedPermission.refresh(notifier) }
+        .onReceive(NotificationCenter.default.publisher(for: PlatformApplication.didBecomeActiveNotification)) { _ in
+            Task { await feedPermission.refresh(notifier) }
+        }
+        if refused {
+            caption(PhoneSettingsWording.notificationsOff)
+            PhoneActionButton(title: PhoneSettingsWording.openNotificationSettings) {
+                guard let url = URL(string: UIApplication.openNotificationSettingsURLString) else { return }
+                UIApplication.shared.open(url)
+            }
+            .accessibilityHint(PhoneSettingsWording.notificationsOff)
         }
     }
 
@@ -543,24 +632,16 @@ struct PhoneSettingsView: View {
                 settings.selectedVoiceID = identifier
                 noteChange()
             }
-        case .textNavigationUnit:
+        case .textNavigationUnit, .audioNavigationUnit:
+            PhoneSkipSettingsSheet(row: row, changeCount: $changeCount)
+        case .gestureStep(let index):
+            let step = gesturePattern.bindingForStep(index)
             PhoneChoiceSheet(
                 title: row.title,
-                choices: PhoneSettingsModel.textNavigationUnitChoices,
-                selected: textNavigationUnit
-            ) { unit in
-                PhoneDefaults.setTextNavigationUnit(unit, in: TextMouthRuntime.current.preferences)
-                noteChange()
-            }
-        case .audioNavigationUnit:
-            PhoneChoiceSheet(
-                title: row.title,
-                choices: PhoneSettingsModel.audioNavigationUnitChoices,
-                selected: audioNavigationUnit
-            ) { unit in
-                PhoneDefaults.setAudioNavigationUnit(unit, in: TextMouthRuntime.current.preferences)
-                noteChange()
-            }
+                choices: MediaGestureDetector.EventType.allCases.map { PhoneChoice(id: $0, label: $0.displayName) },
+                selected: step.wrappedValue
+            ) { step.wrappedValue = $0 }
+            .environment(\.systemFocusOnArrival, true)
         case .rewindTo:
             PhoneChoiceSheet(
                 title: row.title,
@@ -630,8 +711,9 @@ struct PhoneSettingsView: View {
             if let logsFile {
                 PhoneShareSheet(files: [logsFile]) { openRow = nil }
             }
-        case .readingStatistics, .exportInterfaceText:
-            // Pushed, or presented by the system's file exporter (`.fileExporter` below): never a sheet of this screen's.
+        case .readingStatistics, .exportInterfaceText, .addGestureStep:
+            // Pushed, presented by the system's file exporter (`.fileExporter` below), or done in place: never a sheet of
+            // this screen's.
             EmptyView()
         }
     }
@@ -697,7 +779,7 @@ struct PhoneSettingsView: View {
         interfaceTextExport = nil
         switch outcome {
         case .exported(let fileName):
-            VoiceOverAnnouncer.announce(InterfaceTextOverridesWording.exported(fileName: fileName))
+            VoiceOverAnnouncer.announceAfterSheetCloses(InterfaceTextOverridesWording.exported(fileName: fileName), from: nil)
         case .cancelled:
             break
         case .failed(let reason):
@@ -754,21 +836,15 @@ struct PhoneSettingsView: View {
         )
     }
 
-    /// What a text book moves by until it has a unit of its own, as kept in
-    /// `PhoneDefaults`, in the app's preferences.
-    private var textNavigationUnit: SkipUnit {
-        PhoneSettingsModel.textNavigationUnit(in: TextMouthRuntime.current.preferences)
+    /// Name both primary steps only when they differ.
+    private func skipValue(isAudio: Bool) -> String {
+        PhoneSettingsModel.skipSteps(isAudio: isAudio, in: TextMouthRuntime.current.preferences).value
     }
 
     /// The interface language chosen: what is stored in the app's domain of `AppleLanguages`, which includes a choice made
     /// in the iPhone's own Settings.
     private var interfaceLanguageChoice: InterfaceLanguageChoice {
         InterfaceLanguageStore().choice()
-    }
-
-    /// What an audiobook moves by until it has a unit of its own.
-    private var audioNavigationUnit: SkipUnit {
-        PhoneSettingsModel.audioNavigationUnit(in: TextMouthRuntime.current.preferences)
     }
 
     /// How tall the reader's Book content stands (FR54), as kept in

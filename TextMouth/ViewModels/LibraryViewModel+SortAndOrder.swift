@@ -284,14 +284,8 @@ extension LibraryViewModel {
     /// from the app's preferences store, where the settings model writes it,
     /// each time it is asked, so every list, Move Book Up and Move Book
     /// Down, a drag, and Continue to Next Book follow a change at once.
-    /// The iPhone has no row for the setting and its rows show titles as
-    /// written, so its lists keep titles as written whatever is stored.
     var leadingArticles: LeadingArticles {
-        #if os(iOS)
-        return .partOfTitle
-        #else
-        return LeadingArticles.preference.read(from: TextMouthRuntime.current.preferences)
-        #endif
+        LeadingArticles.preference.read(from: TextMouthRuntime.current.preferences)
     }
 
     /// The title `book`'s row shows in place of its own under `articles`,
@@ -337,7 +331,8 @@ extension LibraryViewModel {
         guard !location.keepsItsOwnOrder else { return shown }
         let changed = shown.applying(change)
         if changed != shown {
-            setFolderSortSetting(changed.setting, for: location.sortSettingsKey)
+            let stored = library.sortSetting(at: location)
+            setFolderSortSetting(stored.updatingSort(to: changed.setting), for: location.sortSettingsKey)
         }
         return changed
     }
@@ -489,5 +484,17 @@ extension LibraryViewModel {
         for book in library.booksInFolder(folderPath) where before[book.id] != .some(book.manualSortOrder) {
             LibraryPersistenceService.saveBookInfo(for: book)
         }
+    }
+}
+
+extension FolderSortSetting {
+    /// A direction change does not choose a new field. Start with the
+    /// original so unknown fields and remembered directions survive.
+    func updatingSort(to chosen: FolderSortSetting) -> FolderSortSetting {
+        var result = self
+        if chosen.sortField != sortField { result.sortField = chosen.sortField }
+        result.sortAscending = chosen.sortAscending
+        result.rememberedDirections = chosen.rememberedDirections
+        return result
     }
 }

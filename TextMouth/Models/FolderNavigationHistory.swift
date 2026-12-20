@@ -35,13 +35,14 @@ class FolderNavigationHistory: ObservableObject {
     /// Called from onChange(of: currentFolderPath). If the change was caused
     /// by goBack/goForward, the isNavigating flag suppresses recording and
     /// is then automatically cleared.
-    func recordVisit(to path: String) {
+    /// The phone counts each pushed screen, even when a search in a
+    /// folder finds that very folder. The Mac observes path changes only.
+    func recordVisit(to path: String, pushedScreen: Bool = false) {
         if isNavigating {
             isNavigating = false
             return
         }
-        // Don't record duplicate consecutive entries
-        guard history[index] != path else { return }
+        guard pushedScreen || history[index] != path else { return }
         // Trim forward history
         if index < history.count - 1 {
             history.removeSubrange((index + 1)...)

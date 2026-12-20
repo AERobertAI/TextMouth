@@ -246062,7 +246062,7 @@
       }
     },
     "feed.keepArticleChoose" : {
-      "comment" : "The last sentence of the confirmation before Delete Feed, for a feed of articles. %@ is the name of the Move to Library command.",
+      "comment" : "Advice on keeping a download in the confirmation before Delete Feed, for a feed of articles. %@ is the name of the Move to Library command.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -246218,7 +246218,7 @@
       }
     },
     "feed.keepEpisodeChoose" : {
-      "comment" : "The last sentence of the confirmation before Delete Feed, for a feed of episodes. %@ is the name of the Move to Library command.",
+      "comment" : "Advice on keeping a download in the confirmation before Delete Feed, for a feed of episodes. %@ is the name of the Move to Library command.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -246374,7 +246374,7 @@
       }
     },
     "feed.keepItemChoose" : {
-      "comment" : "The last sentence of the confirmation before Delete Feed, for a feed of episodes and articles. %@ is the name of the Move to Library command.",
+      "comment" : "Advice on keeping a download in the confirmation before Delete Feed, for a feed of episodes and articles. %@ is the name of the Move to Library command.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -509629,6 +509629,510 @@
         }
       }
     },
+    "listeningOptions.predownloadHint.articlePhone" : {
+      "comment" : "VoiceOver hint of the Download the next article switch in Feed Info on iPhone. %lld is the number of minutes left that start the download.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقائق أو أقل، ينزّل المقالة التالية إن لم تكن على هذا الـ iPhone بعد"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقيقة أو أقل، ينزّل المقالة التالية إن لم تكن على هذا الـ iPhone بعد"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقيقة أو أقل، ينزّل المقالة التالية إن لم تكن على هذا الـ iPhone بعد"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقيقة أو أقل، ينزّل المقالة التالية إن لم تكن على هذا الـ iPhone بعد"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقيقتان أو أقل، ينزّل المقالة التالية إن لم تكن على هذا الـ iPhone بعد"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقائق أو أقل، ينزّل المقالة التالية إن لم تكن على هذا الـ iPhone بعد"
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld মিনিট বা তার কম বাকি থাকলে, পরের নিবন্ধ এই iPhone-এ না থাকলে ডাউনলোড করে।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld মিনিট বা তার কম বাকি থাকলে, পরের নিবন্ধ এই iPhone-এ না থাকলে ডাউনলোড করে।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Wenn noch %lld Minute oder weniger übrig ist, wird der nächste Artikel heruntergeladen, falls er noch nicht auf diesem iPhone ist."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Wenn noch %lld Minuten oder weniger übrig sind, wird der nächste Artikel heruntergeladen, falls er noch nicht auf diesem iPhone ist."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "When %lld minute or less is left, downloads the next article if it is not on this iPhone yet"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "When %lld minutes or less are left, downloads the next article if it is not on this iPhone yet"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Cuando faltan %lld de minutos o menos, descarga el siguiente artículo si aún no está en este iPhone"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Cuando falta %lld minuto o menos, descarga el siguiente artículo si aún no está en este iPhone"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Cuando faltan %lld minutos o menos, descarga el siguiente artículo si aún no está en este iPhone"
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "وقتی %lld دقیقه یا کمتر مانده باشد، مقاله‌ی بعدی را اگر هنوز در این iPhone نیست بارگیری می‌کند."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "وقتی %lld دقیقه یا کمتر مانده باشد، مقاله‌ی بعدی را اگر هنوز در این iPhone نیست بارگیری می‌کند."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quand il reste %lld de minutes ou moins, télécharge l’article suivant s’il n’est pas encore sur cet iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quand il reste %lld minute ou moins, télécharge l’article suivant s’il n’est pas encore sur cet iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quand il reste %lld minutes ou moins, télécharge l’article suivant s’il n’est pas encore sur cet iPhone."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "כשנותרה דקה אחת או פחות, מוריד את הכתבה הבאה אם היא עדיין לא ב-iPhone הזה."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "כשנותרו %lld דקות או פחות, מוריד את הכתבה הבאה אם היא עדיין לא ב-iPhone הזה."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "כשנותרו %lld דקות או פחות, מוריד את הכתבה הבאה אם היא עדיין לא ב-iPhone הזה."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "जब %lld मिनट या उससे कम बचे हों, तो अगला लेख डाउनलोड करता है यदि वह अभी इस iPhone पर नहीं है।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "जब %lld मिनट या उससे कम बचे हों, तो अगला लेख डाउनलोड करता है यदि वह अभी इस iPhone पर नहीं है।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Saat tersisa %lld menit atau kurang, mengunduh artikel berikutnya jika belum ada di iPhone ini."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restano %lld di minuti o meno, scarica l’articolo successivo se non è ancora su questo iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando resta %lld minuto o meno, scarica l’articolo successivo se non è ancora su questo iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restano %lld minuti o meno, scarica l’articolo successivo se non è ancora su questo iPhone."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "残り%lld分以下になると、次の記事がこの iPhone にまだなければダウンロードします。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld분 이하로 남으면 다음 기사가 이 iPhone에 아직 없는 경우 다운로드합니다."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Wanneer er %lld minuut of minder over is, downloadt het volgende artikel als het nog niet op deze iPhone staat."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Wanneer er %lld minuten of minder over zijn, downloadt het volgende artikel als het nog niet op deze iPhone staat."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Gdy została %lld minuta lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restarem %lld de minutos ou menos, baixa o próximo artigo se ele ainda não estiver neste iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restar %lld minuto ou menos, baixa o próximo artigo se ele ainda não estiver neste iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restarem %lld minutos ou menos, baixa o próximo artigo se ele ainda não estiver neste iPhone."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Когда остаётся %lld минуты или меньше, загружает следующую статью, если её ещё нет на этом iPhone."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Когда остаётся %lld минут или меньше, загружает следующую статью, если её ещё нет на этом iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Когда остаётся %lld минута или меньше, загружает следующую статью, если её ещё нет на этом iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Когда остаётся %lld минуты или меньше, загружает следующую статью, если её ещё нет на этом iPhone."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "När %lld minut eller mindre återstår hämtas nästa artikel om den inte finns på den här iPhone än."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "När %lld minuter eller mindre återstår hämtas nästa artikel om den inte finns på den här iPhone än."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "เมื่อเหลือ %lld นาทีหรือน้อยกว่า จะดาวน์โหลดบทความถัดไปหากยังไม่อยู่ใน iPhone เครื่องนี้"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld dakika veya daha az kaldığında, sonraki makale bu iPhone'da yoksa indirir."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld dakika veya daha az kaldığında, sonraki makale bu iPhone'da yoksa indirir."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Коли залишається %lld хвилини або менше, завантажує наступну статтю, якщо її ще немає на цьому iPhone."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Коли залишається %lld хвилин або менше, завантажує наступну статтю, якщо її ще немає на цьому iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Коли залишається %lld хвилина або менше, завантажує наступну статтю, якщо її ще немає на цьому iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Коли залишається %lld хвилини або менше, завантажує наступну статтю, якщо її ще немає на цьому iPhone."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "جب %lld منٹ یا کم باقی ہو تو اگلا مضمون ڈاؤن لوڈ کرتا ہے، اگر وہ ابھی اس iPhone پر نہیں ہے۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "جب %lld منٹ یا کم باقی ہوں تو اگلا مضمون ڈاؤن لوڈ کرتا ہے، اگر وہ ابھی اس iPhone پر نہیں ہے۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Khi còn %lld phút hoặc ít hơn, tải về bài viết tiếp theo nếu chưa có trên iPhone này."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "剩余 %lld 分钟或更短时间时，若下一篇文章尚不在这部 iPhone 上，则下载它。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "剩下 %lld 分鐘或更少時，若下一篇文章尚未在這部 iPhone 上，就下載它。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "listeningOptions.predownloadHint.book" : {
       "comment" : "VoiceOver hint of a switch that downloads the next book (a folder's settings do not show it today). %lld is the number of minutes left that start the download.",
       "extractionState" : "manual",
@@ -510637,6 +511141,510 @@
         }
       }
     },
+    "listeningOptions.predownloadHint.episodePhone" : {
+      "comment" : "VoiceOver hint of the Download the next episode switch in Feed Info on iPhone. %lld is the number of minutes left that start the download.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقائق أو أقل، ينزّل الحلقة التالية إن لم تكن على هذا الـ iPhone بعد"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقيقة أو أقل، ينزّل الحلقة التالية إن لم تكن على هذا الـ iPhone بعد"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقيقة أو أقل، ينزّل الحلقة التالية إن لم تكن على هذا الـ iPhone بعد"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقيقة أو أقل، ينزّل الحلقة التالية إن لم تكن على هذا الـ iPhone بعد"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقيقتان أو أقل، ينزّل الحلقة التالية إن لم تكن على هذا الـ iPhone بعد"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقائق أو أقل، ينزّل الحلقة التالية إن لم تكن على هذا الـ iPhone بعد"
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld মিনিট বা তার কম বাকি থাকলে, পরের পর্ব এই iPhone-এ না থাকলে ডাউনলোড করে।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld মিনিট বা তার কম বাকি থাকলে, পরের পর্ব এই iPhone-এ না থাকলে ডাউনলোড করে।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Wenn noch %lld Minute oder weniger übrig ist, wird die nächste Folge heruntergeladen, falls sie noch nicht auf diesem iPhone ist."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Wenn noch %lld Minuten oder weniger übrig sind, wird die nächste Folge heruntergeladen, falls sie noch nicht auf diesem iPhone ist."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "When %lld minute or less is left, downloads the next episode if it is not on this iPhone yet"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "When %lld minutes or less are left, downloads the next episode if it is not on this iPhone yet"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Cuando faltan %lld de minutos o menos, descarga el siguiente episodio si aún no está en este iPhone"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Cuando falta %lld minuto o menos, descarga el siguiente episodio si aún no está en este iPhone"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Cuando faltan %lld minutos o menos, descarga el siguiente episodio si aún no está en este iPhone"
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "وقتی %lld دقیقه یا کمتر مانده باشد، قسمت بعدی را اگر هنوز در این iPhone نیست بارگیری می‌کند."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "وقتی %lld دقیقه یا کمتر مانده باشد، قسمت بعدی را اگر هنوز در این iPhone نیست بارگیری می‌کند."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quand il reste %lld de minutes ou moins, télécharge l’épisode suivant s’il n’est pas encore sur cet iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quand il reste %lld minute ou moins, télécharge l’épisode suivant s’il n’est pas encore sur cet iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quand il reste %lld minutes ou moins, télécharge l’épisode suivant s’il n’est pas encore sur cet iPhone."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "כשנותרה דקה אחת או פחות, מוריד את האפיזודה הבאה אם היא עדיין לא ב-iPhone הזה."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "כשנותרו %lld דקות או פחות, מוריד את האפיזודה הבאה אם היא עדיין לא ב-iPhone הזה."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "כשנותרו %lld דקות או פחות, מוריד את האפיזודה הבאה אם היא עדיין לא ב-iPhone הזה."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "जब %lld मिनट या उससे कम बचे हों, तो अगला एपिसोड डाउनलोड करता है यदि वह अभी इस iPhone पर नहीं है।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "जब %lld मिनट या उससे कम बचे हों, तो अगला एपिसोड डाउनलोड करता है यदि वह अभी इस iPhone पर नहीं है।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Saat tersisa %lld menit atau kurang, mengunduh episode berikutnya jika belum ada di iPhone ini."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restano %lld di minuti o meno, scarica l’episodio successivo se non è ancora su questo iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando resta %lld minuto o meno, scarica l’episodio successivo se non è ancora su questo iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restano %lld minuti o meno, scarica l’episodio successivo se non è ancora su questo iPhone."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "残り%lld分以下になると、次のエピソードがこの iPhone にまだなければダウンロードします。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld분 이하로 남으면 다음 에피소드가 이 iPhone에 아직 없는 경우 다운로드합니다."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Wanneer er %lld minuut of minder over is, downloadt de volgende aflevering als die nog niet op deze iPhone staat."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Wanneer er %lld minuten of minder over zijn, downloadt de volgende aflevering als die nog niet op deze iPhone staat."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Gdy została %lld minuta lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restarem %lld de minutos ou menos, baixa o próximo episódio se ele ainda não estiver neste iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restar %lld minuto ou menos, baixa o próximo episódio se ele ainda não estiver neste iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restarem %lld minutos ou menos, baixa o próximo episódio se ele ainda não estiver neste iPhone."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Когда остаётся %lld минуты или меньше, загружает следующий выпуск, если его ещё нет на этом iPhone."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Когда остаётся %lld минут или меньше, загружает следующий выпуск, если его ещё нет на этом iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Когда остаётся %lld минута или меньше, загружает следующий выпуск, если его ещё нет на этом iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Когда остаётся %lld минуты или меньше, загружает следующий выпуск, если его ещё нет на этом iPhone."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "När %lld minut eller mindre återstår hämtas nästa avsnitt om det inte finns på den här iPhone än."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "När %lld minuter eller mindre återstår hämtas nästa avsnitt om det inte finns på den här iPhone än."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "เมื่อเหลือ %lld นาทีหรือน้อยกว่า จะดาวน์โหลดตอนถัดไปหากยังไม่อยู่ใน iPhone เครื่องนี้"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld dakika veya daha az kaldığında, sonraki podcast bölümü bu iPhone'da yoksa indirir."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld dakika veya daha az kaldığında, sonraki podcast bölümü bu iPhone'da yoksa indirir."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Коли залишається %lld хвилини або менше, завантажує наступний епізод, якщо його ще немає на цьому iPhone."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Коли залишається %lld хвилин або менше, завантажує наступний епізод, якщо його ще немає на цьому iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Коли залишається %lld хвилина або менше, завантажує наступний епізод, якщо його ще немає на цьому iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Коли залишається %lld хвилини або менше, завантажує наступний епізод, якщо його ще немає на цьому iPhone."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "جب %lld منٹ یا کم باقی ہو تو اگلا ایپی سوڈ ڈاؤن لوڈ کرتا ہے، اگر وہ ابھی اس iPhone پر نہیں ہے۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "جب %lld منٹ یا کم باقی ہوں تو اگلا ایپی سوڈ ڈاؤن لوڈ کرتا ہے، اگر وہ ابھی اس iPhone پر نہیں ہے۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Khi còn %lld phút hoặc ít hơn, tải về tập tiếp theo nếu chưa có trên iPhone này."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "剩余 %lld 分钟或更短时间时，若下一单集尚不在这部 iPhone 上，则下载它。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "剩下 %lld 分鐘或更少時，若下一集尚未在這部 iPhone 上，就下載它。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "listeningOptions.predownloadHint.item" : {
       "comment" : "VoiceOver hint of the Download the next item switch in a feed's Feed Info. %lld is the number of minutes left that start the download.",
       "extractionState" : "manual",
@@ -511134,6 +512142,510 @@
                 "stringUnit" : {
                   "state" : "machine_translated",
                   "value" : "剩下 %lld 分鐘或更少時，若下一個項目尚未在這部 Mac 上，就下載它。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "listeningOptions.predownloadHint.itemPhone" : {
+      "comment" : "VoiceOver hint of the Download the next item switch in Feed Info on iPhone. %lld is the number of minutes left that start the download.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقائق أو أقل، ينزّل العنصر التالي إن لم يكن على هذا الـ iPhone بعد"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقيقة أو أقل، ينزّل العنصر التالي إن لم يكن على هذا الـ iPhone بعد"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقيقة أو أقل، ينزّل العنصر التالي إن لم يكن على هذا الـ iPhone بعد"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقيقة أو أقل، ينزّل العنصر التالي إن لم يكن على هذا الـ iPhone بعد"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقيقتان أو أقل، ينزّل العنصر التالي إن لم يكن على هذا الـ iPhone بعد"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقائق أو أقل، ينزّل العنصر التالي إن لم يكن على هذا الـ iPhone بعد"
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld মিনিট বা তার কম বাকি থাকলে, পরের আইটেম এই iPhone-এ না থাকলে ডাউনলোড করে।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld মিনিট বা তার কম বাকি থাকলে, পরের আইটেম এই iPhone-এ না থাকলে ডাউনলোড করে।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Wenn noch %lld Minute oder weniger übrig ist, wird der nächste Eintrag heruntergeladen, falls er noch nicht auf diesem iPhone ist."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Wenn noch %lld Minuten oder weniger übrig sind, wird der nächste Eintrag heruntergeladen, falls er noch nicht auf diesem iPhone ist."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "When %lld minute or less is left, downloads the next item if it is not on this iPhone yet"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "When %lld minutes or less are left, downloads the next item if it is not on this iPhone yet"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Cuando faltan %lld de minutos o menos, descarga el siguiente elemento si aún no está en este iPhone"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Cuando falta %lld minuto o menos, descarga el siguiente elemento si aún no está en este iPhone"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Cuando faltan %lld minutos o menos, descarga el siguiente elemento si aún no está en este iPhone"
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "وقتی %lld دقیقه یا کمتر مانده باشد، مورد بعدی را اگر هنوز در این iPhone نیست بارگیری می‌کند."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "وقتی %lld دقیقه یا کمتر مانده باشد، مورد بعدی را اگر هنوز در این iPhone نیست بارگیری می‌کند."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quand il reste %lld de minutes ou moins, télécharge l’élément suivant s’il n’est pas encore sur cet iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quand il reste %lld minute ou moins, télécharge l’élément suivant s’il n’est pas encore sur cet iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quand il reste %lld minutes ou moins, télécharge l’élément suivant s’il n’est pas encore sur cet iPhone."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "כשנותרה דקה אחת או פחות, מוריד את הפריט הבא אם הוא עדיין לא ב-iPhone הזה."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "כשנותרו %lld דקות או פחות, מוריד את הפריט הבא אם הוא עדיין לא ב-iPhone הזה."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "כשנותרו %lld דקות או פחות, מוריד את הפריט הבא אם הוא עדיין לא ב-iPhone הזה."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "जब %lld मिनट या उससे कम बचे हों, तो अगला आइटम डाउनलोड करता है यदि वह अभी इस iPhone पर नहीं है।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "जब %lld मिनट या उससे कम बचे हों, तो अगला आइटम डाउनलोड करता है यदि वह अभी इस iPhone पर नहीं है।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Saat tersisa %lld menit atau kurang, mengunduh item berikutnya jika belum ada di iPhone ini."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restano %lld di minuti o meno, scarica l’elemento successivo se non è ancora su questo iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando resta %lld minuto o meno, scarica l’elemento successivo se non è ancora su questo iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restano %lld minuti o meno, scarica l’elemento successivo se non è ancora su questo iPhone."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "残り%lld分以下になると、次の項目がこの iPhone にまだなければダウンロードします。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld분 이하로 남으면 다음 항목이 이 iPhone에 아직 없는 경우 다운로드합니다."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Wanneer er %lld minuut of minder over is, downloadt het volgende onderdeel als het nog niet op deze iPhone staat."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Wanneer er %lld minuten of minder over zijn, downloadt het volgende onderdeel als het nog niet op deze iPhone staat."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym urządzeniu iPhone."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym urządzeniu iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Gdy została %lld minuta lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym urządzeniu iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym urządzeniu iPhone."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restarem %lld de minutos ou menos, baixa o próximo item se ele ainda não estiver neste iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restar %lld minuto ou menos, baixa o próximo item se ele ainda não estiver neste iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restarem %lld minutos ou menos, baixa o próximo item se ele ainda não estiver neste iPhone."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Когда остаётся %lld минуты или меньше, загружает следующий элемент, если его ещё нет на этом iPhone."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Когда остаётся %lld минут или меньше, загружает следующий элемент, если его ещё нет на этом iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Когда остаётся %lld минута или меньше, загружает следующий элемент, если его ещё нет на этом iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Когда остаётся %lld минуты или меньше, загружает следующий элемент, если его ещё нет на этом iPhone."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "När %lld minut eller mindre återstår hämtas nästa objekt om det inte finns på den här iPhone än."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "När %lld minuter eller mindre återstår hämtas nästa objekt om det inte finns på den här iPhone än."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "เมื่อเหลือ %lld นาทีหรือน้อยกว่า จะดาวน์โหลดรายการถัดไปหากยังไม่อยู่ใน iPhone เครื่องนี้"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld dakika veya daha az kaldığında, sonraki öğe bu iPhone'da yoksa indirir."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld dakika veya daha az kaldığında, sonraki öğe bu iPhone'da yoksa indirir."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Коли залишається %lld хвилини або менше, завантажує наступний елемент, якщо його ще немає на цьому iPhone."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Коли залишається %lld хвилин або менше, завантажує наступний елемент, якщо його ще немає на цьому iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Коли залишається %lld хвилина або менше, завантажує наступний елемент, якщо його ще немає на цьому iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Коли залишається %lld хвилини або менше, завантажує наступний елемент, якщо його ще немає на цьому iPhone."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "جب %lld منٹ یا کم باقی ہو تو اگلا آئٹم ڈاؤن لوڈ کرتا ہے، اگر وہ ابھی اس iPhone پر نہیں ہے۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "جب %lld منٹ یا کم باقی ہوں تو اگلا آئٹم ڈاؤن لوڈ کرتا ہے، اگر وہ ابھی اس iPhone پر نہیں ہے۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Khi còn %lld phút hoặc ít hơn, tải về mục tiếp theo nếu chưa có trên iPhone này."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "剩余 %lld 分钟或更短时间时，若下一个项目尚不在这部 iPhone 上，则下载它。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "剩下 %lld 分鐘或更少時，若下一個項目尚未在這部 iPhone 上，就下載它。"
                 }
               }
             }
@@ -560041,6 +561553,474 @@
         }
       }
     },
+    "phoneFeed.backgroundNotifications" : {
+      "comment" : "Switch in Feeds. Turning it on may prompt for permission to send notifications while TextMouth is in the background.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "السماح بإشعارات الحلقات الجديدة عندما يعمل TextMouth في الخلفية"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ব্যাকগ্রাউন্ডে থাকলে নতুন পর্বের বিজ্ঞপ্তির অনুমতি দিন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mitteilungen zu neuen Folgen erlauben, wenn TextMouth im Hintergrund läuft"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow notifications about new episodes while TextMouth is in the background"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Permitir notificaciones de episodios nuevos cuando TextMouth esté en segundo plano"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اجازهٔ ارسال اعلان برای قسمت‌های جدید وقتی TextMouth در پس‌زمینه است"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Autoriser les notifications de nouveaux épisodes lorsque TextMouth est en arrière-plan"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לאפשר עדכונים על פרקים חדשים כאשר TextMouth פועל ברקע"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth के बैकग्राउंड में होने पर नए एपिसोड की सूचनाओं की अनुमति दें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Izinkan pemberitahuan episode baru saat TextMouth berjalan di latar belakang"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Consenti le notifiche sui nuovi episodi quando TextMouth è in background"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouthがバックグラウンドにあるときに新しいエピソードの通知を許可"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 백그라운드에 있을 때 새 에피소드 알림 허용"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sta meldingen over nieuwe afleveringen toe als TextMouth op de achtergrond actief is"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zezwalaj na powiadomienia o nowych odcinkach, gdy TextMouth działa w tle"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Permitir notificações de novos episódios quando o TextMouth estiver em segundo plano"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Разрешить уведомления о новых выпусках, когда TextMouth работает в фоновом режиме"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tillåt notiser om nya avsnitt när TextMouth körs i bakgrunden"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "อนุญาตการแจ้งเตือนเกี่ยวกับตอนใหม่เมื่อ TextMouth ทำงานอยู่ในเบื้องหลัง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth arka plandayken yeni bölümlerle ilgili bildirimlere izin ver"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Дозволяти сповіщення про нові епізоди, коли TextMouth працює у фоновому режимі"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "جب TextMouth پس منظر میں ہو تو نئی اقساط کی اطلاعات کی اجازت دیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cho phép thông báo về các tập mới khi TextMouth chạy trong nền"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "允许在 TextMouth 于后台运行时发送新单集通知"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "允許在 TextMouth 於背景執行時傳送新單集通知"
+          }
+        }
+      }
+    },
+    "phoneFeed.notificationsOff" : {
+      "comment" : "A switch and caption in Feeds when iOS won't show notifications. Settings is the iPhone's Settings app.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "إشعارات TextMouth متوقفة في إعدادات iPhone."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone-এর সেটিংসে TextMouth-এর বিজ্ঞপ্তি বন্ধ আছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mitteilungen für TextMouth sind in den iPhone-Einstellungen deaktiviert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications for TextMouth are off in iPhone Settings."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Las notificaciones de TextMouth están desactivadas en Ajustes del iPhone."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اعلان‌های TextMouth در تنظیمات iPhone خاموش هستند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Les notifications de TextMouth sont désactivées dans les réglages de l’iPhone."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "העדכונים של TextMouth כבויים בהגדרות ה‑iPhone."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone की सेटिंग्ज़ में TextMouth की सूचनाएँ बंद हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pemberitahuan untuk TextMouth dinonaktifkan di Pengaturan iPhone."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le notifiche di TextMouth sono disattivate nelle impostazioni di iPhone."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhoneの設定でTextMouthの通知がオフになっています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone 설정에서 TextMouth 알림이 꺼져 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Meldingen voor TextMouth zijn uitgeschakeld in de instellingen van de iPhone."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Powiadomienia z TextMouth są wyłączone w ustawieniach iPhone’a."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "As notificações do TextMouth estão desativadas nos Ajustes do iPhone."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Уведомления для TextMouth выключены в настройках iPhone."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Notiser för TextMouth är avstängda i inställningarna på iPhone."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "การแจ้งเตือนของ TextMouth ปิดอยู่ในการตั้งค่า iPhone"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone Ayarları’nda TextMouth bildirimleri kapalı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Сповіщення для TextMouth вимкнено в параметрах iPhone."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone کی سیٹنگز میں TextMouth کی اطلاعات بند ہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Thông báo của TextMouth đang tắt trong Cài đặt trên iPhone."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone 设置中的 TextMouth 通知已关闭。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone「設定」中的 TextMouth 通知已關閉。"
+          }
+        }
+      }
+    },
+    "phoneFeed.openNotificationSettings" : {
+      "comment" : "Button opening TextMouth's notification settings in the iPhone Settings app.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فتح إعدادات الإشعارات"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বিজ্ঞপ্তির সেটিংস খুলুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mitteilungseinstellungen öffnen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open Notification Settings"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Abrir ajustes de notificaciones"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "باز کردن تنظیمات اعلان‌ها"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ouvrir les réglages des notifications"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "פתיחת הגדרות העדכונים"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "सूचना सेटिंग्ज़ खोलें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Buka Pengaturan Pemberitahuan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Apri le impostazioni delle notifiche"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "通知設定を開く"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "알림 설정 열기"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Open meldingsinstellingen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Otwórz ustawienia powiadomień"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Abrir Ajustes de Notificações"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Открыть настройки уведомлений"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Öppna notisinställningar"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เปิดการตั้งค่าการแจ้งเตือน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bildirim Ayarlarını Aç"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Відкрити параметри сповіщень"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اطلاعات کی سیٹنگز کھولیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mở cài đặt thông báo"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "打开通知设置"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "打開通知設定"
+          }
+        }
+      }
+    },
     "phoneFeed.waitsForWiFi" : {
       "comment" : "What VoiceOver says on an iPhone when an episode's download begins while the iPhone is on cellular (mobile) data and the \"Download on cellular\" switch is off. The first %@ is the episode's title; the second is the switch's name, \"Download on cellular\". \"Settings\" is TextMouth's own Settings screen.",
       "extractionState" : "manual",
@@ -565413,6 +567393,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "%@是早於 Word 6 的 Word 文件，iPhone 版 TextMouth 無法讀取。"
+          }
+        }
+      }
+    },
+    "phoneLibraryEdit.changed" : {
+      "comment" : "A Library command stopped because the books selected or their status changed before confirmation. Ask the listener to review the selection.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تغيّرت المكتبة. تحقّق من اختيارك وحاول مرة أخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "লাইব্রেরি বদলে গেছে। আপনার নির্বাচন যাচাই করে আবার চেষ্টা করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Bibliothek hat sich geändert. Überprüfe deine Auswahl und versuche es erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The library changed. Check your selection and try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La biblioteca ha cambiado. Revisa tu selección y vuelve a intentarlo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتابخانه تغییر کرده است. انتخابتان را بررسی کنید و دوباره تلاش کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La bibliothèque a changé. Vérifiez votre sélection et réessayez."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הספרייה השתנתה. יש לבדוק את הבחירה ולנסות שוב."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "लाइब्रेरी बदल गई है। अपना चयन जाँचें और फिर कोशिश करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Perpustakaan telah berubah. Periksa pilihan Anda dan coba lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La libreria è cambiata. Controlla la selezione e riprova."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ライブラリが変更されました。選択内容を確認して、もう一度お試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "보관함이 변경되었습니다. 선택 항목을 확인하고 다시 시도하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De bibliotheek is gewijzigd. Controleer je selectie en probeer het opnieuw."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Biblioteka się zmieniła. Sprawdź zaznaczenie i spróbuj ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A biblioteca mudou. Confira a seleção e tente novamente."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Библиотека изменилась. Проверьте, какие книги выбраны, и повторите попытку."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Biblioteket har ändrats. Kontrollera markeringen och försök igen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "คลังมีการเปลี่ยนแปลง ตรวจสอบรายการที่เลือกแล้วลองอีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitaplık değişti. Seçiminizi kontrol edip yeniden deneyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Бібліотека змінилася. Перевірте, які книги вибрано, і спробуйте ще раз."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لائبریری بدل گئی ہے۔ اپنا انتخاب چیک کریں اور دوبارہ کوشش کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Thư viện đã thay đổi. Hãy kiểm tra các mục đã chọn rồi thử lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "书库已更改。请检查所选项目，然后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "書庫已更改。請檢查所選項目，然後再試一次。"
           }
         }
       }
@@ -576721,6 +578857,162 @@
         }
       }
     },
+    "phoneSettings.ignoreArticles" : {
+      "comment" : "iPhone Titles switch. Skip words such as The at the start of a book title when putting titles in order.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تجاهل أدوات التعريف في بداية العناوين عند الفرز"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সাজানোর সময় শুরুর আর্টিকল উপেক্ষা করুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Artikel am Titelanfang beim Sortieren ignorieren"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignore leading articles when sorting"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ignorar los artículos iniciales al ordenar"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نادیده گرفتن حروف تعریف ابتدای عنوان هنگام مرتب‌سازی"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ignorer les articles initiaux lors du tri"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "התעלמות ממילות יידוע בתחילת השם בעת מיון"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "क्रमबद्ध करते समय शुरुआती आर्टिकल अनदेखे करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Abaikan kata sandang di awal saat mengurutkan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ignora gli articoli iniziali durante l’ordinamento"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "並べ替え時に先頭の冠詞を無視"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "정렬할 때 제목 앞의 관사 무시"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lidwoorden aan het begin negeren bij sorteren"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pomijaj początkowe przedimki przy sortowaniu"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ignorar artigos iniciais ao ordenar"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не учитывать начальные артикли при сортировке"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ignorera inledande artiklar vid sortering"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ข้ามคำนำหน้านามที่ต้นชื่อเรื่องเมื่อเรียงลำดับ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sıralarken baştaki artikelleri yok say"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ігнорувати початкові артиклі під час сортування"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ترتیب دیتے وقت ابتدائی آرٹیکلز نظر انداز کریں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bỏ qua mạo từ đứng đầu khi sắp xếp"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "排序时忽略开头的冠词"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "排序時忽略開頭冠詞"
+          }
+        }
+      }
+    },
     "phoneSettings.lowPowerModeStopsBackgroundRefresh" : {
       "comment" : "A note in the Feeds section of iPhone Settings, shown while the iPhone's Low Power Mode is on, which stops every app's refresh in the background. \"Low Power Mode\" is the name of Apple's setting; use Apple's translation of it.",
       "extractionState" : "manual",
@@ -577341,6 +579633,318 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "閱讀統計"
+          }
+        }
+      }
+    },
+    "phoneSettings.secondSkip" : {
+      "comment" : "Heading for the second pair of steps on the iPhone reader's skip buttons.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "التخطّي الثاني"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "দ্বিতীয়বার এড়িয়ে যাওয়া"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zweiter Sprung"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Second skip"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Segundo salto"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "پرش دوم"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deuxième saut"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "דילוג שני"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "दूसरी छलाँग"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lompatan kedua"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Secondo salto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "2つ目のスキップ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "두 번째 건너뛰기"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tweede sprong"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Drugi skok"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Segundo salto"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Второй шаг перемотки"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Andra hoppet"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ระยะข้ามที่สอง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "İkinci atlama"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Другий крок перемотування"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "دوسری چھلانگ"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bước nhảy thứ hai"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "第二种跳转"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "第二種跳轉"
+          }
+        }
+      }
+    },
+    "phoneSettings.secondSkipHelp" : {
+      "comment" : "Footer under Second skip in iPhone Settings. The second pair has no per-book choice and is reached through each skip button's VoiceOver actions or by touch and hold.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ينطبق على جميع الكتب من هذا النوع. استخدم إجراءات VoiceOver لزر التخطي أو المس الزر مطولًا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই ধরনের সব বইয়ের জন্য প্রযোজ্য। এড়িয়ে যাওয়ার বোতামের VoiceOver অ্যাকশন ব্যবহার করুন অথবা বোতামটি স্পর্শ করে ধরে রাখুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gilt für alle Bücher dieser Art. Verwende die VoiceOver-Aktionen der Sprungtaste oder halte die Taste gedrückt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Applies to all books of this kind. Use the skip button’s VoiceOver actions or touch and hold the button."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se aplica a todos los libros de este tipo. Usa las acciones de VoiceOver del botón de salto o mantén pulsado el botón."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "برای همهٔ کتاب‌های این نوع اعمال می‌شود. از کنش‌های VoiceOver دکمهٔ پرش استفاده کنید یا دکمه را لمس کنید و نگه دارید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "S’applique à tous les livres de ce type. Utilisez les actions VoiceOver du bouton de saut ou maintenez le doigt sur le bouton."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "חל על כל הספרים מסוג זה. אפשר להשתמש בפעולות VoiceOver של כפתור הדילוג או ללחוץ לחיצה ממושכת על הכפתור."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "यह इस तरह की सभी पुस्तकों पर लागू होता है। आगे या पीछे जाने के बटन की VoiceOver क्रियाओं का उपयोग करें या बटन को दबाकर रखें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Berlaku untuk semua buku jenis ini. Gunakan tindakan VoiceOver pada tombol lompat atau sentuh dan tahan tombol tersebut."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Si applica a tutti i libri di questo tipo. Usa le azioni VoiceOver del pulsante di salto oppure tieni premuto il pulsante."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "この種類のすべてのブックに適用されます。スキップボタンのVoiceOverアクションを使うか、ボタンを長押しします。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 종류의 모든 책에 적용됩니다. 건너뛰기 버튼의 VoiceOver 동작을 사용하거나 버튼을 길게 터치하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Geldt voor alle boeken van dit soort. Gebruik de VoiceOver-acties van de springknop of houd de knop ingedrukt."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dotyczy wszystkich książek tego rodzaju. Użyj czynności VoiceOver przycisku przeskakiwania lub dotknij przycisku i przytrzymaj go."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aplica-se a todos os livros deste tipo. Use as ações do VoiceOver no botão de salto ou toque no botão e mantenha-o pressionado."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Действует для всех книг этого вида. Используйте действия VoiceOver для кнопки перемотки или нажмите и удерживайте кнопку."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gäller alla böcker av det här slaget. Använd hoppknappens VoiceOver-åtgärder eller tryck och håll på knappen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ใช้กับหนังสือประเภทนี้ทุกเล่ม ใช้การกระทำของ VoiceOver บนปุ่มข้าม หรือแตะปุ่มค้างไว้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu türden tüm kitaplar için geçerlidir. Atlama düğmesinin VoiceOver eylemlerini kullanın veya düğmeye dokunup basılı tutun."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Застосовується до всіх книг цього типу. Скористайтеся діями VoiceOver для кнопки перемотування або натисніть і утримуйте кнопку."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "یہ اس قسم کی تمام کتابوں پر لاگو ہوتا ہے۔ آگے یا پیچھے جانے کے بٹن کے VoiceOver ایکشنز استعمال کریں یا بٹن کو چھو کر دبائے رکھیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Áp dụng cho mọi sách loại này. Dùng các tác vụ VoiceOver của nút nhảy hoặc chạm và giữ nút đó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "适用于此类所有图书。使用跳转按钮的 VoiceOver 操作，或按住该按钮。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "適用於這類所有書籍。使用跳轉按鈕的 VoiceOver 動作，或按住該按鈕。"
           }
         }
       }
@@ -662078,7 +664682,7 @@
       }
     },
     "removal.syncSentences" : {
-      "comment" : "Last sentence of a question that removes books or folders, while sync between devices is on. Whatever the listener takes out of the library on this device is deleted on their other devices as well, whichever button of the question they choose.",
+      "comment" : "Last sentence of a question that removes books, folders or feeds, while sync between devices is on. Whatever the listener removes from this library is deleted on their other devices too.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {

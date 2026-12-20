@@ -29,6 +29,8 @@ struct PhoneReaderView: View {
     @State private var sheet: PhoneReaderSheet?
     /// The control that opened it, which focus returns to when it closes.
     @State private var sheetOpener: PhoneReaderControl?
+    /// Nil is the original sheet, which sets both directions.
+    @State private var unitDirection: PlaybackSkipDirection?
     /// The bookmark with a note that Add bookmark asks about removing.
     @State private var bookmarkToRemove: Bookmark?
     /// Whether the load failure has VoiceOver's focus.
@@ -94,10 +96,15 @@ struct PhoneReaderView: View {
             .task {
                 await arrive()
             }
-            // A transcription sheet, question, or file picker of this book closing returns focus to Book Actions,
-            // which opened it (DR27): sheets and alerts don't return focus by themselves.
+            // A transcription sheet, question, or file picker closing returns focus to Book Actions, which opened it (DR27),
+            // whichever book the reader shows by then: sheets and alerts don't return focus by themselves.
             .onReceive(PhoneTranscriptionHub.shared.closedBooks) { closing in
-                guard closing.origin == .reader, session.reader?.book.id == closing.bookID else { return }
+                guard closing.origin == .reader else { return }
+                returnFocus(to: PhoneReaderControl.bookActions.focusKind)
+            }
+            // Move to Library…'s sheet is the root's (FR101): as it closes, moved or cancelled, focus returns to Book Actions,
+            // as from the reader's own sheets, whichever book the reader shows by then.
+            .onReceive(PhoneFeedsHub.shared.readerMoveClosings) {
                 returnFocus(to: PhoneReaderControl.bookActions.focusKind)
             }
             // The same reader keeps the same watch on its timer; the next book's is a new one.
@@ -275,10 +282,7 @@ struct PhoneReaderView: View {
             activate: action(for: item),
             increment: adjustment(for: item, up: true),
             decrement: adjustment(for: item, up: false),
-            // Whatever custom actions its description lists (Where Am I?'s
-            // two, the running Sleep Timer's Reset Timer and Cancel Timer,
-            // FR55; Play has none), each done by the model.
-            perform: { action in model.perform(action) },
+            perform: performAction,
             focusKind: item.focusKind,
             showsValue: item == .navigationUnit || item == .speed || item == .sleepTimer || item == .showTextAs,
             rotors: rotors(for: item),
@@ -289,11 +293,30 @@ struct PhoneReaderView: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// The maker of `item`'s menu items: Book Actions' (FR51); nil for the
-    /// controls with no menu.
+    /// The same command handles VoiceOver's action and the touch menu.
+    private func performAction(_ action: PhoneControlAction) {
+        if case .chooseStep(let forward, _) = action {
+            unitDirection = forward ? .forward : .backward
+            sheetOpener = .navigationUnit
+            sheet = .navigationUnit
+        } else {
+            model.perform(action)
+        }
+    }
+
+    /// Book Actions opens on activation. The skips and Navigation unit
+    /// offer their VoiceOver actions in a menu on touch and hold.
     private func menuItems(for item: PhoneReaderControl) -> (@MainActor () -> [UIMenuElement])? {
-        guard item == .bookActions else { return nil }
-        return { bookActionsMenu() }
+        if item == .bookActions { return { bookActionsMenu() } }
+        guard item.isSkip || item == .navigationUnit else { return nil }
+        return {
+            (model.description(of: item)?.actions ?? []).map { action in
+                UIAction(title: action.name) { _ in
+                    // Let the menu start closing before presenting a sheet.
+                    Task { @MainActor in performAction(action) }
+                }
+            }
+        }
     }
 
     /// The Book Actions menu's items (FR51), made as it opens: each is its
@@ -304,8 +327,9 @@ struct PhoneReaderView: View {
     ///
     /// The commands that open no sheet of the reader's come last, each only
     /// for a book it applies to (`PhoneBookActionCommand.commands(for:)`):
-    /// Edit Audio… for an audiobook whose audio can be edited (FR61), and
-    /// Describe Pictures… for a book whose pictures TextMouth can describe.
+    /// Edit Audio… for an audiobook whose audio can be edited (FR61),
+    /// Describe Pictures… for a book whose pictures TextMouth can describe, and
+    /// Move to Library… for an episode or article in its feed (FR101).
     /// Speak Info and Speak Full Info end the menu, for every book (FR86),
     /// in the Mac's order.
     private func bookActionsMenu() -> [UIMenuElement] {
@@ -363,6 +387,10 @@ struct PhoneReaderView: View {
     ///   a minute how far a long run is, and what it did.
     /// - Go to Spoken Passage (FR78) is the model's, which says what the
     ///   command says a moment later, as every answer is said.
+    /// - Move to Library… (FR101) opens the sheet the Library row's command
+    ///   opens, over this screen. The book stays open through the move, and one
+    ///   that plays plays on: the reader follows its book's package, as on the
+    ///   Mac.
     @MainActor
     private static func perform(_ command: PhoneBookActionCommand, in reader: ReaderViewModel, model: PhoneReaderModel) async {
         let library = reader.libraryViewModel
@@ -386,6 +414,8 @@ struct PhoneReaderView: View {
                 VoiceOverAnnouncer.announce(progress, priority: .low)
             }
             VoiceOverAnnouncer.announce(said)
+        case .moveToLibrary:
+            PhoneFeedsHub.shared.moveFromReader(book, in: library)
         case .reloadFromWeb:
             // As the Mac's Book menu runs it: said as it begins, and what came of it (FR69).
             await library.reloadFromWebSayingOutcome(bookID: book.id)
@@ -489,12 +519,17 @@ struct PhoneReaderView: View {
     @ViewBuilder
     private func sheetView(_ shown: PhoneReaderSheet) -> some View {
         if shown == .navigationUnit, let reader = session.reader {
+            let steps = model.steps(of: reader)
+            let selected = unitDirection.map { steps.unit(forward: $0 == .forward) }
+                ?? (steps.forward == steps.backward ? steps.forward : nil)
             PhoneChoiceSheet(
-                title: PhoneReaderVocabulary.navigationUnit,
-                choices: model.offeredUnits(of: reader).map { PhoneChoice(id: $0, label: $0.rawValue) },
-                selected: model.unitInForce(of: reader),
-                onChoose: { model.choose($0) }
+                title: unitDirection.map { $0 == .forward ? ShortcutAction.skipForward.title : ShortcutAction.skipBackward.title }
+                    ?? PhoneReaderVocabulary.navigationUnit,
+                choices: model.offeredUnits(of: reader).map { PhoneChoice(id: $0, label: $0.title) },
+                selected: selected,
+                onChoose: { model.choose($0, direction: unitDirection) }
             )
+            .environment(\.systemFocusOnArrival, true)
         } else if let reader = session.reader {
             PhoneReaderSheetContent(
                 sheet: shown,
@@ -512,6 +547,7 @@ struct PhoneReaderView: View {
     /// the screen (the Sleep Timer under Play, its timer turned off in the
     /// sheet: `PhoneReaderControl.focusTarget`).
     private func sheetClosed() {
+        unitDirection = nil
         model.invalidate()
         model.placeDidMove?()
         guard let opener = sheetOpener else { return }
@@ -582,7 +618,13 @@ struct PhoneReaderView: View {
         if session.reader?.cloudPhase == nil {
             await PhoneReaderArrival().run(heldBack: { session.reader?.unlockPrompt != nil })
         }
-        PhoneAnnouncer.say(snapshot.title)
+        // Reopening announces its title only here. Don't repeat the
+        // previous book's name over a new reader or the Library.
+        guard !Task.isCancelled else { return }
+        PhoneAnnouncer.sayResult(snapshot.title) { [weak session] in
+            session?.snapshot?.bookID == snapshot.bookID && session?.snapshot?.title == snapshot.title
+                && PhoneAnnouncer.canHearReader(session?.reader)
+        }
         guard session.snapshot?.isLoading == true, session.reader?.cloudPhase == nil else { return }
         try? await Task.sleep(for: .seconds(5))
         // Leaving the screen cancels this task, and `try?` swallows the
@@ -590,7 +632,8 @@ struct PhoneReaderView: View {
         // would be announced over the Library as the listener leaves.
         guard !Task.isCancelled else { return }
         // A book that is being downloaded says so itself; "Loading" would be a second, wrong word for it.
-        if session.snapshot?.bookID == snapshot.bookID, session.snapshot?.isLoading == true, session.reader?.cloudPhase == nil {
+        if session.snapshot?.bookID == snapshot.bookID, session.snapshot?.isLoading == true,
+           session.reader?.cloudPhase == nil, PhoneAnnouncer.canHearReader(session.reader) {
             PhoneAnnouncer.say(PhoneReaderVocabulary.loading(snapshot.title))
         }
     }

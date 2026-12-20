@@ -48,12 +48,13 @@ struct PhoneRemoteCommandPolicy: Equatable, Sendable {
     /// moves by; else those of the shared skip units `forward` and `backward`.
     @MainActor
     init(
-        unitInForce: (@MainActor () -> SkipUnit)?,
+        unitInForce: (@MainActor () -> PhoneSkipPair)?,
         forward: @autoclosure () -> SkipUnit,
         backward: @autoclosure () -> SkipUnit
     ) {
         if let unitInForce {
-            self.init(unit: unitInForce())
+            let steps = unitInForce()
+            self.init(forward: steps.forward, backward: steps.backward)
         } else {
             self.init(forward: forward(), backward: backward())
         }

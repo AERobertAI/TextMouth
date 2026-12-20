@@ -100,13 +100,20 @@ final class PhoneRemoteCommandPolicyTests: XCTestCase {
     /// book that moves a sentence offers no skip interval.
     @MainActor
     func testTheUnitInForceWinsOverTheSharedSkipUnits() {
-        let policy = PhoneRemoteCommandPolicy(unitInForce: { .sentence }, forward: .seconds15, backward: .seconds15)
+        let policy = PhoneRemoteCommandPolicy(unitInForce: { PhoneSkipPair(forward: .sentence, backward: .heading) }, forward: .seconds15, backward: .seconds15)
         XCTAssertFalse(policy.isEnabled(.skipForward))
         XCTAssertFalse(policy.isEnabled(.skipBackward))
 
-        let audio = PhoneRemoteCommandPolicy(unitInForce: { .seconds30 }, forward: .sentence, backward: .sentence)
+        let audio = PhoneRemoteCommandPolicy(unitInForce: { PhoneSkipPair(forward: .seconds30, backward: .seconds10) }, forward: .sentence, backward: .sentence)
         XCTAssertEqual(audio.skipForwardSeconds, 30)
-        XCTAssertEqual(audio.skipBackwardSeconds, 30)
+        XCTAssertEqual(audio.preferredIntervals(for: .skipBackward), [10])
+
+        let mixed = PhoneRemoteCommandPolicy(unitInForce: { PhoneSkipPair(forward: .heading, backward: .seconds10) }, forward: .seconds30, backward: .seconds30)
+        XCTAssertFalse(mixed.isEnabled(.skipForward))
+        XCTAssertTrue(mixed.isEnabled(.skipBackward))
+        XCTAssertEqual(mixed.preferredIntervals(for: .skipBackward), [10])
+        XCTAssertTrue(mixed.isEnabled(.nextTrack))
+        XCTAssertTrue(mixed.isEnabled(.previousTrack))
     }
 
     /// Without it, as on the Mac, the two shared units stand.

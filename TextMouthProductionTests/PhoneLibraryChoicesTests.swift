@@ -1,5 +1,8 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
+@testable import TextMouthFeeds
 
 /// `PhoneLibraryChoices`: what the Library view and Sort sheets offer, which
 /// is current, and the Mac's words for each.
@@ -136,5 +139,143 @@ final class PhoneLibraryChoicesTests: XCTestCase {
         XCTAssertEqual(offered.map(\.id), model.offeredViews(in: list, current: .category(.folders), center: center).map(\.id))
         XCTAssertFalse(offered.contains { $0.id == .feeds }, "a Feeds view with no feed to list was offered")
         XCTAssertTrue(offered.contains { $0.id == .category(.allItems) })
+    }
+}
+
+extension PhoneLibraryChoicesTests {
+    /// Opening respects order. Hiding the current view, then changing its
+    /// name and conditions, keeps its identity until it is actually deleted.
+    func testAViewFollowsTheMacOnOpenHideEditAndDelete() throws {
+        let book = PhoneLibraryFixture.book("Persuasion")
+        let model = PhoneLibraryFixture.model(books: [book])
+        let rows = PhoneLibraryFixture.rows(of: model)
+        var list = LibraryViewDefinitionList.shipped
+        let draft = LibraryViewEditorModel()
+        draft.name = "My books"
+        let view = draft.definition()
+        XCTAssertTrue(list.add(view, after: .category(.folders)))
+        XCTAssertTrue(list.move(view.id, by: -1))
+        XCTAssertNil(rows.followViews(in: list, opening: true))
+        XCTAssertEqual(rows.location.view.id, view.id)
+        XCTAssertEqual(rows.rowIDs, [.book(book.id)])
+        XCTAssertTrue(list.setVisibility(.hidden, of: view.id))
+        XCTAssertNil(rows.followViews(in: list, opening: false))
+        XCTAssertEqual(rows.location.view.visibility, .hidden)
+        XCTAssertEqual(PhoneLibraryChoices.views(in: model, list: list, current: view.id, center: model.feeds).first?.id, view.id)
+        XCTAssertFalse(PhoneLibraryChoices.views(in: model, list: list, current: nil, center: model.feeds).contains { $0.id == view.id })
+        var changed = try XCTUnwrap(list.view(view.id))
+        changed.name = "Only EPUBs"
+        changed.filter = LibraryViewFilter(lists: [.books], conditions: [LibraryViewCondition(test: .format(.epub))])
+        XCTAssertTrue(list.replace(changed))
+        XCTAssertNil(rows.followViews(in: list, opening: false))
+        XCTAssertEqual(rows.location.view.name, changed.name)
+        XCTAssertFalse(rows.rowIDs.contains(.book(book.id)))
+        XCTAssertTrue(list.delete(view.id))
+        XCTAssertTrue(list.move(.category(.allItems), by: -1))
+        XCTAssertEqual(rows.followViews(in: list, opening: false), LibraryViewPickerWording.deletedView(nowShowing: "All Items"))
+        XCTAssertEqual(rows.location.view.id, .category(.allItems))
+        XCTAssertNil(rows.followViews(in: list, opening: false), "Say the replacement just once")
+    }
+
+    /// Sort-only edits are saved outside the definitions. Arrival must
+    /// refresh that list even though its view compares equal.
+    func testASortOnlyEditRefreshesTheSameView() {
+        let books = [PhoneLibraryFixture.book("Atlas"), PhoneLibraryFixture.book("Birds")]
+        let model = PhoneLibraryFixture.model(books: books)
+        let rows = PhoneLibraryFixture.rows(of: model, at: LibraryLocation(category: .allItems, folderPath: ""))
+        XCTAssertEqual(rows.sections.flatMap(\.rows).map(\.title), ["Atlas", "Birds"])
+        model.library.folderSortSettings[rows.location.sortSettingsKey] = FolderSortSetting(sortField: .title, sortAscending: false)
+        XCTAssertNil(rows.followViews(in: .shipped, opening: false))
+        XCTAssertEqual(rows.sections.flatMap(\.rows).map(\.title), ["Birds", "Atlas"])
+    }
+
+    /// A pushed folder never turns into a filter view when the order changes.
+    func testAViewsOrderDoesNotReplaceAPushedFolder() {
+        let location = LibraryLocation(category: .folders, folderPath: "Shelf")
+        let rows = PhoneLibraryFixture.rows(of: PhoneLibraryFixture.model(books: []), at: location)
+        var list = LibraryViewDefinitionList.shipped
+        XCTAssertTrue(list.move(.category(.allItems), by: -1))
+        XCTAssertNil(rows.followViews(in: list, opening: true))
+        XCTAssertEqual(rows.location, location)
+    }
+}
+
+extension PhoneLibraryChoicesTests {
+    /// A custom feed-only view reads the phone's article setting, as do
+    /// undownloaded items. No engine starts and no network request is made.
+    func testCustomFeedViewAndFolderUseTheLibraryArticleSetting() throws {
+        let store = TextMouthRuntime.current.preferences
+        preservePreferences([LeadingArticles.preference.key], in: store)
+        LeadingArticles.preference.write(.ignoredWhenTypingAndSorting, to: store)
+        let folder = BookFolder(name: "Podcasts")
+        let model = PhoneLibraryFixture.model(books: [PhoneLibraryFixture.book("Atlas")], folders: [folder])
+        var environment = FeedEnvironment.app
+        environment.records = .folder(try makeSandboxDirectory("PhoneViewFeeds"))
+        environment.fetchStateFolder = nil
+        environment.finishedBooksSource = nil
+        environment.transfers = nil
+        model.feedEngine = FeedCenter(environment: environment)
+        let address = try XCTUnwrap(URL(string: "https://example.org/weekly.xml"))
+        var feed = Feed(feedURL: address, folderID: folder.id, subscribedDate: Date())
+        feed.title = "The Weekly"
+        let item = FeedItem(id: "guid:one", guid: "one", title: "The Interview", firstSeen: Date())
+        model.feeds.store.add(FeedRecord(feed: feed, items: [item]))
+        let draft = LibraryViewEditorModel()
+        draft.name = "Subscriptions"
+        draft.lists = [.feeds]
+        draft.addCondition(.subscribed)
+        let rows = PhoneLibraryFixture.rows(of: model, at: LibraryLocation(view: draft.definition(), folderPath: ""))
+        XCTAssertEqual(rows.rowIDs, [.feed(feed.id)])
+        let first = try XCTUnwrap(rows.sections.flatMap(\.rows).first)
+        XCTAssertEqual(first.title, "Weekly, The")
+        XCTAssertTrue(first.label.hasPrefix("Weekly, The,"), first.label)
+        rows.show(LibraryLocation(category: .folders, folderPath: folder.fullPath))
+        let episode = try XCTUnwrap(rows.sections.flatMap(\.rows).first)
+        XCTAssertEqual(episode.title, "Interview, The")
+        XCTAssertTrue(episode.label.hasPrefix("Interview, The,"), episode.label)
+    }
+}
+
+extension PhoneLibraryChoicesTests {
+    /// The Feeds view and a custom view listing only feeds offer the
+    /// Mac's single order, with no direction or book-specific actions.
+    func testFeedsOnlyOfferTitleAndSayFeeds() throws {
+        let draft = LibraryViewEditorModel()
+        draft.lists = [.feeds]
+        let library = PhoneLibraryFixture.model(books: [])
+        let feeds = try XCTUnwrap(LibraryViewDefinition.shipped(LibraryViewID.feeds))
+        for view in [feeds, draft.definition()] {
+            let location = LibraryLocation(view: view, folderPath: "")
+            let sort = library.sortState(at: location)
+            let choices = PhoneLibraryChoices.sortChoices(at: location, sort: sort, hasSubfolders: true)
+            XCTAssertEqual(choices.map(\.id), [.feedsOrder])
+            XCTAssertEqual(choices.first?.hint, "Feeds are always listed by title")
+            XCTAssertEqual(PhoneLibraryChoices.currentSortChoice(at: location, sort: sort), .feedsOrder)
+            XCTAssertEqual(PhoneLibraryChoices.sortLabel(at: location, sort: sort), "Sort feeds by Title")
+            XCTAssertEqual(PhoneLibraryChoices.choose(.feedsOrder, at: location, in: library), "Feeds are listed by title")
+            XCTAssertFalse(PhoneLibraryChoices.SortOffer(at: location, in: library).permits(.field(.author), at: location, in: library))
+        }
+    }
+
+    /// A picker cannot reopen a newly hidden view or save a sort into
+    /// another view or a replacement folder at the old path.
+    func testStaleLibraryViewAndSortChoicesAreRefused() throws {
+        let folder = BookFolder(name: "Books")
+        let library = PhoneLibraryFixture.model(books: [], folders: [folder])
+        let before = LibraryViewDefinitionList.shipped
+        var list = before
+        let id = LibraryViewID.category(.allItems)
+        let folders = LibraryViewID.category(.folders)
+        XCTAssertNotNil(PhoneLibraryChoices.resolve(id, offeredIn: before, now: list, current: folders, library: library))
+        XCTAssertTrue(list.setVisibility(.hidden, of: id))
+        XCTAssertNil(PhoneLibraryChoices.resolve(id, offeredIn: before, now: list, current: folders, library: library))
+        let target = LibraryLocation(category: .folders, folderPath: folder.fullPath)
+        let offer = PhoneLibraryChoices.SortOffer(at: target, in: library)
+        XCTAssertTrue(offer.permits(.field(.author), at: target, in: library))
+        XCTAssertFalse(offer.permits(.field(.author), at: LibraryLocation(category: .allItems, folderPath: ""), in: library))
+        library.library.folders = [BookFolder(name: folder.name)]
+        XCTAssertFalse(offer.permits(.field(.author), at: target, in: library))
+        library.library.folders = []
+        XCTAssertFalse(offer.permits(.field(.title), at: target, in: library))
     }
 }

@@ -806,6 +806,8 @@ extension ReaderViewModel {
     /// Tells VoiceOver `message` at `priority`, keeping it as the reader's
     /// latest announcement, as `announceToVoiceOver(_:)` does.
     private func announceCloud(_ message: String, priority: NSAccessibilityPriorityLevel = .high) {
+        // Only explicit answers and failures may interrupt playback.
+        if priority == .medium && VoiceOverAnnouncer.audioIsBusy { return }
         lastAnnouncement = message
         VoiceOverAnnouncer.announce(message, priority: priority)
     }

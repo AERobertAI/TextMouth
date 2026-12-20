@@ -97,6 +97,80 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(engagements, 0)
     }
 
+    /// The reader, including the value read immediately after an edit, uses
+    /// the chosen direction. Neither boundary borrows the opposite step.
+    func testDifferentStepsOnPlayAndButtons() {
+        let (model, reader) = makeModel()
+        let before = PhoneReaderSnapshot(of: reader)
+        model.choose(.heading, direction: .backward)
+        XCTAssertNotEqual(PhoneReaderSnapshot(of: reader), before)
+        XCTAssertEqual(reader.book.localSkipForwardUnit, "Sentence")
+        XCTAssertEqual(reader.book.localSkipBackwardUnit, "Heading")
+        XCTAssertEqual(model.description(of: .skipBackward)?.label, "Skip backward: Heading")
+        XCTAssertEqual(model.description(of: .skipForward)?.label, "Skip forward: Sentence")
+        let both = "Skip backward: Heading, Skip forward: Sentence"
+        XCTAssertEqual(model.description(of: .play)?.hint, both)
+        XCTAssertEqual(model.description(of: .navigationUnit)?.value, both)
+        XCTAssertFalse(model.moveOnScreen(forward: false, source: .adjustingPlay))
+        XCTAssertEqual(model.description(of: .play)?.value, "No previous heading.")
+        XCTAssertTrue(model.moveOnScreen(forward: true, source: .command))
+        XCTAssertEqual(reader.currentCharacterOffset, 19)
+
+        model.choose(.heading, direction: .forward)
+        model.choose(.sentence, direction: .backward)
+        XCTAssertTrue(model.moveOnScreen(forward: true, source: .adjustingPlay))
+        XCTAssertEqual(reader.currentChapterIndex, 1)
+        XCTAssertTrue(model.moveOnScreen(forward: true, source: .command))
+        XCTAssertFalse(model.moveOnScreen(forward: true, source: .command))
+        XCTAssertEqual(model.description(of: .play)?.value, "No next heading.")
+        model.choose(.paragraph)
+        XCTAssertEqual(model.state?.steps, PhoneSkipPair(forward: .paragraph, backward: .paragraph))
+    }
+
+    /// Invoke the actual named actions on a paused book, then replay a
+    /// stale action. A second skip leaves both primary steps alone.
+    func testSecondaryActionMovesByItsOwnStep() throws {
+        let (model, reader) = makeModel()
+        let store = try XCTUnwrap(preferences)
+        PhoneDefaults.setStep(.heading, isAudio: false, forward: true, secondary: true, in: store)
+        PhoneDefaults.setStep(.sentence, isAudio: false, forward: false, secondary: true, in: store)
+        model.choose(.bookmark)
+        let forward = try XCTUnwrap(model.description(of: .skipForward)?.actions.first)
+        model.perform(forward)
+        XCTAssertEqual(reader.currentChapterIndex, 1)
+        XCTAssertEqual(model.description(of: .play)?.value, "Heading: The Crossing")
+        XCTAssertEqual(model.state?.steps, PhoneSkipPair(forward: .bookmark, backward: .bookmark))
+        PhoneDefaults.setStep(.sentence, isAudio: false, forward: true, secondary: true, in: store)
+        model.perform(forward)
+        XCTAssertEqual(reader.currentChapterIndex, 1)
+        XCTAssertEqual(reader.currentCharacterOffset, 0)
+        // From a chapter start a backward sentence crosses to the prior
+        // chapter's final sentence, while a heading would land at its start.
+        model.perform(try XCTUnwrap(model.description(of: .skipBackward)?.actions.first))
+        XCTAssertEqual(reader.currentChapterIndex, 0)
+        XCTAssertEqual(model.description(of: .play)?.value, "It fell by evening.")
+    }
+
+    /// At the end of a book, forward stays at the end while backward moves
+    /// back by its own step (and never borrows the forward step).
+    func testEndOfBookUsesBackwardStepIndependently() throws {
+        let (model, reader) = makeModel()
+        let lastChapter = try XCTUnwrap(reader.content?.chapters.last)
+        reader.currentChapterIndex = 2
+        reader.currentCharacterOffset = lastChapter.text.count
+        XCTAssertTrue(reader.cursorRestsAtEnd)
+
+        model.choose(.heading, direction: .forward)
+        model.choose(.sentence, direction: .backward)
+        XCTAssertFalse(model.moveOnScreen(forward: true, source: .command))
+        XCTAssertTrue(reader.cursorRestsAtEnd)
+
+        XCTAssertTrue(model.moveOnScreen(forward: false, source: .command))
+        XCTAssertFalse(reader.cursorRestsAtEnd)
+        XCTAssertEqual(reader.currentChapterIndex, 2)
+        XCTAssertEqual(model.description(of: .play)?.value, "The day was done.")
+    }
+
     // MARK: - Navigation Unit and Speed
 
     /// The unit in force is the kind's default until the book has its own;
@@ -164,6 +238,7 @@ final class PhoneReaderModelTests: XCTestCase {
         let status = reader.sleepTimerService.spokenStatus
         XCTAssertTrue(status.hasSuffix("remaining"), status)
         XCTAssertEqual(posted.map(\.message), ["Timer reset: \(status)."])
+        XCTAssertEqual(posted.map(\.priority), [.high])
         XCTAssertEqual(delays, [PhoneAnnouncer.delay])
     }
 
@@ -410,6 +485,7 @@ final class PhoneReaderModelTests: XCTestCase {
             XCTAssertEqual(model.description(of: .showTextAs)?.value, words)
         }
         XCTAssertEqual(posted.map(\.message), expected.map { $0.1 })
+        XCTAssertEqual(posted.map(\.priority), [.high, .high, .high])
         XCTAssertEqual(delays, Array(repeating: PhoneAnnouncer.delay, count: 3))
         XCTAssertEqual(engagements, 0, "changing how the text is shown is not reading the book")
     }
@@ -560,7 +636,7 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(state.bookTitle, "Weather Notes")
         XCTAssertFalse(state.isPlaying)
         XCTAssertFalse(state.isAudioBook)
-        XCTAssertEqual(state.unit, .sentence)
+        XCTAssertEqual(state.steps, PhoneSkipPair(forward: .sentence, backward: .sentence))
         XCTAssertEqual(state.headingPosition.number, 1)
         XCTAssertEqual(state.whereAmI.heading, "Morning")
         XCTAssertEqual(model.description(of: .headings)?.value, "Morning, 1 of 3")
@@ -634,6 +710,7 @@ final class PhoneReaderModelTests: XCTestCase {
 
         XCTAssertFalse(model.openSearch())
         XCTAssertEqual(posted.map(\.message), ["Loading Weather Notes"])
+        XCTAssertEqual(posted.map(\.priority), [.high])
         XCTAssertEqual(delays, [PhoneAnnouncer.delay], "The words didn't wait for the activation's own sounds")
     }
 

@@ -56,10 +56,18 @@ private enum PhoneReopeningAtLaunch {
     private static func reopen(_ model: PhoneAppModel) {
         guard !hasRun else { return }
         hasRun = true
+        // A notification is a request to open something else, even if
+        // its feed records have not finished loading yet.
+        guard !PhoneFeedsHub.shared.hasOpenedNotification else { return }
         let reopened = model.lifeCycle.reopenAtLaunch(in: model)
         guard let words = reopened.lowPriorityWords else { return }
-        PhoneAnnouncer.schedule(PhoneLifeCycle.wordsDelay) {
-            PhoneAnnouncer.say(words)
+        PhoneAnnouncer.schedule(PhoneLifeCycle.wordsDelay) { [weak model] in
+            // The refusal is unique to this launch. Once the listener
+            // has opened a book, the new reader speaks for itself.
+            PhoneAnnouncer.sayResult(words) { [weak model] in
+                guard let model else { return false }
+                return model.session.reader == nil && model.session.listeningReader == nil
+            }
         }
     }
 }

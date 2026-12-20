@@ -1,4 +1,21 @@
+import Combine
 import SwiftUI
+
+extension EndOfBookBehavior {
+    /// Both sheets read the preference synchronously. Invalidate an open
+    /// sheet when that particular preference changes, even when no folder
+    /// or feed was edited. Defaults can post on a background queue.
+    @MainActor
+    static func globalChanges(in defaults: UserDefaults) -> AnyPublisher<EndOfBookBehavior, Never> {
+        let rule = SettingsPolicy.endOfBookBehavior
+        return NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: defaults)
+            .receive(on: DispatchQueue.main)
+            .map { _ in rule.storedValue(in: defaults) }
+            .prepend(rule.storedValue(in: defaults))
+            .removeDuplicates()
+            .eraseToAnyPublisher()
+    }
+}
 
 /// The model of the Folder Settings sheet (FR19): one plain folder of the
 /// library, its facts, and its two listening options. Nothing is kept here:
@@ -20,6 +37,9 @@ final class FolderSettingsModel: ObservableObject, Identifiable {
     let defaultAudioSpeed: Double
     /// The preferences the global "When book ends" is read from.
     private let defaults: UserDefaults
+    /// Publish changes for SwiftUI. Direct callers still read defaults
+    /// synchronously, including before the main queue receives the change.
+    @Published private var lastPublishedEnd: EndOfBookBehavior = .stop
 
     /// Folder Settings for the folder `folderID` of `library`.
     init(
@@ -36,6 +56,7 @@ final class FolderSettingsModel: ObservableObject, Identifiable {
         self.wordsPerMinute = wordsPerMinute
         self.defaultAudioSpeed = defaultAudioSpeed
         self.defaults = defaults
+        EndOfBookBehavior.globalChanges(in: defaults).assign(to: &$lastPublishedEnd)
     }
 
     /// The folder as the library holds it now, so a rename shows; nil once

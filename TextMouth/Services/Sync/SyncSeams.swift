@@ -80,7 +80,7 @@ enum SyncProblem: Error, Equatable, Sendable {
 }
 
 /// What started a sync.
-enum SyncReason: String, Sendable { case launch, active, hourly, networkBack, afterChange, syncNow, background, quit }
+enum SyncReason: String, Sendable { case launch, active, hourly, networkBack, afterChange, syncNow, background, quit, feedRefresh }
 
 /// What the Sync section shows.
 struct SyncStatus: Equatable, Sendable {

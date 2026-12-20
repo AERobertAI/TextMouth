@@ -327,9 +327,23 @@ extension ReaderViewModel {
     /// words are the ones to say.
     private func afterReaderComesForward(_ announce: @escaping @MainActor (ReaderViewModel) -> Void) {
         let generation = libraryJumpGeneration
+        #if os(iOS)
+        let isCurrent = PhoneAnnouncer.atPlace(of: self)
+        #endif
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.libraryJumpWordsDelay) { [weak self] in
             guard let self, !self.hasClosed, self.libraryJumpGeneration == generation else { return }
+            #if os(iOS)
+            // Collect both the move and its optional transcript time,
+            // including a refusal, before the first can be interrupted.
+            let said = VoiceOverAnnouncer.collectingAnnouncements { announce(self) }
+            for result in said {
+                VoiceOverAnnouncer.results.say(result.message, isCurrent: {
+                    ListenerPlace.current != .away && isCurrent()
+                })
+            }
+            #else
             announce(self)
+            #endif
         }
     }
 }

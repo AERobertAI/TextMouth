@@ -109,6 +109,10 @@ final class LibraryViewEditorModel: ObservableObject, Identifiable {
     /// The problem the last Save found, shown and announced; nil when none.
     @Published var problem: String?
 
+    /// The filter as this editor can represent it. A name or sort edit
+    /// alone must leave even a more expressive stored filter untouched.
+    private var openingFilter: LibraryViewFilter?
+
     /// A model for a new view: it lists books, all conditions, none yet,
     /// title ascending, with no limit.
     init() {
@@ -143,6 +147,7 @@ final class LibraryViewEditorModel: ObservableObject, Identifiable {
         let shown = sort.normalized
         sortField = shown.sortField
         sortAscending = shown.sortAscending
+        openingFilter = self.filter
     }
 
     /// The sheet's title: "New View", or "Edit <name>".
@@ -155,10 +160,55 @@ final class LibraryViewEditorModel: ObservableObject, Identifiable {
         conditions.count < LibraryViewFilter.conditionLimit
     }
 
-    /// Adds Format is EPUB at the end, within the limit.
-    func addCondition() {
-        guard canAddCondition else { return }
-        conditions.append(.newCondition())
+    /// The Mac adds Format is EPUB. On the phone, choosing the test as
+    /// part of Add Condition saves a trip back through the new controls.
+    @discardableResult
+    func addCondition(_ kind: LibraryViewCondition.Kind = .format) -> LibraryViewConditionDraft? {
+        guard canAddCondition else { return nil }
+        var draft = LibraryViewConditionDraft.newCondition()
+        draft.kind = kind
+        conditions.append(draft)
+        return draft
+    }
+
+    /// A delayed confirmation belongs only to this condition in this
+    /// position. The speech queue must not keep a closed editor alive.
+    func stillShows(_ draft: LibraryViewConditionDraft, number: Int) -> @MainActor () -> Bool {
+        { [weak self] in
+            guard let position = self?.conditions.firstIndex(of: draft) else { return false }
+            return position + 1 == number
+        }
+    }
+
+    /// Capture raw inputs before editing. Comparing the saved definition
+    /// would miss unfinished text, disabled controls and a sort-only edit.
+    struct Inputs: Equatable {
+        let name: String
+        let lists: Set<LibraryViewItemKind>
+        let match: LibraryViewMatch
+        let conditions: [LibraryViewConditionDraft]
+        let onePerFeed: Bool
+        let limitIsOn: Bool
+        let limitCount: Int
+        let limitChosenBy: LibraryViewLimit.Order
+        let sortField: LibrarySortField
+        let sortAscending: Bool
+    }
+
+    /// The editor's actual contents. A validation message isn't an edit.
+    var inputs: Inputs {
+        Inputs(
+            name: name, lists: lists, match: match, conditions: conditions,
+            onePerFeed: onePerFeed, limitIsOn: limitIsOn, limitCount: limitCount,
+            limitChosenBy: limitChosenBy, sortField: sortField, sortAscending: sortAscending
+        )
+    }
+
+    /// Only an actual edit needs the discard question. Until the form
+    /// has appeared there is no input to lose.
+    func needsDiscardConfirmation(since opening: Inputs?) -> Bool {
+        guard let opening else { return false }
+        return inputs != opening
     }
 
     /// Removes the condition `id`.
@@ -208,7 +258,8 @@ final class LibraryViewEditorModel: ObservableObject, Identifiable {
             return LibraryViewDefinition(id: .custom(id), name: trimmed, visibility: .always, filter: filter)
         }
         view.name = trimmed
-        view.filter = filter
+        let edited = filter
+        if edited != openingFilter { view.filter = edited }
         return view
     }
 
@@ -225,15 +276,9 @@ final class LibraryViewEditorModel: ObservableObject, Identifiable {
         return setting.normalized
     }
 
-    /// The first problem with the draft, in the order the sheet shows its
-    /// controls, or nil: no name, a name too long or another view's, no
-    /// kind listed, or a Title or Author condition looking for nothing.
-    func firstProblem(in list: LibraryViewDefinitionList) -> String? {
-        // A new view needs room in the list (review of October 31, 2026,
-        // finding 1).
-        if original == nil, !list.canAdd {
-            return LibraryViewsSettingsWording.viewLimit
-        }
+    /// Keep the same explanation on the phone's field after the Save
+    /// alert closes. Correcting the input clears it immediately.
+    func nameProblem(in list: LibraryViewDefinitionList) -> String? {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
             return LibraryViewEditorWording.nameMissing
@@ -244,6 +289,19 @@ final class LibraryViewEditorModel: ObservableObject, Identifiable {
         if list.isNameTaken(trimmed, except: original?.id) {
             return LibraryViewEditorWording.nameTaken(trimmed)
         }
+        return nil
+    }
+
+    /// The first problem with the draft, in the order the sheet shows its
+    /// controls, or nil: no name, a name too long or another view's, no
+    /// kind listed, or a Title or Author condition looking for nothing.
+    func firstProblem(in list: LibraryViewDefinitionList) -> String? {
+        // A new view needs room in the list (review of October 31, 2026,
+        // finding 1).
+        if original == nil, !list.canAdd {
+            return LibraryViewsSettingsWording.viewLimit
+        }
+        if let problem = nameProblem(in: list) { return problem }
         if lists.isEmpty {
             return LibraryViewEditorWording.nothingListed
         }

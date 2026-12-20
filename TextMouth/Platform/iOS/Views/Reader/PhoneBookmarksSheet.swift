@@ -295,7 +295,11 @@ struct PhoneBookmarksSheet: View {
                 moveFocus(to: target)
             }
         }
-        noteFarewell.sheetDidClose()
+        // A removed bookmark can no longer be announced as newly added.
+        noteFarewell.sheetDidClose { [weak reader] in
+            guard let reader, !reader.hasClosed, case .bookmark(let id) = target else { return false }
+            return reader.bookmarks.contains { $0.id == id }
+        }
     }
 }
 

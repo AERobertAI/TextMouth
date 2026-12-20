@@ -6,7 +6,7 @@ import TextMouthParsers
 /// `FeedInfoModel` and in the Mac's words: what the feed says of itself and
 /// how TextMouth keeps it, each a row VoiceOver reads as one element; its
 /// description; the folder its downloads go to; its two exceptions to the
-/// feed settings; and the two commands that end a subscription, Unsubscribe
+/// feed settings; how listening continues; and the commands Unsubscribe
 /// or Resubscribe, and Delete Feed….
 ///
 /// VoiceOver's order:
@@ -22,6 +22,9 @@ import TextMouthParsers
 ///   feed's own controls after it are dimmed while that switch is on: the
 ///   "List and download" row and "How many of the newest", then "Delete
 ///   downloads after playing" and "Never delete played downloads";
+/// - "When an episode ends", four choices with one selected, then Skip
+///   finished episodes and Download the next episode before this one ends.
+///   The heading and rows follow the feed's own noun, as its counts do;
 /// - last, in a section of their own, the subscription button and Delete
 ///   Feed…. Each asks first where the Mac's does, in an alert of the sheet's
 ///   own, and what it did is said by the runner once the alert has closed.
@@ -29,10 +32,6 @@ import TextMouthParsers
 /// Every change is kept as it is made, as on the Mac. Nothing moves
 /// VoiceOver's focus but a list of choices closing, which returns it to the
 /// row that opened the list (the spec, "Focus on arrival and return").
-///
-/// The Mac's Feed Info also has the feed's listening options (FR19). They
-/// come to the iPhone with a folder's (FR23): their words name the Mac and a
-/// pop-up the iPhone has not.
 struct PhoneFeedInfoSheet: View {
     /// What the sheet shows.
     @ObservedObject var model: FeedInfoModel
@@ -95,6 +94,15 @@ struct PhoneFeedInfoSheet: View {
                     description(of: feed)
                     folder
                     ownSettings(noun: counts.noun)
+                    // An unsubscribed feed still plays. Only a missing record
+                    // takes these rows away, along with the other controls.
+                    PhoneListeningOptions(
+                        noun: ListeningOptionsWording.Noun(counts.noun),
+                        global: model.globalEndOfBookBehavior,
+                        continuation: $model.episodeEnd,
+                        skipsFinished: $model.skipsFinishedEpisodes,
+                        download: ($model.predownloadsNextEpisode, model.continuesToAnotherEpisode)
+                    )
                     commands
                 } else {
                     Section {
@@ -125,6 +133,7 @@ struct PhoneFeedInfoSheet: View {
                 choices(for: row)
             })
         }
+        .accessibilityAction(.escape) { onDone() }
     }
 
     // MARK: - Parts

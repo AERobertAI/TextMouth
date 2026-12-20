@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import Foundation
 import TextMouthBase
 import TextMouthParsers
@@ -46,6 +47,8 @@ enum PhoneSettingsSection: CaseIterable, Identifiable {
     case feeds
     case removalBehavior
     case storage
+    case library
+    case titles
     case statistics
     case interfaceLanguage
     case about
@@ -74,6 +77,8 @@ enum PhoneSettingsSection: CaseIterable, Identifiable {
         case .transcription: return TranscriptionWording.settingsSection
         case .removalBehavior: return Words.removalBehavior.title
         case .storage: return SettingsWording.storageTab
+        case .library: return LibraryViewsSettingsWording.tabTitle
+        case .titles: return LeadingArticleWording.sectionHeader
         case .statistics: return PhoneSettingsWording.statisticsSection
         case .interfaceLanguage: return InterfaceLanguagePickerWording.title
         case .about: return PhoneSettingsWording.aboutSection
@@ -94,6 +99,10 @@ enum PhoneSettingsRow: Hashable, Identifiable {
     case textNavigationUnit
     case audioNavigationUnit
     case rewindTo
+    /// A step of the restart gesture's pattern (FR98), by its place in it from 0, whose row says "Step 1" for the first.
+    case gestureStep(Int)
+    /// Add step, under the gesture's steps: it opens nothing, but the list grows above it, and focus must stay with it.
+    case addGestureStep
     case endOfBook
     case readingStatistics
     case interfaceLanguage
@@ -118,6 +127,8 @@ enum PhoneSettingsRow: Hashable, Identifiable {
         case .voice: return Words.voice.title
         case .textNavigationUnit: return PhoneSettingsWording.textNavigationUnit
         case .audioNavigationUnit: return PhoneSettingsWording.audioNavigationUnit
+        case .gestureStep(let index): return MiscellaneousSettingsWording.stepLabel(index + 1)
+        case .addGestureStep: return MiscellaneousSettingsWording.addStepTitle
         case .rewindTo: return Words.rewindTo.title
         case .endOfBook: return Words.whenBookEnds.title
         case .readingStatistics: return PhoneSettingsWording.readingStatistics
@@ -139,8 +150,9 @@ enum PhoneSettingsRow: Hashable, Identifiable {
         case .voice: return Words.selectVoice.title
         case .rewindTo: return Words.rewindOnResumeUnit.title
         case .endOfBook: return Words.endOfBookBehavior.title
+        case .addGestureStep: return MiscellaneousSettingsWording.addStepLabel
         case .textNavigationUnit, .audioNavigationUnit, .readingStatistics, .interfaceLanguage, .exportInterfaceText, .shareLogs,
-             .brailleTable, .brailleFileCode, .bookContentHeight, .feedItemPolicy:
+             .brailleTable, .brailleFileCode, .bookContentHeight, .feedItemPolicy, .gestureStep:
             return title
         }
     }
@@ -152,14 +164,49 @@ enum PhoneSettingsRow: Hashable, Identifiable {
         case .textNavigationUnit, .audioNavigationUnit: return PhoneSettingsWording.navigationUnitHint
         case .rewindTo: return Words.rewindToHint.title
         case .endOfBook: return Words.endOfBookHint.title
+        case .addGestureStep: return MiscellaneousSettingsWording.addStepHint
         case .shareLogs: return PhoneSettingsWording.shareLogsHint
         case .interfaceLanguage: return InterfaceLanguagePickerWording.hint
         case .brailleTable: return PhoneSettingsWording.brailleCodeHint
         case .brailleFileCode: return BrailleSettingsWording.fileCodeHint
         case .exportInterfaceText: return InterfaceTextOverridesWording.exportHint
         // The "List and download" row's hint is the sentence of the choice in force, which the screen gives it.
-        case .language, .readingStatistics, .bookContentHeight, .feedItemPolicy: return nil
+        case .language, .readingStatistics, .bookContentHeight, .feedItemPolicy, .gestureStep: return nil
         }
+    }
+}
+
+// MARK: - The Restart Gesture's Steps
+
+/// What adding or removing a step of the restart gesture's pattern leaves for
+/// VoiceOver on the iPhone (FR98). The list grows above the button pressed, or
+/// takes it away, and nothing on the screen says so by itself.
+struct PhoneGestureStepChange: Equatable {
+    /// The row VoiceOver's focus goes to, or nil where VoiceOver keeps its
+    /// place by itself. Sent to another row it reads that row, which cuts the
+    /// words off (iOS 27.2, GitHub run 50576715853).
+    let focus: PhoneSettingsRow?
+    /// The whole pattern as it is now, the line under the steps, to say once
+    /// focus has landed (`PhoneTextRulesModel.sayOnceFocusIsBack`).
+    let words: String
+
+    /// Adds a step at the end of `pattern`. Focus stays on Add step, so a
+    /// longer pattern takes one press for each step.
+    @MainActor
+    static func adding(to pattern: GesturePattern) -> PhoneGestureStepChange {
+        pattern.addStep()
+        return PhoneGestureStepChange(focus: .addGestureStep, words: pattern.summary)
+    }
+
+    /// Removes the step at `index` of `pattern`. VoiceOver stays on the button
+    /// pressed, which is now the next step's, so several steps go with one
+    /// press each. Only the last step's button goes with its step: focus then
+    /// goes to the step that is last now.
+    @MainActor
+    static func removing(_ index: Int, from pattern: GesturePattern) -> PhoneGestureStepChange {
+        pattern.removeStep(index)
+        let last = pattern.pattern.count - 1
+        return PhoneGestureStepChange(focus: index > last ? .gestureStep(last) : nil, words: pattern.summary)
     }
 }
 
@@ -326,6 +373,18 @@ struct PhoneSettingsAdjustment: Sendable {
             range: SettingsPolicy.sleepFadeOutDuration.range,
             step: 1,
             words: { PlaybackSettingsView.fadeOutText($0) }
+        )
+    }
+
+    /// "Gesture time window" (FR98): the time the restart gesture's whole sequence may take, 0.5 to 10 seconds, in the
+    /// half seconds of the Mac's slider.
+    static var gestureWindow: PhoneSettingsAdjustment {
+        PhoneSettingsAdjustment(
+            label: MiscellaneousSettingsWording.timeWindowLabel,
+            hint: MiscellaneousSettingsWording.timeWindowExplanation,
+            range: SettingsPolicy.restartTimerGestureWindow.range,
+            step: 0.5,
+            words: { CountWording.secondsToTheTenth($0) }
         )
     }
 
@@ -567,6 +626,18 @@ struct PhoneSettingsSwitch: Sendable {
         return PhoneSettingsSwitch(title: wording.offTitle, hint: wording.offHint, showsHintAsCaption: true)
     }
 
+    /// The Mac's automatic refresh alert and hint.
+    static var feedAlert: PhoneSettingsSwitch {
+        PhoneSettingsSwitch(title: FeedSettingsWording.refreshAlert, hint: FeedSettingsWording.refreshAlertHint)
+    }
+
+    /// Include the refusal in the label even when VoiceOver hints are off.
+    static func feedNotifications(refused: Bool) -> PhoneSettingsSwitch {
+        let title = PhoneSettingsWording.backgroundNotifications
+        let label = refused ? SentenceWording.commaJoined([title, PhoneSettingsWording.notificationsOff]) : title
+        return PhoneSettingsSwitch(title: title, label: label, hint: FeedSettingsWording.notificationsHint)
+    }
+
     /// Under Feeds: the iPhone's own "Download on cellular" (FR53, phase F3).
     static var downloadFeedsOnCellular: PhoneSettingsSwitch {
         PhoneSettingsSwitch(
@@ -686,28 +757,30 @@ enum PhoneSettingsModel {
 
     // MARK: Fixed Lists
 
-    /// The units a text book can move by, in the Mac's order: every one.
-    static let textNavigationUnits: [SkipUnit] = SkipUnit.allCases
+    /// Settings includes Page for books that have pages. The reader filters
+    /// it again against the actual book.
+    static let textNavigationUnits = PhoneNavigationUnits.offered(isAudioBook: false, hasSeveralPages: true)
+    static let audioNavigationUnits = PhoneNavigationUnits.offered(isAudioBook: true, hasSeveralPages: true)
 
-    /// The units an audiobook can move by, in the Mac's order: every one but
-    /// Sentence and Paragraph, since an audiobook has no text to stop at (the
-    /// spec, under "Navigation unit").
-    static let audioNavigationUnits: [SkipUnit] = SkipUnit.allCases.filter { $0 != .sentence && $0 != .paragraph }
-
-    /// The unit the Navigation unit for text books row says and its sheet
-    /// marks: the one kept in `preferences`, as a text book with none of its
-    /// own takes it (`PhoneDefaults.navigationUnit`).
+    /// The two Settings rows and their four choices use the reader's defaults.
     @MainActor
-    static func textNavigationUnit(in preferences: UserDefaults) -> SkipUnit {
-        PhoneDefaults.navigationUnit(ownRawValue: nil, isAudio: false, offered: textNavigationUnits, in: preferences)
+    static func skipSteps(isAudio: Bool, secondary: Bool = false, in preferences: UserDefaults) -> PhoneSkipPair {
+        PhoneDefaults.skipPair(
+            isAudio: isAudio, offered: isAudio ? audioNavigationUnits : textNavigationUnits,
+            in: preferences, secondary: secondary
+        )
     }
 
-    /// The unit the Navigation unit for audiobooks row says and its sheet
-    /// marks: the one kept, as an audiobook with none of its own takes it, so
-    /// a kept unit it can't move by, such as Sentence, says its default.
+    /// The forward choice for text books.
+    @MainActor
+    static func textNavigationUnit(in preferences: UserDefaults) -> SkipUnit {
+        skipSteps(isAudio: false, in: preferences).forward
+    }
+
+    /// The forward choice for audiobooks.
     @MainActor
     static func audioNavigationUnit(in preferences: UserDefaults) -> SkipUnit {
-        PhoneDefaults.navigationUnit(ownRawValue: nil, isAudio: true, offered: audioNavigationUnits, in: preferences)
+        skipSteps(isAudio: true, in: preferences).forward
     }
 
     /// The Navigation unit for text books row's choices.
@@ -879,5 +952,89 @@ struct PhoneConvertedOriginals: Equatable, Sendable {
             }
             return total
         }
+    }
+}
+
+/// The phone has no type-to-select command. Offer the two orders the
+/// listener can hear and keep a Mac typing-only choice until order changes.
+extension SettingsViewModel {
+    var ignoresArticlesWhenSorting: Bool {
+        get { leadingArticles.sortsWithoutArticles }
+        set {
+            guard newValue != ignoresArticlesWhenSorting else { return }
+            leadingArticles = newValue ? .ignoredWhenTypingAndSorting : .partOfTitle
+        }
+    }
+}
+
+extension PhoneSettingsWording {
+    /// The title switch describes only what the phone can do.
+    static var ignoreArticles: String {
+        // Translators: iPhone Titles switch. Skip words such as The at the start of a book title when putting titles in order.
+        InterfaceText.line("phoneSettings.ignoreArticles", "Ignore leading articles when sorting")
+    }
+}
+
+/// The switch must agree with iOS, including after a trip to Settings.
+/// Only an explicit press may ask. An activation while the prompt closes
+/// must never replace its answer with an older read.
+@MainActor
+final class PhoneFeedPermission: ObservableObject {
+    @Published private(set) var authorization: FeedNotificationAuthorization?
+    @Published private(set) var asking = false
+    private var readID = UUID()
+
+    /// Whether this switch can deliver words with the stored preference.
+    func isOn(_ preference: Bool) -> Bool {
+        preference && authorization == .allowed
+    }
+
+    /// Observe without asking, even if config.json already says on.
+    func refresh(_ notifier: any FeedNotifying) async {
+        guard !asking else { return }
+        let id = UUID()
+        readID = id
+        let answer = await notifier.authorization()
+        if id == readID { authorization = answer }
+    }
+
+    /// The system prompt may close before VoiceOver finishes its landing.
+    /// Recheck each attempt without keeping the Settings screen alive.
+    func announceRefusal() {
+        guard authorization == .denied else { return }
+        PhoneAnnouncer.sayResult(PhoneSettingsWording.notificationsOff) { [weak self] in
+            self?.authorization == .denied
+        }
+    }
+
+    /// Save the setting only when the listener can receive notifications.
+    func enable(_ notifier: any FeedNotifying, save: (Bool) -> Void) async {
+        guard !asking else { return }
+        asking = true
+        readID = UUID()
+        let answer = await FeedArrivals.settingTurnedOn(notifier)
+        authorization = answer
+        save(answer == .allowed)
+        asking = false
+    }
+}
+
+extension PhoneSettingsWording {
+    /// The phone combines all feeds from one background check.
+    static var backgroundNotifications: String {
+        // Translators: Switch in Feeds. Turning it on may prompt for permission to send notifications while TextMouth is in the background.
+        InterfaceText.line("phoneFeed.backgroundNotifications", "Allow notifications about new episodes while TextMouth is in the background")
+    }
+
+    /// Spoken as part of the switch label and visible below the switch.
+    static var notificationsOff: String {
+        // Translators: A switch and caption in Feeds when iOS won't show notifications. Settings is the iPhone's Settings app.
+        InterfaceText.line("phoneFeed.notificationsOff", "Notifications for TextMouth are off in iPhone Settings.")
+    }
+
+    /// Direct link to the notification settings for this app.
+    static var openNotificationSettings: String {
+        // Translators: Button opening TextMouth's notification settings in the iPhone Settings app.
+        InterfaceText.line("phoneFeed.openNotificationSettings", "Open Notification Settings")
     }
 }

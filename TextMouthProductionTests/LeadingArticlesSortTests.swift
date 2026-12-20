@@ -137,8 +137,6 @@ final class LeadingArticlesSortTests: XCTestCase {
 
     // MARK: - The Library's Lists
 
-    // Mac only: the iPhone shows titles as written whatever the Mac's Leading articles setting holds (LibraryViewModel.leadingArticles).
-    #if os(macOS)
     /// A Library window's list follows the setting in the preferences store:
     /// as written, then without articles, the list derived again for the
     /// change; the second choice keeps the first's order; a search finds a
@@ -181,10 +179,7 @@ final class LeadingArticlesSortTests: XCTestCase {
         model.library.books[german].epubLanguage = "de"
         XCTAssertEqual(listed(), ["Gulliver's Travels", "The Hobbit", "Ivanhoe", "A Tale of Two Cities", "Die Verwandlung"])
     }
-    #endif
 
-    // Mac only: the iPhone shows titles as written whatever the Mac's Leading articles setting holds (LibraryViewModel.leadingArticles).
-    #if os(macOS)
     /// The Reading List keeps the order the user arranged in every choice,
     /// since it is never sorted, while its rows show titles as every other
     /// list's do: inverted in the third choice.
@@ -194,7 +189,7 @@ final class LeadingArticlesSortTests: XCTestCase {
         let books = ["The Hobbit", "Ivanhoe", "A Tale of Two Cities"].map { Self.book($0) }
         let model = LibraryViewModel(initializeServices: false)
         model.library = Library(books: books, folders: [])
-        model.library.readingList = ReadingList(bookIDs: [books[2].id, books[0].id, books[1].id])
+        model.library.readingList = ReadingList(bookIDs: (books.suffix(1) + books.prefix(2)).map(\.id))
         let readingList = LibraryLocation(category: .readingList, folderPath: "")
         let arranged = ["A Tale of Two Cities", "The Hobbit", "Ivanhoe"]
 
@@ -208,16 +203,13 @@ final class LeadingArticlesSortTests: XCTestCase {
         }
         XCTAssertEqual(shown, ["Tale of Two Cities, A", "Hobbit, The", "Ivanhoe"])
     }
-    #endif
 
-    // Mac only: the iPhone shows titles as written whatever the Mac's Leading articles setting holds (LibraryViewModel.leadingArticles).
-    #if os(macOS)
     /// The Books rotor lists the titles the rows show, in the list's order
     /// and for the book each row is: as written in the first two choices,
     /// "Hobbit, The" in the third, where the list is ordered by it. The
     /// window's rotor reads these entries, so a rotor that said the book's
     /// own title would fail here.
-    func testTheBooksRotorListsTheShownTitlesInTheListsOrder() {
+    func testTheBooksRotorListsTheShownTitlesInTheListsOrder() throws {
         let store = TextMouthRuntime.current.preferences
         preservePreferences([LeadingArticles.preference.key], in: store)
         let folder = "Shelf"
@@ -229,7 +221,7 @@ final class LeadingArticlesSortTests: XCTestCase {
         let location = LibraryLocation(category: .folders, folderPath: folder)
         model.library.folderSortSettings[location.sortSettingsKey] = FolderSortSetting(sortField: .title, sortAscending: true)
         let german = model.library.books.firstIndex { $0.title == "Die Verwandlung" }
-        model.library.books[german ?? 0].epubLanguage = "de"
+        model.library.books[try XCTUnwrap(german)].epubLanguage = "de"
 
         let expected: [LeadingArticles: [String]] = [
             .partOfTitle: ["A Tale of Two Cities", "Die Verwandlung", "Ivanhoe", "The Hobbit"],
@@ -244,7 +236,6 @@ final class LeadingArticlesSortTests: XCTestCase {
             XCTAssertEqual(entries.map(\.id), books.map(\.id), "\(choice): an entry is for its row's book")
         }
     }
-    #endif
 
     // MARK: - Fixtures
 

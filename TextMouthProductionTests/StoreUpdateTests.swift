@@ -400,6 +400,39 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertFalse(StoreFetch.isMissingFiles(world.second))
     }
 
+    /// A second device publishes another version while a stopped removal
+    /// has left the file marked away. Even after a failed fetch, only the
+    /// old version may be replaced. A local save goes to the next backup.
+    func testFetchAfterStoppedRemovalDistinguishesTheOldVersionFromALaterSave() async throws {
+        for edited in [false, true] {
+            let world = try await makeWorld()
+            var pointer = try XCTUnwrap(StoreFetch.pointer(in: world.second))
+            pointer.files = pointer.files.map { entry in
+                var entry = entry
+                if entry.path == Name.book { entry.onThisDevice = false }
+                return entry
+            }
+            try StoreFetch.write(pointer, in: world.second)
+            let remote = "The new shipping schedule arrived by post."
+            let local = "The noon sailing was cancelled."
+            let next = try nextVersion(world) { try self.write(remote, as: Name.book, in: $0) }
+            _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+            let blob = try XCTUnwrap(next.manifest.files.first { $0.path == Name.book }?.blob)
+            world.drive.setNotDownloaded(blob)
+            do {
+                try await world.fetch.fetch(package: world.second)
+                XCTFail("The old file was mistaken for a local edit")
+            } catch {
+                XCTAssertEqual(error as? SyncProblem, .notDownloaded(device: bookID.uuidString.lowercased()))
+            }
+            if edited { try write(local, as: Name.book, in: world.second) }
+            world.drive.setNotDownloaded(blob, false)
+            try await world.fetch.fetch(package: world.second)
+            XCTAssertEqual(text(of: Name.book, in: world.second), edited ? local : remote)
+            XCTAssertEqual(look(world.second, world, recorded: next.manifestName, held: next.manifestName), edited ? .changed : .unchanged)
+        }
+    }
+
     /// A placeholder only names the new version, and fetches nothing until it is asked to.
     func testAPlaceholderOnlyNamesTheNewVersion() async throws {
         let world = try await makeWorld()

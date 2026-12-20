@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// A screen pushed on the iPhone app's one navigation stack, whose root is the
@@ -43,5 +44,84 @@ enum PhoneRoute: Hashable, Sendable {
     /// is: not under the reader a result opened, which closed it.
     static func showsLibrarySearch(_ path: [PhoneRoute]) -> Bool {
         path.last == .librarySearch
+    }
+
+    /// Only the visible Library screen may handle a folder shortcut.
+    /// An empty folder path denotes the root, including its other views.
+    static func showsLibrary(at folder: String, on path: [PhoneRoute]) -> Bool {
+        folder.isEmpty ? path.isEmpty : path.last == .folder(path: folder)
+    }
+}
+
+/// The Mac records paths. On the phone, sync can replace a folder at
+/// the very same path while a Forward button is still on screen.
+final class PhoneFolderHistory: FolderNavigationHistory {
+    /// One identity per recorded visit, including nil for the root.
+    private var visited: [UUID?] = [nil]
+
+    /// A reader visit ends an arrival announcement even when returning
+    /// to exactly the same path. It does not change Forward history.
+    private var screen = UUID()
+
+    /// Check the visit and folder again after a push settles and before
+    /// any retry. Returning to the same path starts another visit.
+    @MainActor
+    func arrivalIsCurrent(at path: String) -> @MainActor () -> Bool {
+        let arrival = screen
+        return { [weak self] in
+            guard let self, self.screen == arrival, self.currentPath == path,
+                  self.visited.indices.contains(self.index), let id = self.visited[self.index] else { return false }
+            return self.folders.contains { $0.id == id && $0.fullPath == path }
+        }
+    }
+
+    /// A removed folder must hide Forward even when the current view
+    /// lists no folders and its book rows have not changed.
+    @Published private(set) var folders: [BookFolder] = []
+
+    /// Ignore reading-position checkpoints and other book-only changes.
+    @MainActor
+    func observeFolders(in library: LibraryViewModel) {
+        library.$library.map(\.folders).removeDuplicates().assign(to: &$folders)
+    }
+
+    /// Follow the stack itself. A back swipe, the Back menu jumping several
+    /// levels, and an escape dismissing a folder all change the same path.
+    /// Settings, the reader and Search Library are never folder visits.
+    func followStack(from old: [PhoneRoute], to new: [PhoneRoute]) {
+        guard old != new else { return }
+        screen = UUID()
+        let shared = zip(old, new).prefix { $0 == $1 }.count
+        for route in old.dropFirst(shared).reversed() {
+            if case .folder = route, let path = goBack() {
+                // Acknowledge each individual pop, just as the Mac does
+                // when the current path changes after a Back command.
+                recordVisit(to: path)
+            }
+        }
+        for route in new.dropFirst(shared) {
+            guard case .folder(let path) = route else { continue }
+            let fresh = !isNavigating
+            recordVisit(to: path, pushedScreen: true)
+            if fresh {
+                // Branching by hand also drops the old forward identities.
+                if index < visited.count { visited.removeSubrange(index...) }
+                visited.append(folders.first { $0.fullPath == path }?.id)
+            }
+        }
+    }
+
+    /// Both the path and the identity must still describe the same visit.
+    var forwardID: UUID? {
+        guard canGoForward, visited.indices.contains(index + 1),
+              let id = visited[index + 1] else { return nil }
+        let next = history[index + 1]
+        return folders.contains { $0.id == id && $0.fullPath == next } ? id : nil
+    }
+
+    /// A stale button cannot take a second step or follow a replacement.
+    func takeForward(_ expected: UUID?, from step: Int) -> PhoneRoute? {
+        guard step == index, !isNavigating, let expected, forwardID == expected, let path = goForward() else { return nil }
+        return .folder(path: path)
     }
 }

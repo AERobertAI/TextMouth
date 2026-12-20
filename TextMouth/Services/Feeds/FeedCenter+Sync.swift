@@ -100,6 +100,11 @@ extension FeedCenter {
             return true
         }
         if lands(\.feedURL) { store.update(feed.id) { $0.feed.feedURL = feed.feedURL } }
+        // A refresh may have landed between projection and application.
+        // Union with the live record, and never cross a competing redirect.
+        if let items = feed.seenItemDigests, store.record(of: feed.id)?.feed.feedURL == feed.feedURL {
+            store.update(feed.id) { $0.feed.rememberItems(items) }
+        }
         if lands(\.folderID) { setFolder(feed.folderID, of: feed.id) }
         if lands(\.itemPolicyOverride) {
             // Not through `setItemPolicy`: its quiet time is for a number being typed, and its

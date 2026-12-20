@@ -1719,7 +1719,9 @@ targets:
       - TextMouthProductionTests/LibrarySearchTextStoreTests.swift
       - TextMouthProductionTests/LibraryViewDefinitionListTests.swift
       - TextMouthProductionTests/LibraryViewDefinitionTests.swift
+      - TextMouthProductionTests/LibraryViewEditorTests.swift
       - TextMouthProductionTests/LibraryViewFilterEvaluatorTests.swift
+      - TextMouthProductionTests/LibraryViewsSettingsTests.swift
       - TextMouthProductionTests/ListNeighborsTests.swift
       - TextMouthProductionTests/ListeningDayKeyMigrationTests.swift
       - TextMouthProductionTests/LogLocationTests.swift
@@ -1787,6 +1789,7 @@ targets:
       - TextMouthProductionTests/PhoneIndexRecoveryTests.swift
       - TextMouthProductionTests/PhoneLaunchRequestTests.swift
       - TextMouthProductionTests/PhoneLibraryChoicesTests.swift
+      - TextMouthProductionTests/PhoneLibraryEditTests.swift
       - TextMouthProductionTests/PhoneLibraryOfferTests.swift
       - TextMouthProductionTests/PhoneLibraryRowsTests.swift
       - TextMouthProductionTests/PhoneLibrarySearchTests.swift

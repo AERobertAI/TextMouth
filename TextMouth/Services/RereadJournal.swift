@@ -24,10 +24,8 @@ import TextMouthParsers
 /// So the journal is written before content.md is replaced and removed once
 /// the record is, or once the re-read has put everything back. A launch that
 /// finds one (`leftovers(in:)`) asks the book's record which side of the
-/// commit the stop fell on (`recover(_:access:)`): a record that describes
-/// the content.md there is whole, and only the journal goes; otherwise the
-/// text and its index are put back as they were, so the book is as it was
-/// before the re-read. Either way the book is never left half read again.
+/// commit the stop fell on. Only an uncommitted write of our own is
+/// undone. An editor may have saved another text since the stop.
 struct RereadJournal: Sendable {
     /// The name of the record inside a journal's folder. It is written last,
     /// so a folder without it was never finished, and nothing had been
@@ -54,8 +52,8 @@ struct RereadJournal: Sendable {
         var text: PackageFileBeforeInstall.Aside
         /// contentIndex.json as it was.
         var index: PackageFileBeforeInstall.Aside
-        /// The text a batch intended to install. Older journals and single-book
-        /// encoding changes do not carry this field.
+        /// Digest of the intended content.md. Keep the original batch key on
+        /// disk. Older single-book journals have no digest.
         var batchDigest: String?
     }
 
@@ -74,15 +72,13 @@ struct RereadJournal: Sendable {
     /// Keeps `text` and `index`, `book`'s content.md and contentIndex.json as
     /// a re-read found them, in a new folder of its own in `folder` (made,
     /// with `folder`, as needed), and writes the record last. A failure
-    /// removes the new folder before it throws. A batch supplies the digest
-    /// of its intended write and reports the original error itself.
-    /// - Throws: `NotBegun` when either file could not be kept: it was only
-    ///   in the cloud or unreadable, or the journal could not be written.
+    /// removes the new folder before it throws. Every writer supplies the
+    /// digest of the bytes it is about to install.
     static func begin(
         for book: Book,
         text: PackageFileBeforeInstall,
         index: PackageFileBeforeInstall,
-        batchDigest: String? = nil,
+        batchDigest: String,
         in folder: URL = MachineLocalPaths.rereadJournals
     ) throws -> RereadJournal {
         let name = "\(book.id.uuidString) \(UUID().uuidString)"
@@ -102,14 +98,7 @@ struct RereadJournal: Sendable {
         } catch {
             try? fileManager.removeItem(at: journalFolder)
             inUse.withLock { _ = $0.remove(name) }
-            // A batch reports the original problem once through TEXT_CACHE_FAILED.
-            if batchDigest != nil { throw error }
-            // By its domain and code: an error's own words can name a folder by its absolute path.
-            let failure = error as NSError
-            DiagnosticLog.event(
-                .storage, "\(logTag): \(book.title): not begun, error \(failure.code) in \(failure.domain)"
-            )
-            throw NotBegun()
+            throw error
         }
     }
 
@@ -165,15 +154,14 @@ struct RereadJournal: Sendable {
 
     /// What a launch made of a journal a stop left (`recover(_:access:)`).
     enum Recovery: Equatable, Sendable {
-        /// The record describes content.md, or a later save superseded
-        /// the batch write. Only the journal went.
+        /// The record describes content.md, or the text may be a later save.
+        /// Any distinct earlier text needed for recovery was kept beside it.
         case whole
         /// The text and its index were put back as they were before the
         /// re-read, and the journal went.
         case putBack
-        /// Nothing was done, and the journal stays for a later launch: the
-        /// book's text or record is only in the cloud, or a file could not
-        /// be put back.
+        /// The journal stays for a later launch because a file could not
+        /// be read, kept or put back.
         case left
     }
 
@@ -183,21 +171,12 @@ struct RereadJournal: Sendable {
     /// Settles this journal, which a stop left, for `book`, the row of its
     /// book with its paths in the data directory in use now.
     ///
-    /// The record decides which side of the commit the stop fell on, since
-    /// the record is the last of the three files a re-read writes: when the
-    /// fingerprint it keeps of content.md is that of the content.md there,
-    /// the book is whole, with the new reading or with nothing replaced, and
-    /// only the journal goes. Otherwise content.md holds a reading the
-    /// record never took: it and contentIndex.json are put back, bytes and
-    /// times, so the record describes them again, as before the re-read.
-    /// The copies of the old text a rebuild kept for the book's places since
-    /// the journal began go too (`PlaceSnapshot`): the places still stand in
-    /// the text put back, and must not be moved to a text that is gone. So
-    /// does the reading text this device kept for the book.
-    ///
-    /// Nothing is downloaded: with the text or the record only in the cloud,
-    /// the journal stays. Putting back is safe to do twice, so a stop during
-    /// a recovery is finished by the next.
+    /// A matching record settles the journal. Otherwise undo only the
+    /// journaled write, or restore missing text. With a different text or
+    /// no digest to identify our write, preserve both versions and leave
+    /// the places for the usual edit recovery. A failed copy must leave
+    /// the journal intact for another launch.
+    @MainActor
     func recover(_ book: Book, access: MaintenanceFileAccess) -> Recovery {
         do {
             try access.requireOnThisMac(book, reading: [.textCache, .record])
@@ -205,25 +184,41 @@ struct RereadJournal: Sendable {
             return .left
         }
         let cacheURL = MarkdownCacheService.cacheURL(for: book)
-        let recorded = (try? BookInfo.load(from: book.tmbDirectory))?.state.textCacheFingerprint?.cache.digest
-        let current = try? access.read(cacheURL) { try access.hasher.digestOfFile(cacheURL) }
-        if let recorded, recorded == current {
+        let recordURL = TextMouthPaths.bookInfoPath(in: book.tmbDirectory)
+        // A batch may be creating a book's first record. A record that
+        // exists but cannot be read may already describe a committed write.
+        let info = try? access.read(recordURL) { try BookInfo.load(from: book.tmbDirectory) }
+        guard info != nil || access.presence(of: recordURL) == .absent else { return .left }
+        let stamp = FileStamp(of: cacheURL)
+        let current = try? access.hasher.digestOfFile(cacheURL)
+        if let current, current == info?.state.textCacheFingerprint?.cache.digest {
             finish()
             return .whole
         }
-        // An editor can save after the app stopped. Only undo the bytes this
-        // batch wrote. If we cannot inspect them, keep the journal for later.
-        if let intended = record.batchDigest, access.presence(of: cacheURL) == .present {
-            guard let current else { return .left }
-            if current != intended {
+        // A refused read is not evidence that the text is missing.
+        guard current != nil || access.presence(of: cacheURL) == .absent else { return .left }
+        do {
+            let text = try PackageFileBeforeInstall(cacheURL, from: record.text, in: folder)
+            if let current, current != record.batchDigest {
+                // A stop before the write can leave the earlier text itself.
+                // Edit Text also reuses a copy already made before the re-read.
+                if let earlier = text.keptBytes, access.hasher.digestOfData(earlier) != current {
+                    guard let copy = BookTextEditSessions.keepCopy(of: cacheURL, bytes: earlier) else { return .left }
+                    DiagnosticLog.event(
+                        .storage, "\(Self.logTag): \(book.title): left the current text in place, earlier text kept as \(copy.lastPathComponent)"
+                    )
+                    VoiceOverAnnouncer.announce(SentenceWording.labelled(book.title, BookTextEditWording.earlierTextKept(copy)))
+                }
                 finish()
                 return .whole
             }
-        }
-        do {
+            // Restore the index first. Until the text matches the record the
+            // next launch can still tell a stop here needs another attempt.
             let indexURL = TextMouthPaths.contentIndexPath(in: book.tmbDirectory)
-            try PackageFileBeforeInstall(cacheURL, from: record.text, in: folder).putBackWhateverIsThere()
             try PackageFileBeforeInstall(indexURL, from: record.index, in: folder).putBackWhateverIsThere()
+            // An editor may have saved even while the index was being restored.
+            guard FileStamp(of: cacheURL) == stamp else { return .left }
+            try text.putBackWhateverIsThere()
         } catch {
             let failure = error as NSError
             DiagnosticLog.event(
@@ -284,7 +279,7 @@ struct RereadJournal: Sendable {
 extension LibraryViewModel {
     /// Settles the re-reads a stop left half-way (`RereadJournal`), before
     /// any other launch pass, or any reader, looks at a book's text: each
-    /// book is whole already, or has its text put back as it was. It runs on
+    /// book keeps a later save or has its interrupted write undone. It runs on
     /// the calling thread, the main actor's at launch, since it must end
     /// before anything else reads the book; with no journal, as at nearly
     /// every launch, it only lists one folder of this device's own. A

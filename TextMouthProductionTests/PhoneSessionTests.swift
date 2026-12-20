@@ -242,6 +242,34 @@ final class PhoneSessionTests: XCTestCase {
         XCTAssertTrue(pair.session.reader === pair.second)
     }
 
+    /// A checked book may still be playing behind another one. The
+    /// shared removal owns the only close, after Edit Mode validates.
+    func testEditModeClosesOnlyTheConfirmedReaderOnce() throws {
+        let pair = try makePlayingPair("PhoneEditDelete")
+        let library = pair.world.library
+        let rows = PhoneLibraryFixture.rows(of: library, at: LibraryLocation(category: .allItems, folderPath: ""))
+        rows.toggleEditing(selecting: pair.firstBook.id)
+        let books = try XCTUnwrap(rows.editBar?.selected)
+        let request = rows.removalQuestion(for: books, syncIsOn: false)
+        var closed: [UUID] = []
+        let close = library.readerCloser
+        library.readerCloser = { id in
+            closed.append(id)
+            close(id)
+        }
+        defer { library.readerCloser = close }
+        let result = rows.removeConfirmed(request, syncIsOn: false) { chosen in
+            XCTAssertFalse(pair.first.hasClosed)
+            return library.removeBooksAndDeleteReturningOutcome(chosen) { _ in
+                XCTAssertTrue(pair.first.hasClosed)
+            }
+        }
+        XCTAssertTrue(result.succeeded)
+        XCTAssertEqual(closed, [pair.firstBook.id])
+        XCTAssertFalse(pair.second.hasClosed)
+        XCTAssertNil(rows.editSelection)
+    }
+
     /// Delete Everything closes every book open from the folder, the one on
     /// screen and the one playing behind it.
     func testDeletingAFolderClosesTheBooksOpenFromIt() throws {

@@ -134,6 +134,16 @@ final class SyncSettingsModel: ObservableObject {
     /// Says `sentence` as the section's message, announced.
     func say(_ sentence: String) {
         message = sentence
+        #if os(iOS)
+        // Keep picker refusals until heard, while this is still the
+        // section's message. Waiting for files is only progress.
+        if sentence != SyncWording.waitingForFiles {
+            VoiceOverAnnouncer.results.say(sentence, isCurrent: { [weak self] in
+                ListenerPlace.current != .away && self?.message == sentence
+            })
+            return
+        }
+        #endif
         VoiceOverAnnouncer.announce(sentence)
     }
 

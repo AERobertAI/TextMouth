@@ -812,6 +812,87 @@ final class BookInfoRereadModelTests: XCTestCase {
         XCTAssertEqual(journalCount(of: book), 0, "a re-read that ends leaves no journal")
     }
 
+    /// Leave the new reading beside the old record, as a quit before the index write does.
+    private func stoppedEncodingChange(_ book: Book, in library: LibraryViewModel) async throws -> RereadJournal {
+        let text = try contentMD(of: book)
+        let record = try recordBytes(of: book)
+        stopRereads(of: book, at: .textWritten)
+        _ = await library.readTextAgain(bookID: book.id, choosing: .textEncoding(.encoding("koi8-r")))
+        XCTAssertNotEqual(try contentMD(of: book), text)
+        XCTAssertEqual(try recordBytes(of: book), record)
+        relaunchAfterAStop()
+        return try XCTUnwrap(RereadJournal.leftovers().first { $0.record.bookID == book.id })
+    }
+
+    /// An editor saved after the stop. Recovery keeps that save in place, names
+    /// the earlier text once and leaves the record for normal edit detection.
+    func testStoppedRereadKeepsALaterSaveAndNamesTheEarlierText() async throws {
+        let book = try makeRussianTextBook()
+        let library = makeLibrary(with: [book])
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let earlier = try contentMD(of: book)
+        let record = try recordBytes(of: book)
+        let journal = try await stoppedEncodingChange(book, in: library)
+        XCTAssertEqual(journal.record.batchDigest, try FingerprintHasher.md5.digestOfFile(cache))
+        let edit = Data("The ferry leaves at half past seven.".utf8)
+        try edit.write(to: cache, options: .atomic)
+
+        let said = await heard {
+            XCTAssertEqual(library.settleStoppedRereads(), [.whole])
+            XCTAssertEqual(library.settleStoppedRereads(), [])
+        }
+        XCTAssertEqual(try contentMD(of: book), edit)
+        XCTAssertEqual(try recordBytes(of: book), record)
+        let copies = LibraryIndexQuarantine.existingCopies(of: cache, marker: TextMouthPaths.keptTextCopyMarker)
+        XCTAssertEqual(copies.count, 1)
+        let copy = try XCTUnwrap(copies.first)
+        XCTAssertEqual(try Data(contentsOf: copy), earlier)
+        XCTAssertEqual(said, [SentenceWording.labelled(book.title, BookTextEditWording.earlierTextKept(copy))])
+    }
+
+    /// With no digest even the interrupted write might be a later save.
+    /// The old journal must decode, and both versions must survive.
+    func testStoppedRereadWithoutADigestKeepsBothTexts() async throws {
+        let book = try makeRussianTextBook()
+        let library = makeLibrary(with: [book])
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let earlier = try contentMD(of: book)
+        let journal = try await stoppedEncodingChange(book, in: library)
+        let unknown = try contentMD(of: book)
+        var legacy = journal.record
+        legacy.batchDigest = nil
+        let file = journal.folder.appendingPathComponent(RereadJournal.recordFileName)
+        try JSONEncoder().encode(legacy).write(to: file, options: .atomic)
+
+        _ = await heard { XCTAssertEqual(library.settleStoppedRereads(), [.whole]) }
+        XCTAssertEqual(try contentMD(of: book), unknown)
+        let copies = LibraryIndexQuarantine.existingCopies(of: cache, marker: TextMouthPaths.keptTextCopyMarker)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(copies.first)), earlier)
+        XCTAssertEqual(journalCount(of: book), 0)
+    }
+
+    /// A failure putting the index back must leave the interrupted text in
+    /// place. Otherwise the next launch sees the old record match and quits.
+    func testStoppedRereadCanRetryAnIndexRestore() async throws {
+        let book = try makeRussianTextBook()
+        let library = makeLibrary(with: [book])
+        let earlier = try contentMD(of: book)
+        let index = try indexBytes(of: book)
+        let journal = try await stoppedEncodingChange(book, in: library)
+        let interrupted = try contentMD(of: book)
+        try Data("{}".utf8).write(to: TextMouthPaths.contentIndexPath(in: book.tmbDirectory))
+        let saved = journal.folder.appendingPathComponent(journal.record.index.name)
+        let unavailable = saved.appendingPathExtension("unavailable")
+        try FileManager.default.moveItem(at: saved, to: unavailable)
+        XCTAssertEqual(library.settleStoppedRereads(), [.left])
+        XCTAssertEqual(try contentMD(of: book), interrupted)
+
+        try FileManager.default.moveItem(at: unavailable, to: saved)
+        XCTAssertEqual(library.settleStoppedRereads(), [.putBack])
+        XCTAssertEqual(try indexBytes(of: book), index)
+        XCTAssertEqual(try contentMD(of: book), earlier)
+    }
+
     /// A braille book's re-read with another braille code, stopped half-way,
     /// is put back the same way: the text reads as the old code read it, the
     /// record still names the old code, and the places stand at their words.

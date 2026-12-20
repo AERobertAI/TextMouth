@@ -46,10 +46,14 @@ enum PhoneLibrarySections {
 
     /// `books` divided into runs of neighbors filed under the same letter of
     /// their title or author, as `field` sorts them, in their order.
-    static func letterRuns(of books: [Book], sortedBy field: LibrarySortField) -> [(letter: String, books: [Book])] {
+    static func letterRuns(
+        of books: [Book], sortedBy field: LibrarySortField, articles: LeadingArticles = .partOfTitle
+    ) -> [(letter: String, books: [Book])] {
         var runs: [(letter: String, books: [Book])] = []
         for book in books {
-            let filed = Self.letter(of: field == .author ? book.author : book.title)
+            // File by the sort key, even when the inverted title opens with punctuation.
+            let key = field == .author ? book.author : articles.sortKey(of: book.title, language: book.epubLanguage)
+            let filed = Self.letter(of: key)
             if let last = runs.indices.last, runs[last].letter == filed {
                 runs[last].books.append(book)
             } else {

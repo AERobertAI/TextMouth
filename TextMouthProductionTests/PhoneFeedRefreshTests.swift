@@ -1,14 +1,75 @@
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The iPhone's refresh of every feed in the background (FR53, phase F2), as
 /// plain logic: what is asked of the system's scheduler and when, and one run
 /// of the task with a stand-in for the system's own, to its end or to the
 /// moment the system says its time is up. Nothing here reaches the system's
-/// scheduler, the network, or a clock: each wait is a gate the test opens.
+/// scheduler or network. Only the receipt deadline uses a real clock.
 @MainActor
 final class PhoneFeedRefreshTests: XCTestCase {
+    /// A cloud exchange that outlasts the budget leaves the feed alone.
+    /// No real network or background scheduler is involved.
+    @MainActor
+    func testSlowReceiptsDeferTheCheck() async {
+        let slow = await PhoneFeedRefresh.receiptsReady(within: .milliseconds(10)) {
+            try? await Task.sleep(for: .seconds(10))
+        }
+        XCTAssertFalse(slow)
+        let ready = await PhoneFeedRefresh.receiptsReady {}
+        XCTAssertTrue(ready)
+    }
+
+    /// A listener's check can be joined by a scheduled one. A second
+    /// automatic caller must not announce the first caller's report again.
+    func testOnlyNewAutomaticReportsAreTakenOnce() throws {
+        var handled = Set<PhoneFeedAnnouncements.ItemKey>()
+        var report = FeedRefreshReport(feedID: UUID(), feedTitle: "Index", origin: .listener, outcome: .updated(newItemIDs: ["a"]))
+        var summary = FeedRefreshSummary(origin: .scheduled, reports: [report])
+        XCTAssertNil(PhoneFeedAnnouncements.take(summary, handled: &handled))
+        report.origin = .launch
+        report.outcome = .updated(newItemIDs: ["a", "a", "b"])
+        summary = FeedRefreshSummary(origin: .listener, reports: [report])
+        XCTAssertNil(PhoneFeedAnnouncements.take(summary, handled: &handled))
+        summary.origin = .launch
+        let first = try XCTUnwrap(PhoneFeedAnnouncements.take(summary, handled: &handled))
+        XCTAssertEqual(first.newItemCount, 2)
+        XCTAssertNil(PhoneFeedAnnouncements.take(summary, handled: &handled))
+    }
+
+    /// Single items open by identity. Several items name one feed, and
+    /// several feeds use one mixed summary in the active language.
+    func testNotificationGroupsAndRoutesWithoutAWindow() throws {
+        let id = UUID()
+        let date = Date(timeIntervalSince1970: 100)
+        let one = FeedArrival(feedID: id, feedTitle: "Atlas", count: 1, noun: .episode, latestTitle: "Maps", latestID: "private")
+        let other = FeedArrival(feedID: UUID(), feedTitle: "Notes", count: 3, noun: .article, latestTitle: "Trams")
+        let single = try XCTUnwrap(PhoneFeedAnnouncements.notification(for: [one], at: date))
+        XCTAssertEqual(single.title, "Atlas")
+        XCTAssertEqual(single.body, "New episode: “Maps”")
+        XCTAssertFalse(single.destination.values.contains("private"))
+        let target = try XCTUnwrap(PhoneFeedAnnouncements.Destination(info: single.destination))
+        let feed = Feed(id: id, feedURL: try XCTUnwrap(URL(string: "https://example.org")), folderID: UUID(), subscribedDate: date)
+        var item = FeedItem(id: "private", title: "Maps", firstSeen: date)
+        XCTAssertEqual(target.item(in: FeedRecord(feed: feed, items: [item])), item.id)
+        item.deletedDate = date
+        XCTAssertNil(target.item(in: FeedRecord(feed: feed, items: [item])))
+        let multi = try XCTUnwrap(PhoneFeedAnnouncements.notification(for: [one, other], at: date))
+        XCTAssertEqual(multi.title, "New Items")
+        XCTAssertEqual(multi.body, "Atlas: 1 new episode. Notes: 3 new articles.")
+        XCTAssertEqual(multi.destination, ["feed": id.uuidString])
+        let two = FeedArrival(feedID: id, feedTitle: "Atlas", count: 2, noun: .episode, latestTitle: "Maps", latestID: "private")
+        XCTAssertEqual(PhoneFeedAnnouncements.notification(for: [two], at: date)?.destination, ["feed": id.uuidString])
+        XCTAssertNil(PhoneFeedAnnouncements.notification(for: [], at: date))
+        let spanish = InterfaceLanguage.$scopedLanguage.withValue("es") {
+            PhoneFeedAnnouncements.notification(for: [two, other], at: date)
+        }
+        XCTAssertNotEqual(spanish?.title, multi.title)
+        XCTAssertTrue(spanish?.body.contains("episodios") == true)
+    }
+
     /// What a test's closures did, in order, kept on the main actor where they run.
     @MainActor
     private final class Steps {

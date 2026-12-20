@@ -31,11 +31,15 @@ final class PhoneAppModel: ObservableObject {
     /// The life cycle, which the scene delegate calls and each slice joins.
     let lifeCycle = PhoneLifeCycle()
 
+    /// One trail for the lifetime of this stack, shared by all folder screens.
+    let folderHistory = PhoneFolderHistory()
+
     /// The screens pushed over the Library, which `NavigationStack(path:)`
     /// binds to. A Back or a scrub off the reader's screen tells the session
     /// (`PhoneSession.leaveReader()`), wherever the change came from.
     @Published var path: [PhoneRoute] = [] {
         didSet {
+            folderHistory.followStack(from: oldValue, to: path)
             if PhoneRoute.showsReader(oldValue), !PhoneRoute.showsReader(path) {
                 session.leaveReader()
             }
@@ -89,6 +93,7 @@ final class PhoneAppModel: ObservableObject {
         self.settings = settings
         self.soundEffects = soundEffects
         self.session = session
+        folderHistory.observeFolders(in: library)
         PhoneDefaults.apply(to: settings, config: config)
 
         // Work that should finish when TextMouth leaves the screen is held

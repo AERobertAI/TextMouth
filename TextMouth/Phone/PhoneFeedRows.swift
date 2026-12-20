@@ -11,6 +11,10 @@ import TextMouthParsers
 /// its sheet still covers it, and VoiceOver's focus can't be sent under a
 /// sheet. So such a request waits (`awaitsSheet`) until the sheet says it has
 /// closed (`afterSheetClosed(moved:)`): on that state, never on a delay.
+///
+/// The Library keeps the row it left for another screen as a request too, and
+/// on return asks it for a row (`rowOnReturn(in:)`): an episode's row may have
+/// changed its identity while the reader covered the list.
 struct PhoneFeedFocusRequest: Equatable, Sendable {
     /// The row the command was run from.
     let row: PhoneRowID
@@ -38,6 +42,29 @@ struct PhoneFeedFocusRequest: Equatable, Sendable {
         guard !awaitsSheet, !now.contains(row) else { return .waiting }
         let heir = successor.flatMap { now.contains($0) ? $0 : nil }
         return .focus(heir ?? PhoneListFocus.fallback(forGone: row, oldRows: oldRows, newRows: now, otherwise: nil))
+    }
+
+    /// The row for focus on returning to a list whose rows are now `now`: the row left while it is still listed, and
+    /// otherwise the one that follows it (`resolution(in:)`); nil when the list holds none to take it.
+    func rowOnReturn(in now: [PhoneRowID]) -> PhoneRowID? {
+        guard case .focus(let target) = resolution(in: now) else { return row }
+        return target
+    }
+
+    /// The request that returns focus to the book `bookID` once its reader, opened over a list whose rows are `rows`,
+    /// is left; nil when that list doesn't show the book.
+    ///
+    /// The book of a feed's episode or article has two rows, and the feed's folder lists one at a time: the book's own
+    /// while its download is here, and the item's (`itemRow`), before the download and once the book is in the library.
+    /// Whichever the list shows now, focus follows the book to the other if they have changed places by the return: the
+    /// item downloaded, or Move to Library… was chosen in the reader (FR101), or a rule of the feed deleted the download.
+    static func returning(toBook bookID: UUID, itemRow: PhoneRowID?, among rows: [PhoneRowID]) -> PhoneFeedFocusRequest? {
+        let bookRow = PhoneRowID.book(bookID)
+        if rows.contains(bookRow) {
+            return PhoneFeedFocusRequest(row: bookRow, successor: itemRow, oldRows: rows)
+        }
+        guard let itemRow, rows.contains(itemRow) else { return nil }
+        return PhoneFeedFocusRequest(row: itemRow, successor: bookRow, oldRows: rows)
     }
 
     /// The request once its command's sheet has closed: free to follow the row when the sheet did its work (`moved`),
@@ -241,6 +268,7 @@ enum PhoneFeedRows {
         at location: LibraryLocation,
         subfolders: [BookFolder],
         books: [Book],
+        articles: LeadingArticles,
         in library: LibraryViewModel,
         feedFolders: LibraryFeedFolders,
         wordsPerMinute: Double,
@@ -249,11 +277,11 @@ enum PhoneFeedRows {
     ) -> Gathered {
         let center = feedFolders.center
         var gathered = Gathered()
-        gathered.feeds = LibraryFeedsSectionRows.rows(at: location, center: center)
+        gathered.feeds = LibraryFeedsSectionRows.rows(at: location, center: center, articles: articles)
         // Only the Folders view shows folders: a feed's folder whose feed the
         // Feeds section lists is left out, its row standing for it.
         gathered.folders = location.view.kind == .folders
-            ? feedFolders.folderRows(subfolders, at: location, bookCount: bookCount).shown
+            ? feedFolders.folderRows(subfolders, at: location, articles: articles, bookCount: bookCount).shown
             : []
         for folder in gathered.folders {
             if let feedID = feedFolders.feedID(inFolder: folder.id) {
@@ -271,7 +299,8 @@ enum PhoneFeedRows {
                 folderBooks: books,
                 search: "",
                 wordsPerMinute: wordsPerMinute,
-                defaultAudioSpeed: defaultAudioSpeed
+                defaultAudioSpeed: defaultAudioSpeed,
+                articles: articles
             )
             gathered.folder = FolderContents(feedID: feedID, listing: listing, summary: center.folderSummary(of: feedID, now: Date()))
         }

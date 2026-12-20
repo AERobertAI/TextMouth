@@ -136,6 +136,29 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         }
     }
 
+    /// A second attempt can change the error while VoiceOver is still
+    /// landing. The old error cannot describe the new attempt.
+    @MainActor
+    func testReturnedEditorDropsAChangedFailureBeforeSpeaking() {
+        let library = emptyLibrary()
+        let hub = PhoneNewFromTextHub()
+        let editor = NewFromTextModel(folderPath: folderPath)
+        editor.saveFailure = "Earlier failure."
+        let previous = PhoneAnnouncer.schedule
+        defer { PhoneAnnouncer.schedule = previous }
+        var post: (@MainActor @Sendable () -> Void)?
+        PhoneAnnouncer.schedule = { delay, work in
+            XCTAssertEqual(delay, VoiceOverAnnouncer.sheetOpeningDelay)
+            post = work
+        }
+        library.textDrafts.reopen(editor, from: nil, in: library)
+        library.textDrafts.present(in: hub, of: library)
+        XCTAssertNotNil(post)
+        editor.saveFailure = "Later failure."
+        let words = VoiceOverAnnouncer.collectingAnnouncements { post?() }
+        XCTAssertTrue(words.isEmpty)
+    }
+
     /// A file where the folder should be makes publishing fail even
     /// under a privileged test host. The editor says why, once. Retry
     /// without retyping anything.

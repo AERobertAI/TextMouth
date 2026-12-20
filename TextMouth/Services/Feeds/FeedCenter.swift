@@ -891,6 +891,12 @@ final class FeedCenter: ObservableObject {
         return await refresh(feedID)
     }
 
+    /// The iPhone lets an in-flight sync land its receipts before a check.
+    /// Engines outside the app, including tests, have no sync to consult.
+    var beforeAutomaticRefresh: (@MainActor (FeedRefreshOrigin) async -> Bool)?
+    /// Expiry may arrive during sync, before the refresher has a task to cancel.
+    private var refreshGeneration = UUID()
+
     // MARK: Refreshing
 
     /// Refreshes the feed `feedID` because the listener asked (Check Feed),
@@ -905,10 +911,23 @@ final class FeedCenter: ObservableObject {
     /// override to a choice of its own before it is refreshed (FR11).
     @discardableResult
     func refreshAll(origin: FeedRefreshOrigin = .listener) async -> FeedRefreshSummary {
+        let generation = refreshGeneration
         await store.loadRecordsInCloud()
+        if origin.isDiscretionary {
+            // Bring local records in before sync, or their receipts
+            // cannot land. Expiration can arrive during either await.
+            let skipped = FeedRefreshSummary(origin: origin, reports: [])
+            guard generation == refreshGeneration, !Task.isCancelled else { return skipped }
+            if let beforeAutomaticRefresh, !(await beforeAutomaticRefresh(origin)) { return skipped }
+            guard generation == refreshGeneration, !Task.isCancelled else { return skipped }
+        }
         moveKeptEntriesOverrides()
         let summary = await refresher.refreshAll(origin: origin)
-        events.send(.refreshedAll(summary))
+        // A cancelled background run may still return partial reports.
+        // Do not start a new delivery after the expiration handler.
+        if !origin.isDiscretionary || (generation == refreshGeneration && !Task.isCancelled) {
+            events.send(.refreshedAll(summary))
+        }
         return summary
     }
 
@@ -923,6 +942,7 @@ final class FeedCenter: ObservableObject {
     @discardableResult
     func refreshInBackground() async -> Bool {
         guard hasStarted else { return false }
+        let generation = refreshGeneration
         if let startWork {
             let refreshesAtLaunch = environment.worksOnItsOwn && settings.refreshAtLaunch
             await startWork.value
@@ -930,6 +950,7 @@ final class FeedCenter: ObservableObject {
                 return true
             }
         }
+        guard generation == refreshGeneration, !Task.isCancelled else { return false }
         await refreshAll(origin: .scheduled)
         return true
     }
@@ -937,6 +958,7 @@ final class FeedCenter: ObservableObject {
     /// Cuts the refreshes under way short (`FeedRefresher.cutShort()`), as
     /// when the system ends the time it gave a refresh in the background.
     func cutRefreshShort() {
+        refreshGeneration = UUID()
         refresher.cutShort()
     }
 
