@@ -44,12 +44,13 @@ struct PhoneLibraryEdit {
         EditModeBar.accessibilityLabel(selectedCount: selected.count, totalCount: listedBooks.count)
     }
 
-    /// `label` with the count after it: what VoiceOver calls the two buttons that show even at the end of a long list.
+    /// `label` with the count after it, as in "Book Actions, 2 of 40 selected": what VoiceOver calls the two buttons that
+    /// show even at the end of a long list.
     /// The count can't be their value, since SwiftUI hands a toolbar button's label on to UIKit but not its value
     /// (Book Actions had an empty one in iOS 27's simulator, December 20, 2026). The Sort button's label ends in its order
     /// for the same reason.
     func counted(_ label: String) -> String {
-        SentenceWording.commaJoined([label, count])
+        SentenceWording.commaJoined([label, LibrarySubviewWording.selectedOf(selected: selected.count, total: listedBooks.count)])
     }
 
     /// Select All becomes Deselect All only on a nonempty, fully checked list.

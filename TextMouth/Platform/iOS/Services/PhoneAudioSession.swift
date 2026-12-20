@@ -185,14 +185,9 @@ final class PhoneAudioSession {
         ))
         // Each publisher tells as its value is about to change, so the commands
         // are read a turn later, on the main queue, when the change is in.
-        let units = Publishers.Merge3(
+        let units = Publishers.Merge(
             reader.$book.map { _ in () },
-            reader.settingsViewModel.objectWillChange.map { _ in () },
-            // Settings keeps each kind's unit in the preferences, not in the
-            // settings model, so a change there is heard here.
-            NotificationCenter.default
-                .publisher(for: UserDefaults.didChangeNotification, object: TextMouthRuntime.current.preferences)
-                .map { _ in () }
+            reader.settingsViewModel.objectWillChange.map { _ in () }
         )
         .receive(on: DispatchQueue.main)
         .sink { [weak reader] in
@@ -622,9 +617,17 @@ private final class AttachedReader {
     /// Follows the reader's units for the lock screen's commands.
     let unitSubscription: AnyCancellable
 
+    /// Phone-specific steps live outside the settings model.
+    private let steps: PreferenceObserver
+
+    /// Unlike the publishers above, a preference reports after its write,
+    /// so the lock screen can read the new pair immediately.
     init(reader: ReaderViewModel, unitSubscription: AnyCancellable) {
         self.reader = reader
         self.unitSubscription = unitSubscription
+        steps = PreferenceObserver(keys: PhoneDefaults.remoteCommandKeys, in: TextMouthRuntime.current.preferences) { [weak reader] _ in
+            reader?.nowPlayingService.phoneRemoteCommandsMayHaveChanged()
+        }
     }
 }
 

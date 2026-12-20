@@ -210,8 +210,8 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - Limit: the probe gave the buttons explicit labels, so the unlabeled case was not observed.
     This is written in the helper's comment.
 - `PhoneSheetButtonPlacement` has no probe: no launch variable changes the placement, and `placement` is a computed property, `.topBarTrailing`, since `ToolbarItemPlacement` is not `Sendable` and a stored one is not concurrency-safe.
-- Not verified: the order on a phone with VoiceOver, since VoiceOver does not run in the simulator.
-  The simulator's tree is what the tests read.
+- This probe read the simulator's element tree.
+  To check what a listener hears, use the [VoiceOver tests on GitHub](../developer/testing-voiceover.md).
 - A related fix from the same round: a `Slider` in the Voice sheet is labeled by its label closure alone.
   A `.accessibilityLabel` on top of it made VoiceOver read "Speed, Speed", so the extra modifier was removed.
 
@@ -225,16 +225,20 @@ Search in Book on the iPhone is in [The iPhone reader](platforms-phone-reader.md
 
 Export on the iPhone (FR31, phase 1) is the shared `BookExportModel` under a sheet of its own; the model's hooks, the delivery, and the memory check are in [Exports on the iPhone](state/exports-iphone.md).
 
-- Two entry points open it:
-  - `PhoneLibraryOffer`'s `.export` command, "Export…" (`BookExportWording.commandTitle(count: 1)`), in a book's row after Move to Folder... as on the Mac;
-  - `PhoneReaderControl.export`, "Export this book", an item of Book Actions, which opens `PhoneReaderSheet.export` over the reader, so a speech refusal's report waits for it to close.
+- The Library opens Export from a book, a folder or the books checked in Edit Mode.
+  In the reader, Export this book is in Book Actions.
 - `PhoneExportSheet` is a `NavigationStack` over one `List`, its buttons placed by `PhoneSheetButton`.
   What it offers and says at each stage is decided in plain types the Mac's host tests: `PhoneExportOffer.kinds` (every kind), `Stage`, `content(stage:kindCount:)`, the `Bar`, the Stop row, the spoken audio and braille rows, `shareButton`, the card, and `folderRow(folderName:)`.
   The bar is Cancel, or Stop while exporting, or Close, then Export, called Share… while the list's first row, Share or save (FR72), says Share; Close takes Stop's place while the spoken audio file is made for a folder, and Export is dimmed while another export runs.
   Every word is the Mac's (`BookExportWording`), except the memory sentence (`PhoneExportWording`).
-- Focus lands on the first kind `PhoneFocusPolicy.screenChangedDelay` after the books are listed.
-  It returns to the opener after a Convert to list, the Share or save choices, the folder picker, or an alert closes, and to the end's words after a share's share sheet (`returnFocus(to:)`, with `@AccessibilityFocusState`).
-  When the Stop row or the progress row goes, focus moves to the progress row while the export goes on, or to the end's words once it has ended; the move picks its row when it fires, since a quick file after the audio can end the export within the wait.
+- When the choices load, [VoiceOver starts](state/windows-sheets.md#where-voiceover-lands) on the first kind of file.
+  Edit Mode leaves the opening to iOS.
+  Closing a list of choices or the folder picker returns to its row.
+  Closing the share sheet returns to the result for an export made for sharing, or to Share… for files already saved.
+- When Close replaces Stop in the bar, the sheet asks for the Stop row.
+  With VoiceOver on, the words saying the sheet can close wait for a landing on that row.
+  If a focused row disappears, the request checks again which row has taken its place.
+  A short export can finish while VoiceOver is on its way to the progress row.
 - The folder row, drawn only for Save to a Folder, opens `fileImporter` for a folder, and `onCancellation` returns focus to the row, since a cancel never reaches `onCompletion`.
   `PhoneExportFolder.keep(_:in:)` keeps the choice (see [Exports on the iPhone](state/exports-iphone.md)).
 - While an export runs the sheet has `interactiveDismissDisabled`.
@@ -260,7 +264,7 @@ Export on the iPhone (FR31, phase 1) is the shared `BookExportModel` under a she
   - physical keyboard behavior with Quick Nav and Full Keyboard Access (see [Hardware keyboard routing](state/preferences-shortcuts.md#a-hardware-keyboard-on-iphone)),
   - the window passed through shared code, which is nil on iOS, since `PlatformApplication` names no key or main window.
 - The iOS app has a bundle identifier of its own, `com.textmouth.TextMouth.iOS`, so the question phase 0 left open is settled.
-- Everything that sounds or needs VoiceOver can be checked only on a phone, with the spec's hand-check list.
+- Check gestures and speech on a phone where the GitHub tests cannot reproduce them.
 - A change to shared code has a second check.
   Compile it for iOS with `make typecheck-ios`, and show it leaves the Mac as it was with `make mac-projection`, besides the hosted test suite, which tests the Mac only.
   Use the separate [test type-checks](../developer/testing-iphone.md) for the test bundles.

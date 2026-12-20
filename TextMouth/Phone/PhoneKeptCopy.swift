@@ -110,9 +110,12 @@ struct PhoneKeptCopy: Identifiable, Sendable {
         let data = try file.read(upToCount: PhoneFileEditorLimits.largestTextBytes + 1) ?? Data()
         try check(in: package)
         guard data.count == bytes else { throw CocoaError(.fileReadCorruptFile) }
-        // Restore the exact UTF-8, including any initial byte order mark.
-        // The interactive editor strips it for display.
-        return try MarkdownCacheService.cacheText(from: data, at: id)
+        // Restore the exact UTF-8, including any initial byte order mark,
+        // which Foundation's own decoding drops. The interactive editor
+        // strips it for display.
+        let text = String(decoding: data, as: UTF8.self)
+        guard Data(text.utf8) == data else { throw CocoaError(.fileReadCorruptFile) }
+        return text
     }
 
     /// Unlink just this name, never a directory tree or the active file.

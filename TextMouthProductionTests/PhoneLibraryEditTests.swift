@@ -18,7 +18,7 @@ final class PhoneLibraryEditTests: XCTestCase {
         XCTAssertNil(rows.editBar)
         rows.toggleEditing(selecting: book.id)
         XCTAssertEqual(rows.editBar?.count, "Edit mode, 1 of 1 book selected")
-        XCTAssertEqual(rows.editBar?.counted("Book Actions"), "Book Actions, Edit mode, 1 of 1 book selected")
+        XCTAssertEqual(rows.editBar?.counted("Book Actions"), "Book Actions, 1 of 1 selected")
         XCTAssertTrue(rows.toggleCheck(book.id))
         XCTAssertEqual(rows.editSelection, [])
         XCTAssertTrue(rows.toggleCheck(book.id))

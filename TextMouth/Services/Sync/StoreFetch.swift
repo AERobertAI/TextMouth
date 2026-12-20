@@ -298,6 +298,10 @@ struct StoreFetch: Sendable {
 
     /// A file's modification time in milliseconds, as a pointer records it; 0 when it can't be told.
     static func modified(_ url: URL) -> Int64 {
+        // A URL remembers the date it was last asked for, even once a
+        // download has put another file in that place.
+        var url = url
+        url.removeAllCachedResourceValues()
         let date = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
         return date.map { Int64($0.timeIntervalSince1970 * 1000) } ?? 0
     }

@@ -139,7 +139,7 @@ Each of the four closures is a one-line default or argument made into a closure 
     - LogsInFinder says so with `showingLogsInFinder`;
     - `FunctionKeyConstants+iOS` gives the 72 function-key constants NSEvent.h defines, with its values, so config.json's key names (pageDown, f5, and the rest) read the same.
   - VoiceOver:
-    - VoiceOverFocus and StandardVoiceOverFocus are hidden views;
+    - The iPhone implements [the shared focus rules](state/windows-sheets.md#where-voiceover-lands) in `VoiceOverLanding`.
     - VoiceOverAnnouncer posts `AccessibilityNotification.Announcement`, mapping the shared high and medium priorities to iOS's default and low to iOS's low (see [The announcement priorities on iOS](platforms-phone-interface.md));
     - `NSAccessibilityPriorityLevel` exists on iOS as an enum.
   - Text: ReadOnlyTextArea is a read-only, selectable `UITextView` with the Mac's label.
@@ -214,7 +214,7 @@ The iPhone interface is built from research/IOS-INTERFACE-SPEC-2026-11-07.md, in
 This section says how the code is put together.
 It describes the code main holds: the interface of branch `ios/lead-1108`, and the fixes of branch `ios/fix-c-1108`.
 The fixes are the sheet buttons ([PhoneSheetButton: where a sheet's buttons go](platforms-phone-interface.md)) and the full-contrast text ([PhoneTextStyle: the phone's text at full contrast](platforms-phone-interface.md)).
-The Search in Book of branch `ios/search-1109` (see [Search in Book](platforms-phone-reader.md)) is merged into main with 0.4.4, with the focus requests and `PhoneSession.closeBook(id:)`.
+The reader handles [Search in Book](platforms-phone-reader.md#search-in-book) and closing one book with `PhoneSession.closeBook(id:)`.
 
 ### The frame
 <!-- id: iphone-frame; keys: UIApplicationDelegate, scene delegate, magic tap, @main, life cycle, two readers; src: TextMouth/Platform/iOS/App/TextMouthAppDelegate.swift, TextMouth/Platform/iOS/App/TextMouthSceneDelegate.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouth/Phone/PhoneAppModel.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Phone/PhoneLifeCycle.swift, TextMouth/Phone/PhoneChapterNamingLifeCycle.swift, TextMouth/Phone/ReaderPhoneHooks.swift -->
@@ -283,9 +283,10 @@ The Search in Book of branch `ios/search-1109` (see [Search in Book](platforms-p
   - That initializer uses the unit in force when the phone has filled it in, and otherwise the Mac's shared skip units.
 - Without it, a text book's lock screen offered 15 seconds while each press moved one sentence.
   That breaks the spec's rule that the lock screen never promises 15 seconds and moves a heading.
-- The policy is read again when the book changes, when the settings model changes, and when the preferences change.
-  Settings keeps each kind's unit in the preferences, not in the settings model.
-  - `PhoneAudioSession.attach` merges the three and calls `phoneRemoteCommandsMayHaveChanged()`.
+- `PhoneAudioSession.attach` reads the policy a turn after the book or settings model announces a change, since both publish before the change.
+  For settings kept outside the model, `AttachedReader` uses a `PreferenceObserver` to call `phoneRemoteCommandsMayHaveChanged()` as soon as the new step is stored.
+  `PhoneDefaults.remoteCommandKeys` includes `phoneTextNavigationUnit` and `phoneAudioNavigationUnit` and each with "Forward" or "Backward" appended.
+  The second pair never sets a lock screen interval.
 - On the Mac the closure is nil, and the shared units apply as they did.
 
 ### The crash guard

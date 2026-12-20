@@ -4338,14 +4338,17 @@ enum FileImportService {
         /// Whether the package of `book`, one of the library's own, is gone from where its row says it is.
         func isAstray(_ book: Book) -> Bool {
             guard !book.tmbDirectoryName.isEmpty, !book.isFeedItem else { return false }
-            let expected = packagePlace(of: book, in: libraryDir)
-            // Maintenance treats other failures (including permission denied)
-            // as absent too. Only a missing entry allows a copy to take over.
-            guard access.presence(of: expected) == .absent else { return false }
-            return expected.withUnsafeFileSystemRepresentation { path in
-                guard let path else { return false }
-                var status = stat()
-                return lstat(path, &status) != 0 && errno == ENOENT
+            // One place in the whole library. A walk of a single folder in it
+            // (`libraryDirectory`) still finds its books in their own places.
+            return [packagePlace(of: book, in: libraryDir), book.tmbDirectory].allSatisfy { expected in
+                // Maintenance treats other failures (including permission denied)
+                // as absent too. Only a missing entry allows a copy to take over.
+                guard access.presence(of: expected) == .absent else { return false }
+                return expected.withUnsafeFileSystemRepresentation { path in
+                    guard let path else { return false }
+                    var status = stat()
+                    return lstat(path, &status) != 0 && errno == ENOENT
+                }
             }
         }
         // The packages of the rows kept unshown (V03), owned by those rows.
@@ -4385,10 +4388,12 @@ enum FileImportService {
                 // their own. The walk's level tells how many of the path's
                 // last parts are library folders, so the disk is asked only
                 // about a package found elsewhere.
+                var missing: Book?
                 if let rows = rowsByPackage[url.lastPathComponent] {
                     let folder = url.pathComponents.dropLast().suffix(enumerator.level - 1).joined(separator: "/")
                     guard !rows.contains(where: { library.books[$0].folderPath == folder }),
-                          rows.contains(where: { isAstray(library.books[$0]) }) else { continue }
+                          let astray = rows.first(where: { isAstray(library.books[$0]) }) else { continue }
+                    missing = library.books[astray]
                 }
 
                 // Skip if a kept row owns it: adopting it would show the
@@ -4402,7 +4407,7 @@ enum FileImportService {
                 // never answered: adopting it would keep a copy the listener
                 // never chose to keep. The launch's repair discards it once no
                 // question waits for it; one in the cloud decides nothing.
-                if passesOverUnansweredDuplicate(at: url, access: access, skips: skips, unanswered: unanswered) {
+                if passesOverUnansweredDuplicate(at: url, of: missing, access: access, skips: skips, unanswered: unanswered) {
                     continue
                 }
 
@@ -4414,7 +4419,7 @@ enum FileImportService {
                     orphan = found
                 } catch {
                     // Only a refusal: part of the package is in the cloud.
-                    skips?.record(package: url)
+                    skips?.record(package: url, of: missing)
                     continue
                 }
 
@@ -4518,9 +4523,11 @@ enum FileImportService {
     /// the cloud, another Mac sharing the library may still be asking that
     /// question, so it is counted in `skips` instead and decided at a launch
     /// that finds it here (FR02); a marker that cannot be looked for without
-    /// a download counts so too, as the record would.
+    /// a download counts so too, as the record would. `book` is the book
+    /// whose row names the package, if any, by which it is counted.
     private static func passesOverUnansweredDuplicate(
         at url: URL,
+        of book: Book?,
         access: MaintenanceFileAccess,
         skips: CloudSkips?,
         unanswered: UnansweredDuplicates?
@@ -4528,7 +4535,7 @@ enum FileImportService {
         let marker = DuplicateQuestionMarker.url(in: url)
         guard access.presence(of: marker) != .absent else { return false }
         if access.isInCloud(url) || access.isInCloud(marker) {
-            skips?.record(package: url)
+            skips?.record(package: url, of: book)
         } else {
             unanswered?.record(url)
         }

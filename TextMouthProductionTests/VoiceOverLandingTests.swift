@@ -64,7 +64,7 @@ final class VoiceOverLandingTests: XCTestCase {
         let segments = NSSegmentedControl(labels: ["Duration", "Level"], trackingMode: .selectOne, target: nil, action: nil)
         place.window.contentView?.addSubview(segments)
         func landing(on index: Int) throws -> (element: NSObject, at: VoiceOverArrival.Landing) {
-            let element = try XCTUnwrap(segments.cell?.accessibilityChildren()?[index] as? NSObject)
+            let element = try XCTUnwrap(segments.cell?.accessibilityChildren()?.dropFirst(index).first as? NSObject)
             return (element, VoiceOverLanding.position(element, target: place.marked, in: place.window))
         }
         let first = try landing(on: 0)

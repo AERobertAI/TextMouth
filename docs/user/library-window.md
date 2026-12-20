@@ -4,7 +4,7 @@
 Part of [TextMouth's documentation](../../README.md).
 
 ## On the iPhone
-<!-- id: library-window-iphone; keys: iPhone, iOS, Library screen, Actions rotor, Edit Mode, Folder Settings, parity; src: TextMouth/Models/RemovalWording.swift, TextMouth/Phone/PhoneFolderSheetModel.swift, TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Phone/PhoneReadingListOptions.swift, TextMouth/Platform/iOS/Views/Library/PhoneReadingListOptionsSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneFolderSettingsSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryEditBar.swift, TextMouth/Phone/PhoneLibraryEdit.swift, TextMouth/Phone/PhoneRoute.swift; status: incomplete; issues: B104 -->
+<!-- id: library-window-iphone; keys: iPhone, iOS, Library screen, Actions rotor, Edit Mode, Folder Settings, parity; src: TextMouth/Models/RemovalWording.swift, TextMouth/Phone/PhoneFolderSheetModel.swift, TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Phone/PhoneReadingListOptions.swift, TextMouth/Platform/iOS/Views/Library/PhoneReadingListOptionsSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneFolderSettingsSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryEditBar.swift, TextMouth/Phone/PhoneLibraryEdit.swift, TextMouth/Phone/PhoneRoute.swift -->
 
 - The iPhone's Library lists folders and books by the view you choose, and each row's commands are on VoiceOver's Actions rotor and in its context menu, one row at a time.
 - At the Reading List, the row after Library view is Reading List Options, whose value is the choice of When a book ends, as in "Reading List Options, Play the book below".
@@ -16,7 +16,7 @@ Part of [TextMouth's documentation](../../README.md).
   Each change takes effect at once.
   Only the Mac offers Open the next book in.
 - For a feed's folder, the button says "Feed settings for …" and the row action is Feed Settings; both open [Feed Info](feeds-on-iphone.md#feed-info-and-show-description).
-- If you opened either sheet from the bottom bar, Done can leave VoiceOver on Back (B104).
+- When you choose Done, TextMouth asks VoiceOver to return to the bottom button or the row you used to open the sheet.
 - To move by the books or the folders shown, turn VoiceOver's rotor to Books or Folders and swipe up or down.
 - To get a removed book back, choose Recover in [Recently Deleted](settings-storage.md#recently-deleted-on-the-iphone).
 - Before you delete a book, [check what happens on your Mac](syncing-on-iphone.md#saving-space-on-the-iphone).
@@ -31,7 +31,7 @@ In Edit Mode you select several books.
 Double tap a book to check it; VoiceOver reads a checked book as selected, with no tap to open it until you leave.
 Or choose Select, the action after Book Info, on a book's row, which enters Edit Mode with that book checked.
 Folders and feeds can't be checked, and a row offers only its information actions meanwhile.
-VoiceOver then calls the button "Exit edit mode" and adds the count, as in "Edit mode, 2 of 40 books selected".
+VoiceOver then calls the button "Exit edit mode" and adds how many books you checked, as in "2 of 40 selected".
 
 The bottom bar then has Select All (Deselect All once all are checked), the sort button, Move, and Book Actions, whose name also ends in the count.
 
