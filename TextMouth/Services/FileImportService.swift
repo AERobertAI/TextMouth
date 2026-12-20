@@ -1968,6 +1968,9 @@ enum FileImportService {
             guard !parsed.isStreaming else { throw PlaylistImportError.streaming }
             guard !parsed.listsOnlyWebAddresses else { throw PlaylistImportError.onlyWebAddresses }
             let (tracks, skipped) = distinctTracks(of: parsed.resolve(inFolder: folder))
+            #if os(iOS)
+            try PhoneImportRefusal.requireTracks(skipped)
+            #endif
             guard !tracks.isEmpty else { throw PlaylistImportError.noTrack(skipped: skipped) }
 
             let bookTitle = parsed.title ?? playlist.deletingPathExtension().lastPathComponent

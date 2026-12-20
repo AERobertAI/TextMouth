@@ -250,10 +250,15 @@ package struct CueSheetArrangement: Equatable, Sendable {
     ///   file TextMouth can import, as a playlist's import refuses one;
     ///   and `CueSheetError.timesPastAudio` when a track runs past the end
     ///   of its file as `measure` measures it.
-    package static func arranging(sheetAt sheetURL: URL, measure: Measure) throws -> CueSheetArrangement {
+    /// A caller with access only to selected files can refuse missing ones
+    /// before measuring any audio or substituting the generic no-audio error.
+    package static func arranging(
+        sheetAt sheetURL: URL, checkingFiles: ([M3UPlaylist.Skipped]) throws -> Void = { _ in }, measure: Measure
+    ) throws -> CueSheetArrangement {
         let sheet = try CueSheet.read(at: sheetURL)
         guard !sheet.tracks.isEmpty else { throw CueSheetError.noTracks }
         let made = sections(of: sheet, at: sheetURL, base: sheetURL.deletingLastPathComponent())
+        try checkingFiles(made.skipped)
         guard !made.segments.isEmpty else { throw CueSheetError.noAudio(skipped: made.skipped) }
         guard fits(made.segments, durations: measure(made.files)) else { throw CueSheetError.timesPastAudio }
         return CueSheetArrangement(

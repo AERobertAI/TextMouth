@@ -410,3 +410,41 @@ extension PhoneImportCopyTests {
         XCTAssertEqual(copies.map(\.lastPathComponent), ["list.pls", "list.xspf", "live.m3u8", "c.mp3"])
     }
 }
+
+extension PhoneImportCopyTests {
+    /// Reject missing tracks before an import stages a shortened book. Both
+    /// readers use the same advice and keep duplicates out of the count.
+    func testAnIncompleteListNamesTheGapAndBothWaysToRetry() throws {
+        let sandbox = try makeSandboxDirectory("PhoneMissingTracks")
+        let list = sandbox.appendingPathComponent("Parts.m3u")
+        let track = sandbox.appendingPathComponent("one.mp3")
+        let cue = sandbox.appendingPathComponent("Parts.cue")
+        try Data("one.mp3\none.mp3\ntwo.mp3\nthree.mp3".utf8).write(to: list)
+        try Data([1]).write(to: track)
+        try Data("FILE two.mp3 MP3\n TRACK 01 AUDIO\n INDEX 01 00:00:00".utf8).write(to: cue)
+        XCTAssertEqual(PhoneImportWording.starting([list, track]), "Importing 2 files")
+        let copies = try scratchCopies([list, track, cue], in: sandbox)
+        let copied = try XCTUnwrap(copies.first)
+        let sheet = try XCTUnwrap(copies.last)
+        let skipped = try M3UPlaylist.read(at: copied).resolve(inFolder: copied.deletingLastPathComponent()).skipped
+        XCTAssertThrowsError(try PhoneImportRefusal.requireTracks(skipped)) { error in
+            XCTAssertEqual(error as? PhoneImportRefusal, .missingTracks(count: 2, first: "two.mp3"))
+        }
+        XCTAssertNoThrow(try PhoneImportRefusal.requireTracks(skipped.filter { $0.reason == .listedBefore }))
+        XCTAssertThrowsError(try CueSheetArrangement.arranging(
+            sheetAt: sheet, checkingFiles: PhoneImportRefusal.requireTracks, measure: { _ in [:] }
+        )) { error in
+            XCTAssertEqual(error as? PhoneImportRefusal, .missingTracks(count: 1, first: "two.mp3"))
+        }
+        let advice = PhoneImportRefusal.missingTracks(count: 1, first: "two.mp3").sentence(naming: "Parts")
+        XCTAssertEqual(advice, "“Parts” is missing 1 file, starting with “two.mp3”. To add the whole book, choose all its files together or use Import Folder…")
+        #if os(iOS)
+        for url in copies {
+            XCTAssertThrowsError(try FileImportService.importChosenFile(from: url, toFolder: "", observer: nil)) { error in
+                XCTAssertTrue(error.localizedDescription.contains("two.mp3"), error.localizedDescription)
+                XCTAssertTrue(error.localizedDescription.contains("Import Folder…"), error.localizedDescription)
+            }
+        }
+        #endif
+    }
+}

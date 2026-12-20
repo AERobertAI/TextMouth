@@ -136466,7 +136466,7 @@
       }
     },
     "common.countFiles" : {
-      "comment" : "A count of files, part of a checkbox's label in the Export dialog. %lld is the number of files.\nA count of the files of a book that is downloading. %lld is the number of files.",
+      "comment" : "A count of files missing from a playlist or a CUE sheet.\nA count of files, part of a checkbox's label in the Export dialog. %lld is the number of files.\nA count of the files of a book that is downloading. %lld is the number of files.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -568417,6 +568417,162 @@
         }
       }
     },
+    "phoneImport.correctionFile" : {
+      "comment" : "%1$@ is a quoted name without the extension. Keep .wv unchanged.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ ملف تصحيح. اختره مع ملف ‎.wv الذي يحمل الاسم نفسه."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ একটি সংশোধন ফাইল। একই নামের .wv ফাইলের সঙ্গে এটি বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ ist eine Korrekturdatei. Wähle sie zusammen mit der gleichnamigen .wv-Datei aus."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is a correction file. Choose it together with the .wv file of the same name."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ es un archivo de corrección. Selecciónalo junto con el archivo .wv del mismo nombre."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ فایل تصحیح است. آن را همراه با فایل ‎.wv هم‌نامش انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ est un fichier de correction. Sélectionnez-le avec le fichier .wv du même nom."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ הוא קובץ תיקון. יש לבחור אותו יחד עם קובץ ‎.wv באותו שם."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ एक सुधार फ़ाइल है। इसे इसी नाम की .wv फ़ाइल के साथ चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ adalah file koreksi. Pilih bersama file .wv dengan nama yang sama."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ è un file di correzione. Selezionalo insieme al file .wv con lo stesso nome."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@は補正ファイルです。同じ名前の.wvファイルと一緒に選択してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@은(는) 보정 파일입니다. 이름이 같은 .wv 파일과 함께 선택하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ is een correctiebestand. Selecteer het samen met het gelijknamige .wv-bestand."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ to plik korekcyjny. Wybierz go razem z plikiem .wv o tej samej nazwie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ é um arquivo de correção. Selecione-o junto com o arquivo .wv de mesmo nome."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ — файл коррекции. Выберите его вместе с одноимённым файлом .wv."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ är en korrigeringsfil. Välj den tillsammans med .wv-filen med samma namn."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ เป็นไฟล์แก้ไข ให้เลือกพร้อมกับไฟล์ .wv ที่มีชื่อเดียวกัน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ bir düzeltme dosyasıdır. Aynı adlı .wv dosyasıyla birlikte seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ — файл корекції. Виберіть його разом з однойменним файлом .wv."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ ایک تصحیحی فائل ہے۔ اسے اسی نام کی ‎.wv فائل کے ساتھ منتخب کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ là tệp hiệu chỉnh. Hãy chọn tệp này cùng với tệp .wv có cùng tên."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@是校正文件。请同时选择它和同名的 .wv 文件。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@是校正檔。請一起選取此檔案和同名的 .wv 檔。"
+          }
+        }
+      }
+    },
     "phoneImport.downloadFailed" : {
       "comment" : "What VoiceOver says when a file's download from iCloud stalled and the import was cancelled. %@ is the file's name.",
       "extractionState" : "manual",
@@ -569701,6 +569857,318 @@
         }
       }
     },
+    "phoneImport.missingCorrection" : {
+      "comment" : "%1$@ is the WavPack audio file, %2$@ its missing correction file, %3$@ the Import Folder… command.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "استُورد «%@» بتنسيق AAC لغياب «%@». للحصول على Apple Lossless، اختر الملفين معًا أو استخدم %@"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” AAC হিসেবে আমদানি করা হয়েছে কারণ “%@” পাওয়া যায়নি। Apple Lossless পেতে দুটি ফাইল একসঙ্গে বেছে নিন অথবা %@ ব্যবহার করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„%@“ wurde als AAC importiert, weil „%@“ fehlte. Für Apple Lossless wähle beide Dateien zusammen aus oder verwende „%@“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” was imported as AAC because “%@” was missing. For Apple Lossless, choose both files together or use %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se importó «%@» en formato AAC porque faltaba «%@». Para usar Apple Lossless, selecciona ambos archivos juntos o usa %@"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%@» با قالب AAC وارد شد چون «%@» موجود نبود. برای Apple Lossless هر دو فایل را با هم انتخاب کنید یا از %@ استفاده کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "« %@ » a été importé au format AAC, car « %@ » manquait. Pour obtenir le format Apple Lossless, sélectionnez les deux fichiers ensemble ou utilisez %@"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "״%@״ יובא כ־AAC כי ״%@״ היה חסר. כדי לקבל Apple Lossless, יש לבחור את שני הקבצים יחד או להשתמש בפקודה %@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” को AAC के रूप में इंपोर्ट किया गया क्योंकि “%@” नहीं मिली। Apple Lossless के लिए दोनों फ़ाइलें साथ चुनें या %@ का उपयोग करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” diimpor sebagai AAC karena “%@” tidak ditemukan. Untuk Apple Lossless, pilih kedua file sekaligus atau gunakan %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” è stato importato in formato AAC perché mancava “%@”. Per Apple Lossless, seleziona entrambi i file insieme o usa %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%2$@」がないため、「%1$@」をAACで読み込みました。Apple Losslessで読み込むには、両方のファイルを一緒に選択するか、「%3$@」を使ってください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‘%2$@’ 파일이 없어 ‘%1$@’ 파일을 AAC로 가져왔습니다. Apple Lossless로 가져오려면 두 파일을 함께 선택하거나 ‘%3$@’을(를) 사용하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‘%@’ is als AAC geïmporteerd omdat ‘%@’ ontbrak. Selecteer voor Apple Lossless beide bestanden tegelijk of gebruik ‘%@’."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zaimportowano „%@” jako AAC, ponieważ brakowało pliku „%@”. Aby uzyskać format Apple Lossless, wybierz oba pliki razem lub użyj polecenia %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” foi importado como AAC porque “%@” estava ausente. Para usar Apple Lossless, selecione os dois arquivos juntos ou use %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файл «%@» импортирован в формате AAC, так как не найден файл «%@». Для Apple Lossless выберите оба файла вместе или используйте команду «%@»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”%@” importerades som AAC eftersom ”%@” saknades. För Apple Lossless väljer du båda filerna tillsammans eller använder %@"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "นำเข้า “%@” เป็น AAC เนื่องจากไม่พบ “%@” หากต้องการ Apple Lossless ให้เลือกทั้งสองไฟล์พร้อมกันหรือใช้ %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%2$@” eksik olduğu için “%1$@” AAC olarak içe aktarıldı. Apple Lossless için iki dosyayı birlikte seçin veya %3$@ komutunu kullanın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файл «%@» імпортовано у форматі AAC, бо немає файлу «%@». Для Apple Lossless виберіть обидва файли разом або скористайтеся командою «%@»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”%@“ کو AAC کے طور پر درآمد کیا گیا کیونکہ ”%@“ موجود نہیں تھی۔ Apple Lossless کے لیے دونوں فائلیں ایک ساتھ منتخب کریں یا %@ استعمال کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đã nhập “%@” ở định dạng AAC vì thiếu “%@”. Để dùng Apple Lossless, hãy chọn cả hai tệp cùng lúc hoặc dùng %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "由于缺少“%2$@”，已将“%1$@”导入为 AAC。要使用 Apple Lossless，请同时选择这两个文件或使用“%3$@”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "由於缺少「%2$@」，已將「%1$@」輸入為 AAC。若要使用 Apple Lossless，請同時選取這兩個檔案或使用「%3$@」。"
+          }
+        }
+      }
+    },
+    "phoneImport.missingTracks" : {
+      "comment" : "A list or CUE sheet is missing audio. %1$@ is the quoted list name, %2$@ a count such as 2 files, %3$@ the first missing file, %4$@ the Import Folder… command.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ينقص %@ ما مجموعه %@، أولها «%@». لإضافة الكتاب كاملًا، اختر كل ملفاته معًا أو استخدم %@"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ থেকে %@ অনুপস্থিত, প্রথমটি “%@”। পুরো বই যোগ করতে সব ফাইল একসঙ্গে বেছে নিন অথবা %@ ব্যবহার করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bei %@ fehlt Folgendes: %@, beginnend mit „%@“. Um das ganze Buch hinzuzufügen, wähle alle Dateien zusammen aus oder verwende „%@“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is missing %@, starting with “%@”. To add the whole book, choose all its files together or use %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "En %@ faltan archivos (%@), empezando por «%@». Para añadir el libro completo, selecciona todos sus archivos juntos o usa %@"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "در %@ تعداد %@ کم است، از جمله «%@». برای افزودن کل کتاب همهٔ فایل‌های آن را با هم انتخاب کنید یا از %@ استفاده کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il manque à %@ un total de %@, à commencer par « %@ ». Pour ajouter le livre entier, sélectionnez tous ses fichiers ensemble ou utilisez %@"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ב־%@ חסרים קבצים (%@), החל ב־״%@״. להוספת הספר כולו יש לבחור את כל הקבצים יחד או להשתמש בפקודה %@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ में %@ नहीं मिलीं। पहली है “%@”। पूरी किताब जोड़ने के लिए इसकी सभी फ़ाइलें साथ चुनें या %@ का उपयोग करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ kekurangan %@, mulai dari “%@”. Untuk menambahkan seluruh buku, pilih semua filenya sekaligus atau gunakan %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "In %@ mancano dei file (%@), a partire da “%@”. Per aggiungere il libro intero, seleziona tutti i file insieme o usa %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@には%@が不足しています。最初のファイルは「%@」です。本全体を追加するには、すべてのファイルを一緒に選択するか、「%@」を使ってください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@에 %@이(가) 없습니다. 첫 번째 누락 파일은 ‘%@’입니다. 책 전체를 추가하려면 모든 파일을 함께 선택하거나 ‘%@’을(를) 사용하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bij %@ ontbreekt het volgende: %@, te beginnen met ‘%@’. Selecteer alle bestanden tegelijk om het hele boek toe te voegen of gebruik ‘%@’."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "W pozycji %@ brakuje plików (%@). Pierwszy z nich to „%@”. Aby dodać całą książkę, wybierz wszystkie jej pliki razem lub użyj polecenia %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Em %@, faltam arquivos (%@), a começar por “%@”. Para adicionar o livro inteiro, selecione todos os arquivos juntos ou use %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Для %@ не хватает файлов (%@). Первый из них — «%@». Чтобы добавить книгу целиком, выберите все её файлы вместе или используйте команду «%@»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "För %@ saknas %@, med ”%@” först. Lägg till hela boken genom att välja alla filer tillsammans eller använda %@"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ ขาดไฟล์ทั้งหมด %@ โดยไฟล์แรกคือ “%@” หากต้องการเพิ่มหนังสือทั้งเล่ม ให้เลือกไฟล์ทั้งหมดพร้อมกันหรือใช้ %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ için %@ eksik. İlk eksik dosya “%@”. Kitabın tamamını eklemek için tüm dosyalarını birlikte seçin veya %@ komutunu kullanın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Для %@ бракує файлів (%@). Перший із них — «%@». Щоб додати всю книгу, виберіть усі її файли разом або скористайтеся командою «%@»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ میں %@ موجود نہیں ہیں، جن میں پہلی ”%@“ ہے۔ پوری کتاب شامل کرنے کے لیے اس کی تمام فائلیں ایک ساتھ منتخب کریں یا %@ استعمال کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ thiếu %@, bắt đầu từ “%@”. Để thêm toàn bộ sách, hãy chọn tất cả các tệp cùng lúc hoặc dùng %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@缺少%@，第一个是“%@”。要添加整本书，请同时选择所有文件或使用“%@”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@缺少%@，第一個是「%@」。若要加入整本書，請同時選取所有檔案或使用「%@」。"
+          }
+        }
+      }
+    },
     "phoneImport.refusalNextStep" : {
       "comment" : "Last sentence of every refusal of a file the iPhone app can't import yet: the Mac can add it, and the book then comes to the iPhone.",
       "extractionState" : "manual",
@@ -569853,6 +570321,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "請先在 Mac 上加入，再把書籍傳送到這裡。"
+          }
+        }
+      }
+    },
+    "phoneImport.startingFiles" : {
+      "comment" : "VoiceOver announces a selection containing related files before their download. %lld is at least two.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "جارٍ استيراد %lld من الملفات"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%lldটি ফাইল আমদানি করা হচ্ছে"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%lld Dateien werden importiert"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importing %lld files"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Importando %lld archivos"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "در حال وارد کردن %lld فایل"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Importation de %lld fichiers"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מתבצע ייבוא של %lld קבצים"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%lld फ़ाइलें इंपोर्ट हो रही हैं"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mengimpor %lld file"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Importazione di %lld file"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%lld個のファイルを読み込み中"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "파일 %lld개 가져오는 중"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%lld bestanden importeren"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Importowanie plików (%lld)"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Importando %lld arquivos"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Импорт файлов (%lld)"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Importerar %lld filer"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "กำลังนำเข้า %lld ไฟล์"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%lld dosya içe aktarılıyor"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Імпортування файлів (%lld)"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%lld فائلیں درآمد ہو رہی ہیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đang nhập %lld tệp"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "正在导入 %lld 个文件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "正在輸入 %lld 個檔案"
           }
         }
       }

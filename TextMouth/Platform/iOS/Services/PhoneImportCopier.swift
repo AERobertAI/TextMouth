@@ -236,7 +236,7 @@ final class PhoneImportCopier: ObservableObject {
     static func afterPicking(_ urls: [URL], batch: ImportCancellation, start: @escaping @MainActor () -> Void) {
         VoiceOverAnnouncer.afterSheetCloses {
             guard !batch.isCancelled else { return }
-            if let sentence = PhoneImportWording.importing(urls.map(PhoneImportWording.displayName(of:))) {
+            if let sentence = PhoneImportWording.starting(urls) {
                 VoiceOverAnnouncer.announce(sentence, priority: .low)
             }
             start()
@@ -255,7 +255,7 @@ final class PhoneImportCopier: ObservableObject {
         }
         let route = PhoneImportHolding.route(isBookPlaying: model.session.isAnyBookPlaying)
         if route == .importAndOpen,
-           let sentence = PhoneImportWording.importing(urls.map(PhoneImportWording.displayName(of:))) {
+           let sentence = PhoneImportWording.starting(urls) {
             PhoneAnnouncer.say(sentence)
         }
         enqueue(Request(urls: urls, destination: .opened(route)))
