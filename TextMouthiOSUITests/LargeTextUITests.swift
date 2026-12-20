@@ -74,7 +74,7 @@ final class LargeTextUITests: TextMouthUITestCase {
         let remove = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Remove")).firstMatch
         let question = app.alerts["Remove Book?"]
         tap(remove, until: question, in: app, what: "Remove from Library")
-        XCTAssertTrue(question.buttons["Delete Permanently"].exists)
+        XCTAssertTrue(question.buttons["Remove"].exists)
         question.buttons["Cancel"].tap()
         XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience))
         XCTAssertTrue(row.isSelected)

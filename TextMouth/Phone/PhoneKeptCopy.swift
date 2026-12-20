@@ -282,8 +282,9 @@ enum KeptCopyWording {
         RemovalText.question(RemovalMode.deletePermanently.spokenLabel(copy.label))
     }
 
+    /// The last sentence of every question before a file or a removed book is gone for good.
     static var noUndo: String {
-        // Translators: Warning before permanently deleting a copy of a book's text or another file.
+        // Translators: Warning before something is deleted for good: a removed book, or a kept copy of a book's text or another file.
         InterfaceText.line("storageSettings.redoMessage.noUndo", "You can't undo this.")
     }
 }

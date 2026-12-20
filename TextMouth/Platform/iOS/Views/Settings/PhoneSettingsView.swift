@@ -23,6 +23,9 @@ struct PhoneSettingsView: View {
     /// The removal choice, which the Mac keeps in config.json and shows from
     /// this model.
     @ObservedObject private var removal: RemovalPreferencesModel
+    /// A phone-local choice. Each removal stores its own deadline.
+    @AppStorage(BookRetention.key, store: TextMouthRuntime.current.preferences)
+    private var retention = BookRetention.month
     /// Pauses the open book for a preview, given by `PhoneSession`.
     private let pauseBookForPreview: PhoneSettingsVoicePreview.PauseBook?
     /// Asks whether the audio session may be active, before a preview speaks.
@@ -314,6 +317,13 @@ struct PhoneSettingsView: View {
             switchRow(.offerTranscriptionAfterImport, isOn: noted(offersTranscriptionAfterImport))
         case .removalBehavior:
             switchRow(.confirmBeforeRemoving, isOn: confirmsBeforeRemoving)
+            Picker(RecentlyDeletedWording.keep, selection: $retention) {
+                ForEach(BookRetention.allCases, id: \.self) { value in
+                    Text(RecentlyDeletedWording.duration(value)).tag(value)
+                }
+            }
+            .accessibilityHint(RecentlyDeletedWording.warning(retention))
+            readableCaption(RecentlyDeletedWording.warning(retention))
         case .storage:
             if let library {
                 PhoneLibraryStatistics(library: library, feeds: library.feeds.store)

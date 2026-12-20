@@ -192,17 +192,11 @@ enum DuplicateRemoval {
     /// ordinary single-book removal would go ahead without asking.
     static let phonePreferences = RemovalPreferences(confirmsFirst: true, movesToTrash: false)
 
-    /// The question's message on the phone: one book in the Library's own
-    /// words (`PhoneRowWording.removalMessage(syncIsOn:)`), several in the
-    /// plural warning with their count. Both end with what happens to the
-    /// Mac's library, which loses the books too while sync is on.
+    /// Keep the name or count, deadline, space warning and sync reach together.
     static func phoneWarning(_ wording: RemovalWording, syncIsOn: Bool) -> String {
-        guard wording.count != 1 else {
-            return wording.subject + "\n" + PhoneRowWording.removalMessage(syncIsOn: syncIsOn)
-        }
-        return SentenceWording.joined([
-            wording.confirmationMessage,
-            PhoneRowWording.removalReach(count: wording.count, syncIsOn: syncIsOn),
+        SentenceWording.joined([
+            wording.removalSentence,
+            PhoneRowWording.removalMessage(syncIsOn: syncIsOn, count: wording.count),
         ])
     }
 

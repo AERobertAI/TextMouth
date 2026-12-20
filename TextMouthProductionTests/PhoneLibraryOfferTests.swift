@@ -40,8 +40,7 @@ final class PhoneLibraryOfferTests: XCTestCase {
         )
     }
 
-    /// With Confirm before removing a book off, the removal names what it
-    /// does at once, in the Mac's words.
+    /// With Confirm before removing a book off, the action is Remove.
     func testRemovalWithoutAskingSaysWhatItDoes() {
         let commands = PhoneLibraryOffer.bookCommands(
             for: PhoneLibraryFixture.book("Dune"),
@@ -50,7 +49,7 @@ final class PhoneLibraryOfferTests: XCTestCase {
             removal: RemovalPreferences(confirmsFirst: false, movesToTrash: false)
         )
 
-        XCTAssertEqual(commands.last?.title, "Delete Permanently")
+        XCTAssertEqual(commands.last?.title, "Remove")
         XCTAssertEqual(commands.filter { $0.action == .moveUp }.count, 0)
         XCTAssertEqual(commands.filter { $0.action == .moveDown }.count, 1)
     }

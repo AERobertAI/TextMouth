@@ -77,17 +77,16 @@ final class PhoneRowWordingTests: XCTestCase {
 
     // MARK: - Removing a Book
 
-    /// The one question's words: the Mac's title and button, the spec's
-    /// message, and the Mac's sentence once the book is deleted.
+    /// The default period, space warning and destination are spoken.
     func testTheRemovalWords() {
         let book = PhoneLibraryFixture.book("Dune")
 
         XCTAssertEqual(PhoneRowWording.removalTitle(for: book), "Remove Book?")
-        XCTAssertEqual(PhoneRowWording.removalDeleteButton, "Delete Permanently")
-        XCTAssertEqual(PhoneRowWording.removalDone(title: "Dune"), "Deleted “Dune” permanently.")
+        XCTAssertEqual(PhoneRowWording.removalDeleteButton, "Remove")
+        XCTAssertEqual(PhoneRowWording.removalDone(title: "Dune"), "Moved “Dune” to Recently Deleted.")
         XCTAssertEqual(
             PhoneRowWording.removalMessage(syncIsOn: false),
-            "Permanently deletes the book and its files from this iPhone. Your Mac's library isn't touched."
+            "You can recover books from Recently Deleted for 30 days. Their files still take up space. Your Mac's library isn't touched."
         )
         XCTAssertFalse(PhoneRowWording.removalMessage(syncIsOn: false).contains("Trash"))
     }
@@ -98,7 +97,7 @@ final class PhoneRowWordingTests: XCTestCase {
     func testTheRemovalQuestionNamesTheMacsLibraryWhileSyncIsOn() {
         XCTAssertEqual(
             PhoneRowWording.removalMessage(syncIsOn: true),
-            "Permanently deletes the book and its files from this iPhone. "
+            "You can recover books from Recently Deleted for 30 days. Their files still take up space. "
                 + "Sync is on, so the book is removed from your Mac's library too."
         )
         XCTAssertEqual(

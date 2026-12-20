@@ -54,7 +54,7 @@ struct PhoneDuplicateFinderView: View {
     var body: some View {
         // Worked out once for the button and every row's action: each asks the whole library.
         let selected = finder.selectedBooks
-        let deletion = RemovalWording(.deletePermanently, books: selected)
+        let deletion = LibraryRemoveCommandWording(preferences: DuplicateRemoval.phonePreferences, count: selected.count)
         NavigationStack {
             ScrollViewReader { proxy in
                 Form {
@@ -66,8 +66,8 @@ struct PhoneDuplicateFinderView: View {
                     Section {
                         results
                         if !finder.scanResults.isEmpty {
-                            PhoneActionButton(title: deletion.selectionButtonTitle, role: .destructive) { ask(from: .delete) }
-                                .accessibilityLabel(deletion.selectionAccessibilityLabel)
+                            PhoneActionButton(title: deletion.menuTitle, role: .destructive) { ask(from: .delete) }
+                                .accessibilityLabel(deletion.accessibilityLabel)
                                 .accessibilityFocused($focus, equals: .delete)
                                 .disabled(selected.isEmpty)
                                 .id(Target.delete)
@@ -100,12 +100,12 @@ struct PhoneDuplicateFinderView: View {
             }
         }
         .alert(
-            finder.pendingRemoval?.wording.confirmationTitle ?? "",
+            finder.pendingRemoval.map { RemovalChoiceWording.bookTitle($0.wording.count) } ?? "",
             isPresented: isAsking,
             presenting: finder.pendingRemoval
         ) { removal in
             Button(Words.cancelTitle, role: .cancel) {}
-            Button(removal.wording.buttonTitle, role: .destructive) { delete(removal) }
+            Button(RecentlyDeletedWording.remove, role: .destructive) { delete(removal) }
         } message: { removal in
             Text(DuplicateRemoval.question(
                 for: removal.wording, emptying: removal.emptied, syncIsOn: SyncCenter.shared.status.isOn
@@ -241,7 +241,7 @@ private struct PhoneDuplicateBookRow: View {
     /// Whether the book is selected.
     let isSelected: Binding<Bool>
     /// The delete button's words, or nil while no book is selected.
-    let deletion: RemovalWording?
+    let deletion: LibraryRemoveCommandWording?
     /// Asks before deleting the selected books.
     let ask: () -> Void
 
@@ -261,7 +261,7 @@ private struct PhoneDuplicateBookRow: View {
         .accessibilityLabel(label)
         .accessibilityHint(DuplicateFinderWording.phoneSelectionHint)
         .voiceOverActions([deletion].compactMap { $0 }.map { deletion in
-            VoiceOverAction(deletion.selectionAccessibilityLabel, perform: ask)
+            VoiceOverAction(deletion.accessibilityLabel, perform: ask)
         })
     }
 }

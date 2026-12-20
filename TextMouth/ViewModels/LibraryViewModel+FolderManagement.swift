@@ -156,12 +156,24 @@ extension LibraryViewModel {
         // The same rule `removeFolderAndContents` applies afterward, so a
         // package is deleted exactly when its record is dropped (a feed's
         // items, in no folder, are neither).
+        if recentlyDeleted?.applyingSync == true {
+            presentAlert(RecentlyDeletedWording.syncing)
+            return
+        }
         let booksToRemove = library.booksInFolderTree(path)
+        var pending: [UUID] = []
         var failures: [String] = []
-        for book in booksToRemove {
-            readerCloser(book.id)
+        let shared = sharedPhonePackages()
+        for original in booksToRemove {
+            if let refusal = phoneRemovalRefusal(original, shared: shared) {
+                failures.append(refusal)
+                continue
+            }
+            readerCloser(original.id)
+            // Closing the reader can advance the place we are keeping.
+            guard let book = bookByID(original.id) else { continue }
             do {
-                try FileImportService.deleteBookPackage(book)
+                try takePackage(book, pending: &pending)
                 removeDeletedBook(book)
             } catch {
                 failures.append("\(book.title): \(error.localizedDescription)")
@@ -179,17 +191,19 @@ extension LibraryViewModel {
                     at: folderDiskURL,
                     folderPath: path,
                     keepingPackagesOf: library.keptRowPackages,
-                    keptFolders: library.keptRowFolders(inFolderTree: path)
+                    keptFolders: library.keptRowFolders(inFolderTree: path),
+                    removeItem: recentlyDeleted?.store.removeEmptyFolders
                 )
                 _ = library.removeFolderAndContents(id: folder.id, keepingFolders: stayed)
             } catch {
-                failures.append("\(folder.name): \(error.localizedDescription)")
+                let reason = recentlyDeleted == nil ? error.localizedDescription : PhoneLibraryEditWording.changed
+                failures.append("\(folder.name): \(reason)")
             }
         }
-        save()
+        saveRemoval(pending)
         if !failures.isEmpty {
             let wording = FolderRemovalWording(
-                mode: removalPreferences.deletionMode,
+                mode: recentlyDeleted == nil ? removalPreferences.deletionMode : .keepFiles,
                 folderName: folder.name,
                 bookCount: booksToRemove.count
             )
