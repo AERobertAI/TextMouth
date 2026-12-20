@@ -649,11 +649,14 @@ enum DuplicateReplacement {
             for item in carried.originals {
                 let destination = publishedAt.appendingPathComponent(item.to)
                 let source = existing.tmbDirectory.appendingPathComponent(item.from)
+                // Noted before its copy begins: one that stops partway, as
+                // on a full disk, leaves a part that the undo takes away.
+                // Nothing of the new copy is there (`OldPackage.originals`).
+                originalAdditions.append(item.to)
                 try OldPackage(book: existing, access: access).read(source) {
                     try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
                     try FileManager.default.copyItem(at: source, to: destination)
                 }
-                originalAdditions.append(item.to)
             }
             keptText = try write(carried, from: existing.tmbDirectory, into: publishedAt)
             // The sync's pointer goes with the book (B37), so the new copy is uploaded as its next version;
@@ -1247,8 +1250,12 @@ enum DuplicateReplacement {
         // held can only be a mistake: nothing is removed on it.
         guard !namesBefore.isEmpty else { return }
         // An import may already have its own set of originals. Undo
-        // only our addition beneath it, never the enclosing folder.
-        let nested = originalAdditions.filter { namesBefore.contains(PackageFileNames.topLevelName($0)) }
+        // only our addition beneath it, never the enclosing folder. One
+        // whose copy failed before it began left nothing to remove.
+        let nested = originalAdditions.filter {
+            namesBefore.contains(PackageFileNames.topLevelName($0))
+                && MaintenanceFileAccess.hasItem(at: package.appendingPathComponent($0))
+        }
         let added = FeedItemPackage.entryNames(of: package).filter { !namesBefore.contains($0) }
         for name in nested + added {
             do {

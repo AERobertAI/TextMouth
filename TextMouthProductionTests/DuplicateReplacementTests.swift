@@ -460,6 +460,28 @@ final class DuplicateReplacementTests: XCTestCase {
         XCTAssertEqual(try scene.shelf.entries(), [existing.tmbDirectoryName])
     }
 
+    /// A copy of the old originals that stops partway, as on a full disk,
+    /// takes its part away again: beside the originals the new copy's own
+    /// import kept there is no cut-off file that Export would offer as an
+    /// original, and the library's copy is whole (B125).
+    func testOriginalsThatCannotAllBeCopiedLeaveNoPartBehind() throws {
+        let scene = try makeScene()
+        let existing = try scene.importText(Self.oldWords, named: "Earlier Atlas", into: scene.shelf)
+        let copy = try scene.importText(Self.oldWords, named: "Atlas of Tides", into: scene.imports)
+        try writeOriginals(["Disc/01.flac", "Disc/02.flac", "Disc/03.flac"], in: existing)
+        try writeOriginals(["Own.flac"], in: copy)
+        // Nothing can read one of them, so the copy of the folder stops there.
+        let unreadable = existing.tmbDirectory.appendingPathComponent("\(ImportAudioConverter.keptOriginalsFolderName)/Disc/02.flac")
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: unreadable.path)
+        let published = try paths(in: copy.tmbDirectory)
+        let kept = try paths(in: existing.tmbDirectory)
+
+        XCTAssertThrowsError(try DuplicateReplacement.prepare(replacing: existing, with: copy))
+
+        XCTAssertEqual(try paths(in: copy.tmbDirectory), published)
+        XCTAssertEqual(try paths(in: existing.tmbDirectory), kept)
+    }
+
     /// A row naming no package the library manages has nothing to carry,
     /// and its package could not be deleted: nothing is touched.
     func testARowWithoutAManagedPackageIsNotReplaced() throws {
@@ -1141,6 +1163,22 @@ final class DuplicateReplacementTests: XCTestCase {
             imports: makeIntegrationLibraryFolder("Replace Imports"),
             sources: try makeSandboxDirectory("ReplaceSources")
         )
+    }
+
+    /// Writes originals at `paths`, as an import that keeps them does, into
+    /// `book`'s package. Nothing opens them as audio.
+    private func writeOriginals(_ paths: [String], in book: Book) throws {
+        let folder = book.tmbDirectory.appendingPathComponent(ImportAudioConverter.keptOriginalsFolderName, isDirectory: true)
+        for path in paths {
+            let file = folder.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("\(book.title): \(path)".utf8).write(to: file)
+        }
+    }
+
+    /// Every path below the package at `package`, hidden ones included.
+    private func paths(in package: URL) throws -> Set<String> {
+        Set(try FileManager.default.subpathsOfDirectory(atPath: package.path))
     }
 
     /// The names at the top of the package at `package`.
