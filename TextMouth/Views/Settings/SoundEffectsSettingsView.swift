@@ -27,7 +27,7 @@ struct SoundEffectsSettingsView: View {
                     .disabled(!soundEffectService.soundsEnabled)
                 }
             } header: {
-                Text(SoundEffectsSettingsWording.generalHeader)
+                heading(SoundEffectsSettingsWording.generalHeader)
             }
 
             Section {
@@ -35,7 +35,7 @@ struct SoundEffectsSettingsView: View {
                     SoundEventRow(event: event)
                 }
             } header: {
-                Text(SoundEffectsSettingsWording.assignmentsHeader)
+                heading(SoundEffectsSettingsWording.assignmentsHeader)
             }
 
             Section {
@@ -48,6 +48,16 @@ struct SoundEffectsSettingsView: View {
         #if os(macOS)
         .padding()
         #endif
+    }
+
+    /// A section's title. On the iPhone it's drawn, and marked as a heading
+    /// for VoiceOver's Headings rotor, as those of Settings itself are.
+    private func heading(_ title: String) -> some View {
+        Text(title)
+            #if os(iOS)
+            .phoneSecondaryText()
+            .accessibilityAddTraits(.isHeader)
+            #endif
     }
 }
 

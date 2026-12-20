@@ -220,6 +220,16 @@ final class IOSBranchTests: XCTestCase {
         XCTAssertTrue(launch.contains("model.lifeCycle.onWillEnterForeground { PhoneAudioSession.shared.returnsToTheScreen() }"))
     }
 
+    /// The Sounds sheet's two section titles are headings on the iPhone, as
+    /// Settings' own are, so the Headings rotor stops at both.
+    func testTheSoundsSheetsTitlesAreHeadings() throws {
+        let sheet = try Self.source("Views/Settings/SoundEffectsSettingsView.swift")
+        XCTAssertTrue(sheet.contains("heading(SoundEffectsSettingsWording.generalHeader)"))
+        XCTAssertTrue(sheet.contains("heading(SoundEffectsSettingsWording.assignmentsHeader)"))
+        let heading = try Self.text(from: "private func heading(_ title: String) -> some View {", upTo: "\n    }\n", in: sheet)
+        XCTAssertTrue(heading.contains(".accessibilityAddTraits(.isHeader)"))
+    }
+
     // MARK: - Reading the Source
 
     /// The lines of `text` the Mac's code holds outside every iOS branch, each
