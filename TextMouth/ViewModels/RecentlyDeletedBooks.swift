@@ -98,7 +98,8 @@ final class RecentlyDeletedBooks: ObservableObject {
                 if checkDates, maySweep(at: now) {
                     // Decide the batch while no sheet is open. A sheet
                     // arriving during the erase sees only surviving rows.
-                    let due = rows.filter { !$0.pending && $0.record?.daysLeft(at: now) == 0 }
+                    // The store erases only what an earlier sweep found due.
+                    let due = rows.filter { !$0.pending && $0.record?.isDue(at: now) == true }
                     if !due.isEmpty {
                         let failures = await erase(due, expiredAt: now)
                         guard generation == token else { refresh(); return }

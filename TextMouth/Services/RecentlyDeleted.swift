@@ -44,10 +44,28 @@ struct RecentlyDeleted: Sendable {
         let removed: Date
         let deadline: Date?
         var returningTo: String?
+        /// When a sweep first found the deadline past.
+        var dueSince: Date?
+
+        /// Whether the deadline is past by the clock's word alone, which a
+        /// sweep notes before it erases anything.
+        func isDue(at now: Date) -> Bool { deadline.map { $0 <= now } ?? false }
+
+        /// When the copy goes. One look at the clock erases nothing: a clock
+        /// set forward, or an iPhone restored from an old backup, finds
+        /// every deadline past at once, before anyone has seen the list. So
+        /// a copy goes a week, the shortest choice there is, after a sweep
+        /// first found it due. A note dated later than now came from a clock
+        /// since put right, and doesn't count.
+        private func end(at now: Date) -> Date? {
+            guard isDue(at: now) else { return deadline }
+            let found = dueSince.flatMap { $0 <= now ? $0 : nil } ?? now
+            return BookRetention.week.deadline(from: found)
+        }
 
         /// Round a fraction up. A clock set back cannot cost the book a day.
         func daysLeft(at now: Date) -> Int? {
-            deadline.map { Int(ceil(max(0, $0.timeIntervalSince(max(now, removed))) / 86_400)) }
+            end(at: now).map { Int(ceil(max(0, $0.timeIntervalSince(max(now, removed))) / 86_400)) }
         }
     }
 
@@ -287,6 +305,8 @@ struct RecentlyDeleted: Sendable {
 
     /// Make the copy unrecoverable *before* any partial erase. An
     /// interruption leaves a damaged row that can still be cleared by hand.
+    /// With a date, as a sweep calls it, the first look past the deadline
+    /// only notes that date in the receipt (`Record.dueSince`).
     func erase(_ id: UUID, expiredAt date: Date? = nil) throws {
         let entry = folder(id)
         guard try isDirectory(directory), try isDirectory(entry) else { throw CocoaError(.fileNoSuchFile) }
@@ -299,10 +319,16 @@ struct RecentlyDeleted: Sendable {
             throw MoveToLibraryError.libraryUnavailable
         }
         if let date {
-            let record = try read(id, name: Self.saved)
-            guard let limit = record.deadline, limit <= date,
-                  Set(names) == [Self.saved, record.book.tmbDirectoryName],
+            var record = try read(id, name: Self.saved)
+            guard record.isDue(at: date), Set(names) == [Self.saved, record.book.tmbDirectoryName],
                   try isDirectory(entry.appendingPathComponent(record.book.tmbDirectoryName)) else { return }
+            guard record.daysLeft(at: date) == 0 else {
+                if record.dueSince.map({ $0 > date }) ?? true {
+                    record.dueSince = date
+                    try replaceReceipt(of: id, with: record) { try $0.write(to: $1) }
+                }
+                return
+            }
         }
         if names.contains(Self.saved) {
             try move(entry.appendingPathComponent(Self.saved), entry.appendingPathComponent(Self.deleting))

@@ -849,7 +849,10 @@ extension PhoneLibraryEditTests {
         try store.finish(id)
         let next = try store.put(book, folderID: folder.id, retention: .week, now: now)
         try store.commit(next)
-        try store.erase(next, expiredAt: now.addingTimeInterval(7 * 86_400))
+        let due = now.addingTimeInterval(7 * 86_400)
+        try store.erase(next, expiredAt: due)
+        XCTAssertEqual(try store.entries().count, 1, "The first look past the date only notes it")
+        try store.erase(next, expiredAt: due.addingTimeInterval(7 * 86_400))
         XCTAssertTrue(try store.entries().isEmpty)
     }
 }
@@ -1187,6 +1190,33 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(try store.entries().map(\.record?.book), [book])
         XCTAssertEqual(try store.recover(id, into: &index), book)
         try store.finish(id)
+        XCTAssertTrue(try store.entries().isEmpty)
+    }
+
+    /// The date is a year ahead for a day, as after someone sets it by hand
+    /// or restores an old backup. Every deadline is past at that one look,
+    /// which must erase nothing, nor shorten what is left once it is right.
+    func testOneLookAtAWrongClockErasesNothing() throws {
+        let (store, book, folder) = try removalFixture()
+        let now = Date()
+        let week: TimeInterval = 7 * 86_400
+        let id = try store.put(book, folderID: folder.id, retention: .week, now: now)
+        try store.commit(id)
+        func daysLeft(at date: Date) throws -> Int? { try store.entries().first?.record?.daysLeft(at: date) }
+
+        let ahead = now.addingTimeInterval(365 * 86_400)
+        try store.erase(id, expiredAt: ahead)
+        XCTAssertEqual(try daysLeft(at: ahead), 7, "The list says when it would go")
+        try store.erase(id, expiredAt: ahead.addingTimeInterval(86_400))
+        XCTAssertEqual(try daysLeft(at: now), 7, "The clock is right again")
+
+        // The wrong date must not count as the first look, either.
+        let due = now.addingTimeInterval(week)
+        try store.erase(id, expiredAt: due)
+        XCTAssertEqual(try daysLeft(at: due), 7)
+        try store.erase(id, expiredAt: due.addingTimeInterval(week - 1))
+        XCTAssertEqual(try store.entries().map(\.record?.book), [book])
+        try store.erase(id, expiredAt: due.addingTimeInterval(week))
         XCTAssertTrue(try store.entries().isEmpty)
     }
 }
