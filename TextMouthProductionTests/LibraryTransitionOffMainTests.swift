@@ -115,6 +115,46 @@ final class LibraryTransitionOffMainTests: XCTestCase {
         XCTAssertEqual(try BookInfo.load(from: row.tmbDirectory).metadata.folderPath, destination)
     }
 
+    /// A book whose deletion is confirmed while its package moves stays, and
+    /// the report says why: its row still names the old place, where a
+    /// deletion would find nothing, and the package left at the new place
+    /// would bring the book back at the next launch. Once the move is over,
+    /// the same deletion finds the package.
+    @MainActor
+    func testABookIsNotDeletedWhileItsPackageMoves() async throws {
+        let (model, folder) = try makeShelf(bookCount: 1)
+        let book = try XCTUnwrap(model.library.books.first)
+        let busy = StorageBusyError(reason: .movingBooksBetweenFolders).localizedDescription
+        let attempts = DiskCallLog()
+        let disk = LibraryTransitionDisk(
+            moveItem: { try FileManager.default.moveItem(at: $0, to: $1) },
+            writeRecord: { moved in
+                // The package is at its new place, and the row still names the old one.
+                DispatchQueue.main.sync {
+                    MainActor.assumeIsolated {
+                        let outcome = model.removeBooksAndDeleteReturningOutcome([book]) { _ in
+                            XCTFail("a package on the move was deleted")
+                        }
+                        XCTAssertTrue(outcome.failureMessage?.hasSuffix("\(book.title): \(busy)") ?? false, "\(outcome)")
+                    }
+                }
+                attempts.note()
+                try moved.saveBookInfoThrowing()
+            }
+        )
+        var proposed = model.library
+        try proposed.renameFolderThrowing(id: folder.id, to: uniqueFolder("Renamed"), equivalence: .library)
+
+        try await model.performLibraryTransition(proposed, affectedBookIDs: [book.id], disk: disk)
+
+        XCTAssertEqual(attempts.count, 1, "the deletion was tried during the move")
+        let row = try XCTUnwrap(model.bookByID(book.id), "the book stays")
+        let removal = model.removeBooksAndDeleteReturningOutcome([row]) { try FileManager.default.removeItem(at: $0.tmbDirectory) }
+        XCTAssertTrue(removal.succeeded, "\(removal)")
+        XCTAssertNil(model.bookByID(book.id))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: row.tmbDirectory.path))
+    }
+
     /// A failed move is put back off the main thread: every package is where
     /// it was, the library is unchanged, and the edit says why.
     @MainActor

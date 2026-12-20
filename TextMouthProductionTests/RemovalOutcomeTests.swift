@@ -70,6 +70,26 @@ final class RemovalOutcomeTests: XCTestCase {
         }
     }
 
+    /// While books move between folders, as a sync moves them, the folder may
+    /// be taking in packages whose rows still name another one. Delete
+    /// Everything waits, rather than delete books its question never counted.
+    func testDeleteEverythingIsRefusedWhileBooksMoveBetweenFolders() throws {
+        try withRemovalPreferences(confirmsFirst: true, movesToTrash: false) {
+            let folder = BookFolder(name: "Shelf-\(UUID().uuidString)")
+            let book = unpackagedBook("Loose Pages", in: folder.fullPath)
+            let model = LibraryViewModel(initializeServices: false)
+            model.library = Library(books: [book], folders: [folder])
+            let hold = try StorageBoundary.shared.holdWork(for: .movingBooksBetweenFolders)
+            defer { hold.release() }
+
+            model.removeFolderAndEverything(folder)
+
+            XCTAssertEqual(model.errorMessage, StorageBusyError(reason: .movingBooksBetweenFolders).localizedDescription)
+            XCTAssertEqual(model.library.books.map(\.id), [book.id])
+            XCTAssertEqual(model.library.folders.map(\.id), [folder.id])
+        }
+    }
+
     // MARK: - Remove & Delete
 
     /// Remove & Delete reports what it did in the words of the mode in

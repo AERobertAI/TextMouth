@@ -152,8 +152,9 @@ extension LibraryViewModel {
     /// confirmation or a sheet may have captured it before a data-directory
     /// move published, or before another change, and its package is where
     /// the library says now (TODO S04). A book no longer listed needs
-    /// nothing. Removals run on the main actor, as a move's copy and
-    /// publication do, so the two never interleave.
+    /// nothing. Removals run on the main actor, as a data-directory move's
+    /// copy and publication do, so the two never interleave. A folder edit
+    /// moves its packages off it (PERF14), so a book on the move then stays.
     private func removeBooksReturningOutcome(
         _ books: [Book],
         deletingPackages: Bool,
@@ -168,6 +169,14 @@ extension LibraryViewModel {
         // book's row as it closes.
         books.forEach { readerCloser($0.id) }
         for book in books.compactMap({ bookByID($0.id) }) {
+            // Until the folder edit ends, the row names the book's old place.
+            // A deletion there would find nothing and report the book gone,
+            // while its package stayed at the new place and the next launch
+            // brought it back.
+            if deletingPackages, StorageBoundary.shared.heldFor == .movingBooksBetweenFolders, bookUpdates.isPackageMoving(book.id) {
+                failures.append("\(book.title): \(StorageBusyError(reason: .movingBooksBetweenFolders).localizedDescription)")
+                continue
+            }
             // A feed item's Remove is its Delete Download (FR11, branch A2):
             // its file goes, and its package stays while it holds the
             // listener's place, bookmarks, settings, or transcript.

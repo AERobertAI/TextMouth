@@ -145,6 +145,14 @@ extension LibraryViewModel {
             presentAlert(LibraryViewModelWording.couldNotRemoveFolderPathInvalid)
             return
         }
+        // Packages moving now, as a sync's folder changes or another window
+        // move them, may be going into this folder while their rows still
+        // name another. The folder goes as one item, and would take those
+        // books with it, which the question never counted.
+        if let reason = StorageBoundary.shared.heldFor {
+            presentAlert(StorageBusyError(reason: reason).localizedDescription)
+            return
+        }
         // The same rule `removeFolderAndContents` applies afterward, so a
         // package is deleted exactly when its record is dropped (a feed's
         // items, in no folder, are neither).
