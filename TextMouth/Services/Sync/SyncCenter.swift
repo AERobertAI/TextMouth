@@ -185,6 +185,8 @@ struct SyncCenterEnvironment {
         var replaces: String?
         /// Whether a first copy is recorded as old as it is (`BackupCandidate.tracked`).
         var joining: Bool
+        /// The time of the scan survives any number of waits for the upload.
+        var scanned: SyncStamp
     }
 
     /// A book chosen for the backup, with what is needed to back it up and finish it off the main actor.
@@ -916,6 +918,7 @@ struct SyncCenterEnvironment {
         // An edit of a book's text made here is written to travel, and one another device made is taken,
         // before the books are looked at (FU26): what the reconciling writes is this run's to upload.
         if let host { await host.syncReconcileEditedTexts() }
+        let scannedAt = await engine.beginBackup()
         let scan = await scanBooksForBackup(engine: engine)
         // A package holding another version than the one recorded (an older TextMouth merged a record without its
         // files) takes the recorded version first, and nothing of it is uploaded (B37).
@@ -955,7 +958,7 @@ struct SyncCenterEnvironment {
                         }
                         let waiting = AwaitingBook(
                             result: result, bytes: result.bytesCopied, package: next.package,
-                            content: next.content(result.manifestName), replaces: next.recorded, joining: next.tracked
+                            content: next.content(result.manifestName), replaces: next.recorded, joining: next.tracked, scanned: scannedAt
                         )
                         await self.noteCopied(next.bookID, waiting)
                         await self.finishUpload(of: next.bookID, waiting, backup: backup, engine: engine)
@@ -1112,24 +1115,24 @@ struct SyncCenterEnvironment {
         case .uploaded, .notReported:
             break
         }
-        if let replaced = waiting.replaces {
-            // A changed book's next version stands only if no other device's arrived while it uploaded. When
-            // one did, nothing is recorded and the pointer keeps naming this copy: the next apply takes the
-            // other version, keeps this device's changed files, and the backup uploads the two together.
-            guard (try? await engine.recordContent(waiting.content, for: id, replacing: replaced)) == true else {
-                await self.forgetAwaiting(id)
-                return
-            }
-            try? backup.markUploaded(package: waiting.package, bookID: id, result: waiting.result)
-        } else {
-            try? backup.markUploaded(package: waiting.package, bookID: id, result: waiting.result)
-            // A copy of a version this store had (a restored library whose other devices' files have not arrived)
-            // must not pass for a newer one: it is stamped as old as it is, and stands only where nothing else does.
-            try? await engine.recordContent(waiting.content, for: id, joining: waiting.joining)
+        // A removal can precede the recorder. Check the current row too, then
+        // let the engine check for a removal or competing version in one step.
+        guard await stillBackingUp(id, with: engine),
+              (try? await engine.recordContent(
+                  waiting.content, for: id, replacing: waiting.replaces, scanned: waiting.scanned, joining: waiting.joining
+              )) == true else {
+            await self.forgetAwaiting(id)
+            return
         }
+        try? backup.markUploaded(package: waiting.package, bookID: id, result: waiting.result)
         // Only blobs the drive reports uploaded are evicted; where it reports nothing the copy stays.
         if state == .uploaded { backup.evictBlobs(of: waiting.result, bookID: id) }
         await self.bookBackedUp(id, isFirstCopy: waiting.replaces == nil)
+    }
+
+    /// Only the library which started this scan can finish it.
+    private func stillBackingUp(_ id: UUID, with candidate: SyncEngine) -> Bool {
+        engine === candidate && host?.bookByID(id) != nil
     }
 
     /// Stops awaiting the upload of the book `id`, whose copy is not recorded after all.

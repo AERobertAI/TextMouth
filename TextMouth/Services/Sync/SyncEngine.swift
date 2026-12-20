@@ -66,6 +66,8 @@ private struct PendingChange {
     var staysHere = false
     /// For a mark the merge itself makes, the stamp of what it answers: it comes right after that.
     var answers: SyncStamp?
+    /// The backup saw these bytes before the drive finished copying them.
+    var scanned: SyncStamp?
 }
 
 /// The sync engine for one store on one device: the device's own files, the
@@ -218,7 +220,9 @@ actor SyncEngine {
         let outgoing = pairs.compactMap { pair -> SyncEntry? in
             let time = now()
             let stamp: SyncStamp
-            if let answered = pair.answers {
+            if let scanned = pair.scanned {
+                stamp = scanned
+            } else if let answered = pair.answers {
                 stamp = answered.next(by: deviceID)
             } else if joining || pair.recovering || pair.staysHere || (joinsSharedValues && pair.key.isSharedValue) {
                 stamp = SyncMerge.joiningStamp(for: pair.key, value: pair.value, device: deviceID, now: time)
@@ -461,14 +465,32 @@ actor SyncEngine {
             && baseline.values[key]?["manifest"]?.stringValue == manifest
     }
 
+    /// Reserve the time of the scan before any copy can wait on the drive (B136).
+    func beginBackup() -> SyncStamp { clock.next(at: now()) }
+
     /// Records the next version of a book this device changed (B37), in place of `manifest`, the version
     /// the backup made it from. Returns false, recording nothing, when another device's version has arrived
     /// meanwhile: this device takes that one first, keeping its own changed files, and uploads the two
     /// together (`StoreFetch.update`), so no device's change is dropped by a version made without it. The
     /// look and the record are one step of the actor, so no merge comes between them.
-    func recordContent(_ content: SyncContent, for bookID: UUID, replacing manifest: String) throws -> Bool {
-        guard holdsWinningContent(manifest, of: bookID) else { return false }
-        try recordContent(content, for: bookID)
+    func recordContent(
+        _ content: SyncContent, for bookID: UUID, replacing manifest: String?,
+        scanned: SyncStamp? = nil, joining: Bool = false
+    ) throws -> Bool {
+        // Reject a retired scan or a removed row, including a first copy.
+        // A removal still in transit will beat the reserved scan time.
+        if let scanned, scanned.device != deviceID { return false }
+        guard registers.entries[.book(bookID, .presence)]?.value != .null else { return false }
+        let key = SyncKey.book(bookID, .content)
+        if let manifest {
+            guard holdsWinningContent(manifest, of: bookID) else { return false }
+        } else if registers.entries[key] != nil {
+            return false
+        }
+        try append(
+            [PendingChange(key: key, value: SyncValueCoding.json(content), byHand: false, scanned: joining ? nil : scanned)],
+            updatingBaseline: true, joining: joining
+        )
         return true
     }
 

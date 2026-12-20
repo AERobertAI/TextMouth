@@ -26,6 +26,34 @@ final class SyncEngineTests: XCTestCase {
         return (drive, SyncFolder(root: drive.root, access: drive))
     }
 
+    /// The upload waits across a removal, both before and after its mark arrives.
+    func testLateBackupCannotOutrankRemoval() async throws {
+        let files = local(try makeSandboxDirectory("late-backup"), "a")
+        let engine = try SyncEngine(local: files, identity: identity())
+        let row = SyncTestFixtures.book()
+        let content = SyncTestFixtures.content(of: row)
+        try await engine.record(library: SyncTestFixtures.library(books: [row]))
+        let scan = await engine.beginBackup()
+        let removed = SyncTestFixtures.entry(.book(row.id, .presence), .null, wall: scan.wall + 1)
+        let sent = try await engine.recordContent(content, for: row.id, replacing: nil, scanned: scan)
+        XCTAssertTrue(sent)
+        let entry = await engine.entry(for: .book(row.id, .content))
+        XCTAssertEqual(entry?.stamp, scan)
+        XCTAssertEqual(entry?.bringsBack(from: removed), false)
+
+        try await engine.record(library: Library())
+        let replaced = try await engine.recordContent(content, for: row.id, replacing: content.manifest, scanned: scan)
+        XCTAssertFalse(replaced)
+        let other = SyncTestFixtures.book()
+        try await engine.record(library: SyncTestFixtures.library(books: [other]))
+        let first = await engine.beginBackup()
+        try await engine.record(library: Library())
+        let accepted = try await engine.recordContent(SyncTestFixtures.content(of: other), for: other.id, replacing: nil, scanned: first)
+        XCTAssertFalse(accepted)
+        let late = await engine.entry(for: .book(other.id, .content))
+        XCTAssertNil(late)
+    }
+
     // MARK: - Identity
 
     /// A new device makes its ID once, and a restart keeps it.

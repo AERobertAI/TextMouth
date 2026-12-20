@@ -173,6 +173,8 @@ enum SyncActivity {
 
 /// What the library offers the sync; `LibraryViewModel` conforms (sync-mac).
 @MainActor protocol SyncLibraryHost: AnyObject {
+    /// The live host uses its indexed lookup for each completed backup.
+    func bookByID(_ id: UUID) -> Book?
     var library: Library { get }
     /// False while storage work is held, or the library is unavailable or recovering.
     var maySyncNow: Bool { get }
@@ -222,6 +224,9 @@ enum SyncActivity {
 }
 
 extension SyncLibraryHost {
+    /// A stand-in host need not maintain a list index.
+    func bookByID(_ id: UUID) -> Book? { library.books.first { $0.id == id } }
+
     /// A host that doesn't say has every voice.
     var availableVoiceIDs: Set<String>? { nil }
 
