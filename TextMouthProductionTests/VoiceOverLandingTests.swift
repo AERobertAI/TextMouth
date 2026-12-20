@@ -63,6 +63,21 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertEqual(moves, [place.marked], "VoiceOver stood in the window and was left off its new control")
     }
 
+    /// A control that named its own way of asking (the reader's Play, through SwiftUI's focus state, so that its
+    /// window remembers it) is asked that way and no other: in round 2 the app's own notification left the window
+    /// without a focused element, and VoiceOver landed on the toolbar after every sheet.
+    func testAControlThatNamesItsWayIsAskedThatWay() {
+        let place = Place()
+        defer { place.window.close() }
+        let asker = Asker()
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window, ask: { asker.asked += 1 })
+        VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+        XCTAssertEqual(asker.asked, 1, "The control's own way was not used")
+        XCTAssertEqual(moves, [], "The app's notification was posted as well")
+        VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+        XCTAssertEqual(asker.asked, 1, "Asked a second time")
+    }
+
     /// A landing in another window says nothing about this one.
     func testALandingInAnotherWindowIsNotThisWindows() {
         let place = Place()
@@ -183,6 +198,12 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertEqual(VoiceOverLanding.shared.arrivalCount(of: place.window), 1)
         XCTAssertTrue(VoiceOverLanding.shared.moveToMarkedElement(in: place.window))
         XCTAssertEqual(moves, [place.marked])
+    }
+
+    /// Counts the requests made in a control's own way.
+    @MainActor
+    private final class Asker {
+        var asked = 0
     }
 
     /// A window that is never shown, with a control to mark and another beside it.

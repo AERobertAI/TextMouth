@@ -770,12 +770,14 @@ struct PhoneLibraryView: View {
     }
 
     /// A sheet opened from `opener`, which is no row, has closed: VoiceOver's arrival back on it begins
-    /// (`VoiceOverLanding`). Where VoiceOver comes back by itself nothing is asked, and where it lands elsewhere, as on
-    /// Back after a sheet of the bottom bar, it is asked once.
+    /// (`VoiceOverLanding`). Where VoiceOver is back by itself nothing is asked; otherwise it is asked once.
     private func returnVoiceOver(to opener: PhoneLibraryFocus) {
         switch opener {
         case .settings, .newFolder, .sort:
-            VoiceOverLanding.shared.arrive(at: .barButton(marked: opener.barIdentifier, $focus, opener))
+            // At once, with no wait for VoiceOver's own landing: that comes on the screen's title about 0.6 seconds
+            // after this, and a request made when it had begun to say the title cut it off (round 2 of B104's focus
+            // bench, 30 of 30). A request for the bar's button before that landing was followed 29 times of 29.
+            VoiceOverLanding.shared.arrive(at: .barButton(marked: opener.barIdentifier, $focus, opener), patience: 0)
         default:
             scroller?.scrollTo(opener)
             VoiceOverLanding.shared.arrive(at: .state($focus, opener))

@@ -107,15 +107,32 @@ enum VoiceOverFocusDiagnostics {
 /// when the element reaches its window (`VoiceOverLanding`). The caller decides whether that is the first item, the
 /// current one, or another. `returnsVoiceOverOnClose`, on a sheet's control, has VoiceOver go back to where it stood
 /// in the window beneath when the sheet closes.
+///
+/// `windowRemembers` is for the control of a window that sheets open over, the reader's Play. VoiceOver is then asked
+/// through SwiftUI's own focus state, and not by a notification of the app's. Measured in round 2 of B104's focus
+/// bench: SwiftUI then also names the control as the window's focused element, so that after a sheet VoiceOver goes
+/// straight back to it and says "Closing dialog Play button" whole (50 of 50), where after the app's own notification
+/// it lands on the toolbar first. It is kept to that one control: the one version that asked this way everywhere
+/// froze once in 26 launches, right after such a request in the Library, for a reason nobody knows yet.
 struct InitialVoiceOverFocusModifier: ViewModifier {
     /// Whether the modified element is the one.
     let isTarget: Bool
     /// Whether VoiceOver is seen back to where it stood once this control's sheet has closed.
     var returnsVoiceOverOnClose = false
+    /// Whether VoiceOver is asked through SwiftUI's focus state, so that the window remembers the control.
+    var windowRemembers = false
+
+    /// Whether VoiceOver is on the control: set to ask for it, when `windowRemembers`.
+    @AccessibilityFocusState private var isFocused: Bool
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if isTarget {
+        if isTarget, windowRemembers {
+            content
+                .accessibilityFocused($isFocused)
+                .accessibilityIdentifier(voiceOverFocusID)
+                .background(VoiceOverFocus(returnsVoiceOverOnClose: returnsVoiceOverOnClose, ask: askThroughFocusState))
+        } else if isTarget {
             // The mark `VoiceOverLanding` finds the element by, and the hidden view that tells it the element has come.
             content
                 .accessibilityIdentifier(voiceOverFocusID)
@@ -124,6 +141,14 @@ struct InitialVoiceOverFocusModifier: ViewModifier {
             content
         }
     }
+
+    /// Asks for the control by its focus state: cleared first and set a turn later, since setting a value the state
+    /// already holds asks for nothing (`VoiceOverFocusStateRule`).
+    private func askThroughFocusState() {
+        VoiceOverFocusStateRule.request(
+            true, write: { isFocused = $0 ?? false }, afterATurn: { work in DispatchQueue.main.async { work() } }
+        )
+    }
 }
 
 /// The hidden view behind the one control of a window or sheet that VoiceOver should land on first: its arrival in a
@@ -131,10 +156,13 @@ struct InitialVoiceOverFocusModifier: ViewModifier {
 struct VoiceOverFocus: NSViewRepresentable {
     /// Whether VoiceOver is seen back to where it stood once the control's sheet has closed.
     var returnsVoiceOverOnClose = false
+    /// How VoiceOver is asked for the control, when not by the app's own notification.
+    var ask: (@MainActor () -> Void)?
 
     func makeNSView(context: Context) -> VoiceOverFocusTriggerView {
         let view = VoiceOverFocusTriggerView()
         view.returnsVoiceOverOnClose = returnsVoiceOverOnClose
+        view.ask = ask
         return view
     }
 
@@ -145,6 +173,8 @@ struct VoiceOverFocus: NSViewRepresentable {
 final class VoiceOverFocusTriggerView: NSView {
     /// Whether VoiceOver is seen back to where it stood once this view's sheet has closed.
     var returnsVoiceOverOnClose = false
+    /// How VoiceOver is asked for the control, when not by the app's own notification.
+    var ask: (@MainActor () -> Void)?
     /// Whether this view has started an arrival: SwiftUI can move a view between windows, and VoiceOver is sent once.
     private var hasFired = false
 
@@ -154,9 +184,11 @@ final class VoiceOverFocusTriggerView: NSView {
         hasFired = true
         // A turn later: SwiftUI publishes the marked element after its views have reached the window. The window is held
         // weakly, so one that closes meanwhile is neither kept alive nor searched (PERF33).
-        DispatchQueue.main.async { [weak window, returnsVoiceOverOnClose] in
+        DispatchQueue.main.async { [weak window, returnsVoiceOverOnClose, ask] in
             guard let window, window.hasContentForVoiceOverFocus else { return }
-            VoiceOverLanding.shared.markedElementAppeared(in: window, returnsVoiceOverOnClose: returnsVoiceOverOnClose)
+            VoiceOverLanding.shared.markedElementAppeared(
+                in: window, returnsVoiceOverOnClose: returnsVoiceOverOnClose, ask: ask
+            )
         }
     }
 }
@@ -227,6 +259,9 @@ final class VoiceOverLanding: NSObject {
     private let returningSheets = NSHashTable<NSWindow>.weakObjects()
     /// The windows over which such a sheet was open when it last began or was marked.
     private let windowsToReturnTo = NSHashTable<NSWindow>.weakObjects()
+    /// How VoiceOver is asked for a window's marked control, where its control said how (`windowRemembers`); for any
+    /// other window `mover` asks.
+    private var askers: [ObjectIdentifier: @MainActor () -> Void] = [:]
     /// How many arrivals each window has had; it only goes up (`arrivalCount(of:)`).
     private var arrivalCounts: [ObjectIdentifier: Int] = [:]
     /// The monitor of the listener's keys and clicks, while an arrival is under way.
@@ -286,6 +321,7 @@ final class VoiceOverLanding: NSObject {
         end(window)
         returnPoints[ObjectIdentifier(window)] = nil
         arrivalCounts[ObjectIdentifier(window)] = nil
+        askers[ObjectIdentifier(window)] = nil
         if lastLanding?.window.element === window { lastLanding = nil }
     }
 
@@ -308,8 +344,11 @@ final class VoiceOverLanding: NSObject {
     /// The marked control of `window` has come into it: the window's arrival begins, in place of any before. With
     /// VoiceOver off only the keyboard is seen to: a marked control that is a view, such as a text field, takes it, as
     /// it always did.
-    func markedElementAppeared(in window: NSWindow, returnsVoiceOverOnClose: Bool = false) {
+    func markedElementAppeared(
+        in window: NSWindow, returnsVoiceOverOnClose: Bool = false, ask: (@MainActor () -> Void)? = nil
+    ) {
         arrivalCounts[ObjectIdentifier(window), default: 0] += 1
+        askers[ObjectIdentifier(window)] = ask
         if returnsVoiceOverOnClose { voiceOverReturns(afterSheet: window) }
         if let field = Self.markedElement(in: window) as? NSView {
             window.makeFirstResponder(field)
@@ -415,10 +454,15 @@ final class VoiceOverLanding: NSObject {
 
     // MARK: Moving VoiceOver
 
-    /// Asks VoiceOver, through `mover`, to move to `target` in `window`.
+    /// Asks VoiceOver to move to `target` in `window`: the window's marked control in the way that control named, if
+    /// it named one, and anything else through `mover`.
     private func move(to target: Any, in window: NSWindow) {
         voiceOverFocusLog("moving to \(VoiceOverFocusDiagnostics.describe(target)) in \(VoiceOverFocusDiagnostics.describe(window: window))")
-        Self.mover(target, window)
+        if let ask = askers[ObjectIdentifier(window)], (target as? NSObject).flatMap(Self.identifier(of:)) == voiceOverFocusID {
+            ask()
+        } else {
+            Self.mover(target, window)
+        }
     }
 
     /// How many times a marked control has come into `window`, each seen to by an arrival, with or without VoiceOver.
