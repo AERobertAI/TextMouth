@@ -242,7 +242,9 @@ final class VoiceOverLanding: NSObject {
         isWatching = true
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(heardLanding(_:)), name: UIAccessibility.elementFocusedNotification, object: nil)
-        for name in [UIScene.willDeactivateNotification, UIAccessibility.voiceOverStatusDidChangeNotification] {
+        // Dictation and braille input can change text without a hardware key reaching the window.
+        for name in [UIScene.willDeactivateNotification, UIAccessibility.voiceOverStatusDidChangeNotification,
+                     UITextField.textDidChangeNotification, UITextView.textDidChangeNotification] {
             center.addObserver(self, selector: #selector(interrupted(_:)), name: name, object: nil)
         }
     }

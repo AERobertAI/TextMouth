@@ -60,6 +60,29 @@ final class PhoneValueRowTests: XCTestCase {
         XCTAssertEqual(lists, 1)
     }
 
+    /// A key or touch can supersede a waiting row without a new focus notification.
+    /// Neither cancellation nor a second input may release speech or repeat cleanup.
+    func testListenerInputEndsOnlyThePendingArrival() {
+        let landing = VoiceOverLanding.shared
+        let saved = VoiceOverLanding.voiceOverRuns
+        defer {
+            landing.listenerActed()
+            VoiceOverLanding.voiceOverRuns = saved
+        }
+        VoiceOverLanding.voiceOverRuns = { true }
+        var cleanups = 0
+        let target = VoiceOverLanding.Target(holds: { _ in false }, ask: { XCTFail("Unexpected move") })
+        // Replace the first arrival, then interrupt the second before any deadline.
+        let words: @MainActor () -> Void = { XCTFail("Unexpected words") }
+        landing.arrive(at: target, waitForLanding: true, onLanding: words, whenOver: { cleanups += 1 })
+        XCTAssertEqual(cleanups, 0)
+        landing.arrive(at: target, waitForLanding: true, onLanding: words, whenOver: { cleanups += 1 })
+        XCTAssertEqual(cleanups, 1)
+        landing.listenerActed()
+        landing.listenerActed()
+        XCTAssertEqual(cleanups, 2)
+    }
+
     /// Replacing a sheet over the same presenter changes the place. Neither a covered
     /// control nor a control in another window can count as a landing in the new sheet.
     func testAPlaceChecksTheTopControllerAndWindow() throws {

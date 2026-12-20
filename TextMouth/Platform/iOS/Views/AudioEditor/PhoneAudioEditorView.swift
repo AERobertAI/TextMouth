@@ -140,6 +140,7 @@ private struct PhoneAudioEditorTimeDisplay: View {
         PhoneAudioEditorRotor.offered(by: model).map { rotor in
             UIAccessibilityCustomRotor(name: rotor.name) { [weak element, weak model] predicate in
                 guard let element, let model else { return nil }
+                VoiceOverLanding.shared.listenerActed()
                 let moved = rotor.move(model, forward: predicate.searchDirection == .next)
                 return moved ? UIAccessibilityCustomRotorItemResult(targetElement: element, targetRange: nil) : nil
             }

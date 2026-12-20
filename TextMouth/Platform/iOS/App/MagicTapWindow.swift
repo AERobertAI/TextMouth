@@ -50,19 +50,30 @@ final class MagicTapWindow: UIWindow {
     /// A lost key-up must not disable that key on return from another app.
     override func resignKey() {
         strokes = PhoneKeyPresses()
+        VoiceOverLanding.shared.listenerActed()
         super.resignKey()
     }
 
     /// Let a feed alert wait for an interaction to end. Forward every
     /// event to UIKit unchanged, including system accessibility gestures.
     override func sendEvent(_ event: UIEvent) {
-        if event.type == .touches {
+        // Cancel before delivery. The same event may start a new arrival, which its release
+        // must leave alone. VoiceOver may consume a gesture without sending UIKit a touch.
+        if event.type == .scroll {
+            VoiceOverLanding.shared.listenerActed()
+        } else if event.type == .touches {
+            if event.allTouches?.contains(where: { $0.phase == .began }) == true {
+                VoiceOverLanding.shared.listenerActed()
+            }
             let down = event.allTouches?.contains { $0.phase != .ended && $0.phase != .cancelled } ?? false
             PhoneFeedsHub.shared.listenerMoved(fingersDown: down)
         } else if event.type == .presses {
             // Observe releases even when the first responder changed or
             // the system consumed a VoiceOver modifier before dispatch.
             if let event = event as? UIPressesEvent {
+                if event.allPresses.contains(where: { $0.phase == .began }) {
+                    VoiceOverLanding.shared.listenerActed()
+                }
                 for press in event.allPresses {
                     guard let key = press.key else { continue }
                     strokes.observe(key.keyCode, phase: press.phase, flags: key.modifierFlags, at: press.timestamp)
