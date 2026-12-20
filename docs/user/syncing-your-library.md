@@ -235,13 +235,21 @@ When another device saved a later place in a book that is open and at rest here,
 A book that is playing, or paused in the middle of its speech, is never moved: it plays on, and its next saved place wins.
 
 ## A large removal is held
-<!-- id: sync-held-removals; keys: mass removal, held back, looked like a mistake, 20 books, Sync Now confirms; src: TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Models/Sync/SyncWording.swift -->
+<!-- id: sync-held-removals; keys: mass removal, held back, looked like a mistake, 20 books, Sync Now confirms; src: TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncWording.swift -->
 
-A removal reaches the other devices only when you made it in a running TextMouth.
-When this library would remove more than 20 books at once, or more than half of a library of four books or more, TextMouth sends none of those removals and says "TextMouth held back removing 42 books, since it looked like a mistake.
+TextMouth waits for you to confirm if you remove more than 20 books at once, or more than half a library of at least four books.
+For example, the Sync status says "TextMouth held back removing 42 books, since it looked like a mistake.
 Check the library on this Mac, then choose Sync Now."
-Choosing Sync Now confirms exactly the removals held then and sends them; any other removal held later stays held.
-A book or folder that is missing when TextMouth launches is put back, unless its package holds the mark of a removal you made.
+Those books stay out of the library on this Mac even if you quit and reopen TextMouth.
+If you remove another book on its own while you decide, TextMouth sends that removal as usual.
+
+- To remove the books from your other devices too, choose Sync Now on this Mac.
+  This confirms only the removals already held.
+- To get the books back, choose Stop Syncing… on this Mac and confirm.
+  Then choose Join Sync Folder… and select the same TextMouth Sync folder.
+  TextMouth puts back the books still in that folder.
+
+If a book is missing when TextMouth opens, that alone never tells your other devices to remove it.
 A removal arriving from another device waits while the book is open in a reader, being edited, exported, transcribed, or fetched, and is tried at the next sync.
 It keeps its place on the Reading List here until then.
 
@@ -254,7 +262,8 @@ When some books are only in iCloud Drive, it adds "12 books: only in iCloud Driv
 Keep the TextMouth Sync folder to open them."
 Those books won't open without that folder.
 Cancel is first and the default, so Return keeps sync on.
-Stopping forgets the folder, says "Sync is off.", and leaves every book, the TextMouth Sync folder, and this Mac's own sync files where they are.
+Stopping forgets the folder, cancels [book removals still held](#a-large-removal-is-held) and says "Sync is off."
+It leaves your books and the TextMouth Sync folder where they are.
 To use the folder again, choose Join Sync Folder….
 
 ## Older versions
