@@ -163,14 +163,16 @@ Its first run after launch stamps what an older TextMouth left in library.json (
 
 Applying a merge, on the main actor:
 1. The engine records the library as it is, and `SyncMerge.apply` works the merge out from it: rows changed, books to add and remove, whether packages move, and the held books whose files another device changed (`contentUpdates`).
-2. `LibraryViewModel.applySync` makes a placeholder for each new book, off the main thread, and changes folders and moves packages first, through `performLibraryTransition`.
-3. It then sets each field the merge changed onto the library as it is now, only where the person has not changed it since (`SyncRowMerge`); a row with such a field is left alone and offered again at the next sync.
-4. Records are written by `LibraryPersistenceService.saveBookInfo(for:asMerged:)`, which skips `takeStandingReadingState`, so a record's older place can't stand over the merged one.
+2. A book the merge adds that this iPhone had removed comes back from Recently Deleted with its own files (`returnRemovedBooks`), and the merge is made again from its row.
+   Recovering a book by hand records its values as old as they are, so what another device changed meanwhile wins.
+3. `LibraryViewModel.applySync` makes a placeholder for each other new book, off the main thread, and changes folders and moves packages first, through `performLibraryTransition`.
+4. It then sets each field the merge changed onto the library as it is now, only where the person has not changed it since (`SyncRowMerge`); a row with such a field is left alone and offered again at the next sync.
+5. Records are written by `LibraryPersistenceService.saveBookInfo(for:asMerged:)`, which skips `takeStandingReadingState`, so a record's older place can't stand over the merged one.
    Then the readers of books whose place changed hear of it (`syncedReadingStates`).
-5. A synced removal follows the local removal path, including Recently Deleted on iPhone.
+6. A synced removal follows the local removal path, including Recently Deleted on iPhone.
    A busy book keeps its place on the Reading List until removal succeeds.
-6. `SyncCenter.updateContents` brings each changed book to the other device's version, and its `content` key is applied only once its files are here.
-7. Save the library before acknowledging applied keys.
+7. `SyncCenter.updateContents` brings each changed book to the other device's version, and its `content` key is applied only once its files are here.
+8. Save the library before acknowledging applied keys.
    The baseline uses `ownValues` for local differences such as a missing voice so the device won't send them back as edits.
 
 A new book joins by `Library.addBook`, which refuses an `md5Hash` this device has, so a book imported on both stays one on each.

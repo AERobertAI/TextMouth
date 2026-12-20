@@ -16,7 +16,10 @@ Storage Directory and Import Behavior are not built for it yet, except the switc
   Edit Mode and Find Duplicate Books always ask.
 - Keep Removed Books For starts at 30 days.
   Choose 7, 30 or 90 days, or Until I Delete Them.
-  A change applies to books you remove from then on.
+  A longer choice also holds for the books already in Recently Deleted.
+  A shorter one counts only for books you remove from then on.
+- When a book's time is up, TextMouth still keeps it for one more week, and the row counts those days.
+  So a wrong date on the iPhone can't empty the list at once.
 - Removed books still take up space.
   Find Recently Deleted under Library Statistics in Storage, or at the end of the main Library list when there are books to recover and you are outside search and Edit Mode.
   VoiceOver says how many books and how much space they take.

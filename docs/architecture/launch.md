@@ -78,8 +78,11 @@ A failed save leaves a pending receipt for retry before recovery or erasure.
 Recovery records the return path before moving the package and publishes the same book ID.
 A listed ID blocks recovery even for a shelved feed item, but a matching file hash alone does not.
 The original folder follows its ID through renames, falling back to the root.
+A receipt is rewritten by a draft beside the copies and a rename, so a stop halfway never leaves a copy that can only be erased.
 Permanent deletion uses `deleting.json`.
 Erasure runs off the main actor, and automatic expiry waits while the list is open.
+One look at the clock erases nothing: the first sweep past a deadline notes its date in the receipt (`dueSince`), and a sweep at least a week later erases the copy.
+The present choice can lengthen a copy's deadline, never shorten it (`RecentlyDeleted.keeping`).
 
 ## Interrupted removals on the iPhone
 <!-- id: launch-removed-books; keys: Recently Deleted, receipts; src: TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/RecentlyDeleted.swift -->
