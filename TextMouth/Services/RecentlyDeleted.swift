@@ -173,6 +173,18 @@ struct RecentlyDeleted: Sendable {
         return id
     }
 
+    /// Replaces the receipt of a whole copy in one step. The draft is written
+    /// beside the copies, where `ids()` doesn't look. Left inside the copy by
+    /// an app that ended halfway, as `.atomic` leaves its own, it would make
+    /// the whole book a damaged one, which can only be erased.
+    private func replaceReceipt(of id: UUID, with record: Record, write: (Data, URL) throws -> Void) throws {
+        let draft = directory.appendingPathComponent(id.uuidString + ".json")
+        try write(JSONEncoder().encode(record), draft)
+        guard rename(draft.path, folder(id).appendingPathComponent(Self.saved).path) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+    }
+
     /// Called only once library.json no longer contains the old row.
     func commit(_ id: UUID) throws {
         let entry = folder(id)
@@ -237,8 +249,11 @@ struct RecentlyDeleted: Sendable {
         return book
     }
 
-    /// Reserve each ID and destination only once the rename succeeds.
-    func recover(_ id: UUID, in batch: inout Recovery) throws -> Book? {
+    /// Reserve each ID and destination only once the rename succeeds. The
+    /// write seam lets tests end the app halfway through the receipt.
+    func recover(
+        _ id: UUID, in batch: inout Recovery, write: (Data, URL) throws -> Void = { try $0.write(to: $1) }
+    ) throws -> Book? {
         var record = try read(id, name: Self.saved)
         guard !batch.ids.contains(record.book.id) else { return nil }
         let path = record.folderID.flatMap { batch.folders[$0] } ?? ""
@@ -250,7 +265,7 @@ struct RecentlyDeleted: Sendable {
         let target = book.packageDirectory(inDataDirectory: root)
         try files.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         record.returningTo = path
-        try JSONEncoder().encode(record).write(to: folder(id).appendingPathComponent(Self.saved), options: .atomic)
+        try replaceReceipt(of: id, with: record, write: write)
         try move(source, target)
         batch.ids.insert(book.id)
         batch.packages.insert(Recovery.key(book))

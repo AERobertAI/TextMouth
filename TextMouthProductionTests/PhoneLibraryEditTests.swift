@@ -1166,3 +1166,27 @@ extension PhoneLibraryEditTests {
         XCTAssertNil(host.confirmedPhoneBook(book))
     }
 }
+
+// MARK: - No step loses a removed book (FR103's loss check)
+
+extension PhoneLibraryEditTests {
+    /// The app ends halfway through writing that a book is on its way back.
+    /// The whole copy must still be a book that can be recovered, not a
+    /// damaged one that can only be erased.
+    func testReceiptCutShortLeavesTheBookRecoverable() throws {
+        let (store, book, folder) = try removalFixture()
+        let id = try store.put(book, folderID: folder.id, retention: .month)
+        try store.commit(id)
+        var index = Library(folders: [folder])
+        var batch = RecentlyDeleted.Recovery(index)
+        XCTAssertThrowsError(try store.recover(id, in: &batch) { data, url in
+            try data.prefix(data.count / 2).write(to: url)
+            throw CancellationError()
+        })
+        try store.reconcile(&index)?()
+        XCTAssertEqual(try store.entries().map(\.record?.book), [book])
+        XCTAssertEqual(try store.recover(id, into: &index), book)
+        try store.finish(id)
+        XCTAssertTrue(try store.entries().isEmpty)
+    }
+}
