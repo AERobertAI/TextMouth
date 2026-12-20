@@ -405,3 +405,85 @@ extension LibraryViewsSettingsTests {
         XCTAssertEqual(actions.store.list.view(id), changed)
     }
 }
+
+extension LibraryViewsSettingsTests {
+    /// No menu or question can act on a new definition under an old ID.
+    /// Returning to the original definition cannot revive a refused answer.
+    @MainActor
+    func testPhoneViewMenuAndDeletionAreBoundToTheRowAndOneAnswer() throws {
+        let actions = makeActions("phone-view-question")
+        let view = LibraryViewDefinitionTests.custom("Index")
+        XCTAssertTrue(actions.store.update { $0.add(view, after: nil) })
+        let target = PhoneViewTarget(view, in: actions)
+        let request = PhoneViewQuestion(.delete, for: target)
+        var changed = view
+        changed.name = "Updated"
+        XCTAssertTrue(actions.store.update { $0.replace(changed) })
+        XCTAssertNil(target.perform(.duplicate, in: actions))
+        XCTAssertEqual(request.confirm(in: actions), PhoneLibraryEditWording.changed)
+        XCTAssertEqual(actions.store.list.view(view.id), changed)
+        XCTAssertTrue(actions.store.update { $0.replace(view) })
+        XCTAssertNil(request.confirm(in: actions))
+        let cancelled = PhoneViewQuestion(.delete, for: target)
+        cancelled.cancel()
+        XCTAssertNil(cancelled.confirm(in: actions))
+        let fresh = PhoneViewQuestion(.delete, for: target)
+        XCTAssertEqual(fresh.confirm(in: actions), "Deleted Index.")
+        XCTAssertNil(actions.store.list.view(view.id))
+        XCTAssertNil(fresh.confirm(in: actions))
+    }
+
+    /// A stale editor must not resurrect a definition or write a stray
+    /// sort. Restore Default must not undo a later change to the sort.
+    @MainActor
+    func testPhoneDraftAndRestoreRejectDeletedOrResortedViews() throws {
+        let actions = makeActions("phone-view-draft")
+        let view = LibraryViewDefinitionTests.custom("Index")
+        XCTAssertTrue(actions.store.update { $0.add(view, after: nil) })
+        let target = PhoneViewTarget(view, in: actions)
+        guard case .edit(let editor) = target.perform(.edit, in: actions) else { return XCTFail("No editor") }
+        let draft = PhoneViewDraft(editor, target: target, library: actions.library)
+        editor.sortField = .author
+        XCTAssertNotNil(actions.delete(view))
+        XCTAssertEqual(draft.save(in: actions), .problem(PhoneLibraryEditWording.changed))
+        let key = try XCTUnwrap(view.sortSettingsKey)
+        XCTAssertNil(actions.library.library.folderSortSettings[key])
+
+        var builtin = LibraryViewDefinition.shipped(.allItems)
+        builtin.name = "All"
+        XCTAssertTrue(actions.store.update { $0.replace(builtin) })
+        let before = PhoneViewTarget(builtin, in: actions)
+        let restore = PhoneViewQuestion(.restore, for: before)
+        let sortKey = try XCTUnwrap(builtin.sortSettingsKey)
+        actions.library.library.folderSortSettings[sortKey] = FolderSortSetting(sortField: .dateAdded, sortAscending: false)
+        XCTAssertEqual(restore.confirm(in: actions), PhoneLibraryEditWording.changed)
+        XCTAssertEqual(actions.shownSortSetting(of: builtin).sortField, .dateAdded)
+        let fresh = PhoneViewQuestion(.restore, for: PhoneViewTarget(builtin, in: actions))
+        XCTAssertEqual(fresh.confirm(in: actions), "Restored All Items.")
+        XCTAssertNil(fresh.confirm(in: actions))
+    }
+
+    /// A vanished folder cannot be replaced by one with the same name.
+    /// The user can choose that new folder and save normally.
+    @MainActor
+    func testNewFolderConditionMustStillNameTheChosenFolder() throws {
+        let actions = makeActions("phone-view-folder")
+        let folder = BookFolder(name: "Shelf")
+        actions.library.library.folders = [folder]
+        let model = LibraryViewEditorModel()
+        let draft = PhoneViewDraft(model, target: nil, library: actions.library)
+        model.name = "On my shelf"
+        var condition = LibraryViewConditionDraft.newCondition()
+        condition.kind = .folder
+        condition.folderID = folder.id
+        model.conditions = [condition]
+        let replacement = BookFolder(name: folder.name)
+        actions.library.library.folders = [replacement]
+        XCTAssertEqual(draft.save(in: actions), .problem(LibraryViewEditorWording.missingFolder))
+        XCTAssertNil(actions.store.list.view(.custom(model.id)))
+        condition.folderID = replacement.id
+        model.conditions = [condition]
+        guard case .saved = draft.save(in: actions) else { return XCTFail("Fresh choice was refused") }
+        XCTAssertEqual(draft.save(in: actions), .problem(PhoneLibraryEditWording.changed))
+    }
+}

@@ -140,3 +140,99 @@ enum PhoneLibraryChoices {
         }
     }
 }
+
+/// A Settings row as the listener heard it. An external change can reuse
+/// the same ID and a sort change does not touch the definition at all.
+@MainActor
+struct PhoneViewTarget {
+    let view: LibraryViewDefinition
+    private let sort: FolderSortSetting
+
+    /// Capture both halves of the view before offering its commands.
+    init(_ view: LibraryViewDefinition, in actions: LibraryViewsSettingsActions) {
+        self.view = view
+        sort = actions.shownSortSetting(of: view)
+    }
+
+    /// A reordering alone does not change the target.
+    func isCurrent(in actions: LibraryViewsSettingsActions) -> Bool {
+        actions.store.list.view(view.id) == view && actions.shownSortSetting(of: view) == sort
+    }
+
+    /// The shared dispatcher rechecks whether the command still applies.
+    func perform(_ command: LibraryViewsSettingsCommand, in actions: LibraryViewsSettingsActions) -> LibraryViewsSettingsActions.Result? {
+        guard isCurrent(in: actions) else { return nil }
+        return actions.perform(command, on: view.id)
+    }
+}
+
+/// A question authorizes exactly one answer, even if it is refused.
+@MainActor
+final class PhoneViewQuestion {
+    enum Operation { case delete, restore }
+
+    let target: PhoneViewTarget
+    let operation: Operation
+    private var answered = false
+
+    /// Only the row dispatcher presents a question.
+    init(_ operation: Operation, for target: PhoneViewTarget) {
+        self.operation = operation
+        self.target = target
+    }
+
+    /// Escape and interruptions withdraw the same permission as Cancel.
+    func cancel() { answered = true }
+
+    /// Consume before checking the view. Never announce a new Settings
+    /// selection after deletion because this list has none.
+    func confirm(in actions: LibraryViewsSettingsActions) -> String? {
+        guard !answered else { return nil }
+        answered = true
+        guard target.isCurrent(in: actions) else { return PhoneLibraryEditWording.changed }
+        switch operation {
+        case .delete:
+            guard actions.delete(target.view) != nil else { return PhoneLibraryEditWording.changed }
+            return LibraryViewsSettingsWording.deleted(name: target.view.name)
+        case .restore:
+            return actions.restoreDefault(target.view) ?? PhoneLibraryEditWording.changed
+        }
+    }
+}
+
+/// Keep the opening row with its editor. A stale Save must not report
+/// success or write a sort for a view that no longer exists.
+struct PhoneViewDraft: Identifiable {
+    let id: UUID
+    let model: LibraryViewEditorModel
+    private let target: PhoneViewTarget?
+    private let openingFolders: Set<UUID>
+
+    /// A new view has no row to replace.
+    @MainActor
+    init(_ model: LibraryViewEditorModel, target: PhoneViewTarget?, library: LibraryViewModel) {
+        self.id = model.id
+        self.model = model
+        self.target = target
+        openingFolders = Set(library.library.folders.map(\.id))
+    }
+
+    /// An already missing folder is a legal saved condition on the Mac.
+    /// Refuse a newly missing one, even if another took its name.
+    @MainActor
+    func save(in actions: LibraryViewsSettingsActions) -> LibraryViewsSettingsActions.SaveOutcome {
+        guard target?.isCurrent(in: actions) ?? (actions.store.list.view(.custom(id)) == nil) else {
+            return .problem(PhoneLibraryEditWording.changed)
+        }
+        for draft in model.conditions where draft.kind == .folder {
+            guard let id = draft.folderID,
+                  !actions.library.library.folders.contains(where: { $0.id == id }) else { continue }
+            let alreadyMissing = !openingFolders.contains(id) && model.original?.filter?.conditions.contains { condition in
+                if case .folder(let old, _) = condition.test { return old == id }
+                return false
+            } == true
+            if !alreadyMissing { return .problem(LibraryViewEditorWording.missingFolder) }
+        }
+        return actions.save(model)
+    }
+}
