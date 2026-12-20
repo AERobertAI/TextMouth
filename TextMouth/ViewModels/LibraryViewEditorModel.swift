@@ -109,6 +109,10 @@ final class LibraryViewEditorModel: ObservableObject, Identifiable {
     /// The problem the last Save found, shown and announced; nil when none.
     @Published var problem: String?
 
+    /// The filter as this editor can represent it. A name or sort edit
+    /// alone must leave even a more expressive stored filter untouched.
+    private var openingFilter: LibraryViewFilter?
+
     /// A model for a new view: it lists books, all conditions, none yet,
     /// title ascending, with no limit.
     init() {
@@ -143,6 +147,7 @@ final class LibraryViewEditorModel: ObservableObject, Identifiable {
         let shown = sort.normalized
         sortField = shown.sortField
         sortAscending = shown.sortAscending
+        openingFilter = self.filter
     }
 
     /// The sheet's title: "New View", or "Edit <name>".
@@ -244,7 +249,8 @@ final class LibraryViewEditorModel: ObservableObject, Identifiable {
             return LibraryViewDefinition(id: .custom(id), name: trimmed, visibility: .always, filter: filter)
         }
         view.name = trimmed
-        view.filter = filter
+        let edited = filter
+        if edited != openingFilter { view.filter = edited }
         return view
     }
 

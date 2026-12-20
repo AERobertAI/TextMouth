@@ -525,3 +525,31 @@ extension LibraryViewsSettingsTests {
         XCTAssertEqual(actions.store.list.view(view.id), view)
     }
 }
+
+extension LibraryViewsSettingsTests {
+    /// A rename must leave the saved filter intact, even if the editor
+    /// trims its search text or cannot currently offer its folder.
+    @MainActor
+    func testPhoneRenameKeepsStoredConditionsAndUnreadableNeighbors() throws {
+        let actions = makeActions("stored-filter")
+        let missing = UUID()
+        var view = LibraryViewDefinitionTests.custom("Before")
+        view.filter = LibraryViewFilter(lists: [.books], conditions: [
+            LibraryViewCondition(test: .folder(id: missing, includingSubfolders: false)),
+            LibraryViewCondition(test: .titleOrAuthorContains(" part "))
+        ])
+        let unknown = try LibraryViewDefinitionTests.json(
+            #"{"id":"\#(UUID().uuidString)","name":"Future","filter":{"lists":["books"],"conditions":[{"test":"later"}]}}"#
+        )
+        actions.store.update { $0 = LibraryViewDefinitionList(fileEntries: [unknown, view.fileEntry]) }
+        let target = PhoneViewTarget(view, in: actions)
+        guard case .edit(let model) = target.perform(.edit, in: actions) else { return XCTFail("No editor") }
+        let draft = PhoneViewDraft(model, target: target, library: actions.library)
+        model.name = "After"
+        guard case .saved = draft.save(in: actions) else { return XCTFail("A missing folder blocked renaming") }
+        view.name = model.name
+        XCTAssertEqual(actions.store.list.view(view.id)?.fileEntry, view.fileEntry)
+        XCTAssertEqual(actions.store.list.unreadableCount, 1)
+        XCTAssertTrue(actions.store.list.fileEntries.contains(unknown))
+    }
+}
