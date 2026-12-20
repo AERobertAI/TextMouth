@@ -34,6 +34,28 @@ class SourceRulesTests(unittest.TestCase):
         self.write("TextMouth/View.swift", "add(books,\n  to: shown.list)")
         self.concurrency = (ROOT / rules.CONCURRENCY).read_text()
         self.write(rules.CONCURRENCY, re.sub(r'(\.\w+: )\d+,', r'\g<1>0,', self.concurrency))
+        # Exercise the same assertion forms in a tiny tree. The real checkout
+        # supplies each method's spelling and every literal we look for.
+        self.examples = []
+        for filename, method, variable in rules.LITERALS:
+            test = (TESTS / filename).read_text()
+            body = rules.test_body(test, method)
+            path = rules.source_path(body, variable)
+            self.write(f"{rules.TESTS}/{filename}", test)
+            self.write(f"TextMouth/{path}", (ROOT / "TextMouth" / path).read_text())
+            self.examples.append((method, path, "XCTAssertFalse(" + variable in body))
+        self.write(f"{rules.TESTS}/{rules.INDEX}", '''
+    func testTheRouteAsksAboutIndexFilesFirstAndTheIPhoneSaysSo() throws {
+        let service = try source("Service.swift")
+        XCTAssertTrue(service.contains("ask()"))
+        let model = try source("Queue.swift")
+        let asks = "if chosen {\\n" + String(repeating: " ", count: 4) + "ask()"
+        let queued = try XCTUnwrap(model.range(of: asks))
+        let directly = try XCTUnwrap(model.range(of: "func queue("))
+    }
+        ''')
+        self.write("TextMouth/Service.swift", "ask()")
+        self.write("TextMouth/Queue.swift", "func queue() {\nif chosen {\n    ask()\n}\n}")
         self.write(f"{rules.TESTS}/{rules.IMPORT}", '''
             let routes = [
                 ("View.swift", ["add(books, to: shown.list)"])
@@ -123,6 +145,24 @@ PhoneName()
         finding, = self.run_lint(1)
         self.assertIn(rules.IMPORT, finding)
         self.assertIn("routes", finding)
+
+    def test_literal_checks(self):
+        """Break each historical literal assertion in the relevant file."""
+        self.assertEqual(self.run_lint(), [])
+        for method, path, negative in self.examples:
+            self.write(f"TextMouth/{path}", "// PhoneLaunchRequest" if negative else "")
+        errors = self.run_lint(1)
+        for method, path, _ in self.examples:
+            self.assertTrue(any(path in line and method in line for line in errors), method)
+
+    def test_queued_import(self):
+        """The service must ask and the model must do so after the entry point."""
+        self.assertEqual(self.run_lint(), [])
+        self.write("TextMouth/Service.swift", "")
+        self.write("TextMouth/Queue.swift", "if chosen {\n    ask()\n}\nfunc queue() {}")
+        service, model = self.run_lint(1)
+        self.assertIn("Service.swift:1:", service)
+        self.assertIn("Queue.swift:1:", model)
 
     def test_concurrency_counts(self):
         """Check the declaration lines and kinds against Swift's sample, then break both pins."""

@@ -19,6 +19,15 @@ MAKERS = (
     ("FeedUIAddFeedTests.swift", "makers", "makeFeedEngine(on:)"),
     ("ConfigTestWorldTeardownTests.swift", "allowed", "makeConfigService(fileURL:)"),
 )
+# Direct source assertions that failed on a train. The variable names
+# distinguish the file from values the same test checks at runtime.
+LITERALS = (
+    ("PhoneRecordingInputsTests.swift", "testTheRecordScreenIsReachedFromTheAddToLibrarySheet", "sheet"),
+    ("PhoneLaunchRequestTests.swift", "testTheRequestIsReadOnlyInTheIPhonesDebugBuild", "sheet"),
+    ("PhoneLibraryVocabularyTests.swift", "testBookInfosWordsAreTheMacs", "reader"),
+    ("PhoneReaderVocabularyTests.swift", "testThePlaybackBarsWordsAreTheMacs", "macView"),
+)
+INDEX = "PublicationIndexFileImportTests.swift"
 
 
 def required(source, pattern):
@@ -101,10 +110,14 @@ def check_makers(sources, test, exemptions, helper):
 
 
 def missing(path, text, rule, expected):
-    """Locate the nearest call if the argument disappeared or moved to a new line."""
-    first = re.search(r"\w+", expected)
-    offset = text.find(first[0]) if first else -1
-    number = text.count("\n", 0, max(0, offset)) + 1
+    """Point to the longest leading phrase still present, or the file if none."""
+    phrase = expected.split("\n", 1)[0]
+    while phrase and phrase not in text:
+        phrase = phrase.rpartition(" ")[0]
+    if not phrase:
+        first = re.search(r"\w+", expected)
+        phrase = first[0] if first else ""
+    number = text.count("\n", 0, max(0, text.find(phrase))) + 1
     return f"TextMouth/{path}:{number}: {rule}: restore {expected!r}"
 
 
@@ -116,6 +129,53 @@ def imports(app, test):
         for argument in arguments:
             if "".join(argument.split()) not in compact:
                 yield missing(path, text, "ReadingListImportRuleTests", argument)
+
+
+def test_body(test, method):
+    """Limit local variable lookups to one XCTest method."""
+    return required(test, rf"func {method}\(\).*?\{{(.*?)\n    \}}")
+
+
+def source_path(body, variable):
+    """Read the file passed to the test's source helper."""
+    return required(body, rf'let {variable} = try (?:Self\.)?source\("([^"]+)"\)')
+
+
+def literal_checks(app, test, method, variable):
+    """Read the test's positive and negative literal checks, comments included."""
+    body = test_body(test, method)
+    path = source_path(body, variable)
+    pattern = rf'XCTAssert(True|False)\({variable}\.contains\(\s*("(?:[^"\\]|\\.)*")\s*\)'
+    checks = re.findall(pattern, body)
+    if not checks or len(checks) != body.count(f"{variable}.contains("):
+        raise ValueError(f"check the literal assertions in {method}")
+    if path not in app:
+        yield f"TextMouth/{path}:1: {method}: restore the source or update its path"
+        return
+    text = app[path]
+    for assertion, literal in checks:
+        word = ast.literal_eval(literal)
+        if assertion == "True" and word not in text:
+            yield missing(path, text, method, word)
+        elif assertion == "False" and word in text:
+            number = text.count("\n", 0, text.index(word)) + 1
+            yield f"TextMouth/{path}:{number}: {method}: remove {word!r}, even from comments"
+
+
+def queued_import(app, test):
+    """Reconstruct the index-file question including the indentation Swift builds."""
+    method = "testTheRouteAsksAboutIndexFilesFirstAndTheIPhoneSaysSo"
+    body = test_body(test, method)
+    yield from literal_checks(app, test, method, "service")
+    path = source_path(body, "model")
+    text = app.get(path, "")
+    expression = required(body, r"let asks = ([^\n]+)")
+    before, spaces, after = expression.split(" + ")
+    count = int(required(spaces, r'String\(repeating: " ", count: (\d+)\)'))
+    question = ast.literal_eval(before) + " " * count + ast.literal_eval(after)
+    start = required(body, r'model.range\(of: "([^"]+)"')
+    if start not in text or text.find(question) <= text.index(start):
+        yield missing(path, text, method, question) + f" after {start!r}"
 
 
 def declarations(app, test):
@@ -179,6 +239,10 @@ def check(root):
             yield from check_makers(sources, tests[fixture], exemptions, helper)
         fixture = IMPORT
         yield from imports(app, tests[fixture])
+        for fixture, method, variable in LITERALS:
+            yield from literal_checks(app, tests[fixture], method, variable)
+        fixture = INDEX
+        yield from queued_import(app, tests[fixture])
         folder, fixture = CONCURRENCY.split("/")
         yield from pinned_counts(app, sources(folder)[fixture])
     except (KeyError, OSError, SyntaxError, TypeError, ValueError, re.error) as error:
