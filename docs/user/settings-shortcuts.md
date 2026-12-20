@@ -3,7 +3,7 @@
 
 Part of [TextMouth's documentation](../../README.md).
 
-The iPhone has the same shortcuts on a hardware keyboard, in the reader, the Library, recording, and the audio editor; see [On the iPhone](#on-the-iphone), below.
+The iPhone supports a hardware keyboard, in the reader, the Library, recording, and the audio editor; see [On the iPhone](#on-the-iphone), below.
 
 ## Shortcuts tab: changing keys
 <!-- id: shortcuts-tab-changing-keys; keys: keyboardShortcuts, customKeyboardBindings, hotkeys, reserved keys, macOS menu keys, one press; src: TextMouth/Views/Settings/KeyboardShortcutsSettingsView.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Models/ShortcutEdits.swift, TextMouth/Services/KeyboardShortcutManager.swift -->
@@ -181,12 +181,13 @@ Leave the field, with Tab, to use those keys as shortcuts.
   A key that does what a button on the screen does works only while that button is there and not dimmed.
   A command pressed twice, for the double-press shortcuts, uses the same wait as the Mac.
 - Command-Slash opens a list of the shortcuts the screen has.
-  Holding Command alone opens nothing.
+  Holding Command alone does not open TextMouth's list.
 - In Settings, under Navigation, "Shortcuts" opens the list, grouped as on the Mac, where each action is a row that opens its own form to record or reset keys.
   At the top are the notes on keys that are not free, the double-press time, and "Try a Double Press"; "Reset to Defaults" is last.
-- Some keys are never available: Control-Option and Caps Lock, which VoiceOver may use, the arrows and letters of Quick Nav, Space for Full Keyboard Access, Command-Space, and Command-Tab.
-  Recording one of them says so.
-- A key made of a letter or a symbol alone is accepted only for playback, moving through the book, and speaking information.
-  Every other command needs Command or Control, so that Delete, T, M and R in the audio editor can't cut, trim, mark or record by accident.
+- TextMouth reserves Command-Slash for help and refuses Control-Option, Command-Space and Command-Tab.
+  VoiceOver may use Caps Lock, Quick Nav may take letters and arrows, and Full Keyboard Access may take Space.
+  Try another key if one of these doesn't reach TextMouth.
+- Some commands work with a key alone, including playback, moving through a book, opening the selected book and hearing information.
+  To cut, trim, mark or record in the audio editor, include Command or Control.
   In the Library a letter alone types the beginning of a title (see [Letter keys and Speak Info](library-typing-and-speak-info.md#letter-keys-on-the-iphone)).
 - A choice the Mac made, such as a key kept for a window the iPhone doesn't have, stays saved; the form offers a scope that works here, and keeps your key.

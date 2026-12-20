@@ -60,10 +60,11 @@ It changes nothing in a title: Book Information, a reader window, Now Playing, S
 ## Letter keys on the iPhone
 <!-- id: letter-keys-iphone; keys: hardware keyboard, title typing, type to find, Command-Slash, Quick Nav, FR92; src: TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Models/TitleTyping.swift -->
 
-- With a hardware keyboard, typing the first letters of a title in the Library moves VoiceOver to the first book or folder that starts with them, as on the Mac, with the same wait between letters.
+- With a hardware keyboard, typing the first letters of a title in the Library moves VoiceOver to a matching book, folder, feed or feed item, as on the Mac, with the same wait between letters.
   A pause starts a new search, and typing letters that match nothing says so.
 - It follows the Titles setting, so with leading articles ignored, H goes to "The Hobbit".
-- Space goes on with a title being typed.
+- Space continues a title only when it matches the next character of a possible title.
+  Otherwise it remains available for playback.
   Command-Slash, the list of shortcuts, ends any search under way.
 - Quick Nav and Full Keyboard Access may keep some letters and arrows for themselves (see [Settings: the Shortcuts tab](settings-shortcuts.md#on-the-iphone)).
 
