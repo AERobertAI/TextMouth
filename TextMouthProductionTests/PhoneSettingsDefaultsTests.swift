@@ -176,6 +176,24 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
         )
     }
 
+    /// The old rows stay compact. Each sheet reads exactly what the reader
+    /// uses, and the second pair stays out of the primary summary.
+    func testSkipSettingsReadBothPairsByKind() {
+        let store = makeSandboxedPreferences("SkipSettings")
+        XCTAssertEqual(PhoneSettingsModel.skipSteps(isAudio: true, in: store).value, "15 seconds")
+        PhoneDefaults.setStep(.seconds10, isAudio: true, forward: false, secondary: false, in: store)
+        PhoneDefaults.setStep(.heading, isAudio: true, forward: true, secondary: true, in: store)
+        XCTAssertEqual(PhoneSettingsModel.skipSteps(isAudio: true, in: store).value, "Skip backward: 10 seconds, Skip forward: 15 seconds")
+        XCTAssertEqual(PhoneSettingsModel.skipSteps(isAudio: true, secondary: true, in: store),
+                       PhoneSkipPair(forward: .heading, backward: .seconds30))
+        XCTAssertEqual(PhoneSettingsModel.skipSteps(isAudio: false, in: store).value, "Sentence")
+        XCTAssertEqual(PhoneSettingsWording.secondSkip, "Second skip")
+        XCTAssertEqual(
+            PhoneSettingsWording.secondSkipHelp,
+            "Applies to all books of this kind. Use the skip button’s VoiceOver actions or touch and hold the button."
+        )
+    }
+
     /// The keys are the ones the phone's frame and reader read.
     func testTheKeysAreThePhonesOwn() {
         XCTAssertEqual(PhoneDefaults.textNavigationUnitKey, "phoneTextNavigationUnit")

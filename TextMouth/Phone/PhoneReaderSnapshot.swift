@@ -8,6 +8,9 @@ import Foundation
 /// disturbs VoiceOver's cursor. So only what these fields hold reaches a view:
 /// a new value is published only when one of them changes (`ReaderSnapshot`).
 struct PhoneReaderSnapshot: Equatable, Sendable {
+    /// Redraw the skip titles on a book edit, never on a cursor tick.
+    let forwardUnit: String?
+    let backwardUnit: String?
     /// The open book.
     let bookID: UUID
     /// The open book's title, which follows a rename.
@@ -38,6 +41,8 @@ struct PhoneReaderSnapshot: Equatable, Sendable {
     /// What `reader` shows now.
     @MainActor
     init(of reader: ReaderViewModel) {
+        forwardUnit = reader.book.localSkipForwardUnit
+        backwardUnit = reader.book.localSkipBackwardUnit
         bookID = reader.book.id
         title = reader.book.title
         isPlaying = reader.isPlaybackActivelyAdvancing

@@ -5,6 +5,41 @@ import XCTest
 /// and adjusting through the units, by the spec's "Navigation unit".
 @MainActor
 final class PhoneNavigationUnitsTests: XCTestCase {
+    /// Old preferences and one-sided book records work in both directions.
+    /// Changing a step leaves the other pair and the other kind alone.
+    func testDirectionalDefaultsAndLegacyBooks() {
+        let store = makeSandboxedPreferences("DirectionalSteps")
+        PhoneDefaults.setTextNavigationUnit(.paragraph, in: store)
+        PhoneDefaults.setAudioNavigationUnit(.seconds60, in: store)
+
+        /// Resolve as for a book without pages.
+        func pair(audio: Bool = false, second: Bool = false, forward: String? = nil, back: String? = nil) -> PhoneSkipPair {
+            PhoneDefaults.skipPair(
+                isAudio: audio, offered: PhoneNavigationUnits.offered(isAudioBook: audio, hasSeveralPages: false),
+                in: store, secondary: second, localForward: forward, localBackward: back
+            )
+        }
+
+        XCTAssertEqual(pair(), PhoneSkipPair(forward: .paragraph, backward: .paragraph))
+        XCTAssertEqual(pair(audio: true), PhoneSkipPair(forward: .seconds60, backward: .seconds60))
+        PhoneDefaults.setStep(.heading, isAudio: false, forward: true, secondary: false, in: store)
+        PhoneDefaults.setStep(.seconds10, isAudio: true, forward: false, secondary: false, in: store)
+        XCTAssertEqual(pair(), PhoneSkipPair(forward: .heading, backward: .paragraph))
+        XCTAssertEqual(pair(audio: true), PhoneSkipPair(forward: .seconds60, backward: .seconds10))
+        XCTAssertEqual(pair(forward: "Sentence"), PhoneSkipPair(forward: .sentence, backward: .sentence))
+        XCTAssertEqual(pair(back: "Bookmark"), PhoneSkipPair(forward: .bookmark, backward: .bookmark))
+        XCTAssertEqual(pair(forward: "Bookmark", back: "Page"), PhoneSkipPair(forward: .bookmark, backward: .paragraph))
+        XCTAssertEqual(pair(audio: true, forward: "Sentence", back: "Heading"), PhoneSkipPair(forward: .seconds60, backward: .heading))
+        XCTAssertEqual(pair(forward: "?", back: "Sentence"), PhoneSkipPair(forward: .heading, backward: .sentence))
+
+        PhoneDefaults.setStep(.bookmark, isAudio: false, forward: false, secondary: true, in: store)
+        PhoneDefaults.setStep(.seconds60, isAudio: false, forward: true, secondary: true, in: store)
+        PhoneDefaults.setStep(.page, isAudio: true, forward: true, secondary: true, in: store)
+        XCTAssertEqual(pair(second: true, forward: "Sentence"), PhoneSkipPair(forward: .seconds60, backward: .bookmark))
+        XCTAssertEqual(pair(audio: true, second: true), PhoneSkipPair(forward: .seconds30, backward: .seconds30))
+        XCTAssertEqual(pair(), PhoneSkipPair(forward: .heading, backward: .paragraph))
+    }
+
     /// A text book with pages offers every unit, in the Mac's order.
     func testATextBookWithPagesOffersEveryUnitInTheMacsOrder() {
         XCTAssertEqual(

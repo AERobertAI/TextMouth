@@ -29,6 +29,8 @@ struct PhoneReaderView: View {
     @State private var sheet: PhoneReaderSheet?
     /// The control that opened it, which focus returns to when it closes.
     @State private var sheetOpener: PhoneReaderControl?
+    /// Nil is the original sheet, which sets both directions.
+    @State private var unitDirection: PlaybackSkipDirection?
     /// The bookmark with a note that Add bookmark asks about removing.
     @State private var bookmarkToRemove: Bookmark?
     /// Whether the load failure has VoiceOver's focus.
@@ -275,10 +277,7 @@ struct PhoneReaderView: View {
             activate: action(for: item),
             increment: adjustment(for: item, up: true),
             decrement: adjustment(for: item, up: false),
-            // Whatever custom actions its description lists (Where Am I?'s
-            // two, the running Sleep Timer's Reset Timer and Cancel Timer,
-            // FR55; Play has none), each done by the model.
-            perform: { action in model.perform(action) },
+            perform: performAction,
             focusKind: item.focusKind,
             showsValue: item == .navigationUnit || item == .speed || item == .sleepTimer || item == .showTextAs,
             rotors: rotors(for: item),
@@ -289,11 +288,30 @@ struct PhoneReaderView: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// The maker of `item`'s menu items: Book Actions' (FR51); nil for the
-    /// controls with no menu.
+    /// The same command handles VoiceOver's action and the touch menu.
+    private func performAction(_ action: PhoneControlAction) {
+        if case .chooseStep(let forward, _) = action {
+            unitDirection = forward ? .forward : .backward
+            sheetOpener = .navigationUnit
+            sheet = .navigationUnit
+        } else {
+            model.perform(action)
+        }
+    }
+
+    /// Book Actions opens on activation. The skips and Navigation unit
+    /// offer their VoiceOver actions in a menu on touch and hold.
     private func menuItems(for item: PhoneReaderControl) -> (@MainActor () -> [UIMenuElement])? {
-        guard item == .bookActions else { return nil }
-        return { bookActionsMenu() }
+        if item == .bookActions { return { bookActionsMenu() } }
+        guard item.isSkip || item == .navigationUnit else { return nil }
+        return {
+            (model.description(of: item)?.actions ?? []).map { action in
+                UIAction(title: action.name) { _ in
+                    // Let the menu start closing before presenting a sheet.
+                    Task { @MainActor in performAction(action) }
+                }
+            }
+        }
     }
 
     /// The Book Actions menu's items (FR51), made as it opens: each is its
@@ -480,12 +498,17 @@ struct PhoneReaderView: View {
     @ViewBuilder
     private func sheetView(_ shown: PhoneReaderSheet) -> some View {
         if shown == .navigationUnit, let reader = session.reader {
+            let steps = model.steps(of: reader)
+            let selected = unitDirection.map { steps.unit(forward: $0 == .forward) }
+                ?? (steps.forward == steps.backward ? steps.forward : nil)
             PhoneChoiceSheet(
-                title: PhoneReaderVocabulary.navigationUnit,
-                choices: model.offeredUnits(of: reader).map { PhoneChoice(id: $0, label: $0.rawValue) },
-                selected: model.unitInForce(of: reader),
-                onChoose: { model.choose($0) }
+                title: unitDirection.map { $0 == .forward ? ShortcutAction.skipForward.title : ShortcutAction.skipBackward.title }
+                    ?? PhoneReaderVocabulary.navigationUnit,
+                choices: model.offeredUnits(of: reader).map { PhoneChoice(id: $0, label: $0.title) },
+                selected: selected,
+                onChoose: { model.choose($0, direction: unitDirection) }
             )
+            .environment(\.systemFocusOnArrival, true)
         } else if let reader = session.reader {
             PhoneReaderSheetContent(
                 sheet: shown,
@@ -503,6 +526,7 @@ struct PhoneReaderView: View {
     /// the screen (the Sleep Timer under Play, its timer turned off in the
     /// sheet: `PhoneReaderControl.focusTarget`).
     private func sheetClosed() {
+        unitDirection = nil
         model.invalidate()
         model.placeDidMove?()
         guard let opener = sheetOpener else { return }

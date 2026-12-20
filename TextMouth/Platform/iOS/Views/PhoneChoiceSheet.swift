@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthBase
 
 extension EnvironmentValues {
     /// Leave VoiceOver where iOS puts it throughout a new sheet and its
@@ -122,5 +123,93 @@ struct PhoneChoiceSheet<ID: Hashable>: View {
         .accessibilityAddTraits(choice.id == selected ? .isSelected : [])
         .accessibilityHint(choice.hint ?? "")
         .accessibilityFocused($focusedChoice, equals: choice.id)
+    }
+}
+
+/// The existing Navigation unit row for each kind of book opens four choices.
+/// Choosing saves immediately. Only dismissal returns focus to the opener.
+struct PhoneSkipSettingsSheet: View {
+    let row: PhoneSettingsRow
+    /// The same counter as Settings. Read it here too so the new value
+    /// is drawn before focus returns, even when the choice binding is nil.
+    @Binding var changeCount: Int
+
+    /// A stable identity even when two choices have the same title and value.
+    private struct Step: Hashable, Identifiable, Sendable {
+        let forward: Bool
+        let secondary: Bool
+        var id: Self { self }
+        var title: String { forward ? ShortcutAction.skipForward.title : ShortcutAction.skipBackward.title }
+
+        /// Identify a second step even when the heading was skipped.
+        var label: String {
+            secondary ? SentenceWording.commaJoined([PhoneSettingsWording.secondSkip, title]) : title
+        }
+    }
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var choice: Step?
+    @State private var opener: Step?
+    @AccessibilityFocusState private var focused: Step?
+    private var isAudio: Bool { row == .audioNavigationUnit }
+    private var preferences: UserDefaults { TextMouthRuntime.current.preferences }
+
+    var body: some View {
+        let _ = changeCount
+        NavigationStack {
+            ScrollViewReader { proxy in
+                Form {
+                    Section { pair(secondary: false) }
+                    Section {
+                        pair(secondary: true)
+                    } header: {
+                        Text(PhoneSettingsWording.secondSkip).phoneSecondaryText().accessibilityAddTraits(.isHeader)
+                    } footer: {
+                        Text(PhoneSettingsWording.secondSkipHelp).phoneSecondaryText()
+                    }
+                }
+                .sheet(item: $choice, onDismiss: {
+                    if let opener { PhoneListFocus.focus(opener, proxy: proxy, state: $focused) }
+                }) { step in
+                    PhoneChoiceSheet(
+                        title: step.label,
+                        choices: isAudio ? PhoneSettingsModel.audioNavigationUnitChoices : PhoneSettingsModel.textNavigationUnitChoices,
+                        selected: steps(secondary: step.secondary).unit(forward: step.forward)
+                    ) { unit in
+                        PhoneDefaults.setStep(unit, isAudio: isAudio, forward: step.forward, secondary: step.secondary, in: preferences)
+                        changeCount &+= 1
+                    }
+                    .environment(\.systemFocusOnArrival, true)
+                }
+            }
+            .navigationTitle(row.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { PhoneSheetButton(title: PhoneBookmarksVocabulary.done) { dismiss() } }
+            .accessibilityAction(.escape) { dismiss() }
+        }
+    }
+
+    /// Re-read the saved pair when the choice sheet closes.
+    private func steps(secondary: Bool) -> PhoneSkipPair {
+        PhoneSettingsModel.skipSteps(isAudio: isAudio, secondary: secondary, in: preferences)
+    }
+
+    /// The Mac's order, with wrapping rows at accessibility sizes.
+    private func pair(secondary: Bool) -> some View {
+        let current = steps(secondary: secondary)
+        return ForEach([true, false], id: \.self) { forward in
+            let step = Step(forward: forward, secondary: secondary)
+            let value = current.unit(forward: forward).title
+            Button {
+                opener = step
+                choice = step
+            } label: {
+                PhoneValueRow(name: step.title, value: value)
+            }
+            .accessibilityLabel(step.label)
+            .accessibilityValue(value)
+            .accessibilityFocused($focused, equals: step)
+            .id(step)
+        }
     }
 }

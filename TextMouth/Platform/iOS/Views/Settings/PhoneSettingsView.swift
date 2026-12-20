@@ -215,8 +215,8 @@ struct PhoneSettingsView: View {
             sliderRow(.defaultSpeed, value: noted($settings.wordsPerMinute))
             sliderRow(.defaultPitch, value: noted($settings.pitchMultiplier))
         case .navigation:
-            choiceRow(.textNavigationUnit, value: textNavigationUnit.title)
-            choiceRow(.audioNavigationUnit, value: audioNavigationUnit.title)
+            choiceRow(.textNavigationUnit, value: skipValue(isAudio: false))
+            choiceRow(.audioNavigationUnit, value: skipValue(isAudio: true))
             switchRow(.autoPlayAfterNavigation, isOn: noted($settings.autoPlayOnNavigate))
         case .rewindOnResume:
             choiceRow(.rewindTo, value: settings.rewindOnResumeUnit.title)
@@ -570,24 +570,8 @@ struct PhoneSettingsView: View {
                 settings.selectedVoiceID = identifier
                 noteChange()
             }
-        case .textNavigationUnit:
-            PhoneChoiceSheet(
-                title: row.title,
-                choices: PhoneSettingsModel.textNavigationUnitChoices,
-                selected: textNavigationUnit
-            ) { unit in
-                PhoneDefaults.setTextNavigationUnit(unit, in: TextMouthRuntime.current.preferences)
-                noteChange()
-            }
-        case .audioNavigationUnit:
-            PhoneChoiceSheet(
-                title: row.title,
-                choices: PhoneSettingsModel.audioNavigationUnitChoices,
-                selected: audioNavigationUnit
-            ) { unit in
-                PhoneDefaults.setAudioNavigationUnit(unit, in: TextMouthRuntime.current.preferences)
-                noteChange()
-            }
+        case .textNavigationUnit, .audioNavigationUnit:
+            PhoneSkipSettingsSheet(row: row, changeCount: $changeCount)
         case .rewindTo:
             PhoneChoiceSheet(
                 title: row.title,
@@ -781,21 +765,15 @@ struct PhoneSettingsView: View {
         )
     }
 
-    /// What a text book moves by until it has a unit of its own, as kept in
-    /// `PhoneDefaults`, in the app's preferences.
-    private var textNavigationUnit: SkipUnit {
-        PhoneSettingsModel.textNavigationUnit(in: TextMouthRuntime.current.preferences)
+    /// Name both primary steps only when they differ.
+    private func skipValue(isAudio: Bool) -> String {
+        PhoneSettingsModel.skipSteps(isAudio: isAudio, in: TextMouthRuntime.current.preferences).value
     }
 
     /// The interface language chosen: what is stored in the app's domain of `AppleLanguages`, which includes a choice made
     /// in the iPhone's own Settings.
     private var interfaceLanguageChoice: InterfaceLanguageChoice {
         InterfaceLanguageStore().choice()
-    }
-
-    /// What an audiobook moves by until it has a unit of its own.
-    private var audioNavigationUnit: SkipUnit {
-        PhoneSettingsModel.audioNavigationUnit(in: TextMouthRuntime.current.preferences)
     }
 
     /// How tall the reader's Book content stands (FR54), as kept in

@@ -683,28 +683,30 @@ enum PhoneSettingsModel {
 
     // MARK: Fixed Lists
 
-    /// The units a text book can move by, in the Mac's order: every one.
-    static let textNavigationUnits: [SkipUnit] = SkipUnit.allCases
+    /// Settings includes Page for books that have pages. The reader filters
+    /// it again against the actual book.
+    static let textNavigationUnits = PhoneNavigationUnits.offered(isAudioBook: false, hasSeveralPages: true)
+    static let audioNavigationUnits = PhoneNavigationUnits.offered(isAudioBook: true, hasSeveralPages: true)
 
-    /// The units an audiobook can move by, in the Mac's order: every one but
-    /// Sentence and Paragraph, since an audiobook has no text to stop at (the
-    /// spec, under "Navigation unit").
-    static let audioNavigationUnits: [SkipUnit] = SkipUnit.allCases.filter { $0 != .sentence && $0 != .paragraph }
-
-    /// The unit the Navigation unit for text books row says and its sheet
-    /// marks: the one kept in `preferences`, as a text book with none of its
-    /// own takes it (`PhoneDefaults.navigationUnit`).
+    /// The two Settings rows and their four choices use the reader's defaults.
     @MainActor
-    static func textNavigationUnit(in preferences: UserDefaults) -> SkipUnit {
-        PhoneDefaults.navigationUnit(ownRawValue: nil, isAudio: false, offered: textNavigationUnits, in: preferences)
+    static func skipSteps(isAudio: Bool, secondary: Bool = false, in preferences: UserDefaults) -> PhoneSkipPair {
+        PhoneDefaults.skipPair(
+            isAudio: isAudio, offered: isAudio ? audioNavigationUnits : textNavigationUnits,
+            in: preferences, secondary: secondary
+        )
     }
 
-    /// The unit the Navigation unit for audiobooks row says and its sheet
-    /// marks: the one kept, as an audiobook with none of its own takes it, so
-    /// a kept unit it can't move by, such as Sentence, says its default.
+    /// The forward choice for text books.
+    @MainActor
+    static func textNavigationUnit(in preferences: UserDefaults) -> SkipUnit {
+        skipSteps(isAudio: false, in: preferences).forward
+    }
+
+    /// The forward choice for audiobooks.
     @MainActor
     static func audioNavigationUnit(in preferences: UserDefaults) -> SkipUnit {
-        PhoneDefaults.navigationUnit(ownRawValue: nil, isAudio: true, offered: audioNavigationUnits, in: preferences)
+        skipSteps(isAudio: true, in: preferences).forward
     }
 
     /// The Navigation unit for text books row's choices.
