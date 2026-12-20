@@ -173,9 +173,13 @@ Either way VoiceOver says which stayed, a moment after the dialog has closed whe
 368” where it is: episodes and articles stay in their feeds; Move to Library… makes one a book of your library."
 
 ### When a move fails
-<!-- id: when-move-fails; keys: move failed, sheet stays open, Delete Folder, Move Contents, rename; src: TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouth/Models/FolderOperationConflict.swift -->
+<!-- id: when-move-fails; keys: move failed, sheet stays open, Delete Folder, Move Contents, rename; src: TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouth/Models/FolderOperationConflict.swift, TextMouth/Services/FileImportService.swift -->
 
 A move, a folder's rename or move, or Delete Folder's Move Contents that fails keeps its sheet open with the reason, which VoiceOver hears once, and trying again clears that reason until the new attempt answers.
+
+If TextMouth ends in the middle of a folder move, as when iOS ends the iPhone's app, the next launch finds each book's files where the move put them, so no book is listed without them, and Rebuild Directory does the same.
+A book's reading place saved during the move comes back with it.
+Deleting a book while its files are moving is refused, saying that books are being moved; try again when the move ends.
 
 ## Book Info and Command-I
 <!-- id: book-info-command-i; keys: Info sheet, title and author, metadata editor, showBookInfo; src: TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/Views/Library/LibraryBookInfoLoader.swift, TextMouth/Models/KeyboardShortcut.swift -->

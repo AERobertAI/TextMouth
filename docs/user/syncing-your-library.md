@@ -155,16 +155,21 @@ It is each device's own choice.
 With no network, or with the folder missing, your changes stay on this Mac and go the next time a sync reaches the folder.
 
 ## Books on each device
-<!-- id: sync-books-each-device; keys: In Cloud, Download Now, download view, placeholder, Keep on This Mac, backing up books; src: TextMouth/Services/Sync/StoreBookStorage.swift, TextMouth/Services/SyncPlaceholder.swift, TextMouth/Services/Sync/StoreBackup.swift -->
+<!-- id: sync-books-each-device; keys: In Cloud, Download Now, download view, placeholder, Keep on This Mac, backing up books; src: TextMouth/Services/Sync/StoreBookStorage.swift, TextMouth/Services/SyncPlaceholder.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/SyncEngine.swift -->
 
 A book that another device added, and this one hasn't fetched, is a row like any cloud book: it shows and speaks In Cloud, and its context menu and VoiceOver actions offer Download Now.
 Opening it shows the reader's download view, with its progress, Cancel, and Try Again; see [Keeping your library in the cloud](cloud-library.md).
 Each file is checked after it arrives, so a book is never half there.
+A book you delete here while its files are arriving stays deleted; the arriving files don't bring it back.
+If you edited a book's text on this device while it was downloading, the edit is kept and not overwritten by the version that arrives.
 A stalled download says "iCloud Drive stopped sending this book's files.", and on a cellular or hotspot connection adds "If iCloud Drive can't use cellular data, connect to Wi-Fi."
 
 Your Mac copies its books into the TextMouth Sync folder in the background: text books first, smaller ones first.
 A book reaches other devices once its copy has uploaded.
 A book already in the folder is not copied again, whichever device made it, and a book that is the same file on both devices stays one book on each.
+
+A feed's changes from another device, its Unsubscribe among them, are counted as applied only once this device has saved the feed.
+If the app ends before that, as iOS may end the iPhone's, the next sync brings them again, so another device's Unsubscribe is not undone.
 
 ## Saving space on this Mac
 <!-- id: sync-saving-space; keys: Books on this device, All books, Books you open or keep, Remove Download, unopened, days, Off, Remove from Library; src: TextMouth/Services/Sync/StoreRemoval.swift, TextMouth/Services/Sync/SyncSpaceSettings.swift, TextMouth/Models/Sync/SyncDeviceSettings.swift, TextMouth/Views/Settings/SyncSpaceControls.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift, TextMouth/Models/RemovalWording.swift -->
