@@ -152,7 +152,8 @@ The iPhone records into the same kind of audiobook as the Mac, in the Mac's word
 The Library's Add to Library button opens a sheet whose New Recording… row opens the New Recording screen over the Library, saving into the folder the Library showed unless Save in says otherwise.
 One screen is open at a time, the screen stays awake while it is open, and every book playing is paused first, as on the Mac, with the same sentence.
 VoiceOver starts on Microphone, or, when recordings were left behind, on the first of them.
-Its order is the heading New Recording, Close, the recordings left behind under their own heading when there are any, Microphone, Title, Save in, Record, Stop, Add Marker, the elapsed time, the level, the sentence saying what is happening, and, once saved, Open in Reader.
+Its order is the heading New Recording, Close, the recordings left behind under their own heading when there are any, Microphone, Title, Save in, Record, Stop, Add Marker, the elapsed time, Level, the level switch and interval, the sentence saying what is happening, and, once saved, Open in Reader.
+With a hardware keyboard, press Command-Slash to list the recording shortcuts.
 The two-finger double tap, VoiceOver's magic tap, does what the first button does: Record, then Pause, then Resume.
 
 ### Microphone and permission
@@ -168,16 +169,16 @@ A profile or Screen Time that forbids the microphone says so instead.
 ### Level, time, and markers
 <!-- id: new-recording-iphone-level-markers; keys: Add Marker, Marker 1, chapters, level button, Announce level; src: TextMouth/Platform/iOS/Views/Recording/PhoneRecordSheet.swift, TextMouth/Platform/iOS/Views/Recording/RecordingWindowController+iOS.swift, TextMouth/Services/RecordingService.swift, TextMouth/Services/RecordingEncoder.swift, TextMouth/Services/RecordingTake.swift -->
 
-Nothing speaks by itself while recording unless you turn on the switch after Level, "Announce level every 10 seconds", which is off at first.
+For automatic readings, turn on the switch after Level, "Announce level every 10 seconds", which is off at first.
 Its hint reads "Keep headphones connected until speech ends.
   Announcements over speakers can be recorded"
-The stepper after it, "Seconds between level announcements", sets the wait in steps of 5 seconds, and works with the switch off.
+The stepper after it, "Seconds between level announcements", sets the wait from 5 to 60 seconds in steps of 5, and works with the switch off.
 A level is spoken only while every output of the iPhone is a headphone connection: wired, Bluetooth, USB, or a hearing aid.
 Otherwise the reading is skipped, so that it stays out of the recording.
 Beside Level a line then reads "Level announcement skipped.
   Check your headphone connection", which VoiceOver says once after the recording pauses or ends.
 A Bluetooth or USB speaker can look like a headphone to iOS, and a reading already queued may still play after headphones are unplugged; both can end up in the recording.
-The elapsed time is read when you move to it, and Level is a button whose value is the level, as in "minus 12 decibels, good"; pressing it says the level as it is then.
+The elapsed time is read when you move to it, and Level is a button whose value is the level, as in "minus 12 decibels, good"; pressing it requests a reading with the same headphone check.
 Add Marker, while recording or paused, marks the moment and says "Marker 2 at 1 minute, 4 seconds."
 Saving makes each marker a chapter of the audiobook named "Marker 1", "Marker 2", and so on, and the sound before the first begins a chapter named for the book's title.
 A marker at the very start or at the end marks nothing, and a recording with no marker has no chapters.
