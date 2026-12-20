@@ -268,7 +268,7 @@ extension PhoneLibraryEditTests {
         let request = rows.removalQuestion(for: [a, b], syncIsOn: false)
         rows.interruptEditing()
         XCTAssertEqual(rows.editSelection, [a.id, b.id])
-        let result = rows.removeConfirmed(request, syncIsOn: false, close: { _ in XCTFail("Closed") }) { _ in
+        let result = rows.removeConfirmed(request, syncIsOn: false) { _ in
             XCTFail("Accepted a question from before the interruption")
             return .success(nil)
         }
@@ -292,7 +292,7 @@ extension PhoneLibraryEditTests {
         var attempts = 0
         /// Simulate a failure that leaves the entire selection intact.
         func answer(_ request: PhoneLibraryRemoval) {
-            _ = rows.removeConfirmed(request, syncIsOn: false, close: { _ in }) { _ in
+            _ = rows.removeConfirmed(request, syncIsOn: false) { _ in
                 attempts += 1
                 return .failure("Busy")
             }
@@ -318,31 +318,27 @@ extension PhoneLibraryEditTests {
         rows.toggleEditing(selecting: a.id)
         XCTAssertTrue(rows.toggleCheck(b.id))
         let first = rows.removalQuestion(for: [a, b], syncIsOn: false)
-        var closed: [UUID] = []
-        let changed = rows.removeConfirmed(first, syncIsOn: true, close: { closed.append($0) }) { _ in
+        let changed = rows.removeConfirmed(first, syncIsOn: true) { _ in
             XCTFail("Deleted after sync changed")
             return .success(nil)
         }
         XCTAssertFalse(changed.succeeded)
-        XCTAssertTrue(closed.isEmpty)
         let request = rows.removalQuestion(for: [a, b], syncIsOn: false)
         let report = OperationOutcome.failure("Deleted Atlas. Couldn't delete Venice.")
-        let result = rows.removeConfirmed(request, syncIsOn: false, close: { closed.append($0) }) { current in
+        let result = rows.removeConfirmed(request, syncIsOn: false) { current in
             XCTAssertEqual(current.map(\.id), [a.id, b.id])
-            XCTAssertEqual(closed, [a.id, b.id])
             library.library.books = [b, c]
             return report
         }
         XCTAssertEqual(result, report)
         XCTAssertEqual(rows.editSelection, [b.id])
-        let replay = rows.removeConfirmed(request, syncIsOn: false, close: { closed.append($0) }) { _ in
+        let replay = rows.removeConfirmed(request, syncIsOn: false) { _ in
             XCTFail("Replayed a stale question")
             return .success(nil)
         }
         XCTAssertFalse(replay.succeeded)
-        XCTAssertEqual(closed, [a.id, b.id])
         let retry = rows.removalQuestion(for: [b], syncIsOn: false)
-        let done = rows.removeConfirmed(retry, syncIsOn: false, close: { closed.append($0) }) { _ in
+        let done = rows.removeConfirmed(retry, syncIsOn: false) { _ in
             library.library.books = [c]
             return .success("Deleted Venice.")
         }
@@ -459,7 +455,7 @@ extension PhoneLibraryEditTests {
         library.openBookIDs = [episode.id, own.id]
         defer { library.openBookIDs = [] }
         let request = rows.removalQuestion(for: books, syncIsOn: false)
-        let outcome = rows.removeConfirmed(request, syncIsOn: false, close: { _ in XCTFail("Reader closed") }) { _ in
+        let outcome = rows.removeConfirmed(request, syncIsOn: false) { _ in
             XCTFail("Deleted an open episode")
             return .success(nil)
         }

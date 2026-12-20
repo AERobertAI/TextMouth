@@ -101,7 +101,6 @@ extension PhoneLibraryView {
     func removeSelection(_ request: PhoneLibraryRemoval) {
         let outcome = rows.removeConfirmed(
             request, syncIsOn: SyncCenter.shared.status.isOn,
-            close: { model.session.closeBook(id: $0) },
             remove: { library.removeBooksAndDeleteReturningOutcome($0) }
         )
         switch outcome {

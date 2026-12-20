@@ -281,13 +281,13 @@ extension PhoneLibraryRows {
     }
 
     /// Answer a permanent removal question once. Keep the feed service's
-    /// protection for an open episode. For ordinary books close only readers
-    /// being deleted, just as the single-row command does. Let the shared
+    /// protection for an open episode before the library closes readers
+    /// through readerCloser, as for a single book. Let the shared
     /// removal report name successes and failures together, then rebuild to
     /// keep only the failed, still-visible rows checked.
     func removeConfirmed(
         _ request: PhoneLibraryRemoval, syncIsOn: Bool,
-        close: (UUID) -> Void, remove: ([Book]) -> OperationOutcome
+        remove: ([Book]) -> OperationOutcome
     ) -> OperationOutcome {
         // Consume even on total failure, when the checks are unchanged.
         guard pendingRemovalID == request.id else { return .failure(PhoneLibraryEditWording.changed) }
@@ -297,7 +297,6 @@ extension PhoneLibraryRows {
         case .failure(let reason):
             return .failure(reason.message)
         case .success(let current):
-            for book in current where !book.isFeedItem { close(book.id) }
             let outcome = remove(current)
             rebuild()
             if outcome.succeeded { endEditing() }

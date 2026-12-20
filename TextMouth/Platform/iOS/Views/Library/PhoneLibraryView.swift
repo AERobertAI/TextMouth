@@ -59,7 +59,7 @@ enum PhoneLibraryFocus: Hashable, Sendable {
 /// button; and how quickly 700 rows flick by.
 struct PhoneLibraryView: View {
     /// The app's model: the library, the settings, the session, the path.
-    let model: PhoneAppModel
+    private let model: PhoneAppModel
     /// Whether this is a folder's screen, which has Back, no Library view, and
     /// its own settings in place of the app's.
     private let isFolderScreen: Bool
