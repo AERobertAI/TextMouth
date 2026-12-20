@@ -1132,7 +1132,7 @@ final class LibraryCloudCommands {
     private func announceShortfallOfLaterPass(_ short: [Book], origin: DownloadOrigin, from window: PlatformWindow?) -> Bool {
         let listBooks = short.filter { origin == .readingListAdd || kept.isKeptForReadingList($0.id) }
         guard !listBooks.isEmpty else { return false }
-        VoiceOverAnnouncer.announce(
+        VoiceOverAnnouncer.announceProgress(
             LibraryCloudWording.readingListDownloadsStarted(
                 titles: [],
                 short: listBooks.count,
@@ -1218,7 +1218,7 @@ final class LibraryCloudCommands {
         let notFitting = short.filter(newToTheListener)
         guard !started.isEmpty || !notFitting.isEmpty else { return }
         booksToldOfReadingListDownload.formUnion((started + notFitting).map(\.id))
-        VoiceOverAnnouncer.announce(
+        VoiceOverAnnouncer.announceProgress(
             LibraryCloudWording.readingListDownloadsStarted(
                 titles: started.map(\.title),
                 short: notFitting.count,

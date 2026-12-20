@@ -97,12 +97,22 @@ enum PhoneTextRulesModel {
     ///
     /// - Parameters:
     ///   - words: What to say; nothing is said when all are empty.
+    ///   - service: Supply for a count, to check it again before speaking.
     ///   - wait: Waits for the close; a test's own runs its work at once.
     static func sayOnceFocusIsBack(
         _ words: [String],
+        service: TextSubstitutionService? = nil,
         after wait: WaitForClose = { VoiceOverAnnouncer.afterSheetCloses($0) }
     ) {
-        wait { PhoneAnnouncer.say(inOrder: words) }
+        guard let sentence = PhoneAnnouncer.joined(words) else { return }
+        // Counts can change while another result is being spoken. A
+        // deletion, on the other hand, is a report of a completed action.
+        wait {
+            PhoneAnnouncer.sayResult(sentence) {
+                guard let service else { return true }
+                return summary(of: service) == sentence
+            }
+        }
     }
 
     // MARK: - Import Rules…

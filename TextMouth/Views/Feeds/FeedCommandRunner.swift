@@ -427,7 +427,7 @@ extension LibraryFeedsPresenter {
             return
         }
         VoiceOverAnnouncer.afterSheetCloses { [weak self] in
-            self?.announce(message, context.window)
+            self?.announceResult(message, from: context.window)
         }
     }
 

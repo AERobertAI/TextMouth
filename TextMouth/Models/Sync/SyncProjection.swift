@@ -187,7 +187,7 @@ extension SyncKey {
         case .book(let id, _), .bookValue(let id, _): return id
         case .bookmark(let book, _): return book
         case .readingList(let book): return book
-        case .folder, .readingListOption, .feed: return nil
+        case .folder, .readingListOption, .feed, .feedSeen: return nil
         }
     }
 
@@ -491,6 +491,12 @@ extension SyncProjection {
         // The feeds: what a person decided of each, never what a refresh read (FR56).
         if let feeds {
             values.merge(SyncFeedValues.values(of: feeds, using: encoder), uniquingKeysWith: { _, feed in feed })
+            // Receipts can only be added. They carry no playback state or titles.
+            for feed in feeds {
+                guard let items = feed.seenItemDigests else { continue }
+                let address = feed.receiptAddress
+                for item in items { values[.feedSeen(address: address, item: item)] = .bool(true) }
+            }
         }
         var result = SyncProjection(values: values, byHand: byHand, leavesFeedsAlone: feeds == nil)
         result.leavesListAlone = !library.readingList.unreadable.isEmpty

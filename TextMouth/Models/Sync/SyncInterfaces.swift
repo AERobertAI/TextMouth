@@ -155,6 +155,9 @@ enum SyncKey: Hashable, Codable, Sendable {
     case folder(UUID, SyncFolderField), readingList(book: UUID), readingListOption(SyncListOption)
     /// A feed's field (FR56). A TextMouth before it knows no `feed/` key and leaves its entries out.
     case feed(UUID, SyncFeedField)
+    /// A receipt (FR99), separate from subscription fields so learning
+    /// about an episode never revives a deleted subscription.
+    case feedSeen(address: String, item: String)
     /// A book's shared value, by its name (FU25, `BookSharedValues`): a per-book choice that no typed
     /// field carries. A TextMouth before it knows no `bookValue/` key and leaves its entries out; this
     /// one keeps an entry whose name it does not know, a later TextMouth's, and applies it to nothing.
@@ -173,6 +176,7 @@ enum SyncKey: Hashable, Codable, Sendable {
         case .readingList(let book): return "readingList/\(Self.text(of: book))"
         case .readingListOption(let option): return "readingListOption/\(option.rawValue)"
         case .feed(let id, let field): return "feed/\(Self.text(of: id))/\(field.rawValue)"
+        case .feedSeen(let address, let item): return "feedSeen/\(address)/\(item)"
         case .bookValue(let id, let name): return "bookValue/\(Self.text(of: id))/\(name)"
         }
     }
@@ -200,6 +204,9 @@ enum SyncKey: Hashable, Codable, Sendable {
         case ("feed", 3):
             guard let id = UUID(uuidString: parts[1]), let field = SyncFeedField(rawValue: parts[2]) else { return nil }
             self = .feed(id, field)
+        case ("feedSeen", 3):
+            guard SyncNames.isDigest(parts[1]), SyncNames.isDigest(parts[2]) else { return nil }
+            self = .feedSeen(address: parts[1], item: parts[2])
         case ("bookValue", 3):
             guard let id = UUID(uuidString: parts[1]), BookSharedValues.isName(parts[2]) else { return nil }
             self = .bookValue(id, name: parts[2])

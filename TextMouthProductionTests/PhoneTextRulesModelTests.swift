@@ -296,6 +296,36 @@ final class PhoneTextRulesModelTests: XCTestCase {
         XCTAssertEqual(nothing, [])
     }
 
+    /// A count belongs to the rules that are there. Recheck it before
+    /// the first post and after an interruption, even on a braille display.
+    func testAnEarlierCountCannotReturnAfterAnotherEdit() throws {
+        let sandbox = try SubstitutionFileSandbox.capture()
+        defer { sandbox.restore() }
+        let service = TextSubstitutionService(rules: [])
+        let previous = PhoneAnnouncer.schedule
+        let original = VoiceOverAnnouncer.results
+        defer {
+            PhoneAnnouncer.schedule = previous
+            VoiceOverAnnouncer.results = original
+        }
+        var finish: (@MainActor (Bool) -> Void)?
+        PhoneAnnouncer.schedule = { _, work in work() }
+        VoiceOverAnnouncer.results = AnnouncementResults(
+            reports: { true }, playing: { false },
+            wait: { _, done in finish = done; return true },
+            settle: { $0() }
+        )
+        let count = PhoneTextRulesModel.summary(of: service)
+        let posts = VoiceOverAnnouncer.collectingAnnouncements {
+            PhoneTextRulesModel.sayOnceFocusIsBack([count], service: service) { $0() }
+            finish?(false)
+            service.addRule(SubstitutionRule(pattern: "abc"))
+            finish?(false)
+            PhoneTextRulesModel.sayOnceFocusIsBack([count], service: service) { $0() }
+        }
+        XCTAssertEqual(posts.map(\.message), [count, count])
+    }
+
     // MARK: - Where the Rules Are Kept
 
     /// Text rules stay on each device: the rules file is in the data

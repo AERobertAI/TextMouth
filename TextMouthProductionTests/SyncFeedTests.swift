@@ -106,6 +106,40 @@ final class SyncFeedTests: XCTestCase {
         XCTAssertFalse(projection.values.keys.contains { $0.feedID != nil })
     }
 
+    /// Seen, played and deleted rows travel identically. Independently
+    /// subscribed copies share those receipts but unrelated feeds do not.
+    func testReceiptsSurviveSeparateSubscriptionsAndNeverReviveAFeed() throws {
+        let folder = BookFolder(name: "Show")
+        let library = Fixtures.library(folders: [folder])
+        let show = feed(folderID: folder.id)
+        let rows = ["seen", "played", "removed"].map { id in
+            var item = FeedItem(id: id, title: "Private", firstSeen: show.subscribedDate)
+            if id == "played" { item.playedDate = show.subscribedDate }
+            if id == "removed" { item.deletedDate = show.subscribedDate }
+            return item
+        }
+        let record = FeedRecord(feed: show, items: rows)
+        let projected = SyncProjection.of(library, contents: [:], feeds: [record.feed])
+        let receipts = projected.values.compactMap { key, value -> SyncEntry? in
+            guard case .feedSeen = key else { return nil }
+            XCTAssertEqual(SyncKey(text: key.text), key)
+            XCTAssertFalse(key.text.contains("example.com"))
+            XCTAssertEqual(value, .bool(true))
+            return Fixtures.entry(key, value, wall: 9)
+        }
+        XCTAssertEqual(receipts.count, 3)
+        XCTAssertNil(SyncKey(text: "feedSeen/example.com/played"))
+        var local = feed(folderID: folder.id)
+        local.rememberItems([WebFetcher.digest(ofText: "local")])
+        let result = apply(receipts, to: library, feeds: [local])
+        let updated = try XCTUnwrap(result.feeds.feedsToChange.first)
+        XCTAssertEqual(updated.seenItemDigests?.count, 4)
+        XCTAssertTrue(apply(receipts, to: library, feeds: [updated]).feeds.isEmpty)
+        XCTAssertTrue(apply(receipts, to: library, feeds: [feed(address: "https://example.org", folderID: folder.id)]).feeds.isEmpty)
+        let removal = Fixtures.entry(.feed(show.id, .presence), .null, wall: 5)
+        XCTAssertEqual(apply(receipts + [removal], to: library, feeds: [show]).feeds.feedsToRemove, [show.id])
+    }
+
     // MARK: What changed
 
     /// The baseline of `feeds` in `library`, as a device that recorded them holds it.
@@ -500,6 +534,7 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
             subscribedDate: Date(timeIntervalSince1970: 1_000)
         )
         show.itemPolicyOverride = FeedItemPolicy(choice: .onlyNewestListed, newestCount: 3)
+        show.rememberItems([WebFetcher.digest(ofText: "guid:prior")])
         try await world.mac.engine.record(library: macLibrary, feeds: [show])
         _ = try await world.mac.engine.exchange(in: world.folder)
 
@@ -512,6 +547,7 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         let arrived = try XCTUnwrap(onPhone.feeds.feedsToAdd.first)
         XCTAssertEqual(arrived.id, show.id)
         XCTAssertEqual(arrived.folderID, folder.id)
+        XCTAssertEqual(arrived.seenItemDigests, show.seenItemDigests)
         XCTAssertEqual(arrived.itemPolicyOverride, show.itemPolicyOverride)
         try await world.phone.engine.didApply(onPhone, keys: onPhone.appliedKeys)
 

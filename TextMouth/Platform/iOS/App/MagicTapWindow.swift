@@ -15,6 +15,18 @@ final class MagicTapWindow: UIWindow {
     /// delegate sets this as it makes the window.
     var session: PhoneSession?
 
+    /// Let a feed alert wait for an interaction to end. Forward every
+    /// event to UIKit unchanged, including system accessibility gestures.
+    override func sendEvent(_ event: UIEvent) {
+        if event.type == .touches {
+            let down = event.allTouches?.contains { $0.phase != .ended && $0.phase != .cancelled } ?? false
+            PhoneFeedsHub.shared.listenerMoved(fingersDown: down)
+        } else if event.type == .presses {
+            PhoneFeedsHub.shared.listenerMoved()
+        }
+        super.sendEvent(event)
+    }
+
     /// Makes the window follow the interface language (FR39): now, and after every switch of it.
     ///
     /// The scene delegate calls it as it makes the window. The window's own settings are what UIKit's bars read and what
