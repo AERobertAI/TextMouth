@@ -489,17 +489,15 @@ private struct CueTextBuilder {
         namedLast = name
     }
 
-    /// The cue's text, finished with `TimedTextCue.plainText` and kept to
-    /// `TimedTextLimits.maximumCueCharacters` (`wasCut` says whether it was
-    /// longer), its voice, and the voice speaking at its end when that is
-    /// another.
+    /// Cap each attached cue as before. A standalone book keeps its lines
+    /// and splits the full text into paragraphs under the file's byte limit.
     mutating func finished(keepingLines: Bool) -> (text: String, voice: String?, lastVoice: String?, wasCut: Bool) {
         decodeUndecoded()
         // The voice speaking last is told apart only when it is not the
         // cue's own (`TimedTextCue.lastVoice`).
         let (text, wasCut) = TimedTextCue.finishedText(
             of: String(decoding: decoded, as: UTF8.self),
-            characterLimit: TimedTextLimits.maximumCueCharacters, keepingLines: keepingLines
+            characterLimit: keepingLines ? .max : TimedTextLimits.maximumCueCharacters, keepingLines: keepingLines
         )
         return (text, voice, namedLast == voice ? nil : namedLast, wasCut)
     }

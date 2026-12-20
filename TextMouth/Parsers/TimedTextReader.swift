@@ -73,9 +73,35 @@ extension TimedTextReader {
         case .podcastJSON:
             throw TimedTextError.notTimedText(format)
         }
-        return TranscriptParagraphs.paragraphs(of: joinedFragments(document)).map {
-            $0.map(\.text).joined(separator: " ")
+        return TranscriptParagraphs.paragraphs(of: joinedFragments(document)).flatMap {
+            boundedParagraphs($0.map(\.text).joined(separator: " "))
         }
+    }
+
+    /// Transcript layout puts a long cue on its own. A book can break it
+    /// further, preferring a word boundary and never dividing a character.
+    /// Walk the remaining slice without copying or measuring the whole tail.
+    private static func boundedParagraphs(_ text: String) -> [String] {
+        let limit = TranscriptParagraphs.paragraphLength
+        guard text.utf16.count > limit else { return [text] }
+        var result: [String] = []
+        var rest = text[...]
+        while !rest.isEmpty {
+            var length = 0
+            var end = rest.startIndex
+            var space: String.Index?
+            while end < rest.endIndex {
+                let character = rest[end]
+                if character == " " { space = end }
+                length += character.utf16.count
+                if length > limit && end != rest.startIndex { break }
+                rest.formIndex(after: &end)
+            }
+            let cut = end == rest.endIndex ? end : space ?? end
+            result.append(String(rest[..<cut]))
+            rest = rest[cut...].drop(while: { $0 == " " })
+        }
+        return result
     }
 
     /// Read just the new lines of each rolling caption. A typical sequence is
@@ -83,12 +109,14 @@ extension TimedTextReader {
     /// added nothing, and only across a small timing gap. Search at most
     /// three lines of overlap so long, repetitive cues still take linear time.
     private static func newText(in cue: TimedTextCue, after previous: TimedTextCue?) -> String {
-        let lines = cue.text.split(separator: "\n")
+        // Cap the array too. One long cue can have millions of short lines.
+        let lines = cue.text.split(separator: "\n", maxSplits: 3)
+        guard lines.count <= 3 else { return cue.text.replacingOccurrences(of: "\n", with: " ") }
         guard let previous, cue.startMilliseconds - previous.endMilliseconds <= 100,
               previous.lastVoice == nil, cue.lastVoice == nil, previous.voice == cue.voice else {
             return lines.joined(separator: " ")
         }
-        let earlier = previous.text.split(separator: "\n")
+        let earlier = previous.text.split(separator: "\n", maxSplits: 3)
         if earlier.count > 1 || lines.count > 1 || cue.startMilliseconds < previous.endMilliseconds {
             for count in stride(from: min(3, earlier.count, lines.count), through: 1, by: -1)
             where earlier.suffix(count).elementsEqual(lines.prefix(count)) {

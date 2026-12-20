@@ -246,6 +246,23 @@ final class TimedTextModelTests: XCTestCase {
 }
 
 extension TimedTextModelTests {
+    /// A long lecture in one cue stays navigable right through its final
+    /// word. The audio reader still caps a cue at its historical limit.
+    func testCaptionBookSplitsLongCuesWithoutLosingTheirEnds() throws {
+        let lecture = String(repeating: "next word ", count: 1_100) + "finished"
+        let text = "00:00 --> 08:00\n" + lecture
+        let paragraphs = try TimedTextReader.bookParagraphs(text, as: .subRip)
+        XCTAssertTrue(paragraphs.allSatisfy { !$0.isEmpty && $0.utf16.count <= 600 })
+        XCTAssertEqual(paragraphs.joined(separator: " "), lecture)
+        let attached = try TimedTextReader.read(Data(text.utf8), as: .subRip)
+        XCTAssertEqual(attached.cutCueCount, 1)
+
+        // With no word boundary, keep a surrogate pair whole at the break.
+        let run = String(repeating: "字", count: 599) + "🎵次"
+        XCTAssertEqual(try TimedTextReader.bookParagraphs("00:01 --> 00:02\n" + run, as: .subRip),
+                       [String(run.prefix(599)), "🎵次"])
+    }
+
     /// A five-cue sentence stays together. A long silence and the fifth
     /// complete sentence start paragraphs just as they do for audio.
     func testCaptionBookReadsSentencesAndNamesEachChangeOfSpeaker() throws {
