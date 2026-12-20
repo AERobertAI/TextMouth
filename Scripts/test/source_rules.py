@@ -1,0 +1,160 @@
+"""Check the working tree against source rules from the hosted tests (TL88).
+
+Read the data from the Swift tests themselves. If a fixture changes shape,
+stop and point to its test instead of silently checking an empty set.
+"""
+import ast
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+TESTS = "TextMouthProductionTests"
+IOS = "IOSBranchTests.swift"
+IMPORT = "ReadingListImportRuleTests.swift"
+# Test file, exemptions (basename for engines, repository path for services),
+# and the helper whose teardown finishes the work.
+MAKERS = (
+    ("FeedUIAddFeedTests.swift", "makers", "makeFeedEngine(on:)"),
+    ("ConfigTestWorldTeardownTests.swift", "allowed", "makeConfigService(fileURL:)"),
+)
+
+
+def required(source, pattern):
+    """Read one field of a Swift fixture, rejecting a missing anchor."""
+    match = re.search(pattern, source, re.DOTALL)
+    if not match:
+        raise ValueError(f"cannot find {pattern!r}")
+    return match[1]
+
+
+def array(source, name):
+    """These Swift lists of strings, tuples and integers are also Python literals."""
+    literal = required(source, rf"let {name} = (\[.*?\])\s*\n(?=\s*(?:let |var |for |//))")
+    values = ast.literal_eval(re.sub(r"(?m)^\s*//.*$", "", literal))
+    if not isinstance(values, list) or not values:
+        raise ValueError(f"expected a nonempty {name} list")
+    return values
+
+
+def outside_ios(text):
+    """Follow IOSBranchTests, including nested conditions and the Mac's #else."""
+    frames = []
+    for number, raw in enumerate(text.split("\n"), 1):
+        line = raw.strip()
+        if line.startswith("#if "):
+            condition = line[4:].strip()
+            frames.append((condition == "os(iOS)", condition in ("os(macOS)", "!os(iOS)")))
+        elif line.startswith("#elseif "):
+            frames[-1:] = [(line[8:].strip() == "os(iOS)", False)]
+        elif line == "#else" and frames:
+            frames[-1] = (frames[-1][1], False)
+        elif line == "#endif":
+            del frames[-1:]
+        elif not any(ios for ios, _ in frames):
+            code = raw.partition("//")[0].strip()
+            if code:
+                yield number, code
+
+
+def phone_names(app, test):
+    """Check only candidate files, keeping the Swift test's path exclusions."""
+    names = re.compile(required(test, r'pattern: #"(.*?)"#'))
+    # The literal prefix lets most files skip the regular expression entirely.
+    prefix = required(names.pattern, r"^\\b(\w+)")
+    excluded = tuple(re.findall(r'!\$0.path.hasPrefix\("([^"]+)"\)', test))
+    if not excluded:
+        raise ValueError("missing iPhone folders")
+    for path, text in app.items():
+        if not path.startswith(excluded) and prefix in text:
+            for number, code in outside_ios(text):
+                match = names.search(code)
+                if match:
+                    yield (f"TextMouth/{path}:{number}: IOSBranchTests: move {match[0]} "
+                           "inside #if os(iOS) or use a shared type")
+
+
+def makings(text, pattern):
+    """Count the first line of each call, ignoring matches after // on that line."""
+    previous, number = 0, 1
+    for match in pattern.finditer(text):
+        start = match.start()
+        number += text.count("\n", previous, start)
+        previous = start
+        if text.find("//", text.rfind("\n", 0, start) + 1, start) == -1:
+            yield number
+
+
+def check_makers(sources, test, exemptions, helper):
+    """Each test bundle must use the helper, except for the Swift test's makers."""
+    pattern = re.compile(required(test, r'let making = try NSRegularExpression\(\s*pattern: #"(.*?)"#'))
+    guard = required(test, r'guard text.contains\("([^"]+)"\) else \{ return \[\] \}')
+    allowed = set(array(test, exemptions))
+    for folder, minimum in array(test, "folders"):
+        for path, text in sources(folder, minimum).items():
+            relative = f"{folder}/{path}"
+            key = path.rsplit("/", 1)[-1] if exemptions == "makers" else relative
+            if key not in allowed and guard in text:
+                for number in makings(text, pattern):
+                    yield f"{relative}:{number}: test teardown: use {helper} so teardown handles pending writes"
+
+
+def missing(path, text, rule, expected):
+    """Locate the nearest call if the argument disappeared or moved to a new line."""
+    first = re.search(r"\w+", expected)
+    offset = text.find(first[0]) if first else -1
+    number = text.count("\n", 0, max(0, offset)) + 1
+    return f"TextMouth/{path}:{number}: {rule}: restore {expected!r}"
+
+
+def imports(app, test):
+    """Compare each route ignoring whitespace, including wrapping in argument lists."""
+    for path, arguments in array(test, "routes"):
+        text = app.get(path, "")
+        compact = "".join(text.split())
+        for argument in arguments:
+            if "".join(argument.split()) not in compact:
+                yield missing(path, text, "ReadingListImportRuleTests", argument)
+
+
+def check(root):
+    """Read each Swift file once, sharing the same snapshot among all rules."""
+    cache = {}
+
+    def sources(folder, minimum=1):
+        """Keep fixture paths inside the repository and reject incomplete scans."""
+        if not re.fullmatch(r"TextMouth\w*", folder):
+            raise ValueError(f"unexpected source folder {folder!r}")
+        if folder not in cache:
+            base = root / folder
+            cache[folder] = {path.relative_to(base).as_posix(): path.read_text(encoding="utf-8")
+                             for path in sorted(base.rglob("*.swift"))}
+        if len(cache[folder]) < minimum:
+            raise ValueError(f"restore {folder}, expected at least {minimum} Swift files")
+        return cache[folder]
+
+    fixture = TESTS
+    try:
+        tests = sources(TESTS)
+        fixture = "SourceScanTestSupport.swift"
+        app = sources("TextMouth", int(required(tests[fixture], r"atLeast minimum: Int = (\d+)")))
+        fixture = IOS
+        yield from phone_names(app, tests[fixture])
+        for fixture, exemptions, helper in MAKERS:
+            yield from check_makers(sources, tests[fixture], exemptions, helper)
+        fixture = IMPORT
+        yield from imports(app, tests[fixture])
+    except (KeyError, OSError, SyntaxError, TypeError, ValueError, re.error) as error:
+        yield f"{TESTS}/{fixture}:1: source rules: check the Swift fixture and source_rules.py ({error})"
+
+
+def main(root=ROOT):
+    """Print all breaches and return the lint's exit status."""
+    findings = list(check(root))
+    for finding in findings:
+        print(finding, file=sys.stderr)
+    return int(bool(findings))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
