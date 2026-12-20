@@ -128,7 +128,14 @@ struct StoreUpdatePlan: Equatable, Sendable {
         // nothing here to remove, unless a stopped removal left it: that goes too, or the next backup would
         // take it for a file added here and give it back to every device.
         // Older devices can omit a reserved source. Never turn that
-        // omission into a deletion here. The next scan can back it up.
+        // omission into a deletion here. The next scan can back it up: its
+        // entry stays, without the mark, so the scan finds it unlisted, and
+        // a later version finds older bytes here, never a change made here.
+        for known in pointer.files where !named.contains(known.path) && known.onThisDevice && PackageFileNames.isKeptCopy(known.path) {
+            var entry = known
+            entry.reservedContent = nil
+            plan.entries.append(entry)
+        }
         for known in pointer.files where !named.contains(known.path) && StoreBackup.travels(known.path) {
             if !known.onThisDevice, known.role == "content" { plan.changedContent = true }
             switch try local(known.path) {

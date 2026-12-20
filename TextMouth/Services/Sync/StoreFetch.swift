@@ -76,9 +76,12 @@ struct StoreFetch: Sendable {
         guard let data, var pointer = try? SyncFormats.decodePointer(data) else { return nil }
         // An older upload or interrupted fetch can list a kept text as
         // away. It must neither block the next backup nor require a download.
+        // A book's own file that 0.6.9 downloaded keeps its entry, though its
+        // row may not name it: with no digest known, those bytes would pass
+        // for a change made here, and go out over a newer version.
         lazy var source = StoredBookRecord.sourceName(in: package)
         pointer.files.removeAll { file in
-            file.reservedContent != true && PackageFileNames.isKeptCopy(file.path)
+            file.reservedContent != true && isNamedAsKeptHere(file.path)
                 && PackageFileNames.isKeptCopy(file.path, source: source)
         }
         return pointer
@@ -308,11 +311,25 @@ struct StoreFetch: Sendable {
             let isRecorded = !PackageFileNames.isKeptCopy(file.path, source: source)
             if file.role == "content" { return isRecorded || !Self.isNamedAsKeptHere(file.path) ? file : nil }
             guard isRecorded else { return nil }
-            var content = file
-            content.role = "content"
-            return content
+            return Self.source(file, knownAs: package.flatMap { Self.pointer(in: $0) }?.files.first { $0.path == file.path })
         }
         return manifest
+    }
+
+    /// The book's own file `file`, which 0.6.9 listed under a reserved name as "other". That version neither sends
+    /// nor takes a change of such a file, so the bytes it lists can be older than the ones the pointer here knows
+    /// (`known`), and never replace them: a file on this device is left out, so it stays, and the next backup lists
+    /// it as the book's own; one that is away keeps its digest. With nothing known, what is listed is taken.
+    private static func source(_ file: StoreManifest.File, knownAs known: StorePointer.File?) -> StoreManifest.File? {
+        if known?.onThisDevice == true { return nil }
+        var own = file
+        own.role = "content"
+        if let known {
+            own.sha256 = known.sha256
+            own.size = known.size
+            own.blob = SyncNames.blobName(sha256: known.sha256, pathExtension: (file.path as NSString).pathExtension)
+        }
+        return own
     }
 
     /// Whether `path` is exactly what TextMouth calls a safety copy: the marker, then the time it was kept
