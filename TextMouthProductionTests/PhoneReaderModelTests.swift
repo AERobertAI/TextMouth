@@ -24,6 +24,20 @@ final class PhoneReaderModelTests: XCTestCase {
     /// What the model's Speak Info said, oldest first (FR86).
     private var infoSaid: [String] = []
 
+    /// Play must never take a late retry away from a password, a failure, or another book.
+    func testPlayArrivalBelongsToTheUncoveredReaderOnly() {
+        let (model, reader) = makeModel()
+        XCTAssertTrue(model.canLandOnPlay(for: reader))
+        XCTAssertFalse(model.canLandOnPlay(for: makeReader()))
+        reader.unlockPrompt = UnlockPromptState()
+        XCTAssertFalse(model.canLandOnPlay(for: reader))
+        reader.unlockPrompt = nil
+        XCTAssertTrue(model.canLandOnPlay(for: reader))
+        reader.content = nil
+        reader.errorMessage = "Could not open book."
+        XCTAssertFalse(model.canLandOnPlay(for: reader))
+    }
+
     // MARK: - Moving While Paused
 
     /// Adjusting Play by sentence while paused moves to the next sentence,

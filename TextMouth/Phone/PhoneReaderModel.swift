@@ -167,6 +167,13 @@ final class PhoneReaderModel {
         currentReader()
     }
 
+    /// A late unlock prompt covers the controls without presenting another window.
+    /// A failed load replaces Play, and its error must keep its own arrival.
+    func canLandOnPlay(for book: ReaderViewModel) -> Bool {
+        reader === book && !book.hasClosed && book.cloudPhase == nil && book.unlockPrompt == nil
+            && (book.isLoading || book.loadErrorMessage == nil)
+    }
+
     /// Everything the controls say now, or nil with no book open. Built once
     /// per turn of the main queue.
     var state: PhoneReaderState? {

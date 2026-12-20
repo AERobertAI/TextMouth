@@ -120,7 +120,7 @@ struct PhoneReaderView: View {
             // One overlay for every book and none, so its identity never
             // changes; it watches the reader's prompt alone.
             .overlay {
-                PhoneUnlockOverlay(reader: session.reader)
+                PhoneUnlockOverlay(reader: session.reader, unlocked: { landOnPlay() })
             }
     }
 
@@ -133,7 +133,7 @@ struct PhoneReaderView: View {
         PhoneReaderCloudGate(
             reader: session.reader,
             // The download ended and the controls are there: focus goes to Play, as it does when a book opens.
-            contentArrived: { PhoneReaderView.landOnPlay() }
+            contentArrived: { landOnPlay() }
         ) { readerContent }
     }
 
@@ -738,8 +738,8 @@ struct PhoneReaderView: View {
         // A book that is being downloaded has no Play to land on; the cloud view takes VoiceOver, and it lands on Play when the
         // controls come (`contentArrived`). A locked book's password panel covers Play, with VoiceOver in its password field,
         // and VoiceOver lands on Play once the book is unlocked (`PhoneUnlockOverlay`).
-        if session.reader?.cloudPhase == nil, session.reader?.unlockPrompt == nil {
-            Self.landOnPlay(onLanding: sayTitle)
+        if let reader = session.reader, model.canLandOnPlay(for: reader) {
+            landOnPlay(onLanding: sayTitle)
         } else {
             sayTitle()
         }
@@ -747,8 +747,14 @@ struct PhoneReaderView: View {
 
     /// Begins VoiceOver's arrival on Play (`VoiceOverLanding`): where the system lands it elsewhere, on Back or on Book
     /// content, it is asked to move to Play. `onLanding` runs on confirmation or when VoiceOver is off.
-    static func landOnPlay(onLanding: (@MainActor () -> Void)? = nil) {
-        VoiceOverLanding.shared.arrive(at: .view { PhoneFocusRegistry.shared.view(for: .play) }, onLanding: onLanding)
+    private func landOnPlay(onLanding: (@MainActor () -> Void)? = nil) {
+        let model = model
+        guard let reader = model.reader, model.canLandOnPlay(for: reader) else { return }
+        // Resolve again for both requests. The same screen can now hold a different book.
+        VoiceOverLanding.shared.arrive(at: .view { [weak reader] in
+            guard let reader, model.canLandOnPlay(for: reader) else { return nil }
+            return PhoneFocusRegistry.shared.view(for: .play)
+        }, onLanding: onLanding)
     }
 
     /// A load that takes more than 5 seconds says "Loading Moby-Dick" once,
@@ -851,6 +857,8 @@ private extension View {
 private struct PhoneUnlockOverlay: View {
     /// The open reader, or none.
     let reader: ReaderViewModel?
+    /// Restore the reader only after the password panel goes away.
+    let unlocked: @MainActor () -> Void
     /// Goes back to the library, as Back does.
     @Environment(\.dismiss) private var dismiss
     /// The reader's prompt, changing only when the prompt does.
@@ -876,7 +884,8 @@ private struct PhoneUnlockOverlay: View {
         // From a prompt to none: unlocked, and focus goes to Play. (Cancel
         // leaves the screen with the panel still up, so nothing runs then.)
         .onChange(of: watcher.hasPrompt) { was, has in
-            if was && !has { PhoneReaderView.landOnPlay() }
+            if has { VoiceOverLanding.shared.listenerActed() }
+            if was && !has { unlocked() }
         }
     }
 }
