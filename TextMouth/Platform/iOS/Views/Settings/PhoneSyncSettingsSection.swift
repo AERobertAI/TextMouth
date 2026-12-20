@@ -61,7 +61,7 @@ struct PhoneSyncSettingsSection: View {
         .accessibilityElement(children: .combine)
         .accessibilityFocused($statusIsFocused)
         // These hang on the one status element, not on each button. The controls change when sync turns on or off; focus goes to the status line, not to nothing.
-        .onChange(of: center.status.isOn) { _, _ in PhoneListFocus.focus($statusIsFocused, after: .replacement) }
+        .onChange(of: center.status.isOn) { _, _ in PhoneListFocus.focus($statusIsFocused) }
         // The first run's outcome, after Set Up or Join, is said when it ends.
         .onChange(of: center.status.isSyncing) { _, syncing in
             guard !syncing, awaitingFirstRun, center.status.isOn else { return }

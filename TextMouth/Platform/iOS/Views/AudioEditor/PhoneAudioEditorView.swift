@@ -65,11 +65,11 @@ struct PhoneAudioEditorView: View {
         // VoiceOver's escape (the two-finger scrub) is Close.
         .accessibilityAction(.escape) { hub.requestClose() }
         .modifier(PhoneAudioEditorSheets(
-            model: model, hub: hub, sheetClosed: focus.focusTime
+            model: model, hub: hub, sheetClosed: { focus.focusTime(returning: true) }
         ))
         // Once, as the screen opens: VoiceOver starts on the time display,
         // as it does in the Mac's window.
-        .background(VoiceOverArrivalRunner(asItBegins: true, appeared: focus.focusTime).accessibilityHidden(true))
+        .background(VoiceOverArrivalRunner(asItBegins: true, appeared: { focus.focusTime(returning: false) }).accessibilityHidden(true))
     }
 
     /// The step the time display moves by: adjustable, and a press chooses
@@ -93,8 +93,11 @@ private final class PhoneAudioEditorFocus {
     weak var timeView: UIView?
 
     /// Wait for a landing in the editor. A screen that goes takes its display with it.
-    func focusTime() {
-        VoiceOverLanding.shared.arrive(at: .view { [weak self] in self?.timeView }, waitForLanding: true)
+    func focusTime(returning: Bool) {
+        VoiceOverLanding.shared.arrive(
+            at: .view { [weak self] in self?.timeView }, waitForLanding: true,
+            patience: returning ? PhoneListFocus.settleDelay : VoiceOverArrival.patience
+        )
     }
 }
 

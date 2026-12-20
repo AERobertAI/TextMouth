@@ -7,29 +7,27 @@ extension PhoneListFocus {
         _ row: ID,
         proxy: ScrollViewProxy? = nil,
         state: AccessibilityFocusState<ID?>.Binding,
-        after change: Change = .dismissal,
         whenOver: (@MainActor () -> Void)? = nil
     ) {
         proxy?.scrollTo(row)
-        focus(choosing: { row }, state: state, after: change, whenOver: whenOver)
+        focus(choosing: { row }, state: state, whenOver: whenOver)
     }
 
     /// Resolve a replacement only when it is needed, since export progress can change during the wait.
     static func focus<ID: Hashable>(
         choosing row: @escaping @MainActor () -> ID?,
         state: AccessibilityFocusState<ID?>.Binding,
-        after change: Change,
         whenOver: (@MainActor () -> Void)? = nil
     ) {
         let target = Row(wanted: row, read: { state.wrappedValue }, write: { state.wrappedValue = $0 })
         VoiceOverLanding.shared.arrive(
-            at: .row(target), waitForLanding: true, patience: change.patience, whenOver: whenOver
+            at: .row(target), waitForLanding: true, patience: settleDelay, whenOver: whenOver
         )
     }
 
     /// A single button with a Boolean binding has the same stale-value problem as a row in a list.
-    static func focus(_ state: AccessibilityFocusState<Bool>.Binding, after change: Change = .dismissal) {
+    static func focus(_ state: AccessibilityFocusState<Bool>.Binding) {
         let target = Row(wanted: { true }, read: { state.wrappedValue }, write: { state.wrappedValue = $0 ?? false })
-        VoiceOverLanding.shared.arrive(at: .row(target), waitForLanding: true, patience: change.patience)
+        VoiceOverLanding.shared.arrive(at: .row(target), waitForLanding: true, patience: settleDelay)
     }
 }

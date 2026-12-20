@@ -50,7 +50,6 @@ struct PhoneSettingsView: View {
     /// The row focus is to return to, asked for by whatever closes over the
     /// screen, and carried out inside the list's `ScrollViewReader`.
     @State private var refocusRequest: PhoneSettingsRow?
-    @State private var refocusChange = PhoneListFocus.Change.dismissal
     /// How many changes were made on this screen. Nothing shows the count:
     /// reading it in `body` is what redraws the screen after a change. Most of
     /// the model's settings are `@AppStorage` properties, and only some of
@@ -167,7 +166,7 @@ struct PhoneSettingsView: View {
             // engineering review's F12), then asks after VoiceOver has landed.
             .onChange(of: refocusRequest) { _, request in
                 guard let request else { return }
-                PhoneListFocus.focus(request, proxy: proxy, state: $focusedRow, after: refocusChange)
+                PhoneListFocus.focus(request, proxy: proxy, state: $focusedRow)
                 refocusRequest = nil
             }
         }
@@ -445,7 +444,7 @@ struct PhoneSettingsView: View {
     /// A step was added or removed: focus goes to the row `change` names, if it names one, and the pattern as it is now is
     /// heard, as a deleted text rule's words are.
     private func stepsChanged(_ change: PhoneGestureStepChange) {
-        if let row = change.focus { returnFocus(to: row, after: .replacement) }
+        if let row = change.focus { returnFocus(to: row) }
         PhoneTextRulesModel.sayOnceFocusIsBack([change.words])
     }
 
@@ -753,8 +752,7 @@ struct PhoneSettingsView: View {
     /// Sheets don't return focus by themselves (the spec, under "Focus on
     /// arrival and return"); `PhoneListFocus.focus` waits for VoiceOver to land
     /// first, since a request made at once is lost.
-    private func returnFocus(to row: PhoneSettingsRow, after change: PhoneListFocus.Change = .dismissal) {
-        refocusChange = change
+    private func returnFocus(to row: PhoneSettingsRow) {
         refocusRequest = row
     }
 

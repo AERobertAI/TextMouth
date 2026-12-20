@@ -72,7 +72,7 @@ struct PhoneTranscribeSheet: View {
                 cancelPressed = false
                 model.transcribe()
                 // The progress takes the place of the lines, and VoiceOver's focus follows the button just pressed there.
-                PhoneListFocus.focus(Target.progress, state: $focus, after: .replacement)
+                PhoneListFocus.focus(Target.progress, state: $focus)
             }
         case .transcribing:
             PhoneSheetButton(title: TranscriptionWording.closeTitle, hint: PhoneTranscriptionWording.closeWhileTranscribing) {
@@ -146,7 +146,7 @@ struct PhoneTranscribeSheet: View {
                 cancelDownloadPressed = false
                 model.downloadModel()
                 // The progress takes the place of the button just pressed, and VoiceOver's focus follows it there.
-                PhoneListFocus.focus(Target.downloadProgress, state: $focus, after: .replacement)
+                PhoneListFocus.focus(Target.downloadProgress, state: $focus)
             }
             // The iPhone's words, as Settings' own Download says them: the Mac's name macOS and the Mac.
             .accessibilityHint(PhoneSettingsWording.speechModelDownloadHint)
@@ -227,7 +227,7 @@ struct PhoneTranscribeSheet: View {
         guard case .downloading = old else { return }
         if case .downloading = new { return }
         if cancelDownloadPressed || focus == .downloadProgress || focus == .cancelDownload {
-            PhoneListFocus.focus(Target.languageLine, state: $focus, after: .replacement)
+            PhoneListFocus.focus(Target.languageLine, state: $focus)
         }
         cancelDownloadPressed = false
     }
@@ -237,7 +237,7 @@ struct PhoneTranscribeSheet: View {
     private func phaseChanged(from old: TranscriptionSheetModel.Phase, to new: TranscriptionSheetModel.Phase) {
         guard old == .transcribing, case .failed = new else { return }
         if cancelPressed || focus == .progress || focus == .stop {
-            PhoneListFocus.focus(Target.reason, state: $focus, after: .replacement)
+            PhoneListFocus.focus(Target.reason, state: $focus)
         }
         cancelPressed = false
     }

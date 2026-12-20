@@ -326,7 +326,7 @@ final class PhoneShortcutReturn {
     /// The dismissal callback runs after the sheet has left the screen.
     func restore() {
         guard let element = destination(current: UIAccessibility.focusedElement(using: .notificationVoiceOver) as? NSObject) else { return }
-        VoiceOverLanding.shared.arrive(at: .element { [weak element] in element }, waitForLanding: true)
+        VoiceOverLanding.shared.arrive(at: .element { [weak element] in element }, waitForLanding: true, patience: PhoneListFocus.settleDelay)
     }
 }
 

@@ -111,7 +111,7 @@ struct PhoneTranscriptionSettingsSection: View {
                 // The progress and Cancel Download have gone. Focus that was on one of them, or on Cancel Download as it
                 // was pressed, goes to the state line; focus anywhere else stays where the person left it.
                 if cancelPressed || focus == .progress || focus == .cancelDownload {
-                    PhoneListFocus.focus(Target.state, state: $focus, after: .replacement)
+                    PhoneListFocus.focus(Target.state, state: $focus)
                 }
                 cancelPressed = false
             }
@@ -126,7 +126,7 @@ struct PhoneTranscriptionSettingsSection: View {
                 cancelPressed = false
                 model.download()
                 // The progress takes the place of the button just pressed, and VoiceOver's focus follows it there.
-                PhoneListFocus.focus(Target.progress, state: $focus, after: .replacement)
+                PhoneListFocus.focus(Target.progress, state: $focus)
             }
             .accessibilityHint(PhoneSettingsWording.speechModelDownloadHint)
         } else if let line = model.downloadLine {

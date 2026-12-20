@@ -164,26 +164,22 @@ final class VoiceOverArrivalTests: XCTestCase {
         XCTAssertTrue(row.holds(opener))
     }
 
-    /// Both dismissal and replacement react immediately to a landing, but only a replacement
-    /// keeps the list's old 350 ms limit. The recorder also checks a return requiring no request.
+    /// A return to a list or a replacement can settle before the reader's 350 ms limit.
     @MainActor
-    func testListWaitsForTheLandingOrTheRightDeadline() {
-        XCTAssertEqual(PhoneListFocus.Change.dismissal.patience, 1.5)
-        XCTAssertEqual(PhoneListFocus.Change.replacement.patience, 0.35)
-        for change in [PhoneListFocus.Change.dismissal, .replacement] {
-            for onRow in [true, false] {
-                let clock = Clock()
-                let wait = clock.wait(retry: 2)
-                wait.begin(at: nil, patience: change.patience)
-                XCTAssertEqual(clock.delays, [change.patience])
-                XCTAssertEqual(clock.requests, 0)
-                wait.landed(onRow ? .target : .title)
-                XCTAssertEqual(clock.requests, onRow ? 0 : 1)
-                wait.landed(.target)
-                clock.fireAll()
-                XCTAssertEqual(clock.requests, onRow ? 0 : 1)
-                XCTAssertEqual(clock.finishes, 1)
-            }
+    func testListWaitsForTheLandingOrTheReaderDeadline() {
+        XCTAssertEqual(PhoneListFocus.settleDelay, 0.35)
+        for onRow in [true, false] {
+            let clock = Clock()
+            let wait = clock.wait(retry: 2)
+            wait.begin(at: nil, patience: PhoneListFocus.settleDelay)
+            XCTAssertEqual(clock.delays, [0.35])
+            XCTAssertEqual(clock.requests, 0)
+            wait.landed(onRow ? .target : .title)
+            XCTAssertEqual(clock.requests, onRow ? 0 : 1)
+            wait.landed(.target)
+            clock.fireAll()
+            XCTAssertEqual(clock.requests, onRow ? 0 : 1)
+            XCTAssertEqual(clock.finishes, 1)
         }
     }
 

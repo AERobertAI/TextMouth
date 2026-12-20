@@ -217,7 +217,7 @@ struct PhoneSleepTimerSheet: View {
         isActive = false
         PhoneSheetFarewell.say([PhoneSleepTimerVocabulary.cancelled] + said.map(\.message), thenRun: nil)
         let target = PhoneSleepTimerModel.openingFocus(lastUsed: service.lastUsedDuration)
-        PhoneListFocus.focus(target, state: $focus, after: .replacement)
+        PhoneListFocus.focus(target, state: $focus)
     }
 }
 

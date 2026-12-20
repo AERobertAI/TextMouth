@@ -112,7 +112,7 @@ struct PhoneBookRereadSection: View {
     /// ("“Ledger” keeps ...") then follow that landing and are not cut off
     /// by a focus the vanished button dropped.
     private func keepGuessedCode() {
-        PhoneListFocus.focus(BookInfoRereadModel.Row.brailleCode, state: $focusedRow, after: .replacement)
+        PhoneListFocus.focus(BookInfoRereadModel.Row.brailleCode, state: $focusedRow)
         let brailleCode = reread.brailleCode
         Task { @MainActor in
             try? await Task.sleep(for: PhoneBookRereadChoices.waitAfterListCloses)

@@ -288,7 +288,7 @@ struct PhoneLibrarySearchView: View {
         guard let left = rowLeft else { return }
         rowLeft = nil
         if let row = PhoneListFocus.row(left, in: PhoneLibrarySearchRows.ids(in: model.sections), fallback: nil) {
-            requestFocus(row, after: .dismissal)
+            requestFocus(row)
         }
     }
 
@@ -327,8 +327,8 @@ struct PhoneLibrarySearchView: View {
 
     /// Sends VoiceOver's focus to `element` by the lists' one helper
     /// (`PhoneListFocus`): scrolled into being, then asked for a moment later.
-    private func requestFocus(_ element: String, after change: PhoneListFocus.Change = .replacement) {
+    private func requestFocus(_ element: String) {
         guard let scroller else { return }
-        PhoneListFocus.focus(element, proxy: scroller, state: $focus, after: change)
+        PhoneListFocus.focus(element, proxy: scroller, state: $focus)
     }
 }

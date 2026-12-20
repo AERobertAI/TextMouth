@@ -958,9 +958,9 @@ struct PhoneLibraryView: View {
     private func cardChanged(_ event: PhoneExportSession.CardEvent, card: PhoneLibraryFocus, focusWasOnStop: Bool) {
         switch PhoneExportCardFocus.target(for: event, focusWasOnStop: focusWasOnStop) {
         case .card?:
-            requestFocus(card, after: .replacement)
+            requestFocus(card)
         case .firstRow?:
-            if let first = rows.rowIDs.first { requestFocus(.row(first), after: .replacement) }
+            if let first = rows.rowIDs.first { requestFocus(.row(first)) }
         case nil:
             break
         }
@@ -974,8 +974,8 @@ struct PhoneLibraryView: View {
 
     /// Sends VoiceOver's focus to `target` by the list's one helper
     /// (`PhoneListFocus`): scrolled into being, then watched for a landing.
-    private func requestFocus(_ target: PhoneLibraryFocus, after change: PhoneListFocus.Change = .dismissal) {
-        PhoneListFocus.focus(target, proxy: scroller, state: $focus, after: change)
+    private func requestFocus(_ target: PhoneLibraryFocus) {
+        PhoneListFocus.focus(target, proxy: scroller, state: $focus)
     }
 
     // MARK: - Feeds (FR53)
@@ -996,7 +996,7 @@ struct PhoneLibraryView: View {
     /// Runs a feed row's command, which the Mac's runner does and says: the
     /// questions it asks and the sheets it opens are the root's. Delete Feed…
     /// takes the row away once confirmed, so focus is asked to follow it to the
-    /// row in its place (`feedRowsChanged(to:after:)`), as an item's Delete Episode… does.
+    /// row in its place (`feedRowsChanged(to:)`), as an item's Delete Episode… does.
     private func perform(_ action: PhoneLibraryOffer.Action, onFeed feedID: UUID) {
         guard case .feed(let command) = action else { return }
         // Any other command forgets a request a cancelled question left behind.
@@ -1014,7 +1014,7 @@ struct PhoneLibraryView: View {
     /// `row`. A command that takes the row away or gives it another identity
     /// (Delete Download and Move to Library… make a book's row the item's;
     /// Delete Episode… takes it out of the list) first asks that focus follow
-    /// it to the row in its place (`feedRowsChanged(to:after:)`).
+    /// it to the row in its place (`feedRowsChanged(to:)`).
     private func perform(_ action: PhoneLibraryOffer.Action, onItem itemID: String, of feedID: UUID, from row: PhoneRowID) {
         guard case .feedItem(let command) = action else { return }
         // Any other command forgets a request a cancelled question or sheet, or a refused deletion, left behind.
@@ -1033,11 +1033,11 @@ struct PhoneLibraryView: View {
     /// leaves focus where VoiceOver has it (the command was cancelled, or
     /// changed only the row's words), and so does a command whose sheet has
     /// yet to close (`PhoneFeedFocusRequest.resolution(in:)`).
-    private func feedRowsChanged(to now: [PhoneRowID], after change: PhoneListFocus.Change = .replacement) {
+    private func feedRowsChanged(to now: [PhoneRowID]) {
         guard case .focus(let target) = feedFocus?.resolution(in: now) else { return }
         feedFocus = nil
         if let target {
-            requestFocus(.row(target), after: change)
+            requestFocus(.row(target))
         }
     }
 
@@ -1048,7 +1048,7 @@ struct PhoneLibraryView: View {
         guard let request = feedFocus, request.awaitsSheet else { return }
         feedFocus = request.afterSheetClosed(moved: moved)
         rows.rebuild()
-        feedRowsChanged(to: rows.rowIDs, after: .dismissal)
+        feedRowsChanged(to: rows.rowIDs)
     }
 
     // MARK: - Searching
@@ -1143,7 +1143,7 @@ struct PhoneLibraryView: View {
             guard pendingFocus == request, libraryShortcuts.available(), revision == rows.buildCount,
                   rows.contains(id), typedRow == id else { return nil }
             return PhoneLibraryFocus.row(id)
-        }, state: $focus, after: .replacement) {
+        }, state: $focus) {
             if pendingFocus == request { pendingFocus = nil }
         }
         return true
@@ -1299,7 +1299,7 @@ struct PhoneLibraryView: View {
             PhoneAnnouncer.say(PhoneRowWording.readingListRemoved(title: book.title, removed: !library.removeFromReadingList([bookID]).isEmpty))
             rows.rebuild()
             if let neighbor {
-                requestFocus(.row(neighbor), after: .replacement)
+                requestFocus(.row(neighbor))
             }
         case .downloadNow, .removeDownload:
             // Remove Download proves each copy in iCloud Drive before freeing it.
@@ -1437,9 +1437,9 @@ struct PhoneLibraryView: View {
         guard !book.isFeedItem, library.bookByID(book.id) == nil else { return }
         rows.rebuild()
         if let neighbor {
-            requestFocus(.row(neighbor), after: .replacement)
+            requestFocus(.row(neighbor))
         } else if rows.continueRow != nil {
-            requestFocus(.continueRow, after: .replacement)
+            requestFocus(.continueRow)
         }
         let said = PhoneRowWording.removalDone(title: book.title)
         DispatchQueue.main.asyncAfter(deadline: .now() + VoiceOverAnnouncer.afterSheetDelay) {

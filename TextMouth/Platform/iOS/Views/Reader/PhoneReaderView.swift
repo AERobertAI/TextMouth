@@ -143,7 +143,7 @@ struct PhoneReaderView: View {
         if let failure = loadFailure {
             ReaderLoadFailureView(message: failure)
                 .accessibilityFocused($failureFocused)
-                .task { PhoneListFocus.focus($failureFocused, after: .replacement) }
+                .task { PhoneListFocus.focus($failureFocused) }
         } else {
             ScrollView {
                 column

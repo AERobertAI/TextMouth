@@ -224,7 +224,7 @@ struct PhoneBookmarksSheet: View {
         let target = Focus(model.focus(after: .delete(bookmark.id)))
         reader.removeBookmark(bookmark)
         model = PhoneBookmarksModel(reader: reader)
-        PhoneListFocus.focus(target, state: $focus, after: .replacement)
+        PhoneListFocus.focus(target, state: $focus)
     }
 
     // MARK: Add Bookmark and Edit Note

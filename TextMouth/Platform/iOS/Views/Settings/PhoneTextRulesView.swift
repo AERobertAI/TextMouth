@@ -241,7 +241,7 @@ struct PhoneTextRulesView: View {
         case .delete:
             // The row VoiceOver was on goes with the rule: focus is asked to its neighbor, and the Mac's words follow.
             guard let deletion = PhoneTextRulesModel.delete(rule, from: service) else { return }
-            PhoneListFocus.focus(deletion.focus.map(Target.rule) ?? .addRule, state: $focus, after: .replacement)
+            PhoneListFocus.focus(deletion.focus.map(Target.rule) ?? .addRule, state: $focus)
             PhoneTextRulesModel.sayOnceFocusIsBack(deletion.words)
         }
     }

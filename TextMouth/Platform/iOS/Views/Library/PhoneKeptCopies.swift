@@ -165,9 +165,9 @@ private struct PhoneKeptCopies: View {
         try? await Task.sleep(for: .milliseconds(100))
         guard !Task.isCancelled else { return }
         if let row, let scroller {
-            PhoneListFocus.focus(.copy(row), proxy: scroller, state: $focus, after: .replacement)
+            PhoneListFocus.focus(.copy(row), proxy: scroller, state: $focus)
         } else {
-            PhoneListFocus.focus(.title, state: $focus, after: .replacement)
+            PhoneListFocus.focus(.title, state: $focus)
         }
         if let result { PhoneTextRulesModel.sayOnceFocusIsBack([result]) }
     }

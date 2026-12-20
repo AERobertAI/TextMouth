@@ -134,7 +134,7 @@ struct PhoneFilterPresetsView: View {
         // The row VoiceOver was on goes with a deleted preset.
         if !after.contains(preset.id) {
             let neighbor = PhoneListFocus.fallback(forGone: preset.id, oldRows: before, newRows: after, otherwise: nil)
-            PhoneListFocus.focus(neighbor.map(Target.preset) ?? .add, state: $focus, after: .replacement)
+            PhoneListFocus.focus(neighbor.map(Target.preset) ?? .add, state: $focus)
         }
     }
 

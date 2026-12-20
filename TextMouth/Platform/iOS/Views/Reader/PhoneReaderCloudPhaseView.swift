@@ -56,9 +56,9 @@ struct PhoneReaderCloudPhaseView: View {
         // Ask once per phase, never for a download's progress ticks.
         .task(id: Self.kind(of: phase)) {
             if case .downloading = phase {
-                PhoneListFocus.focus($barFocused, after: .replacement)
+                PhoneListFocus.focus($barFocused)
             } else {
-                PhoneListFocus.focus($reasonFocused, after: .replacement)
+                PhoneListFocus.focus($reasonFocused)
             }
         }
     }

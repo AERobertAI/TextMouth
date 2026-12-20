@@ -3,22 +3,10 @@ import Foundation
 /// Which row of a list VoiceOver's focus should go to, for every list of the
 /// iPhone app (the engineering review's F12).
 ///
-/// The view scrolls a lazy list before waiting for a landing. A change within a screen may produce
-/// no landing at all, so only that case retains the old short limit.
+/// Lists keep their original 350 ms limit, also used on return to the reader. There a request
+/// at this limit preceded speech on Back in 38 of 38 trials. List returns are still unmeasured.
 enum PhoneListFocus {
     static let settleDelay: TimeInterval = 0.35
-
-    enum Change {
-        case dismissal, replacement
-
-        /// How long to wait if VoiceOver says nothing. A landing always ends the wait earlier.
-        var patience: TimeInterval {
-            switch self {
-            case .dismissal: return VoiceOverArrival.patience
-            case .replacement: return settleDelay
-            }
-        }
-    }
 
     /// A returning row has no permanent identifier. Leave its binding untouched while listening:
     /// SwiftUI dismisses accessibility focus when set to nil. After our own write the binding can
