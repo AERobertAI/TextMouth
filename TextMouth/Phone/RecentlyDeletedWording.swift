@@ -44,6 +44,11 @@ enum RecentlyDeletedWording {
         InterfaceText.line("recent.damaged", "Damaged Book")
     }
 
+    static var missing: String {
+        // Translators: Recently Deleted can return the library row and notes, but the book file was absent before removal.
+        InterfaceText.line("recent.missing", "The book file was already missing.")
+    }
+
     static var empty: String {
         // Translators: Empty list after recovery or deletion.
         InterfaceText.line("recent.empty", "No recently deleted books.")
@@ -117,6 +122,7 @@ extension RecentlyDeletedWording {
         } else {
             fields.append(damaged)
         }
+        if entry.missingFile { fields.append(missing) }
         fields.append(StorageWording.size(entry.bytes))
         return fields.filter { !$0.isEmpty }.joined(separator: ", ")
     }

@@ -182,7 +182,8 @@ extension LibraryViewModel {
                 }
                 restored.append(entry.id)
                 let destination = book.folderPath.isEmpty ? PhoneAppWording.libraryTitle : book.folderPath
-                reports.append(RecentlyDeletedWording.recovered(title, in: destination))
+                let result = RecentlyDeletedWording.recovered(title, in: destination)
+                reports.append(entry.missingFile ? SentenceWording.joined([result, RecentlyDeletedWording.missing]) : result)
                 LibraryPersistenceService.saveBookInfo(for: book, asMerged: true)
             } catch { reports.append("\(title): \(error.localizedDescription)") }
         }

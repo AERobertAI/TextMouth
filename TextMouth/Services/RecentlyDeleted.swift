@@ -58,6 +58,8 @@ struct RecentlyDeleted: Sendable {
         var bytes: Int64 = 0
         /// A removed package still awaiting a durable index change.
         var pending = false
+        /// The book was missing before removal, even as a cloud placeholder.
+        var missingFile = false
     }
 
     /// One small file, named for the step that reached disk. A pending
@@ -100,8 +102,10 @@ struct RecentlyDeleted: Sendable {
         let source = try FileImportService.managedPackageURLForDeletion(book, libraryDirectory: library)
         let path = URL(fileURLWithPath: book.filePath).standardizedFileURL.path
         let prefix = book.packageDirectory(inDataDirectory: root).standardizedFileURL.path + "/"
-        guard !book.isFeedItem, path.hasPrefix(prefix), path.count > prefix.count,
-              try isDirectory(source) else { throw CocoaError(.fileReadNoSuchFile) }
+        guard !book.isFeedItem, path.hasPrefix(prefix), path.count > prefix.count else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let hasPackage = try isDirectory(source)
         let record = Record(book: book, folderID: folderID, relativePath: String(path.dropFirst(prefix.count)),
                             removed: now, deadline: retention.deadline(from: now))
         let id = UUID()
@@ -111,7 +115,15 @@ struct RecentlyDeleted: Sendable {
         try files.createDirectory(at: entry, withIntermediateDirectories: false)
         do {
             try write(JSONEncoder().encode(record), entry.appendingPathComponent(Self.pending))
-            try move(source, entry.appendingPathComponent(book.tmbDirectoryName))
+            let destination = entry.appendingPathComponent(book.tmbDirectoryName)
+            if hasPackage {
+                try move(source, destination)
+            } else {
+                // A positively absent package still has a row with notes
+                // and a place. Give that row an empty package to return to.
+                // An access error or a failed rename never takes this path.
+                try files.createDirectory(at: destination, withIntermediateDirectories: false)
+            }
         } catch {
             // Never recursively remove a target after a failed rename.
             // If something else took the destination, leave it visible.
@@ -298,7 +310,10 @@ struct RecentlyDeleted: Sendable {
             guard let candidate, Set(names) == [name, candidate.book.tmbDirectoryName],
                   (try? isDirectory(entry.appendingPathComponent(candidate.book.tmbDirectoryName))) == true
             else { return Entry(id: id, record: nil, bytes: bytes) }
-            return Entry(id: id, record: candidate, bytes: bytes, pending: pending)
+            let package = entry.appendingPathComponent(candidate.book.tmbDirectoryName)
+            let missing = !files.fileExists(atPath: package.appendingPathComponent(candidate.relativePath).path)
+                && !SyncPlaceholder.filesAreAway(package)
+            return Entry(id: id, record: candidate, bytes: bytes, pending: pending, missingFile: missing)
         }.sorted { ($0.record?.removed ?? .distantFuture) > ($1.record?.removed ?? .distantFuture) }
     }
 }

@@ -875,6 +875,7 @@ extension PhoneLibraryEditTests {
         another.tmbDirectoryName = "Maps.tmb"
         another.filePath = another.tmbDirectory.appendingPathComponent("text.txt").path
         try FileManager.default.createDirectory(at: another.tmbDirectory, withIntermediateDirectories: false)
+        try Data("map".utf8).write(to: another.bookFileURL)
         host.library.books.append(another)
         host.removeBooksAndDelete([another])
         XCTAssertEqual(try store.entries().count, 2)
@@ -976,5 +977,28 @@ extension PhoneLibraryEditTests {
         try store.reconcile(&relaunched)?()
         XCTAssertEqual(relaunched.books, [book])
         XCTAssertFalse(FileManager.default.fileExists(atPath: store.folder(entry.id).path))
+    }
+}
+
+extension PhoneLibraryEditTests {
+    /// A missing package loses no more data. Its row and notes return
+    /// after an interrupted removal and the listener hears what is missing.
+    func testRemoveAndRecoverRowWhosePackageWasAlreadyMissing() throws {
+        let (store, book, folder) = try removalFixture(current: true)
+        try FileManager.default.removeItem(at: book.tmbDirectory)
+        let host = PhoneLibraryFixture.model(books: [book], folders: [folder])
+        host.recentlyDeleted = RecentlyDeletedBooks()
+        var previous = host.library
+        let id = try store.put(book, folderID: folder.id, retention: .month)
+        try store.reconcile(&previous)?()
+        XCTAssertTrue(previous.books.isEmpty)
+        host.library = previous
+        let entry = try XCTUnwrap(store.entries().first)
+        XCTAssertEqual(entry.id, id)
+        XCTAssertTrue(entry.missingFile)
+        XCTAssertTrue(RecentlyDeletedWording.row(entry, at: Date()).contains(RecentlyDeletedWording.missing))
+        XCTAssertEqual(host.recoverBooks([entry]), ["Recovered “Venice” in Travel. The book file was already missing."])
+        XCTAssertEqual(host.bookByID(book.id)?.bookmarks, book.bookmarks)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: book.filePath))
     }
 }
