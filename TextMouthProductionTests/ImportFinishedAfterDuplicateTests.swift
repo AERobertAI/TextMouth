@@ -661,8 +661,14 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertThrowsError(try DuplicateReplacement.prepare(replacing: old, with: copy, access: cloud)) { error in
             XCTAssertEqual(error as? DuplicateReplacement.Refusal, .filesInCloud(title: old.title))
         }
+        /// The originals kept in `package`, where they really are: a listing
+        /// names the Mac's temporary folder "/private/var", and the path of
+        /// the package "/var".
+        func originals(in package: URL) -> [URL] {
+            ImportAudioConverter.keptOriginals(inPackage: package).map { $0.resolvingSymlinksInPath() }
+        }
         let same = try DuplicateReplacement.prepare(replacing: old, with: copy)
-        XCTAssertEqual(ImportAudioConverter.keptOriginals(inPackage: same.movedTo), [after])
+        XCTAssertEqual(originals(in: same.movedTo), [after.resolvingSymlinksInPath()])
         same.undo()
 
         try Data("other".utf8).write(to: after)
@@ -671,7 +677,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(files.count, 2)
         XCTAssertEqual(try Set(files.map { try Data(contentsOf: $0) }), [Data("first".utf8), Data("other".utf8)])
         both.undo()
-        XCTAssertEqual(ImportAudioConverter.keptOriginals(inPackage: copy.tmbDirectory), [after])
+        XCTAssertEqual(originals(in: copy.tmbDirectory), [after.resolvingSymlinksInPath()])
         XCTAssertEqual(try Data(contentsOf: before), Data("first".utf8))
         XCTAssertEqual(try Data(contentsOf: after), Data("other".utf8))
 
