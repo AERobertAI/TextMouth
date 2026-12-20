@@ -147,6 +147,11 @@ It chooses the characters for books imported from then on, and the Export dialog
 Sounds: soundEffectsEnabled, soundEffectsVolume (0 to 1, in hundredths), and soundEffectAssignments, an object naming each playback event as Settings shows it, with the sound it plays; "None" plays nothing.
 An event the file leaves out keeps its sound.
 
+A sound of macOS goes by its name, such as "Glass".
+TextMouth's own go by these names on every device: "tm-twoUp", "tm-twoDown", "tm-threeUp", "tm-threeDown", "tm-highUp", "tm-highDown", "tm-lowTone", "tm-highTone", "tm-doubleTap", "tm-tripleTap", "tm-peak", and "tm-dip".
+The file keeps a name that this device has no sound for, since another device may have it.
+Here the event plays its default sound, and the debug log says so.
+
 ### Storage settings
 <!-- id: storage-settings; keys: logLocation, recordingOriginalPolicy, recordingOriginalDays, useInstalledFFmpeg, importDeleteBehavior, keepsOriginalOfConvertedAudio; src: TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Services/RecentlyDeleted.swift, TextMouth/Services/ConfigService.swift, TextMouth/Models/SettingsPolicy.swift, TextMouth/Models/AudioOriginalPolicy.swift -->
 

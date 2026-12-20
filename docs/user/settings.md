@@ -18,8 +18,7 @@ Shortcuts is a row under Navigation, Views a button under Library, and Titles ho
 Its Feeds section is in [Settings for feeds](feeds-on-iphone.md#settings-for-feeds).
 A row that offers several choices opens them as a list, with the present one selected.
 When you choose one or leave with Cancel, VoiceOver returns to the row.
-It has no Sounds settings.
-The Mac's sounds are files of macOS itself, outside the folders an iPhone app works in (see [Sound effects](reader-speech-problems.md#sound-effects)).
+Sounds is a row under Reading, which says On or Off and opens what the Mac has in its Sounds tab (see [Sound effects](reader-speech-problems.md#sound-effects)).
 
 Four tabs have pages of their own, and this page holds the rest:
 
@@ -256,7 +255,7 @@ The screen has been tried only in the simulator, not yet on an iPhone.
 ## Reset sound effects
 <!-- id: reset-sound-effects; keys: soundEffectsEnabled, soundEffectsVolume, soundEffectAssignments, sound assignments, Reset to Defaults; src: TextMouth/Views/Settings/SoundEffectsSettingsView.swift -->
 
-The Sounds tab's Reset to Defaults gives the sound assignments, the volume, and sounds on their defaults again at once, and VoiceOver says "Sound effects reset to defaults"
+Reset to Defaults, at the end of the Mac's Sounds tab and of Sounds on the iPhone, gives the sound assignments, the volume, and sounds on their defaults again at once, and VoiceOver says "Sound effects reset to defaults".
 
 ## Books Finished and listening time
 <!-- id: books-finished-listening-time; keys: reading_stats.json, streak, Recently Finished, Today, This Week, All Time, sleep; src: TextMouth/Views/Settings/ReadingStatsView.swift, TextMouth/Models/ReadingStatsTile.swift, TextMouth/Services/ReadingStatsService.swift -->

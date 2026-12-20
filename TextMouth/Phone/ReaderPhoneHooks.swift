@@ -13,6 +13,11 @@ struct ReaderPhoneHooks {
     /// The audio slice adds the places that ask, in `ReaderViewModel+Playback`.
     var audioMayStart: @MainActor () -> Bool = { true }
 
+    /// Holds the app running while Where Am I?'s end sound plays, and gives
+    /// back what ends that hold. The book then resumes without asking
+    /// `audioMayStart`, which is what ends a gap that `silentGapBegan` began.
+    var holdSummaryGap: @MainActor () -> (@MainActor () -> Void) = { {} }
+
     /// Moves forward by the reader's unit in place of `skipForward()`, for a
     /// system command's skip (the AirPods' double press, Control Center), so
     /// that every move on the phone takes one path. Nil keeps `skipForward()`.

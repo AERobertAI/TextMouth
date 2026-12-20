@@ -165,6 +165,33 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(model.description(of: .play)?.value, "It fell by evening.")
     }
 
+    /// Each skip asks for its sound, whether it comes from Play, a skip
+    /// button, the AirPods, or the second skip's action, as a skip does on the
+    /// Mac. A move by heading makes none there, and none here (B49).
+    func testEverySkipMakesItsSoundAndAMoveByHeadingMakesNone() throws {
+        let (model, reader) = makeModel()
+        let sounds = RecordedSoundEffects(
+            preferences: makeSandboxedPreferences("phone-skip-sounds"), player: SilentSoundEffectPlayer()
+        )
+        reader.soundEffectService = sounds
+
+        model.moveOnScreen(forward: true, source: .adjustingPlay)
+        model.moveOnScreen(forward: false, source: .command)
+        XCTAssertEqual(sounds.played, [.skipForward, .skipBackward])
+
+        sounds.played = []
+        model.perform(try XCTUnwrap(model.description(of: .skipForward)?.actions.first))
+        model.perform(try XCTUnwrap(model.description(of: .skipBackward)?.actions.first))
+        XCTAssertEqual(sounds.played, [.skipForward, .skipBackward], "the second skip")
+
+        sounds.played = []
+        model.moveOnScreen(forward: true, unit: .heading, source: .command)
+        XCTAssertEqual(sounds.played, [])
+        reader.isLoading = true
+        model.moveOnScreen(forward: true, source: .command)
+        XCTAssertEqual(sounds.played, [], "a book still loading moved nowhere, with a sound")
+    }
+
     /// At the end of a book, forward stays at the end while backward moves
     /// back by its own step (and never borrows the forward step).
     func testEndOfBookUsesBackwardStepIndependently() throws {

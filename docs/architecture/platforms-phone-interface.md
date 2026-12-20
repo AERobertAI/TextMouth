@@ -258,7 +258,7 @@ Export on the iPhone (FR31, phase 1) is the shared `BookExportModel` under a she
 ## What is left
 <!-- id: what-left; keys: phase 1, typecheck-ios, hand check, bundle identifier, open items; src: TextMouth/Platform/PlatformApplication.swift, Makefile, Scripts/ios/typecheck.py, Scripts/ios/mac-projection.py, project.yml -->
 
-- These are not done: the rotors on Play, Book content's language, the Files drop folder, and sounds.
+- These are not done: the rotors on Play, Book content's language, and the Files drop folder.
   [The audit and its accepted findings](../developer/testing-iphone-audit.md) lists the audit findings that are still open.
 - Phase 1 left these places empty or approximate, and the first run has not settled them:
   - physical keyboard behavior with Quick Nav and Full Keyboard Access (see [Hardware keyboard routing](state/preferences-shortcuts.md#a-hardware-keyboard-on-iphone)),

@@ -105,6 +105,7 @@ enum PhoneSettingsRow: Hashable, Identifiable {
     case addGestureStep
     case endOfBook
     case readingStatistics
+    case sounds
     case interfaceLanguage
     /// The braille code, a table of one language's, books are read with (FR32).
     case brailleTable
@@ -132,6 +133,7 @@ enum PhoneSettingsRow: Hashable, Identifiable {
         case .rewindTo: return Words.rewindTo.title
         case .endOfBook: return Words.whenBookEnds.title
         case .readingStatistics: return PhoneSettingsWording.readingStatistics
+        case .sounds: return SettingsWording.soundsTab
         case .interfaceLanguage: return InterfaceLanguagePickerWording.title
         case .brailleTable: return BrailleSettingsWording.codeLabel
         case .brailleFileCode: return BrailleSettingsWording.fileCodeLabel
@@ -151,7 +153,7 @@ enum PhoneSettingsRow: Hashable, Identifiable {
         case .rewindTo: return Words.rewindOnResumeUnit.title
         case .endOfBook: return Words.endOfBookBehavior.title
         case .addGestureStep: return MiscellaneousSettingsWording.addStepLabel
-        case .textNavigationUnit, .audioNavigationUnit, .readingStatistics, .interfaceLanguage, .exportInterfaceText, .shareLogs,
+        case .textNavigationUnit, .audioNavigationUnit, .sounds, .readingStatistics, .interfaceLanguage, .exportInterfaceText, .shareLogs,
              .brailleTable, .brailleFileCode, .bookContentHeight, .feedItemPolicy, .gestureStep:
             return title
         }
@@ -161,6 +163,7 @@ enum PhoneSettingsRow: Hashable, Identifiable {
     var hint: String? {
         switch self {
         case .voice: return Words.selectVoiceHint.title
+        case .sounds: return SoundEffectsSettingsWording.enableHint
         case .textNavigationUnit, .audioNavigationUnit: return PhoneSettingsWording.navigationUnitHint
         case .rewindTo: return Words.rewindToHint.title
         case .endOfBook: return Words.endOfBookHint.title

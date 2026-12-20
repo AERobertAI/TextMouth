@@ -560,14 +560,16 @@ enum SettingsPolicy {
 
     // MARK: Keyed by enum cases
 
-    /// The sound each playback event plays (Sounds settings pickers): one of
-    /// the system sounds those pickers offer, named in any letter case and
-    /// written as the pickers name it, or None for no sound.
+    /// Canonicalize local names and keep foreign names for a round trip.
+    /// An unknown choice overrides even a previous None. Only the service's
+    /// allowlist can resolve a name to a file.
     static let soundEffectAssignments = KeyedSettingRule<SoundEvent, String, String>(
         key: "soundEffectAssignments",
-        supportedDescription: "playback events as Settings names them, each with a system sound's name or \"None\"", // l10n: no (debug log text)
+        supportedDescription: "playback events with a sound name or None", // l10n: no (debug log text)
         parse: { name in
-            SoundEffectService.availableSounds().first { $0.caseInsensitiveCompare(name) == .orderedSame }
+            let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return nil }
+            return SoundEffectService.availableSounds().first { $0.caseInsensitiveCompare(trimmed) == .orderedSame } ?? trimmed
         },
         format: { $0 }
     )

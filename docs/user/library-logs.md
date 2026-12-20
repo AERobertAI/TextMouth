@@ -55,6 +55,7 @@ The debug log names these playback events:
 - AUDIO_PLAYBACK_STALLED, a player whose time stopped moving;
 - AUDIO_MEMORY_RUNAWAY, the memory guard stopping playback or quitting;
 - SOUND_EFFECT_STUCK, sounds dropped behind one that didn't start;
+- SOUND_EFFECT_UNAVAILABLE, a chosen sound this device doesn't have, with the one it plays instead;
 - AUDIO_PITCH_BYPASSED, an audiobook set to a pitch other than 1 that plays at its own pitch, because the Mac has no unit to shift pitch with or the unit could not be set up for the recording;
 - AUDIO_PITCH_FAULTS, written once when the shifting of an audiobook's pitch ends having met failures: a slice it could not shift (heard at its own pitch), or one it could not fetch (heard as silence), with the counts.
 

@@ -102,6 +102,9 @@ Older versions hide caption books and can undo changes you sync, such as deletin
 
 ### Listening, typing and recording on the iPhone
 
+- The iPhone now plays short [sounds](reader-speech-problems.md#sound-effects) for Play, Pause, skips and Where Am I?, through your AirPods and also in silent mode.
+  In Settings under Reading, Sounds turns them off, sets their volume or picks another sound for each.
+  The Mac lists the new sounds too and keeps the ones you have.
 - Choose separate forward and backward steps for text and audio under Navigation.
   The lock screen and AirPods use those steps too.
   For a [second skip](reader-on-iphone.md#what-voiceover-passes-in-order), use a skip button's VoiceOver actions or touch and hold the button.

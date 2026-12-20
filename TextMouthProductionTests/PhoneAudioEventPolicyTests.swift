@@ -83,6 +83,66 @@ final class PhoneAudioEventPolicyTests: XCTestCase {
         XCTAssertEqual(policy.respond(to: .interruptionEnded(shouldResume: true), bookCountsAsPlaying: false), .nothing)
     }
 
+    // MARK: - Short sounds (B49)
+
+    /// The session counts as active from an activation until anything takes it
+    /// or lets it go, and only another activation makes it active again: the
+    /// end of a call gives nothing back by itself.
+    func testTheSessionIsActiveOnlyFromAnActivationUntilItIsLost() {
+        var policy = PhoneAudioEventPolicy()
+        XCTAssertFalse(policy.isActive, "a sound would activate the session before the first Play")
+
+        policy.activationSucceeded()
+        XCTAssertTrue(policy.isActive)
+        _ = policy.respond(to: .routeChanged(.newDeviceAvailable), bookCountsAsPlaying: true)
+        XCTAssertTrue(policy.isActive, "AirPods put in change nothing")
+
+        _ = policy.respond(to: .interruptionBegan(becauseRouteDisconnected: false), bookCountsAsPlaying: true)
+        XCTAssertFalse(policy.isActive, "a call has the audio")
+        _ = policy.respond(to: .interruptionEnded(shouldResume: false), bookCountsAsPlaying: false)
+        XCTAssertFalse(policy.isActive, "the call's end activates nothing")
+
+        policy.activationSucceeded()
+        _ = policy.respond(to: .mediaServicesReset, bookCountsAsPlaying: false)
+        XCTAssertFalse(policy.isActive, "the reset ended the session")
+
+        policy.activationSucceeded()
+        policy.sessionLetGo()
+        XCTAssertFalse(policy.isActive, "a sound would take the audio back from another app")
+    }
+
+    /// A preview heard beside another app makes the session active, and leaves
+    /// the book which that app interrupted its resume.
+    func testAPreviewBesideAnotherAppLeavesTheInterruptedBookItsResume() {
+        var policy = PhoneAudioEventPolicy()
+        policy.activationSucceeded()
+        _ = policy.respond(to: .interruptionBegan(becauseRouteDisconnected: false), bookCountsAsPlaying: true)
+
+        policy.previewActivated()
+
+        XCTAssertTrue(policy.isActive)
+        XCTAssertTrue(policy.isInterrupted)
+        XCTAssertEqual(policy.respond(to: .interruptionEnded(shouldResume: true), bookCountsAsPlaying: false), .resume)
+    }
+
+    /// A preview joins the audio the app holds, mixes with another app's, and
+    /// asks for the audio only when nothing plays, or while a recording holds
+    /// it, when the question is refused with a word.
+    func testAPreviewStopsNoOtherAppAndJoinsNoRecording() {
+        for anotherAppPlays in [false, true] {
+            XCTAssertEqual(
+                PhoneSoundPreview(isActive: true, isHeldForRecording: false, anotherAppPlays: anotherAppPlays), .join
+            )
+            for isActive in [false, true] {
+                XCTAssertEqual(
+                    PhoneSoundPreview(isActive: isActive, isHeldForRecording: true, anotherAppPlays: anotherAppPlays), .ask
+                )
+            }
+        }
+        XCTAssertEqual(PhoneSoundPreview(isActive: false, isHeldForRecording: false, anotherAppPlays: true), .mix)
+        XCTAssertEqual(PhoneSoundPreview(isActive: false, isHeldForRecording: false, anotherAppPlays: false), .ask)
+    }
+
     // MARK: - One disconnect, two events, either order
 
     func testRouteLossThenItsInterruption() {

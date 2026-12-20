@@ -57,6 +57,14 @@ final class PhoneBackgroundHold {
         endGapHold != nil
     }
 
+    /// Holds the app running while Where Am I?'s end sound plays, in a hold
+    /// of its own, which the caller ends as the book resumes. Held as a gap of
+    /// the book's, it was never ended, since that resume asks no one whether
+    /// audio may start, and the gap between two chapters then went unheld.
+    func holdSummaryGap() -> @MainActor () -> Void {
+        beginHold(Self.gapHoldName)
+    }
+
     /// The book has gone silent while it still plays: the app is held running,
     /// in one hold however many gaps begin before audio comes back.
     func silentGapBegan() {

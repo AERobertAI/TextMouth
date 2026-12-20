@@ -5,7 +5,7 @@ struct SoundEffectsSettingsView: View {
     @EnvironmentObject var soundEffectService: SoundEffectService
 
     /// The volume as a whole percentage, 0 to 100.
-    private var volumePercent: Int { Int(soundEffectService.volume * 100) }
+    private var volumePercent: Int { Int((soundEffectService.volume * 100).rounded()) }
 
     var body: some View {
         Form {
@@ -27,7 +27,7 @@ struct SoundEffectsSettingsView: View {
                     .disabled(!soundEffectService.soundsEnabled)
                 }
             } header: {
-                Text(SoundEffectsSettingsWording.generalHeader)
+                heading(SoundEffectsSettingsWording.generalHeader)
             }
 
             Section {
@@ -35,7 +35,7 @@ struct SoundEffectsSettingsView: View {
                     SoundEventRow(event: event)
                 }
             } header: {
-                Text(SoundEffectsSettingsWording.assignmentsHeader)
+                heading(SoundEffectsSettingsWording.assignmentsHeader)
             }
 
             Section {
@@ -45,7 +45,19 @@ struct SoundEffectsSettingsView: View {
                 .accessibilityLabel(SoundEffectsSettingsWording.resetLabel)
             }
         }
+        #if os(macOS)
         .padding()
+        #endif
+    }
+
+    /// A section's title. On the iPhone it's drawn, and marked as a heading
+    /// for VoiceOver's Headings rotor, as those of Settings itself are.
+    private func heading(_ title: String) -> some View {
+        Text(title)
+            #if os(iOS)
+            .phoneSecondaryText()
+            .accessibilityAddTraits(.isHeader)
+            #endif
     }
 }
 
@@ -165,42 +177,66 @@ struct SoundEventRow: View {
     let event: SoundEvent
     @EnvironmentObject var soundEffectService: SoundEffectService
 
-    /// The sound now chosen for the event: a system sound's name, or the
+    /// The effective choice after a device change, or the
     /// stored name of no sound.
     private var chosenSound: String {
-        soundEffectService.assignments[event] ?? SoundEffectService.noSound
+        soundEffectService.chosenSound(for: event)
     }
 
+    /// The phone plays a sound as it is chosen, while the Mac retains its
+    /// explicit preview button only.
     private var currentSound: Binding<String> {
         Binding(
             get: { chosenSound },
-            set: { soundEffectService.assignments[event] = $0 }
+            set: { soundEffectService.choose($0, for: event) }
         )
     }
 
-    var body: some View {
-        HStack {
-            Picker(event.title, selection: currentSound) {
-                ForEach(SoundEffectService.availableSounds(), id: \.self) { name in
-                    Text(SoundEffectService.title(ofSound: name)).tag(name)
-                }
-            }
-            .accessibilityLabel(SoundEffectsSettingsWording.soundLabel(event))
-            .accessibilityHint(SoundEffectsSettingsWording.eventHint(event))
-            .disabled(!soundEffectService.soundsEnabled)
+    /// The sounds to choose from: a pop-up on the Mac, and on the iPhone a
+    /// row that opens them as a list. iOS's own pop-up menu would lose
+    /// VoiceOver's place at every choice; the row takes it back
+    /// (`ChoicePicker`).
+    private func picker(_ label: String) -> some View {
+        ChoicePicker(
+            label, selection: currentSound,
+            values: SoundEffectService.availableSounds(), named: SoundEffectService.title(ofSound:)
+        )
+        .accessibilityHint(SoundEffectsSettingsWording.eventHint(event))
+        .disabled(!soundEffectService.soundsEnabled)
+    }
 
-            Button {
-                let name = chosenSound
-                if name != SoundEffectService.noSound {
-                    soundEffectService.previewSound(name)
-                }
-            } label: {
+    /// A repeatable preview of the effective choice, including a fallback.
+    private func preview() {
+        guard canPreview else { return }
+        soundEffectService.previewSound(chosenSound)
+    }
+
+    /// Keep None selectable and disable only its preview.
+    private var canPreview: Bool {
+        soundEffectService.soundsEnabled && chosenSound != SoundEffectService.noSound
+    }
+
+    var body: some View {
+        #if os(iOS)
+        // Two rows of the form, so the choice and its preview each have the
+        // whole width. The list's title says which sound is being chosen.
+        picker(SoundEffectsSettingsWording.soundLabel(event))
+
+        PhoneActionButton(title: SoundEffectsSettingsWording.previewLabel(event), action: preview)
+            .disabled(!canPreview)
+        #else
+        HStack {
+            picker(event.title)
+                .accessibilityLabel(SoundEffectsSettingsWording.soundLabel(event))
+
+            Button(action: preview) {
                 Image(systemName: "speaker.wave.2")
                     .font(.caption)
             }
             .buttonStyle(.plain)
-            .disabled(!soundEffectService.soundsEnabled || chosenSound == SoundEffectService.noSound)
+            .disabled(!canPreview)
             .accessibilityLabel(SoundEffectsSettingsWording.previewLabel(event))
         }
+        #endif
     }
 }

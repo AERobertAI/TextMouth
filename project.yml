@@ -1846,6 +1846,7 @@ targets:
       - TextMouthProductionTests/SlideBookWriterTests.swift
       - TextMouthProductionTests/SlideImportTests.swift
       - TextMouthProductionTests/SlideTestSupport.swift
+      - TextMouthProductionTests/SoundEffectBundleTests.swift
       - TextMouthProductionTests/SoundEffectTestSupport.swift
       - TextMouthProductionTests/SourceScanTestSupport.swift
       - TextMouthProductionTests/SpeechPreparationBenchmarkSupport.swift

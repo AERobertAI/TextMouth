@@ -35,6 +35,26 @@ final class PhoneBackgroundHoldTests: XCTestCase {
 
     // MARK: - Silent Gaps
 
+    /// Where Am I?'s end sound is held by itself: its hold ends with it,
+    /// neither begins nor ends a gap of the book's, and leaves the next gap,
+    /// the pause between two chapters, to be held as ever.
+    func testTheEndSoundsHoldLeavesTheBooksGapsAlone() {
+        let hold = makeHold()
+
+        let endTheSoundsHold = hold.holdSummaryGap()
+        XCTAssertEqual(begun.count, 1)
+        XCTAssertFalse(hold.isHoldingAGap, "the sound's hold passed for a gap of the book's")
+        endTheSoundsHold()
+        XCTAssertEqual(ended, begun)
+
+        hold.silentGapBegan()
+        XCTAssertEqual(begun.count, 2, "the gap between the chapters was not held")
+        hold.holdSummaryGap()()
+        XCTAssertTrue(hold.isHoldingAGap, "an end sound ended the gap of a chapter still awaited")
+        hold.audioMayStartAnswered(true)
+        XCTAssertEqual(ended.count, begun.count)
+    }
+
     /// A gap begins one hold, which audio that may start again ends.
     func testAGapIsHeldUntilAudioMayStart() {
         let hold = makeHold()

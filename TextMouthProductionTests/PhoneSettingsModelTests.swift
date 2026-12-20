@@ -49,6 +49,7 @@ final class PhoneSettingsModelTests: XCTestCase {
             (.gestureStep(0), "Step 1", "Step 1", nil),
             (.addGestureStep, "Add step", "Add gesture step", "Appends a new step to the gesture sequence"),
             (.readingStatistics, "Reading Statistics", "Reading Statistics", nil),
+            (.sounds, "Sounds", "Sounds", "Plays short sounds for playback actions"),
             (
                 .brailleTable, "Braille code", "Braille code",
                 "The braille code for reading braille files."

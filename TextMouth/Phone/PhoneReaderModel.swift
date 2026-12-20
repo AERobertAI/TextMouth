@@ -16,10 +16,11 @@ import TextMouthParsers
 ///   after an adjustment, not the old.
 /// - **One move path.** Adjusting Play, the skip buttons, the heading
 ///   buttons, and the AirPods (`ReaderPhoneHooks`) all move through
-///   `move(on:forward:unit:source:)`: Where Am I? is cancelled first, the
-///   reader's own `performSkip(unit:forward:)` moves without the Mac's skip
-///   debounce, what the shared code says is collected, and
-///   `PhoneMoveFeedback` decides what Play's value holds and what's said.
+///   `move(on:forward:unit:isSecondSkip:source:)`: Where Am I? is cancelled
+///   first, a skip makes its sound, the reader's own
+///   `performSkip(unit:forward:)` moves without the Mac's skip debounce, what
+///   the shared code says is collected, and `PhoneMoveFeedback` decides what
+///   Play's value holds and what's said.
 /// - **Nothing focusable changes by itself.** Nothing here is published: a
 ///   view reads it, and VoiceOver's own reads see the words of the moment.
 ///
@@ -285,8 +286,8 @@ final class PhoneReaderModel {
     ///
     /// The Mac's 0.4-second skip debounce doesn't apply: it's for one media
     /// key arriving by two paths on a Mac, and it would drop a quick second
-    /// flick in silence. Nor does the Mac's skip sound play: the phone has no
-    /// sounds yet (the spec, under "The stand-ins that must become real").
+    /// flick in silence. A skip makes its sound first, as on the Mac; Next
+    /// Heading and the other moves by a unit of their own make none (B49).
     ///
     /// - Parameters:
     ///   - reader: The reader to move: the screen's for its controls, the
@@ -294,15 +295,27 @@ final class PhoneReaderModel {
     ///   - forward: Whether to move forward.
     ///   - unit: The unit, or nil for the unit in force, as Next Heading
     ///     gives Heading whatever unit is in force.
+    ///   - isSecondSkip: Whether `unit` is the second skip's, which is a skip
+    ///     like the one by the unit in force.
     ///   - source: Where the move came from, which decides whether a paused
     ///     move's words are announced as well as put in Play's value.
     /// - Returns: Whether the place changed.
     @discardableResult
-    func move(on reader: ReaderViewModel, forward: Bool, unit: SkipUnit? = nil, source: PhoneMoveFeedback.Source) -> Bool {
+    func move(
+        on reader: ReaderViewModel,
+        forward: Bool,
+        unit: SkipUnit? = nil,
+        isSecondSkip: Bool = false,
+        source: PhoneMoveFeedback.Source
+    ) -> Bool {
         guard !reader.isLoading, !reader.hasClosed, reader.content != nil else { return false }
+        let isSkip = unit == nil || isSecondSkip
         let unit = unit ?? steps(of: reader).unit(forward: forward)
         // Time-based skips don't cancel Where Am I? by themselves.
         reader.cancelWhereAmIIfActive()
+        if isSkip {
+            reader.soundEffectService?.play(for: forward ? .skipForward : .skipBackward)
+        }
         let before = (reader.currentChapterIndex, reader.currentCharacterOffset)
         let collected = collect {
             reader.performSkip(unit: unit, forward: forward)
@@ -445,7 +458,7 @@ final class PhoneReaderModel {
             // A menu may have outlived a change of book or step. Never move
             // by a different unit than the one the listener heard.
             guard let reader, steps(of: reader, secondary: true).unit(forward: forward) == unit else { return }
-            move(on: reader, forward: forward, unit: unit, source: .command)
+            move(on: reader, forward: forward, unit: unit, isSecondSkip: true, source: .command)
         case .chooseStep: break // The reader view presents its choice sheet.
         case .whereAmIFullSummary: whereAmIFullSummary()
         case .copyReadingPosition: copyReadingPosition()
