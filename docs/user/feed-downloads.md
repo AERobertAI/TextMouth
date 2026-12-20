@@ -119,6 +119,7 @@ The button's hint begins "Stops every feed download, including those waiting, an
 Library menu, Speak Download Progress has VoiceOver speak the section's lines on request, or say "No feed download is under way.", followed by the downloads waiting, if any, as in "No feed download is under way.
 2 waiting until this Mac is on a network without data limits."
 Give it a key in the Shortcuts tab of Settings, under Information, to use it in every window but an audio editor's (see Works in, under the Shortcuts tab).
+On the iPhone, while a download runs, the reader's Book Actions and the button Progress in the toolbar of Settings offer Speak Download Progress, and VoiceOver speaks the lines once the menu or sheet has closed.
 
 ### A row that is downloading
 <!-- id: feeds-row-downloading; keys: Downloading badge, percent read, episode row; src: TextMouth/Views/Feeds/FeedLibraryWording.swift, TextMouth/Views/Feeds/FeedRows.swift -->

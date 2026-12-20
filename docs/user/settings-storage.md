@@ -36,6 +36,9 @@ A feed episode's original is not kept: it can be downloaded again."
 The kept original is in the book's package, in a hidden folder named .convertedOriginals, and only an import made while the switch is on keeps one; turning it on later brings back none.
 Export's Original file offers it, with the hint "The book's file as imported; for an audiobook, its audio files before TextMouth converted them."
 (see [Exporting books](exporting-books.md)). config.json holds the switch as keepsOriginalOfConvertedAudio (see [Editing settings in config.json](config-json.md)).
+On the iPhone, the Storage section of Settings has the same switch and caption, off at first, followed by the row "Space used by originals of converted audio on this iPhone", whose value is their size.
+The switch affects future conversions only.
+An original goes with its book's package, so export it first if you will delete the book or replace it with a new copy.
 
 ## Find Duplicate Books
 <!-- id: find-duplicate-books; keys: duplicates, MD5, same ISBN, same title, same author, Scan for Duplicates, Next Groups; src: TextMouth/Views/Settings/DuplicateFinderView.swift, TextMouth/ViewModels/DuplicateFinderModel.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Views/Settings/StorageSettingsView.swift -->

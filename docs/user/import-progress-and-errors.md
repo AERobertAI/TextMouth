@@ -108,6 +108,9 @@ How books are added is in [Adding books](adding-books.md).
   "Cancelling now..." or "Cancelling after this book..." is the wrong one for an eBraille book named .epub, an early scanned PDF, a DAISY book in its first 256 events, an EPUB folder chosen by its .opf file, a file named like x.rtf.gz, and a TextMouth package at its check.
 - Library menu, Speak Import Progress has VoiceOver speak the overlay's lines on request, or say "No import is under way."
 - Give it a key in the Shortcuts tab of Settings, under Information, to use it in every window but an audio editor's, a reader's included (see Works in, under the Shortcuts tab).
+- On the iPhone, while an import runs, Speak Import Progress is in the reader's Book Actions, and the button Progress in the toolbar of Settings opens a sheet that offers it.
+  Choosing it closes the menu or sheet, then VoiceOver speaks the card's lines; when nothing imports it says "No import is under way."
+  Speak Download Progress is offered the same way while a feed download runs (see [Feed downloads](feed-downloads.md#speak-download-progress)).
 
 ## When an import fails
 <!-- id: when-import-fails; keys: Could not import, IMPORT_FAILED, step that failed, error alert, ImportFailure; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Services/ImportFailure.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
