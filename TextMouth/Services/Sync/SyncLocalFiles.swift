@@ -85,6 +85,8 @@ struct SyncLocalFiles: Sendable {
         let book: UUID
         let incarnation: UUID
         let stamp: SyncStamp
+        /// Once held, recovering another book cannot confirm this one.
+        var held = false
     }
 
     private var removals: URL { root.appendingPathComponent("Removals", isDirectory: true) }
@@ -106,6 +108,15 @@ struct SyncLocalFiles: Sendable {
               request.id == id, request.incarnation == device.incarnation,
               request.stamp.device == device.deviceID else { return nil }
         return request
+    }
+
+    /// Keep the hold across launches even if enough books come back
+    /// that what remains would fit below the threshold.
+    func hold(_ request: Removal) throws {
+        guard !request.held else { return }
+        var held = request
+        held.held = true
+        try SyncFormats.encode(held).write(to: removals.appendingPathComponent(held.id.uuidString), options: .atomic)
     }
 
     /// Only a file this device wrote is retired. A leftover keeps its original

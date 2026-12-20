@@ -418,6 +418,52 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertTrue(published.contains(SyncNames.changeFile(seq: 1, kind: .snapshot)), "a snapshot under the new identity")
     }
 
+    /// A held batch stays off this device through merges and a restart.
+    /// A missing neighbour without a request still comes back. Recovering
+    /// nearly all of the batch cannot confirm the remaining request.
+    func testHeldBooksWaitForConfirmationAcrossLaunchAndApply() async throws {
+        let files = local(try makeSandboxDirectory("sync-held-requests"), "a")
+        let writer = try SyncEngine(local: files, identity: identity())
+        let missing = SyncTestFixtures.book()
+        let batch = (0...SyncEngine.massRemovalLimit).map { _ in SyncTestFixtures.book() }
+        let last = try XCTUnwrap(batch.last)
+        let full = SyncTestFixtures.library(books: batch + [missing])
+        try await writer.record(library: full)
+        for book in full.books {
+            try await writer.recordContent(SyncTestFixtures.content(of: book), for: book.id)
+        }
+        for book in batch { try files.removing(book.id, at: Date()) {} }
+        let engine = try SyncEngine(local: files, identity: identity())
+        let empty = Library()
+        let result = try await engine.record(library: empty, removalIDs: files.removalIDs())
+        XCTAssertEqual(result.heldRemovals, batch.count)
+        let merge = await engine.application(for: empty, voices: nil)
+        XCTAssertEqual(merge.addedBookIDs, [missing.id])
+        try await engine.didApply(merge, keys: merge.appliedKeys)
+        let after = SyncTestFixtures.library(books: [missing])
+        try await engine.settleLaunch(library: after)
+        let still = try await engine.record(library: after, removalIDs: files.removalIDs())
+        XCTAssertEqual(still.heldRemovals, batch.count)
+
+        let reopened = try SyncEngine(local: files, identity: identity())
+        var recovered = full
+        recovered.removeBook(id: last.id)
+        let waiting = try await reopened.record(library: recovered, removalIDs: files.removalIDs())
+        XCTAssertEqual(waiting.heldRemovals, 1)
+        let before = await reopened.entry(for: .book(last.id, .presence))
+        XCTAssertEqual(before?.value, .bool(true))
+        let next = await reopened.application(for: recovered, voices: nil)
+        XCTAssertTrue(next.addedBookIDs.isEmpty)
+        await reopened.confirmHeldRemovals()
+        let sent = try await reopened.record(library: recovered, removalIDs: files.removalIDs())
+        XCTAssertEqual(sent.heldRemovals, 0)
+        XCTAssertTrue(try files.removalIDs().isEmpty)
+        let registers = files.loadRegisters()
+        for book in full.books {
+            XCTAssertEqual(registers.entries[.book(book.id, .presence)]?.value, book.id == last.id ? .null : .bool(true))
+        }
+    }
+
     /// A mass removal, as index recovery makes, is held back and reported, not sent.
     func testAMassRemovalIsHeldBack() async throws {
         let sandbox = try makeSandboxDirectory("sync-engine-mass")

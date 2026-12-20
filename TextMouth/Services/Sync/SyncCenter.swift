@@ -678,10 +678,22 @@ struct SyncCenterEnvironment {
         wasReadAgain = false
         let result = try await engine.record(library: library, feeds: feeds, readAgain: readAgain, removalIDs: requests)
         try requireCurrent(engine)
+        let newlyHeld = result.heldRemovals > 0 && status.heldRemovals != result.heldRemovals
         status.heldRemovals = result.heldRemovals
         status.heldFeedRemovals = result.heldFeedRemovals
+        if newlyHeld, !status.isSyncing {
+            environment.announce(heldRemovalReport)
+        }
         // The next sync applies even if it reads nothing new: the store's newer values are for a row that was away.
         if result.returnsBooks { applyAgain = true }
+    }
+
+    /// The same count and next action the Sync section gives.
+    private var heldRemovalReport: String {
+        SyncWording.heldRemovals(
+            books: status.heldRemovals, feeds: status.heldFeedRemovals,
+            device: SyncWording.thisDevice(isPhone: environment.isPhone)
+        )
     }
 
     /// Runs `operation`, giving up after `seconds`: nil then.
@@ -793,7 +805,10 @@ struct SyncCenterEnvironment {
             status.problem = .folderMissing
             announcement = SyncStatusLine.text(for: status, isPhone: environment.isPhone, time: Self.timeOfDay)
         }
-        if reason == .syncNow { environment.announce(announcement) }
+        if reason == .syncNow {
+            let held = status.heldRemovals > 0 || status.heldFeedRemovals > 0
+            environment.announce(held && status.problem == nil ? heldRemovalReport : announcement)
+        }
     }
 
     /// The problem of an exchange, in the order the status line speaks them: an upload refused, no

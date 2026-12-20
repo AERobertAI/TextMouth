@@ -535,6 +535,7 @@ final class SyncCenterTests: XCTestCase {
         world.host.library = library([])
         await world.center.recordNow()
         XCTAssertEqual(world.center.status.heldRemovals, 6)
+        XCTAssertEqual(world.spoken.lines.last, SyncWording.heldRemovals(books: 6, device: SyncWording.thisDevice(isPhone: false)))
         XCTAssertEqual(try presence(of: books[0], in: world), .bool(true), "nothing was sent")
 
         // Sync Now, chosen while they are held, is the person's word.

@@ -103,6 +103,8 @@ actor SyncEngine {
     private let snapshotInterval: TimeInterval = 86_400
     /// The book removals the last record held back, and the ones the person has confirmed.
     private var heldKeys: Set<SyncKey> = []
+    /// The subset backed by explicit, local book removal requests.
+    private var heldBookIDs: Set<UUID> = []
     private var confirmedKeys: Set<SyncKey> = []
     /// How many runs in a row found a file of this device in the folder that could not be read.
     private var unreadableRuns = 0
@@ -199,6 +201,9 @@ actor SyncEngine {
         cursors = SyncCursors()
         baseline = SyncProjection()
         launchHold = SyncLaunchHold()
+        heldBookIDs = []
+        heldKeys = []
+        confirmedKeys = []
         snapshotDue = true
     }
 
@@ -341,7 +346,16 @@ actor SyncEngine {
 
         // A mass removal is not a person's: index recovery or a wrong folder empties the library, or the
         // feeds (FR56), at once. Books and feeds are each measured against their own number.
-        let heldBooks = massRemoval(in: changes) { if case .book(_, .presence) = $0 { return true } else { return false } }
+        var heldBooks = massRemoval(in: changes) { if case .book(_, .presence) = $0 { return true } else { return false } }
+        // Only requests the listener made can protect a local absence
+        // from re-addition. Never hide a book missing through index loss.
+        for request in requests {
+            let key = SyncKey.book(request.book, .presence)
+            guard requested[key] != nil else { continue }
+            if request.held, !confirmedKeys.contains(key) { heldBooks.insert(key) }
+            if heldBooks.contains(key) { try local.hold(request) }
+        }
+        heldBookIDs = Set(heldBooks.intersection(requested.keys).compactMap(\.bookID))
         let heldFeeds = massRemoval(in: changes) { if case .feed(_, .presence) = $0 { return true } else { return false } }
         heldKeys = heldBooks.union(heldFeeds)
         for key in heldKeys { changes[key] = nil }
@@ -462,7 +476,10 @@ actor SyncEngine {
     /// reported as removed (R7).
     /// The feeds' hold ends at the first settle given the feeds (FR56).
     func settleLaunch(library: Library, feeds: [Feed]? = nil) throws {
-        launchHold.settle(baseline: &baseline, now: SyncProjection.of(library, contents: heldContents(), feeds: feeds))
+        launchHold.settle(
+            baseline: &baseline, now: SyncProjection.of(library, contents: heldContents(), feeds: feeds),
+            preserving: heldBookIDs
+        )
         try local.saveBaseline(baseline)
     }
 
@@ -693,7 +710,10 @@ actor SyncEngine {
 
     /// What the merged registers do to `library`.
     func application(for library: Library, feeds: [Feed]? = nil, voices: Set<String>?) -> SyncApplication {
-        SyncMerge.apply(registers, to: library, feeds: feeds, voices: voices, held: heldContents())
+        SyncMerge.apply(
+            registers, to: library, feeds: feeds, voices: voices, held: heldContents(),
+            awaitingConfirmation: heldBookIDs
+        )
     }
 
     /// Takes the values applied to the library into the baseline, key by key, so a change made
