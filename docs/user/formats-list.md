@@ -128,7 +128,10 @@ Audio gets its title, author, and duration from its tags, and its chapters, wher
 - Ogg (.ogg, .oga, .opus), holding Vorbis, Opus, or FLAC: converted to .m4a at import, and never played through Apple's players; iPhone: yes, converted by the app's own converter; Tested with made samples.
 - AC-3 (.ac3), E-AC-3 (.ec3, .eac3), MP2 (.mp2), AMR (.amr), 3GPP audio (.3gp), NeXT/Sun audio (.au), AIFC (.aifc), CAF (.caf), and Wave64 (.w64): converted to .m4a at import, by Apple's afconvert on the Mac and by the app's own converter on the iPhone; iPhone: yes; Tested with made samples.
 - MP1 (.mp1) and the alternative extensions .mpa, .snd, .awb, .3g2, and .3ga: converted the same way; iPhone: yes; Basic.
-- TTA (.tta), WavPack (.wv, with a .wvc correction file beside it), and Monkey's Audio (.ape, version 3.99 and later): read by TextMouth's own decoders and written as Apple Lossless in .m4a, with their tags; iPhone: yes; Tested with made samples.
+- TextMouth converts TTA (.tta), lossless WavPack (.wv) and Monkey's Audio (.ape, version 3.99 and later) to Apple Lossless in .m4a with their tags on both devices.
+  For [hybrid WavPack](reads-audiobooks.md#true-audio-wavpack-and-monkeys-audio), choose the .wv and its .wvc correction together on the iPhone.
+  A lossy .wv alone becomes AAC.
+  Tested with made samples.
 - WMA (.wma, .asf), Speex (.spx), Musepack (.mpc, .mp+), WebM and Matroska audio (.webm, .weba, .mka), RealAudio (.ra, .rm, .rmvb), and the sound of .wmv, .avi, .flv, and .mkv videos: converted by the app's converter, keeping tags and chapters; iPhone: yes; Tested with made samples, not Musepack.
 - Nothing needs installing for those: TextMouth carries the converter.
 - Copy-protected audio (.aa, .aax, .aaxc, .m4p, and copy-protected ASF) is refused and never read.
@@ -136,15 +139,17 @@ Audio gets its title, author, and duration from its tags, and its chapters, wher
 - What a file holds decides, not its name, so an Ogg file named .m4a is converted all the same.
 
 ## Playlists, manifests, and packages
-<!-- id: formats-list-playlists-packages; keys: M3U, M3U8, ZIP, manifest.json, folder of tracks, TextMouth package, tmb, unpacked EPUB; src: TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/FileImportService.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/PublicationIndexFile.swift; status: incomplete; issues: FR79, FU39, Q61 -->
+<!-- id: formats-list-playlists-packages; keys: M3U, M3U8, ZIP, manifest.json, folder of tracks, TextMouth package, tmb, unpacked EPUB; src: TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/FileImportService.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/PublicationIndexFile.swift, TextMouth/Phone/PhoneImportCopy.swift; status: incomplete; issues: FR79, FU39 -->
 
 Details: [Audiobooks](reads-audiobooks.md), [The audiobook manifest](audiobook-manifest.md), and [Transcripts, feeds, and packages](reads-transcripts-and-feeds.md).
 
 - M3U and M3U8 playlist (.m3u, .m3u8): one audiobook of the files it lists, a heading for each, in its order; iPhone: yes; Tested with made samples.
 - PLS playlist (.pls) and XSPF playlist (.xspf): the same, PLS in the order of its file numbers and XSPF with the playlist's title naming the book; iPhone: yes; Tested with made samples.
 - A .pls that is a pronunciation lexicon is refused as a playlist; Import Rules… reads it, on the Text tab of the Mac's Settings and under Text in the iPhone's (see [Settings](settings.md#import-and-export-rules-as-a-pronunciation-lexicon)).
-- CUE sheet (.cue): the audio files it names as one book, a heading for each track; iPhone: not checked; Tested with made samples.
-- On the iPhone, a playlist or CUE sheet chosen alone is copied into a folder of its own before it is read, without the files it names; whether it finds them is not checked yet, and Import Folder… or a ZIP archive brings them along.
+- A CUE sheet (.cue) makes one book with a heading for each track on either device.
+  Tested with made samples.
+- On the iPhone, [choose the playlist or CUE sheet with its audio](adding-books.md#choosing-a-playlist-or-cue-sheet-on-the-iphone) in one selection.
+  A missing track stops the import.
 - 7z archive (.7z) of books or audio tracks: each book added, or the tracks as one audiobook, as a ZIP or RAR archive of them is; a password is asked for once; a method such as Deflate64 or Brotli is refused by name; iPhone: yes; Tested with real files.
 - Tar archive (.tar) of books or audio tracks, plain or compressed with gzip (.tar.gz, .tgz), bzip2 (.tar.bz2, .tbz2, .tbz), xz (.tar.xz, .txz), or Zstandard (.tar.zst, .tzst): each book added, or the tracks as one audiobook, as a ZIP archive is; no password; iPhone: yes; Tested with real files.
 - File compressed alone (.gz, .bz2, .xz, .zst, such as book.epub.gz): the book inside it; iPhone: yes; Tested with made samples.

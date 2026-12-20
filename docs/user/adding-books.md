@@ -202,37 +202,50 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   The case of the letters in the .apnx file's name doesn't matter (harbour.APNX with Harbour.azw3 works): TextMouth keeps it under the book's name.
 - An .apnx file chosen without its book is refused: "Unsupported file format: .apnx".
 
-## M3U and M3U8 playlists
-<!-- id: adding-m3u-m3u8-playlists; keys: M3U, M3U8, #EXTINF, #PLAYLIST, skipped entries, streaming, HLS; src: TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Parsers/PlaylistImportWording.swift -->
+## Choosing a playlist or CUE sheet on the iPhone
+<!-- id: iphone-picking-playlist; keys: M3U, M3U8, PLS, XSPF, .cue, Open in; src: TextMouth/Phone/PhoneImportCopy.swift, TextMouth/Phone/PhoneImportRefusal+App.swift, TextMouth/Phone/PhoneImportWording.swift -->
 
-- An M3U or M3U8 playlist (.m3u, .m3u8), chosen with Open Book…, imports as one audiobook of the files it lists, as a folder of the same tracks imports.
-- The book is named by the playlist's #PLAYLIST line, else by the playlist's file name without its extension, and has a heading for each entry, in the playlist's order, titled by its #EXTINF line, else by the file's name.
-- The tracks are copied into the book's package, and those that need converting are converted (see [What TextMouth reads](reads-audiobooks.md)).
+- In Open Book…, choose the playlist or CUE sheet and all the audio files it names in one selection.
+  From another app, send them together.
+  TextMouth makes one audiobook with headings and imports any extra tracks separately.
+- If TextMouth can't find a track in or below the list's folder, the iPhone refuses the list, counts the missing files and names the first.
+  Choose the files together to keep the playlist's order and titles, or use Import Folder… to add the folder's tracks as one book.
+- On the Mac, choose the list alone.
+  The Mac skips missing tracks and names them if it can import the rest.
+
+## M3U, M3U8, PLS and XSPF playlists
+<!-- id: adding-m3u-m3u8-playlists; keys: M3U, M3U8, #EXTINF, #PLAYLIST, skipped entries, streaming, HLS; src: TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Parsers/PLSAndXSPFPlaylist.swift, TextMouth/Parsers/PlaylistImportWording.swift -->
+
+- Open Book… makes one audiobook from an M3U, M3U8, PLS or XSPF playlist.
+  In M3U and M3U8, #PLAYLIST names the book and each #EXTINF names a heading in playlist order.
+  Without a title, the book takes the playlist's file name without its extension and a track takes its file name.
+  TextMouth copies the tracks into the book's package and [converts](reads-audiobooks.md) any that need it.
 - Importing the same playlist again finds a duplicate.
-- Only ordinary files inside the playlist's own folder, or in folders beneath it, are used:
-  - Each other entry is skipped and named with its reason: "a web address", "outside the playlist's folder", "not found", "a folder", "not an audio file", "hidden", "not an ordinary file", or "listed before".
-  - Once the book is in the library, an alert titled Book Imported lists them, as in "TextMouth skipped 2 entries of “mix.m3u”: “https://example.com/a.mp3” (a web address) and “More/c.mp3” (not found).", and the book is not opened.
-  - At most ten entries are named, fewer when the list would pass 600 characters, then "and N more", and an entry of more than 60 characters is shortened with "…", keeping its start and its file name.
+- Only ordinary audio files in or beneath the playlist's folder count.
+  Book Imported lists skipped entries by reason and leaves the book closed.
+  The reasons are "a web address", "outside the playlist's folder", "not found", "a folder", "not an audio file", "hidden", "not an ordinary file", or "listed before".
+  The alert names up to ten entries within 600 characters, then says "and N more".
+  It shortens an entry over 60 characters with "…", keeping the start and file name.
+  The iPhone [refuses an incomplete list](#choosing-a-playlist-or-cue-sheet-on-the-iphone).
 - A playlist and its tracks are never changed, deleted, or offered for deletion, whatever After Importing a Book says.
 - TextMouth never fetches an address: a streaming playlist, for audio on the web, is refused, and so is one that lists only web addresses.
 
 ## CUE sheets and label files
 <!-- id: adding-cue-sheets-label-files; keys: .cue, CUE sheet, CD rip, Audacity labels, label file, headings from a sheet, Book Imported notice; src: TextMouth/Services/FileImportService+CueSheets.swift, TextMouth/Parsers/CueSheetArrangement.swift, TextMouth/Parsers/CueSheetWording.swift -->
 
-- A CUE sheet (.cue), chosen with Open Book… or in the Add to Library sheet, imports as one audiobook of the audio files it names, with a heading for each of its tracks, as a playlist imports (see the section above).
-  - The book is named by the sheet's title, else by the sheet's file name, and takes the sheet's performer as its author.
-  - Only files inside the sheet's own folder are used, each copied into the book's package, and those that need converting are converted.
-  - Importing the same sheet again finds a duplicate.
-  - The sheet and its files are never changed, deleted, or offered for deletion.
-- A single audio file chosen with a .cue of its name is not paired with it: import the .cue.
-- A sheet that lists no audio track with a start is refused with "It lists no audio track with a start that TextMouth can read."
-- A sheet chosen alone whose tracks run past the end of the audio it names is refused with "Its tracks run past the end of the audio it names, so it was made for another copy of that audio."
-- A sheet larger than 1 MiB is refused with "The cue sheet “NAME” is too large to read."
+- Open a CUE sheet (.cue) to make one audiobook with a heading for each track.
+  The book takes the sheet's title or file name and lists its performer as the author.
+  TextMouth copies and converts the audio as for a playlist, keeps the originals and recognizes a duplicate.
+  On the Mac, choose the sheet alone.
+  On the iPhone, [choose it with its audio](#choosing-a-playlist-or-cue-sheet-on-the-iphone).
+- A selected sheet can be refused with these messages.
+  - "It lists no audio track with a start that TextMouth can read."
+  - "Its tracks run past the end of the audio it names, so it was made for another copy of that audio."
+  - "The cue sheet “NAME” is too large to read." for a sheet over 1 MiB.
 - A folder or a ZIP of audio tracks with no manifest.json is arranged by the cue sheets in it, and a folder also by its Audacity label files; a manifest.json always wins.
   - Several sheets arrange the tracks they name, each at the place of its first file in the folder's order, and a track no sheet names stays a section of its own.
   - A label file arranges the audio file that has its name, or the only audio file beside it.
-  - A folder with no sheet or label file imports as it did before.
-  - The book's checksum includes the sheets, so a folder imported before the sheet was added to it is a different book.
+  - The checksum includes the sheets, so adding one makes the folder a different book.
 - When a sheet or label file can't be used, the tracks import without its headings, and the alert titled Book Imported says why:
   - "The cue sheet “NAME” names none of the audio beside it, so its headings were not used."
   - "The label file “NAME” matches no audio file beside it by name, so its headings were not used."
@@ -240,7 +253,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   - "The tracks of the cue sheet “NAME” run past the end of its audio, so its headings were not used."
   - "The headings from “NAME” run past the end of the audio, so the tracks were imported without them." for a sheet whose times only turned out too long once the audio was read.
   - The names a sheet gives that are not files of the book are told as a playlist's are, with a name outside the folder "outside the cue sheet's folder".
-- A label file chosen on its own imports as a text book, as it always has, and a ZIP that holds one beside audio imports as a batch of books, so a label file arranges only the audio of a folder.
+- A label file alone imports as text, and a ZIP with one beside audio imports as a batch of books.
 
 ## Add Feed…
 <!-- id: add-feed; keys: subscribe, podcast, RSS, Shift-Command-F, Add Feed sheet; src: TextMouth/Views/Feeds/FeedWording.swift, TextMouth/Views/Feeds/AddFeedSheet.swift -->
