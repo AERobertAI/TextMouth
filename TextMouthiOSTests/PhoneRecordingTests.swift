@@ -88,12 +88,16 @@ final class PhoneRecordingTests: XCTestCase {
     /// No backlog behind VoiceOver, no interruption and no fallback speech.
     /// A disconnect after a successful reading disallows the next one.
     func testLevelsFollowVoiceOverAndTheCurrentOutput() {
-        var connected = true
-        var voiceOver = false
-        var finished: (@MainActor (Bool) -> Void)?
-        let levels = PhoneLevelAnnouncer(canSpeak: { connected }, watch: { _, done in
-            guard voiceOver else { return false }
-            finished = done
+        // Both callbacks see the same live route and speech state.
+        @MainActor final class Listener {
+            var connected = true
+            var voiceOver = false
+            var finished: (@MainActor (Bool) -> Void)?
+        }
+        let listener = Listener()
+        let levels = PhoneLevelAnnouncer(canSpeak: { listener.connected }, watch: { _, done in
+            guard listener.voiceOver else { return false }
+            listener.finished = done
             return true
         })
         let poster = VoiceOverAnnouncer.poster
@@ -101,13 +105,13 @@ final class PhoneRecordingTests: XCTestCase {
         var heard: [VoiceOverAnnouncement] = []
         VoiceOverAnnouncer.poster = { words, _ in heard.append(words) }
         levels.say("off")
-        voiceOver = true
+        listener.voiceOver = true
         levels.say("first")
         levels.say("busy")
-        finished?(false)
-        connected = false
+        listener.finished?(false)
+        listener.connected = false
         levels.say("speaker")
-        connected = true
+        listener.connected = true
         levels.say("second")
         XCTAssertEqual(heard.map(\.message), ["first", "second"])
         XCTAssertEqual(heard.map(\.priority), [.low, .low])
