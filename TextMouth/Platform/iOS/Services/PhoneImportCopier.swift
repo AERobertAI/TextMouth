@@ -236,7 +236,7 @@ final class PhoneImportCopier: ObservableObject {
     static func afterPicking(_ urls: [URL], batch: ImportCancellation, start: @escaping @MainActor () -> Void) {
         VoiceOverAnnouncer.afterSheetCloses {
             guard !batch.isCancelled else { return }
-            if let sentence = PhoneImportWording.importing(urls.map(PhoneImportWording.displayName(of:))) {
+            if let sentence = PhoneImportWording.starting(urls) {
                 VoiceOverAnnouncer.announce(sentence, priority: .low)
             }
             start()
@@ -255,7 +255,7 @@ final class PhoneImportCopier: ObservableObject {
         }
         let route = PhoneImportHolding.route(isBookPlaying: model.session.isAnyBookPlaying)
         if route == .importAndOpen,
-           let sentence = PhoneImportWording.importing(urls.map(PhoneImportWording.displayName(of:))) {
+           let sentence = PhoneImportWording.starting(urls) {
             PhoneAnnouncer.say(sentence)
         }
         enqueue(Request(urls: urls, destination: .opened(route)))
@@ -309,7 +309,7 @@ final class PhoneImportCopier: ObservableObject {
         switch outcome {
         case .copied(let copies):
             removeInboxOriginals(of: request.urls)
-            record(copies: copies)
+            record(copies: copies, replacingLast: request.urls.count)
             Self.handOver(copies, protected: protected, to: request.destination, into: library) { [weak self] in
                 // A long answer can outlast the sweep grace. Start it
                 // only now, before the import queue publishes activity.
@@ -568,16 +568,13 @@ final class PhoneImportCopier: ObservableObject {
         try? record.save(to: Self.recordFile)
     }
 
-    /// Notes where each of `copies` was made, on the first entries still
-    /// without a copy whose names match.
-    private func record(copies: [URL]) {
-        guard var record = PhoneImportRecord.load(from: Self.recordFile) else { return }
-        for copy in copies {
-            let name = PhoneImportWording.displayName(of: copy)
-            if let index = record.entries.firstIndex(where: { $0.copyPath == nil && $0.name == name }) {
-                record.entries[index].copyPath = copy.path
-            }
-        }
+    /// Only one copy runs at a time. Replace its provisional entries
+    /// together, so grouped tracks never look interrupted after a restart
+    /// and identically named books keep their own paths.
+    private func record(copies: [URL], replacingLast count: Int) {
+        guard var record = PhoneImportRecord.load(from: Self.recordFile), record.entries.count >= count else { return }
+        record.entries.removeLast(count)
+        record.entries += copies.map { PhoneImportRecord.Entry(name: PhoneImportWording.displayName(of: $0), copyPath: $0.path) }
         try? record.save(to: Self.recordFile)
     }
 }

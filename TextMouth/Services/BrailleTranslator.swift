@@ -97,6 +97,13 @@ enum BrailleTranslator {
         /// spent none of its book's time (B18); on the Mac the system's uptime.
         var clock: RunningClock = BrailleTranslator.toolClock
 
+        #if os(iOS)
+        /// Bound before entering the engine thread. A test of abandonment
+        /// must replace this call so no liblouis work can outlive the test.
+        var libraryCall: @Sendable (UInt32, String, String, Data, Int64, InProcessEngine.Call) -> LibraryOutcome
+            = BrailleTranslator.callLibrary
+        #endif
+
         /// The folder `table`, a stored value, is read from in the app: this
         /// Mac's own folder for one of its tables, else the app's unpacked
         /// folder with the table and everything it includes in it
@@ -857,7 +864,7 @@ enum BrailleTranslator {
 
     /// What one call of the library gave: its status, and its output when
     /// done.
-    private struct LibraryOutcome: Sendable {
+    struct LibraryOutcome: Sendable {
         let status: Int32
         let output: Data
         /// How long the library took, on the engine's thread: its own time,
@@ -936,10 +943,7 @@ enum BrailleTranslator {
             let clock = tool.clock
             outcome = try engine.run(limit: seconds, cancelledBy: cancellation) { call in
                 let started = clock.now()
-                var result = callLibrary(
-                    mode: libraryMode, folder: folder, table: table, input: input,
-                    maximumOutputBytes: maximumOutputBytes, call: call
-                )
+                var result = tool.libraryCall(libraryMode, folder, table, input, maximumOutputBytes, call)
                 result.seconds = clock.now() - started
                 return result
             }
@@ -947,6 +951,11 @@ enum BrailleTranslator {
             let what = failure == .refused(work: engine.work)
                 ? "refused, as an earlier call was abandoned" : "abandoned past its time" // l10n: no (a debug log reason, which stays English)
             DiagnosticLog.event(.import, "BRAILLE_HELPER_FAILED: \(mode) \(table): the call was \(what)")
+            // Only the remaining time constrained this batch. The listener
+            // needs the whole translation's allowance, as for a timely stop.
+            if case let .abandoned(work, _) = failure, let timeAllowed {
+                throw InProcessEngine.Failure.abandoned(work: work, limit: timeAllowed)
+            }
             throw failure
         }
         switch Int(outcome.status) {

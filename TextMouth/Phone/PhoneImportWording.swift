@@ -32,6 +32,19 @@ enum PhoneImportWording {
 
     // MARK: - Starting
 
+    /// Several files can make just one book. Count the selection until
+    /// the downloads finish and the shared readers can tell us which.
+    static func starting(_ urls: [URL]) -> String? {
+        if urls.count > 1, urls.contains(where: {
+            M3UPlaylist.isPlaylist($0) || CueSheet.isCueSheet($0)
+                || $0.pathExtension.lowercased() == OwnAudioFormat.wavPack.companionExtension
+        }) {
+            // Translators: VoiceOver announces a selection containing related files before their download. %lld is at least two.
+            return InterfaceText.line("phoneImport.startingFiles", "Importing \(number: urls.count) files")
+        }
+        return importing(urls.map(displayName(of:)))
+    }
+
     /// What VoiceOver says once, as the Add to Library sheet has closed or a
     /// file from another app arrives: "Importing Dune" for one item,
     /// "Importing 3 books" for several. Nil for no item, which says nothing.
@@ -146,6 +159,28 @@ enum PhoneImportWording {
         let folderChoice = AddToLibraryChoice.importFolder.title
         // Translators: Refusal of a book's index file, such as an EPUB's content.opf, chosen to add on the iPhone, which is given that one file and not the folder around it. %1$@ is the file's quoted name, or "This file". %2$@ is the name of the Add to Library choice that chooses a folder, "Import Folder…": keep it the same as that choice's name.
         return InterfaceText.line("phoneImport.indexFileRefusal", "\(subject(name)) stands for a book kept unpacked in its folder, and TextMouth on iPhone can read only the file you choose. To add the book, choose its folder with \(folderChoice) instead.")
+    }
+
+    /// Count missing entries and name one, even for a very long list.
+    static func missingTracks(_ name: String?, count: Int, first: String) -> String {
+        let folder = AddToLibraryChoice.importFolder.title
+        // Translators: A count of files missing from a playlist or a CUE sheet.
+        let files = InterfaceText.line("common.countFiles", "\(number: count) files")
+        // Translators: A list or CUE sheet is missing audio. %1$@ is the quoted list name, %2$@ a count such as 2 files, %3$@ the first missing file, %4$@ the Import Folder… command.
+        return InterfaceText.line("phoneImport.missingTracks", "\(subject(name)) is missing \(files), starting with “\(first)”. To add the whole book, choose all its files together or use \(folder)")
+    }
+
+    /// A correction file sent or picked without its audio.
+    static func correctionFile(_ name: String?) -> String {
+        // Translators: %1$@ is a quoted name without the extension. Keep .wv unchanged.
+        InterfaceText.line("phoneImport.correctionFile", "\(subject(name)) is a correction file. Choose it together with the .wv file of the same name.")
+    }
+
+    /// Only a lossy WavPack decode needs this advice.
+    static func missingCorrection(_ file: String) -> String {
+        let folder = AddToLibraryChoice.importFolder.title
+        // Translators: %1$@ is a lossy WavPack recording. %2$@ is the name of its correction file if one was made. The ellipsis in %3$@ (Import Folder…) ends the sentence.
+        return InterfaceText.line("phoneImport.missingCorrection", "“\(file)” is a lossy recording, so it was imported as AAC. If you also have “\(OwnAudioWording.companionName(of: file))”, you can get Apple Lossless: choose both files together or use \(folder)")
     }
 
     /// A refusal's subject: the name in quotation marks, or "This file"

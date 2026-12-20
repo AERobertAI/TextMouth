@@ -53,7 +53,12 @@ extension FileImportService {
         try ImportRun.perform(importing: sheet.lastPathComponent, observer: observer) { run in
             try run.begin(.readingSource)
             let folder = sheet.deletingLastPathComponent()
+            #if os(iOS)
+            let arrangement = try CueSheetArrangement.arranging(
+                sheetAt: sheet, checkingFiles: PhoneImportRefusal.requireTracks, measure: measuredLengths(of:))
+            #else
             let arrangement = try CueSheetArrangement.arranging(sheetAt: sheet, measure: measuredLengths(of:))
+            #endif
             let bookTitle = arrangement.title ?? sheet.deletingPathExtension().lastPathComponent
             let author = arrangement.author ?? Book.unknownAuthor
             let hash = try folderHash(of: arrangement.files.map(\.path) + [sheet.lastPathComponent], in: folder)
