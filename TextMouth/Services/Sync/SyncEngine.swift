@@ -37,6 +37,9 @@ struct SyncRecordResult: Equatable, Sendable {
     var heldRemovals = 0
     /// How many feed removals were held back, not sent, the same way (FR56).
     var heldFeedRemovals = 0
+    /// Whether a book removed here is back from Recently Deleted (FR103): the store may hold newer values for its
+    /// row, which only an apply puts there.
+    var returnsBooks = false
 }
 
 /// What names this device in the store.
@@ -332,11 +335,22 @@ actor SyncEngine {
             let untouched = SyncProjection.of(Library(), contents: [:]).values
             staying.formUnion(changes.keys.filter { untouched[$0] == changes[$0] })
         }
+        // A book recovered from Recently Deleted (FR103). Its removal took its keys from the baseline, so nothing tells
+        // what another device has changed since: the row's values are recorded as old as they are, and lose to such a
+        // change. Where the removal stands, the book's presence alone is the person's word now.
+        let returned = Set(changes.compactMap { key, value -> SyncKey? in
+            guard case .book(_, .presence) = key, value != .null, baseline.values[key] == nil, registers.entries[key] != nil else { return nil }
+            return key
+        })
+        let isOfReturned = { (key: SyncKey) in
+            guard let presence = key.rowPresence, returned.contains(presence) else { return false }
+            return key != presence || newRows.contains(presence)
+        }
         let ordered = changes.sorted { "\($0.key)" < "\($1.key)" }
         let recorded = try append(ordered.map { key, value in
             PendingChange(
                 key: key, value: value, byHand: projection.byHand.contains(key),
-                recovering: joining || (joiningFeeds && key.feedID != nil) || (opening && isNewRow(key)),
+                recovering: joining || (joiningFeeds && key.feedID != nil) || (opening && isNewRow(key)) || isOfReturned(key),
                 staysHere: staying.contains(key)
             )
         }, updatingBaseline: true)
@@ -348,7 +362,9 @@ actor SyncEngine {
             try outbox.updateDevice { $0.hasRecordedSharedValues = true }
         }
         try stopAfter?(.record)
-        return SyncRecordResult(recorded: recorded, heldRemovals: heldBooks.count, heldFeedRemovals: heldFeeds.count)
+        return SyncRecordResult(
+            recorded: recorded, heldRemovals: heldBooks.count, heldFeedRemovals: heldFeeds.count, returnsBooks: !returned.isEmpty
+        )
     }
 
     /// Whether the row that `presence` is about lives in the store, though perhaps only because a change made later

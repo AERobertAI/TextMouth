@@ -1240,4 +1240,37 @@ extension PhoneLibraryEditTests {
         }
         XCTAssertEqual(try store.entries().map(\.record?.book), [book])
     }
+
+    /// Another device changes the title and a note after the iPhone removed
+    /// the book and before either heard of the other. The copy that lay in
+    /// Recently Deleted is the older one. Recovering it brings the book back
+    /// everywhere, and must not undo what was written meanwhile.
+    func testRecoveredBookKeepsWhatAnotherDeviceWroteMeanwhile() async throws {
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("sync-recovered-later"))
+        var book = SyncTestFixtures.book(title: "Harbor Dues")
+        book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 28, label: "Note")]
+        var onMac = Library(books: [book])
+        try await world.mac.engine.record(library: onMac)
+        try await world.mac.engine.recordContent(SyncTestFixtures.content(of: book), for: book.id)
+        _ = try await world.sync(world.mac.engine, holding: onMac)
+        let removed = try await world.sync(world.phone.engine, holding: Library()).library
+        XCTAssertEqual(removed.books.map(\.title), ["Harbor Dues"])
+
+        try await world.phone.engine.record(library: Library())
+        onMac.books[0].title = "Harbor Dues, Revised"
+        onMac.books[0].bookmarks[0].label = "The longer note"
+        try await world.mac.engine.record(library: onMac)
+        // Let the copy come back later by the clock than the Mac's words.
+        try await Task.sleep(for: .milliseconds(5))
+        let recovered = try await world.phone.engine.record(library: removed)
+        XCTAssertTrue(recovered.returnsBooks)
+
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        let phone = try await world.sync(world.phone.engine, holding: removed).library
+        let mac = try await world.sync(world.mac.engine, holding: onMac).library
+        for library in [phone, mac] {
+            XCTAssertEqual(library.books.map(\.title), ["Harbor Dues, Revised"])
+            XCTAssertEqual(library.books.first?.bookmarks.map(\.label), ["The longer note"])
+        }
+    }
 }

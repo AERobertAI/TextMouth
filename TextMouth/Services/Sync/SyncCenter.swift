@@ -670,6 +670,8 @@ struct SyncCenterEnvironment {
         try requireCurrent(engine)
         status.heldRemovals = result.heldRemovals
         status.heldFeedRemovals = result.heldFeedRemovals
+        // The next sync applies even if it reads nothing new: the store's newer values are for a row that was away.
+        if result.returnsBooks { applyAgain = true }
     }
 
     /// Runs `operation`, giving up after `seconds`: nil then.
