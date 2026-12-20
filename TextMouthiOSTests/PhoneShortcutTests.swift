@@ -49,6 +49,18 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertTrue(screen.entries(manager).contains { $0.0 == .editorSkipBackLong && $0.1 == twice })
     }
 
+    /// A Pause scheduled just before Stop must never start a new take.
+    func testRecordingKeysAfterStop() {
+        let ready = PhoneShortcuts.recording.filter {
+            PhoneRecordSheet.enabled($0, canRecord: true, canPause: false, canStop: false, canMark: false)
+        }
+        XCTAssertEqual(ready, [.recordingRecord])
+        let taking = PhoneShortcuts.recording.filter {
+            PhoneRecordSheet.enabled($0, canRecord: false, canPause: true, canStop: true, canMark: false)
+        }
+        XCTAssertEqual(taking, [.recordingPauseOrResume, .recordingStop])
+    }
+
     /// Keep the reader's sheets on their own controls and the Library's
     /// selection commands on the row's rotor. Never dispatch through both.
     func testScreensAndControls() {

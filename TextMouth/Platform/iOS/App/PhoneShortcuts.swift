@@ -303,7 +303,7 @@ extension PhoneShortcuts {
         .restartSleepTimer, .copyReadingPosition, .speakInfo, .speakFullInfo, .goToLibrary, .goToSpokenPassage
     ])
     static let editor = Set(PhoneAudioEditorButtons.commandLists.flatMap(\.actions))
-    static let recording: Set<ShortcutAction> = [.recordingRecord, .recordingPauseOrResume, .recordingStop, .recordingAddMarker]
+    static let recording: Set<ShortcutAction> = Set(ShortcutAction.allCases.filter { $0.defaultScope == .recording })
 }
 
 extension PhoneShortcuts {

@@ -310,14 +310,36 @@ struct PhoneRecordSheet: View {
         PhoneShortcuts(kind: .recording, actions: PhoneShortcuts.recording, available: {
             !isChoosingFolder && !isChoosingMicrophone && !isAskingToClose
         }) { action in
-            switch action {
-            case .recordingRecord where model.canRecord,
-                 .recordingPauseOrResume where service.state == .recording || service.state == .paused:
-                return { Task { await model.recordOrTogglePause() } }
-            case .recordingStop where model.canStop: return { Task { await model.stop() } }
-            case .recordingAddMarker where model.canAddMarker: return { Task { await model.addMarker() } }
-            default: return nil
+            guard canRun(action) else { return nil }
+            return {
+                Task { @MainActor in
+                    guard recordingShortcuts.available(), canRun(action) else { return }
+                    switch action {
+                    case .recordingRecord: await model.record()
+                    case .recordingPauseOrResume: await model.togglePause()
+                    case .recordingStop: await model.stop()
+                    case .recordingAddMarker: await model.addMarker()
+                    default: break
+                    }
+                }
             }
+        }
+    }
+
+    /// The service may have stopped before the task gets its turn.
+    private func canRun(_ action: ShortcutAction) -> Bool {
+        Self.enabled(action, canRecord: model.canRecord, canPause: model.canPause,
+                     canStop: model.canStop, canMark: model.canAddMarker)
+    }
+
+    /// Match each key to its own button, including the two primary states.
+    static func enabled(_ action: ShortcutAction, canRecord: Bool, canPause: Bool, canStop: Bool, canMark: Bool) -> Bool {
+        switch action {
+        case .recordingRecord: canRecord
+        case .recordingPauseOrResume: canPause
+        case .recordingStop: canStop
+        case .recordingAddMarker: canMark
+        default: false
         }
     }
 
