@@ -132,11 +132,49 @@ The speed and pitch of an audiobook that keeps none of its own (FR71, FR81).
 - Who may write it: each preference's owner, through its StoredPreference definition (the key, how the value is read, and how it is written, in one place) or its @AppStorage property.
   SettingsViewModel also applies config.json's values, using the services' own definitions for theirs.
 - How others observe it: SettingsViewModel publishes its own changes and increments a revision that open playback bars watch.
-  PreferenceObserver (key-value observing) tells SettingsViewModel when a service-owned key changes, so config.json follows.
+  `PreferenceObserver` tells `SettingsViewModel` when a service-owned key changes, so config.json follows.
   A change of logLocation, of showExportInReaderToolbar, of a feed setting, or of a transcription setting is also announced, so the controls showing it, and the readers' toolbars, follow it.
   SpeechService reads the speed, pitch, and voice from its store through SettingsPolicy.
   A change of the voice, speed, pitch, or global audio speed or pitch (defaultAudioSpeed and defaultAudioPitch, FR71, FR81) posts speechSettingsChanged.
   Each open reader applies its book's own settings over it; an audiobook with no speed or pitch of its own takes the new one (ReaderViewModel.applyAudioSettingsOfTheBook).
+
+### How a stored change reaches its observers
+<!-- id: preference-delivery; keys: KVO, activation, same suite, reentrant, duplicate; src: TextMouth/Base/StoredPreference.swift, TextMouth/App/LaunchSeams.swift, TextMouth/Platform/PlatformApplication.swift, TextMouthProductionTests/PreferenceStoreTests.swift -->
+
+- `StoredPreference.write` tells each live `PreferenceObserver` of the key to read its own store.
+  Two `UserDefaults` objects can share a suite, so comparing their identities would miss some writes.
+  A write on the main thread reaches handlers before it returns.
+  From another thread, the main queue reads the latest value, so several writes can reach a handler as one change.
+- Key-value observing still catches outside edits and writes made directly to `UserDefaults`.
+  On both platforms, `LaunchSeams` listens for `PlatformApplication.didBecomeActiveNotification` and calls `PreferenceObserver.refresh()` to catch changes the system missed.
+- Each observer remembers the raw property list for each key, starting with what it read at registration.
+  Equal contents give no second report, even when key-value observing and the writer both report a change.
+  A missing key differs from a saved default.
+- The observer records the value before calling the handler, so writing it back ends there.
+  The next observer reads after that handler and sees any newer value it wrote.
+  Only weak references wait their turn, so a handler can end another registration by releasing it.
+
+### Keys followed by PreferenceObserver
+<!-- id: preference-observed-keys; keys: watched preferences, settings mirror; src: TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Phone/PhoneDefaults.swift, TextMouth/Models/FeedSettings.swift, TextMouth/Phone/PhoneLibraryRows.swift, TextMouth/Services/Feeds/FeedBackgroundTransfers.swift, TextMouth/Platform/iOS/Services/PhoneAudioSession.swift -->
+
+`SettingsViewModel.servicePreferenceKeys` covers the following keys, including those the services also observe.
+Its `@AppStorage` properties use other keys.
+
+- Sound effects use `soundEffectsEnabled`, `soundEffectsVolume` and `soundEffectAssignments`.
+- Substitutions use `substitutionsEnabled`, `repeatedSymbolStyle`, `repeatedSymbolThreshold` and `repeatedSymbolSet`.
+- Shortcuts use `keyboardShortcutEdits` and `shortcutDoublePressSeconds`.
+- Feeds use `feedRefreshAtLaunch`, `feedRefreshIntervalHours`, `feedItems`, `feedNewestCount`, `feedDeleteDownloadsDaysAfterPlayed`, `feedRefreshAlert` and `feedNotifications`.
+  Even the one-time move to `feedItems` and `feedNewestCount` writes through their definitions.
+- Recording uses `recordingInputDeviceID`, `recordingAnnouncesLevel` and `recordingLevelAnnouncementSeconds`.
+- Audio editing uses `recordingOriginalPolicy`, `recordingOriginalDays`, `useInstalledFFmpeg`, `audioEditorPreviewsFilters` and `audioEditorPlaysAfterMoves`.
+- The Library uses `libraryViews` and `leadingArticles`.
+  `PhoneLibraryRows` follows the latter to update the index, spoken titles and search results together.
+- Transcription uses `transcriptionLocale` and `offerTranscriptionAfterImport`.
+- Reading and export use `brailleTable`, `brailleFileCode`, `pictureReading`, `pictureDescriptionInstructions` and `showExportInReaderToolbar`.
+- Logs use `logLocation`.
+
+Outside that list, the iPhone watches `phoneDownloadsFeedsOnCellular` and the [six primary skip and fallback keys](../platforms.md#readerphonehooksunitinforce).
+These choices stay on the phone.
 
 ## The config.json mirror
 <!-- id: config-json-mirror; keys: config file, settings file, save delay, file watcher, outside edit, dataDirectoryPath; src: TextMouth/Services/ConfigService.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Models/LenientFields.swift, TextMouth/App/UnsavedChangesTermination.swift, TextMouth/Services/PersistenceFailureCenter.swift, TextMouth/Services/DataDirectoryAvailability.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Services/FileEventWatcher.swift, TextMouth/Platform/macOS/Services/PackageFileEditing.swift, TextMouth/Services/InterfaceTextOverrides.swift -->

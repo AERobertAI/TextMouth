@@ -9,6 +9,7 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 Both apps call `LaunchSeams.install()` first, before anything logs: TextMouthApp's initializer on the Mac, `application(_:didFinishLaunchingWithOptions:)` on the iPhone.
 It gives each library what only the app can do ([The libraries](libraries.md#what-stays-in-the-apps-and-the-seams)), and `InterfaceText.reportProblemsToDiagnosticLog()` follows it.
 A line logged before the log's sink is installed is held in memory and written when it is.
+It also arranges to [check watched preferences](state/preferences.md#how-a-stored-change-reaches-its-observers) when the app becomes active.
 Each app installs Search Library's file access, `LibrarySearchFiles.install`, in the same launch code.
 
 ## Cloud services at app start

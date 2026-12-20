@@ -12,11 +12,24 @@ import TextMouthParsers
 /// helper does, an audio file has no title, artist, or chapter markers, and
 /// a textutil conversion fails as one of a file textutil cannot read does.
 enum LaunchSeams {
+    /// The process's one registration, kept across changes of scene or window.
+    @MainActor private static let activation = followActivation(in: .default)
+
+    /// Both apps supply the platform notification here so Base needs no
+    /// window framework. Tests post to a private center, leaving the app alone.
+    @MainActor static func followActivation(in center: NotificationCenter) -> NSObjectProtocol {
+        center.addObserver(forName: PlatformApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { PreferenceObserver.refresh() }
+        }
+    }
+
     /// Installs the app's implementation of every seam.
     @MainActor static func install() {
         // The diagnostic log's files, before anything logs; a line logged
         // earlier was held, and is written now.
         DiagnosticLog.install(sink: DiagnosticLogFileSink())
+        // Recheck preferences whenever the listener returns to the app.
+        _ = activation
         // The menu bar's observer of the interface language.
         InterfaceLanguage.installObserver()
         // The braille readers' translator: liblouis in the Mac's helper, or

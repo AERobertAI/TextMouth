@@ -162,9 +162,9 @@ struct FeedSettings: Equatable, Sendable {
         if store.object(forKey: newestCountPreference.key) != nil {
             policy.newestCount = newestCountPreference.read(from: store)
         } else {
-            store.set(policy.newestCount, forKey: newestCountPreference.key)
+            newestCountPreference.write(policy.newestCount, to: store)
         }
-        store.set(policy.choice.rawValue, forKey: itemsPreference.key)
+        itemsPreference.write(policy.choice, to: store)
         let kept = keepEntries < 0
             ? "every entry" // l10n: no (debug log text, which stays English)
             : CountWording.phrase(keepEntries, singular: "entry", plural: "entries") // l10n: no (debug log text, which stays English)

@@ -46,6 +46,7 @@ Older versions hide caption books and can undo changes you sync, such as deletin
 
 - In Settings under Library, use [Views](settings-library.md#on-the-iphone) to make and arrange your own views on this iPhone.
   Under Titles, choose how to sort, show and find titles that start with words such as "The".
+- Changing how titles sort or turning off Download on cellular now takes effect right away, even if the system misses the change.
 - In the [Library](library-window.md#edit-mode-on-the-iphone), use Edit or the Select action on a book to check several books to move, remove, export or put on the Reading List.
   With sync on, you can also download them, remove their downloads or keep them on all devices.
   Go Forward returns to a folder you left with Back.
