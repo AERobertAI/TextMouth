@@ -28,7 +28,8 @@ struct PhoneInfoDetails<Details: View>: View {
                 .sheet(isPresented: $showing, onDismiss: {
                     Task {
                         await refresh()
-                        if summary != nil { PhoneListFocus.focus($focused) }
+                        // The state as it is now, not the words this row was made with.
+                        if self.summary != nil { PhoneListFocus.focus($focused) }
                     }
                 }) {
                     PhoneKeptCopies(book: book, library: library)
