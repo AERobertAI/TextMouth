@@ -168,10 +168,13 @@ A profile or Screen Time that forbids the microphone says so instead.
 <!-- id: new-recording-iphone-level-markers; keys: Add Marker, Marker 1, chapters, level button, Announce level; src: TextMouth/Platform/iOS/Views/Recording/PhoneRecordSheet.swift, TextMouth/Platform/iOS/Views/Recording/RecordingWindowController+iOS.swift, TextMouth/Services/RecordingService.swift, TextMouth/Services/RecordingEncoder.swift, TextMouth/Services/RecordingTake.swift -->
 
 Nothing speaks by itself while recording unless you turn on the switch after Level, "Announce level every 10 seconds", which is off at first.
-Its hint reads "Keep headphones connected until speech ends. Announcements over speakers can be recorded."
+Its hint reads "Keep headphones connected until speech ends.
+  Announcements over speakers can be recorded"
 The stepper after it, "Seconds between level announcements", sets the wait in steps of 5 seconds, and works with the switch off.
 A level is spoken only while every output of the iPhone is a headphone connection: wired, Bluetooth, USB, or a hearing aid.
-Otherwise the reading is skipped, so that it stays out of the recording, and beside Level a line reads "Level announcement skipped. Check your headphone connection.", which VoiceOver says once after the recording pauses or ends.
+Otherwise the reading is skipped, so that it stays out of the recording.
+Beside Level a line then reads "Level announcement skipped.
+  Check your headphone connection", which VoiceOver says once after the recording pauses or ends.
 A Bluetooth or USB speaker can look like a headphone to iOS, and a reading already queued may still play after headphones are unplugged; both can end up in the recording.
 The elapsed time is read when you move to it, and Level is a button whose value is the level, as in "minus 12 decibels, good"; pressing it says the level as it is then.
 Add Marker, while recording or paused, marks the moment and says "Marker 2 at 1 minute, 4 seconds."

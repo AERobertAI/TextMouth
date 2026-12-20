@@ -32,7 +32,8 @@ Part of [TextMouth's documentation](../../README.md).
   Book Actions adds to or removes from the Reading List and has Remove.
   Remove asks first, and says how many books and how many downloads of feed items it removes.
   Move opens the folder sheet; episodes and articles stay in their feeds, and VoiceOver says which stayed once the sheet closes.
-  Each command says what it did, and refuses with "The library changed. Check your selection and try again." when sync changed the books meanwhile.
+  Each command says what it did, and refuses with "The library changed.
+  Check your selection and try again" when sync changed the books meanwhile.
 - The checks stay while you open a book or Search Library and come back, and when a call arrives.
   Changing the folder or the view clears them.
   VoiceOver's escape gesture leaves Edit Mode before it clears a search or goes Back; Command-E also toggles it.

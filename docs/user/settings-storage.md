@@ -53,7 +53,8 @@ The groups are shown a page at a time: whole groups listing at most 40 books in 
 While there is more than one page, a line above the list, shown and spoken alike, says which groups are shown, as in "Showing groups 1 to 5 of 116", and Previous Groups and Next Groups, each dimmed where there is no page to turn to, turn the page and announce the new line.
 Each page opens at its top.
 If the question warns that no copy of a book would stay, or a sync takes the copy that was to stay while the question is open, answering Yes removes nothing.
-It says "The library changed. Check your selection and try again." and scans again.
+It says "The library changed.
+  Check your selection and try again" and scans again.
 After a removal, the list shows the page now holding the group that headed the page you were on.
 Before the first scan, the sheet says "Check the criteria above, then Scan for Duplicates."
 
