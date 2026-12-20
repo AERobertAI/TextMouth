@@ -366,6 +366,47 @@ final class VoiceOverArrivalTests: XCTestCase {
         }
     }
 
+    /// VoiceOver is left where it landed for a moment before it is asked. A landing meanwhile ends the arrival: on the
+    /// control nothing is left to ask, and on yet another one the listener has moved.
+    @MainActor
+    func testTheRequestWaitsWhileVoiceOverSettles() {
+        for meanwhile in [nil, VoiceOverArrival.Landing.target, .other(1)] {
+            let clock = Clock()
+            let wait = clock.wait(retry: 2, settling: 0.35)
+            wait.begin(at: nil, patience: 1.5)
+            wait.landed(.title)
+            XCTAssertEqual(clock.delays, [1.5, 0.35])
+            XCTAssertEqual(clock.requests, 0)
+            if let meanwhile { wait.landed(meanwhile) }
+            clock.fireAll()
+            XCTAssertEqual(clock.requests, meanwhile == nil ? 1 : 0)
+            XCTAssertEqual(clock.finishes, meanwhile == nil ? 0 : 1)
+            XCTAssertEqual(clock.confirmed, meanwhile == .target ? 1 : 0)
+        }
+    }
+
+    /// In a sheet that comes up right after another one, the system can put VoiceOver on the control first and on the
+    /// sheet's title a moment later: that title leads to the one request. Once the first wait is over the title is the
+    /// listener's own, as any other control is at once, and as the title is wherever the system decides only once.
+    @MainActor
+    func testALateTitleLeadsToTheRequestOnlyWhereTheSystemMayMoveOn() {
+        for (settling, isLate, next, requests) in [
+            (0.35, false, VoiceOverArrival.Landing.title, 1), (0.35, true, .title, 0), (0.35, false, .other(1), 0), (0, false, .title, 0),
+        ] {
+            let clock = Clock()
+            let wait = clock.wait(retry: 2, settling: settling, position: .target)
+            wait.begin(at: nil, patience: 1.5)
+            wait.landed(.target)
+            if isLate { clock.fireAll() }
+            wait.landed(next)
+            clock.fireAll()
+            XCTAssertEqual(clock.requests, requests, "\(next) after \(settling), late: \(isLate)")
+            wait.landed(.target)
+            XCTAssertEqual(clock.finishes, 1)
+            XCTAssertEqual(clock.confirmed, next == .title ? 1 : 0)
+        }
+    }
+
     /// A clock whose obsolete timers deliberately still fire.
     @MainActor
     private final class Clock {
@@ -379,11 +420,12 @@ final class VoiceOverArrivalTests: XCTestCase {
 
         /// Connect the production wait to a recorder in place of the accessibility service.
         func wait(
-            retry: TimeInterval, position: VoiceOverArrival.Landing? = nil,
+            retry: TimeInterval, settling: TimeInterval = 0, position: VoiceOverArrival.Landing? = nil,
             reveal: @escaping VoiceOverWait.Reveal = { $0() }
         ) -> VoiceOverWait {
             VoiceOverWait(
                 retryDelay: retry,
+                settling: settling,
                 current: { self.reads += 1; return position },
                 ask: { self.requests += 1 },
                 finish: { reached in

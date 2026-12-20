@@ -2,7 +2,7 @@ import Foundation
 
 /// One arrival at a screen, window or sheet, including the return after dismissal (B104).
 /// A reported landing may be silent. Neither app can tell whether VoiceOver spoke, so a landing on the
-/// control always finishes the arrival. Only a missing landing can lead to a second request.
+/// control finishes the arrival. Only a missing landing can lead to a second request.
 struct VoiceOverArrival: Equatable, Sendable {
     /// Longer than the measured wait for the system's initial landing (up to one second after dismissal).
     static let patience: TimeInterval = 1.5
@@ -19,6 +19,11 @@ struct VoiceOverArrival: Equatable, Sendable {
         case target, title, other(Int)
     }
 
+    /// Whether the system can still take VoiceOver off the control it chose by itself. In a sheet that comes up right
+    /// after another one, it did so in 3 of 8 openings, 0.24 to 0.63 seconds later, for the sheet's title. Until the
+    /// first wait is over, such a landing finishes nothing there, and the title leads to the one request.
+    var systemMayMoveOn = false
+
     private var isReady = false
     private var origin: Landing?
     private(set) var requested = false
@@ -28,12 +33,16 @@ struct VoiceOverArrival: Equatable, Sendable {
     mutating func placeIsReady() -> Bool {
         guard !isOver, !isReady else { return false }
         isReady = true
-        return origin != nil && patienceRanOut()
+        return origin != nil && origin != .target && patienceRanOut()
     }
 
     /// Repeated notices for the same element and a late title leave the original deadline alone.
     mutating func voiceOverLanded(_ landing: Landing) -> Bool {
         guard !isOver else { return false }
+        if landing == .target, systemMayMoveOn, !requested {
+            origin = .target
+            return false
+        }
         // The first landing elsewhere counts as the system's own, even after a request. It often follows one
         // made early (in 20 of 29 books on the iPhone in round 4), and can override it: then the second request
         // is the cure. Only a landing on yet another control shows that the listener has moved.
@@ -75,6 +84,8 @@ final class VoiceOverWait {
 
     private var arrival = VoiceOverArrival()
     private let retryDelay: TimeInterval
+    /// How long after VoiceOver's landing elsewhere it is asked, in a place where the system may move it on.
+    private let settling: TimeInterval
     private let current: @MainActor () -> VoiceOverArrival.Landing?
     private let ask: @MainActor () -> Void
     private let finish: @MainActor (Bool) -> Void
@@ -87,6 +98,7 @@ final class VoiceOverWait {
     /// Tests provide a clock and record requests without running VoiceOver.
     init(
         retryDelay: TimeInterval,
+        settling: TimeInterval = 0,
         current: @escaping @MainActor () -> VoiceOverArrival.Landing?,
         ask: @escaping @MainActor () -> Void,
         finish: @escaping @MainActor (Bool) -> Void,
@@ -96,6 +108,8 @@ final class VoiceOverWait {
         schedule: @escaping Schedule = { delay, work in DispatchQueue.main.asyncAfter(deadline: .now() + delay) { work() } }
     ) {
         self.retryDelay = retryDelay
+        self.settling = settling
+        arrival.systemMayMoveOn = settling > 0
         self.current = current
         self.ask = ask
         self.finish = finish
@@ -116,6 +130,7 @@ final class VoiceOverWait {
             schedule(patience) { [weak self] in
                 guard let self, !self.arrival.isOver, !self.arrival.requested else { return }
                 guard self.canContinue() else { return }
+                self.arrival.systemMayMoveOn = false
                 // A notice can be missing even when the system returned to the row on its own.
                 if let position = self.current() { self.landed(position) }
                 else if self.arrival.patienceRanOut() { self.request() }
@@ -126,8 +141,11 @@ final class VoiceOverWait {
     /// A landing may settle either wait, or bring forward the first request.
     func landed(_ landing: VoiceOverArrival.Landing) {
         guard canContinue() else { return }
-        if arrival.voiceOverLanded(landing) { request() }
-        else if arrival.isOver { finish(landing == .target) }
+        if arrival.voiceOverLanded(landing) {
+            // Meanwhile another landing can still end the arrival.
+            if settling > 0 { schedule(settling) { [weak self] in self?.request() } }
+            else { request() }
+        } else if arrival.isOver { finish(landing == .target) }
     }
 
     /// Stop both deadlines when the listener acts or the place goes away.

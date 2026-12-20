@@ -150,6 +150,7 @@ final class VoiceOverLanding: NSObject {
     /// - `waitForLanding`: the current element belongs to the old screen or list. Wait for a fresh
     ///   landing. Otherwise inspect UIKit now, as the system may have landed already.
     /// - `patience`: how long to wait for a landing before asking unprompted.
+    /// - `settling`: how long to leave VoiceOver where it landed before asking.
     /// - `onLanding` holds words for a confirmed landing, or runs immediately with VoiceOver off. Replacing or abandoning the arrival drops them.
     /// - `whenOver` clears pending state on every exit, including replacement.
     func arrive(
@@ -157,6 +158,7 @@ final class VoiceOverLanding: NSObject {
         waitForLanding: Bool = false,
         immediately: Bool = false,
         patience wait: TimeInterval = VoiceOverArrival.patience,
+        settling: TimeInterval = 0,
         reveal: @escaping VoiceOverWait.Reveal = { $0() },
         onLanding: (@MainActor () -> Void)? = nil,
         whenOver: (@MainActor () -> Void)? = nil
@@ -172,6 +174,7 @@ final class VoiceOverLanding: NSObject {
         let place = Place.onTop(forArrival: true)
         let timer = VoiceOverWait(
             retryDelay: VoiceOverArrival.phoneRetryDelay,
+            settling: settling,
             current: { place.current(for: target) },
             ask: {
                 guard Self.voiceOverRuns() else { return }
@@ -530,12 +533,13 @@ extension View {
 
     /// Attach the runner to the enclosing screen. Only a new question restarts it on the same screen.
     func voiceOverLands(
-        on focus: AccessibilityFocusState<Bool>.Binding, enabled: Bool = true, identity: AnyHashable? = nil
+        on focus: AccessibilityFocusState<Bool>.Binding, enabled: Bool = true, identity: AnyHashable? = nil,
+        settling: TimeInterval = 0
     ) -> some View {
         background(VoiceOverArrivalRunner(asItBegins: true) {
             guard enabled else { return }
             let target = VoiceOverLanding.Target.marked(voiceOverFocusID, value: true) { focus.wrappedValue = $0 ?? false }
-            VoiceOverLanding.shared.arrive(at: target, waitForLanding: true)
+            VoiceOverLanding.shared.arrive(at: target, waitForLanding: true, settling: settling)
         }.id(identity).accessibilityHidden(true))
     }
 

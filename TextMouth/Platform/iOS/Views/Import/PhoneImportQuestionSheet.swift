@@ -84,7 +84,11 @@ struct PhoneImportQuestionSheet: View {
                     }
                 }
             }
-            .voiceOverLands(on: $isMessageFocused, enabled: question.sendsVoiceOver, identity: question.decisionID)
+            // Not at once: VoiceOver begins to speak within 0.35 seconds of landing, and a request before that was
+            // sometimes followed in silence.
+            .voiceOverLands(
+                on: $isMessageFocused, enabled: question.sendsVoiceOver, identity: question.decisionID, settling: 0.35
+            )
             .navigationTitle(question.title)
             .navigationBarTitleDisplayMode(.inline)
         }
