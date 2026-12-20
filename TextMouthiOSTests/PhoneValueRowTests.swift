@@ -135,6 +135,12 @@ final class PhoneValueRowTests: XCTestCase {
         typealias Place = VoiceOverLanding.Place
         let destination = Place.place(in: window, showing: stack, forArrival: true)
         XCTAssertTrue(destination.leaving === alert)
+        XCTAssertFalse(destination.canInspectOnArrival(waitForLanding: false))
+        // After dismissal the reader can once again inspect its current element immediately.
+        let returned = Place.place(in: window, showing: [root, sheet], forArrival: true)
+        XCTAssertTrue(returned.canInspectOnArrival(waitForLanding: false))
+        XCTAssertFalse(returned.canInspectOnArrival(waitForLanding: true))
+        XCTAssertTrue(destination.matches(returned, active: true))
         XCTAssertFalse(destination.matches(Place.place(in: window, showing: stack, forArrival: false), active: true))
         XCTAssertTrue(destination.matches(Place.place(in: window, showing: [root, sheet], forArrival: false), active: true))
         XCTAssertFalse(destination.matches(Place.place(in: window, showing: [root], forArrival: false), active: true))

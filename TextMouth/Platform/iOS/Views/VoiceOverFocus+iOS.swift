@@ -169,7 +169,7 @@ final class VoiceOverLanding: NSObject {
             return
         }
         watchLandings()
-        let place = Place.onTop(forArrival: waitForLanding)
+        let place = Place.onTop(forArrival: true)
         let timer = VoiceOverWait(
             retryDelay: VoiceOverArrival.phoneRetryDelay,
             current: { place.current(for: target) },
@@ -188,7 +188,11 @@ final class VoiceOverLanding: NSObject {
             afterRetry: afterATurn
         )
         course = (timer, target, place, whenOver)
-        timer.begin(at: waitForLanding ? nil : place.current(for: target), patience: wait, immediately: immediately)
+        // Reader controls normally inspect the current element. An outgoing alert still
+        // owns that element, even if this return would otherwise be immediate.
+        let inspect = place.canInspectOnArrival(waitForLanding: waitForLanding)
+        timer.begin(at: inspect ? place.current(for: target) : nil, patience: wait,
+                    immediately: immediately && place.leaving == nil)
     }
 
     /// Go to Spoken Passage changes the page as well as moving focus. Run the command only
@@ -367,6 +371,11 @@ final class VoiceOverLanding: NSObject {
             active && window != nil && window === now.window && top != nil && top === now.top
                 && root != nil && root === now.root && covered.count == now.covered.count
                 && zip(covered, now.covered).allSatisfy { $0.view === $1.view }
+        }
+
+        /// The first inspection must not treat an outgoing panel as the reader's own landing.
+        func canInspectOnArrival(waitForLanding: Bool) -> Bool {
+            !waitForLanding && leaving == nil
         }
 
         /// Ask UIKit at the deadline as well as listening for notices.
