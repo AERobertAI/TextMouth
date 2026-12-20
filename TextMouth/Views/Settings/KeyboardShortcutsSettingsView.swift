@@ -168,7 +168,13 @@ struct ShortcutBindingRow: View {
     var body: some View {
         Form {
             Text(PhoneShortcutWording.reserved)
+            let repair = PhoneShortcuts.repairScope(for: action, current: shortcutManager.scope(of: action))
             let scopes = PhoneShortcuts.scopes(for: action)
+            if let repair {
+                Button(ShortcutsSettingsWording.labeled(ShortcutsSettingsWording.worksInLabel, repair.title)) {
+                    changeScope(to: repair)
+                }
+            }
             if scopes.count > 1 {
                 Picker(ShortcutsSettingsWording.worksInLabel, selection: scopeSelection) {
                     ForEach(scopes, id: \.self) { scope in Text(scope.title).tag(scope) }
@@ -193,7 +199,7 @@ struct ShortcutBindingRow: View {
                     .disabled(isRecording)
                 }
             }
-            if currentBindings.count < ShortcutsSettingsWording.mostKeys(for: action) {
+            if repair == nil, currentBindings.count < ShortcutsSettingsWording.mostKeys(for: action) {
                 recorderButton(for: nil, at: currentBindings.count)
                     .disabled(isRecording && recordingSlot != currentBindings.count)
             }

@@ -193,6 +193,22 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertEqual(actions, [.increaseSpeed])
     }
 
+    /// A Mac-only choice of screen cannot leave a working-looking key
+    /// that the listener must delete to recover.
+    func testImportedScopeRepair() throws {
+        let manager = KeyboardShortcutManager(userDefaults: makeSandboxedPreferences("PhoneScopeRepair"))
+        let key = KeyBinding(key: "q")
+        XCTAssertNil(manager.updateBindings(for: .whereAmI, to: [key]))
+        manager.setScope(.library, for: .whereAmI)
+        XCTAssertTrue(manager.bindingsFor(.whereAmI).isEmpty)
+        let repair = try XCTUnwrap(PhoneShortcuts.repairScope(for: .whereAmI, current: manager.scope(of: .whereAmI)))
+        XCTAssertEqual(repair, .reader)
+        manager.setScope(repair, for: .whereAmI)
+        XCTAssertEqual(manager.bindingsFor(.whereAmI), [key])
+        XCTAssertNil(PhoneShortcuts.repairScope(for: .speakInfo, current: .library))
+        XCTAssertEqual(PhoneShortcuts.repairScope(for: .newFromText, current: .reader), .library)
+    }
+
     /// Keep the reader's sheets on their own controls and the Library's
     /// selection commands on the row's rotor. Never dispatch through both.
     func testScreensAndControls() {

@@ -109,6 +109,14 @@ struct PhoneShortcuts {
             : ShortcutsSettingsWording.letterNavigationNote
     }
 
+    /// A Mac edit can target a screen where the phone has no corresponding
+    /// control. Offer a way back without requiring Reset or losing the key.
+    static func repairScope(for action: ShortcutAction, current: ShortcutScope) -> ShortcutScope? {
+        if current == .library, reader.contains(action), !library.contains(action) { return .reader }
+        if current == .reader, library.contains(action), !reader.contains(action) { return .library }
+        return nil
+    }
+
     /// Only offer a scope choice when the command has a button on both
     /// screens. A Library-only action must not be assigned to the reader.
     static func scopes(for action: ShortcutAction) -> [ShortcutScope] {

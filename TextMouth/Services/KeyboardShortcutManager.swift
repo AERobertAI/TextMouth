@@ -204,7 +204,9 @@ final class KeyboardShortcutManager: ObservableObject {
         #if os(iOS)
         return active.reduce(into: [:]) { result, pair in
             let (action, keys) = pair
-            result[action] = keys.filter { PhoneShortcuts.admits($0, for: action, scope: record.scope(of: action)) }
+            let scope = record.scope(of: action)
+            result[action] = PhoneShortcuts.repairScope(for: action, current: scope) == nil
+                ? keys.filter { PhoneShortcuts.admits($0, for: action, scope: scope) } : []
         }
         #else
         return active
@@ -284,7 +286,14 @@ final class KeyboardShortcutManager: ObservableObject {
     func setScope(_ scope: ShortcutScope, for action: ShortcutAction) {
         guard action.availableScopes.contains(scope), scope != self.scope(of: action) else { return }
         var changed = edits
-        changed.setScope(scope, for: action, keys: bindingsFor(action))
+        #if os(iOS)
+        // A scope change keeps the saved keys, even if this screen
+        // could not display them in the previous scope.
+        let keys = edits.keys(of: action) ?? bindingsFor(action)
+        #else
+        let keys = bindingsFor(action)
+        #endif
+        changed.setScope(scope, for: action, keys: keys)
         save(changed)
     }
 
