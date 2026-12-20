@@ -16,11 +16,6 @@ A few sentences deliberately drop the number for one ("Remove Book?", "the book 
 
 PDFTextParser's two line readers, `plainLines(in:)` and `formattedLines(in:)`, which `embeddedLines(of:detectsHeadings:)` chooses between, share most of their loop, but record font sizes differently in ways that the paragraph joiner reads, so merging them would change some PDFs' paragraphs.
 
-## VoiceOver focus searches
-<!-- id: voiceover-focus-searches; keys: accessibility tree, NSView, focus trigger, VoiceOverFocus, initial focus; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift -->
-
-VoiceOverFocus.swift repeats its accessibility-tree searches (findElementByIdentifier and findFirstInteractiveElement) and its focus scheduling in StandardVoiceOverFocusTriggerView and VoiceOverFocusTriggerView.
-
 ## JSON encoder configuration
 <!-- id: json-encoder-configuration; keys: JSONEncoder, prettyPrinted, sortedKeys, iso8601, withoutEscapingSlashes, library.json; src: TextMouth/Models/BookInfo.swift, TextMouth/Models/RemovedFromLibraryMarker.swift, TextMouth/Services/ReadingStatsService.swift, TextMouth/Services/DataDirectoryMigrator.swift, TextMouth/Services/LibraryIdentity.swift, TextMouth/Services/LibrarySessionLease.swift, TextMouth/Services/AudioEditing/AudioEditHistoryStore.swift, TextMouth/Services/LibraryPersistenceService.swift -->
 
