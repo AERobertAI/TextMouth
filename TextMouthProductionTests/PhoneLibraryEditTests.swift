@@ -1106,3 +1106,29 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(try store.entries().first?.record?.book, book)
     }
 }
+
+extension PhoneLibraryEditTests {
+    /// A large sync needs one durable index at the rename boundary.
+    func testSyncCommitsPhoneRemovalsInOneBatch() async throws {
+        let (store, book, folder) = try removalFixture(current: true)
+        var other = PhoneLibraryFixture.book("Travel Notes", in: folder.name)
+        other.tmbDirectoryName = "Notes.tmb"
+        other.filePath = other.tmbDirectory.appendingPathComponent("notes.txt").path
+        try FileManager.default.createDirectory(at: other.tmbDirectory, withIntermediateDirectories: false)
+        let host = PhoneLibraryFixture.model(books: [book, other], folders: [folder])
+        let bin = RecentlyDeletedBooks()
+        host.recentlyDeleted = bin
+        var counts: [Int] = []
+        bin.saveIndex = { index in
+            counts.append(index.books.count)
+            return LibraryPersistenceService.saveAndWait(index)
+        }
+        let keys = [book, other].map { SyncKey.book($0.id, .presence) }
+        let changes = SyncTestFixtures.registers(keys.map { SyncTestFixtures.entry($0, .null, wall: 8) })
+        let incoming = SyncMerge.apply(changes, to: host.library, voices: nil)
+        let applied = await host.applySync(incoming, from: host.library)
+        XCTAssertTrue(keys.allSatisfy { applied.contains($0) })
+        XCTAssertEqual(counts, [0])
+        XCTAssertEqual(try store.entries().count, 2)
+    }
+}
