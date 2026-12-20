@@ -60,6 +60,8 @@ struct RecentlyDeleted: Sendable {
         var pending = false
         /// The book was missing before removal, even as a cloud placeholder.
         var missingFile = false
+        /// A pointer to a retained manifest can still fetch the book.
+        var inCloud = false
     }
 
     /// One small file, named for the step that reached disk. A pending
@@ -378,9 +380,10 @@ struct RecentlyDeleted: Sendable {
                   (try? isDirectory(entry.appendingPathComponent(candidate.book.tmbDirectoryName))) == true
             else { return Entry(id: id, record: nil, bytes: bytes) }
             let package = entry.appendingPathComponent(candidate.book.tmbDirectoryName)
-            let missing = !files.fileExists(atPath: package.appendingPathComponent(candidate.relativePath).path)
-                && !SyncPlaceholder.filesAreAway(package)
-            return Entry(id: id, record: candidate, bytes: bytes, pending: pending, missingFile: missing)
+            let inCloud = StoreFetch.isMissingFiles(package)
+            let missing = !inCloud && !SyncPlaceholder.awaitsWebLoad(package)
+                && !files.fileExists(atPath: package.appendingPathComponent(candidate.relativePath).path)
+            return Entry(id: id, record: candidate, bytes: bytes, pending: pending, missingFile: missing, inCloud: inCloud)
         }.sorted { ($0.record?.removed ?? .distantFuture) > ($1.record?.removed ?? .distantFuture) }
     }
 }

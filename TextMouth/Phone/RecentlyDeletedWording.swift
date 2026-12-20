@@ -143,9 +143,15 @@ extension RecentlyDeletedWording {
         } else {
             fields.append(damaged)
         }
-        if entry.missingFile { fields.append(missing) }
+        if let note = availability(entry) { fields.append(note) }
         fields.append(StorageWording.size(entry.bytes))
         return fields.filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    /// Distinguish a download the listener can request from a missing file.
+    static func availability(_ entry: RecentlyDeleted.Entry) -> String? {
+        if entry.inCloud { return BookCloudState.inCloud.visibleNote }
+        return entry.missingFile ? missing : nil
     }
 
     /// Name the exact book or count. A permanent deletion here is local.

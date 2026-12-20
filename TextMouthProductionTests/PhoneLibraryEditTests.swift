@@ -781,21 +781,41 @@ extension PhoneLibraryEditTests {
         for phoneFirst in [false, true] {
             let (store, book, _) = try removalFixture()
             let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("sync-recovery"))
+            // Use real blobs, then remove every local content file. A
+            // successful row merge alone cannot prove the book survived.
+            let storeID = UUID()
+            let package = book.packageDirectory(inDataDirectory: store.root)
+            let backup = StoreBackup(folder: world.folder, storeID: storeID, staging: world.mac.files.stagingFolder)
+            let copy = try backup.back(up: package, bookID: book.id)
+            let content = SyncTestFixtures.content(of: book, manifest: copy.manifestName)
             let full = Library(books: [book])
             try await world.mac.engine.record(library: full)
-            try await world.mac.engine.recordContent(SyncTestFixtures.content(of: book), for: book.id)
+            try await world.mac.engine.recordContent(content, for: book.id)
             _ = try await world.sync(world.mac.engine, holding: full)
             let phone = try await world.sync(world.phone.engine, holding: Library()).library
             XCTAssertEqual(phone.books.first?.id, book.id)
-            let id = try store.put(book, folderID: nil, retention: .month)
+            try FileManager.default.removeItem(at: package)
+            let placeholder = try SyncPlaceholder.makePackage(
+                for: SyncNewBook(book: book, content: content), storeID: storeID,
+                libraryDirectory: package.deletingLastPathComponent().deletingLastPathComponent()
+            )
+            let id = try store.put(placeholder, folderID: nil, retention: .month)
             try store.commit(id)
             let first = phoneFirst ? world.phone.engine : world.mac.engine
             let second = phoneFirst ? world.mac.engine : world.phone.engine
             _ = try await world.sync(first, holding: Library())
             _ = try await world.sync(second, holding: Library())
             _ = try await world.sync(first, holding: Library())
+            let entry = try XCTUnwrap(store.entries().first)
+            XCTAssertEqual(RecentlyDeletedWording.availability(entry), "In Cloud")
             var restored = Library()
-            XCTAssertNotNil(try store.recover(id, into: &restored))
+            let row = try XCTUnwrap(store.recover(id, into: &restored))
+            let target = row.packageDirectory(inDataDirectory: store.root)
+            let fetch = StoreFetch(folder: world.folder, storeID: storeID, staging: world.phone.files.stagingFolder)
+            let contentPath = try await fetch.fetch(package: target)
+            XCTAssertEqual(contentPath, "Text/book.txt")
+            XCTAssertEqual(try Data(contentsOf: target.appendingPathComponent("Text/book.txt")), Data("Edited text".utf8))
+            XCTAssertEqual(try Data(contentsOf: target.appendingPathComponent("transcript.txt")), Data("Transcript".utf8))
             _ = try await world.sync(world.phone.engine, holding: restored)
             let returned = try await world.sync(world.mac.engine, holding: Library()).library
             XCTAssertEqual(returned.books.map(\.id), [book.id])
