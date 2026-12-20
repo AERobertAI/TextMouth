@@ -640352,151 +640352,151 @@
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ليعلن VoiceOver عن مستويات الصوت، استخدم سماعات رأس سلكية أو AirPods مع التسجيل عالي الجودة. أبقِ السماعات متصلة حتى ينتهي النطق."
+            "value" : "أبقِ سماعات الرأس متصلة حتى ينتهي النطق. قد تُسجَّل الإعلانات الصادرة من مكبرات الصوت."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "VoiceOver দিয়ে শব্দের মাত্রা ঘোষণা করাতে তারযুক্ত হেডফোন বা উচ্চমানের রেকর্ডিংসহ AirPods ব্যবহার করুন। বলা শেষ না হওয়া পর্যন্ত সংযুক্ত রাখুন।"
+            "value" : "বলা শেষ না হওয়া পর্যন্ত হেডফোন সংযুক্ত রাখুন। স্পিকারে শোনা ঘোষণা রেকর্ড হয়ে যেতে পারে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Damit VoiceOver die Pegel ansagt, verwende kabelgebundene Kopfhörer oder AirPods mit hochwertiger Aufnahme. Lass sie verbunden, bis die Sprachausgabe endet."
+            "value" : "Lass die Kopfhörer angeschlossen, bis die Sprachausgabe endet. Ansagen über Lautsprecher können mit aufgenommen werden."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Use wired headphones or AirPods with high-quality recording for VoiceOver to announce levels. Keep them connected until speech ends."
+            "value" : "Keep headphones connected until speech ends. Announcements over speakers can be recorded."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Para que VoiceOver anuncie los niveles, usa auriculares con cable o AirPods con grabación de alta calidad. Mantenlos conectados hasta que VoiceOver termine de hablar."
+            "value" : "Mantén los auriculares conectados hasta que termine la locución. Los anuncios por los altavoces pueden quedar grabados."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "برای اعلام سطح صدا توسط VoiceOver، از هدفون سیمی یا AirPods با ضبط با کیفیت بالا استفاده کنید. تا پایان گفتار، اتصال را قطع نکنید."
+            "value" : "تا پایان گفتار، اتصال هدفون را قطع نکنید. ممکن است اعلان‌های پخش‌شده از بلندگو ضبط شوند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pour que VoiceOver annonce les niveaux, utilisez un casque filaire ou des AirPods avec enregistrement haute qualité. Gardez-les connectés jusqu’à la fin de l’annonce."
+            "value" : "Gardez le casque connecté jusqu’à la fin de l’annonce. Les annonces diffusées par haut-parleur risquent d’être enregistrées."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "כדי ש‑VoiceOver יכריז על עוצמת הקול, יש להשתמש באוזניות חוטיות או ב‑AirPods עם הקלטה באיכות גבוהה. יש להשאיר אותן מחוברות עד סיום הדיבור."
+            "value" : "יש להשאיר את האוזניות מחוברות עד לסיום הדיבור. הכרזות מהרמקולים עלולות להיקלט בהקלטה."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "VoiceOver से ध्वनि स्तर सुनने के लिए तार वाले हेडफ़ोन या उच्च गुणवत्ता वाली रिकॉर्डिंग के साथ AirPods इस्तेमाल करें। बोलना ख़त्म होने तक उन्हें कनेक्ट रखें।"
+            "value" : "बोलना ख़त्म होने तक हेडफ़ोन कनेक्ट रखें। स्पीकर से सुनाई देने वाली घोषणाएँ रिकॉर्ड हो सकती हैं।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Agar VoiceOver mengumumkan tingkat suara, gunakan headphone berkabel atau AirPods dengan perekaman berkualitas tinggi. Biarkan tetap tersambung hingga VoiceOver selesai berbicara."
+            "value" : "Biarkan headphone tersambung hingga ucapan selesai. Pengumuman melalui pengeras suara bisa ikut terekam."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Per far annunciare i livelli a VoiceOver, usa cuffie con cavo o AirPods con registrazione di alta qualità. Mantieni la connessione finché VoiceOver non ha finito di parlare."
+            "value" : "Tieni le cuffie collegate fino alla fine dell’annuncio. Gli annunci dagli altoparlanti possono finire nella registrazione."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "VoiceOverでレベルを読み上げるには、有線ヘッドフォンまたは高音質録音を有効にしたAirPodsを使用してください。読み上げが終わるまで接続したままにしてください。"
+            "value" : "読み上げが終わるまでヘッドフォンを接続したままにしてください。スピーカーからの読み上げ音声が録音されることがあります。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "VoiceOver로 음량을 들으려면 유선 헤드폰이나 고품질 녹음이 켜진 AirPods을 사용하세요. 음성 안내가 끝날 때까지 연결을 유지하세요."
+            "value" : "음성 안내가 끝날 때까지 헤드폰을 연결해 두세요. 스피커에서 나오는 안내 음성이 녹음될 수 있습니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Gebruik een bedrade koptelefoon of AirPods met opname van hoge kwaliteit om VoiceOver de niveaus te laten uitspreken. Laat ze aangesloten totdat VoiceOver is uitgesproken."
+            "value" : "Laat de koptelefoon aangesloten tot de spraak stopt. Meldingen via de luidsprekers kunnen in de opname terechtkomen."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Aby VoiceOver odczytywał poziomy dźwięku, użyj słuchawek przewodowych lub AirPods z nagrywaniem wysokiej jakości. Nie odłączaj ich do końca wypowiedzi."
+            "value" : "Nie odłączaj słuchawek do końca wypowiedzi. Komunikaty z głośników mogą się nagrać."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Para que o VoiceOver anuncie os níveis, use fones de ouvido com fio ou AirPods com gravação de alta qualidade. Mantenha-os conectados até o fim da fala."
+            "value" : "Mantenha os fones de ouvido conectados até o fim da fala. Os anúncios pelos alto-falantes podem ser gravados."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Чтобы VoiceOver объявлял уровни звука, используйте проводные наушники или AirPods с записью высокого качества. Не отключайте их до конца речи."
+            "value" : "Не отключайте наушники до конца речи. Объявления из динамиков могут попасть в запись."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Använd trådbundna hörlurar eller AirPods med inspelning av hög kvalitet om du vill att VoiceOver ska läsa upp nivåerna. Låt dem vara anslutna tills uppläsningen är klar."
+            "value" : "Låt hörlurarna vara anslutna tills uppläsningen är klar. Meddelanden från högtalarna kan höras i inspelningen."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "หากต้องการให้ VoiceOver อ่านระดับเสียง ให้ใช้หูฟังแบบมีสายหรือ AirPods ที่เปิดการบันทึกคุณภาพสูง เชื่อมต่อไว้จนกว่าจะอ่านจบ"
+            "value" : "เชื่อมต่อหูฟังไว้จนกว่าจะพูดจบ เสียงประกาศจากลำโพงอาจติดไปในเสียงบันทึก"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "VoiceOver’ın ses düzeylerini duyurması için kablolu kulaklık veya yüksek kaliteli kayıt açıkken AirPods kullanın. Konuşma bitene kadar bağlantıyı kesmeyin."
+            "value" : "Konuşma bitene kadar kulaklığı bağlı tutun. Hoparlörden gelen duyurular kayda girebilir."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Щоб VoiceOver оголошував рівні звуку, використовуйте дротові навушники або AirPods із записом високої якості. Не від’єднуйте їх до кінця мовлення."
+            "value" : "Не від’єднуйте навушники до завершення мовлення. Оголошення з динаміків можуть потрапити в запис."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "VoiceOver سے آواز کی سطح سننے کے لیے تار والے ہیڈفون یا اعلیٰ معیار کی ریکارڈنگ والے AirPods استعمال کریں۔ بولنا ختم ہونے تک انہیں منسلک رکھیں۔"
+            "value" : "بولنا ختم ہونے تک ہیڈفون منسلک رکھیں۔ اسپیکر سے سنائی دینے والے اعلانات ریکارڈ ہو سکتے ہیں۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Để VoiceOver đọc mức âm thanh, hãy dùng tai nghe có dây hoặc AirPods với chế độ ghi âm chất lượng cao. Giữ kết nối cho đến khi VoiceOver đọc xong."
+            "value" : "Giữ kết nối tai nghe cho đến khi đọc xong. Thông báo phát qua loa có thể lọt vào bản ghi."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "要让 VoiceOver 播报电平，请使用有线耳机或已开启高质量录音的 AirPods。请保持连接，直到播报结束。"
+            "value" : "请保持耳机连接，直到播报结束。通过扬声器播报的内容可能会被录入。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "如要讓 VoiceOver 播報音量，請使用有線耳機或已開啟高品質錄音的 AirPods。請保持連線，直到播報結束。"
+            "value" : "請保持耳機連線，直到播報結束。透過揚聲器播報的內容可能會被錄下來。"
           }
         }
       }
@@ -644132,151 +644132,151 @@
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "لم يتم الإعلان عن مستوى الصوت لأن صوت الإعلان قد يظهر في التسجيل."
+            "value" : "تم تخطي إعلان مستوى الصوت. تحقق من اتصال سماعات الرأس."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ঘোষণার শব্দ রেকর্ড হয়ে যেতে পারে বলে শব্দের মাত্রা ঘোষণা করা হয়নি।"
+            "value" : "শব্দের মাত্রা ঘোষণা করা হয়নি। হেডফোনের সংযোগ পরীক্ষা করুন।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Eine Pegelansage wurde ausgelassen, weil sie mit aufgenommen werden könnte."
+            "value" : "Pegelansage übersprungen. Prüfe die Verbindung der Kopfhörer."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A level announcement was skipped because the sound could be recorded."
+            "value" : "Level announcement skipped. Check your headphone connection."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Se omitió un anuncio del nivel porque podría quedar grabado."
+            "value" : "Se omitió el anuncio del nivel. Comprueba la conexión de los auriculares."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "یک اعلام سطح صدا حذف شد چون ممکن بود صدای آن ضبط شود."
+            "value" : "سطح صدا اعلام نشد. اتصال هدفون را بررسی کنید."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Une annonce du niveau sonore a été omise pour éviter qu’elle soit enregistrée."
+            "value" : "Annonce du niveau sonore ignorée. Vérifiez la connexion du casque."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "דילגנו על הכרזה על עוצמת הקול כדי שלא תישמע בהקלטה."
+            "value" : "המערכת דילגה על הכרזת עוצמת הקול. יש לבדוק את חיבור האוזניות."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "आवाज़ रिकॉर्ड हो सकती थी, इसलिए ध्वनि स्तर की एक घोषणा छोड़ दी गई।"
+            "value" : "ध्वनि स्तर की घोषणा छोड़ दी गई। हेडफ़ोन का कनेक्शन जाँचें।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Satu pengumuman tingkat suara dilewati karena suaranya bisa ikut terekam."
+            "value" : "Pengumuman tingkat suara dilewati. Periksa sambungan headphone."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Un annuncio del livello audio è stato omesso perché avrebbe potuto essere registrato."
+            "value" : "Annuncio del livello audio saltato. Verifica il collegamento delle cuffie."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "読み上げ音声が録音されるおそれがあるため、レベルの読み上げを1回スキップしました。"
+            "value" : "レベルの読み上げをスキップしました。ヘッドフォンの接続を確認してください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "안내 음성이 녹음될 수 있어 음량 안내를 한 번 건너뛰었습니다."
+            "value" : "음량 안내를 건너뛰었습니다. 헤드폰 연결을 확인하세요."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Een niveaumelding is overgeslagen omdat die in de opname terecht kon komen."
+            "value" : "Niveaumelding overgeslagen. Controleer de aansluiting van je koptelefoon."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pominięto komunikat o poziomie dźwięku, ponieważ mógłby się nagrać."
+            "value" : "Pominięto komunikat o poziomie dźwięku. Sprawdź połączenie słuchawek."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Um anúncio do nível de áudio foi ignorado porque poderia ser gravado."
+            "value" : "O anúncio do nível de áudio foi ignorado. Verifique a conexão dos fones de ouvido."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Объявление уровня звука пропущено, так как оно могло попасть в запись."
+            "value" : "Объявление уровня звука пропущено. Проверьте подключение наушников."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "En uppläsning av ljudnivån hoppades över eftersom den kunde ha spelats in."
+            "value" : "Uppläsningen av ljudnivån hoppades över. Kontrollera att hörlurarna är anslutna."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ข้ามการประกาศระดับเสียงไปหนึ่งครั้งเพราะเสียงประกาศอาจติดไปในเสียงบันทึก"
+            "value" : "ข้ามการประกาศระดับเสียงแล้ว ตรวจสอบการเชื่อมต่อหูฟัง"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ses düzeyi duyurusu kayda girebileceği için atlandı."
+            "value" : "Ses düzeyi duyurusu atlandı. Kulaklık bağlantısını kontrol edin."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Оголошення рівня звуку пропущено, бо воно могло потрапити в запис."
+            "value" : "Оголошення рівня звуку пропущено. Перевірте підключення навушників."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "آواز ریکارڈ ہو سکتی تھی، اس لیے آواز کی سطح کا ایک اعلان چھوڑ دیا گیا۔"
+            "value" : "آواز کی سطح کا اعلان چھوڑ دیا گیا۔ ہیڈفون کا کنکشن چیک کریں۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Đã bỏ qua một thông báo mức âm thanh vì lời thông báo có thể lọt vào bản ghi."
+            "value" : "Đã bỏ qua thông báo mức âm thanh. Kiểm tra kết nối tai nghe."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "为避免将播报声录入，已跳过一次电平播报。"
+            "value" : "已跳过电平播报。请检查耳机连接。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "為避免錄到播報聲，已略過一次音量播報。"
+            "value" : "已略過音量播報。請檢查耳機連線。"
           }
         }
       }

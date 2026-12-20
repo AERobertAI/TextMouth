@@ -413,13 +413,13 @@ enum RecordingWording {
     /// The route needed for the phone to post a level, and the limit once VoiceOver has it.
     static var announceLevelPhoneHint: String {
         // Translators: Hint for automatic microphone levels on iPhone. Keep headphones connected because speakers can be recorded.
-        InterfaceText.line("recording.announceLevelPhoneHint", "Use wired headphones or AirPods with high-quality recording for VoiceOver to announce levels. Keep them connected until speech ends.")
+        InterfaceText.line("recording.announceLevelPhoneHint", "Keep headphones connected until speech ends. Announcements over speakers can be recorded.")
     }
 
     /// A skipped reading is explained once the microphone has stopped.
     static var levelSkipped: String {
         // Translators: iPhone recording status after skipping a microphone level announcement to keep speech out of the recording.
-        InterfaceText.line("recording.levelSkipped", "A level announcement was skipped because the sound could be recorded.")
+        InterfaceText.line("recording.levelSkipped", "Level announcement skipped. Check your headphone connection.")
     }
 
     /// The stepper choosing how often.

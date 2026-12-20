@@ -91,6 +91,16 @@ final class PhoneRecordingTests: XCTestCase {
         }
     }
 
+    /// Keep the warning about speakers and queued speech available on
+    /// the switch, and give the skipped reading a short remedy of its own.
+    func testPhoneLevelWarnings() {
+        XCTAssertEqual(
+            RecordingWording.announceLevelPhoneHint,
+            "Keep headphones connected until speech ends. Announcements over speakers can be recorded."
+        )
+        XCTAssertEqual(RecordingWording.levelSkipped, "Level announcement skipped. Check your headphone connection.")
+    }
+
     /// No backlog behind VoiceOver, no interruption and no fallback speech.
     /// A disconnect after a successful reading disallows the next one.
     func testLevelsFollowVoiceOverAndTheCurrentOutput() {
