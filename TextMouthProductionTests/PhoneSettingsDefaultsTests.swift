@@ -61,15 +61,24 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
         }
         config.config.keepsOriginalOfConvertedAudio = false
         config.config.moveToTrashInsteadOfDeleting = false
-        let snapshot = PhoneConvertedOriginals(library: Library(books: [book]))
-        let measured = try await snapshot.bytes()
+        // A cloud placeholder is metadata. Even two rows naming the
+        // same package must count its locally allocated audio only once.
+        let placeholder = original.deletingLastPathComponent().appendingPathComponent(".Away.wav.icloud")
+        try Data(repeating: 3, count: 16384).write(to: placeholder)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        let snapshot = PhoneConvertedOriginals(library: library, cloudRevision: 0)
+        let measured = try await snapshot.bytes(in: [book, book])
         XCTAssertEqual(measured, expected)
         var replacement = book
         replacement.md5Hash = "b"
-        XCTAssertNotEqual(snapshot, PhoneConvertedOriginals(library: Library(books: [replacement])))
+        library.library = Library(books: [replacement])
+        let replaced = PhoneConvertedOriginals(library: library, cloudRevision: 0)
+        XCTAssertNotEqual(snapshot, replaced)
+        XCTAssertNotEqual(replaced, PhoneConvertedOriginals(library: library, cloudRevision: 1))
         try FileImportService.deleteBookPackage(book)
         XCTAssertFalse(FileManager.default.fileExists(atPath: original.path))
-        let after = try await snapshot.bytes()
+        let after = try await snapshot.bytes(in: [book])
         XCTAssertEqual(after, 0)
     }
 

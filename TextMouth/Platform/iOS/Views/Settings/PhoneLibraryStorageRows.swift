@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import TextMouthBase
 
@@ -164,18 +165,24 @@ struct PhoneLibraryMaintenance: View {
 struct PhoneConvertedOriginalSpace: View {
     @ObservedObject var library: LibraryViewModel
     @State private var size: String?
+    @State private var cloudRevision = 0
 
     var body: some View {
-        let originals = PhoneConvertedOriginals(library: library.library)
+        let originals = PhoneConvertedOriginals(library: library, cloudRevision: cloudRevision)
         let label = ConvertedOriginalWording.spaceOnPhone
         let value = size ?? "…"
         PhoneValueRow(name: label, value: value)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(label)
             .accessibilityValue(value)
+            // Coalesce transfer updates. Recount once downloads settle, even
+            // when sync filled or evicted a package in place.
+            .onReceive(BookCloudStates.shared.objectWillChange.debounce(for: .milliseconds(500), scheduler: RunLoop.main)) {
+                cloudRevision &+= 1
+            }
             .task(id: originals, priority: .utility) {
                 size = nil
-                guard let bytes = try? await originals.bytes(), !Task.isCancelled else { return }
+                guard let bytes = try? await originals.bytes(in: library.library.books), !Task.isCancelled else { return }
                 size = ImportProgressWording.size(bytes)
             }
     }

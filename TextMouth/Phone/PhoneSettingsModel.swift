@@ -830,44 +830,44 @@ enum PhoneSettingsModel {
     }
 }
 
-/// A snapshot for the Storage row. Recount when an audio package changes,
-/// including a replacement with the same book ID, but never as playback advances.
+/// The Storage row's task identity. Reading the existing list revision is
+/// constant time even during playback in a large library. A cloud download
+/// can change what is here without changing the book's row at all.
 struct PhoneConvertedOriginals: Equatable, Sendable {
-    private struct Package: Equatable, Sendable {
-        let location: Book.FileLocation
-        let hash: String
-        let added: Date
-    }
-
     private let root: URL
-    private let packages: [Package]
+    private let listRevision: Int
+    private let cloudRevision: Int
 
-    /// Only library audio imports can retain conversion sources. Feed downloads
-    /// and unrecognised paths have no place in this count.
-    init(library: Library, root: URL = TextMouthPaths.root) {
+    /// The list cache tracks moves, replacements and additions, but ignores
+    /// changes to the reader's position.
+    @MainActor
+    init(library: LibraryViewModel, cloudRevision: Int, root: URL = TextMouthPaths.root) {
         self.root = root
-        packages = library.libraryBooks.compactMap { book in
-            guard book.format.isAudio, FileImportService.namesManagedPackage(book) else { return nil }
-            return Package(location: book.fileLocation, hash: book.md5Hash, added: book.dateAdded)
-        }
+        self.listRevision = library.listCache.listRevision
+        self.cloudRevision = cloudRevision
     }
 
-    /// Walk only the hidden originals directories off the UI thread. Count local
-    /// allocated bytes, never open audio or follow links into another package.
+    /// Take a copy-on-write snapshot of the books only when the task runs.
+    /// Filter and walk on the worker, never opening audio or following links.
     @concurrent
-    func bytes() async throws -> Int64 {
+    func bytes(in books: [Book]) async throws -> Int64 {
         try DatalessFiles.withoutDownloading {
             var total: Int64 = 0
             var seen = Set<URL>()
             let base = root.resolvingSymlinksInPath()
             let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey, .totalFileAllocatedSizeKey]
-            for package in packages {
+            let properties = Array(keys)
+            for book in books {
                 try Task.checkCancellation()
-                let folder = package.location.packageDirectory(inDataDirectory: base)
+                guard !book.isFeedItem, book.format.isAudio, FileImportService.namesManagedPackage(book) else { continue }
+                let folder = book.fileLocation.packageDirectory(inDataDirectory: base)
                     .appendingPathComponent(ImportAudioConverter.keptOriginalsFolderName, isDirectory: true)
                 guard seen.insert(folder).inserted, FileManager.default.fileExists(atPath: folder.path),
                       folder.resolvingSymlinksInPath().path == folder.path,
-                      let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: Array(keys))
+                      // As in Export, omit hidden metadata, including iCloud stand-ins.
+                      let files = FileManager.default.enumerator(
+                          at: folder, includingPropertiesForKeys: properties, options: .skipsHiddenFiles
+                      )
                 else { continue }
                 for case let file as URL in files {
                     try Task.checkCancellation()
