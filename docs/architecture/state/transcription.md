@@ -256,11 +256,9 @@ A folder of captions alone supplies books in Finder order, but a track at any de
 ### Standalone caption text
 <!-- id: standalone-caption-text; keys: webVTT, subRip, rolling captions, cue; src: TextMouth/Parsers/TimedTextReader.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TranscriptPairing.swift, TextMouth/Phone/PhoneImportCopy.swift -->
 
-`readCaptionHeader` reads complete lines in the first 4096 bytes, stopping at a blank line or the first timing line.
-It takes a nonempty Title of up to 256 characters and a Language accepted by `ExportBookDetails.languageTag`.
-A recognized language suffix supplies a fallback language and comes off a filename-derived title.
-`TimedTextReader.bookMarkdown` uses the chosen text encoding and escapes literal Markdown.
-It compares up to three leading lines with the previous display, retaining changes of speaker.
+`readCaptionHeader` scans up to 4096 bytes before a blank line or timing line for Title (1 to 256 characters) and Language (`ExportBookDetails.languageTag`).
+A language suffix supplies the fallback language and drops out of the title.
+`TimedTextReader.bookMarkdown` escapes Markdown and checks up to three repeated lines, keeping speaker changes.
 Long paragraphs split at a sentence boundary, a space or finally a character boundary.
 Attached transcripts retain repetitions and times.
 
