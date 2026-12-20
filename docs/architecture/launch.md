@@ -54,6 +54,7 @@ Loading reads library.json and every feed's own index, the feeds' rows onto the 
 - stale file paths are fixed;
 - legacy books move into packages;
 - packages that two books shared are separated;
+- a package found after an interrupted folder move can supply its row's new location (`PACKAGE_FOLLOWED`);
 - misplaced packages move into their folders;
 - packages missing from the index are adopted;
   - one whose record names the ID of a book the library lists is left as it is, unadopted and unwritten, as the old copy Replace Existing sent to the Trash is once Finder puts it back, with one ORPHAN_ID_LISTED line (ST04, in [Imports: duplicates](state/imports-duplicates.md));

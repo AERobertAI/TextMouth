@@ -275,3 +275,14 @@ Export on the iPhone (FR31, phase 1) is the shared `BookExportModel` under a she
     The iPhone reads other braille books itself, a Mac's `mac:<file>` with the pack's table of that name (see [The translator on the iPhone](state/imports-braille-tables.md#the-translator-on-the-iphone)).
 - A folder, ZIP, or playlist leaves out a file named like one only FFmpeg reads whose bytes are of none, with the Mac's notice (`FFmpegImportWording.tracksLeftOutNotice`), and refuses what is left that needs converting.
   The iPhone's converter is never missing, so it leaves out no file for that.
+
+## The index recovery sheet
+<!-- id: phone-index-recovery-sheet; keys: Recovery Options, Last attempt, Continue Reading; src: TextMouth/Phone/PhoneIndexRecovery.swift, TextMouth/Platform/iOS/App/PhoneRootView.swift, TextMouth/Views/Library/LibraryIndexRecoveryViews.swift, TextMouth/Phone/PhoneAppModel.swift -->
+
+`PhoneIndexRecoveryPresenter` presents the shared sheet over the root.
+The phone names files without paths and omits Quit and Show Saved Copy in Finder.
+iOS chooses opening focus.
+A failed retry focuses Last attempt, a success the result.
+Rebuild asks again because someone moving by buttons can miss the warning.
+Continue Reading, a scrub or a swipe down leaves the Library banner available.
+`indexRecoverySheetClosed` releases a waiting reader only after dismissal so its title and focus cannot interrupt recovery.

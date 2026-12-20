@@ -68,15 +68,15 @@ It names those books, so that a launch after a crash takes their newer positions
 <!-- id: library-json-unreadable-copies-rebuild; keys: Recovery Options, damaged index, corrupt library.json, quarantine; src: TextMouth/Services/LibraryIndexQuarantine.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/Views/Library/LibraryIndexRecoveryViews.swift, TextMouth/Services/LibraryLoadResult.swift -->
 
 library.json.unreadable- followed by a date and time: a preserved copy of an index that could not be read.
-When library.json cannot be read, TextMouth never overwrites it, and both apps offer Try Again and Rebuild Library Index, which rebuilds the index from the books on disk.
+If TextMouth can't read library.json, it offers Try Again and Rebuild Library Index on both devices.
+Rebuild Library Index saves a copy of the unreadable file before replacing it.
 The Mac offers them under Recovery Options… in the Library window, the iPhone as it opens and under Recovery Options… at the top of the Library.
-Rebuild Library Index keeps your reading list and the sort settings of your folders and views: those TextMouth held when the index became unreadable, or else those it can still read in the unreadable file itself, each on its own.
-When nothing gives one, as when the file was cut short, the Rebuild choice says so, and so does its result, as in "TextMouth could not read the reading list or the sort settings in the previous index.", as does Try Again when the unreadable file has gone and it saves the rebuilt library instead.
-The preserved copy keeps them.
-With sync on, a reading list that neither gives comes from this device's last sync, without its episodes and articles, and the Rebuild choice and its result say so.
-Your folders stay the ones sync knows, so your other devices keep their reading list and their folders.
-Your folders keep their Folder Settings the same way, and each podcast and article feed keeps its folder.
-When the folders can't be read either, as in a file cut short, and sync is off, each feed's row says "Folder missing", and nothing downloads, until you choose the feed's folder again in Feed Info.
+TextMouth first looks for your Reading List, sort settings and folders in the library it had open, then in what it can read of the damaged file.
+A folder recovered this way keeps its Folder Settings and its link to a feed.
+With sync on, TextMouth can also match folders by name and path to the ones this device last synced.
+If it needs to restore the Reading List from sync, it gets the books back without the episodes and articles.
+The Rebuild choice and the result tell you when this happens, or when the list or sort settings could not be read.
+If a feed says "Folder missing", choose its folder again in Feed Info so downloads can resume.
 
 ### Older TextMouths find the index unreadable
 <!-- id: older-textmouths-find-index-unreadable; keys: older version, downgrade, compatibility, new format names; src: TextMouth/Models/Library.swift, TextMouth/Services/LibraryPersistenceService.swift -->

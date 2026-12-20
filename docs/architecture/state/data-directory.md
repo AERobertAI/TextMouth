@@ -118,8 +118,6 @@ Its location, and moving it.
 ## Whether the data directory is available
 <!-- id: whether-data-directory-available; keys: Library Not Available, Try Again, unmounted volume, cloud sync, iCloud, bookmark, Use Default Location; src: TextMouth/Services/DataDirectoryAvailability.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/ViewModels/LibraryViewModel+LibraryFetch.swift, TextMouth/ViewModels/LibraryViewModel+LaunchFiles.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/LibraryFileFetch.swift, TextMouth/Services/BookCloudStorageService.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Services/ConfigService.swift, TextMouth/Services/ReadingStatsService.swift, TextMouth/Services/TextSubstitutionService.swift, TextMouth/Services/Feeds/FeedStore.swift, TextMouth/Models/CloudStorageContract.swift, TextMouth/Views/Library/DataDirectoryUnavailableView.swift, TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/Views/ContentView.swift, TextMouth/Services/InterfaceTextOverrides.swift -->
 
-Its availability: whether the data directory can be used.
-
 - Owner: LibraryViewModel.dataDirectoryUnavailability, the reason it can't (DataDirectoryUnavailability), nil while it can, and DataDirectoryGate, the data directories found unavailable, kept by path, which every writer of the data directory consults.
 - Who may write it: only the library model's data-directory functions, in LibraryViewModel.swift.
   checkDataDirectory runs DataDirectoryCheck, which reads metadata only, inside DatalessFiles.withoutDownloading:
@@ -128,7 +126,8 @@ Its availability: whether the data directory can be used.
   - when the volume holding the data directory is unmounted (volumeDidUnmount, from the workspace's notifications);
   - and when a write found a custom data directory's folder missing (dataDirectoryWriteFoundFolderMissing, which LibraryPersistenceService posts through DataDirectoryEvents).
 
-  The default location is always available, and created when missing.
+  On iPhone, an unreadable identity marker before first unlock can make even the default location unavailable.
+  `openLibraryIfItIsBack` checks again on activation to avoid treating protected files as missing.
   A custom one must be a readable folder holding this library: an identity marker naming the identity this Mac expects or, for a library given none yet, a library index.
   When its path is missing, its bookmark may find the library under another path, never in a Trash, which then becomes the data directory.
   The library index, the identity marker, the Feeds folder, and each feed's folder and index (DataDirectoryCheck.assessLibrary(in:itemStatus:), through feedIndexFiles(in:), FR11), when only in the cloud, are asked of the sync service.
@@ -233,8 +232,6 @@ Files several Macs write: reading_stats.json and substitutions.json, which TextM
 
 ## This Mac's own folders
 <!-- id: this-mac-own-folders; keys: Application Support, Caches, machine-local, scratch folders, not synced; src: TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/ImportScratchSpace.swift, TextMouth/Services/ImportStaging.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/AudioEditing/AudioEditComposition.swift, TextMouth/Services/AudioEditing/AudioEditCaches.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Base/TextMouthRuntime.swift, TextMouth/Services/ReaderWorkingCopy.swift, TextMouth/Services/KeptBooks.swift, TextMouth/Services/ReadingTextCache.swift, TextMouth/Services/RecordingService.swift, TextMouth/Services/MigrationStagingLeftovers.swift, TextMouth/Services/Feeds/FeedStore.swift, TextMouth/Services/FormattedText/FormattedBookSource.swift -->
-
-This Mac's own folders.
 
 - Owner: MachineLocalPaths:
   - ~/Library/Logs/TextMouth, where the logs go when Storage settings choose this Mac and while the data directory can't take them (see [The diagnostic logs](logs.md)),
