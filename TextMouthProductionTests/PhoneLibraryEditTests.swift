@@ -660,7 +660,12 @@ extension PhoneLibraryEditTests {
             )
         })
         XCTAssertEqual(try Data(contentsOf: file), Data("Edited text".utf8))
-        XCTAssertTrue(try store.entries().isEmpty)
+        let occupied = try XCTUnwrap(store.entries().first)
+        XCTAssertNil(occupied.record)
+        XCTAssertTrue(FileManager.default.fileExists(
+            atPath: store.folder(occupied.id).appendingPathComponent(book.tmbDirectoryName).path
+        ))
+        try store.erase(occupied.id)
         try FileManager.default.removeItem(at: file)
         let package = book.packageDirectory(inDataDirectory: store.root)
         let pointer = StorePointer(formatVersion: SyncFormats.currentVersion, storeID: UUID(),
@@ -903,5 +908,32 @@ extension PhoneLibraryEditTests {
         guard case .loaded(let saved) = LibraryPersistenceService.load() else { return XCTFail("Missing index") }
         XCTAssertEqual(saved.books.first?.readingPosition?.characterOffset, 7)
         XCTAssertEqual(saved.books.count, 1)
+    }
+}
+
+extension PhoneLibraryEditTests {
+    /// A busy second book must not go with the folder. The first book
+    /// stays recoverable and follows the old folder's ID through a rename.
+    func testPartialFolderRemovalKeepsBusyBookAndFolder() throws {
+        let (store, book, folder) = try removalFixture(current: true)
+        var busy = PhoneLibraryFixture.book("Notes", in: folder.name)
+        busy.tmbDirectoryName = "notes.tmb"
+        busy.filePath = busy.tmbDirectory.appendingPathComponent("notes.txt").path
+        try FileManager.default.createDirectory(at: busy.tmbDirectory, withIntermediateDirectories: false)
+        let host = PhoneLibraryFixture.model(books: [book, busy], folders: [folder])
+        host.recentlyDeleted = RecentlyDeletedBooks()
+        host.audioEditActivity.beginUse(of: busy.id)
+        defer { host.audioEditActivity.endUse(of: busy.id) }
+        host.removeFolderAndEverything(folder)
+        XCTAssertEqual(host.library.books, [busy])
+        XCTAssertEqual(host.library.folders, [folder])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: busy.tmbDirectory.path))
+        let entry = try XCTUnwrap(store.entries().first)
+        XCTAssertEqual(entry.record?.book.id, book.id)
+        let renamed = BookFolder(id: folder.id, name: "Trips")
+        var index = Library(folders: [renamed])
+        let recovered = try XCTUnwrap(store.recover(entry.id, into: &index))
+        XCTAssertEqual(recovered.folderPath, "Trips")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: recovered.filePath))
     }
 }

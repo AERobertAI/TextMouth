@@ -25,6 +25,12 @@ enum BookRetention: Int, CaseIterable, Codable {
 /// Only the iPhone installs this store. Tests can give it a sandbox root.
 struct RecentlyDeleted {
     let root: URL
+
+    /// Use the same root for validation, the rename and any replay.
+    init(root: URL) {
+        self.root = root
+    }
+
     private var library: URL { root.appendingPathComponent(TextMouthPaths.libraryFolderName, isDirectory: true) }
     var directory: URL { root.appendingPathComponent("RecentlyDeleted", isDirectory: true) }
 
@@ -104,8 +110,10 @@ struct RecentlyDeleted {
             try write(JSONEncoder().encode(record), entry.appendingPathComponent(Self.pending))
             try move(source, entry.appendingPathComponent(book.tmbDirectoryName))
         } catch {
-            // The rename didn't happen. Only metadata we just made can be here.
-            try? files.removeItem(at: entry)
+            // Never recursively remove a target after a failed rename.
+            // If something else took the destination, leave it visible.
+            try? files.removeItem(at: entry.appendingPathComponent(Self.pending))
+            try? removeEmpty(entry)
             throw error
         }
         return id

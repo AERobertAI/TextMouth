@@ -12,6 +12,7 @@ final class RecentlyDeletedBooks: ObservableObject {
     var isOpen = false
     private var generation = 0
     private var lastSweep: Date?
+    private var sweepRequested = false
     /// During a merge another task can be writing a placeholder before
     /// its row appears. Never install a recovered package underneath it.
     var incoming = Set<UUID>()
@@ -39,16 +40,22 @@ final class RecentlyDeletedBooks: ObservableObject {
     /// Read file sizes off the main thread. Recheck presentation *after*
     /// the await. A stale scan never gets to erase anything.
     func refresh(sweep: Bool = false) {
+        // A sync can remove many books in a single turn. Scan once after
+        // that turn, carrying any launch sweep through to the latest task.
+        sweepRequested = sweepRequested || sweep
         generation += 1
         let token = generation
         let disk = store
         Task {
+            guard token == generation else { return }
             do {
                 var rows = try await OffMainWork.runThrowing { try disk.entries() }
                 guard generation == token else { return }
                 let now = Date()
                 problem = nil
-                if sweep, maySweep(at: now) {
+                let checkDates = sweepRequested
+                sweepRequested = false
+                if checkDates, maySweep(at: now) {
                     for row in rows where row.record?.daysLeft(at: now) == 0 {
                         do { try disk.erase(row.id, expiredAt: now) }
                         catch { problem = error.localizedDescription }
@@ -69,11 +76,18 @@ extension LibraryViewModel {
     /// Both the folder loop and all single and multiple removals use this
     /// boundary. The phone keeps packages, including cloud placeholders.
     func takePackage(_ book: Book, pending: inout [UUID]) throws {
-        guard let bin = recentlyDeleted, !book.isFeedItem else {
+        guard let bin = recentlyDeleted else {
+            // Even a missing phone model must never fall back to unlink.
+            guard !ThisDevice.isPhone else { throw CocoaError(.fileWriteUnknown) }
             try FileImportService.deleteBookPackage(book)
             return
         }
-        guard !LibraryPersistenceService.areIndexWritesSuspended else { throw CocoaError(.fileWriteNoPermission) }
+        guard !book.isFeedItem, !LibraryPersistenceService.areIndexWritesSuspended else {
+            throw CocoaError(.fileWriteNoPermission)
+        }
+        // A reader closes first. A download, render or transcription that
+        // still owns the package must finish before we can move it.
+        guard !isBookBusyForSync(book.id) else { throw POSIXError(.EBUSY) }
         let folderID = library.folders.first { $0.fullPath == book.folderPath }?.id
         LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
         let id = try bin.store.put(book, folderID: folderID, retention: RecentlyDeletedBooks.retention)
