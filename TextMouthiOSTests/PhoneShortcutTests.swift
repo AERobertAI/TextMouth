@@ -5,6 +5,14 @@ import XCTest
 /// Hardware key translation, dispatch and availability in the iPhone bundle.
 @MainActor
 final class PhoneShortcutTests: XCTestCase {
+    /// Help has a dedicated chord that cannot be stolen by a recorded key.
+    func testHelpRequiresExplicitCommand() {
+        XCTAssertEqual(PhoneShortcuts.help, KeyBinding(key: "/", command: true))
+        XCTAssertFalse(PhoneShortcuts.admits(PhoneShortcuts.help))
+        XCTAssertFalse(PhoneShortcuts.admits(PhoneShortcuts.help.asDoublePress(true)))
+        XCTAssertNil(KeyBinding.phoneKey(.keyboardLeftGUI, characters: "", flags: [.command]))
+    }
+
     /// Keep the reader's sheets on their own controls and the Library's
     /// selection commands on the row's rotor. Never dispatch through both.
     func testScreensAndControls() {

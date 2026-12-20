@@ -33,9 +33,12 @@ struct PhoneShortcuts {
         }
     }
 
+    /// Holding Command belongs to the system, even during a long pause.
+    static let help = KeyBinding(key: "/", command: true)
+
     /// Never advertise a chord reserved here for VoiceOver or Search.
     static func admits(_ key: KeyBinding) -> Bool {
-        key.phoneInput != nil && !(key.control && key.option)
+        key.stroke != help && key.phoneInput != nil && !(key.control && key.option)
             && !(key.command && ["space", "tab"].contains(key.key))
     }
 
@@ -140,7 +143,10 @@ final class PhoneShortcutHost: UIView {
             extra.shift = true
             return (action, extra)
         }
-        return (entries + extras).compactMap { action, key in
+        let help = PhoneShortcuts.help
+        let list = UIKeyCommand(title: SettingsWording.shortcutsTab, action: #selector(MagicTapWindow.runShortcut(_:)),
+                                input: help.key, modifierFlags: help.phoneFlags, propertyList: help.configText)
+        return [list] + (entries + extras).compactMap { action, key in
             guard let input = key.phoneInput, seen.insert(key.stroke).inserted else { return nil }
             let command = UIKeyCommand(title: action.title, action: #selector(MagicTapWindow.runShortcut(_:)),
                                        input: input, modifierFlags: key.phoneFlags, propertyList: key.stroke.configText)
@@ -155,7 +161,13 @@ final class PhoneShortcutHost: UIView {
     /// event monitor or sending commands to other screens via notifications.
     @discardableResult
     func press(_ key: KeyBinding) -> Bool {
-        guard acceptsKeys, PhoneShortcuts.admits(key), let shortcuts else { return false }
+        guard acceptsKeys, let shortcuts else { return false }
+        if key == PhoneShortcuts.help {
+            dispatcher = nil
+            showList?()
+            return true
+        }
+        guard PhoneShortcuts.admits(key) else { return false }
         // A space joining words in a title wins over the Library's Play.
         if key == KeyBinding(key: "space"), shortcuts.typeTitle?(" ") == true { return true }
         let manager = Self.manager
@@ -212,8 +224,8 @@ private struct PhoneShortcutBridge: UIViewRepresentable {
     }
 }
 
-/// UIKit documents the overlay for iPad. Give iPhone a list that stays
-/// open after releasing Command so VoiceOver and braille can read it.
+/// The explicit help command leaves playback and accessibility focus to
+/// the system. Closing the sheet makes no new focus request.
 private struct PhoneShortcutList: View {
     let shortcuts: PhoneShortcuts
     @Environment(\.dismiss) private var dismiss
@@ -240,7 +252,12 @@ private struct PhoneShortcutList: View {
                 }
             }
             .navigationTitle(SettingsWording.shortcutsTab)
-            .toolbar { PhoneSheetButton(title: PhoneAppWording.close) { dismiss() } }
+            .toolbar {
+                ToolbarItem(placement: PhoneSheetButtonPlacement.placement) {
+                    PhoneActionButton(title: PhoneAppWording.close) { dismiss() }
+                        .keyboardShortcut(.cancelAction)
+                }
+            }
             .accessibilityAction(.escape) { dismiss() }
         }
     }
@@ -253,7 +270,10 @@ private struct PhoneShortcutModifier: ViewModifier {
 
     /// Background registration leaves the screen's accessibility order alone.
     func body(content: Content) -> some View {
-        content.background(PhoneShortcutBridge(shortcuts: shortcuts) { showing = true })
+        content.background(PhoneShortcutBridge(shortcuts: shortcuts) {
+            guard !showing else { return }
+            showing = true
+        })
             .sheet(isPresented: $showing) { PhoneShortcutList(shortcuts: shortcuts) }
     }
 }
