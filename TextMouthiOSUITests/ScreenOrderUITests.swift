@@ -126,7 +126,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             "Rewind on resume unit",
             "Text",
             "End of book behavior",
-            "Close sleep timer sheet after setting a timer", "Shake to restart the timer",
+            "Close sleep timer sheet after setting a timer", "Shake to restart the timer", "Enable restart-timer gesture",
             "Move VoiceOver to the spoken paragraph", "Highlight each word", "Play from VoiceOver's place",
             "Ask before opening web links", "Use the book's style",
             "Book content height", "Hide skip buttons from VoiceOver",

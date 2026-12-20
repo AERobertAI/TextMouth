@@ -30,6 +30,27 @@ final class PhoneReaderControlsTests: XCTestCase {
         XCTAssertEqual(PhoneReaderControl.grid().last, .showTextAs)
     }
 
+    /// Book Actions offers Move to Library… (FR101) once for an episode or
+    /// an article in its feed, under the name its row gives it, after the
+    /// commands for the audio or the text; and no more once the book is the
+    /// library's own.
+    func testBookActionsOffersTheFeedMoveUntilTheBookIsInTheLibrary() {
+        let move = PhoneBookActionCommand.moveToLibrary
+        XCTAssertEqual(move.title, "Move to Library…")
+        for format in [BookFormat.audio, .txt] {
+            var book = Book(
+                title: "Transit", format: format, filePath: "/nowhere/Transit.tmb/item", md5Hash: "transit",
+                tmbDirectoryName: "Transit.tmb", feedLink: FeedBookLink(feedID: UUID(), itemID: "guid:transit")
+            )
+            XCTAssertEqual(move.title, FeedWording.title(of: .moveToLibrary, isArticle: !format.isAudio))
+            let others: [PhoneBookActionCommand] = format.isAudio ? [.transcribe, .attachTranscript] : [.goToSpokenPassage]
+            XCTAssertEqual(PhoneBookActionCommand.commands(for: book), others + [move])
+            XCTAssertNil(move.audioCommand(for: book))
+            book.feedLink = nil
+            XCTAssertFalse(PhoneBookActionCommand.commands(for: book).contains(move))
+        }
+    }
+
     // MARK: - Next and Previous in Folder and in Reading List (FR88)
 
     /// A book read from the Reading List has the list's two moves on its

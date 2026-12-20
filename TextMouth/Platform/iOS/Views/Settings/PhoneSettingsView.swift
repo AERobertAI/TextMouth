@@ -4,6 +4,8 @@ import TextMouthBase
 
 /// The Mac's words, which the Voice rows read.
 private typealias Words = PhoneSettingsVocabulary
+/// The words of the restart gesture, the Mac's Miscellaneous tab's own (FR98).
+private typealias GestureWords = MiscellaneousSettingsWording
 
 /// The iPhone's Settings screen: a pushed `Form`, in the spec's order and
 /// words, with fewer settings than the Mac and the same words for each. Each
@@ -251,6 +253,7 @@ struct PhoneSettingsView: View {
             stepperRow(.fadeOutDuration, value: noted($settings.sleepFadeOutDuration))
             switchRow(.closeSleepTimerSheet, isOn: noted($settings.sleepTimerAutoClose))
             switchRow(.shakeToRestartTimer, isOn: shakeRestartsSleepTimer)
+            restartGestureRows
         case .times:
             switchRow(.includeSpeedWithTimes, isOn: noted($settings.includeSpeedWithTimes))
         case .pages:
@@ -378,6 +381,52 @@ struct PhoneSettingsView: View {
     /// rule).
     private func caption(_ words: String) -> some View {
         readableCaption(words).accessibilityHidden(true)
+    }
+
+    /// The restart gesture (FR98), the Mac's editor in the Mac's order and words: its heading; its switch, which keeps its
+    /// place, and VoiceOver's focus, as the rows below it come and go; and, while it is on, each step of the pattern with
+    /// its Remove button, Add step, the whole pattern in words, and the time window. The steps are choices, as every
+    /// choice of Settings is, and the two buttons rows of their own, so each is one flick away at any text size.
+    @ViewBuilder private var restartGestureRows: some View {
+        Text(GestureWords.restartGestureHeader).phonePrimaryText().accessibilityAddTraits(.isHeader)
+        switchRow(
+            PhoneSettingsSwitch(title: GestureWords.restartGestureTitle, hint: GestureWords.restartGestureHint),
+            isOn: noted($settings.restartTimerGestureEnabled)
+        )
+        readableCaption(GestureWords.restartGestureExplanation)
+        if settings.restartTimerGestureEnabled {
+            let editor = gesturePattern
+            Text(GestureWords.patternHeading).phonePrimaryText().accessibilityAddTraits(.isHeader)
+            readableCaption(GestureWords.patternExplanation)
+            ForEach(Array(editor.pattern.enumerated()), id: \.offset) { index, event in
+                choiceRow(.gestureStep(index), value: event.displayName)
+                PhoneActionButton(title: GestureWords.removeStepLabel(index + 1), role: .destructive) {
+                    stepsChanged(.removing(index, from: editor))
+                }
+                .disabled(!editor.canRemoveStep)
+            }
+            let add = PhoneSettingsRow.addGestureStep
+            PhoneActionButton(title: add.title) { stepsChanged(.adding(to: editor)) }
+                .disabled(!editor.canAddStep)
+                .accessibilityLabel(add.label)
+                .accessibilityHint(add.hint ?? "")
+                .accessibilityFocused($focusedRow, equals: add)
+                .id(add)
+            readableCaption(editor.summary)
+            sliderRow(.gestureWindow, value: noted($settings.restartTimerGestureWindow))
+        }
+    }
+
+    /// A step was added or removed: focus goes to the row `change` names, if it names one, and the pattern as it is now is
+    /// heard, as a deleted text rule's words are.
+    private func stepsChanged(_ change: PhoneGestureStepChange) {
+        if let row = change.focus { returnFocus(to: row) }
+        PhoneTextRulesModel.sayOnceFocusIsBack([change.words])
+    }
+
+    /// The pattern the rows and a step's sheet change, which the open reader's media controls follow at once, as on the Mac.
+    private var gesturePattern: GesturePattern {
+        GesturePattern(patternString: noted($settings.restartTimerGesturePattern))
     }
 
     // MARK: - Feeds (FR53, phases F2 and F3)
@@ -572,6 +621,14 @@ struct PhoneSettingsView: View {
             }
         case .textNavigationUnit, .audioNavigationUnit:
             PhoneSkipSettingsSheet(row: row, changeCount: $changeCount)
+        case .gestureStep(let index):
+            let step = gesturePattern.bindingForStep(index)
+            PhoneChoiceSheet(
+                title: row.title,
+                choices: MediaGestureDetector.EventType.allCases.map { PhoneChoice(id: $0, label: $0.displayName) },
+                selected: step.wrappedValue
+            ) { step.wrappedValue = $0 }
+            .environment(\.systemFocusOnArrival, true)
         case .rewindTo:
             PhoneChoiceSheet(
                 title: row.title,
@@ -641,8 +698,9 @@ struct PhoneSettingsView: View {
             if let logsFile {
                 PhoneShareSheet(files: [logsFile]) { openRow = nil }
             }
-        case .readingStatistics, .exportInterfaceText:
-            // Pushed, or presented by the system's file exporter (`.fileExporter` below): never a sheet of this screen's.
+        case .readingStatistics, .exportInterfaceText, .addGestureStep:
+            // Pushed, presented by the system's file exporter (`.fileExporter` below), or done in place: never a sheet of
+            // this screen's.
             EmptyView()
         }
     }

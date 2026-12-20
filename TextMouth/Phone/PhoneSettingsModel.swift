@@ -99,6 +99,10 @@ enum PhoneSettingsRow: Hashable, Identifiable {
     case textNavigationUnit
     case audioNavigationUnit
     case rewindTo
+    /// A step of the restart gesture's pattern (FR98), by its place in it from 0, whose row says "Step 1" for the first.
+    case gestureStep(Int)
+    /// Add step, under the gesture's steps: it opens nothing, but the list grows above it, and focus must stay with it.
+    case addGestureStep
     case endOfBook
     case readingStatistics
     case interfaceLanguage
@@ -123,6 +127,8 @@ enum PhoneSettingsRow: Hashable, Identifiable {
         case .voice: return Words.voice.title
         case .textNavigationUnit: return PhoneSettingsWording.textNavigationUnit
         case .audioNavigationUnit: return PhoneSettingsWording.audioNavigationUnit
+        case .gestureStep(let index): return MiscellaneousSettingsWording.stepLabel(index + 1)
+        case .addGestureStep: return MiscellaneousSettingsWording.addStepTitle
         case .rewindTo: return Words.rewindTo.title
         case .endOfBook: return Words.whenBookEnds.title
         case .readingStatistics: return PhoneSettingsWording.readingStatistics
@@ -144,8 +150,9 @@ enum PhoneSettingsRow: Hashable, Identifiable {
         case .voice: return Words.selectVoice.title
         case .rewindTo: return Words.rewindOnResumeUnit.title
         case .endOfBook: return Words.endOfBookBehavior.title
+        case .addGestureStep: return MiscellaneousSettingsWording.addStepLabel
         case .textNavigationUnit, .audioNavigationUnit, .readingStatistics, .interfaceLanguage, .exportInterfaceText, .shareLogs,
-             .brailleTable, .brailleFileCode, .bookContentHeight, .feedItemPolicy:
+             .brailleTable, .brailleFileCode, .bookContentHeight, .feedItemPolicy, .gestureStep:
             return title
         }
     }
@@ -157,14 +164,49 @@ enum PhoneSettingsRow: Hashable, Identifiable {
         case .textNavigationUnit, .audioNavigationUnit: return PhoneSettingsWording.navigationUnitHint
         case .rewindTo: return Words.rewindToHint.title
         case .endOfBook: return Words.endOfBookHint.title
+        case .addGestureStep: return MiscellaneousSettingsWording.addStepHint
         case .shareLogs: return PhoneSettingsWording.shareLogsHint
         case .interfaceLanguage: return InterfaceLanguagePickerWording.hint
         case .brailleTable: return PhoneSettingsWording.brailleCodeHint
         case .brailleFileCode: return BrailleSettingsWording.fileCodeHint
         case .exportInterfaceText: return InterfaceTextOverridesWording.exportHint
         // The "List and download" row's hint is the sentence of the choice in force, which the screen gives it.
-        case .language, .readingStatistics, .bookContentHeight, .feedItemPolicy: return nil
+        case .language, .readingStatistics, .bookContentHeight, .feedItemPolicy, .gestureStep: return nil
         }
+    }
+}
+
+// MARK: - The Restart Gesture's Steps
+
+/// What adding or removing a step of the restart gesture's pattern leaves for
+/// VoiceOver on the iPhone (FR98). The list grows above the button pressed, or
+/// takes it away, and nothing on the screen says so by itself.
+struct PhoneGestureStepChange: Equatable {
+    /// The row VoiceOver's focus goes to, or nil where VoiceOver keeps its
+    /// place by itself. Sent to another row it reads that row, which cuts the
+    /// words off (iOS 27.2, GitHub run 50576715853).
+    let focus: PhoneSettingsRow?
+    /// The whole pattern as it is now, the line under the steps, to say once
+    /// focus has landed (`PhoneTextRulesModel.sayOnceFocusIsBack`).
+    let words: String
+
+    /// Adds a step at the end of `pattern`. Focus stays on Add step, so a
+    /// longer pattern takes one press for each step.
+    @MainActor
+    static func adding(to pattern: GesturePattern) -> PhoneGestureStepChange {
+        pattern.addStep()
+        return PhoneGestureStepChange(focus: .addGestureStep, words: pattern.summary)
+    }
+
+    /// Removes the step at `index` of `pattern`. VoiceOver stays on the button
+    /// pressed, which is now the next step's, so several steps go with one
+    /// press each. Only the last step's button goes with its step: focus then
+    /// goes to the step that is last now.
+    @MainActor
+    static func removing(_ index: Int, from pattern: GesturePattern) -> PhoneGestureStepChange {
+        pattern.removeStep(index)
+        let last = pattern.pattern.count - 1
+        return PhoneGestureStepChange(focus: index > last ? .gestureStep(last) : nil, words: pattern.summary)
     }
 }
 
@@ -316,6 +358,18 @@ struct PhoneSettingsAdjustment: Sendable {
             range: SettingsPolicy.sleepFadeOutDuration.range,
             step: 1,
             words: { PlaybackSettingsView.fadeOutText($0) }
+        )
+    }
+
+    /// "Gesture time window" (FR98): the time the restart gesture's whole sequence may take, 0.5 to 10 seconds, in the
+    /// half seconds of the Mac's slider.
+    static var gestureWindow: PhoneSettingsAdjustment {
+        PhoneSettingsAdjustment(
+            label: MiscellaneousSettingsWording.timeWindowLabel,
+            hint: MiscellaneousSettingsWording.timeWindowExplanation,
+            range: SettingsPolicy.restartTimerGestureWindow.range,
+            step: 0.5,
+            words: { CountWording.secondsToTheTenth($0) }
         )
     }
 

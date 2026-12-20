@@ -83,11 +83,10 @@ struct PhoneLibraryView: View {
     /// The Library's alert, if one shows: the removal question about a book, or why Remove Download left a book's
     /// download (FR46). One state and one alert modifier for both (`PhoneLibraryAlert`).
     @State private var alert: PhoneLibraryAlert?
-    /// The row left for a book's or a folder's screen, which focus returns to.
-    @State private var rowLeft: PhoneRowID?
-    /// The rows as they were when that row was left, for the row that takes
-    /// its place if it has gone.
-    @State private var rowsWhenLeft: [PhoneRowID] = []
+    /// The row left for a book's, a folder's, or a feed's screen, which focus
+    /// returns to, with the rows around it then, for the one that takes its
+    /// place if it has gone.
+    @State private var rowLeft: PhoneFeedFocusRequest?
     /// Whether the screen has appeared before, so a folder says its words once.
     @State private var hasAppeared = false
     /// The row a feed command was run from, until the row it takes away has gone and focus has moved to its place (FR53).
@@ -277,6 +276,10 @@ struct PhoneLibraryView: View {
         // A feed command that took its row away (Delete Download, Delete Episode…) leaves focus on the row now in its place.
         .onChange(of: rows.rowIDs) { _, now in
             feedRowsChanged(to: now)
+        }
+        // A feed's item opens its book by itself, at once or when it has downloaded: Back returns focus to its row.
+        .onReceive(model.session.showReaderRequests) { bookID in
+            readerOpened(onBook: bookID)
         }
         // Move to Library…'s sheet is the root's: once it has closed, focus follows the row it moved, which changed under it.
         .onReceive(PhoneFeedsHub.shared.moveToLibrarySheetClosings) { moved in
@@ -791,7 +794,7 @@ struct PhoneLibraryView: View {
     /// (`PhoneSession.open(_:shownAt:readingListRequests:)`, FR88).
     private func openBook(_ bookID: UUID) {
         guard let book = library.bookByID(bookID) else { return }
-        leaveRow(.book(bookID))
+        leave(rowToReturnTo(fromBook: bookID))
         guard model.session.open(book, shownAt: rows.location) != nil else { return }
         model.showReader()
     }
@@ -810,7 +813,7 @@ struct PhoneLibraryView: View {
     /// its row.
     private func openFolder(_ folderID: UUID) {
         guard let folder = libraryFolder(folderID) else { return }
-        leaveRow(.folder(folderID))
+        leave(PhoneFeedFocusRequest(row: .folder(folderID), successor: nil, oldRows: rows.rowIDs))
         model.path.append(.folder(path: folder.fullPath))
     }
 
@@ -819,12 +822,34 @@ struct PhoneLibraryView: View {
         library.library.folders.first { $0.id == folderID }
     }
 
-    /// Remembers `row` for focus to return to, with the rows around it, and
-    /// puts the keyboard down, keeping the search.
-    private func leaveRow(_ row: PhoneRowID) {
+    /// Remembers the row focus returns to, and puts the keyboard down, keeping
+    /// the search.
+    private func leave(_ row: PhoneFeedFocusRequest?) {
         rowLeft = row
-        rowsWhenLeft = rows.rowIDs
         searchFieldFocused = false
+    }
+
+    /// The row focus returns to from the reader of the book `bookID`: the
+    /// book's own, or its feed item's, whichever this screen lists by then;
+    /// nil when it lists neither now.
+    private func rowToReturnTo(fromBook bookID: UUID) -> PhoneFeedFocusRequest? {
+        let linked = library.feeds.store.item(linkedTo: bookID)
+        return .returning(
+            toBook: bookID,
+            itemRow: linked.map { .feedItem(feedID: $0.feed.id, itemID: $0.item.id) },
+            among: rows.rowIDs
+        )
+    }
+
+    /// The reader opened on the book `bookID` without a book's row being
+    /// pressed, as a feed's item opens it (`PhoneSession.showReaderRequests`):
+    /// the screen it covers remembers the book's row, when it lists one. The
+    /// Library's other screens, under that one, keep the rows they were left by.
+    private func readerOpened(onBook bookID: UUID) {
+        let covered = PhoneRoute.leavingReader(model.path).last
+        guard covered == (isFolderScreen ? .folder(path: rows.location.folderPath) : nil),
+              let row = rowToReturnTo(fromBook: bookID) else { return }
+        leave(row)
     }
 
     /// A fallback after deletion is worth repeating only while the
@@ -861,9 +886,7 @@ struct PhoneLibraryView: View {
         }
         guard let left = rowLeft else { return }
         rowLeft = nil
-        let now = rows.rowIDs
-        if let target = PhoneListFocus.row(left, in: now, fallback: nil)
-            ?? PhoneListFocus.fallback(forGone: left, oldRows: rowsWhenLeft, newRows: now, otherwise: nil) {
+        if let target = left.rowOnReturn(in: rows.rowIDs) {
             requestFocus(.row(target))
         } else if rows.continueRow != nil {
             requestFocus(.continueRow)
@@ -911,7 +934,7 @@ struct PhoneLibraryView: View {
             PhoneAnnouncer.say(FeedWording.folderMissing(title: feed.title))
             return
         }
-        leaveRow(.feed(feedID))
+        leave(PhoneFeedFocusRequest(row: .feed(feedID), successor: nil, oldRows: rows.rowIDs))
         model.path.append(.folder(path: path))
     }
 
