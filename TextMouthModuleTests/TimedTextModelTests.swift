@@ -298,6 +298,17 @@ extension TimedTextModelTests {
         XCTAssertEqual(try TimedTextReader.bookParagraphs(flash, as: .webVTT), ["this works"])
     }
 
+    /// A script without word spaces stays searchable across line and cue
+    /// breaks. Arabic words retain their spaces and questions count as sentences.
+    func testCaptionBookJoinsJapaneseAndCountsArabicQuestions() throws {
+        let japanese = "WEBVTT\n\nSTYLE\n::cue {color:red}\n\n00:00 --> 00:01\n東京\n駅で\n\n00:01 --> 00:02\n会う。\n\n00:02 --> 00:03\nはい。"
+        XCTAssertEqual(try TimedTextReader.bookParagraphs(japanese, as: .webVTT), ["東京駅で会う。はい。"])
+        let words = ["أين", "أنت؟", "متى؟", "هنا؟", "الآن؟", "نعم"]
+        let cues = words.enumerated().map { "00:0\($0.offset) --> 00:0\($0.offset + 1)\n\($0.element)" }
+        XCTAssertEqual(try TimedTextReader.bookParagraphs(cues.joined(separator: "\n\n"), as: .subRip),
+                       ["أين أنت؟ متى؟ هنا؟ الآن؟", "نعم"])
+    }
+
     /// Read a rolling display once, keeping real repetition after a gap or
     /// a speaker change. Attachment still needs each original timed cue.
     func testCaptionBookRollsLinesWithoutChangingAttachedCues() throws {

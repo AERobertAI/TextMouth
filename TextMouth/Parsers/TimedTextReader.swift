@@ -74,8 +74,37 @@ extension TimedTextReader {
             throw TimedTextError.notTimedText(format)
         }
         return TranscriptParagraphs.paragraphs(of: joinedFragments(document)).flatMap {
-            boundedParagraphs($0.map(\.text).joined(separator: " "))
+            boundedParagraphs(joined($0.map(\.text)))
         }
+    }
+
+    /// Join a physical line, cue or sentence without inserting a space
+    /// inside a Japanese or Chinese word. Hangul still uses word spaces.
+    private static func separator(between left: String, and right: some StringProtocol) -> String {
+        /// Ideographs, kana and their punctuation, including closing quotes.
+        func runsTogether(_ scalar: Unicode.Scalar) -> Bool {
+            scalar.properties.isIdeographic || (0x3000...0x30FF).contains(scalar.value)
+                || "！？，".unicodeScalars.contains(scalar)
+        }
+        guard let before = left.last?.unicodeScalars.first, let after = right.unicodeScalars.first else { return "" }
+        return runsTogether(before) && runsTogether(after) ? "" : " "
+    }
+
+    /// Keep the spaces the speaker supplied within each piece.
+    private static func joined<Parts: Sequence>(_ parts: Parts) -> String where Parts.Element: StringProtocol {
+        var text = ""
+        for part in parts {
+            let gap = separator(between: text, and: part)
+            text += gap
+            text.append(contentsOf: part)
+        }
+        return text
+    }
+
+    /// These sentence endings count toward the four-sentence break in
+    /// caption books only. The audio transcript's rules stay unchanged.
+    private static func endsCaptionSentence(_ text: String) -> Bool {
+        TimedTextCue.endsSentence(text) || text.last.map { "。！？؟".contains($0) } == true
     }
 
     /// Transcript layout puts a long cue on its own. A book can break it
@@ -114,7 +143,7 @@ extension TimedTextReader {
         guard lines.count <= 3 else { return cue.text.replacingOccurrences(of: "\n", with: " ") }
         guard let previous, cue.startMilliseconds - previous.endMilliseconds <= 100,
               previous.lastVoice == nil, cue.lastVoice == nil, previous.voice == cue.voice else {
-            return lines.joined(separator: " ")
+            return joined(lines)
         }
         let earlier = previous.text.split(separator: "\n", maxSplits: 3)
         // A brief redisplay between two rolling cues can be a single
@@ -126,10 +155,10 @@ extension TimedTextReader {
                 // A leading dash marks a turn in dialogue. Two people can
                 // say the same thing even across a change of display.
                 if lines.prefix(count).contains(where: { $0.unicodeScalars.first?.properties.isDash == true }) { break }
-                return lines.dropFirst(count).joined(separator: " ")
+                return joined(lines.dropFirst(count))
             }
         }
-        return lines.joined(separator: " ")
+        return joined(lines)
     }
 
     /// The transcript formatter counts finished sentences. Let short pieces
@@ -154,8 +183,9 @@ extension TimedTextReader {
             if let last = sentences.indices.last,
                part.startMilliseconds - sentences[last].endMilliseconds < TranscriptParagraphs.paragraphPause,
                sentences[last].text.utf16.count + 1 + part.text.utf16.count <= TranscriptParagraphs.paragraphLength,
-               !TimedTextCue.endsSentence(sentences[last].text) {
-                sentences[last].text += " " + part.text
+               !endsCaptionSentence(sentences[last].text) {
+                let gap = separator(between: sentences[last].text, and: part.text)
+                sentences[last].text += gap + part.text
                 sentences[last].endMilliseconds = max(sentences[last].endMilliseconds, part.endMilliseconds)
             } else {
                 sentences.append(.init(text: part.text, startMilliseconds: part.startMilliseconds, endMilliseconds: part.endMilliseconds))
