@@ -105,13 +105,17 @@ extension LibraryViewModel {
         // This fixes books whose folder was assigned in the UI without physically
         // moving the directory (a bug fixed in d6c6b2c but existing books need repair).
         let relocated = FileImportService.relocateMisplacedTMBPackages(library: &library, access: access, skips: skips)
-        if relocated > 0 { needsSave = true }
 
         // Adopt any .tmb packages on disk that aren't tracked in library.json.
         // This recovers books left behind by interrupted imports or crashes,
         // and discards the duplicates' copies whose questions went unanswered.
         let adopted = adoptOrphanedPackages(access: access, skips: skips)
-        if adopted > 0 { needsSave = true }
+        if adopted > 0 || relocated > 0 {
+            // A journaled package missing at the first pass can now be
+            // read at its new path. The save below clears the journal.
+            _ = adoptNewerRecordedPositions(journaled: journaled, access: access, skips: skips)
+            needsSave = true
+        }
 
         // Every folder a book lies in gets a row, and, in a library that
         // began with nothing, every folder on disk too (`adoptFolderRows`).

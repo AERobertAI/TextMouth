@@ -420,6 +420,27 @@ final class LibraryTransitionOffMainTests: XCTestCase {
         XCTAssertTrue(relaunched.library.folders.contains { $0.fullPath == destination }, "the books' folder isn't listed")
     }
 
+    /// A checkpoint can be ahead of the index when another Mac moves
+    /// the package. Launch must take that place before clearing the journal.
+    @MainActor
+    func testLaunchTakesTheCheckpointFromARecoveredPackage() throws {
+        let (model, _) = try makeShelf(bookCount: 1)
+        let book = try XCTUnwrap(model.library.books.first)
+        var reading = book
+        reading.readingPosition = ReadingPosition(chapterIndex: 0, characterOffset: 7)
+        try reading.saveBookInfoThrowing()
+        LibraryPersistenceService.saveReadingCheckpoint(Library(books: [reading]), of: book.id)
+        LibraryPersistenceService._discardPendingIndexSaveForTesting()
+        XCTAssertTrue(LibraryPersistenceService.booksWithCheckpointsAhead().contains(book.id))
+        reading.folderPath = uniqueFolder("Checkpoint")
+        try TextMouthPaths.ensureLibrarySubfolder(reading.folderPath)
+        try FileManager.default.moveItem(at: book.tmbDirectory, to: reading.tmbDirectory)
+
+        model.migrateOldBooksIfNeeded()
+
+        XCTAssertEqual(model.bookByID(book.id)?.readingPosition?.characterOffset, 7)
+    }
+
     /// Rebuild Directory also follows moved packages while the app is
     /// running. Both levels must be listed before the next launch.
     @MainActor
