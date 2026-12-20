@@ -21,7 +21,7 @@ struct PhoneFileEditorPresentations: ViewModifier {
         content
             // The editor. It is closed only by its own Save and Cancel, which asks about changes first: the binding
             // never closes it.
-            .fullScreenCover(item: editorScreen) { model in
+            .fullScreenCover(item: editorScreen, onDismiss: hub.screenDismissed) { model in
                 PhoneFileEditorView(model: model)
             }
     }

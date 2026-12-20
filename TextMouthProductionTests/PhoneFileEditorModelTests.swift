@@ -235,6 +235,10 @@ final class PhoneFileEditorModelTests: XCTestCase {
         await screen.save("One. Two.")
 
         XCTAssertNil(hub.screen)
+        XCTAssertTrue(recorder.closings.isEmpty, "The cover still owns the screen")
+        XCTAssertTrue(recorder.announcedAfterClosing.isEmpty)
+        hub.screenDismissed()
+        hub.screenDismissed()
         XCTAssertEqual(recorder.closings, [PhoneFileEditorClosing(kind: .bookText(bookID), origin: .reader)])
         XCTAssertEqual(recorder.announcedAfterClosing, ["Text updated"])
         XCTAssertEqual(recorder.announced, [])
@@ -264,6 +268,10 @@ final class PhoneFileEditorModelTests: XCTestCase {
         await screen.cancel(text: "One.")
 
         XCTAssertNil(hub.screen)
+        XCTAssertTrue(recorder.closings.isEmpty, "The cover still owns the screen")
+        XCTAssertTrue(recorder.announcedAfterClosing.isEmpty)
+        hub.screenDismissed()
+        hub.screenDismissed()
         XCTAssertEqual(recorder.closings, [PhoneFileEditorClosing(kind: .interfaceText, origin: .settings)])
         XCTAssertEqual(recorder.announcedAfterClosing, [])
         let again = await hub.open(from: .settings) { .success(self.document(.interfaceText, saying: nil)) }
