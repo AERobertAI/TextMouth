@@ -345,7 +345,7 @@ struct RecordingWindowHarness {
         readers: NowPlayingService? = nil,
         store: UserDefaults? = nil,
         recovered: [RecoveredTake] = [],
-        announceLevel: (@MainActor (String) -> Void)? = nil
+        announceLevel: (@MainActor (String) -> Bool)? = nil
     ) throws {
         let backend = FakeCaptureBackend()
         let catalog = FakeRecordingInputCatalog(devices, systemDefault: systemDefault)

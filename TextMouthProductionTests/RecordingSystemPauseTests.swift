@@ -691,7 +691,10 @@ final class RecordingSystemPauseTests: XCTestCase {
         let store = makeSandboxedPreferences("recording-phone-level")
         RecordingLevelAnnouncements.enabled.write(true, to: store)
         var levels: [String] = []
-        let phone = try RecordingWindowHarness(test: self, store: store, announceLevel: { levels.append($0) })
+        let phone = try RecordingWindowHarness(test: self, store: store, announceLevel: {
+            levels.append($0)
+            return true
+        })
         XCTAssertTrue(phone.model.announcesLevel)
         XCTAssertEqual(phone.model.levelAnnouncementInterval, 10)
         await phone.model.record()
@@ -733,6 +736,41 @@ final class RecordingSystemPauseTests: XCTestCase {
         for _ in 0..<10 { phone.model.tick() }
         XCTAssertEqual(levels.count, 4)
         XCTAssertFalse(phone.announcements.sentences.contains { $0.hasPrefix("Level") })
+    }
+
+    /// A refused level leaves a readable explanation. Hear it once after
+    /// pausing or saving, never through the ordinary announcer during a take.
+    func testBlockedLevelsAreExplainedOnceAfterCapture() async throws {
+        var attempts = 0
+        let phone = try RecordingWindowHarness(test: self, announceLevel: { _ in
+            attempts += 1
+            return false
+        })
+        phone.model.announcesLevel = true
+        await phone.model.record()
+        await phone.backend.record(seconds: 10)
+        await phone.model.service.refresh()
+        let before = phone.announcements.sentences
+        phone.model.tick()
+        phone.model.speakCurrentLevel()
+        XCTAssertTrue(phone.model.skippedLevel)
+        XCTAssertEqual(phone.announcements.sentences, before)
+        await phone.model.togglePause()
+        XCTAssertTrue(phone.announcements.sentences.last?.contains(RecordingWording.levelSkipped) == true)
+        phone.model.speakCurrentLevel()
+        XCTAssertEqual(attempts, 3, "A paused request must still use the guarded announcer")
+        await phone.model.togglePause()
+        await phone.model.stop()
+        XCTAssertEqual(phone.announcements.sentences.filter { $0.contains(RecordingWording.levelSkipped) }.count, 1)
+        XCTAssertFalse(phone.announcements.sentences.contains { $0.hasPrefix("Level") })
+
+        await phone.model.record()
+        XCTAssertFalse(phone.model.skippedLevel)
+        await phone.backend.record(seconds: 1)
+        await phone.model.service.refresh()
+        phone.model.speakCurrentLevel()
+        await phone.model.stop()
+        XCTAssertTrue(phone.announcements.sentences.last?.contains(RecordingWording.levelSkipped) == true)
     }
 
     // MARK: - The iPhone's Words

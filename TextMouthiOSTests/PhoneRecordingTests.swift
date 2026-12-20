@@ -104,13 +104,13 @@ final class PhoneRecordingTests: XCTestCase {
         defer { VoiceOverAnnouncer.poster = poster }
         var heard: [VoiceOverAnnouncement] = []
         VoiceOverAnnouncer.poster = { words, _ in heard.append(words) }
-        levels.say("off")
+        XCTAssertTrue(levels.say("off"))
         listener.voiceOver = true
         levels.say("first")
         levels.say("busy")
         listener.finished?(false)
         listener.connected = false
-        levels.say("speaker")
+        XCTAssertFalse(levels.say("speaker"))
         listener.connected = true
         levels.say("second")
         XCTAssertEqual(heard.map(\.message), ["first", "second"])

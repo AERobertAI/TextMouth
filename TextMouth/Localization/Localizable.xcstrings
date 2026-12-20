@@ -644125,6 +644125,162 @@
         }
       }
     },
+    "recording.levelSkipped" : {
+      "comment" : "iPhone recording status after skipping a microphone level announcement to keep speech out of the recording.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لم يتم الإعلان عن مستوى الصوت لأن صوت الإعلان قد يظهر في التسجيل."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ঘোষণার শব্দ রেকর্ড হয়ে যেতে পারে বলে শব্দের মাত্রা ঘোষণা করা হয়নি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eine Pegelansage wurde ausgelassen, weil sie mit aufgenommen werden könnte."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A level announcement was skipped because the sound could be recorded."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se omitió un anuncio del nivel porque podría quedar grabado."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "یک اعلام سطح صدا حذف شد چون ممکن بود صدای آن ضبط شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Une annonce du niveau sonore a été omise pour éviter qu’elle soit enregistrée."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "דילגנו על הכרזה על עוצמת הקול כדי שלא תישמע בהקלטה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "आवाज़ रिकॉर्ड हो सकती थी, इसलिए ध्वनि स्तर की एक घोषणा छोड़ दी गई।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Satu pengumuman tingkat suara dilewati karena suaranya bisa ikut terekam."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un annuncio del livello audio è stato omesso perché avrebbe potuto essere registrato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "読み上げ音声が録音されるおそれがあるため、レベルの読み上げを1回スキップしました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "안내 음성이 녹음될 수 있어 음량 안내를 한 번 건너뛰었습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Een niveaumelding is overgeslagen omdat die in de opname terecht kon komen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pominięto komunikat o poziomie dźwięku, ponieważ mógłby się nagrać."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Um anúncio do nível de áudio foi ignorado porque poderia ser gravado."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Объявление уровня звука пропущено, так как оно могло попасть в запись."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "En uppläsning av ljudnivån hoppades över eftersom den kunde ha spelats in."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ข้ามการประกาศระดับเสียงไปหนึ่งครั้งเพราะเสียงประกาศอาจติดไปในเสียงบันทึก"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ses düzeyi duyurusu kayda girebileceği için atlandı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Оголошення рівня звуку пропущено, бо воно могло потрапити в запис."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آواز ریکارڈ ہو سکتی تھی، اس لیے آواز کی سطح کا ایک اعلان چھوڑ دیا گیا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đã bỏ qua một thông báo mức âm thanh vì lời thông báo có thể lọt vào bản ghi."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "为避免将播报声录入，已跳过一次电平播报。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "為避免錄到播報聲，已略過一次音量播報。"
+          }
+        }
+      }
+    },
     "recording.levelText.average" : {
       "comment" : "The microphone level line of the Record window while recording. %1$@ is the level's label, %2$@ is the loudest sample's level in decibels with a minus sign, %3$@ is the average level in decibels, and %4$@ is a word for how loud that is, such as \"good\".",
       "extractionState" : "manual",

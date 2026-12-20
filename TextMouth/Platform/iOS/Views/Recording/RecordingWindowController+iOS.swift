@@ -391,7 +391,7 @@ final class RecordingWindowController: ObservableObject {
 }
 
 /// Posts one level at a time. No app delay or capture work: the route is
-/// tested at the point of delivery. VoiceOver owns speech once posted, so
+/// tested before posting. VoiceOver owns speech once posted, so
 /// the hint asks listeners to keep headphones connected until it finishes.
 @MainActor
 final class PhoneLevelAnnouncer {
@@ -413,11 +413,14 @@ final class PhoneLevelAnnouncer {
 
     /// Skip a reading if the previous one is still pending. A completion,
     /// interruption or timeout only releases the gate, never starts speech.
-    func say(_ words: String) {
-        guard !awaitingSpeech, canSpeak() else { return }
+    /// Return false only for a refused output, never for busy or absent VoiceOver.
+    @discardableResult
+    func say(_ words: String) -> Bool {
+        guard canSpeak() else { return false }
+        guard !awaitingSpeech else { return true }
         awaitingSpeech = watch(words) { [weak self] _ in self?.awaitingSpeech = false }
-        guard awaitingSpeech else { return }
-        VoiceOverAnnouncer.announce(words, priority: .low)
+        if awaitingSpeech { VoiceOverAnnouncer.announce(words, priority: .low) }
+        return true
     }
 
     /// Read the active route, never the remembered microphone. Bluetooth

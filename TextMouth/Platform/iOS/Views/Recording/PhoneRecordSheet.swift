@@ -280,6 +280,10 @@ struct PhoneRecordSheet: View {
             .accessibilityLabel(RecordingWording.levelLabel)
             .accessibilityValue(RecordingWording.levelValue(model.levels))
 
+            // Also reachable with spoken hints turned off or on a braille display.
+            if model.skippedLevel {
+                PhoneReadableCaption(RecordingWording.levelSkipped)
+            }
             PhoneSwitchRow(
                 item: PhoneSettingsSwitch(
                     title: RecordingWording.announceLevelTitle(seconds: model.levelAnnouncementInterval),

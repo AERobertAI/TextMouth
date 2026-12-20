@@ -111,7 +111,10 @@ final class RecordingWindowModel: ObservableObject {
     private let announce: @MainActor (String) -> Void
     /// Only the level uses this path. A recording device can refuse to
     /// speak it without suppressing the take's other announcements.
-    private let announceLevel: @MainActor (String) -> Void
+    private let announceLevel: @MainActor (String) -> Bool
+    /// The first refused output leaves an accessible note for this take.
+    @Published private(set) var skippedLevel = false
+    private var explainedSkippedLevel = false
     /// Opens a book's reader window.
     private let openBook: @MainActor (UUID) -> Void
     /// The library folders, read when the window opens and after a save.
@@ -179,6 +182,7 @@ final class RecordingWindowModel: ObservableObject {
     /// After a duplicate the Library has focus. Queue the result with
     /// its other words so closing the question cannot cut it off.
     private func announceResult(_ words: String) {
+        let words = explainingSkippedLevel(words)
         guard let library = questionLibrary else { return announce(words) }
         VoiceOverAnnouncer.afterSheetCloses { library.tellOfImport(words) }
     }
@@ -214,7 +218,7 @@ final class RecordingWindowModel: ObservableObject {
     ///     many it paused, as a recording starts or resumes.
     ///   - recovered: The takes left behind that launch found, which the
     ///     window opens on; it reads the folder again itself either way.
-    ///   - announceLevel: Delivers a level immediately on a safe output.
+    ///   - announceLevel: Returns false if the current output rules out a level.
     ///     The Mac uses the ordinary announcer and warns about speakers.
     ///   - appIsActive: Whether TextMouth is the active app now, so that an
     ///     interruption's end, which may come while the listener is in
@@ -234,7 +238,7 @@ final class RecordingWindowModel: ObservableObject {
         announcementLead: Duration = .seconds(1),
         pauseReaders: @escaping @MainActor () -> Int = { NowPlayingService.shared.pauseEveryPlayingReader() },
         recovered: [RecoveredTake] = [],
-        announceLevel: (@MainActor (String) -> Void)? = nil,
+        announceLevel: (@MainActor (String) -> Bool)? = nil,
         appIsActive: @escaping @MainActor () -> Bool = { true }
     ) {
         self.service = service
@@ -243,7 +247,10 @@ final class RecordingWindowModel: ObservableObject {
         self.saver = saver
         self.folderPaths = folderPaths
         self.announce = announce
-        self.announceLevel = announceLevel ?? announce
+        self.announceLevel = announceLevel ?? { words in
+            announce(words)
+            return true
+        }
         self.openBook = openBook
         self.now = now
         self.announcementLead = announcementLead
@@ -379,6 +386,8 @@ final class RecordingWindowModel: ObservableObject {
     func record() async {
         guard canRecord, let device = selectedDevice else { return }
         phase = .recordingControls
+        skippedLevel = false
+        explainedSkippedLevel = false
         offersPrivacySettings = false
         let lead = announcementLead
         await service.start(from: device) { [weak self] in
@@ -412,7 +421,7 @@ final class RecordingWindowModel: ObservableObject {
         switch service.state {
         case .recording:
             await service.pause()
-            tell(RecordingWording.paused)
+            tell(explainingSkippedLevel(RecordingWording.paused))
         case .paused where !isResuming:
             isResuming = true
             defer { isResuming = false }
@@ -548,7 +557,7 @@ final class RecordingWindowModel: ObservableObject {
         case .interruption:
             setStatus { RecordingWording.pausedByInterruption(kept: kept) }
         case .lostMicrophone:
-            tell(RecordingWording.pausedForLostMicrophone(selectedMicrophoneName, kept: kept))
+            tell(explainingSkippedLevel(RecordingWording.pausedForLostMicrophone(selectedMicrophoneName, kept: kept)))
         }
         return true
     }
@@ -649,7 +658,7 @@ final class RecordingWindowModel: ObservableObject {
             appIsActive: appIsActive
         ) else { return }
         saidInterruptionEnded = true
-        announce(RecordingWording.pausedByInterruption(kept: service.elapsed))
+        announce(explainingSkippedLevel(RecordingWording.pausedByInterruption(kept: service.elapsed)))
     }
 
     /// After the system changed the audio hardware under a take that counts
@@ -680,7 +689,7 @@ final class RecordingWindowModel: ObservableObject {
             // Set before it is said, so the recorder's own "Paused." never
             // replaces the reason.
             systemPause = .lostMicrophone
-            tell(RecordingWording.pausedForLostMicrophone(selectedMicrophoneName, kept: service.elapsed))
+            tell(explainingSkippedLevel(RecordingWording.pausedForLostMicrophone(selectedMicrophoneName, kept: service.elapsed)))
             return
         } while hardwareChangedAgain
     }
@@ -1029,18 +1038,36 @@ final class RecordingWindowModel: ObservableObject {
         guard interval > 0, recorded >= interval, let levels else { return }
         // Keep the cadence without replaying missed announcements in a burst.
         levelIntervalStart = elapsed - recorded.truncatingRemainder(dividingBy: interval)
-        announceLevel(RecordingWording.levelAnnouncement(levels))
+        offerLevel(levels)
     }
 
-    /// A manual press during capture takes the same route as a timed level.
-    /// Outside capture there is no microphone to pick up the ordinary reply.
+    /// Capture may already have restarted while the service still says
+    /// paused. A requested reading must pass the output check then too.
     func speakCurrentLevel() {
-        let words = RecordingWording.levelAnnouncement(service.isRecording ? service.levels : nil)
-        if service.state == .recording {
-            announceLevel(words)
-        } else {
-            announce(words)
+        switch service.state {
+        case .starting, .stopping:
+            break
+        case .recording, .paused:
+            guard !isResuming, let levels = service.levels else { return }
+            offerLevel(levels)
+        case .idle, .finished, .failed:
+            announce(RecordingWording.levelAnnouncement(nil))
         }
+    }
+
+    /// Keep a refusal beside Level. Never speak a warning into the take.
+    private func offerLevel(_ levels: RecordingLevels) {
+        guard appIsActive(), !isRecoveringCapture else { return }
+        if !announceLevel(RecordingWording.levelAnnouncement(levels)), !skippedLevel {
+            skippedLevel = true
+        }
+    }
+
+    /// Attach the explanation once to a message after capture has ceased.
+    private func explainingSkippedLevel(_ sentence: String) -> String {
+        guard skippedLevel, !explainedSkippedLevel else { return sentence }
+        explainedSkippedLevel = true
+        return SentenceWording.joined([sentence, RecordingWording.levelSkipped])
     }
 
     // MARK: Closing
