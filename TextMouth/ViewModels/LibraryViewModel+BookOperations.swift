@@ -362,7 +362,10 @@ extension LibraryViewModel {
     /// text extractions, and analyses started meanwhile wait until it is
     /// done, so none writes into a package as it moves; those already under
     /// way finish first, VoiceOver hearing what it waits for; and the saves
-    /// already queued are written before anything moves. Throws
+    /// already queued are written before anything moves. The new index is on
+    /// disk when this returns, and the iPhone app is held until then
+    /// (`beginHold`): ended in between, TextMouth would find the packages
+    /// where no row says they are. Throws
     /// `StorageBusyError` while another operation holds the storage work,
     /// saying which (#673): a data-directory move, Rebuild Directory, or
     /// another folder edit. A transition that moves no package and rewrites
@@ -408,6 +411,8 @@ extension LibraryViewModel {
         await hold.waitForWorkUnderWay { work in
             VoiceOverAnnouncer.announce(work.waitingMessage)
         }
+        let endHold = beginHold("Moving books between folders") // l10n: no (a background task's name, in the system's diagnostics only)
+        defer { endHold() }
         LibraryPersistenceService.flushPendingSave()
         try beforeMovingPackages()
 
@@ -425,6 +430,8 @@ extension LibraryViewModel {
             VoiceOverAnnouncer.announce(announcement)
         }
         publish(plan)
+        // Not left to the save's half-second wait, and off the main actor.
+        await OffMainWork.run { LibraryPersistenceService.flushPendingSave() }
     }
 
     /// Plans the transition to `proposedLibrary`: checks the paths it

@@ -152,6 +152,12 @@ final class LibraryViewModel: ObservableObject {
     let listCache = LibraryListCache()
     /// Tells open readers when the library changes or moves their book.
     let bookUpdates = LibraryBookUpdates()
+    /// Begins work the system must let finish should the app leave the
+    /// screen, and returns what ends it (`PhoneLifeCycle.beginHold`): a
+    /// folder move holds the iPhone app until the index on disk names every
+    /// package's new place (`performLibraryTransition`). With nothing
+    /// installed, as on the Mac, it holds nothing.
+    var beginHold: @MainActor (_ name: String) -> (@MainActor () -> Void) = { _ in {} }
     /// Keeps the cloud notes saying whether sync is on (`observeSyncStatus()`, FR43).
     var syncStatusSubscription: AnyCancellable?
     /// The name of the device that wrote the winning value of a sync key in the

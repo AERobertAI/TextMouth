@@ -339,6 +339,31 @@ final class LibraryTransitionOffMainTests: XCTestCase {
 
     // MARK: - A Move Cut Off
 
+    /// The app is held from before the first package moves until the index
+    /// on disk names every package's new place, not for half a second less:
+    /// iOS can suspend an app that left the screen at any moment after the
+    /// hold ends, and end it without a word.
+    @MainActor
+    func testTheAppIsHeldUntilTheSavedIndexNamesTheNewPlaces() async throws {
+        let (model, folder) = try makeShelf(bookCount: 2)
+        let renamed = uniqueFolder("Held")
+        var events: [String] = []
+        model.beginHold = { _ in
+            let places = model.library.books.filter { FileManager.default.fileExists(atPath: $0.filePath) }
+            events.append("held with \(places.count) books in \(folder.name)")
+            return {
+                let saved = LibraryPersistenceService.load().library?.books.map(\.folderPath) ?? []
+                events.append("ended with \(saved.filter { $0 == renamed }.count) books saved in their new folder")
+            }
+        }
+        var proposed = model.library
+        try proposed.renameFolderThrowing(id: folder.id, to: renamed, equivalence: .library)
+
+        try await model.performLibraryTransition(proposed, affectedBookIDs: model.bookIDsChangingFolder(in: proposed))
+
+        XCTAssertEqual(events, ["held with 2 books in \(folder.name)", "ended with 2 books saved in their new folder"])
+    }
+
     /// A folder edit cut off once its packages had moved and before the index
     /// was saved, by a crash or by iOS ending the app, loses no book: the
     /// next launch finds each one in the folder its package is in now, lists
