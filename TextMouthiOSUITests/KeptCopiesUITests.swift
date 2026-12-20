@@ -24,9 +24,12 @@ final class KeptCopiesUITests: TextMouthUITestCase {
         XCTAssertTrue(app.buttons["Kept Copies"].waitForNonExistence(timeout: Self.patience), "The row stayed without a copy:\n\(app.debugDescription)")
         information.buttons["Cancel"].tap()
         XCTAssertTrue(information.waitForNonExistence(timeout: Self.patience), "Cancel left Book Information open:\n\(app.debugDescription)")
-        let text = app.textViews["Book content"]
-        XCTAssertTrue(text.appears(within: Self.patience), "The reader shows no text:\n\(app.debugDescription)")
-        XCTAssertTrue((text.value as? String ?? "").contains("Revised"), "The edit was not put back: \(text.value ?? "nothing")")
+        var text = try bookContent(in: app)
+        try Self.repeatUntil(text.contains("Revised"), atMost: 20) {
+            Thread.sleep(forTimeInterval: 0.5)
+            text = try bookContent(in: app)
+        }
+        XCTAssertTrue(text.contains("Revised"), "The edit was not put back: \(text)")
     }
 
     /// Chooses `command` in the menu of `copy`, and then `answer` in its question, and waits until it is done: while
