@@ -150,6 +150,8 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   Use it in place of `Button(title, action:)`.
   VoiceOver reads the same label.
   It takes an optional `ButtonRole`.
+- `PhoneMenuRowLabel` is the label of every `Menu` that is a row of a list.
+  A menu takes presses on its label alone, and VoiceOver presses the middle of the row, so the label is as wide as the row.
 - `PhoneValueRow` shows a name and its value in place of `LabeledContent(name, value:)`, whose value iOS draws in gray.
   The name takes `primary` and the value `secondary`.
   - At the accessibility text sizes (`typeSize.isAccessibilitySize`) the value goes under the name, in a `VStack`.

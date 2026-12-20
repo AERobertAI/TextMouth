@@ -91,7 +91,7 @@ private struct PhoneViewsList: View {
         return question.operation == .delete ? Words.deleteTitle(name: name) : Words.restoreTitle(name: name)
     }
 
-    /// Keep the name and status on separate lines so each can wrap.
+    /// The name and the status stand on separate lines so each can wrap.
     private func row(_ view: LibraryViewDefinition, number: Int, count: Int, folders: LibraryFolderChoices) -> some View {
         let target = PhoneViewTarget(view, in: actions)
         let commands = actions.commands(for: view)
@@ -102,11 +102,7 @@ private struct PhoneViewsList: View {
                 }
             }
         } label: {
-            VStack(alignment: .leading) {
-                Text(view.name)
-                Text(LibraryViewsSettingsView.kindAndVisibility(view)).phoneSecondaryText()
-            }
-            .fixedSize(horizontal: false, vertical: true)
+            PhoneMenuRowLabel(title: view.name, detail: LibraryViewsSettingsView.kindAndVisibility(view))
         }
         .menuOrder(.fixed)
         .accessibilityLabel(Words.rowLabel(

@@ -29,6 +29,16 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         XCTAssertTrue(settings.exists, "Settings closed with the choices:\n\(app.debugDescription)")
     }
 
+    /// Settings, Views: a menu opens from the middle of its row, which a short name doesn't reach.
+    func testAViewsMenuOpensFromTheMiddleOfItsRow() throws {
+        let app = try launch(sendingTheBook: false)
+        openSettings(in: app)
+        try pressInSettings("Views", until: app.navigationBars["Views"], in: app)
+        let moveDown = app.buttons["Move Down"]
+        tap(button(beginning: "Folders, built in, always, 1 of 6", in: app), until: moveDown, in: app, what: "the row of Folders")
+        tap(moveDown, until: button(beginning: "Folders, built in, always, 2 of 6", in: app), in: app, what: "Move Down")
+    }
+
     /// The Library: the places of "Search in", and Export… for the books checked in Edit Mode, whose checks stay.
     func testSearchInAndTheExportOfCheckedBooksOpen() throws {
         let app = try launchIntoTheReader()

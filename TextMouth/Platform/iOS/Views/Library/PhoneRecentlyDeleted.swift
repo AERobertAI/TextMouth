@@ -101,7 +101,7 @@ struct PhoneRecentlyDeleted: View {
                 if entry.record != nil { Button(Words.recover, action: recover) }
                 Button(erase, role: .destructive, action: ask)
             } label: {
-                Text(words).phonePrimaryText().phoneWholeWords()
+                PhoneMenuRowLabel(title: words)
             }
             .accessibilityLabel(words)
             .voiceOverActions(actions + [VoiceOverAction(erase, perform: ask)])

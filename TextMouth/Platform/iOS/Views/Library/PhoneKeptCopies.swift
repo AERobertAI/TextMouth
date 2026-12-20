@@ -91,7 +91,7 @@ private struct PhoneKeptCopies: View {
                     if working { ProgressView().accessibilityLabel(PhoneAppWording.loading) }
                     ForEach(copies) { copy in
                         Menu { actions(copy) } label: {
-                            Text(copy.label).phonePrimaryText().phoneWholeWords()
+                            PhoneMenuRowLabel(title: copy.label)
                         }
                         .accessibilityLabel(copy.label)
                         .accessibilityActions { actions(copy) }
