@@ -87,17 +87,36 @@ struct PhoneProgressMenu: View {
     @ObservedObject var downloads: FeedDownloadProgress
     @ObservedObject private var copier = PhoneImportCopier.shared
 
+    @AccessibilityFocusState private var hasFocus: Bool
+    @State private var choices = PhoneProgressChoices()
+    @State private var showing = false
+    @State private var selected: PhoneProgressCommand?
+
     var body: some View {
-        let commands = PhoneProgressCommand.offered(importing: copier.isUnderWay, downloading: downloads.state.isRunning)
-        Menu {
-            ForEach(commands, id: \.self) { command in
-                Button(command.title) { command.announceAfterMenu(in: library) }
-            }
+        let live = PhoneProgressCommand.offered(importing: copier.isUnderWay, downloading: downloads.state.isRunning)
+        let hidden = choices.commands(live: live).isEmpty
+        Button {
+            choices.open(live: live)
+            showing = !choices.opened.isEmpty
         } label: {
             Label(AudioEditorWording.progressLabel, systemImage: "chart.bar")
         }
-        .disabled(commands.isEmpty)
-        .opacity(commands.isEmpty ? 0 : 1)
-        .accessibilityHidden(commands.isEmpty)
+        .disabled(hidden)
+        .opacity(hidden ? 0 : 1)
+        .accessibilityHidden(hidden)
+        .accessibilityFocused($hasFocus)
+        .onChange(of: hasFocus) { _, focused in choices.focusChanged(focused, live: live) }
+        .sheet(isPresented: $showing, onDismiss: {
+            choices.close()
+            selected?.announceAfterMenu(in: library)
+            selected = nil
+        }) {
+            // No selected row, so iOS chooses where VoiceOver lands.
+            PhoneChoiceSheet(
+                title: AudioEditorWording.progressLabel,
+                choices: choices.opened.map { PhoneChoice(id: $0, label: $0.title) },
+                selected: nil
+            ) { selected = $0 }
+        }
     }
 }

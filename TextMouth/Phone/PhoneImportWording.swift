@@ -235,3 +235,32 @@ enum PhoneProgressCommand: Hashable {
         }
     }
 }
+
+/// Hold only command identities while VoiceOver is on Progress or its list
+/// is open. An active choice can finish without taking a row away mid-read.
+@MainActor
+struct PhoneProgressChoices {
+    private var focused: [PhoneProgressCommand] = []
+    private(set) var opened: [PhoneProgressCommand] = []
+
+    /// The toolbar can follow new jobs until the listener opens its list.
+    func commands(live: [PhoneProgressCommand]) -> [PhoneProgressCommand] {
+        if !opened.isEmpty { return opened }
+        return live.isEmpty ? focused : live
+    }
+
+    /// Observe the system's focus without asking it to move.
+    mutating func focusChanged(_ hasFocus: Bool, live: [PhoneProgressCommand]) {
+        focused = hasFocus ? commands(live: live) : []
+    }
+
+    /// Freeze the list as Book Actions does when its menu opens.
+    mutating func open(live: [PhoneProgressCommand]) {
+        opened = commands(live: live)
+    }
+
+    /// Subsequent openings get the jobs running then.
+    mutating func close() {
+        opened = []
+    }
+}

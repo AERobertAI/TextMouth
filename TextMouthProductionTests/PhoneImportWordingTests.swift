@@ -18,6 +18,23 @@ final class PhoneImportWordingTests: XCTestCase {
                        ["Speak Import Progress", "Speak Download Progress"])
     }
 
+    /// Finishing while focused or while a choice is open must leave a
+    /// usable command. Once dismissed the next opening sees only live jobs.
+    func testProgressKeepsTheFocusedButtonAndOpenChoices() {
+        var choices = PhoneProgressChoices()
+        choices.focusChanged(true, live: [.speakImport])
+        XCTAssertEqual(choices.commands(live: []), [.speakImport])
+        choices.open(live: [])
+        choices.focusChanged(false, live: [])
+        XCTAssertEqual(choices.commands(live: [.speakDownload]), [.speakImport])
+        choices.close()
+        XCTAssertTrue(choices.commands(live: []).isEmpty)
+        choices.open(live: [.speakImport, .speakDownload])
+        XCTAssertEqual(choices.commands(live: []), [.speakImport, .speakDownload])
+        choices.close()
+        XCTAssertEqual(choices.commands(live: [.speakDownload]), [.speakDownload])
+    }
+
     /// Hold each request until the menu has closed. Change the cards before
     /// delivery to catch both a stale status and an interrupting announcement.
     func testProgressCommandsReadTheLiveCardsAfterTheMenu() {
