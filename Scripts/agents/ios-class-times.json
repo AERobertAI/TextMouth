@@ -69,6 +69,7 @@
 "ParserContentFidelityTests": 1.9,
 "PhoneAudioEventPolicyTests": 0.8,
 "PhoneBookSearchTests": 4.3,
+"PhoneChoicesVoiceOverUITests": 0.7,
 "PhoneControlTextSizeTests": 8.6,
 "PhoneExportMemoryCheckTests": 5.3,
 "PhoneExportPeakMemoryTests": 39.4,
