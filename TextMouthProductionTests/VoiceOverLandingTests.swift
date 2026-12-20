@@ -71,11 +71,23 @@ final class VoiceOverLandingTests: XCTestCase {
         defer { place.window.close() }
         let asker = Asker()
         VoiceOverLanding.shared.markedElementAppeared(in: place.window, ask: { asker.asked += 1 })
+        XCTAssertEqual(asker.asked, 1, "Play waited for VoiceOver to start speaking before setting window focus")
         VoiceOverLanding.shared.voiceOverLanded(on: place.other)
         XCTAssertEqual(asker.asked, 1, "The control's own way was not used")
         XCTAssertEqual(moves, [], "The app's notification was posted as well")
         VoiceOverLanding.shared.voiceOverLanded(on: place.other)
         XCTAssertEqual(asker.asked, 1, "Asked a second time")
+    }
+
+    /// An early binding does not justify a second reading of Play if VoiceOver got there first.
+    func testAnEarlyBindingLeavesAnExistingLandingAlone() {
+        let place = Place()
+        defer { place.window.close() }
+        VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+        let asker = Asker()
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window, ask: { asker.asked += 1 })
+        XCTAssertEqual(asker.asked, 0)
+        XCTAssertTrue(moves.isEmpty)
     }
 
     /// A landing in another window says nothing about this one.

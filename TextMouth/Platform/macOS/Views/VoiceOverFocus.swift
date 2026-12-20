@@ -142,9 +142,12 @@ struct InitialVoiceOverFocusModifier: ViewModifier {
         }
     }
 
-    /// Asks for the control by its focus state: cleared first and set a turn later, since setting a value the state
-    /// already holds asks for nothing (`VoiceOverFocusStateRule`).
+    /// Set a fresh binding in the appearance turn. Only a stale true value needs a turn to clear.
     private func askThroughFocusState() {
+        if !isFocused {
+            isFocused = true
+            return
+        }
         VoiceOverFocusStateRule.request(
             true, write: { isFocused = $0 ?? false }, afterATurn: { work in DispatchQueue.main.async { work() } }
         )
@@ -341,11 +344,14 @@ final class VoiceOverLanding: NSObject {
         if let field = Self.markedElement(in: window) as? NSView {
             window.makeFirstResponder(field)
         }
-        begin(in: window) { Self.markedElement(in: $0) }
+        // Play alone has a focus binding. In round 4 setting it after the initial landing added
+        // “1 updated item” in 76 of 76 books. Try establishing focus before that landing instead.
+        // The effect on speech is unmeasured. Sheet returns still wait for VoiceOver.
+        begin(in: window, immediately: ask != nil) { Self.markedElement(in: $0) }
     }
 
     /// Begins the arrival of VoiceOver in `window` at what `target` finds there, ready from the start.
-    private func begin(in window: NSWindow, target: @escaping @MainActor (NSWindow) -> Any?) {
+    private func begin(in window: NSWindow, immediately: Bool = false, target: @escaping @MainActor (NSWindow) -> Any?) {
         start()
         end(window)
         guard Self.voiceOverRuns(), let found = target(window) else { return }
@@ -378,7 +384,7 @@ final class VoiceOverLanding: NSObject {
         )
         courses[ObjectIdentifier(window)] = Course(wait: wait, target: target)
         watchListener()
-        wait.begin(at: initial, patience: VoiceOverArrival.patience)
+        wait.begin(at: initial, patience: VoiceOverArrival.patience, immediately: immediately)
     }
 
     /// AppKit identifies the window title separately from its controls.

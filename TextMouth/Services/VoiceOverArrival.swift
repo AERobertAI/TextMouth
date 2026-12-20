@@ -94,9 +94,9 @@ final class VoiceOverWait {
     }
 
     /// Supply an initial landing only for places where the system may already have arrived.
-    func begin(at initial: VoiceOverArrival.Landing?, patience: TimeInterval) {
+    func begin(at initial: VoiceOverArrival.Landing?, patience: TimeInterval, immediately: Bool = false) {
         if let initial { _ = arrival.voiceOverLanded(initial) }
-        if arrival.placeIsReady() {
+        if arrival.placeIsReady() || (immediately && arrival.patienceRanOut()) {
             request()
         } else if arrival.isOver {
             finish()
