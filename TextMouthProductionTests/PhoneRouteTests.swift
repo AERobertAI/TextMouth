@@ -63,6 +63,18 @@ final class PhoneRouteTests: XCTestCase {
 }
 
 extension PhoneRouteTests {
+    /// A covered folder or root cannot respond to a hardware shortcut.
+    func testFolderCommandsBelongToTheTopScreen() {
+        let shelf: [PhoneRoute] = [.folder(path: "Shelf")]
+        XCTAssertTrue(PhoneRoute.showsLibrary(at: "", on: []))
+        XCTAssertFalse(PhoneRoute.showsLibrary(at: "", on: [.settings]))
+        XCTAssertFalse(PhoneRoute.showsLibrary(at: "", on: shelf))
+        XCTAssertTrue(PhoneRoute.showsLibrary(at: "Shelf", on: shelf))
+        XCTAssertFalse(PhoneRoute.showsLibrary(at: "Shelf", on: shelf + [.folder(path: "Shelf/Maps")]))
+        XCTAssertFalse(PhoneRoute.showsLibrary(at: "Shelf", on: shelf + [.reader]))
+        XCTAssertFalse(PhoneRoute.showsLibrary(at: "Shelf", on: shelf + [.librarySearch]))
+    }
+
     /// A Back menu jump and repeated single pops leave the same deep trail.
     /// A folder opened from search can skip several physical parents.
     @MainActor

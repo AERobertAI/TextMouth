@@ -260,11 +260,15 @@ struct PhoneLibraryView: View {
             // Keep the system Back button and interactive swipe. The Mac's
             // keyboard command takes the same route as tapping Back.
             if isFolderScreen {
-                Button(ShortcutAction.goBack.title) { dismiss() }
-                    .keyboardShortcut("[", modifiers: .command)
-                    .frame(width: 0, height: 0)
-                    .clipped()
-                    .accessibilityHidden(true)
+                Button(ShortcutAction.goBack.title) {
+                    guard PhoneRoute.showsLibrary(at: rows.location.folderPath, on: model.path) else { return }
+                    dismiss()
+                }
+                .keyboardShortcut("[", modifiers: .command)
+                .frame(width: 0, height: 0)
+                .opacity(0)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true) // lint-ok: keyboard equivalent of the system's accessible Back button
             }
         }
         .onChange(of: searchText) { _, text in
@@ -503,7 +507,8 @@ struct PhoneLibraryView: View {
         let target = folderHistory.forwardID
         let offered = target != nil
         return Button {
-            guard let route = folderHistory.takeForward(target) else { return }
+            guard PhoneRoute.showsLibrary(at: rows.location.folderPath, on: model.path),
+                  let route = folderHistory.takeForward(target) else { return }
             searchFieldFocused = false
             // The stack change acknowledges goForward, keeping deeper visits.
             model.path.append(route)

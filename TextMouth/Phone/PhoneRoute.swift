@@ -45,6 +45,12 @@ enum PhoneRoute: Hashable, Sendable {
     static func showsLibrarySearch(_ path: [PhoneRoute]) -> Bool {
         path.last == .librarySearch
     }
+
+    /// Only the visible Library screen may handle a folder shortcut.
+    /// An empty folder path denotes the root, including its other views.
+    static func showsLibrary(at folder: String, on path: [PhoneRoute]) -> Bool {
+        folder.isEmpty ? path.isEmpty : path.last == .folder(path: folder)
+    }
 }
 
 /// The Mac records paths. On the phone, sync can replace a folder at
