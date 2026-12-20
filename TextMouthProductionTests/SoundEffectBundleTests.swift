@@ -78,9 +78,9 @@ final class SoundEffectBundleTests: XCTestCase {
     /// would play it through its own speaker; the Mac keeps its sound.
     func testOnlyTheMacSoundsThePauseOfALostRoute() {
         #if os(iOS)
-        XCTAssertFalse(ReaderViewModel.lostRoutePausesWithASound)
+        XCTAssertFalse(SoundEffectService.playsPauseAsHeadphonesGo)
         #else
-        XCTAssertTrue(ReaderViewModel.lostRoutePausesWithASound)
+        XCTAssertTrue(SoundEffectService.playsPauseAsHeadphonesGo)
         #endif
     }
 

@@ -441,6 +441,18 @@ class SoundEffectService: ObservableObject {
         hand(soundName, for: "the \(event.rawValue) sound") // l10n: no (written to the debug log)
     }
 
+    /// Whether a book that pauses because its headphones have gone makes the
+    /// pause sound: on the Mac, as it always has. On the iPhone the sound
+    /// would come out of the phone's own speaker, for everyone to hear, just
+    /// as the AirPods are put away (B49).
+    static var playsPauseAsHeadphonesGo: Bool {
+        #if os(iOS)
+        false
+        #else
+        true
+        #endif
+    }
+
     /// Save an explicit choice. The phone gives immediate feedback, even
     /// when the same choice is selected again. Store changes never preview.
     @MainActor
