@@ -91,35 +91,56 @@ struct StoreFetch: Sendable {
 
     /// Remove Download marks a file away before removing it. After a stop
     /// the bytes left there may be the backed-up file or a later local save.
-    private enum Destination {
+    private enum Destination: Equatable {
         case install, present, changedHere
+        case keepBeforeInstalling(String)
+
+        /// Whether to fetch, subject to a second check after the download.
+        var needsDownload: Bool {
+            switch self {
+            case .install, .keepBeforeInstalling: return true
+            case .present, .changedHere: return false
+            }
+        }
     }
 
-    /// Only replace a file whose bytes are known to be a version of the book: the previous one, which the
-    /// pointer names, or any other the store holds. The pointer can't always tell. An earlier TextMouth named a
-    /// file it was removing by its new digest, a placeholder's pointer may list no files at all, and a stop
-    /// between a file's arrival and the pointer's write leaves the file unnamed. Such a file is not a change
-    /// made here: kept as one, it would go up as the next version, over the newer one, on every device.
-    /// A read failure stops the fetch without treating the file as missing.
+    /// A placeholder or interrupted download may lack the previous
+    /// digest. A blob with the same bytes could be an earlier version,
+    /// another file with the same extension, or a local edit restoring an
+    /// older version. Keep a copy before installing in that case. Never
+    /// publish a possible old download as a fresh edit on every device.
     private func destination(
-        _ url: URL, for file: StoreManifest.File, replacing previous: String?, in bookFolder: URL
+        _ url: URL, for file: StoreManifest.File, replacing previous: String?, in bookFolder: URL,
+        listed: inout Set<String>?
     ) throws -> Destination {
         guard FileManager.default.fileExists(atPath: url.path) else { return .install }
         if file.role == "record" { return .present }
         let digest = try FileDigest.sha256(of: url)
         if digest == file.sha256 { return .present }
         if digest == previous { return .install }
-        return try storeHolds(digest, at: file.path, in: bookFolder) ? .install : .changedHere
+        // A book with many interrupted tracks needs just one listing.
+        if listed == nil { listed = Set(try folder.access.list(bookFolder).map(\.name)) }
+        let blob = SyncNames.blobName(sha256: digest, pathExtension: url.pathExtension)
+        return listed?.contains(blob) == true ? .keepBeforeInstalling(digest) : .changedHere
     }
 
-    /// Whether the store holds the bytes with the SHA-256 `digest` as a file of the book at `path`. No blob is
-    /// ever deleted from the store (R4), so every version a device uploaded is found here, under its digest.
-    /// Only a fetch may ask this. A book with a file away makes no new version (`StoreBackup.FilesAreAway`), so
-    /// what the store holds was recorded before the file went. In `update`, it may be this device's own copy
-    /// that has yet to be recorded.
-    private func storeHolds(_ digest: String, at path: String, in bookFolder: URL) throws -> Bool {
-        let blob = SyncNames.blobName(sha256: digest, pathExtension: (path as NSString).pathExtension)
-        return try folder.access.list(bookFolder).contains { $0.name == blob }
+    /// Keep a possible local edit at the package top, where Replace
+    /// Existing carries it and Remove Download leaves it. Never overwrite
+    /// a different copy or proceed after a failed copy, even on a retry.
+    private func keep(_ url: URL, digest: String, in package: URL) throws {
+        let name = PackageFileNames.keptDownloadPrefix + digest
+        let copy = package.appendingPathComponent(name)
+        if !FileManager.default.fileExists(atPath: copy.path) {
+            // Publish a complete copy only. A stop during a copy to the
+            // final name could leave a partial file blocking every retry.
+            let temporary = staging.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: temporary) }
+            try FileManager.default.copyItem(at: url, to: temporary)
+            guard try FileDigest.sha256(of: temporary) == digest else { throw UpdateDeferred() }
+            try FileManager.default.moveItem(at: temporary, to: copy)
+        }
+        guard try FileDigest.sha256(of: copy) == digest,
+              try FileDigest.sha256(of: url) == digest else { throw UpdateDeferred() }
     }
 
     /// Fetches the files of the package at `package` that aren't here yet.
@@ -164,19 +185,23 @@ struct StoreFetch: Sendable {
         let totalBytes = manifest.files.reduce(Int64(0)) { $0 + $1.size }
         var completedFiles = pointer.files.filter(\.onThisDevice).count
         var completedBytes = pointer.files.filter(\.onThisDevice).reduce(Int64(0)) { $0 + $1.size }
+        var listed: Set<String>?
         for file in manifest.files {
             try Task.checkCancellation()
             let existing = pointer.files.firstIndex { $0.path == file.path }
             if let existing, pointer.files[existing].onThisDevice { continue }
             let destination = package.appendingPathComponent(file.path)
             let previous = existing.map { pointer.files[$0].sha256 }
-            var state = try self.destination(destination, for: file, replacing: previous, in: bookFolder)
-            if state == .install {
+            var state = try self.destination(destination, for: file, replacing: previous, in: bookFolder, listed: &listed)
+            if state.needsDownload {
                 let staged = try await stage(file, from: bookFolder)
                 defer { try? FileManager.default.removeItem(at: staged) }
                 // A download may have taken minutes. Recheck before replacing anything.
-                state = try self.destination(destination, for: file, replacing: previous, in: bookFolder)
-                if state == .install { try Self.moveIn(staged, to: file.path, in: package) }
+                state = try self.destination(destination, for: file, replacing: previous, in: bookFolder, listed: &listed)
+                if case .keepBeforeInstalling(let digest) = state {
+                    try keep(destination, digest: digest, in: package)
+                }
+                if state.needsDownload { try Self.moveIn(staged, to: file.path, in: package) }
             }
             // Like StoreUpdatePlan, keep the manifest digest but no matching
             // time for a local edit. The next backup must hash it even at the same size.

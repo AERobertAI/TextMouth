@@ -554,6 +554,33 @@ final class StoreUpdateTests: XCTestCase {
         }
     }
 
+    /// A listener restored an earlier version while offline. Its bytes
+    /// are already in the store, which cannot tell who put them here.
+    /// Keep the edit locally without publishing it over the latest copy.
+    func testAnEditMatchingAnOlderBlobIsKeptBesideTheDownload() async throws {
+        let world = try await makeWorld()
+        let local = "The corrected table"
+        let older = try nextVersion(world) { try self.write(local, as: Name.book, in: $0) }
+        let newest = try nextVersion(world) { try self.write("Later dates", as: Name.book, in: $0) }
+        var pointer = try XCTUnwrap(StoreFetch.pointer(in: world.second))
+        pointer.manifest = newest.manifestName
+        let index = try XCTUnwrap(pointer.files.firstIndex { $0.path == Name.book })
+        pointer.files[index].onThisDevice = false
+        try StoreFetch.write(pointer, in: world.second)
+        try write(local, as: Name.book, in: world.second)
+
+        try await world.fetch.fetch(package: world.second)
+
+        let digest = try XCTUnwrap(older.manifest.files.first { $0.path == Name.book }).sha256
+        let kept = PackageFileNames.keptDownloadPrefix + digest
+        XCTAssertEqual(text(of: kept, in: world.second), local)
+        XCTAssertTrue(PackageFileNames.isKeptCopy(kept))
+        XCTAssertFalse(FileImportService.isPackageContentName(kept))
+        XCTAssertTrue(StoreBackup.isLeftOut(kept))
+        XCTAssertEqual(text(of: Name.book, in: world.second), "Later dates")
+        XCTAssertFalse(hasChange(world.second, world, recorded: newest.manifestName, held: newest.manifestName))
+    }
+
     /// A placeholder only names the new version, and fetches nothing until it is asked to.
     func testAPlaceholderOnlyNamesTheNewVersion() async throws {
         let world = try await makeWorld()

@@ -49,12 +49,25 @@ package enum PackageFileNames {
             || name.hasPrefix(contentIndexFileName + keptTextCopyMarker)
     }
 
+    /// A local file that might be an edit or an earlier download. The
+    /// digest makes a second attempt reuse the same copy after a stop.
+    package static let keptDownloadPrefix = "storeCopy" + keptTextCopyMarker
+
+    /// Reserve only the exact name, never a book whose title happens
+    /// to start with the same words.
+    package static func isKeptDownload(_ name: String) -> Bool {
+        guard name.hasPrefix(keptDownloadPrefix) else { return false }
+        let digest = name.dropFirst(keptDownloadPrefix.count)
+        return digest.count == 64 && digest.allSatisfy(\.isHexDigit)
+    }
+
     /// Whether `name`, an entry at the top of a package, is a copy kept
     /// beside a later save of any of the book's files: its text, its
-    /// transcript, its record, or its index. The listener was told its name,
-    /// so it goes along when another package takes the place of this one.
+    /// transcript, its record, its index, or a file found during download.
+    /// It goes along when another package takes the place of this one.
     package static func isKeptCopy(_ name: String) -> Bool {
         isKeptTextCopy(name) || isKeptMetadataCopy(name) || name.hasPrefix(transcriptFileName + keptTextCopyMarker)
+            || isKeptDownload(name)
     }
 
     /// Name of the transcript a cleanup replaced, kept beside it so Undo

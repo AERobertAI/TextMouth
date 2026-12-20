@@ -95,6 +95,7 @@ struct StoreBackup: Sendable {
             || relativePath.hasPrefix(TextMouthPaths.transcriptFileName + unusable)
             || relativePath.hasPrefix(TextMouthPaths.transcriptFileName + TextMouthPaths.keptTextCopyMarker)
             || PackageFileNames.isKeptMetadataCopy(relativePath)
+            || PackageFileNames.isKeptDownload(relativePath)
             || relativePath.hasPrefix(history + unusable)
     }
 
