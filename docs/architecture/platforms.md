@@ -283,9 +283,10 @@ The Search in Book of branch `ios/search-1109` (see [Search in Book](platforms-p
   - That initializer uses the unit in force when the phone has filled it in, and otherwise the Mac's shared skip units.
 - Without it, a text book's lock screen offered 15 seconds while each press moved one sentence.
   That breaks the spec's rule that the lock screen never promises 15 seconds and moves a heading.
-- The policy is read again when the book changes, when the settings model changes, and when the preferences change.
-  Settings keeps each kind's unit in the preferences, not in the settings model.
-  - `PhoneAudioSession.attach` merges the three and calls `phoneRemoteCommandsMayHaveChanged()`.
+- `PhoneAudioSession.attach` reads the policy a turn after the book or settings model announces a change, since both publish before the change.
+  For settings kept outside the model, `AttachedReader` uses a `PreferenceObserver` to call `phoneRemoteCommandsMayHaveChanged()` as soon as the new step is stored.
+  `PhoneDefaults.remoteCommandKeys` includes `phoneTextNavigationUnit` and `phoneAudioNavigationUnit` and each with "Forward" or "Backward" appended.
+  The second pair never sets a lock screen interval.
 - On the Mac the closure is nil, and the shared units apply as they did.
 
 ### The crash guard
