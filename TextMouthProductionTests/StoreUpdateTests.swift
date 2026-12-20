@@ -433,6 +433,37 @@ final class StoreUpdateTests: XCTestCase {
         }
     }
 
+    /// The new version drops a file that a stopped removal marked away and left here. It goes: kept, it would
+    /// look like a file added on this device and come back on every other. A save made in it since stays.
+    func testADroppedFileAStoppedRemovalLeftHereGoes() async throws {
+        let saved = "The harbour office struck out the noon sailing."
+        for edited in [false, true] {
+            let world = try await makeWorld()
+            var pointer = try XCTUnwrap(StoreFetch.pointer(in: world.second))
+            pointer.files = pointer.files.map { entry in
+                var entry = entry
+                if entry.path == Name.book { entry.onThisDevice = false }
+                return entry
+            }
+            try StoreFetch.write(pointer, in: world.second)
+            if edited { try write(saved, as: Name.book, in: world.second) }
+            // The first device replaces the book with a file of another name.
+            let next = try nextVersion(world) { package in
+                try FileManager.default.removeItem(at: package.appendingPathComponent(Name.book))
+                try self.write("<p>The timetable, as a page.</p>", as: "page.html", in: package)
+            }
+
+            let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+            XCTAssertTrue(outcome.changedContent)
+            XCTAssertEqual(outcome.keptLocalChanges, edited)
+            XCTAssertEqual(text(of: Name.book, in: world.second), edited ? saved : nil)
+
+            try await world.fetch.fetch(package: world.second)
+            XCTAssertEqual(text(of: "page.html", in: world.second), "<p>The timetable, as a page.</p>")
+            XCTAssertEqual(hasChange(world.second, world, recorded: next.manifestName, held: next.manifestName), edited)
+        }
+    }
+
     /// The ways a package can hold a version of the book's file that its pointer does not name: an earlier
     /// TextMouth gave a file it was removing the new version's digest, a placeholder's pointer lists no files,
     /// and a file came in just before the app stopped, so the pointer names the version before it.

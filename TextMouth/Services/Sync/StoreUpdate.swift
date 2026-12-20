@@ -129,12 +129,11 @@ struct StoreUpdatePlan: Equatable, Sendable {
             }
         }
 
-        // 2. Traveling files the new version dropped go, unless this device changed them.
+        // 2. Traveling files the new version dropped go, unless this device changed them. One that is away has
+        // nothing here to remove, unless a stopped removal left it: that goes too, or the next backup would
+        // take it for a file added here and give it back to every device.
         for known in pointer.files where !named.contains(known.path) && StoreBackup.travels(known.path) {
-            guard known.onThisDevice else {
-                if isContent(known.path) { plan.changedContent = true }
-                continue
-            }
+            if !known.onThisDevice, isContent(known.path) { plan.changedContent = true }
             switch local(known.path) {
             case .missing:
                 break
