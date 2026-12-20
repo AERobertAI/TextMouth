@@ -56,13 +56,25 @@ final class VoiceOverLanding: NSObject {
             )
         }
 
-        /// The SwiftUI element bound to `value` of `focus`, and marked `identifier` if it has one.
+        /// A returning row or a replacement in a list. SwiftUI has one turn after the notice to
+        /// restore the cleared binding. A navigation title can never be one of these rows.
+        static func row<Value: Equatable>(_ row: PhoneListFocus.Row<Value>) -> Target {
+            Target(
+                holds: { element in !VoiceOverLanding.isTitle(element) && row.holds(ObjectIdentifier(element)) },
+                ask: {
+                    let current = UIAccessibility.focusedElement(using: .notificationVoiceOver) as? NSObject
+                    row.ask(from: current.map(ObjectIdentifier.init), afterATurn: VoiceOverLanding.shared.afterATurn)
+                }
+            )
+        }
+
+        /// The SwiftUI element bound to `value` of `focus`, and marked `identifier`.
         ///
         /// The state can't say whether VoiceOver is there: it can hold the value while VoiceOver stands elsewhere
         /// (round 1 of B104's focus bench: every opening of the Sleep Timer). So the landed element's identifier says
         /// it, and the request clears the state before it sets the value (`VoiceOverFocusStateRule`).
         static func state<Value: Hashable>(
-            _ focus: AccessibilityFocusState<Value?>.Binding, _ value: Value, marked identifier: String? = nil
+            _ focus: AccessibilityFocusState<Value?>.Binding, _ value: Value, marked identifier: String
         ) -> Target {
             Target(
                 holds: { element in
@@ -121,15 +133,14 @@ final class VoiceOverLanding: NSObject {
     private override init() {}
 
     /// A place is ready: VoiceOver's arrival at `target` begins, in place of any before.
-    /// - `asASheetOpens`: the place is a sheet that begins to appear. VoiceOver is still under it, so where it stands
-    ///   now says nothing, and its first landing in the sheet is waited for. Otherwise the place has appeared, and
-    ///   VoiceOver may have landed in it already.
+    /// - `waitForLanding`: the current element belongs to the old screen or list. Wait for a fresh
+    ///   landing. Otherwise inspect UIKit now, as the system may have landed already.
     /// - `patience`: how long to wait for a landing before asking unprompted.
     /// - `whenOver` runs once the arrival has ended, at once when VoiceOver is off: for what should be said after
     ///   VoiceOver has landed.
     func arrive(
         at target: Target,
-        asASheetOpens: Bool = false,
+        waitForLanding: Bool = false,
         patience wait: TimeInterval = VoiceOverArrival.patience,
         whenOver: (@MainActor () -> Void)? = nil
     ) {
@@ -151,7 +162,7 @@ final class VoiceOverLanding: NSObject {
             stillHere: { place.isCurrent }
         )
         course = (timer, target, place, whenOver)
-        timer.begin(at: asASheetOpens ? nil : place.current(for: target), patience: wait)
+        timer.begin(at: waitForLanding ? nil : place.current(for: target), patience: wait)
     }
 
     /// Runs `work` a turn of the main run loop later: by then a list has laid out the row it was scrolled to, and
@@ -408,7 +419,7 @@ extension View {
                 reveal()
                 row.whenShown(control.ask)
             }
-            VoiceOverLanding.shared.arrive(at: shown, asASheetOpens: true)
+            VoiceOverLanding.shared.arrive(at: shown, waitForLanding: true)
         }.accessibilityHidden(true))
     }
 

@@ -140,6 +140,50 @@ final class VoiceOverArrivalTests: XCTestCase {
         }
     }
 
+    /// Returning to an unmarked row: a stale binding must clear, and only a fresh return can
+    /// prevent the request. A failed write must not fool the retry into treating the opener as reached.
+    @MainActor
+    func testListReturnRecognizesOnlyAFreshBinding() {
+        let record = RequestRecord()
+        record.written = ["row"]
+        let row = PhoneListFocus.Row<String>(
+            wanted: { "row" }, read: { record.written.last ?? nil }, write: { record.written.append($0) }
+        )
+        let title = ObjectIdentifier(NSString.self)
+        let opener = ObjectIdentifier(NSNumber.self)
+        XCTAssertFalse(row.holds(opener))
+        record.written.append("row")
+        XCTAssertTrue(row.holds(opener))
+        row.ask(from: title, afterATurn: { record.turns.append($0) })
+        XCTAssertNil(record.written.last ?? nil)
+        for turn in record.turns { turn() }
+        XCTAssertFalse(row.holds(title))
+        XCTAssertTrue(row.holds(opener))
+    }
+
+    /// Both dismissal and replacement react immediately to a landing, but only a replacement
+    /// keeps the list's old 350 ms limit. The recorder also checks a return requiring no request.
+    @MainActor
+    func testListWaitsForTheLandingOrTheRightDeadline() {
+        XCTAssertEqual(PhoneListFocus.Change.dismissal.patience, 1.5)
+        XCTAssertEqual(PhoneListFocus.Change.replacement.patience, 0.35)
+        for change in [PhoneListFocus.Change.dismissal, .replacement] {
+            for onRow in [true, false] {
+                let clock = Clock()
+                let wait = clock.wait(retry: 2)
+                wait.begin(at: nil, patience: change.patience)
+                XCTAssertEqual(clock.delays, [change.patience])
+                XCTAssertEqual(clock.requests, 0)
+                wait.landed(onRow ? .target : .title)
+                XCTAssertEqual(clock.requests, onRow ? 0 : 1)
+                wait.landed(.target)
+                clock.fireAll()
+                XCTAssertEqual(clock.requests, onRow ? 0 : 1)
+                XCTAssertEqual(clock.finishes, 1)
+            }
+        }
+    }
+
     /// A clock whose obsolete timers deliberately still fire.
     @MainActor
     private final class Clock {

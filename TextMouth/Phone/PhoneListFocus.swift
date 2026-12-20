@@ -3,15 +3,58 @@ import Foundation
 /// Which row of a list VoiceOver's focus should go to, for every list of the
 /// iPhone app (the engineering review's F12).
 ///
-/// A request for focus on a row a list has not made yet does nothing, and says
-/// so to no one. So the iOS helper (`PhoneListFocus+iOS`) scrolls the row into
-/// being, waits `settleDelay`, then sets the focus to nil and to the row, since
-/// setting the same value twice does nothing either. What row that is, this
-/// plain type decides.
+/// The view scrolls a lazy list before waiting for a landing. A change within a screen may produce
+/// no landing at all, so only that case retains the old short limit.
 enum PhoneListFocus {
-    /// How long the iOS helper waits after scrolling, in seconds, for the list
-    /// to make the row.
     static let settleDelay: TimeInterval = 0.35
+
+    enum Change {
+        case dismissal, replacement
+
+        /// How long to wait if VoiceOver says nothing. A landing always ends the wait earlier.
+        var patience: TimeInterval {
+            switch self {
+            case .dismissal: return VoiceOverArrival.patience
+            case .replacement: return settleDelay
+            }
+        }
+    }
+
+    /// A returning row has no permanent identifier. Clear the old value before listening, then read
+    /// what SwiftUI put back after UIKit reported a landing. After our own write the value alone is
+    /// stale again: the element we asked from cannot prove success by still being there.
+    @MainActor
+    final class Row<Value: Equatable> {
+        let wanted: @MainActor () -> Value?
+        let read: @MainActor () -> Value?
+        let write: @MainActor (Value?) -> Void
+        private var askedFrom: ObjectIdentifier?
+
+        /// Keep the target live for a progressing export, which can finish during the wait.
+        init(
+            wanted: @escaping @MainActor () -> Value?,
+            read: @escaping @MainActor () -> Value?,
+            write: @escaping @MainActor (Value?) -> Void
+        ) {
+            self.wanted = wanted
+            self.read = read
+            self.write = write
+            write(nil)
+        }
+
+        /// UIKit can return to a row unaided, including a different row after a deletion.
+        func holds(_ element: ObjectIdentifier) -> Bool {
+            guard element != askedFrom, let value = wanted() else { return false }
+            return read() == value
+        }
+
+        /// A request needs a distinct state change, even on the retry.
+        func ask(from element: ObjectIdentifier?, afterATurn: (@escaping @MainActor () -> Void) -> Void) {
+            guard let value = wanted() else { return }
+            askedFrom = element
+            VoiceOverFocusStateRule.request(value, write: write, afterATurn: afterATurn)
+        }
+    }
 
     /// The row to focus: `wanted` while the list holds it, else `fallback`
     /// while the list holds that, else none.

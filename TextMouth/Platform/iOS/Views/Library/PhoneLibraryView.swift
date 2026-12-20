@@ -356,7 +356,7 @@ struct PhoneLibraryView: View {
             } else if let first = rows.rowIDs.first {
                 requestFocus(.row(first))
             } else {
-                requestFocus(.settings)
+                returnVoiceOver(to: .settings)
             }
         }
         .sheet(item: $sheet, onDismiss: { sheetClosed() }) { shown in
@@ -948,9 +948,9 @@ struct PhoneLibraryView: View {
     private func cardChanged(_ event: PhoneExportSession.CardEvent, card: PhoneLibraryFocus, focusWasOnStop: Bool) {
         switch PhoneExportCardFocus.target(for: event, focusWasOnStop: focusWasOnStop) {
         case .card?:
-            requestFocus(card)
+            requestFocus(card, after: .replacement)
         case .firstRow?:
-            if let first = rows.rowIDs.first { requestFocus(.row(first)) }
+            if let first = rows.rowIDs.first { requestFocus(.row(first), after: .replacement) }
         case nil:
             break
         }
@@ -960,22 +960,22 @@ struct PhoneLibraryView: View {
     /// (`VoiceOverLanding`). Where VoiceOver is back by itself nothing is asked; otherwise it is asked once.
     private func returnVoiceOver(to opener: PhoneLibraryFocus) {
         switch opener {
-        case .settings, .newFolder, .sort:
+        case .settings, .newFolder, .sort, .moveSelection, .bookActions:
             // At once, with no wait for VoiceOver's own landing: that comes on the screen's title about 0.6 seconds
             // after this, and a request made when it had begun to say the title cut it off (round 2 of B104's focus
             // bench, 30 of 30). A request for the bar's button before that landing was followed 29 times of 29.
-            VoiceOverLanding.shared.arrive(at: .barButton(marked: opener.barIdentifier, $focus, opener), patience: 0)
+            // Only Sort was measured. For Edit Mode use the ordinary dismissal wait.
+            let wait = opener == .moveSelection || opener == .bookActions ? VoiceOverArrival.patience : 0
+            VoiceOverLanding.shared.arrive(at: .barButton(marked: opener.barIdentifier, $focus, opener), patience: wait)
         default:
-            scroller?.scrollTo(opener)
-            VoiceOverLanding.shared.arrive(at: .state($focus, opener))
+            requestFocus(opener)
         }
     }
 
     /// Sends VoiceOver's focus to `target` by the list's one helper
-    /// (`PhoneListFocus`): scrolled into being, then asked for a moment later.
-    private func requestFocus(_ target: PhoneLibraryFocus) {
-        guard let scroller else { return }
-        PhoneListFocus.focus(target, proxy: scroller, state: $focus)
+    /// (`PhoneListFocus`): scrolled into being, then watched for a landing.
+    private func requestFocus(_ target: PhoneLibraryFocus, after change: PhoneListFocus.Change = .dismissal) {
+        PhoneListFocus.focus(target, proxy: scroller, state: $focus, after: change)
     }
 
     // MARK: - Feeds (FR53)
@@ -1299,7 +1299,7 @@ struct PhoneLibraryView: View {
             PhoneAnnouncer.say(PhoneRowWording.readingListRemoved(title: book.title, removed: !library.removeFromReadingList([bookID]).isEmpty))
             rows.rebuild()
             if let neighbor {
-                requestFocus(.row(neighbor))
+                requestFocus(.row(neighbor), after: .replacement)
             }
         case .downloadNow, .removeDownload:
             // Remove Download proves each copy in iCloud Drive before freeing it.
@@ -1437,9 +1437,9 @@ struct PhoneLibraryView: View {
         guard !book.isFeedItem, library.bookByID(book.id) == nil else { return }
         rows.rebuild()
         if let neighbor {
-            requestFocus(.row(neighbor))
+            requestFocus(.row(neighbor), after: .replacement)
         } else if rows.continueRow != nil {
-            requestFocus(.continueRow)
+            requestFocus(.continueRow, after: .replacement)
         }
         let said = PhoneRowWording.removalDone(title: book.title)
         DispatchQueue.main.asyncAfter(deadline: .now() + VoiceOverAnnouncer.afterSheetDelay) {

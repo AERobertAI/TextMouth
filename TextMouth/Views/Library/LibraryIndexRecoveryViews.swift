@@ -215,7 +215,7 @@ struct LibraryIndexRecoverySheet: View {
             ScrollView { contents }
                 .onChange(of: attempt) { _, count in
                     guard count > 0 else { return }
-                    PhoneListFocus.focus(Focus.lastAttempt, proxy: proxy, state: $focus)
+                    PhoneListFocus.focus(Focus.lastAttempt, proxy: proxy, state: $focus, after: .replacement)
                 }
         }
         .accessibilityAction(.escape) { onContinue() }

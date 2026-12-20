@@ -1,34 +1,35 @@
 import SwiftUI
 
+@MainActor
 extension PhoneListFocus {
-    /// Moves VoiceOver's focus to `row` of a list inside a `ScrollViewReader`:
-    /// scrolls it into being, waits for the list to make it (`settleDelay`),
-    /// then sets the focus state to nil and then to the row, since setting the
-    /// value it already holds does nothing. The caller picks the row with
-    /// `row(_:in:fallback:)`. Unverified until a first run: that 0.35 seconds
-    /// is long enough for a long list.
-    @MainActor
-    static func focus<ID: Hashable & Sendable>(
+    /// Start listening as soon as the row is revealed. A row the system returns to unaided needs no request.
+    static func focus<ID: Hashable>(
         _ row: ID,
-        proxy: ScrollViewProxy,
-        state: AccessibilityFocusState<ID?>.Binding
+        proxy: ScrollViewProxy? = nil,
+        state: AccessibilityFocusState<ID?>.Binding,
+        after change: Change = .dismissal,
+        whenOver: (@MainActor () -> Void)? = nil
     ) {
-        proxy.scrollTo(row)
-        focus(row, state: state)
+        proxy?.scrollTo(row)
+        focus(choosing: { row }, state: state, after: change, whenOver: whenOver)
     }
 
-    /// Moves VoiceOver's focus to `row`, one the list has made already, such as
-    /// the row a sheet was opened from, or a control that has just taken the
-    /// place of the one pressed: waits `settleDelay` for VoiceOver to land
-    /// where the list put it, then sets the focus state to nil and then to the
-    /// row, as `focus(_:proxy:state:)` does after scrolling.
-    @MainActor
-    static func focus<ID: Hashable & Sendable>(_ row: ID, state: AccessibilityFocusState<ID?>.Binding) {
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(settleDelay))
-            state.wrappedValue = nil
-            await Task.yield()
-            state.wrappedValue = row
-        }
+    /// Resolve a replacement only when it is needed, since export progress can change during the wait.
+    static func focus<ID: Hashable>(
+        choosing row: @escaping @MainActor () -> ID?,
+        state: AccessibilityFocusState<ID?>.Binding,
+        after change: Change,
+        whenOver: (@MainActor () -> Void)? = nil
+    ) {
+        let target = Row(wanted: row, read: { state.wrappedValue }, write: { state.wrappedValue = $0 })
+        VoiceOverLanding.shared.arrive(
+            at: .row(target), waitForLanding: true, patience: change.patience, whenOver: whenOver
+        )
+    }
+
+    /// A single button with a Boolean binding has the same stale-value problem as a row in a list.
+    static func focus(_ state: AccessibilityFocusState<Bool>.Binding, after change: Change = .dismissal) {
+        let target = Row(wanted: { true }, read: { state.wrappedValue }, write: { state.wrappedValue = $0 ?? false })
+        VoiceOverLanding.shared.arrive(at: .row(target), waitForLanding: true, patience: change.patience)
     }
 }
