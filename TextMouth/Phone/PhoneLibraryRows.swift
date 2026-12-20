@@ -107,6 +107,12 @@ final class PhoneLibraryRows: ObservableObject {
         })
     }
 
+    /// A folder offered on opening Move may have gone away during sync.
+    /// Library Root has no folder record.
+    func hasDestination(_ path: String) -> Bool {
+        path.isEmpty || library.library.folders.contains { $0.fullPath == path }
+    }
+
     /// Compute the bar once per render, outside the row loop.
     var editBar: PhoneLibraryEdit? {
         guard let editSelection else { return nil }

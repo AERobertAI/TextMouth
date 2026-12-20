@@ -223,7 +223,9 @@ extension PhoneLibraryEditTests {
     func testMoveRetryAndStaleSheet() async throws {
         let a = PhoneLibraryFixture.book("Atlas")
         let b = PhoneLibraryFixture.book("Venice")
-        let library = PhoneLibraryFixture.model(books: [a, b])
+        let library = PhoneLibraryFixture.model(
+            books: [a, b], folders: [BookFolder(name: "Full"), BookFolder(name: "Travel")]
+        )
         let rows = PhoneLibraryFixture.rows(of: library, at: LibraryLocation(category: .allItems, folderPath: ""))
         rows.toggleEditing()
         rows.selectAll(try XCTUnwrap(rows.editBar))
@@ -234,6 +236,9 @@ extension PhoneLibraryEditTests {
             return destination == "Full" ? .failure("No space") : .success(nil)
         }
         let checked = rows.checkingMoves(operations)
+        let missing = await checked.moveBooks(books, "Gone")
+        XCTAssertEqual(missing, .failure(MoveToLibraryError.folderMissing.localizedDescription))
+        XCTAssertEqual(rows.editSelection, [a.id, b.id])
         let failed = await checked.moveBooks(books, "Full")
         XCTAssertEqual(failed, .failure("No space"))
         XCTAssertEqual(rows.editSelection, [a.id, b.id])
@@ -414,7 +419,7 @@ extension PhoneLibraryEditTests {
         var episode = PhoneLibraryFixture.audiobook("Discussion")
         episode.feedLink = FeedBookLink(feedID: UUID(), itemID: "discussion")
         let own = PhoneLibraryFixture.book("Atlas")
-        let library = PhoneLibraryFixture.model(books: [own, episode], readingList: [episode.id, own.id])
+        let library = PhoneLibraryFixture.model(books: [own, episode], folders: [BookFolder(name: "Travel")], readingList: [episode.id, own.id])
         let jobs = TranscribedBooks()
         let rows = PhoneLibraryFixture.rows(
             of: library, at: LibraryLocation(category: .readingList, folderPath: ""), transcribedBooks: jobs

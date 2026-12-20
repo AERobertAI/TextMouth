@@ -221,6 +221,9 @@ extension PhoneLibraryRows {
             case .failure(let reason):
                 return .failure(reason.message)
             case .success(let current):
+                guard self.hasDestination(destination) else {
+                    return .failure(MoveToLibraryError.folderMissing.localizedDescription)
+                }
                 let outcome = await operations.moveBooks(current, destination)
                 if outcome.succeeded {
                     self.editSelection?.subtract(current.lazy.filter { !$0.isFeedItem }.map(\.id))
