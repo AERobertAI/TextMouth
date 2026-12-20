@@ -53,6 +53,28 @@ final class PhoneBookSearchTests: XCTestCase {
         XCTAssertEqual(row.label, "...the ferry left late..., The Crossing, at 25.0 percent of book")
     }
 
+    /// A display change only redraws the result. The next query keeps
+    /// that choice, and the next opening starts afresh.
+    func testDisplayLastsOneSheetAndDoesNotRestartTheSearch() {
+        let source = Self.source(totalCharacters: 1_000, totalWords: 800, wordsPerMinute: 200)
+        let model = source.makeModel { _ in }
+        XCTAssertEqual(model.displayMode, .percentage)
+        XCTAssertEqual(BookSearchWording.displayTitle, "Display")
+        XCTAssertEqual(BookSearchView.DisplayMode.choices(isTimed: false).map(\.title), ["Percentage", "Time"])
+        XCTAssertTrue(BookSearchView.DisplayMode.choices(isTimed: true).isEmpty)
+
+        model.query = "ferry"
+        defer { model.cancelSearch() }
+        let generation = model.generation
+        model.displayMode = .time
+        XCTAssertEqual(model.generation, generation)
+        model.query = "late"
+        let row = source.row(for: Self.result(globalOffset: 250, location: "Pier"), displayMode: model.displayMode)
+        XCTAssertEqual(row.position, TimeFormatting.format(60))
+        XCTAssertEqual(row.label, "...the ferry left late..., Pier, at \(TimeFormatting.spoken(60)) into book")
+        XCTAssertEqual(source.makeModel { _ in }.displayMode, .percentage)
+    }
+
     /// A result with no heading to name reads without a location.
     func testAResultWithNoHeadingReadsWithoutOne() {
         let row = Self.source(totalCharacters: 1_000).row(for: Self.result(globalOffset: 500, location: nil))

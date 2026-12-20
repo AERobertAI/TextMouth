@@ -57,6 +57,10 @@ final class BookSearchModel: ObservableObject {
         }
     }
 
+    /// Kept for the lifetime of this sheet. Changing the way a match is
+    /// described leaves the running search and its announcements alone.
+    @Published var displayMode: BookSearchView.DisplayMode = .percentage
+
     /// The search text, bound to the search field. Every change starts over.
     @Published var query = "" {
         didSet { if query != oldValue { restartSearch() } }

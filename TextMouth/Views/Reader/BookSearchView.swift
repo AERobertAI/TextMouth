@@ -273,7 +273,6 @@ struct BookSearchView: View {
     /// Runs the searches: waits for typing to pause, works off the main
     /// actor, and reports each search's status.
     @StateObject private var model: BookSearchModel
-    @State private var displayMode: DisplayMode = .percentage
     @FocusState private var isSearchFieldFocused: Bool
 
     /// - Parameters:
@@ -344,6 +343,11 @@ struct BookSearchView: View {
         case percentage = "Percentage" // l10n: no (stored id: the raw value is kept; `title` is shown)
         case time = "Time" // l10n: no (stored id: the raw value is kept; `title` is shown)
 
+        /// Both sheets omit Display for a transcript: its times are exact.
+        static func choices(isTimed: Bool) -> [Self] {
+            isTimed ? [] : allCases
+        }
+
         /// The segment's name in the display picker, in the interface language.
         var title: String {
             switch self {
@@ -413,9 +417,10 @@ struct BookSearchView: View {
 
                     // A transcript's results have their exact time, so there
                     // is no estimate to choose how to show.
-                    if !isTimed {
-                        Picker(BookSearchWording.displayTitle, selection: $displayMode) {
-                            ForEach(DisplayMode.allCases, id: \.self) { mode in
+                    let modes = DisplayMode.choices(isTimed: isTimed)
+                    if !modes.isEmpty {
+                        Picker(BookSearchWording.displayTitle, selection: $model.displayMode) {
+                            ForEach(modes, id: \.self) { mode in
                                 Text(mode.title).tag(mode)
                             }
                         }
@@ -450,7 +455,7 @@ struct BookSearchView: View {
                             } label: {
                                 SearchResultRow(
                                     result: result,
-                                    displayMode: displayMode,
+                                    displayMode: model.displayMode,
                                     totalCharacterCount: totalCharacterCount,
                                     totalWordCount: totalWordCount,
                                     currentWPM: currentWPM
