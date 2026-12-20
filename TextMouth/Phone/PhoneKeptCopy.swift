@@ -198,7 +198,9 @@ extension LibraryViewModel {
     /// An open reader follows the edit. Writers, moves and removals must
     /// finish before a kept file can be removed or put back.
     func keptCopyBusy(_ book: Book) -> Bool {
-        bookByID(book.id)?.tmbDirectory != book.tmbDirectory || textEncodingChangeRefusal(of: book) != nil
+        guard let current = bookByID(book.id), current.tmbDirectory == book.tmbDirectory,
+              current.filePath == book.filePath, current.format == book.format else { return true }
+        return textEncodingChangeRefusal(of: current) != nil || audioEditActivity.isBeingEdited(book.id)
             || booksBeingFreed.contains(book.id) || TranscribedBooks.shared.transcribingBookID == book.id
             || BookCloudStates.shared.state(of: book.id)?.isDownloading == true
     }
