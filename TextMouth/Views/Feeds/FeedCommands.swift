@@ -1105,6 +1105,8 @@ extension FeedWording {
         case .indexNotWritten:
             // Translators: Why Delete Feed did nothing: the library could not be saved first. %@ is the feed's title.
             return InterfaceText.line("feed.deleteFeedRefused.indexNotWritten", "TextMouth couldn't save the library before deleting the feed “\(title)”, so nothing was deleted.")
+        case .recordStayed(let problem):
+            return SentenceWording.joined([deleteFeedTitle, problem])
         case .filesStayed(let stayed):
             let stays = stayed.count == 1
                 // Translators: The last line of the alert when Delete Feed could not delete one of the feed's items: the feed stays with it. %@ is the feed's title.

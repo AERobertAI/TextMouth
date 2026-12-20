@@ -264,6 +264,11 @@ extension LibraryViewModel: SyncLibraryHost {
     /// growing set is needed here. Followed from when the feed engine
     /// starts with this library.
     func followFeedsForSync() {
+        // The row leaves the screen before its record leaves disk.
+        // Only the latter makes a removal available to the recorder.
+        feeds.store.removalSaved
+            .sink { SyncCenter.shared.libraryDidChange() }
+            .store(in: &cancellables)
         feeds.store.$records
             .map { records in
                 (SyncFeedValues.values(of: records.values.map(\.feed)), records.mapValues { $0.feed.seenItemDigests?.count ?? 0 })
