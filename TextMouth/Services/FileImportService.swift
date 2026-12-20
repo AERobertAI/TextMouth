@@ -3700,8 +3700,11 @@ enum FileImportService {
         // (e.g. sitting at root when they should be in a subfolder)
         relocateMisplacedTMBPackages(library: &library)
 
-        // Adopt any orphaned .tmb packages found on disk
-        adoptOrphanedTMBPackages(library: &library)
+        // As at launch, a row that followed its package needs the
+        // folder and its parents in the list before the next save.
+        if adoptOrphanedTMBPackages(library: &library) > 0 {
+            adoptLibraryFolders(library: &library, includingFoldersOnDisk: false)
+        }
 
         // Clean up empty subdirectories left behind by folder removal
         removeEmptyLibrarySubdirectories(library: library)
@@ -4343,6 +4346,11 @@ enum FileImportService {
                 // library should not scan the whole index for each package.
                 if let rows = rowsByPackage[url.lastPathComponent],
                    let row = rows.first(where: { library.books[$0].id == orphan.book.id }) {
+                    // A Finder copy beyond the library's folder limit
+                    // cannot be listed. It must not displace a usable one.
+                    let path = orphan.book.folderPath
+                    guard BookFolder.isValidLibraryPath(path),
+                          path.split(separator: "/").count <= BookFolder.maxDepth else { continue }
                     let written = recordWrittenTime(inPackageAt: url)
                     if let prior = moved[row] {
                         // Break ties consistently even if enumeration changes.

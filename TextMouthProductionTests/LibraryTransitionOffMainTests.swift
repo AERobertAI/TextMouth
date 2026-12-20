@@ -420,6 +420,27 @@ final class LibraryTransitionOffMainTests: XCTestCase {
         XCTAssertTrue(relaunched.library.folders.contains { $0.fullPath == destination }, "the books' folder isn't listed")
     }
 
+    /// Rebuild Directory also follows moved packages while the app is
+    /// running. Both levels must be listed before the next launch.
+    @MainActor
+    func testRebuildListsAMovedBooksFolderAndItsParent() throws {
+        let (model, _) = try makeShelf(bookCount: 1)
+        let original = try XCTUnwrap(model.library.books.first)
+        let parent = uniqueFolder("Rebuilt")
+        var moved = original
+        moved.folderPath = parent + "/Interviews"
+        try TextMouthPaths.ensureLibrarySubfolder(moved.folderPath)
+        try FileManager.default.moveItem(at: original.tmbDirectory, to: moved.tmbDirectory)
+        var library = model.library
+
+        try FileImportService.rebuildDirectoryStructure(library: &library)
+
+        XCTAssertEqual(library.books.first?.folderPath, moved.folderPath)
+        let paths = Set(library.folders.map(\.fullPath))
+        XCTAssertTrue(paths.contains(parent))
+        XCTAssertTrue(paths.contains(moved.folderPath))
+    }
+
     /// A stale copy at the library top must not be moved into the
     /// missing folder before adoption sees the newer package elsewhere.
     @MainActor
