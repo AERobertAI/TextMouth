@@ -936,7 +936,7 @@ struct PhoneLibraryView: View {
         switch action {
         case .selectionCount:
             if let count = rows.editBar?.count {
-                PhoneAnnouncer.say(count, after: VoiceOverAnnouncer.afterSheetDelay)
+                PhoneLibraryEdit.announceResult(count)
             }
         case .select:
             searchFieldFocused = false

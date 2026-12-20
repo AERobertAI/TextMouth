@@ -397,6 +397,27 @@ extension PhoneLibraryEditTests {
 }
 
 extension PhoneLibraryEditTests {
+    /// A default-priority result can interrupt the returned focus or be
+    /// cut off by it. The phone queues one report after the menu settles.
+    func testMenuResultWaitsAndQueues() {
+        let schedule = PhoneAnnouncer.schedule
+        let poster = VoiceOverAnnouncer.poster
+        defer {
+            PhoneAnnouncer.schedule = schedule
+            VoiceOverAnnouncer.poster = poster
+        }
+        var reports: [VoiceOverAnnouncement] = []
+        VoiceOverAnnouncer.poster = { announcement, _ in reports.append(announcement) }
+        var delays: [TimeInterval] = []
+        PhoneAnnouncer.schedule = { delay, work in
+            delays.append(delay)
+            work()
+        }
+        PhoneLibraryEdit.announceResult("Report")
+        XCTAssertEqual(delays, [VoiceOverAnnouncer.afterSheetDelay])
+        XCTAssertEqual(reports, [VoiceOverAnnouncement(message: "Report", priority: .low)])
+    }
+
     /// Let the menu say the result after dismissal. Exercise refusals so
     /// neither command writes an index or starts a cloud download.
     func testBothListCommandsHandTheMenuTheirOwnReport() {

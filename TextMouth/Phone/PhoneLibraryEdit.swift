@@ -114,6 +114,13 @@ enum PhoneLibraryEditWording {
 }
 
 extension PhoneLibraryEdit {
+    /// Queue the result behind the menu or question's dismissal and
+    /// VoiceOver's return to the Library. A phone has no source window.
+    @MainActor
+    static func announceResult(_ words: String, from _: PlatformWindow? = nil) {
+        PhoneAnnouncer.say(words, after: VoiceOverAnnouncer.afterSheetDelay)
+    }
+
     /// The buttons always ask, including when single-row Remove acts at once.
     /// The phone has no Trash and offers no choice to leave files behind.
     var removal: LibraryRemoveCommandWording {
