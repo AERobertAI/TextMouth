@@ -48,6 +48,8 @@ How books are added is in [Adding books](adding-books.md).
   For example, you hear "Could not import “notes.md”." and can return to the Library window for the reason.
   A duplicate question waits there without an announcement.
 - On the iPhone, if VoiceOver is interrupted during the result, TextMouth can repeat it up to twice.
+- On the iPhone, TextMouth's other announcements, such as a feed download's progress, a transcription's, or the sleep timer's time left, are said after VoiceOver finishes what it is saying, and stay silent over playback or a recording.
+  One that VoiceOver landing on a new screen cut off is said again.
   If TextMouth closed while importing a picked file, listen at the next launch for its name and "Add it again."
 - For a talking book, the announcement can include "Named 15 of 17 chapters from the audio."
   If Cancel stopped the naming, VoiceOver says so and the book keeps its own chapter names.
