@@ -739,16 +739,16 @@ struct PhoneReaderView: View {
         // controls come (`contentArrived`). A locked book's password panel covers Play, with VoiceOver in its password field,
         // and VoiceOver lands on Play once the book is unlocked (`PhoneUnlockOverlay`).
         if session.reader?.cloudPhase == nil, session.reader?.unlockPrompt == nil {
-            Self.landOnPlay(whenOver: sayTitle)
+            Self.landOnPlay(onLanding: sayTitle)
         } else {
             sayTitle()
         }
     }
 
     /// Begins VoiceOver's arrival on Play (`VoiceOverLanding`): where the system lands it elsewhere, on Back or on Book
-    /// content, it is asked to move to Play. `whenOver` runs when that is settled.
-    static func landOnPlay(whenOver: (@MainActor () -> Void)? = nil) {
-        VoiceOverLanding.shared.arrive(at: .view { PhoneFocusRegistry.shared.view(for: .play) }, whenOver: whenOver)
+    /// content, it is asked to move to Play. `onLanding` runs on confirmation or when VoiceOver is off.
+    static func landOnPlay(onLanding: (@MainActor () -> Void)? = nil) {
+        VoiceOverLanding.shared.arrive(at: .view { PhoneFocusRegistry.shared.view(for: .play) }, onLanding: onLanding)
     }
 
     /// A load that takes more than 5 seconds says "Loading Moby-Dick" once,

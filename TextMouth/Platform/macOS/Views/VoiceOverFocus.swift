@@ -377,7 +377,7 @@ final class VoiceOverLanding: NSObject {
                       let target = target(window) else { return }
                 self?.move(to: target, in: window)
             },
-            finish: { [weak self, weak window] in
+            finish: { [weak self, weak window] _ in
                 if let window { self?.end(window) }
             },
             stillHere: { [weak window] in

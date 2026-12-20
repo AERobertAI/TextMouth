@@ -150,20 +150,22 @@ final class VoiceOverLanding: NSObject {
     /// - `waitForLanding`: the current element belongs to the old screen or list. Wait for a fresh
     ///   landing. Otherwise inspect UIKit now, as the system may have landed already.
     /// - `patience`: how long to wait for a landing before asking unprompted.
-    /// - `whenOver` runs once the arrival has ended, at once when VoiceOver is off: for what should be said after
-    ///   VoiceOver has landed.
+    /// - `onLanding` holds words for a confirmed landing, or runs immediately with VoiceOver off. Replacing or abandoning the arrival drops them.
+    /// - `whenOver` clears pending state on every exit, including replacement.
     func arrive(
         at target: Target,
         waitForLanding: Bool = false,
         immediately: Bool = false,
         patience wait: TimeInterval = VoiceOverArrival.patience,
         reveal: @escaping VoiceOverWait.Reveal = { $0() },
+        onLanding: (@MainActor () -> Void)? = nil,
         whenOver: (@MainActor () -> Void)? = nil
     ) {
         end()
         revision &+= 1
         guard Self.voiceOverRuns() else {
             whenOver?()
+            onLanding?()
             return
         }
         watchLandings()
@@ -175,7 +177,10 @@ final class VoiceOverLanding: NSObject {
                 guard Self.voiceOverRuns() else { return }
                 target.ask()
             },
-            finish: { [weak self] in self?.end() },
+            finish: { [weak self] reached in
+                self?.end()
+                if reached { onLanding?() }
+            },
             stillHere: { place.isCurrent },
             reveal: reveal
         )

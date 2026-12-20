@@ -371,7 +371,9 @@ struct PhoneExportSheet: View {
     /// export within that wait, and the progress row with it.
     private func progressMoved(from old: ProgressShape, to new: ProgressShape) {
         if new.isMakingSpeech, !old.isMakingSpeech {
-            PhoneListFocus.focus(Focus.stopRow, state: $focus) { PhoneAnnouncer.say(PhoneExportWording.canCloseNow) }
+            PhoneListFocus.focus(Focus.stopRow, state: $focus, onLanding: {
+                if model.goesOnWithoutItsSheet { PhoneAnnouncer.say(PhoneExportWording.canCloseNow) }
+            })
             return
         }
         guard !isMovingOffAGoneRow,
@@ -382,8 +384,8 @@ struct PhoneExportSheet: View {
         isMovingOffAGoneRow = true
         PhoneListFocus.focus(
             choosing: { PhoneExportOffer.progressRow(at: stage).map(Focus.init) },
-            state: $focus
-        ) { isMovingOffAGoneRow = false }
+            state: $focus, whenOver: { isMovingOffAGoneRow = false }
+        )
     }
 
     // MARK: - Share or Save

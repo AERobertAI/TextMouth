@@ -1143,9 +1143,9 @@ struct PhoneLibraryView: View {
             guard pendingFocus == request, libraryShortcuts.available(), revision == rows.buildCount,
                   rows.contains(id), typedRow == id else { return nil }
             return PhoneLibraryFocus.row(id)
-        }, state: $focus) {
+        }, state: $focus, whenOver: {
             if pendingFocus == request { pendingFocus = nil }
-        }
+        })
         return true
     }
 

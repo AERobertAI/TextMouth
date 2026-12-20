@@ -75,7 +75,7 @@ final class VoiceOverWait {
     private let retryDelay: TimeInterval
     private let current: @MainActor () -> VoiceOverArrival.Landing?
     private let ask: @MainActor () -> Void
-    private let finish: @MainActor () -> Void
+    private let finish: @MainActor (Bool) -> Void
     private let stillHere: @MainActor () -> Bool
     private let reveal: Reveal
     private let schedule: Schedule
@@ -85,7 +85,7 @@ final class VoiceOverWait {
         retryDelay: TimeInterval,
         current: @escaping @MainActor () -> VoiceOverArrival.Landing?,
         ask: @escaping @MainActor () -> Void,
-        finish: @escaping @MainActor () -> Void,
+        finish: @escaping @MainActor (Bool) -> Void,
         stillHere: @escaping @MainActor () -> Bool = { true },
         reveal: @escaping Reveal = { $0() },
         schedule: @escaping Schedule = { delay, work in DispatchQueue.main.asyncAfter(deadline: .now() + delay) { work() } }
@@ -105,11 +105,11 @@ final class VoiceOverWait {
         if arrival.placeIsReady() || (immediately && arrival.patienceRanOut()) {
             request()
         } else if arrival.isOver {
-            finish()
+            finish(initial == .target)
         } else {
             schedule(patience) { [weak self] in
                 guard let self, !self.arrival.isOver, !self.arrival.requested else { return }
-                guard self.stillHere() else { return self.finish() }
+                guard self.stillHere() else { return self.finish(false) }
                 // A notice can be missing even when the system returned to the row on its own.
                 if let position = self.current() { self.landed(position) }
                 else if self.arrival.patienceRanOut() { self.request() }
@@ -121,7 +121,7 @@ final class VoiceOverWait {
     func landed(_ landing: VoiceOverArrival.Landing) {
         guard !arrival.isOver else { return }
         if arrival.voiceOverLanded(landing) { request() }
-        else if arrival.isOver { finish() }
+        else if arrival.isOver { finish(landing == .target) }
     }
 
     /// Stop both deadlines when the listener acts or the place goes away.
@@ -142,11 +142,12 @@ final class VoiceOverWait {
         guard !arrival.isOver else { return }
         schedule(retryDelay) { [weak self] in
             guard let self, !self.arrival.isOver else { return }
-            guard self.stillHere() else { return self.finish() }
+            guard self.stillHere() else { return self.finish(false) }
             let position = self.current()
             guard !self.arrival.isOver else { return }
             if self.arrival.retryIfNeeded(current: position) { self.ask() }
-            self.finish()
+            // A retry is the last request. It is not evidence of a successful landing.
+            self.finish(position == .target)
         }
     }
 }

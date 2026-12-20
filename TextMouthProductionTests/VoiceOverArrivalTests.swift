@@ -115,6 +115,7 @@ final class VoiceOverArrivalTests: XCTestCase {
                 XCTAssertEqual(record.reads, 1)
                 XCTAssertEqual(record.requests, position == third || position == .target ? 1 : 2)
                 XCTAssertEqual(record.finishes, 1)
+                XCTAssertEqual(record.confirmed, position == .target ? 1 : 0)
             }
         }
     }
@@ -291,12 +292,31 @@ final class VoiceOverArrivalTests: XCTestCase {
         }
     }
 
+    /// Only a real landing can release follow-up speech. Cancellation and a lost request never do.
+    @MainActor
+    func testOnlyConfirmedLandingsReleaseWords() {
+        for ending in [Event.target, .cancel, .other, .retry] {
+            let clock = Clock()
+            let wait = clock.wait(retry: 2)
+            wait.begin(at: .title, patience: 1.5)
+            switch ending {
+            case .target: wait.landed(.target)
+            case .cancel: wait.cancel()
+            case .other: wait.landed(.other(ObjectIdentifier(NSString.self)))
+            default: break
+            }
+            clock.fireAll()
+            XCTAssertEqual(clock.confirmed, ending == .target ? 1 : 0)
+        }
+    }
+
     /// A clock whose obsolete timers deliberately still fire.
     @MainActor
     private final class Clock {
         var requests = 0
         var reads = 0
         var finishes = 0
+        var confirmed = 0
         var delays: [TimeInterval] = []
         var jobs: [@MainActor () -> Void] = []
 
@@ -309,7 +329,10 @@ final class VoiceOverArrivalTests: XCTestCase {
                 retryDelay: retry,
                 current: { self.reads += 1; return position },
                 ask: { self.requests += 1 },
-                finish: { self.finishes += 1 },
+                finish: { reached in
+                    self.finishes += 1
+                    if reached { self.confirmed += 1 }
+                },
                 reveal: reveal,
                 schedule: { delay, job in
                     self.delays.append(delay)
