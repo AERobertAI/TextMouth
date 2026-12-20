@@ -655,11 +655,12 @@ final class PhoneReaderModel {
     /// new way's name is said a moment later, since VoiceOver reads nothing
     /// after an activation. An audiobook's text stays plain, and the button
     /// says so, as the Mac's switching key does.
-    func showTextTheNextWay() {
+    /// The switching shortcut alternates the two visible modes only.
+    func showTextTheNextWay(byShortcut: Bool = false) {
         guard let reader else { return }
         let settings = reader.settingsViewModel
         if !reader.isAudioBook {
-            settings.bookContentMode = settings.bookContentMode.next
+            settings.bookContentMode = byShortcut ? settings.bookContentMode.switched : settings.bookContentMode.next
         }
         invalidate()
         let shown = settings.bookContentMode.shown(forAudiobook: reader.isAudioBook)

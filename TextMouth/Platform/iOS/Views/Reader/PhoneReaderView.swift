@@ -464,6 +464,7 @@ struct PhoneReaderView: View {
         guard let reader = session.reader, !reader.isLoading, !reader.hasClosed, loadFailure == nil else { return nil }
         if let item = PhoneShortcuts.controls[command] {
             guard !PhoneReaderControl.readingListMoves.contains(item) || session.snapshot?.isReadFromReadingList == true else { return nil }
+            if item == .showTextAs { return { model.showTextTheNextWay(byShortcut: true) } }
             // Items that only live in Book Actions must return there when
             // the sheet closes, even when the menu itself never opened.
             if PhoneReaderControl.bookActionItems.contains(item) {
