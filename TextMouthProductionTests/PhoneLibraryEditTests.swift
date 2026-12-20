@@ -1222,7 +1222,8 @@ extension PhoneLibraryEditTests {
 
     /// Choosing Until I Delete Them says that books stay in Recently Deleted
     /// until they are recovered or deleted. That holds for those already
-    /// there. A shorter choice takes no time from them.
+    /// there. A shorter choice takes no time from them, and what a sweep
+    /// noted under it doesn't count once the longer one is over.
     func testLongerChoiceHoldsForBooksAlreadyRemoved() throws {
         let (store, book, folder) = try removalFixture()
         let now = Date()
@@ -1234,10 +1235,12 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(try daysLeft(.week), 30)
         XCTAssertEqual(try daysLeft(.quarter), 90)
         XCTAssertNil(try daysLeft(.indefinitely))
+        try store.erase(id, expiredAt: now.addingTimeInterval(31 * 86_400))
         for day in [40.0, 400, 4_000] {
             try RecentlyDeleted(root: store.root, keeping: .indefinitely)
                 .erase(id, expiredAt: now.addingTimeInterval(day * 86_400))
         }
+        try RecentlyDeleted(root: store.root, keeping: .quarter).erase(id, expiredAt: now.addingTimeInterval(91 * 86_400))
         XCTAssertEqual(try store.entries().map(\.record?.book), [book])
     }
 

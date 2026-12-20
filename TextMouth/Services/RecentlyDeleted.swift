@@ -56,16 +56,21 @@ struct RecentlyDeleted: Sendable {
         /// sweep notes before it erases anything.
         func isDue(at now: Date) -> Bool { deadline.map { $0 <= now } ?? false }
 
+        /// `dueSince` where it still counts. One dated later than now came
+        /// from a clock since put right, and one from before the deadline
+        /// from a shorter choice, since lengthened.
+        func foundDue(at now: Date) -> Date? {
+            guard let dueSince, let deadline, deadline <= dueSince, dueSince <= now else { return nil }
+            return dueSince
+        }
+
         /// When the copy goes. One look at the clock erases nothing: a clock
         /// set forward, or an iPhone restored from an old backup, finds
         /// every deadline past at once, before anyone has seen the list. So
         /// a copy goes a week, the shortest choice there is, after a sweep
-        /// first found it due. A note dated later than now came from a clock
-        /// since put right, and doesn't count.
+        /// first found it due.
         private func end(at now: Date) -> Date? {
-            guard isDue(at: now) else { return deadline }
-            let found = dueSince.flatMap { $0 <= now ? $0 : nil } ?? now
-            return BookRetention.week.deadline(from: found)
+            isDue(at: now) ? BookRetention.week.deadline(from: foundDue(at: now) ?? now) : deadline
         }
 
         /// Round a fraction up. A clock set back cannot cost the book a day.
@@ -333,7 +338,7 @@ struct RecentlyDeleted: Sendable {
             guard record.isDue(at: date), Set(names) == [Self.saved, record.book.tmbDirectoryName],
                   try isDirectory(entry.appendingPathComponent(record.book.tmbDirectoryName)) else { return }
             guard record.daysLeft(at: date) == 0 else {
-                if record.dueSince.map({ $0 > date }) ?? true {
+                if record.foundDue(at: date) == nil {
                     record.dueSince = date
                     try replaceReceipt(of: id, with: record) { try $0.write(to: $1) }
                 }
