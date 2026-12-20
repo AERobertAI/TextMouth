@@ -13,12 +13,12 @@ import XCTest
 /// background mode would silence every book the moment the screen locks.
 ///
 /// "Open in TextMouth" should offer every book the app can import on iOS, and
-/// nothing it would refuse. iOS goes by the types a document type names
+/// the companion files that need instructions. iOS goes by the types a document type names
 /// (`LSItemContentTypes`) and the declarations of those types
 /// (`UTImportedTypeDeclarations`, with the extensions they tag), not by
 /// `CFBundleTypeExtensions`, so most of these tests read those keys. The iOS
-/// types are the Mac's less a BARD package file, which alone arrives without
-/// its volumes; the braille files are offered since the iPhone translates
+/// types include the Mac's, plus corrections and two playlist types.
+/// The braille files are offered since the iPhone translates
 /// braille itself (DR34), the formats only FFmpeg reads since it runs the
 /// FFmpeg session in the app (FMT54), the audio the Mac converts with
 /// afconvert since that session converts it too (FMT55), and the formats of
@@ -107,15 +107,12 @@ final class IOSInfoPlistTests: XCTestCase {
         })
     }
 
-    /// The document types the Mac declares and iOS leaves out, by name, and why:
-    /// a BARD package file, which alone arrives without its volumes (FMT56).
-    /// The formats TextMouth's own readers decode (True Audio and the rest) are
-    /// not left out since the iPhone's import lets them by, nor are the braille
-    /// files since DR34: the iPhone translates braille in the app itself; nor
-    /// the audio and video only FFmpeg reads since FMT54, nor the audio the Mac
-    /// converts with afconvert since FMT55: the iPhone runs the FFmpeg session
-    /// in the app itself.
-    private static let refused: Set<String> = ["NLS BARD Braille Package"]
+    /// Types the iPhone needs for its picker and Open In, keyed by name.
+    private static let additions = [
+        "WavPack Correction": ("com.textmouth.wavpack-correction", "wvc"),
+        "PLS Playlist": ("com.textmouth.pls-playlist", "pls"),
+        "XSPF Playlist": ("com.textmouth.xspf-playlist", "xspf"),
+    ]
 
     /// The document types of the audio the Mac converts with afconvert, which
     /// iOS declares as the Mac does since FMT55: Ogg, the formats of
@@ -171,12 +168,6 @@ final class IOSInfoPlistTests: XCTestCase {
         "com.textmouth.true-audio", "com.textmouth.wavpack", "com.textmouth.monkeys-audio",
     ]
 
-    /// The types only those document types name: what the Mac names and iOS does not.
-    private static let refusedTypes: Set<String> = [
-        // A BARD package file alone arrives without its volumes (FMT56).
-        "com.textmouth.bopf-package",
-    ]
-
     /// The keys only iOS has, which Scripts/ios/sync-info-plist.py adds.
     private static let iOSOnlyKeys: Set<String> = [
         "UIBackgroundModes", "UIApplicationSceneManifest", "BGTaskSchedulerPermittedIdentifiers"
@@ -190,15 +181,19 @@ final class IOSInfoPlistTests: XCTestCase {
 
     // MARK: - Document types
 
-    /// iOS declares each of the Mac's document types, as the Mac declares it,
-    /// less the ones it refuses; the Kindle MOBI type is the Mac's too, which
-    /// names `.azw3`.
-    func testIOSDeclaresTheMacsDocumentTypesLessWhatItRefuses() throws {
+    /// Preserve the Mac's document types and pin the phone's additions.
+    func testIOSOffersTheMacsDocumentsAndTheCompanions() throws {
         let mac = try documentTypes(of: macPlist())
         let ios = try documentTypes(of: iosPlist())
-        XCTAssertEqual(Set(ios.keys), Set(mac.keys).subtracting(Self.refused))
-        XCTAssertTrue(Self.refused.isSubset(of: Set(mac.keys)), "a refused type the Mac does not have")
-        for (name, type) in ios {
+        let declarations = try imported(in: iosPlist())
+        XCTAssertEqual(Set(ios.keys), Set(mac.keys).union(Self.additions.keys))
+        for (name, (identifier, ext)) in Self.additions {
+            let type = try XCTUnwrap(ios[name])
+            XCTAssertEqual(type["LSItemContentTypes"] as? [String], [identifier])
+            let tags = try XCTUnwrap(declarations[identifier]?["UTTypeTagSpecification"] as? [String: Any])
+            XCTAssertEqual(tags["public.filename-extension"] as? [String], [ext])
+        }
+        for (name, type) in ios where Self.additions[name] == nil {
             XCTAssertEqual(NSDictionary(dictionary: type), NSDictionary(dictionary: try XCTUnwrap(mac[name])), name)
         }
         // The Mac's own Kindle MOBI type names .azw3, so iOS offers those files with no addition of its own.
@@ -284,7 +279,7 @@ final class IOSInfoPlistTests: XCTestCase {
     /// document type, as the Mac declares it, its three types, their declarations,
     /// and the extensions those declarations tag (`.tta`, `.wv`, `.ape`), which
     /// the file picker and "Open in TextMouth" go by. The correction file `.wvc`
-    /// is no book's file, so no type offers it.
+    /// has a separate document type on iPhone.
     func testTheOwnReadersFormatsAreOfferedAsOnTheMac() throws {
         let ios = try documentTypes(of: iosPlist())
         let mac = try documentTypes(of: macPlist())
@@ -304,18 +299,11 @@ final class IOSInfoPlistTests: XCTestCase {
         XCTAssertEqual(tagged, ["tta", "wv", "ape"])
     }
 
-    /// The types iOS goes by (`LSItemContentTypes`): the Mac's less those only a
-    /// refused document type names, and none of them is named for a document
-    /// type that is not there.
-    func testTheTypesIOSNamesAreTheMacsLessTheNamedOnes() throws {
+    /// Every type iOS names comes from a Mac document or the list above.
+    func testTheTypesIOSNamesIncludeTheCompanions() throws {
         let mac = try namedTypes(of: macPlist())
         let ios = try namedTypes(of: iosPlist())
-        XCTAssertEqual(ios, mac.subtracting(Self.refusedTypes))
-        XCTAssertTrue(Self.refusedTypes.isSubset(of: mac), "a refused type the Mac does not name")
-        // The refusals are exactly what each says: no type of a kept document type is among them.
-        for type in try documentTypes(of: iosPlist()).values.flatMap({ $0["LSItemContentTypes"] as? [String] ?? [] }) {
-            XCTAssertFalse(Self.refusedTypes.contains(type), type)
-        }
+        XCTAssertEqual(ios, mac.union(Self.additions.values.map { $0.0 }))
     }
 
     /// Each kind of file another app may offer TextMouth is one the import
@@ -343,13 +331,12 @@ final class IOSInfoPlistTests: XCTestCase {
     /// types, are the Mac's (the braille files' are there since DR34, the
     /// ffmpeg formats' since FMT54, TextMouth's own audio readers' since the
     /// iPhone's import lets them by, and the MOBI type's `.azw3` tag is the
-    /// Mac's own); and the exported ones are the Mac's. Only iOS needs its own WebVTT declaration.
+    /// Mac's own); and the exported ones are the Mac's. iOS also declares WebVTT and its companion types.
     func testTheDeclarationsAreTheMacs() throws {
         let mac = try imported(in: macPlist())
         let ios = try imported(in: iosPlist())
-        // Less the declarations of the types only a refused document type names, with those only iOS has.
-        let iOSOnly = Set(["org.w3.webvtt"])
-        XCTAssertEqual(Set(ios.keys), Set(mac.keys).subtracting(Self.refusedTypes).union(iOSOnly))
+        let iOSOnly = Set(["org.w3.webvtt"]).union(Self.additions.values.map { $0.0 })
+        XCTAssertEqual(Set(ios.keys), Set(mac.keys).union(iOSOnly))
         for (identifier, declaration) in ios where !iOSOnly.contains(identifier) {
             XCTAssertEqual(NSDictionary(dictionary: declaration), NSDictionary(dictionary: try XCTUnwrap(mac[identifier])), identifier)
         }
@@ -418,16 +405,14 @@ final class IOSInfoPlistTests: XCTestCase {
 
         let named = macDeclared.filter { source.contains("\"\($0)\"") }
         XCTAssertFalse(named.isEmpty, "Found none of the Mac's declared types in the import's source")
-        // The Mac's picker names a refused type (the BARD package file) that the iPhone's does not.
         XCTAssertEqual(
-            named.subtracting(iOSDeclared).subtracting(Self.refusedTypes), [], "Named by the import, and not declared for iOS"
+            named.subtracting(iOSDeclared), [], "Named by the import, and not declared for iOS"
         )
 
         let importedAs = try matches(of: #"UTType\(importedAs: "([^"]+)""#, in: source)
         XCTAssertFalse(importedAs.isEmpty, "Found no UTType(importedAs:) in the import's source")
-        // The BARD package type is named only under `#if os(macOS)`, so the iPhone's picker never asks for it.
         XCTAssertEqual(
-            importedAs.subtracting(iOSDeclared).subtracting(Self.refusedTypes), [], "UTType(importedAs:) with no declaration"
+            importedAs.subtracting(iOSDeclared), [], "UTType(importedAs:) with no declaration"
         )
 
         // A UTType("com.textmouth...") is nil without its declaration, and drops
@@ -440,38 +425,17 @@ final class IOSInfoPlistTests: XCTestCase {
         // formats' own types are found by extension there (FMT31), and iOS
         // declares them (FMT54), as it does the own readers'.
         let used = Set(FileImportService.supportedTypes.map(\.identifier)).intersection(macDeclared)
-        // (This process is the Mac's, whose list names the BARD package type; the iPhone's does not.)
         XCTAssertEqual(
-            used.subtracting(iOSDeclared).subtracting(Self.refusedTypes), [], "In supportedTypes, and not declared for iOS"
+            used.subtracting(iOSDeclared), [], "In supportedTypes, and not declared for iOS"
         )
     }
 
-    /// What iOS cannot import is not offered: through no type it names, no
-    /// extension its declarations tag, and no extension its document types
-    /// list, is a BARD package file. No audio is among it any more: every
-    /// extension the import converts is one the iPhone converts in the app.
-    /// (The braille files are offered since DR34:
-    /// `testTheBrailleFilesAreOfferedAsOnTheMac`; what only FFmpeg reads
-    /// since FMT54: `testTheFormatsOnlyFFmpegReadsAreOfferedAsOnTheMac`; the
-    /// own readers' formats: `testTheOwnReadersFormatsAreOfferedAsOnTheMac`;
-    /// and what the Mac converts with afconvert since FMT55:
-    /// `testTheAudioTheMacHandsToAfconvertIsOfferedAsOnTheMac`.)
-    func testWhatIOSCannotImportIsNotOffered() throws {
+    /// Every converted format and every custom type is offered.
+    func testIOSOffersEveryConversionAndDeclaresEachCustomTypeOnce() throws {
         let ios = try iosPlist()
         let named = try namedTypes(of: ios)
-        XCTAssertTrue(named.isDisjoint(with: Self.refusedTypes))
-        let refusedExtensions: Set<String> = ["bopf"]
         let offered = Set(try documentTypes(of: ios).values.flatMap { $0["CFBundleTypeExtensions"] as? [String] ?? [] })
         XCTAssertEqual(ImportAudioConverter.convertedExtensions.subtracting(offered), [], "converted by the import, and not offered")
-        let tagged = Set(try imported(in: ios).values.flatMap { declaration -> [String] in
-            let tags = declaration["UTTypeTagSpecification"] as? [String: Any]
-            return tags?["public.filename-extension"] as? [String] ?? []
-        })
-        XCTAssertTrue(tagged.isDisjoint(with: refusedExtensions), "tagged: \(tagged.intersection(refusedExtensions))")
-        for (name, type) in try documentTypes(of: ios) {
-            let listed = Set(type["CFBundleTypeExtensions"] as? [String] ?? [])
-            XCTAssertTrue(listed.isDisjoint(with: refusedExtensions), "\(name): \(listed.intersection(refusedExtensions))")
-        }
         // Each custom type is declared once and named as a document.
         let declarations = try imported(in: ios)
         for type in named where type.hasPrefix("com.textmouth.") && type != "com.textmouth.book-package" {

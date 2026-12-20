@@ -21,6 +21,10 @@ extension PhoneImportRefusal: LocalizedError {
             return PhoneImportWording.wordOlderThanSixRefusal(name)
         case let .macBrailleTable(table):
             return PhoneImportWording.macBrailleTableRefusal(name, table: table)
+        case let .missingTracks(count, first):
+            return PhoneImportWording.missingTracks(name, count: count, first: first)
+        case .correctionFile:
+            return PhoneImportWording.correctionFile(name)
         case .indexFile:
             return PhoneImportWording.indexFileRefusal(name)
         }
@@ -36,6 +40,15 @@ extension PhoneImportRefusal: LocalizedError {
     }
 
     // MARK: - Audio
+
+    /// Refuse a shortened book before staging. Repeated tracks and web
+    /// addresses keep the playlist reader's existing messages.
+    static func requireTracks(_ skipped: [M3UPlaylist.Skipped]) throws {
+        let missing = skipped.filter { $0.reason == .missing || $0.reason == .outsideFolder }
+        if let first = missing.first {
+            throw PhoneImportRefusal.missingTracks(count: missing.count, first: PlaylistImportWording.shortened(first.location))
+        }
+    }
 
     /// Throws for the files among `sources`, those an import would convert,
     /// that no conversion could import, before any is converted; nothing for

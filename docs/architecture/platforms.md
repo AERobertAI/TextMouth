@@ -39,16 +39,15 @@ Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-fe
   A stand-in's file name ends `+iOS` and starts with the comment `// Phase 0 stand-in:`, which says what the Mac version does and what iOS does instead.
 
 ### The iOS Info.plist
-<!-- id: ios-info-plist; keys: Info.plist, UIBackgroundModes, scene manifest, LSItemContentTypes, check-ios-plist, sync-info-plist; src: project.yml, Makefile, Scripts/ios/sync-info-plist.py, TextMouth/Platform/iOS/Info.plist, TextMouth/Resources/Info.plist, TextMouthProductionTests/IOSInfoPlistTests.swift -->
+<!-- id: ios-info-plist; keys: Info.plist, UIBackgroundModes, scene manifest, LSItemContentTypes, check-ios-plist, sync-info-plist; src: project.yml, Makefile, Scripts/ios/sync-info-plist.py, TextMouth/Platform/iOS/Info.plist, TextMouth/Resources/Info.plist, TextMouthProductionTests/IOSInfoPlistTests.swift, TextMouth/Services/FileImportService.swift -->
 
 - The iOS app has one Info.plist, an Info.plist of its own, `TextMouth/Platform/iOS/Info.plist`, which project.yml names in `INFOPLIST_FILE` and Xcode merges into the plist it generates (`GENERATE_INFOPLIST_FILE`).
   XcodeGen would pick the first `Info.plist` among a target's sources, even an excluded one, so project.yml names the iOS file.
   `Scripts/ios/sync-info-plist.py` writes the iOS file from the Mac's, `TextMouth/Resources/Info.plist`, so the two cannot drift, and `make check-ios-plist` (`--check`) exits 1 when the iOS file is stale:
-  - It leaves out the one document type iOS cannot import, with the declaration of its type: "NLS BARD Braille Package" (`.bopf`, FMT56), since the iPhone copies only the file it is handed, and a package file alone would arrive without its BRF volumes.
-    A BARD ZIP, or a folder chosen with Import Folder…, imports there.
-    `FileImportService.supportedTypes` names the type only under `#if os(macOS)`; `IOSInfoPlistTests` pins both.
-    The BRF, BRL, PEF, and eBraille types stay (DR34, FMT40), since the iPhone reads them in the app.
-    Every audio type stays, since the app converts it: "Audio and Video Converted with ffmpeg" (FMT54), "Ogg Audio", "Audio Converted at Import", and "ALAC Audio" (FMT55, whose types are the system's own), and "Lossless Audio Read by TextMouth".
+  - It keeps every Mac document type, including CUE sheets and BARD packages.
+    Opening a lone `.bopf` lets the import [ask for the folder](state/imports-braille.md#bard-braille-books).
+  - `IOS_COMPANIONS` adds document types and imported declarations for PLS, XSPF and WavPack correction files.
+    Another app can send them with their audio, and `FileImportService.supportedTypes` offers them in the picker.
   - It leaves out the keys `LSMinimumSystemVersion` and `NSAppleEventsUsageDescription`, which are macOS's.
     The Mac's own list names `.azw3` (FMT48), so the Kindle type is the Mac's.
   - It adds the keys that only iOS has (`IOS_ONLY_KEYS` in the script):
@@ -57,17 +56,15 @@ Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-fe
     - and `UIApplicationSceneManifest` with `UIApplicationSupportsMultipleScenes` false, so the app has one scene at a time, an iPad included, since one reading session cannot serve two windows.
 
     The scene's delegate is named in code, by `TextMouthAppDelegate`, so the manifest names no configuration.
-    The script stops, rather than hide a mistake, if the Mac's plist ever holds one of those two keys.
+    The script stops if the Mac's plist already holds any of those keys.
   - It adds the WebVTT and SubRip types Attach Transcript…'s picker needs (`IOS_ONLY_DECLARATIONS`, DR27; the script says why).
   - project.yml leaves out `INFOPLIST_KEY_UIApplicationSceneManifest_Generation`, because Xcode's generated manifest would allow several scenes.
     The iOS plist holds no key that an `INFOPLIST_KEY_` setting in project.yml also sets (`INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace` and `INFOPLIST_KEY_UILaunchScreen_Generation`), since Apple does not say which would win.
     The app's display name, "TextMouth", comes from this plist, which takes it from the Mac's.
-  - It keeps the "CUE Sheet" type (`com.textmouth.cue-sheet`, FMT24); whether the iPhone's import takes a .cue has not been tried.
-  - iOS goes by the types a document type names (`LSItemContentTypes`) and the extensions their declarations tag, not by `CFBundleTypeExtensions`, which is why a type is left out by name.
-    Everything else is the Mac's, including the Kindle MOBI and KFX types and the App Transport Security setting feeds need.
-  - `IOSInfoPlistTests` reads both plists and the project's per-configuration setting.
-    It checks that the iOS list is the Mac's less the named exceptions, and compares the Kindle MOBI type with the Mac's whole, like every other type, with its explicit extension list.
-    It also checks that the background modes are `audio` alone, that the app allows one scene, that file sharing is off, that no plist key is also a build setting, and that each configuration of the project uses its own app's plist.
+  - iOS uses the types in `LSItemContentTypes` and the extensions their declarations name.
+    `CFBundleTypeExtensions` alone cannot make a file available.
+  - `IOSInfoPlistTests` compares the Mac's document types with the iPhone's and checks the iPhone additions and their filename extensions.
+    It also checks the `audio` and `fetch` background modes, single scene, disabled file sharing and build settings for each configuration.
   - Nothing has run on a device: whether `Info.plist` is the place iOS reads `.azw3` from is unchecked.
     The simulator build merges the file into Xcode's generated plist and installs.
 

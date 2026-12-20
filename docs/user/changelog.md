@@ -62,6 +62,17 @@ Older versions hide caption books and can undo changes you sync, such as deletin
   Import questions take turns, and VoiceOver can repeat an import result that was cut off.
 - While files are coming in, ask for Speak Import Progress or Speak Download Progress in the iPhone reader's Book Actions or under Progress in Settings.
 
+### Adding audiobooks and braille books on the iPhone
+
+- Choose a [playlist or CUE sheet](adding-books.md#choosing-a-playlist-or-cue-sheet-on-the-iphone) and the audio files it names together, or send them together from another app.
+  You get one book with chapters.
+  If files are missing, TextMouth refuses the list, tells you how many are missing, names the first and suggests choosing the files together or using Import Folder…
+- For [hybrid WavPack](reads-audiobooks.md#true-audio-wavpack-and-monkeys-audio), choose the .wv and its .wvc correction together for Apple Lossless.
+  A lossy .wv alone becomes AAC, and TextMouth explains what to do if you have a correction.
+  A .wvc alone prompts you to choose the matching .wv with it.
+- If you open a [BARD](reads-daisy-and-braille.md#bard-braille-books) .bopf file alone, TextMouth asks you to choose the folder that holds the volumes.
+- If TextMouth gives up on a braille translation, the message gives the time limit for the whole translation.
+
 ### Storage and original audio
 
 - [Storage](settings-storage.md) on the iPhone now has Library Statistics, Find Duplicate Books…, Redo Text Extraction…, Audio Editing and Keep originals of converted audio.

@@ -25,7 +25,7 @@ It
 It reads a record of the helper's .braille-out.txt for each piece, and where a paragraph of more than maximumPieceScalars (4,000) is cut inside an emphasized passage, the passage is written as two passages, each with its own indicators, and read back, the words after the cut come back plain.
 
 ### The translator on the iPhone
-<!-- id: translator-in-process-iphone; keys: InProcessEngine, tmb_translate, TextMouthBrailleLibrary, liblouis_iOS, bundled tables, abandoned call, DR34; src: TextMouth/Services/InProcessEngine.swift, TextMouth/Base/InProcessEngineWording.swift, TextMouth/Services/BrailleTranslator.swift, TextMouthBraille/TextMouthBrailleLibrary.c, TextMouthBraille/include/TextMouthBrailleLibrary.h, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouth/Parsers/BrailleTableUnpacker.swift, TextMouth/Phone/PhoneSettingsModel.swift; status: incomplete; issues: FU02, B20 -->
+<!-- id: translator-in-process-iphone; keys: InProcessEngine, tmb_translate, TextMouthBrailleLibrary, liblouis_iOS, bundled tables, abandoned call, DR34; src: TextMouth/Services/InProcessEngine.swift, TextMouth/Base/InProcessEngineWording.swift, TextMouth/Services/BrailleTranslator.swift, TextMouthBraille/TextMouthBrailleLibrary.c, TextMouthBraille/include/TextMouthBrailleLibrary.h, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouth/Parsers/BrailleTableUnpacker.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouthiOSTests/BrailleBatchLimitsTests.swift; status: incomplete; issues: FU02 -->
 
 iOS starts no helper, so the iPhone runs the same translation inside the app (DR34).
 TextMouthBraille/main.c is a thin main around TextMouthBraille/TextMouthBrailleLibrary.c, which both apps build: `tmb_translate` takes a request and gives a response in memory, in the same protocol 2, and unloads every table however a call ends.
@@ -41,7 +41,8 @@ Its iPhone targets in project.yml are liblouis_iOS and TextMouthBrailleLibrary_i
 - A call is timed by `RunningClock`, which counts only running time ([B18](imports-audio-ffmpeg.md#the-in-app-run)).
 - A call still running 5 seconds past its limit is abandoned: its thread, which cannot be killed, drops to a lower priority, its caller gets `Failure.abandoned`, and the engine refuses every later call (`Failure.refused`) until TextMouth is closed and opened again.
   InProcessEngineWording holds both sentences, which end "won't try again until TextMouth is closed and opened again", and IN_PROCESS_CALL_ABANDONED is logged.
-  Its sentence names the call's limit, not the book's (B20).
+  Each batch gets only the time left, but `runLibraryOnce` reports the whole translation's `timeAllowed` in `Failure.abandoned`.
+  `Failure.refused` still tells the listener to reopen the app.
 - Only the pack's tables are used, by bare name, from the folder the unpacker writes them into with the files they include (see [Braille table pack](braille-table-pack.md#the-unpacker)).
   `requireBundledTable` maps a stored value to the pack's table of that file name (`BrailleTableCatalog.bundledID(forStored:)`, a Mac's `mac:<file>` included) and throws `Failure.unknownTable` when the pack has none.
   A book that needs one of a Mac's own tables the pack lacks, or a config.json import table from a Mac, is refused first by `PhoneImportRefusal.macBrailleTable`, in the phone's words.

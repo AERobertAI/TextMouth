@@ -158,12 +158,14 @@ A file the import converts keeps its chapters through the conversion:
   FileImportService.publishingWithoutSheetsOnMisfit publishes with the sections.
   If the book's parse finds one past its file's end after the conversion (AudioParseError.placesASectionOutsideItsFile), it publishes once more without them, their manifest removed, with CueSheetArrangement.noticeWithoutItsSections.
   A ZIP holding a .txt is a batch of books (isAudioZip), so a label file arranges a folder's tracks alone.
-- A cue sheet chosen alone is importCueSheetWithReport, as a playlist is: the files it names inside its folder become one book, named by its title, with its performer as author, hashed by its files' paths and bytes and its own, and none deleted afterwards.
-  Its refusals are CueSheetError (tooLarge, noTracks, noAudio, timesPastAudio) in CueSheetWording's sentences.
+- `importCueSheetWithReport` makes one book from the selected sheet's files, with its title and performer.
+  The hash covers the sheet and its files, and the originals stay in place.
+  The [iPhone checks for missing files](imports.md#files-chosen-together-on-the-iphone) before measuring.
+  `CueSheetError` covers size, absent tracks or audio and times past the audio.
 - FLAC files' cue sheets are read by FLACCueSheetReader (above).
 
 ## TextMouth's own TTA, WavPack, and Monkey's Audio readers
-<!-- id: own-audio-readers; keys: OwnAudioFormat, OwnAudioConverter, TTADecoder, WavPackDecoder, MonkeysAudioDecoder, OwnAudioError, .wvc, APEv2; src: TextMouth/Parsers/OwnAudio/OwnAudioFormat.swift, TextMouth/Parsers/OwnAudio/OwnAudioSource.swift, TextMouth/Parsers/OwnAudio/OwnAudioTags.swift, TextMouth/Services/OwnAudioConverter.swift, TextMouth/Parsers/OwnAudio/WavPackUnpack.swift, TextMouth/Parsers/OwnAudio/MonkeysAudioDecoder.swift, TextMouth/Parsers/OwnAudio/TTADecoder.swift, TextMouth/Platform/iOS/Services/OwnAudioMemoryWatch+iOS.swift; status: incomplete; issues: B21 -->
+<!-- id: own-audio-readers; keys: OwnAudioFormat, OwnAudioConverter, TTADecoder, WavPackDecoder, MonkeysAudioDecoder, OwnAudioError, .wvc, APEv2; src: TextMouth/Parsers/OwnAudio/OwnAudioFormat.swift, TextMouth/Parsers/OwnAudio/OwnAudioSource.swift, TextMouth/Parsers/OwnAudio/OwnAudioTags.swift, TextMouth/Services/OwnAudioConverter.swift, TextMouth/Parsers/OwnAudio/WavPackUnpack.swift, TextMouth/Parsers/OwnAudio/MonkeysAudioDecoder.swift, TextMouth/Parsers/OwnAudio/TTADecoder.swift, TextMouth/Platform/iOS/Services/OwnAudioMemoryWatch+iOS.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/FileImportService+AudioConversion.swift -->
 
 - Owner: OwnAudioFormat (trueAudio, wavPack, monkeysAudio) tells a file by its signature, after any ID3v2 tag (OwnAudioFormat.of), and gives each reader a decoder (format.decoder(of:companion:)).
   The readers are Swift ports of BSD-licensed decoders (the TTA hardware players library 1.2, WavPack 5.9.0, and Monkey's Audio SDK 13.47), compiled into both apps from TextMouth/Parsers/OwnAudio.
@@ -173,8 +175,9 @@ A file the import converts keeps its chapters through the conversion:
   OwnAudioConverter.write decodes block by block (framesPerAppend) into an AVAssetWriter that sees only PCM made here.
   A lossless source is written as Apple Lossless at its depth, a source of 17 to 20 bits at 24 (appleLosslessBitDepth, since the writer's 20-bit files fail the media check), a float at 24, and a hybrid WavPack file without its .wvc as AAC.
   More than two channels are mixed to stereo (OwnAudioSamples.stereo).
-- The .wvc: OwnAudioConverter.companion(of:) finds it by name beside the .wv; the import copies it with its file, ImportAudioConverter.removeSources removes it with its source, and the kept originals move it beside its file.
-  A damaged .wvc ends in OwnAudioError.companionDamaged, whose sentence names it.
+- `OwnAudioConverter.companion(of:)` finds the matching `.wvc` beside a `.wv`.
+  The import copies, keeps or removes both together.
+  `OwnAudioError.companionDamaged` names a bad correction.
 - Untrusted input: OwnAudioBytes reads with pread(2) and never maps a file, every read is bounds-checked, arithmetic wraps or converts with checks, and each loop is limited by what the file holds, so a crafted file ends in an OwnAudioError, never a trap.
   Allocations are capped before they are made: a Monkey's Audio frame by the SDK's own limits (MonkeysAudioDecoder.mostFramesPerFrame: a million frames of audio, ten million at Insane) and maximumSamplesPerFrame.
   Stop is seen between blocks and in the writer's wait, and the decode runs off the main actor.
@@ -184,7 +187,8 @@ A file the import converts keeps its chapters through the conversion:
   A crafted header may ask for a frame of 24 million samples, about 200 MB, and four conversions of one ZIP run at once, so before each block `OwnAudioMemoryWatch` asks `SessionMemoryFloor`, as FFmpeg's in-app run does.
   A conversion that crosses the floor ends with FFmpeg's memory sentence in `ImportAudioConverter.Failure.killed`: "Converting a.ape was stopped because the app's memory grew by more than 700 MB while it ran."
   The Mac has no such watch.
-  Open Book and "Open in" copy each file alone (`PhoneImportCopy`), so a hybrid WavPack book loses its .wvc and becomes AAC; Import Folder and a ZIP keep it (B21).
+  `Conversion.missingCorrection` records a lossy WavPack decode.
+  `conversionNotice` names the first such recording per book and suggests its correction if one exists.
 
 ## Audio only ffmpeg reads
 <!-- id: audio-only-ffmpeg-pointer; keys: WMA, Matroska, WebM, FFmpeg; src: TextMouth/Services/FFmpegAudioConverter.swift -->
@@ -194,10 +198,12 @@ The formats macOS cannot read (WMA, Matroska, WebM, and the rest) are converted 
 ## Playlists
 <!-- id: playlists; keys: playlist import, .m3u, m3u8, folder book, duplicate playlist, skipped entries, Book Imported alert, streaming playlist; src: TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Parsers/PLSAndXSPFPlaylist.swift, TextMouth/Parsers/PlaylistImportWording.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/BookManifestEditing.swift, TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
 
-Playlists (FMT10): importFileWithReport sends an M3U or M3U8 file (M3UPlaylist.isPlaylist, by extension) to importPlaylistWithReport, which builds a folder book through publishTracks as importAudioFolderWithReport does.
-M3UPlaylist.read(at:) takes at most 4 MiB (an .m3u8 as UTF-8, an .m3u through TextFileDecoder) and parse reads #PLAYLIST, #EXTINF, and #EXT-X- lines.
-A stream is PlaylistImportError.streaming, and a list of only web addresses PlaylistImportError.onlyWebAddresses.
-Its resolve(inFolder:) uses only a file that realpath(3) puts strictly inside the playlist's own folder, and skips these, each as a Skipped with a SkipReason whose words the notice quotes:
+`importPlaylistWithReport` builds a folder book through `publishTracks`.
+`M3UPlaylist.read(at:)` takes up to 4 MiB, using UTF-8 for M3U8 and `TextFileDecoder` for M3U.
+It reads `#PLAYLIST`, `#EXTINF` and `#EXT-X-` lines.
+Streams and lists of web addresses alone fail with `PlaylistImportError.streaming` or `.onlyWebAddresses`.
+`resolve(inFolder:)` accepts only files that `realpath` puts inside the playlist's folder.
+Each skipped entry has a reason.
 
 - a web address,
 - a Windows drive,
@@ -212,8 +218,8 @@ PLS and XSPF files (FMT12, PLSAndXSPFPlaylist.swift) are read into the same M3UP
 PLS is read by file number (FileN, TitleN), a repeated number keeping the first, and names no playlist, so the book takes its file's name.
 XSPF takes each track's first location, resolved against xml:base, and the playlist's title names the book; its creator is ignored.
 A .pls that is a W3C pronunciation lexicon is refused with PlaylistImportWording.pronunciationLexicon(fileName:importedIn:): "“FILE” is a pronunciation lexicon, not a playlist.", then where Import Rules… is: the Text tab of the Mac's Settings, or under Text in the iPhone's.
-With no track left it throws PlaylistImportError.noTrack.
-Each track is copied to the same path in the staged audio folder, with an AudioManifest built in memory from the playlist's order and titles and written there (BookManifestFile.encoded), so the manifest check and the conversion treat the book as any folder of tracks.
+The [iPhone checks for missing tracks](imports.md#files-chosen-together-on-the-iphone) before the shared `PlaylistImportError.noTrack` check.
+Staging preserves each track's relative path and writes the order and titles into an `AudioManifest` for the folder importer's checks and conversion.
 The book is known by folderHash over the tracks' paths and the playlist's own file name, each with the MD5 of its bytes, so the same playlist imported twice is a duplicate.
 ImportedBook.isFromFolder is set, so mayDeleteOriginal is false.
 ImportedBook.notice holds PlaylistImportWording.notice(playlistName:skipped:) (at most 10 entries named within 600 characters, each location at most 60 characters, a file name of more than 40 shortened in its middle), which ImportedBook.announcement(warning:) joins to the warning.

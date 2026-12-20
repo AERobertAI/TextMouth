@@ -1,4 +1,5 @@
 import os
+import TextMouthBrailleLibrary
 import XCTest
 @testable import TextMouth
 
@@ -124,6 +125,43 @@ final class BrailleBatchLimitsTests: XCTestCase {
             XCTAssertEqual($0 as? BrailleTranslator.Failure, stopped(.tookTooLong(seconds: 5)))
         }
         XCTAssertEqual(try read(["\u{281E}\u{2817}\u{2825}\u{281E}\u{2813}"], with: tight), ["truth"])
+    }
+
+    /// Echo one batch in the translation protocol, spending 9.75 of ten
+    /// seconds. Stall only the stand-in, never a real call to liblouis.
+    func testAbandonedSecondBatchNamesTheBooksWholeTime() throws {
+        let engine = InProcessEngine(name: "test-braille-stand-in", work: "the braille translation", grace: 0.1)
+        let clock = OSAllocatedUnfairLock(initialState: TimeInterval.zero)
+        let limits = OSAllocatedUnfairLock(initialState: [TimeInterval]())
+        let gate = DispatchSemaphore(value: 0)
+        let done = DispatchSemaphore(value: 0)
+        var fake = tool(limits: { limits, _ in limits.maximumSeconds = 10 }, uptime: {
+            clock.withLock { now in now += 9.75; return now }
+        })
+        let folder = work
+        fake.tablesFolder = { _ in folder }
+        fake.libraryCall = { _, _, _, input, _, call in
+            let second = limits.withLock { times in
+                times.append(call.limit)
+                return times.count == 2
+            }
+            if second {
+                _ = gate.wait(timeout: .now() + 30)
+                done.signal()
+            }
+            return BrailleTranslator.LibraryOutcome(status: Int32(TMB_EXIT_DONE), output: input)
+        }
+        XCTAssertThrowsError(try read(book(filling: 2), with: fake, on: engine)) { error in
+            XCTAssertEqual(error as? InProcessEngine.Failure, .abandoned(work: engine.work, limit: 10))
+            XCTAssertTrue(error.localizedDescription.contains("10 seconds"), error.localizedDescription)
+        }
+        gate.signal()
+        XCTAssertEqual(done.wait(timeout: .now() + 30), .success)
+        XCTAssertEqual(limits.withLock { $0 }, [10, 0.25])
+        XCTAssertTrue(engine.hasAbandonedACall)
+        XCTAssertThrowsError(try read(book(filling: 0), with: fake, on: engine)) {
+            XCTAssertEqual($0 as? InProcessEngine.Failure, .refused(work: engine.work))
+        }
     }
 
     /// A batch frozen while iOS keeps TextMouth suspended has spent none of
