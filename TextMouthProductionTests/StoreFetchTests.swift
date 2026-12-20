@@ -42,6 +42,39 @@ final class StoreFetchTests: XCTestCase {
         return World(drive: drive, fetch: fetch, backup: backup, placeholder: placeholder, original: original)
     }
 
+    /// Downloads the book on the other device as 0.6.9 does one whose own
+    /// file has a reserved name: a loose file, which the pointer lists
+    /// without a mark, and which no record there names.
+    private func downloadWithOlderVersion(_ world: World) async throws {
+        try await world.fetch.fetch(package: world.placeholder)
+        var theirs = try XCTUnwrap(StoreFetch.pointer(in: world.placeholder))
+        for index in theirs.files.indices { theirs.files[index].reservedContent = nil }
+        try StoreFetch.write(theirs, in: world.placeholder)
+    }
+
+    /// Publishes what 0.6.9 has of the book `world` began with, `count`
+    /// times changed: the file `name` as it first was, as "other".
+    private func publishFromOlderVersion(_ count: Int, named name: String, in world: World) throws -> String {
+        let folder = world.fetch.folder.bookFolder(bookID)
+        var listed = world.backup.manifest
+        listed.files = listed.files.map { file in
+            var file = file
+            if file.path == name { file.role = "other" }
+            return file
+        }
+        let change = Data("descriptions \(count)".utf8)
+        let digest = SHA256.hash(data: change).map { String(format: "%02x", $0) }.joined()
+        let blob = SyncNames.blobName(sha256: digest, pathExtension: "json")
+        listed.files.append(StoreManifest.File(
+            path: TextMouthPaths.pictureDescriptionsFileName, sha256: digest, blob: blob, role: "other", size: Int64(change.count)
+        ))
+        let bytes = try SyncFormats.encode(listed)
+        let manifestName = StoreBackup.manifestName(for: bytes)
+        try world.drive.write(change, to: folder.appendingPathComponent(blob), replacing: false)
+        try world.drive.write(bytes, to: folder.appendingPathComponent(manifestName), replacing: false)
+        return manifestName
+    }
+
     /// Downloads what Remove Download sent away from the sync folder, as
     /// iCloud Drive does when it is asked for a file.
     private func letTheDriveDownloadAgain(_ world: World) throws {
@@ -202,11 +235,7 @@ final class StoreFetchTests: XCTestCase {
         let removal = StoreRemoval(folder: folder, storeID: world.fetch.storeID, staging: world.fetch.staging)
         try Book(id: bookID, title: "Notes", format: .txt, filePath: world.original.appendingPathComponent(name).path,
                  md5Hash: "notes", tmbDirectoryName: world.original.lastPathComponent).makeBookInfo().saveRecord(to: world.original)
-        // The device that downloads it with 0.6.9: a loose file, which its pointer lists without a mark.
-        try await world.fetch.fetch(package: world.placeholder)
-        var theirs = try XCTUnwrap(StoreFetch.pointer(in: world.placeholder))
-        for index in theirs.files.indices { theirs.files[index].reservedContent = nil }
-        try StoreFetch.write(theirs, in: world.placeholder)
+        try await downloadWithOlderVersion(world)
 
         let source = world.original.appendingPathComponent(name)
         let revised = Data("Revised words".utf8)
@@ -214,29 +243,9 @@ final class StoreFetchTests: XCTestCase {
         let newer = try backup.back(up: world.original, bookID: bookID, source: name)
         try backup.markUploaded(package: world.original, bookID: bookID, result: newer)
 
-        /// Publishes what 0.6.9 has of the book there, `count` times changed: the older file, as "other".
-        func publishFromOlderVersion(_ count: Int) throws -> String {
-            var listed = world.backup.manifest
-            listed.files = listed.files.map { file in
-                var file = file
-                if file.path == name { file.role = "other" }
-                return file
-            }
-            let change = Data("descriptions \(count)".utf8)
-            let digest = SHA256.hash(data: change).map { String(format: "%02x", $0) }.joined()
-            let blob = SyncNames.blobName(sha256: digest, pathExtension: "json")
-            listed.files.append(StoreManifest.File(
-                path: TextMouthPaths.pictureDescriptionsFileName, sha256: digest, blob: blob, role: "other", size: Int64(change.count)
-            ))
-            let bytes = try SyncFormats.encode(listed)
-            let manifestName = StoreBackup.manifestName(for: bytes)
-            try world.drive.write(change, to: folder.bookFolder(bookID).appendingPathComponent(blob), replacing: false)
-            try world.drive.write(bytes, to: folder.bookFolder(bookID).appendingPathComponent(manifestName), replacing: false)
-            return manifestName
-        }
-
         // The file is here: it stays, and the next backup gives it back to every device as the book's own.
-        _ = try await world.fetch.update(package: world.original, to: publishFromOlderVersion(1), takesDerivedText: false)
+        let first = try publishFromOlderVersion(1, named: name, in: world)
+        _ = try await world.fetch.update(package: world.original, to: first, takesDerivedText: false)
         XCTAssertEqual(try Data(contentsOf: source), revised)
         let again = try backup.back(up: world.original, bookID: bookID, source: name)
         XCTAssertEqual(again.manifest.contentPath, name)
@@ -246,18 +255,58 @@ final class StoreFetchTests: XCTestCase {
         // Its download is removed: the next download brings the newer file back.
         _ = try await removal.removeDownload(of: world.original, bookID: bookID, mayDownload: true)
         try letTheDriveDownloadAgain(world)
-        _ = try await world.fetch.update(package: world.original, to: publishFromOlderVersion(2), takesDerivedText: false)
+        let second = try publishFromOlderVersion(2, named: name, in: world)
+        _ = try await world.fetch.update(package: world.original, to: second, takesDerivedText: false)
         XCTAssertTrue(StoreFetch.isMissingFiles(world.original))
         try await world.fetch.fetch(package: world.original)
         XCTAssertEqual(try Data(contentsOf: source), revised)
 
         // The other device is updated, takes a version the older one published, and then the newer file.
-        _ = try await world.fetch.update(package: world.placeholder, to: publishFromOlderVersion(3), takesDerivedText: false)
+        let third = try publishFromOlderVersion(3, named: name, in: world)
+        _ = try await world.fetch.update(package: world.placeholder, to: third, takesDerivedText: false)
         let outcome = try await world.fetch.update(package: world.placeholder, to: again.manifestName, takesDerivedText: false)
         XCTAssertFalse(outcome.keptLocalChanges)
         XCTAssertEqual(outcome.contentPath, name)
         XCTAssertTrue(outcome.changedContent)
         XCTAssertEqual(try Data(contentsOf: world.placeholder.appendingPathComponent(name)), revised)
+    }
+
+    /// The device that downloaded such a file with 0.6.9 is updated, and
+    /// its pointer is written anew: by the backup of something changed
+    /// there, or by the rest of a download that had stopped. Either way
+    /// the pointer still knows the file. Forgotten, its bytes would pass
+    /// for a change made there, and go out over the newer file (B135).
+    func testAPointerNeverForgetsAFileAnOlderVersionDownloaded() async throws {
+        let name = "content.md.edited-notes.txt"
+        for backsUp in [true, false] {
+            let world = try makeWorld(named: name)
+            let backup = StoreBackup(folder: world.fetch.folder, storeID: world.fetch.storeID, staging: world.fetch.staging)
+            try await downloadWithOlderVersion(world)
+            if backsUp {
+                try Data("descriptions".utf8).write(to: world.placeholder.appendingPathComponent(TextMouthPaths.pictureDescriptionsFileName))
+                let theirs = try backup.back(up: world.placeholder, bookID: bookID, source: SyncPlaceholder.defaultContentName)
+                XCTAssertNotEqual(theirs.manifestName, world.backup.manifestName)
+                try backup.markUploaded(package: world.placeholder, bookID: bookID, result: theirs)
+            } else {
+                var pointer = try XCTUnwrap(StoreFetch.pointer(in: world.placeholder))
+                pointer.manifest = try publishFromOlderVersion(1, named: name, in: world)
+                let index = try XCTUnwrap(pointer.files.firstIndex { $0.path == TextMouthPaths.contentIndexFileName })
+                pointer.files[index].onThisDevice = false
+                try FileManager.default.removeItem(at: world.placeholder.appendingPathComponent(TextMouthPaths.contentIndexFileName))
+                try StoreFetch.write(pointer, in: world.placeholder)
+                let reported = ProgressLog()
+                try await world.fetch.fetch(package: world.placeholder) { files, bytes, _, _ in reported.add(files, bytes) }
+                XCTAssertFalse(StoreFetch.isMissingFiles(world.placeholder))
+                XCTAssertEqual(reported.files.last, 3, "the record, the index and the descriptions, not the file left out")
+            }
+
+            let revised = Data("Revised words".utf8)
+            try revised.write(to: world.original.appendingPathComponent(name))
+            let newer = try backup.back(up: world.original, bookID: bookID, source: name)
+            let outcome = try await world.fetch.update(package: world.placeholder, to: newer.manifestName, takesDerivedText: false)
+            XCTAssertFalse(outcome.keptLocalChanges, backsUp ? "after a backup" : "after a download")
+            XCTAssertEqual(try Data(contentsOf: world.placeholder.appendingPathComponent(name)), revised)
+        }
     }
 
     /// Even a full download of an old backup must leave a deleted copy

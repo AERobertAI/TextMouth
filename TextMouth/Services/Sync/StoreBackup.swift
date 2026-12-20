@@ -419,12 +419,14 @@ struct StoreBackup: Sendable {
         // A file is on this device when it was found there, not because the manifest names it: a book whose own
         // file was freed has its record and text here and the file away.
         let here = Set(files.map(\.path))
+        // A file the copy leaves out, which an older TextMouth downloaded, is still known by its digest.
+        let unlisted = StoreFetch.pointer(in: package)?.entriesToKeep(besides: Set(entries.map(\.path))) ?? []
         let pointer = StorePointer(
             formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: bookID,
             manifest: manifest, uploaded: uploaded,
             files: entries.map {
                 $0.pointerEntry(here: here.contains($0.path), modified: times[$0.path] ?? 0)
-            }
+            } + unlisted
         )
         try SyncFormats.encode(pointer).write(to: package.appendingPathComponent(StorePointer.fileName), options: .atomic)
     }
