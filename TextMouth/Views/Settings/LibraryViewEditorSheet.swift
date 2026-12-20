@@ -205,7 +205,7 @@ struct LibraryViewEditorSheet: View {
             ForEach(LibraryViewCondition.Kind.allCases, id: \.self) { kind in
                 Button(Wording.testName(kind)) {
                     guard let added = model.addCondition(kind) else { return }
-                    let words = Wording.phrase(of: added.condition) { LibraryFolderChoice.name(of: $0, among: folders) }
+                    let words = Self.conditionValue(added, folders: folders)
                     PhoneAnnouncer.say(inOrder: [Wording.conditionLabel(model.conditions.count), words])
                 }
             }
@@ -291,6 +291,12 @@ struct LibraryViewEditorSheet: View {
 
     // MARK: - A Condition
 
+    /// The first control reads the complete condition on the phone. Its
+    /// individual values remain independently editable on following rows.
+    static func conditionValue(_ draft: LibraryViewConditionDraft, folders: [LibraryFolderChoice]) -> String {
+        Wording.phrase(of: draft.condition) { LibraryFolderChoice.name(of: $0, among: folders) }
+    }
+
     /// The row of the condition `id`, numbered `number` in every spoken
     /// label: its test and relation, Remove, then the value its test needs.
     private func conditionRow(_ id: UUID, number: Int) -> some View {
@@ -304,6 +310,9 @@ struct LibraryViewEditorSheet: View {
                 }
                 .conditionPicker()
                 .accessibilityLabel(Wording.conditionLabel(number))
+                #if os(iOS)
+                .accessibilityValue(Self.conditionValue(draft.wrappedValue, folders: folders))
+                #endif
                 Picker(Wording.relationLabel(number), selection: draft.isNegated) {
                     Text(Wording.relationName(draft.wrappedValue.kind, isNegated: false)).tag(false)
                     Text(Wording.relationName(draft.wrappedValue.kind, isNegated: true)).tag(true)

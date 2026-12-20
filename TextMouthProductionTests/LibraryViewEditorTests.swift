@@ -462,3 +462,18 @@ extension LibraryViewEditorTests {
         XCTAssertFalse(model.needsDiscardConfirmation(since: before))
     }
 }
+
+extension LibraryViewEditorTests {
+    /// Hear the whole test again without stepping through every control.
+    @MainActor
+    func testPhoneConditionValueTracksFolderRelationAndReadingState() {
+        let folder = LibraryFolderChoice(id: UUID(), path: "Travel/Guides")
+        var draft = LibraryViewConditionDraft(.init(test: .folder(id: folder.id, includingSubfolders: true)))
+        XCTAssertEqual(LibraryViewEditorSheet.conditionValue(draft, folders: [folder]), "folder is Travel/Guides, including subfolders")
+        draft.includingSubfolders = false
+        draft.isNegated = true
+        XCTAssertEqual(LibraryViewEditorSheet.conditionValue(draft, folders: []), "folder is not a folder no longer in the library")
+        draft.kind = .readingState
+        XCTAssertEqual(LibraryViewEditorSheet.conditionValue(draft, folders: []), "reading state is not Unopened")
+    }
+}
