@@ -263,6 +263,32 @@ extension TimedTextModelTests {
                        [String(run.prefix(599)), "🎵次"])
     }
 
+    /// A paragraph break is heard as a pause, so a long cue breaks after the
+    /// last sentence that fits, and a sentence longer than a paragraph at a
+    /// space. No word is lost.
+    func testCaptionBookBreaksALongCueAfterASentence() throws {
+        /// A cue's only line, read as a book.
+        func paragraphs(_ line: String) throws -> [String] {
+            try TimedTextReader.bookParagraphs("00:01 --> 08:00\n" + line, as: .subRip)
+        }
+        // 250 characters each: two fit in a paragraph, the third does not.
+        let sentence = String(repeating: "word ", count: 49) + "end.\""
+        let talk = Array(repeating: sentence, count: 5).joined(separator: " ")
+        XCTAssertEqual(try paragraphs(talk),
+                       [sentence + " " + sentence, sentence + " " + sentence, sentence])
+
+        // A short sentence stands alone before one that fills a paragraph.
+        let endless = String(repeating: "next ", count: 150) + "stop."
+        let broken = try paragraphs("Yes. " + endless)
+        XCTAssertEqual(broken.first, "Yes.")
+        XCTAssertEqual(broken.joined(separator: " "), "Yes. " + endless)
+
+        // Japanese sentences have no space between them, and a closing
+        // quote belongs to the sentence before it.
+        let spoken = "「" + String(repeating: "字", count: 247) + "。」"
+        XCTAssertEqual(try paragraphs(String(repeating: spoken, count: 3)).map(\.last), ["」", "」"])
+    }
+
     /// A five-cue sentence stays together. A long silence and the fifth
     /// complete sentence start paragraphs just as they do for audio.
     func testCaptionBookReadsSentencesAndNamesEachChangeOfSpeaker() throws {

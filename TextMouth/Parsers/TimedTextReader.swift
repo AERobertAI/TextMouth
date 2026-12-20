@@ -103,12 +103,23 @@ extension TimedTextReader {
 
     /// These sentence endings count toward the four-sentence break in
     /// caption books only. The audio transcript's rules stay unchanged.
-    private static func endsCaptionSentence(_ text: String) -> Bool {
+    private static func endsCaptionSentence(_ text: some BidirectionalCollection<Character>) -> Bool {
         TimedTextCue.endsSentence(text) || text.last.map { "。！？؟".contains($0) } == true
     }
 
+    /// Whether a sentence, with its closing quotes, is over between `read`
+    /// and the `next` character. A space says so, except in Japanese and
+    /// Chinese, which put none between sentences.
+    private static func sentenceIsOver(after read: Substring, before next: Character) -> Bool {
+        if next == " " { return endsCaptionSentence(read) }
+        let closingMarks = "」』）”’"
+        guard !closingMarks.contains(next) else { return false }
+        return read.last { !closingMarks.contains($0) }.map { "。！？".contains($0) } == true
+    }
+
     /// Transcript layout puts a long cue on its own. A book can break it
-    /// further, preferring a word boundary and never dividing a character.
+    /// further: after the last sentence that fits, since a break is heard as
+    /// a pause, else at a space, and never inside a character.
     /// Walk the remaining slice without copying or measuring the whole tail.
     private static func boundedParagraphs(_ text: String) -> [String] {
         let limit = TranscriptParagraphs.paragraphLength
@@ -119,14 +130,16 @@ extension TimedTextReader {
             var length = 0
             var end = rest.startIndex
             var space: String.Index?
+            var sentence: String.Index?
             while end < rest.endIndex {
                 let character = rest[end]
                 if character == " " { space = end }
+                if sentenceIsOver(after: rest[..<end], before: character) { sentence = end }
                 length += character.utf16.count
                 if length > limit && end != rest.startIndex { break }
                 rest.formIndex(after: &end)
             }
-            let cut = end == rest.endIndex ? end : space ?? end
+            let cut = end == rest.endIndex ? end : sentence ?? space ?? end
             result.append(String(rest[..<cut]))
             rest = rest[cut...].drop(while: { $0 == " " })
         }
