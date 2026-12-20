@@ -42,7 +42,12 @@ struct PhoneFolderSettingsSheet: View {
                             .phoneWholeWords()
                             .accessibilityAddTraits(.isHeader)
                     }
-                    listeningOptions
+                    PhoneListeningOptions(
+                        noun: .book,
+                        global: model.globalEndOfBookBehavior,
+                        continuation: Binding(get: { model.continuation }, set: { model.continuation = $0 }),
+                        skipsFinished: Binding(get: { model.skipsFinished }, set: { model.skipsFinished = $0 })
+                    )
                 } else {
                     // The folder was deleted, here or by sync, while its sheet was up.
                     Text(FolderSettingsWording.folderGone)
@@ -58,23 +63,36 @@ struct PhoneFolderSettingsSheet: View {
         }
         .accessibilityAction(.escape) { dismiss() }
     }
+}
+
+/// The same rows in Folder Settings and Feed Info. Each sheet observes the
+/// source of its choices and writes just the changed value through its model.
+struct PhoneListeningOptions: View {
+    /// Books for a folder, or the name the feed gives its items.
+    let noun: ListeningOptionsWording.Noun
+    /// What the first choice means today.
+    let global: EndOfBookBehavior
+    /// Nil follows the global setting.
+    @Binding var continuation: ReadingList.Continuation?
+    /// Whether to pass over items already finished.
+    @Binding var skipsFinished: Bool
+    /// Only feeds can download the next item. Keep its value even when dimmed.
+    var download: (isOn: Binding<Bool>, isEnabled: Bool)?
 
     /// All four choices stay in the form so choosing one keeps focus there.
-    /// Nil follows the global setting, whose current value the row names.
-    @ViewBuilder
-    private var listeningOptions: some View {
+    var body: some View {
         Section {
             ForEach(ListeningOptions.continuationChoices, id: \.self) { choice in
                 PhoneContinuationRow(
-                    title: ListeningOptionsWording.continuationTitle(choice, noun: .book, global: model.globalEndOfBookBehavior),
-                    hint: ListeningOptionsWording.continuationHint(.book),
-                    isSelected: choice == model.continuation
+                    title: ListeningOptionsWording.continuationTitle(choice, noun: noun, global: global),
+                    hint: ListeningOptionsWording.continuationHint(noun),
+                    isSelected: choice == continuation
                 ) {
-                    model.continuation = choice
+                    continuation = choice
                 }
             }
         } header: {
-            Text(ListeningOptionsWording.continuationLabel(.book))
+            Text(ListeningOptionsWording.continuationLabel(noun))
                 .phoneSecondaryText()
                 .phoneWholeWords()
                 .accessibilityAddTraits(.isHeader)
@@ -82,11 +100,21 @@ struct PhoneFolderSettingsSheet: View {
         Section {
             PhoneSwitchRow(
                 item: PhoneSettingsSwitch(
-                    title: ListeningOptionsWording.skipFinishedLabel(.book),
-                    hint: ListeningOptionsWording.skipFinishedHint(.book)
+                    title: ListeningOptionsWording.skipFinishedLabel(noun),
+                    hint: ListeningOptionsWording.skipFinishedHint(noun)
                 ),
-                isOn: Binding(get: { model.skipsFinished }, set: { model.skipsFinished = $0 })
+                isOn: $skipsFinished
             )
+            if let download {
+                PhoneSwitchRow(
+                    item: PhoneSettingsSwitch(
+                        title: ListeningOptionsWording.predownloadLabel(noun),
+                        hint: ListeningOptionsWording.predownloadHint(noun, enabled: download.isEnabled)
+                    ),
+                    isOn: download.isOn,
+                    isEnabled: download.isEnabled
+                )
+            }
         }
     }
 }
