@@ -399,17 +399,17 @@ struct PhoneLibraryView: View {
             .equatable()
         case .folder(let folderID):
             PhoneFolderRow(
-                value: row, open: { openFolder(folderID) }, perform: performing(on: row) { perform($0, onFolder: folderID, titled: row) }
+                value: row, editing: rows.editSelection != nil, open: { openFolder(folderID) }, perform: performing(on: row) { perform($0, onFolder: folderID, titled: row) }
             )
                 .equatable()
         case .note:
             PhoneNoteRow(value: row)
         case .feed(let feedID):
-            PhoneFeedRow(value: row, open: { openFeed(feedID) }, perform: performing(on: row) { perform($0, onFeed: feedID) })
+            PhoneFeedRow(value: row, editing: rows.editSelection != nil, open: { openFeed(feedID) }, perform: performing(on: row) { perform($0, onFeed: feedID) })
                 .equatable()
         case .feedItem(let feedID, let itemID):
             PhoneFeedItemRow(
-                value: row,
+                value: row, editing: rows.editSelection != nil,
                 // The item's default action opens it, downloading it first when it is not here (FR53).
                 open: { perform(.feedItem(.open), onItem: itemID, of: feedID, from: row.id) },
                 perform: performing(on: row) { perform($0, onItem: itemID, of: feedID, from: row.id) }
@@ -428,6 +428,8 @@ struct PhoneLibraryView: View {
         _ own: @escaping (PhoneLibraryOffer.Action) -> Void
     ) -> (PhoneLibraryOffer.Action) -> Void {
         { action in
+            // A menu or rotor action can outlive the mode that offered it.
+            guard rows.editSelection == nil || action.availableWhileEditing else { return }
             switch action {
             case .spokenInfo(let detail):
                 PhoneSpeakInfo.shared.press(detail, onRow: row, in: library, settings: model.settings)

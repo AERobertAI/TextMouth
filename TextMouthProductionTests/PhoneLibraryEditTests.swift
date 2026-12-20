@@ -344,6 +344,22 @@ extension PhoneLibraryEditTests {
 }
 
 extension PhoneLibraryEditTests {
+    /// A folder or feed can contain unchecked books. No single-row
+    /// destructive shortcut may bypass the counted question.
+    func testEditModeReservesDeletionForBookActions() {
+        let folder = PhoneRowValue(
+            id: .folder(UUID()), label: "Reports", title: "Reports", detail: nil,
+            commands: PhoneLibraryOffer.folderCommands(offersDelete: true)
+        )
+        XCTAssertTrue(PhoneLibraryOffer.actions(on: folder, editing: false).contains { $0.action == .deleteFolder })
+        XCTAssertEqual(PhoneLibraryOffer.actions(on: folder, editing: true), PhoneLibraryOffer.speakInfoCommands)
+        for command in [PhoneLibraryOffer.Action.feed(.deleteFeed), .feedItem(.deleteDownload),
+                        .feedItem(.deleteItem), .remove, .deleteFolder, .select] {
+            XCTAssertFalse(command.availableWhileEditing)
+        }
+        XCTAssertTrue(PhoneLibraryOffer.Action.spokenInfoFromMenu(.full).availableWhileEditing)
+    }
+
     /// The same commands drive the Actions rotor and the context menu. An
     /// edit check must not coexist with a destructive single-row shortcut.
     func testSelectAndTheCheckedRowsActions() throws {
@@ -354,13 +370,13 @@ extension PhoneLibraryEditTests {
             removal: RemovalPreferences(confirmsFirst: false, movesToTrash: false)
         )
         let row = PhoneRowValue(id: .book(book.id), label: book.title, title: book.title, detail: nil, commands: commands)
-        let ordinary = PhoneLibraryOffer.actions(onBook: row, editing: false)
+        let ordinary = PhoneLibraryOffer.actions(on: row, editing: false)
         XCTAssertEqual(ordinary.map(\.action), [
             .bookInfo, .select, .addToReadingList, .moveToFolder, .export,
             .moveUp, .moveDown, .remove, .spokenInfo(.brief), .spokenInfo(.full),
         ])
         XCTAssertEqual(ordinary.first { $0.action == .select }?.title, "Select")
-        let editing = PhoneLibraryOffer.actions(onBook: row, editing: true)
+        let editing = PhoneLibraryOffer.actions(on: row, editing: true)
         XCTAssertEqual(editing.map(\.action), [.bookInfo, .spokenInfo(.brief), .spokenInfo(.full)])
         let bar = PhoneLibraryEdit(books: [book], checked: [book.id], inList: [], atReadingList: false)
         XCTAssertTrue(bar.removal.preferences.confirmsFirst)

@@ -73,6 +73,15 @@ enum PhoneLibraryOffer {
         /// focus. Only the menu's buttons make it (`inMenu`); no row offers it.
         case spokenInfoFromMenu(SummaryDetail)
 
+        /// In Edit Mode only the bar changes the Library. In particular
+        /// Delete Folder and Delete Feed could erase unchecked books.
+        var availableWhileEditing: Bool {
+            switch self {
+            case .bookInfo, .spokenInfo, .spokenInfoFromMenu, .feedItem(.showDescription): true
+            default: false
+            }
+        }
+
         /// This action as the context menu performs it: Speak Info's and
         /// Speak Full Info's become their menu form, any other is unchanged.
         var inMenu: Action {
@@ -136,20 +145,12 @@ enum PhoneLibraryOffer {
         }
     }
 
-    /// The commands for one book as shown. Edit Mode keeps information
-    /// available and reserves changes for the bar. In particular a rotor
-    /// action cannot delete or reorder just one of the checked books.
+    /// Both the rotor and the context menu follow the current mode.
     @MainActor
-    static func actions(onBook row: PhoneRowValue, editing: Bool) -> [Command] {
+    static func actions(on row: PhoneRowValue, editing: Bool) -> [Command] {
         let commands = row.offeredCommands
-        if editing {
-            return commands.filter {
-                switch $0.action {
-                case .bookInfo, .spokenInfo: true
-                default: false
-                }
-            }
-        }
+        if editing { return commands.filter { $0.action.availableWhileEditing } }
+        guard row.kind == .book else { return commands }
         var ordinary = commands
         // After Book Info, as on the Mac. Speak Info stays last.
         let position = ordinary.first?.action == .bookInfo ? 1 : 0
