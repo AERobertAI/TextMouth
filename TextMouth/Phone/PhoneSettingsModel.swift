@@ -555,7 +555,7 @@ struct PhoneSettingsSwitch: Sendable {
 
     /// Include the refusal in the label even when VoiceOver hints are off.
     static func feedNotifications(refused: Bool) -> PhoneSettingsSwitch {
-        let title = FeedSettingsWording.notifications
+        let title = PhoneSettingsWording.backgroundNotifications
         let label = refused ? SentenceWording.commaJoined([title, PhoneSettingsWording.notificationsOff]) : title
         return PhoneSettingsSwitch(title: title, label: label, hint: FeedSettingsWording.notificationsHint)
     }
@@ -859,6 +859,12 @@ final class PhoneFeedPermission: ObservableObject {
 }
 
 extension PhoneSettingsWording {
+    /// The phone combines all feeds from one background check.
+    static var backgroundNotifications: String {
+        // Translators: Switch in Feeds. Turning it on may prompt for permission to send notifications while TextMouth is in the background.
+        InterfaceText.line("phoneFeed.backgroundNotifications", "Allow notifications about new episodes while TextMouth is in the background")
+    }
+
     /// Spoken as part of the switch label and visible below the switch.
     static var notificationsOff: String {
         // Translators: A switch and caption in Feeds when iOS won't show notifications. Settings is the iPhone's Settings app.

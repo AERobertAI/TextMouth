@@ -176,7 +176,12 @@ final class SystemFeedNotifier: FeedNotifying {
 
     /// Asks the system to ask the listener; whether they allowed it.
     nonisolated private static func askPermission() async -> Bool {
-        (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
+        #if os(iOS)
+        let options: UNAuthorizationOptions = [.alert]
+        #else
+        let options: UNAuthorizationOptions = [.alert, .sound]
+        #endif
+        return (try? await UNUserNotificationCenter.current().requestAuthorization(options: options)) ?? false
     }
 
     /// Hands `notification` to the system, to show at once; a failure,

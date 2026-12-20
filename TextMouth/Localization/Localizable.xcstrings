@@ -559885,6 +559885,162 @@
         }
       }
     },
+    "phoneFeed.backgroundNotifications" : {
+      "comment" : "Switch in Feeds. Turning it on may prompt for permission to send notifications while TextMouth is in the background.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "السماح بإشعارات الحلقات الجديدة عندما يعمل TextMouth في الخلفية"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ব্যাকগ্রাউন্ডে থাকলে নতুন পর্বের বিজ্ঞপ্তির অনুমতি দিন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mitteilungen zu neuen Folgen erlauben, wenn TextMouth im Hintergrund läuft"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow notifications about new episodes while TextMouth is in the background"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Permitir notificaciones de episodios nuevos cuando TextMouth esté en segundo plano"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اجازهٔ ارسال اعلان برای قسمت‌های جدید وقتی TextMouth در پس‌زمینه است"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Autoriser les notifications de nouveaux épisodes lorsque TextMouth est en arrière-plan"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לאפשר עדכונים על פרקים חדשים כאשר TextMouth פועל ברקע"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth के बैकग्राउंड में होने पर नए एपिसोड की सूचनाओं की अनुमति दें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Izinkan pemberitahuan episode baru saat TextMouth berjalan di latar belakang"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Consenti le notifiche sui nuovi episodi quando TextMouth è in background"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouthがバックグラウンドにあるときに新しいエピソードの通知を許可"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 백그라운드에 있을 때 새 에피소드 알림 허용"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sta meldingen over nieuwe afleveringen toe als TextMouth op de achtergrond actief is"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zezwalaj na powiadomienia o nowych odcinkach, gdy TextMouth działa w tle"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Permitir notificações de novos episódios quando o TextMouth estiver em segundo plano"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Разрешить уведомления о новых выпусках, когда TextMouth работает в фоновом режиме"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tillåt notiser om nya avsnitt när TextMouth körs i bakgrunden"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "อนุญาตการแจ้งเตือนเกี่ยวกับตอนใหม่เมื่อ TextMouth ทำงานอยู่ในเบื้องหลัง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth arka plandayken yeni bölümlerle ilgili bildirimlere izin ver"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Дозволяти сповіщення про нові епізоди, коли TextMouth працює у фоновому режимі"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "جب TextMouth پس منظر میں ہو تو نئی اقساط کی اطلاعات کی اجازت دیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cho phép thông báo về các tập mới khi TextMouth chạy trong nền"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "允许在 TextMouth 于后台运行时发送新单集通知"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "允許在 TextMouth 於背景執行時傳送新單集通知"
+          }
+        }
+      }
+    },
     "phoneFeed.notificationsOff" : {
       "comment" : "A switch and caption in Feeds when iOS won't show notifications. Settings is the iPhone's Settings app.",
       "extractionState" : "manual",

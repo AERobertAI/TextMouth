@@ -35,7 +35,8 @@ final class PhoneFeedSettingsTests: XCTestCase {
         XCTAssertFalse(FeedSettings.standard.notifications)
         XCTAssertEqual(PhoneSettingsSwitch.feedAlert.label, FeedSettingsWording.refreshAlert)
         XCTAssertEqual(PhoneSettingsSwitch.feedAlert.hint, FeedSettingsWording.refreshAlertHint)
-        XCTAssertEqual(PhoneSettingsSwitch.feedNotifications(refused: false).label, FeedSettingsWording.notifications)
+        XCTAssertEqual(PhoneSettingsSwitch.feedNotifications(refused: false).label,
+                       "Allow notifications about new episodes while TextMouth is in the background")
         XCTAssertEqual(PhoneSettingsSwitch.feedNotifications(refused: false).hint, FeedSettingsWording.notificationsHint)
         XCTAssertTrue(PhoneSettingsSwitch.feedNotifications(refused: true).label.contains(PhoneSettingsWording.notificationsOff))
         XCTAssertEqual(PhoneSettingsWording.openNotificationSettings, "Open Notification Settings")
