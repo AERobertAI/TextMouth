@@ -65,22 +65,35 @@ final class PhoneRouteTests: XCTestCase {
 extension PhoneRouteTests {
     /// A Back menu jump and repeated single pops leave the same deep trail.
     /// A folder opened from search can skip several physical parents.
+    @MainActor
     func testForwardRetracesEveryPoppedFolderAndIgnoresOtherScreens() {
-        let history = FolderNavigationHistory()
+        let history = PhoneFolderHistory()
         let first = BookFolder(name: "Shelf")
+        let folders = [first, BookFolder(name: "B", parentPath: "Shelf/A"), BookFolder(name: "C", parentPath: "Shelf/A/B")]
+        let library = PhoneLibraryFixture.model(books: [], folders: folders)
+        history.observeFolders(in: library)
         let path: [PhoneRoute] = [.folder(path: first.fullPath), .folder(path: "Shelf/A/B"), .folder(path: "Shelf/A/B/C")]
         history.followStack(from: [], to: path)
-        XCTAssertFalse(history.offersForward(in: [first]))
+        XCTAssertNil(history.forwardID)
         history.followStack(from: path, to: [.folder(path: first.fullPath)])
         history.followStack(from: [.folder(path: first.fullPath)], to: [])
-        XCTAssertFalse(history.offersForward(in: []), "A removed folder cannot be reopened")
-        XCTAssertTrue(history.offersForward(in: [first]))
+        let original = history.forwardID
+        XCTAssertEqual(original, first.id)
+        library.library.folders = []
+        XCTAssertNil(history.forwardID)
+        library.library.folders = [BookFolder(name: first.name)]
+        XCTAssertNil(history.takeForward(original), "The same path can be a different folder")
+        XCTAssertNil(history.forwardID)
+        library.library.folders = folders
+        XCTAssertEqual(history.forwardID, first.id)
         history.followStack(from: [], to: [.librarySearch, .reader])
         history.followStack(from: [.librarySearch, .reader], to: [.settings])
         history.followStack(from: [.settings], to: [])
         var stack: [PhoneRoute] = []
         for route in path {
-            XCTAssertEqual(history.goForward().map { PhoneRoute.folder(path: $0) }, route)
+            let target = history.forwardID
+            XCTAssertEqual(history.takeForward(target), route)
+            XCTAssertNil(history.takeForward(target), "A repeated press must not take two steps")
             history.followStack(from: stack, to: stack + [route])
             stack.append(route)
         }
@@ -90,7 +103,7 @@ extension PhoneRouteTests {
 
     /// Opening even the same folder by hand starts a new trail, as on Mac.
     func testAVisitAfterBackForgetsTheRestOfTheTrail() {
-        let history = FolderNavigationHistory()
+        let history = PhoneFolderHistory()
         let path: [PhoneRoute] = [.folder(path: "A"), .folder(path: "A/B")]
         history.followStack(from: [], to: path)
         history.followStack(from: path, to: [])

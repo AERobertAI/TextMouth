@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// A screen pushed on the iPhone app's one navigation stack, whose root is the
@@ -46,7 +47,22 @@ enum PhoneRoute: Hashable, Sendable {
     }
 }
 
-extension FolderNavigationHistory {
+/// The Mac records paths. On the phone, sync can replace a folder at
+/// the very same path while a Forward button is still on screen.
+final class PhoneFolderHistory: FolderNavigationHistory {
+    /// One identity per recorded visit, including nil for the root.
+    private var visited: [UUID?] = [nil]
+
+    /// A removed folder must hide Forward even when the current view
+    /// lists no folders and its book rows have not changed.
+    @Published private(set) var folders: [BookFolder] = []
+
+    /// Ignore reading-position checkpoints and other book-only changes.
+    @MainActor
+    func observeFolders(in library: LibraryViewModel) {
+        library.$library.map(\.folders).removeDuplicates().assign(to: &$folders)
+    }
+
     /// Follow the stack itself. A back swipe, the Back menu jumping several
     /// levels, and an escape dismissing a folder all change the same path.
     /// Settings, the reader and Search Library are never folder visits.
@@ -60,15 +76,28 @@ extension FolderNavigationHistory {
             }
         }
         for route in new.dropFirst(shared) {
-            if case .folder(let path) = route { recordVisit(to: path) }
+            guard case .folder(let path) = route else { continue }
+            let fresh = !isNavigating && path != currentPath
+            recordVisit(to: path)
+            if fresh {
+                // Branching by hand also drops the old forward identities.
+                if index < visited.count { visited.removeSubrange(index...) }
+                visited.append(folders.first { $0.fullPath == path }?.id)
+            }
         }
     }
 
-    /// Don't open an empty screen for a folder removed since the visit.
-    /// Keep the trail in case the folder returns before a fresh visit.
-    func offersForward(in folders: [BookFolder]) -> Bool {
-        guard canGoForward else { return false }
+    /// Both the path and the identity must still describe the same visit.
+    var forwardID: UUID? {
+        guard canGoForward, visited.indices.contains(index + 1),
+              let id = visited[index + 1] else { return nil }
         let next = history[index + 1]
-        return folders.contains { $0.fullPath == next }
+        return folders.contains { $0.id == id && $0.fullPath == next } ? id : nil
+    }
+
+    /// A stale button cannot take a second step or follow a replacement.
+    func takeForward(_ expected: UUID?) -> PhoneRoute? {
+        guard let expected, forwardID == expected, let path = goForward() else { return nil }
+        return .folder(path: path)
     }
 }

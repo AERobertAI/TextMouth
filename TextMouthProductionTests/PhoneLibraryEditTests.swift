@@ -477,3 +477,31 @@ extension PhoneLibraryEditTests {
         XCTAssertNil(rows.currentSelection(matching: [download]))
     }
 }
+
+extension PhoneLibraryEditTests {
+    /// Only a successful Forward push changes folders, ending Edit Mode
+    /// and invalidating any outstanding removal just like opening a row.
+    func testForwardClearsChecksAndConsentOnlyWhenItNavigates() throws {
+        let folder = BookFolder(name: "Shelf")
+        let book = PhoneLibraryFixture.book("Index")
+        let library = PhoneLibraryFixture.model(books: [book], folders: [folder])
+        let rows = PhoneLibraryFixture.rows(of: library)
+        let history = PhoneFolderHistory()
+        history.observeFolders(in: library)
+        let stack: [PhoneRoute] = [.folder(path: folder.fullPath)]
+        history.followStack(from: [], to: stack)
+        history.followStack(from: stack, to: [])
+        rows.toggleEditing(selecting: book.id)
+        let question = rows.removalQuestion(for: [book], syncIsOn: false)
+        XCTAssertNil(history.takeForward(UUID()))
+        XCTAssertEqual(rows.editSelection, [book.id])
+        let route = try XCTUnwrap(history.takeForward(folder.id))
+        rows.interruptEditing(from: [], to: [route])
+        XCTAssertNil(rows.editSelection)
+        XCTAssertNil(rows.pendingRemovalID)
+        XCTAssertFalse(rows.removeConfirmed(question, syncIsOn: false) { _ in
+            XCTFail("A question survived Forward")
+            return .success(nil)
+        }.succeeded)
+    }
+}

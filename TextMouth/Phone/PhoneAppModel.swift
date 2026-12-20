@@ -32,7 +32,7 @@ final class PhoneAppModel: ObservableObject {
     let lifeCycle = PhoneLifeCycle()
 
     /// One trail for the lifetime of this stack, shared by all folder screens.
-    let folderHistory = FolderNavigationHistory()
+    let folderHistory = PhoneFolderHistory()
 
     /// The screens pushed over the Library, which `NavigationStack(path:)`
     /// binds to. A Back or a scrub off the reader's screen tells the session
@@ -93,6 +93,7 @@ final class PhoneAppModel: ObservableObject {
         self.settings = settings
         self.soundEffects = soundEffects
         self.session = session
+        folderHistory.observeFolders(in: library)
         PhoneDefaults.apply(to: settings, config: config)
 
         // Work that should finish when TextMouth leaves the screen is held
