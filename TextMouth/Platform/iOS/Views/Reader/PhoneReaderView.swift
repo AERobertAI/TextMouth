@@ -337,9 +337,7 @@ struct PhoneReaderView: View {
                 Task { @MainActor in
                     // Search in Book opens only for a book with text to search;
                     // any other is told why, and nothing opens (FR54).
-                    if item == .searchInBook, !model.openSearch() { return }
-                    sheetOpener = .bookActions
-                    sheet = item.sheet
+                    openBookAction(item)
                 }
             }
             return action
@@ -418,6 +416,13 @@ struct PhoneReaderView: View {
         }
     }
 
+    /// A menu choice and its key share the search guard and return target.
+    private func openBookAction(_ item: PhoneReaderControl) {
+        if item == .searchInBook, !model.openSearch() { return }
+        sheetOpener = .bookActions
+        sheet = item.sheet
+    }
+
     /// Keyboard commands belong only to the unobstructed book on screen.
     private var readerShortcuts: PhoneShortcuts {
         PhoneShortcuts(kind: .reader, actions: PhoneShortcuts.reader, available: {
@@ -438,6 +443,13 @@ struct PhoneReaderView: View {
         guard let reader = session.reader, !reader.isLoading, !reader.hasClosed, loadFailure == nil else { return nil }
         if let item = PhoneShortcuts.controls[command] {
             guard !PhoneReaderControl.readingListMoves.contains(item) || session.snapshot?.isReadFromReadingList == true else { return nil }
+            // Items that only live in Book Actions must return there when
+            // the sheet closes, even when the menu itself never opened.
+            if PhoneReaderControl.bookActionItems.contains(item) {
+                return {
+                    openBookAction(item)
+                }
+            }
             return action(for: item)
         }
         switch command {
@@ -464,11 +476,33 @@ struct PhoneReaderView: View {
         case .copyReadingPosition: return { model.copyReadingPosition() }
         case .restartSleepTimer: return reader.sleepTimerService.isActive ? { model.restartSleepTimer() } : nil
         case .speakInfo, .speakFullInfo: return { _ = model.speakInfo(command == .speakInfo ? .brief : .full) }
-        case .goToSpokenPassage:
-            let commands = PhoneBookActionCommand.commands(for: reader.book, isTranscribed: TranscribedBooks.shared.contains(reader.book.id))
-            guard commands.contains(.goToSpokenPassage) else { return nil }
-            return { model.goToSpokenPassage() }
-        default: return nil
+        case .releaseMediaControls:
+            guard reader.canReleaseMediaControls else { return nil }
+            return { reader.releaseMediaControls() }
+        case .moveBetweenContentAndControls:
+            return { moveBetweenContentAndControls(reader) }
+        case .goToSpokenPassage, .reloadFromWeb:
+            let choice: PhoneBookActionCommand = command == .goToSpokenPassage ? .goToSpokenPassage : .reloadFromWeb
+            guard choice.isOffered(for: reader.book) else { return nil }
+            return { Task { await Self.perform(choice, in: reader, model: model) } }
+        default: return PhoneShortcuts.commonHandler(command, library: session.library)
+        }
+    }
+
+    /// A listener explicitly pressed Control-Tab. Follow the Mac's direction
+    /// and the formatted reader's own memory of the spoken paragraph.
+    private func moveBetweenContentAndControls(_ reader: ReaderViewModel) {
+        let registry = PhoneFocusRegistry.shared
+        let plain = registry.view(for: .bookContent) as? PhoneBookTextView
+        let inContent = plain?.hasFocus == true || reader.formattedText?.focusIsInView() == true
+            || reader.formattedText?.owesFocus == true
+        switch shownText.move(focusIsInContent: inContent) {
+        case .toControls:
+            reader.formattedText?.focusWentElsewhere()
+            registry.requestFocus(on: .play, after: 0)
+        case .intoFormattedText: reader.formattedText?.focusLastOrSpokenBlock()
+        case .intoPlainText: registry.requestFocus(on: .bookContent, after: 0)
+        case .sayHidden: VoiceOverAnnouncer.announce(BookContentWording.contentIsHidden)
         }
     }
 

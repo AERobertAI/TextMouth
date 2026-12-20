@@ -39,6 +39,13 @@ struct PhoneShortcuts {
             && !(key.command && ["space", "tab"].contains(key.key))
     }
 
+    /// Only offer a scope choice when the command has a button on both
+    /// screens. A Library-only action must not be assigned to the reader.
+    static func scopes(for action: ShortcutAction) -> [ShortcutScope] {
+        guard reader.contains(action), library.contains(action) else { return [] }
+        return action.availableScopes
+    }
+
     /// Keep both counts in the list. Only the UIKit registration deduplicates.
     func entries(_ manager: KeyboardShortcutManager) -> [(ShortcutAction, KeyBinding)] {
         entries(bindings: manager.bindings, scopes: manager.edits.scopesInForce)
@@ -71,7 +78,7 @@ extension KeyBinding {
         switch key {
         case "space": return " "
         case "return": return "\r"
-        case "delete": return "\u{8}"
+        case "delete": return UIKeyCommand.inputDelete
         case "tab": return "\t"
         case "escape": return UIKeyCommand.inputEscape
         case "leftArrow": return UIKeyCommand.inputLeftArrow
@@ -149,6 +156,8 @@ final class PhoneShortcutHost: UIView {
     @discardableResult
     func press(_ key: KeyBinding) -> Bool {
         guard acceptsKeys, PhoneShortcuts.admits(key), let shortcuts else { return false }
+        // A space joining words in a title wins over the Library's Play.
+        if key == KeyBinding(key: "space"), shortcuts.typeTitle?(" ") == true { return true }
         let manager = Self.manager
         if dispatcher == nil || lastEdits != manager.edits {
             lastEdits = manager.edits
@@ -266,7 +275,35 @@ extension PhoneShortcuts {
         .previousInFolder: .previousInFolder, .nextInFolder: .nextInFolder,
         .previousInReadingList: .previousInReadingList, .nextInReadingList: .nextInReadingList
     ]
-    static let reader = Set(controls.keys).union([
+    /// Shared commands that work both over the Library and in a book.
+    static let common: Set<ShortcutAction> = [
+        .speakImportProgress, .speakDownloadProgress, .syncNow, .togglePlayback, .reloadFromWeb
+    ]
+
+    /// Use the visible import card's summary while copying precedes import.
+    /// The shared model already has the words for an idle operation.
+    static func commonHandler(_ action: ShortcutAction, library: LibraryViewModel) -> Handler? {
+        switch action {
+        case .speakImportProgress:
+            return {
+                let copier = PhoneImportCopier.shared
+                if copier.isUnderWay {
+                    PhoneAnnouncer.say(PhoneImportWording.cardSummary(copying: copier.copyStatus, state: library.importProgress.state, at: Date()))
+                } else {
+                    library.speakImportProgress()
+                }
+            }
+        case .speakDownloadProgress: return { library.speakDownloadProgress() }
+        case .syncNow:
+            let center = SyncCenter.shared
+            guard PhoneSyncSettingsModel.offersSyncNowOnSummary(center.status) else { return nil }
+            return { PhoneSyncSettingsModel.syncNow(in: library) { center.syncNow() } }
+        default: return nil
+        }
+    }
+
+    static let reader = Set(controls.keys).union(common).union([
+        .releaseMediaControls, .moveBetweenContentAndControls,
         .increaseSpeed, .decreaseSpeed, .nextHeading, .previousHeading, .nextBookmark, .previousBookmark,
         .cycleForwardNavigationUnit, .cycleBackwardNavigationUnit, .whereAmIFull,
         .restartSleepTimer, .copyReadingPosition, .speakInfo, .speakFullInfo, .goToLibrary, .goToSpokenPassage
@@ -285,9 +322,9 @@ extension PhoneShortcuts {
         .folderOrFeedSettings: .folderSettings
     ]
     static let imports: Set<ShortcutAction> = [.openBook, .importDAISYFolder, .newRecording, .newFromText, .addFeed, .addFromURL]
-    static let library = Set(rowActions.keys).union(imports).union(ShortcutAction.goToViewActions).union([
+    static let library = Set(rowActions.keys).union(common).union(imports).union(ShortcutAction.goToViewActions).union([
         .openSelectedBook,
-        .toggleEditMode, .goBack, .goForward, .navigateUpLevel, .newFolder, .selectAll, .syncNow, .searchLibrary
+        .toggleEditMode, .goBack, .goForward, .navigateUpLevel, .newFolder, .selectAll, .searchLibrary
     ])
 }
 

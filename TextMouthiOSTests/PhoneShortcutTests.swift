@@ -13,6 +13,8 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertEqual(PhoneShortcuts.rowActions[.removeFromLibrary], .remove)
         XCTAssertTrue(PhoneShortcuts.recording.isDisjoint(with: PhoneShortcuts.reader))
         XCTAssertFalse(PhoneShortcuts.library.contains(.showSleepTimer))
+        XCTAssertEqual(PhoneShortcuts.scopes(for: .speakInfo), [.app, .library, .reader])
+        XCTAssertTrue(PhoneShortcuts.scopes(for: .newFolder).isEmpty)
         XCTAssertTrue(PhoneShortcuts.library.isSuperset(of: [.goForward, .toggleEditMode, .goBack]))
         XCTAssertEqual(PhoneShortcuts.groups([.showBookInfo, .skipForward, .showBookInfo]),
                        [ShortcutAction.showBookInfo.category, ShortcutAction.skipForward.category])
@@ -29,6 +31,7 @@ final class PhoneShortcutTests: XCTestCase {
         }
         XCTAssertEqual(KeyBinding(key: "rightArrow").phoneInput, UIKeyCommand.inputRightArrow)
         XCTAssertEqual(KeyBinding(key: "b", command: true, option: true, shift: true).phoneFlags, [.command, .alternate, .shift])
+        XCTAssertEqual(KeyBinding(key: "delete").phoneInput, UIKeyCommand.inputDelete)
         XCTAssertNil(KeyBinding(key: "unsupported").phoneInput)
     }
 
@@ -158,7 +161,9 @@ final class PhoneShortcutTests: XCTestCase {
         let manager = KeyboardShortcutManager(userDefaults: makeSandboxedPreferences("PhoneShortcutEdits"))
         let key = KeyBinding(key: "k")
         let actions = PhoneShortcutSettings.actions
-        XCTAssertFalse(actions.contains(.releaseMediaControls))
+        XCTAssertTrue(actions.contains(.releaseMediaControls))
+        XCTAssertTrue(actions.contains(.moveBetweenContentAndControls))
+        XCTAssertTrue(PhoneShortcuts.common.isSuperset(of: [.speakImportProgress, .speakDownloadProgress]))
         XCTAssertTrue(actions.contains(.editorPlayPause))
         XCTAssertTrue(actions.contains(.recordingAddMarker))
         XCTAssertNotNil(manager.updateBindings(for: .openBook, to: [key]))
@@ -170,7 +175,8 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertTrue(manager.bindingsFor(.togglePlayback).contains(key))
         manager.addBinding(key, to: .whereAmI)
         manager.addBinding(KeyBinding(key: "z", option: true), to: .releaseMediaControls)
-        manager.resetPhoneShortcuts(actions)
+        // Simulate a device with one fewer command.
+        manager.resetPhoneShortcuts(actions.filter { $0 != .releaseMediaControls })
         XCTAssertFalse(manager.isEdited(.whereAmI))
         XCTAssertTrue(manager.isEdited(.releaseMediaControls))
         XCTAssertTrue(manager.bindingsFor(.togglePlayback).contains(key))

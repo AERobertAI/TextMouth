@@ -201,7 +201,7 @@ struct PhoneLibraryView: View {
                             rowView(row, selectionCount: selectionCount)
                                 .accessibilityFocused($focus, equals: .row(row.id))
                                 .id(PhoneLibraryFocus.row(row.id))
-                                .accessibilityAddTraits(typedRow == row.id ? .isSelected : [])
+                                .accessibilityAddTraits(bar == nil && typedRow == row.id ? .isSelected : [])
                                 .listRowBackground(typedRow == row.id ? Color.accentColor.opacity(0.18) : nil)
                         }
                     } header: {
@@ -1084,7 +1084,11 @@ struct PhoneLibraryView: View {
         let bar = rows.editBar
         if let number = action.goToViewNumber { return { showNumberedView(number) } }
         switch action {
-        case .toggleEditMode: return { rows.toggleEditing() }
+        case .toggleEditMode:
+            return {
+                rows.toggleEditing()
+                PhoneAnnouncer.say(rows.editBar?.count ?? LibraryListWording.done)
+            }
         case .goBack, .navigateUpLevel:
             guard isFolderScreen else { return nil }
             return { dismiss() }
@@ -1098,13 +1102,17 @@ struct PhoneLibraryView: View {
         case .newFolder:
             guard bar == nil, rows.location.view.kind == .folders else { return nil }
             return { open(.folder(.newFolder(parentPath: rows.location.folderPath)), from: .newFolder) }
-        case .syncNow:
-            let center = SyncCenter.shared
-            guard PhoneSyncSettingsModel.offersSyncNowOnSummary(center.status) else { return nil }
-            return { PhoneSyncSettingsModel.syncNow(in: library) { center.syncNow() } }
+        case .togglePlayback:
+            guard !rows.isSearching, rows.continueRow != nil else { return nil }
+            return { _ = model.session.togglePlayPauseFromAnywhere() }
+        case .syncNow, .speakDownloadProgress, .speakImportProgress:
+            return PhoneShortcuts.commonHandler(action, library: library)
         case .selectAll:
             guard let bar, !bar.listedBooks.isEmpty else { return nil }
-            return { rows.selectAll(bar) }
+            return {
+                rows.selectAll(bar)
+                if let count = rows.editBar?.count { PhoneAnnouncer.say(count) }
+            }
         default: break
         }
         if PhoneShortcuts.imports.contains(action) {
@@ -1122,6 +1130,10 @@ struct PhoneLibraryView: View {
             default: break
             }
         }
+        if action == .folderOrFeedSettings, bar == nil, isFolderScreen, keyboardRow == nil,
+           let target = rows.settingsTarget() {
+            return { openSettings(target, from: .settings) }
+        }
         guard let id = keyboardRow else { return nil }
         if action == .openSelectedBook, rows.contains(id) {
             switch id {
@@ -1132,8 +1144,7 @@ struct PhoneLibraryView: View {
             case .note: return nil
             }
         }
-        guard
-              let row = rows.sections.lazy.flatMap({ $0.rows }).first(where: { $0.id == id }),
+        guard let row = rows.sections.lazy.flatMap({ $0.rows }).first(where: { $0.id == id }),
               let choice = PhoneShortcuts.rowActions[action],
               PhoneLibraryOffer.actions(on: row, editing: bar != nil).contains(where: { $0.action == choice }) else { return nil }
         return {

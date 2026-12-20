@@ -46,8 +46,10 @@ final class PhoneAppModel: ObservableObject {
         }
     }
 
+    #if os(iOS)
     /// A folder's numbered view command, consumed by the root on return.
     var pendingViewNumber: Int?
+    #endif
 
     /// Search Library's searches and results (DR01), made when the screen
     /// first opens and kept for the process, as the Mac keeps its window's:

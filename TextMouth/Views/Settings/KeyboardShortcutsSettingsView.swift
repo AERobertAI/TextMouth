@@ -168,6 +168,14 @@ struct ShortcutBindingRow: View {
     var body: some View {
         Form {
             Text(PhoneShortcutWording.reserved)
+            let scopes = PhoneShortcuts.scopes(for: action)
+            if scopes.count > 1 {
+                Picker(ShortcutsSettingsWording.worksInLabel, selection: scopeSelection) {
+                    ForEach(scopes, id: \.self) { scope in Text(scope.title).tag(scope) }
+                }
+                .accessibilityHint(ShortcutsSettingsWording.worksInHint)
+                .disabled(isRecording)
+            }
             ForEach(Array(currentBindings.enumerated()), id: \.offset) { index, binding in
                 Section {
                     recorderButton(for: binding, at: index)

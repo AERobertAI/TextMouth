@@ -587,10 +587,11 @@ struct PhoneAddToLibraryRequest: Identifiable, Equatable {
     /// Library showed the Reading List.
     let addsToReadingList: Bool
 
+    /// A keyboard choice goes straight to the same picker or next sheet.
+    let shortcut: ShortcutAction?
+
     /// The request made over `location`: its folder, and the reading list
     /// when `location` is the Reading List.
-    var shortcut: ShortcutAction?
-
     init(location: LibraryLocation, shortcut: ShortcutAction? = nil) {
         self.shortcut = shortcut
         folderPath = location.folderPath
