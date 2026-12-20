@@ -410,18 +410,40 @@ extension View {
     func voiceOverLands<Value: Hashable>(
         on value: Value?,
         _ focus: AccessibilityFocusState<Value?>.Binding,
-        row: VoiceOverLandingRow,
-        reveal: @escaping @MainActor () -> Void
+        row: VoiceOverLandingRow? = nil,
+        barButton: Bool = false,
+        reveal: @escaping @MainActor () -> Void = {}
     ) -> some View {
         background(VoiceOverArrivalRunner(asItBegins: true) {
             guard let value else { return }
+            if barButton {
+                VoiceOverLanding.shared.arrive(at: .barButton(marked: voiceOverFocusID, focus, value), waitForLanding: true)
+                return
+            }
             let control = VoiceOverLanding.Target.state(focus, value, marked: voiceOverFocusID)
             let shown = VoiceOverLanding.Target(holds: control.holds) {
                 reveal()
-                row.whenShown(control.ask)
+                if let row { row.whenShown(control.ask) }
+                else { control.ask() }
             }
             VoiceOverLanding.shared.arrive(at: shown, waitForLanding: true)
         }.accessibilityHidden(true))
+    }
+
+    /// A single field or heading. Keyboard focus, when needed, is independent of VoiceOver.
+    func voiceOverLands(on focus: AccessibilityFocusState<Bool>.Binding) -> some View {
+        accessibilityFocused(focus)
+            .accessibilityIdentifier(voiceOverFocusID)
+            .background(VoiceOverArrivalRunner(asItBegins: true) {
+                let target = VoiceOverLanding.Target(holds: {
+                    VoiceOverLanding.identifier(of: $0) == voiceOverFocusID
+                }) {
+                    VoiceOverFocusStateRule.request(
+                        true, write: { focus.wrappedValue = $0 ?? false }, afterATurn: VoiceOverLanding.shared.afterATurn
+                    )
+                }
+                VoiceOverLanding.shared.arrive(at: target, waitForLanding: true)
+            }.accessibilityHidden(true))
     }
 
     /// Marks the row that VoiceOver lands on as its sheet opens (`voiceOverFocusID`), and tells `row` when the list
@@ -434,32 +456,6 @@ extension View {
                 .onDisappear { row.isShown = false }
         } else {
             self
-        }
-    }
-}
-
-/// Whether a list shows the row that VoiceOver is to land on, and what waits for it to: the one request for the row,
-/// held back while the row is below the screen (`voiceOverLands(on:_:row:reveal:)`). A sheet keeps one in a `@State`.
-@MainActor
-final class VoiceOverLandingRow {
-    /// What waits for the row to be shown; only the latest.
-    private var waiting: (@MainActor () -> Void)?
-
-    /// Whether the list shows the row. What waited runs as it comes.
-    var isShown = false {
-        didSet {
-            guard isShown, let due = waiting else { return }
-            waiting = nil
-            due()
-        }
-    }
-
-    /// Runs `work` now if the row is shown, else once when it is; never, if it never is.
-    func whenShown(_ work: @escaping @MainActor () -> Void) {
-        if isShown {
-            work()
-        } else {
-            waiting = work
         }
     }
 }

@@ -157,12 +157,7 @@ struct PhoneHeadingsSheet: View {
     /// moment after it has gone, as every sheet's return does.
     private func returnFocusFromChoices() {
         let target: Focus = lastChoosing == .levels ? .levels : .display
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(PhoneFocusPolicy.screenChangedDelay))
-            focus = nil
-            await Task.yield()
-            focus = target
-        }
+        PhoneListFocus.focus(target, state: $focus)
     }
 
     /// The list of choices last opened, kept for the return of focus, since

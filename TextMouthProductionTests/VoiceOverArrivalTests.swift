@@ -207,6 +207,30 @@ final class VoiceOverArrivalTests: XCTestCase {
     }
     #endif
 
+    /// The current selection may itself be nil. Never substitute the first row for a missing selection.
+    func testOnlyAnOfferedChoiceInAnAppDirectedSheetIsRevealed() {
+        XCTAssertEqual(PhoneListFocus.openingChoice(2, offered: [1, 2], systemFocus: false), 2)
+        XCTAssertNil(PhoneListFocus.openingChoice(2, offered: [1], systemFocus: false))
+        XCTAssertNil(PhoneListFocus.openingChoice(2, offered: [2], systemFocus: true))
+        let selected: Int?? = .some(nil)
+        XCTAssertEqual(PhoneListFocus.openingChoice(selected, offered: [nil, 1], systemFocus: false), selected)
+    }
+
+    /// A lazy list must not consume a request before the current row comes on screen.
+    @MainActor
+    func testRevealedRowRunsOnlyTheLatestPendingRequestOnce() {
+        let row = VoiceOverLandingRow()
+        let clock = Clock()
+        row.whenShown { XCTFail("An obsolete request ran") }
+        row.whenShown { clock.requests += 1 }
+        XCTAssertEqual(clock.requests, 0)
+        row.isShown = true
+        row.isShown = true
+        XCTAssertEqual(clock.requests, 1)
+        row.whenShown { clock.requests += 1 }
+        XCTAssertEqual(clock.requests, 2)
+    }
+
     /// A clock whose obsolete timers deliberately still fire.
     @MainActor
     private final class Clock {

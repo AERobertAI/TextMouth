@@ -644,7 +644,6 @@ struct PhoneReaderView: View {
                 selected: selected,
                 onChoose: { model.choose($0, direction: unitDirection) }
             )
-            .environment(\.systemFocusOnArrival, true)
         } else if let reader = session.reader {
             PhoneReaderSheetContent(
                 sheet: shown,

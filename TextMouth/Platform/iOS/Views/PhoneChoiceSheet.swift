@@ -70,8 +70,7 @@ struct PhoneChoiceRow<ID: Hashable>: View {
 /// neighbor. The caller returns focus to its own control in the sheet's
 /// `onDismiss`.
 ///
-/// Nothing here has run on iOS: the 0.35-second wait before asking for focus
-/// is the figure careful apps report, and is on the hand-check list.
+/// As in Headings, the selected row must be visible before it can receive a request.
 struct PhoneChoiceSheet<ID: Hashable>: View {
     /// The sheet's title, read as its heading.
     let title: String
@@ -107,6 +106,12 @@ struct PhoneChoiceSheet<ID: Hashable>: View {
     @Environment(\.systemFocusOnArrival) private var systemFocus
     /// Which row has VoiceOver's focus: set once, on arrival.
     @AccessibilityFocusState private var focusedChoice: ID?
+    @State private var openingRow = VoiceOverLandingRow()
+
+    /// Keep an optional ID wrapped: .some(nil) is the valid “Use Global Default” row.
+    private var openingFocus: ID? {
+        PhoneListFocus.openingChoice(selected, offered: choices.map(\.id), systemFocus: systemFocus)
+    }
 
     var body: some View {
         NavigationStack {
@@ -127,9 +132,8 @@ struct PhoneChoiceSheet<ID: Hashable>: View {
                         }
                     }
                 }
-                .task {
-                    if !systemFocus { await focusCurrentChoice(scrollingWith: proxy) }
-                }
+                .onAppear { revealChoice(with: proxy) }
+                .voiceOverLands(on: openingFocus, $focusedChoice, row: openingRow) { revealChoice(with: proxy) }
             }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
@@ -139,20 +143,9 @@ struct PhoneChoiceSheet<ID: Hashable>: View {
         }
     }
 
-    /// Puts VoiceOver's focus on the current choice, once, on arrival.
-    ///
-    /// A `List` makes its rows lazily, and a row not yet made has no element:
-    /// asking for its focus then does nothing and reports nothing. So the
-    /// list first scrolls the row into being, and focus is asked for a moment
-    /// later, after VoiceOver has landed somewhere by itself, as it does when
-    /// a sheet appears (the engineering review's F12). Setting the state to
-    /// nil first makes the request a change even if it held the value before.
-    private func focusCurrentChoice(scrollingWith proxy: ScrollViewProxy) async {
-        guard let selected, choices.contains(where: { $0.id == selected }) else { return }
-        proxy.scrollTo(selected, anchor: .center)
-        try? await Task.sleep(for: .milliseconds(350))
-        focusedChoice = nil
-        focusedChoice = selected
+    /// A long list creates only the visible rows.
+    private func revealChoice(with proxy: ScrollViewProxy) {
+        if let openingFocus { proxy.scrollTo(openingFocus, anchor: .center) }
     }
 
     /// One choice's row: a button whose checkmark is for sight alone, since
@@ -176,6 +169,7 @@ struct PhoneChoiceSheet<ID: Hashable>: View {
         .accessibilityAddTraits(choice.id == selected ? .isSelected : [])
         .accessibilityHint(choice.hint ?? "")
         .accessibilityFocused($focusedChoice, equals: choice.id)
+        .voiceOverLandingRow(openingRow, isTarget: !systemFocus && choice.id == selected)
     }
 }
 
@@ -232,7 +226,6 @@ struct PhoneSkipSettingsSheet: View {
                         PhoneDefaults.setStep(unit, isAudio: isAudio, forward: step.forward, secondary: step.secondary, in: preferences)
                         changeCount &+= 1
                     }
-                    .environment(\.systemFocusOnArrival, true)
                 }
             }
             .navigationTitle(row.title)

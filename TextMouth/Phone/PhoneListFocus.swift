@@ -56,6 +56,12 @@ enum PhoneListFocus {
         }
     }
 
+    /// Only an offered current choice is a destination. New sheets that defer to iOS do no scrolling either.
+    static func openingChoice<ID: Hashable>(_ selected: ID?, offered: [ID], systemFocus: Bool) -> ID? {
+        guard !systemFocus, let selected, offered.contains(selected) else { return nil }
+        return selected
+    }
+
     /// The row to focus: `wanted` while the list holds it, else `fallback`
     /// while the list holds that, else none.
     static func row<ID: Hashable>(_ wanted: ID, in rows: [ID], fallback: ID?) -> ID? {
@@ -78,5 +84,31 @@ enum PhoneListFocus {
             return before
         }
         return otherwise
+    }
+}
+
+/// Whether a list shows the row that VoiceOver is to land on, and what waits for it to: the one request for the row,
+/// held back while the row is below the screen (`voiceOverLands(on:_:row:reveal:)`). A sheet keeps one in a `@State`.
+@MainActor
+final class VoiceOverLandingRow {
+    /// What waits for the row to be shown; only the latest.
+    private var waiting: (@MainActor () -> Void)?
+
+    /// Whether the list shows the row. What waited runs as it comes.
+    var isShown = false {
+        didSet {
+            guard isShown, let due = waiting else { return }
+            waiting = nil
+            due()
+        }
+    }
+
+    /// Runs `work` now if the row is shown, else once when it is; never, if it never is.
+    func whenShown(_ work: @escaping @MainActor () -> Void) {
+        if isShown {
+            work()
+        } else {
+            waiting = work
+        }
     }
 }
