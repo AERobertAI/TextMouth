@@ -25,11 +25,15 @@ final class PhoneAppModel: ObservableObject {
     /// The life cycle, which the scene delegate calls and each slice joins.
     let lifeCycle = PhoneLifeCycle()
 
+    /// One trail for the lifetime of this stack, shared by all folder screens.
+    let folderHistory = FolderNavigationHistory()
+
     /// The screens pushed over the Library, which `NavigationStack(path:)`
     /// binds to. A Back or a scrub off the reader's screen tells the session
     /// (`PhoneSession.leaveReader()`), wherever the change came from.
     @Published var path: [PhoneRoute] = [] {
         didSet {
+            folderHistory.followStack(from: oldValue, to: path)
             if PhoneRoute.showsReader(oldValue), !PhoneRoute.showsReader(path) {
                 session.leaveReader()
             }

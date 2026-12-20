@@ -58,6 +58,7 @@ enum PhoneLibraryFocus: Hashable, Sendable {
 struct PhoneLibraryView: View {
     /// The app's model: the library, the settings, the session, the path.
     let model: PhoneAppModel
+    @ObservedObject private var folderHistory: FolderNavigationHistory
     /// Whether this is a folder's screen, which has Back, no Library view, and
     /// its own settings in place of the app's.
     private let isFolderScreen: Bool
@@ -111,6 +112,7 @@ struct PhoneLibraryView: View {
     /// A Library screen at `location`.
     init(model: PhoneAppModel, location: LibraryLocation) {
         self.model = model
+        folderHistory = model.folderHistory
         isFolderScreen = location.view.kind == .folders && !location.folderPath.isEmpty
         let session = model.session
         let settings = model.settings
@@ -238,6 +240,17 @@ struct PhoneLibraryView: View {
         }
         // VoiceOver's escape leaves Edit Mode before clearing search or going Back.
         .accessibilityAction(.escape) { scrubbed() }
+        .background {
+            // Keep the system Back button and interactive swipe. The Mac's
+            // keyboard command takes the same route as tapping Back.
+            if isFolderScreen {
+                Button(ShortcutAction.goBack.title) { dismiss() }
+                    .keyboardShortcut("[", modifiers: .command)
+                    .frame(width: 0, height: 0)
+                    .clipped()
+                    .accessibilityHidden(true)
+            }
+        }
         .onChange(of: searchText) { _, text in
             searched(text)
         }
@@ -265,6 +278,9 @@ struct PhoneLibraryView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 editButton(bar)
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                forwardButton
             }
             ToolbarItemGroup(placement: .bottomBar) {
                 if let bar { editButtons(bar) } else { bottomBar }
@@ -451,6 +467,25 @@ struct PhoneLibraryView: View {
         }
         .accessibilityLabel(PhoneLibrarySearchVocabulary.title)
         .accessibilityHint(PhoneLibrarySearchVocabulary.buttonHint)
+    }
+
+    /// Always reserve the same icon width. A missing destination costs
+    /// neither a VoiceOver stop nor a shift of the title or other buttons.
+    private var forwardButton: some View {
+        let offered = folderHistory.offersForward(in: library.library.folders)
+        return Button {
+            guard folderHistory.offersForward(in: library.library.folders),
+                  let path = folderHistory.goForward() else { return }
+            searchFieldFocused = false
+            // The stack change acknowledges goForward, keeping deeper visits.
+            model.path.append(.folder(path: path))
+        } label: {
+            Label(ShortcutAction.goForward.title, systemImage: "arrow.forward")
+        }
+        .keyboardShortcut("]", modifiers: .command)
+        .disabled(!offered)
+        .opacity(offered ? 1 : 0)
+        .accessibilityHidden(!offered)
     }
 
     // MARK: - The Bottom Bar

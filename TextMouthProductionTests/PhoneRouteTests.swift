@@ -61,3 +61,42 @@ final class PhoneRouteTests: XCTestCase {
         XCTAssertFalse(PhoneRoute.showsLibrarySearch([.reader]))
     }
 }
+
+extension PhoneRouteTests {
+    /// A Back menu jump and repeated single pops leave the same deep trail.
+    /// A folder opened from search can skip several physical parents.
+    func testForwardRetracesEveryPoppedFolderAndIgnoresOtherScreens() {
+        let history = FolderNavigationHistory()
+        let first = BookFolder(name: "Shelf")
+        let path: [PhoneRoute] = [.folder(path: first.fullPath), .folder(path: "Shelf/A/B"), .folder(path: "Shelf/A/B/C")]
+        history.followStack(from: [], to: path)
+        XCTAssertFalse(history.offersForward(in: [first]))
+        history.followStack(from: path, to: [.folder(path: first.fullPath)])
+        history.followStack(from: [.folder(path: first.fullPath)], to: [])
+        XCTAssertFalse(history.offersForward(in: []), "A removed folder cannot be reopened")
+        XCTAssertTrue(history.offersForward(in: [first]))
+        history.followStack(from: [], to: [.librarySearch, .reader])
+        history.followStack(from: [.librarySearch, .reader], to: [.settings])
+        history.followStack(from: [.settings], to: [])
+        var stack: [PhoneRoute] = []
+        for route in path {
+            XCTAssertEqual(history.goForward().map { PhoneRoute.folder(path: $0) }, route)
+            history.followStack(from: stack, to: stack + [route])
+            stack.append(route)
+        }
+        XCTAssertNil(history.goForward())
+        XCTAssertFalse(history.isNavigating)
+    }
+
+    /// Opening even the same folder by hand starts a new trail, as on Mac.
+    func testAVisitAfterBackForgetsTheRestOfTheTrail() {
+        let history = FolderNavigationHistory()
+        let path: [PhoneRoute] = [.folder(path: "A"), .folder(path: "A/B")]
+        history.followStack(from: [], to: path)
+        history.followStack(from: path, to: [])
+        history.followStack(from: [], to: [.folder(path: "A")])
+        XCTAssertNil(history.goForward())
+        history.followStack(from: [.folder(path: "A")], to: [.folder(path: "C")])
+        XCTAssertEqual(history.history, ["", "C"])
+    }
+}

@@ -45,3 +45,30 @@ enum PhoneRoute: Hashable, Sendable {
         path.last == .librarySearch
     }
 }
+
+extension FolderNavigationHistory {
+    /// Follow the stack itself. A back swipe, the Back menu jumping several
+    /// levels, and an escape dismissing a folder all change the same path.
+    /// Settings, the reader and Search Library are never folder visits.
+    func followStack(from old: [PhoneRoute], to new: [PhoneRoute]) {
+        let shared = zip(old, new).prefix { $0 == $1 }.count
+        for route in old.dropFirst(shared).reversed() {
+            if case .folder = route, let path = goBack() {
+                // Acknowledge each individual pop, just as the Mac does
+                // when the current path changes after a Back command.
+                recordVisit(to: path)
+            }
+        }
+        for route in new.dropFirst(shared) {
+            if case .folder(let path) = route { recordVisit(to: path) }
+        }
+    }
+
+    /// Don't open an empty screen for a folder removed since the visit.
+    /// Keep the trail in case the folder returns before a fresh visit.
+    func offersForward(in folders: [BookFolder]) -> Bool {
+        guard canGoForward else { return false }
+        let next = history[index + 1]
+        return folders.contains { $0.fullPath == next }
+    }
+}
