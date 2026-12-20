@@ -3,7 +3,8 @@ import Foundation
 import TextMouthBase
 
 /// A deadline belongs to a removal. Changing the preference, clock zone or
-/// daylight saving time can't shorten the interval on disk.
+/// daylight saving time can't shorten the interval on disk. A longer choice
+/// in the preference does lengthen it, as the caption under it promises.
 enum BookRetention: Int, CaseIterable, Codable {
     case week = 7, month = 30, quarter = 90, indefinitely = 0
 
@@ -25,10 +26,14 @@ enum BookRetention: Int, CaseIterable, Codable {
 /// Only the iPhone installs this store. Tests can give it a sandbox root.
 struct RecentlyDeleted: Sendable {
     let root: URL
+    /// What the person now wants removed books kept for, or nil to go by
+    /// the receipts alone.
+    let keeping: BookRetention?
 
     /// Use the same root for validation, the rename and any replay.
-    init(root: URL) {
+    init(root: URL, keeping: BookRetention? = nil) {
         self.root = root
+        self.keeping = keeping
     }
 
     private var library: URL { root.appendingPathComponent(TextMouthPaths.libraryFolderName, isDirectory: true) }
@@ -42,12 +47,35 @@ struct RecentlyDeleted: Sendable {
         let folderID: UUID?
         let relativePath: String
         let removed: Date
-        let deadline: Date?
+        var deadline: Date?
         var returningTo: String?
+        /// When a sweep first found the deadline past.
+        var dueSince: Date?
+
+        /// Whether the deadline is past by the clock's word alone, which a
+        /// sweep notes before it erases anything.
+        func isDue(at now: Date) -> Bool { deadline.map { $0 <= now } ?? false }
+
+        /// `dueSince` where it still counts. One dated later than now came
+        /// from a clock since put right, and one from before the deadline
+        /// from a shorter choice, since lengthened.
+        func foundDue(at now: Date) -> Date? {
+            guard let dueSince, let deadline, deadline <= dueSince, dueSince <= now else { return nil }
+            return dueSince
+        }
+
+        /// When the copy goes. One look at the clock erases nothing: a clock
+        /// set forward, or an iPhone restored from an old backup, finds
+        /// every deadline past at once, before anyone has seen the list. So
+        /// a copy goes a week, the shortest choice there is, after a sweep
+        /// first found it due.
+        private func end(at now: Date) -> Date? {
+            isDue(at: now) ? BookRetention.week.deadline(from: foundDue(at: now) ?? now) : deadline
+        }
 
         /// Round a fraction up. A clock set back cannot cost the book a day.
         func daysLeft(at now: Date) -> Int? {
-            deadline.map { Int(ceil(max(0, $0.timeIntervalSince(max(now, removed))) / 86_400)) }
+            end(at: now).map { Int(ceil(max(0, $0.timeIntervalSince(max(now, removed))) / 86_400)) }
         }
     }
 
@@ -62,6 +90,8 @@ struct RecentlyDeleted: Sendable {
         var missingFile = false
         /// A pointer to a retained manifest can still fetch the book.
         var inCloud = false
+        /// The book's own file is here.
+        var hasFiles: Bool { record != nil && !missingFile && !inCloud }
     }
 
     /// One small file, named for the step that reached disk. A pending
@@ -173,6 +203,18 @@ struct RecentlyDeleted: Sendable {
         return id
     }
 
+    /// Replaces the receipt of a whole copy in one step. The draft is written
+    /// beside the copies, where `ids()` doesn't look. Left inside the copy by
+    /// an app that ended halfway, as `.atomic` leaves its own, it would make
+    /// the whole book a damaged one, which can only be erased.
+    private func replaceReceipt(of id: UUID, with record: Record, write: (Data, URL) throws -> Void) throws {
+        let draft = directory.appendingPathComponent(id.uuidString + ".json")
+        try write(JSONEncoder().encode(record), draft)
+        guard rename(draft.path, folder(id).appendingPathComponent(Self.saved).path) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+    }
+
     /// Called only once library.json no longer contains the old row.
     func commit(_ id: UUID) throws {
         let entry = folder(id)
@@ -186,13 +228,16 @@ struct RecentlyDeleted: Sendable {
         let json = entry.appendingPathComponent(name)
         guard try isDirectory(directory), try isDirectory(entry), !FileImportService.isSymbolicLink(json)
         else { throw CocoaError(.fileReadCorruptFile) }
-        let record = try JSONDecoder().decode(Record.self, from: Data(contentsOf: json))
+        var record = try JSONDecoder().decode(Record.self, from: Data(contentsOf: json))
         guard !record.book.isFeedItem, FileImportService.namesManagedPackage(record.book),
               !record.relativePath.isEmpty, !record.relativePath.hasPrefix("/"),
               !record.relativePath.split(separator: "/").contains(".."),
               record.deadline.map({ deadline in
                   BookRetention.allCases.contains { $0.deadline(from: record.removed) == deadline }
               }) ?? true else { throw CocoaError(.fileReadCorruptFile) }
+        if let own = record.deadline, let keeping {
+            record.deadline = keeping.deadline(from: record.removed).map { max(own, $0) }
+        }
         return record
     }
 
@@ -237,8 +282,11 @@ struct RecentlyDeleted: Sendable {
         return book
     }
 
-    /// Reserve each ID and destination only once the rename succeeds.
-    func recover(_ id: UUID, in batch: inout Recovery) throws -> Book? {
+    /// Reserve each ID and destination only once the rename succeeds. The
+    /// write seam lets tests end the app halfway through the receipt.
+    func recover(
+        _ id: UUID, in batch: inout Recovery, write: (Data, URL) throws -> Void = { try $0.write(to: $1) }
+    ) throws -> Book? {
         var record = try read(id, name: Self.saved)
         guard !batch.ids.contains(record.book.id) else { return nil }
         let path = record.folderID.flatMap { batch.folders[$0] } ?? ""
@@ -250,7 +298,7 @@ struct RecentlyDeleted: Sendable {
         let target = book.packageDirectory(inDataDirectory: root)
         try files.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         record.returningTo = path
-        try JSONEncoder().encode(record).write(to: folder(id).appendingPathComponent(Self.saved), options: .atomic)
+        try replaceReceipt(of: id, with: record, write: write)
         try move(source, target)
         batch.ids.insert(book.id)
         batch.packages.insert(Recovery.key(book))
@@ -272,6 +320,8 @@ struct RecentlyDeleted: Sendable {
 
     /// Make the copy unrecoverable *before* any partial erase. An
     /// interruption leaves a damaged row that can still be cleared by hand.
+    /// With a date, as a sweep calls it, the first look past the deadline
+    /// only notes that date in the receipt (`Record.dueSince`).
     func erase(_ id: UUID, expiredAt date: Date? = nil) throws {
         let entry = folder(id)
         guard try isDirectory(directory), try isDirectory(entry) else { throw CocoaError(.fileNoSuchFile) }
@@ -284,10 +334,16 @@ struct RecentlyDeleted: Sendable {
             throw MoveToLibraryError.libraryUnavailable
         }
         if let date {
-            let record = try read(id, name: Self.saved)
-            guard let limit = record.deadline, limit <= date,
-                  Set(names) == [Self.saved, record.book.tmbDirectoryName],
+            var record = try read(id, name: Self.saved)
+            guard record.isDue(at: date), Set(names) == [Self.saved, record.book.tmbDirectoryName],
                   try isDirectory(entry.appendingPathComponent(record.book.tmbDirectoryName)) else { return }
+            guard record.daysLeft(at: date) == 0 else {
+                if record.foundDue(at: date) == nil {
+                    record.dueSince = date
+                    try replaceReceipt(of: id, with: record) { try $0.write(to: $1) }
+                }
+                return
+            }
         }
         if names.contains(Self.saved) {
             try move(entry.appendingPathComponent(Self.saved), entry.appendingPathComponent(Self.deleting))
@@ -361,29 +417,45 @@ struct RecentlyDeleted: Sendable {
 
     /// Never silently skip unreadable records or interrupted erases.
     func entries() throws -> [Entry] {
-        try ids().compactMap { id -> Entry? in
-            let entry = folder(id)
-            guard (try? isDirectory(entry)) == true,
-                  let names = try? files.contentsOfDirectory(atPath: entry.path) else {
-                return Entry(id: id, record: nil)
-            }
-            let pending = names.contains(Self.pending)
-            let name = pending ? Self.pending : Self.saved
-            let candidate = try? read(id, name: name)
-            // The returned package is already in the Library. Its receipt
-            // must survive until launch can finish saving the index.
-            if names == [Self.saved], let candidate, let path = candidate.returningTo,
-               let book = try? restored(candidate, to: path),
-               (try? isDirectory(book.packageDirectory(inDataDirectory: root))) == true { return nil }
-            let bytes = size(entry)
-            guard let candidate, Set(names) == [name, candidate.book.tmbDirectoryName],
-                  (try? isDirectory(entry.appendingPathComponent(candidate.book.tmbDirectoryName))) == true
-            else { return Entry(id: id, record: nil, bytes: bytes) }
-            let package = entry.appendingPathComponent(candidate.book.tmbDirectoryName)
-            let inCloud = StoreFetch.isMissingFiles(package)
-            let missing = !inCloud && !SyncPlaceholder.awaitsWebLoad(package)
-                && !files.fileExists(atPath: package.appendingPathComponent(candidate.relativePath).path)
-            return Entry(id: id, record: candidate, bytes: bytes, pending: pending, missingFile: missing, inCloud: inCloud)
-        }.sorted { ($0.record?.removed ?? .distantFuture) > ($1.record?.removed ?? .distantFuture) }
+        try ids().compactMap { entry($0, sized: true) }
+            .sorted { ($0.record?.removed ?? .distantFuture) > ($1.record?.removed ?? .distantFuture) }
+    }
+
+    /// One copy of each of `books` that has a whole one, for a merge that
+    /// is to put them back: the latest that holds the book's files, which a
+    /// placeholder removed after it must not hide. No sizes are read.
+    func copies(of books: Set<UUID>) throws -> [Entry] {
+        let found = try ids().compactMap { entry($0, sized: false) }
+            .filter { $0.record.map { books.contains($0.book.id) } ?? false }
+        return Dictionary(grouping: found) { $0.record?.book.id }.values.compactMap { copies in
+            copies.max { ($0.hasFiles ? 1 : 0, $0.record?.removed ?? .distantPast) < ($1.hasFiles ? 1 : 0, $1.record?.removed ?? .distantPast) }
+        }
+    }
+
+    /// What the directory of one removal holds, or nil once its package is
+    /// back in the Library.
+    private func entry(_ id: UUID, sized: Bool) -> Entry? {
+        let entry = folder(id)
+        guard (try? isDirectory(entry)) == true,
+              let names = try? files.contentsOfDirectory(atPath: entry.path) else {
+            return Entry(id: id, record: nil)
+        }
+        let pending = names.contains(Self.pending)
+        let name = pending ? Self.pending : Self.saved
+        let candidate = try? read(id, name: name)
+        // The returned package is already in the Library. Its receipt
+        // must survive until launch can finish saving the index.
+        if names == [Self.saved], let candidate, let path = candidate.returningTo,
+           let book = try? restored(candidate, to: path),
+           (try? isDirectory(book.packageDirectory(inDataDirectory: root))) == true { return nil }
+        let bytes = sized ? size(entry) : 0
+        guard let candidate, Set(names) == [name, candidate.book.tmbDirectoryName],
+              (try? isDirectory(entry.appendingPathComponent(candidate.book.tmbDirectoryName))) == true
+        else { return Entry(id: id, record: nil, bytes: bytes) }
+        let package = entry.appendingPathComponent(candidate.book.tmbDirectoryName)
+        let inCloud = StoreFetch.isMissingFiles(package)
+        let missing = !inCloud && !SyncPlaceholder.awaitsWebLoad(package)
+            && !files.fileExists(atPath: package.appendingPathComponent(candidate.relativePath).path)
+        return Entry(id: id, record: candidate, bytes: bytes, pending: pending, missingFile: missing, inCloud: inCloud)
     }
 }

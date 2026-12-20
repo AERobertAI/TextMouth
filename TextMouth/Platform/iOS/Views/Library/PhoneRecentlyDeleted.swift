@@ -65,7 +65,12 @@ struct PhoneRecentlyDeleted: View {
             }
         }
         .accessibilityAction(.escape) { dismiss() }
-        .onAppear { bin.openLists.insert(presentation) }
+        // Read again, since the choice in Settings can have changed how long
+        // these books stay.
+        .onAppear {
+            bin.openLists.insert(presentation)
+            bin.refresh()
+        }
         .onDisappear { bin.openLists.remove(presentation) }
         // Snapshot the exact copies asked about. A later sync removal
         // never joins a Delete All that was already on the screen.

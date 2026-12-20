@@ -849,13 +849,16 @@ extension PhoneLibraryEditTests {
         try store.finish(id)
         let next = try store.put(book, folderID: folder.id, retention: .week, now: now)
         try store.commit(next)
-        try store.erase(next, expiredAt: now.addingTimeInterval(7 * 86_400))
+        let due = now.addingTimeInterval(7 * 86_400)
+        try store.erase(next, expiredAt: due)
+        XCTAssertEqual(try store.entries().count, 1, "The first look past the date only notes it")
+        try store.erase(next, expiredAt: due.addingTimeInterval(7 * 86_400))
         XCTAssertTrue(try store.entries().isEmpty)
     }
 }
 
 extension PhoneLibraryEditTests {
-    /// Changing the preference affects later removals only. Check the
+    /// A receipt alone goes by the choice at its removal. Check the
     /// spoken order and count, including the indefinite choice and damage.
     func testRecentlyDeletedRowsAndPreference() throws {
         let defaults = makeSandboxedPreferences("removed-books")
@@ -1164,5 +1167,164 @@ extension PhoneLibraryEditTests {
         XCTAssertNil(host.confirmedPhoneBook(book))
         host.library.books = []
         XCTAssertNil(host.confirmedPhoneBook(book))
+    }
+}
+
+// MARK: - No step loses a removed book (FR103's loss check)
+
+extension PhoneLibraryEditTests {
+    /// The app ends halfway through writing that a book is on its way back.
+    /// The whole copy must still be a book that can be recovered, not a
+    /// damaged one that can only be erased.
+    func testReceiptCutShortLeavesTheBookRecoverable() throws {
+        let (store, book, folder) = try removalFixture()
+        let id = try store.put(book, folderID: folder.id, retention: .month)
+        try store.commit(id)
+        var index = Library(folders: [folder])
+        var batch = RecentlyDeleted.Recovery(index)
+        XCTAssertThrowsError(try store.recover(id, in: &batch) { data, url in
+            try data.prefix(data.count / 2).write(to: url)
+            throw CancellationError()
+        })
+        try store.reconcile(&index)?()
+        XCTAssertEqual(try store.entries().map(\.record?.book), [book])
+        XCTAssertEqual(try store.recover(id, into: &index), book)
+        try store.finish(id)
+        XCTAssertTrue(try store.entries().isEmpty)
+    }
+
+    /// The date is a year ahead for a day, as after someone sets it by hand
+    /// or restores an old backup. Every deadline is past at that one look,
+    /// which must erase nothing, nor shorten what is left once it is right.
+    func testOneLookAtAWrongClockErasesNothing() throws {
+        let (store, book, folder) = try removalFixture()
+        let now = Date()
+        let week: TimeInterval = 7 * 86_400
+        let id = try store.put(book, folderID: folder.id, retention: .week, now: now)
+        try store.commit(id)
+        func daysLeft(at date: Date) throws -> Int? { try store.entries().first?.record?.daysLeft(at: date) }
+
+        let ahead = now.addingTimeInterval(365 * 86_400)
+        try store.erase(id, expiredAt: ahead)
+        XCTAssertEqual(try daysLeft(at: ahead), 7, "The list says when it would go")
+        try store.erase(id, expiredAt: ahead.addingTimeInterval(86_400))
+        XCTAssertEqual(try daysLeft(at: now), 7, "The clock is right again")
+
+        // The wrong date must not count as the first look, either.
+        let due = now.addingTimeInterval(week)
+        try store.erase(id, expiredAt: due)
+        XCTAssertEqual(try daysLeft(at: due), 7)
+        try store.erase(id, expiredAt: due.addingTimeInterval(week - 1))
+        XCTAssertEqual(try store.entries().map(\.record?.book), [book])
+        try store.erase(id, expiredAt: due.addingTimeInterval(week))
+        XCTAssertTrue(try store.entries().isEmpty)
+    }
+
+    /// Choosing Until I Delete Them says that books stay in Recently Deleted
+    /// until they are recovered or deleted. That holds for those already
+    /// there. A shorter choice takes no time from them, and what a sweep
+    /// noted under it doesn't count once the longer one is over.
+    func testLongerChoiceHoldsForBooksAlreadyRemoved() throws {
+        let (store, book, folder) = try removalFixture()
+        let now = Date()
+        let id = try store.put(book, folderID: folder.id, retention: .month, now: now)
+        try store.commit(id)
+        func daysLeft(_ choice: BookRetention) throws -> Int? {
+            try RecentlyDeleted(root: store.root, keeping: choice).entries().first?.record?.daysLeft(at: now)
+        }
+        XCTAssertEqual(try daysLeft(.week), 30)
+        XCTAssertEqual(try daysLeft(.quarter), 90)
+        XCTAssertNil(try daysLeft(.indefinitely))
+        try store.erase(id, expiredAt: now.addingTimeInterval(31 * 86_400))
+        for day in [40.0, 400, 4_000] {
+            try RecentlyDeleted(root: store.root, keeping: .indefinitely)
+                .erase(id, expiredAt: now.addingTimeInterval(day * 86_400))
+        }
+        try RecentlyDeleted(root: store.root, keeping: .quarter).erase(id, expiredAt: now.addingTimeInterval(91 * 86_400))
+        XCTAssertEqual(try store.entries().map(\.record?.book), [book])
+    }
+
+    /// Another device changes the title, a note and the place after the
+    /// iPhone removed the book and before either heard of the other. The
+    /// copy that lay in Recently Deleted is the older one. Recovering it
+    /// brings the book back everywhere, and must not undo what was written
+    /// meanwhile.
+    func testRecoveredBookKeepsWhatAnotherDeviceWroteMeanwhile() async throws {
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("sync-recovered-later"))
+        var book = SyncTestFixtures.book(title: "Harbor Dues")
+        book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 28, label: "Note")]
+        var onMac = Library(books: [book])
+        try await world.mac.engine.record(library: onMac)
+        try await world.mac.engine.recordContent(SyncTestFixtures.content(of: book), for: book.id)
+        _ = try await world.sync(world.mac.engine, holding: onMac)
+        let removed = try await world.sync(world.phone.engine, holding: Library()).library
+        XCTAssertEqual(removed.books.map(\.title), ["Harbor Dues"])
+
+        try await world.phone.engine.record(library: Library())
+        onMac.edit(book.id) { row in
+            row.title = "Harbor Dues, Revised"
+            for place in row.bookmarks.indices { row.bookmarks[place].label = "The longer note" }
+            row.readingPosition = ReadingPosition(characterOffset: 900)
+        }
+        try await world.mac.engine.record(library: onMac)
+        // Recovered after the Mac wrote, so the old copy is the later record.
+        let recovered = try await world.phone.engine.record(library: removed)
+        XCTAssertTrue(recovered.returnsBooks)
+
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        let phone = try await world.sync(world.phone.engine, holding: removed).library
+        let mac = try await world.sync(world.mac.engine, holding: onMac).library
+        for library in [phone, mac] {
+            XCTAssertEqual(library.books.map(\.title), ["Harbor Dues, Revised"])
+            XCTAssertEqual(library.books.first?.bookmarks.map(\.label), ["The longer note"])
+            XCTAssertEqual(library.books.first?.readingPosition?.characterOffset, 900)
+        }
+    }
+
+    /// A later change on another device keeps a book that the iPhone removed.
+    /// It must come back with its note and the text edited here. Put back as
+    /// a placeholder, it would have left them in a copy that Recover refuses
+    /// while its ID is in the library, and that then expires.
+    func testBookPutBackBySyncComesWithItsOwnFiles() async throws {
+        let (store, book, folder) = try removalFixture(current: true)
+        let host = PhoneLibraryFixture.model(books: [book], folders: [folder])
+        host.recentlyDeleted = RecentlyDeletedBooks()
+        host.removeBooksAndDelete([book])
+        XCTAssertEqual(try store.entries().count, 1)
+        let content = SyncValueCoding.json(SyncTestFixtures.content(of: book))
+        let winners = SyncTestFixtures.registers([
+            SyncTestFixtures.entry(.book(book.id, .content), content, wall: 1, device: "b"),
+            SyncTestFixtures.entry(.book(book.id, .presence), .null, wall: 8),
+            SyncTestFixtures.entry(.book(book.id, .title), .string("Venice, Revised"), wall: 9, device: "b"),
+        ])
+        let first = SyncMerge.apply(winners, to: host.library, voices: nil)
+        XCTAssertEqual(first.addedBookIDs, [book.id])
+        let came = await host.returnRemovedBooks(first.addedBookIDs)
+        XCTAssertTrue(came)
+        XCTAssertTrue(try store.entries().isEmpty)
+
+        let merge = SyncMerge.apply(winners, to: host.library, voices: nil)
+        XCTAssertTrue(merge.addedBookIDs.isEmpty)
+        _ = await host.applySync(merge, from: host.library)
+        let row = try XCTUnwrap(host.bookByID(book.id))
+        XCTAssertEqual(row.title, "Venice, Revised")
+        XCTAssertEqual(row.folderPath, folder.name)
+        XCTAssertEqual(row.bookmarks.map(\.label), ["Note"])
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: row.filePath)), Data("Edited text".utf8))
+        let unknown = await host.returnRemovedBooks([UUID()])
+        XCTAssertFalse(unknown)
+    }
+
+    /// A book put back without its files and removed again leaves two
+    /// copies. The one with the text comes back, though it is the older.
+    func testMergeTakesTheCopyThatHoldsTheFiles() throws {
+        let (store, book, folder) = try removalFixture()
+        let now = Date()
+        let whole = try store.put(book, folderID: folder.id, retention: .month, now: now)
+        try store.commit(whole)
+        let row = try store.put(book, folderID: folder.id, retention: .month, now: now.addingTimeInterval(60))
+        try store.commit(row)
+        XCTAssertEqual(try store.copies(of: [book.id, UUID()]).map(\.id), [whole])
+        XCTAssertTrue(try store.copies(of: [UUID()]).isEmpty)
     }
 }

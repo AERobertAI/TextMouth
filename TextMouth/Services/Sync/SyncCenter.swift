@@ -670,6 +670,8 @@ struct SyncCenterEnvironment {
         try requireCurrent(engine)
         status.heldRemovals = result.heldRemovals
         status.heldFeedRemovals = result.heldFeedRemovals
+        // The next sync applies even if it reads nothing new: the store's newer values are for a row that was away.
+        if result.returnsBooks { applyAgain = true }
     }
 
     /// Runs `operation`, giving up after `seconds`: nil then.
@@ -818,11 +820,16 @@ struct SyncCenterEnvironment {
             recorder?.isApplying = true
             // Reset however this ends: a record that throws must not leave recording off for good.
             defer { recorder?.isApplying = false }
-            let source = host.library
-            // The feeds are read with the library, so the merge is made from the subscriptions recorded (FR56).
-            let sourceFeeds = host.syncFeeds
-            try await record(source, feeds: sourceFeeds, with: engine)
-            let application = await engine.application(for: source, feeds: sourceFeeds, voices: host.availableVoiceIDs)
+            var source: Library, sourceFeeds: [Feed]?, application: SyncApplication
+            repeat {
+                source = host.library
+                // The feeds are read with the library, so the merge is made from the subscriptions recorded (FR56).
+                sourceFeeds = host.syncFeeds
+                try await record(source, feeds: sourceFeeds, with: engine)
+                application = await engine.application(for: source, feeds: sourceFeeds, voices: host.availableVoiceIDs)
+                // A book that was removed here and that the merge puts back comes with its own files where the device
+                // still has them (FR103), and the merge is made again from its row.
+            } while await host.returnRemovedBooks(application.addedBookIDs)
             // Who wrote each winning value, by name, for the host's words.
             let writerIDs = await engine.writers(of: application.appliedKeys.union(result.changedKeys))
             try requireCurrent(engine)
