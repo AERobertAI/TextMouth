@@ -190,11 +190,13 @@ extension LibraryViewModel {
                     at: folderDiskURL,
                     folderPath: path,
                     keepingPackagesOf: library.keptRowPackages,
-                    keptFolders: library.keptRowFolders(inFolderTree: path)
+                    keptFolders: library.keptRowFolders(inFolderTree: path),
+                    removeItem: recentlyDeleted?.store.removeEmptyFolders
                 )
                 _ = library.removeFolderAndContents(id: folder.id, keepingFolders: stayed)
             } catch {
-                failures.append("\(folder.name): \(error.localizedDescription)")
+                let reason = recentlyDeleted == nil ? error.localizedDescription : PhoneLibraryEditWording.changed
+                failures.append("\(folder.name): \(reason)")
             }
         }
         saveRemoval(pending)

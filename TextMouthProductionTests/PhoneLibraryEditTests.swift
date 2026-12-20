@@ -1047,3 +1047,22 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(try store.entries().first?.record?.book.id, book.id)
     }
 }
+
+extension PhoneLibraryEditTests {
+    /// An unindexed package is not one of the books the confirmation
+    /// named. It may be the only surviving copy of an interrupted import.
+    func testDeleteEverythingDoesNotUnlinkAnUnlistedPackage() throws {
+        let (store, book, folder) = try removalFixture(current: true)
+        let other = book.tmbDirectory.deletingLastPathComponent().appendingPathComponent("Import.tmb")
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: false)
+        let file = other.appendingPathComponent("book.txt")
+        try Data("original".utf8).write(to: file)
+        let host = PhoneLibraryFixture.model(books: [book], folders: [folder])
+        host.recentlyDeleted = RecentlyDeletedBooks()
+        host.removeFolderAndEverything(folder)
+        XCTAssertEqual(try Data(contentsOf: file), Data("original".utf8))
+        XCTAssertEqual(host.library.folders, [folder])
+        XCTAssertTrue(host.showError)
+        XCTAssertEqual(try store.entries().first?.record?.book.id, book.id)
+    }
+}

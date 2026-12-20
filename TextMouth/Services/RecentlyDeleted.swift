@@ -85,6 +85,42 @@ struct RecentlyDeleted: Sendable {
         } catch CocoaError.fileReadNoSuchFile { return false }
     }
 
+    /// A link in an ancestor can alias a different book even when both
+    /// resolved paths are inside Library. Only the root may have aliases.
+    private func validateFolder(_ path: String) throws {
+        guard BookFolder.isValidLibraryPath(path) else { throw CocoaError(.fileReadCorruptFile) }
+        var current = library
+        guard try isDirectory(current) else { return }
+        for name in path.split(separator: "/") {
+            current.appendPathComponent(String(name))
+            guard try isDirectory(current) else { return }
+        }
+    }
+
+    /// Delete Everything has already moved each named book. Only empty
+    /// folders may go now. A package awaiting adoption or a new file that
+    /// arrives during the walk must survive even if no row names it.
+    func removeEmptyFolders(_ rootFolder: URL) throws {
+        let prefix = library.standardizedFileURL.path + "/"
+        let path = rootFolder.standardizedFileURL.path
+        guard path.hasPrefix(prefix) else { throw CocoaError(.fileReadCorruptFile) }
+        try validateFolder(String(path.dropFirst(prefix.count)))
+        guard try isDirectory(rootFolder) else { return }
+        var folders = [rootFolder]
+        var waiting = folders
+        while let folder = waiting.popLast() {
+            guard !FileImportService.isManagedPackageName(folder.lastPathComponent) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            for child in try files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {
+                guard try isDirectory(child) else { continue }
+                waiting.append(child)
+                folders.append(child)
+            }
+        }
+        for folder in folders.reversed() { try removeEmpty(folder) }
+    }
+
     /// Exclusive same-volume rename. Never replace another copy, and never
     /// fall back to a recursive copy and unlink across file systems.
     private func move(_ source: URL, _ destination: URL) throws {
@@ -99,6 +135,7 @@ struct RecentlyDeleted: Sendable {
         _ book: Book, folderID: UUID?, retention: BookRetention, now: Date = Date(),
         write: (Data, URL) throws -> Void = { try $0.write(to: $1, options: .atomic) }
     ) throws -> UUID {
+        try validateFolder(book.folderPath)
         let source = try FileImportService.managedPackageURLForDeletion(book, libraryDirectory: library)
         let path = URL(fileURLWithPath: book.filePath).standardizedFileURL.path
         let prefix = book.packageDirectory(inDataDirectory: root).standardizedFileURL.path + "/"
@@ -160,6 +197,7 @@ struct RecentlyDeleted: Sendable {
     /// Rebuild paths using today's root. The folder is followed by ID, so
     /// a different folder that took its name never gets the book.
     private func restored(_ record: Record, to path: String) throws -> Book {
+        try validateFolder(path)
         var book = record.book
         book.folderPath = path
         book.filePath = book.packageDirectory(inDataDirectory: root).appendingPathComponent(record.relativePath).path
