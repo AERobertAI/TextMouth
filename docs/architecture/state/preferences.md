@@ -36,6 +36,7 @@ The preferences store.
   - RecordingLevelAnnouncements (Services/RecordingPreferences.swift):
     - whether the Record window announces the level while recording, under recordingAnnouncesLevel, off until turned on, and
     - how many seconds apart, under recordingLevelAnnouncementSeconds (SettingsPolicy.recordingLevelAnnouncementSeconds: 5 to 60, 10 until changed), read as the Record window opens and written as they change.
+  - `recordingOriginalPolicyOfOlderBooks` is local to the device and records the longer policy before a reduction (see [The originals and the original policy](audio-edits.md#the-originals-and-the-original-policy)).
   - AudioOriginalPolicy: what happens to the original audio of recordings and edited audiobooks, under recordingOriginalPolicy and recordingOriginalDays, the names it had when only recordings kept an original, which Storage settings' Audio Editing group changes.
   - AudioFilterEngine.usePreference: whether an installed ffmpeg, when TextMouth finds one, runs the audio editor's filters, and writes MP3 should the LAME built in fail to start, under useInstalledFFmpeg, on until turned off, which the same group changes.
     SettingsViewModel mirrors the Record window's keys (RecordingPreferences.keys) and audio editing's (AudioEditingPreferences.keys) in config.json.
@@ -100,7 +101,7 @@ The preferences store.
   LeadingArticles.preference is a `StoredPreference<LeadingArticles>` written as the case's raw value and read through SettingsPolicy.leadingArticles, an EnumSettingRule whose default is .partOfTitle.
   So a missing or unsupported value reads as the default and nothing changes until the listener chooses.
   The Library tab's Titles section (LeadingArticlesSettingsSection, whose words are LeadingArticleWording's, in Views/Settings/LibraryViewsSettingsView.swift's tab) changes it through SettingsViewModel.leadingArticles, which writes only a change.
-  The Library windows read it from the store each time they draw or sort (LibraryViewModel.leadingArticles, from TextMouthRuntime.current.preferences, always .partOfTitle on the iPhone), so a change reaches every open window at once.
+  The Library windows read it from the store each time they draw or sort (LibraryViewModel.leadingArticles, from TextMouthRuntime.current.preferences), so a change reaches every open window at once.
   The file config.json mirrors it as leadingArticles (ConfigService.AppConfig.leadingArticles, a String, in Portability.mirrored).
   SettingsViewModel.syncToConfig writes the raw value, applying the file adopts SettingsPolicy.leadingArticles.requestedValue(fromConfig:), and an empty, unsupported, or differently cased name leaves the choice as it is.
   SettingsViewModel lists its key among the service preference keys it observes and announces (shownServicePreferenceKeys), so the pop-up follows a change made in config.json.
@@ -176,3 +177,14 @@ The policy table.
   ConfigService.AppConfig.Portability lists which preferences config.json mirrors, which only it holds, which stay on this Mac, and which an earlier release wrote and none writes now.
   The last are retiredStoreKeys: customKeyboardBindings, and FeedSettings.retiredPreferenceKeys, feedKeepEntries and feedAutoDownload.
   The tests take their expectations from those lists.
+
+## The iPhone's Library and skip settings
+<!-- id: phone-library-and-skip-settings; keys: Keep Removed Books For, Leading articles, Second skip; src: TextMouth/Services/RecentlyDeleted.swift, TextMouth/Phone/PhoneDefaults.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryViews.swift -->
+
+- `keepRemovedBooksFor` stores days, with zero for indefinite retention and 30 for a missing or invalid value.
+  Each removal records its own deadline.
+- The phone uses the shared view definitions and `leadingArticles` locally.
+  `PhoneLibraryViews` uses the same definition store as the Library.
+- `PhoneDefaults` appends "Forward", "Backward", "SecondForward" or "SecondBackward" to `phoneTextNavigationUnit` or `phoneAudioNavigationUnit`.
+  A missing or unavailable primary step falls back to the old undirected setting, then the built-in unit.
+  The second pair defaults to 30 seconds each and ignores book overrides.

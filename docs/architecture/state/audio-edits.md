@@ -9,7 +9,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 The edit history (FR04): an edited audiobook's audioEdits/edits.json, and a recording's original take until its first edit.
 
 - Owner: the package. edits.json (AudioEditHistory, in layout AudioEditHistory.currentVersion, 1) is a record, pretty-printed with sorted keys and ISO 8601 dates.
-  It holds the book's own original policy (policyOverride; none follows the global setting), and one AudioEditList for each audio file edited, named by its path inside the package.
+  It holds the book's own original policy (policyOverride, with the saved policy as fallback), and one AudioEditList for each audio file edited, named by its path inside the package.
   A list is the file's version control.
   It holds its edits in order (AudioEditEntry: an identity, when it was made, and an AudioEdit, whose times are seconds on the audio as the edits before it left it).
   It holds a cursor (how many are applied; the rest were undone and can be redone until a new edit discards them), renderedCursor (how many the book's file holds as last rendered), and when it was last rendered.
@@ -138,6 +138,9 @@ The originals, and the original policy.
 
 - Owner: AudioOriginalPolicy: keep, delete (edits then change the book's audio in place), or delete a number of days after the last edit.
   It is held globally in the preferences store under the names it had when only recordings kept an original, recordingOriginalPolicy and recordingOriginalDays (SettingsPolicy's rules: delete after 1 day until changed, from 1 to 365 days), and mirrored in config.json.
+  A change to the global policy applies at the next audio save.
+  For older books with no recorded choice, `AudioOriginalPolicy.forOlderBooks` uses the longest remembered policy or keeps the original while joined to a sync store.
+  It checks the store ID because a sweep can precede the first sync.
   A book's own policy, in its edit history or, for a recording never edited, beside its take in origin.json, wins.
   An original is a recording's take, original-take.caf, which a recording saved under delete never keeps, or the copy of an imported file kept as its edits are first rendered.
 - Who may write it: Storage settings' Audio Editing group (AudioEditingSettingsSection, whose AudioEditingSettingsModel follows the store through PreferenceObserver) and config.json, for the global policy.

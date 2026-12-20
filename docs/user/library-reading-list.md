@@ -9,14 +9,19 @@ Part of [The Library window](library-window.md).
 The Reading List lists books from any folder in an order you arrange, each book once.
 
 ### Adding and removing books
-<!-- id: adding-removing-books; keys: Add to Reading List, Remove from Reading List, ReadingListCommand, reading list label; src: TextMouth/Models/ReadingListCommand.swift, TextMouth/Models/ReadingListWording.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/Views/Library/LibrarySubviews.swift -->
+<!-- id: adding-removing-books; keys: Add to Reading List, Remove from Reading List, ReadingListCommand, reading list label; src: TextMouth/Phone/PhoneLibraryEdit.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryEditBar.swift, TextMouth/Models/ReadingListCommand.swift, TextMouth/Models/ReadingListWording.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/Views/Library/LibrarySubviews.swift -->
 
 Add to Reading List, in a book's context menu, its actions in VoiceOver's Actions menu, and the Library menu, adds the selected books to its end, and Remove from Reading List takes them off it, leaving them in the library.
 For several books selected, each command counts them, as in "Add 3 Books to Reading List", and a selection holding books of both kinds offers both.
 VoiceOver says what changed, as in "Added to reading list: Moby-Dick", or why nothing did, as in "Moby-Dick is already in the reading list."
 Neither command has a key until you give it one in the Shortcuts tab of Settings, under Library.
 In every other view, a book in the list says "In reading list" right after its title and author in its row's VoiceOver label, as in "Loose Pages, by Ines Okonkwo-Varga, In reading list, New, Plain Text", so it is in the same place on every row.
-In edit mode a selected row still begins "Selected", and the row has no VoiceOver value of its own.
+On the Mac in edit mode a selected row still begins "Selected", and the row has no VoiceOver value of its own.
+
+On the iPhone, [enter Edit Mode](library-window.md#on-the-iphone), check the books, then open Book Actions.
+Listen for "Add 3 books to the reading list" or "Remove 2 books from the reading list".
+Each count includes only the books the command will change.
+To keep the books in your library, listen for the words "from the reading list" before you double tap.
 
 ### Rearranging and removing at the Reading List
 <!-- id: rearranging-removing-at-reading-list; keys: Reading List Order, empty list, Delete key, Remove from Library; src: TextMouth/Models/ReadingListWording.swift, TextMouth/ViewModels/LibraryViewModel+SortAndOrder.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift -->

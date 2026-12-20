@@ -10,7 +10,7 @@ The Search Library window (libsearch): the one window that searches the text of 
 
 - Owner: LibrarySearchWindowController.shared (Platform/macOS/Views/LibrarySearch/LibrarySearchWindowController.swift, on the main actor).
   An AppKit window, identifier "library-search" (windowIdentifier), titled LibrarySearchWording.windowTitle, hosting LibrarySearchWindowView, with a frame saved as LibrarySearchWindow.
-  It holds the model, a LibrarySearchModel (ViewModels/LibrarySearchModel.swift), which outlives the window, so closing it keeps the query, the two options, and the results; attach(_:) gives it the library, once, as each Library window appears, and listens for .searchLibrary.
+  It holds the model, a LibrarySearchModel (ViewModels/LibrarySearchModel.swift), which outlives the window, so closing it keeps the query, options and results; attach(_:) gives it the library, once, as each Library window appears, and listens for .searchLibrary.
   The model owns the query, matchCase and useRegex (each change restarts the search after debounceInterval, 300 ms), the status, the groups of results, and the limits (shownPerBook 20, shownInAll 1,000; LibrarySearchLimits.library keeps 100 matches a book and counts to 1,000).
 - Who may write it: the model alone: restartSearch() cancels the running search and starts a newer one, searches running one at a time on one queue, a generation number keeping a stale search's results from landing.
   LibrarySearchEngine.search (Search/LibrarySearchEngine.swift) reports each book from its threads into a locked LibrarySearchInbox, which the model takes every publishInterval, 150 ms, adding books in the title order (LibraryBookSorter) whatever order they finished in.
@@ -29,7 +29,7 @@ The Search Library window (libsearch): the one window that searches the text of 
 - How others observe it: the window's controls are all in LibrarySearchWording:
   - the field's label "Search the library", hint, and prompt,
   - the Match Case checkbox with Search in Book's own words (BookSearchWording.matchCaseLabel and matchCaseHint),
-  - Regular Expression,
+  - Regular Expression, Search in and Include feeds,
   - Close (Escape),
   - a progress bar and Stop (Command-Period) while a search runs,
   - and the results, a List labelled "Results" with the Books and Matches rotors (LibrarySearchRotors),
@@ -45,6 +45,22 @@ The Search Library window (libsearch): the one window that searches the text of 
   - LibrarySearchEngineTests,
   - LibrarySearchPrefilterTests,
   - and LibrarySearchSpecialsTests (whose sweep checks, on whichever macOS runs it, that each ASCII query Foundation finds in a scalar is made of what the scalar stands for), in the reader-text area of Scripts/test/areas.conf.
+
+## Scope, feed items and audio times
+<!-- id: search-library-scope-timing; keys: Include feeds, Search in, audio chapters; src: TextMouth/ViewModels/LibrarySearchScope.swift, TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/Services/LibrarySearchAudioPlaces.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibrarySearchView.swift -->
+
+`LibrarySearchModel` clears results on a scope or feed switch change.
+`refreshShownPlace` compares folder path or view name so a book leaving Unopened doesn't lose the row under VoiceOver.
+The next request reads current membership.
+`LibrarySearchSelection` tests a feed item's folder by the feed's path and filters downloads out unless requested.
+Cache cleanup uses all searchable IDs so a narrow search cannot evict other books.
+
+`LibrarySearchAudioPlaceReader` checks the index against the text and tracks anew even for cached timing.
+`TextCacheFingerprint.verify` can settle a date change to the text by digest.
+A local track must match size and date, while a cloud-only track is trusted.
+Opening the book can verify and refresh a track's date.
+Searching only withholds times until then.
+`BookSearchTiming` supplies the same times as Search in Book.
 
 ## Search Library's search texts
 <!-- id: search-library-search-texts; keys: full-text search, find in library, search index, warm-up, searchable text, disk cache; src: TextMouth/Search/LibrarySearchText.swift, TextMouth/Search/LibrarySearchEngine.swift, TextMouth/Search/LibrarySearchPreparer.swift, TextMouth/Models/CloudStorageContract.swift, TextMouth/Base/BuildIdentity.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouthProductionTests/LibrarySearchTextStoreTests.swift, TextMouthProductionTests/LibrarySearchPreparerTests.swift, TextMouthProductionTests/LibrarySearchEngineTests.swift -->

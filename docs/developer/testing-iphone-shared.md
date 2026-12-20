@@ -41,7 +41,7 @@ A test that makes sound is never shared: the check in `test_run_ios_ui_tests.py`
 ## Book Information's re-read rows
 <!-- id: book-info-reread-tests-iphone; keys: BookInfoRereadModelTests, PhoneBookRereadTests, BrailleSampleInAnotherCode, Text Encoding, Braille Code, FR33, FR89; src: TextMouthProductionTests/BookInfoRereadModelTests.swift, TextMouthiOSTests/PhoneBookRereadTests.swift, TextMouthProductionTests/BrailleSampleInAnotherCode.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, project.yml -->
 
-- `BookInfoRereadModelTests` (21 tests, shared, in the `braille` and `phone` areas) drives the model both sheets share:
+- `BookInfoRereadModelTests` (24 tests, shared, in the `braille` and `phone` areas) drives the model both sheets share:
   - which books have which rows;
   - each row's choice asked about, cancelled, refused, and read again, with the reading position and a bookmark kept at their words;
   - the iPhone's lists of choices;
@@ -87,16 +87,24 @@ A test that makes sound is never shared: the check in `test_run_ios_ui_tests.py`
 ## Tests of New from Text…
 <!-- id: iphone-new-from-text-tests; keys: FR85, PhoneNewFromTextTests, PhoneNewFromTextImportTests, NewFromTextUITests, New Book from Text; src: TextMouthProductionTests/PhoneNewFromTextTests.swift, TextMouthProductionTests/PhoneNewFromTextImportTests.swift, TextMouthiOSUITests/NewFromTextUITests.swift -->
 
-New from Text… on the iPhone (FR85) is tested in three classes:
-- `PhoneNewFromTextTests` (13 tests, the Mac's host and `TextMouthiOSTests`): the screen's default Title and Author, the refusals in the Mac's words, a paste, the screen opening once, Cancel, Add to Library, and New from Text… third in the Add to Library sheet's list.
-  Two more check the Reading List's answer, which the screen keeps and every way the sheet adds a book carries.
-- `PhoneNewFromTextImportTests` (4 tests, the Mac's host only, since the index sandbox is the Mac's): the book made from the screen:
+The two hosts share the model and import tests.
+- `PhoneNewFromTextTests` (22 tests, the Mac's host and `TextMouthiOSTests`): the screen's default Title and Author, the refusals in the Mac's words, a paste, the screen opening once, Cancel, Add to Library, and New from Text… third in the Add to Library sheet's list.
+  Tests also check the Reading List's answer, which the screen keeps and every way the sheet adds a book carries.
+- `PhoneNewFromTextImportTests` (12 tests, both hosts, including a refused index and draft retention through duplicate confirmation): the book made from the screen:
   - has the typed title, author, and text, and is the same book the Mac's path makes;
   - takes the Mac's names for a blank title and an untouched author; and
   - brings the Mac's duplicate question for text the library holds.
-- `NewFromTextUITests` (3 tests, `TextMouthiOSUITests`): the sheet's choice and place, the screen's fields in the Mac's order with the audit, and typed text becoming a book in the Library.
-  The last types, so it runs only on GitHub's runner (see In the simulator, below).
+- `NewFromTextUITests` (4 tests, `TextMouthiOSUITests`): the sheet's choice and place, the screen's fields in the Mac's order with the audit, and typed text becoming a book in the Library.
+  A swipe down must keep typed text.
+- `TextDraftUITests` covers Continue, Not Now, waiting for index recovery and hearing the question.
+- `ProtectedImportUITests` covers Import Locked, large text, password masking, wrong answers and VoiceOver staying inside the question.
 - `ScreenOrderUITests`'s audit of the Add to Library sheet accepts the findings the new row and its summary share with the other rows.
+
+## Recovery on each test host
+<!-- id: shared-book-recovery-tests; keys: Recently Deleted, Put Back; src: TextMouthProductionTests/PhoneLibraryEditTests.swift, TextMouthProductionTests/PhoneBookTextEditingTests.swift, TextMouthiOSUITests/ProtectedImportUITests.swift, TextMouthiOSUITests/TextDraftUITests.swift -->
+
+`PhoneLibraryEditTests` interrupts package moves, changes folder ownership and exercises recovery with missing and cloud-only files.
+On the Mac host, `PhoneBookTextEditingTests` checks that Put Back preserves current text, respects an audio edit and rejects transcript chapter changes.
 
 ## Tests of the Text screen
 <!-- id: iphone-text-screen-tests; keys: DR32, PhoneTextRulesUITests, PhoneTextRulesVoiceOverUITests, text rules, Reset to Defaults; src: TextMouthiOSUITests/PhoneTextRulesUITests.swift, TextMouthiOSUITests/PhoneTextRulesVoiceOverUITests.swift -->

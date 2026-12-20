@@ -89,3 +89,16 @@ The log prefixes are `VOPROBE folder-settings` and `VOPROBE feed-settings`.
   `listen` samples what VoiceOver says without further input.
 - `currentSpeech` gives announcements back too, as the last thing VoiceOver was given to say: words it was cut off in count as said.
   Only the app gets `UIAccessibility.announcementDidFinishNotification`, so these tests cannot establish whether VoiceOver finished or retried the announcement.
+
+## Recovery, storage and reader commands
+<!-- id: recovery-storage-voiceover-tests; keys: index-recovery, VOPROBE, timers, presets, drafts; src: TextMouthiOSUITests/LibraryRecoveryVoiceOverUITests.swift, TextMouthiOSUITests/PhoneLibraryStorageVoiceOverUITests.swift, TextMouthiOSUITests/PhoneTimerAndMoveVoiceOverUITests.swift, TextMouthiOSUITests/TextDraftUITests.swift, TextMouthiOSUITests/ProtectedImportUITests.swift -->
+
+- `LibraryRecoveryVoiceOverUITests` records where iOS starts focus without requiring a particular control.
+  For VoiceOver at launch, launch once first with it off so a slow first start cannot exhaust the wait.
+  After each step the test listens for four seconds, then moves forward and back to check focus.
+  Look for `VOPROBE index-recovery` after Try Again, Continue Reading and Rebuild Library Index.
+- `PhoneLibraryStorageVoiceOverUITests` follows duplicate selection, preset edits and Redo Text Extraction through their questions, checking the return to the screen and the result.
+- `PhoneTimerAndMoveVoiceOverUITests` checks adding and removing steps, then in a separate test follows Move to Library back to Book Actions and the feed row.
+  Its comparison takes the first 64 characters because the service truncates announcements.
+- `TextDraftUITests` listens for the unsaved text question.
+  `ProtectedImportUITests` checks the password refusal and that focus stays in the locked reader's question.

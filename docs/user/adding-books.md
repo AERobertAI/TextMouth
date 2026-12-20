@@ -75,7 +75,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 - In a reader window the same key opens or closes the Sleep Timer sheet (Show Sleep Timer).
   There, and in Settings, the New Recording window, and an audio editor's window, File > New from Text… is dimmed and shows no key, so choose it from a Library window.
 - Either action can have another key, or work in another kind of window, from the Shortcuts tab of Settings (see Works in, under the Shortcuts tab).
-- The New Book from Text window has a Title and an Author field, a text area, Paste from Clipboard, Open in Editor (on the Mac), Reload from Editor once an editor has the text, Cancel, and Add to Library.
+- The Mac's New Book from Text window has Title, Author, Save in, Paste from Clipboard, Open in Editor, Reload from Editor once an editor has the text, the text area, Cancel and Add to Library.
 - A book whose title holds only spaces, or nothing, is called Untitled, and so is its file.
 - When something in that window does not work, a sentence beside the buttons says so, which VoiceOver also says once, and it goes when you change the text:
   - Paste from Clipboard with no text on the clipboard changes nothing: "The clipboard has no text to paste, so the text is unchanged.
@@ -92,13 +92,17 @@ The duplicate question, Replace Existing, and the questions that wait their turn
     - If it was read as Windows-1252 only for want of a better guess and holds characters beyond ASCII: "The text was reloaded, but the editor's file does not say what encoding it is in, so some characters may be wrong.
       Check the text, or save the file in the editor as UTF-8 and choose Reload from Editor again."
     - That note stays only while the text is as it was reloaded.
+- [Unsaved drafts](this-macs-folders.md#text-drafts) return at startup unless you discarded them with Cancel.
+  A failed save brings back your text and the reason.
+  Try Add to Library again.
 - On the iPhone, New from Text… is a row of the Add to Library sheet, and opens the New Book from Text screen.
-  - VoiceOver reads its title, Cancel, the Title field, where its focus starts, the Author field, Paste from Clipboard, the text area, and Add to Library.
+  - VoiceOver reads its title, Cancel, the Title field, where its focus starts, the Author field, Save in, Paste from Clipboard, the text area, and Add to Library.
   - The text area takes typing, dictation, and the system's own Paste, and VoiceOver and braille read its text as its value.
+    A swipe down doesn't close it while it holds text, and a two-finger scrub asks "Discard your changes?"
   - The first Paste from Clipboard may bring iOS's question whether TextMouth may paste.
     No text on the clipboard brings the Mac's sentence above; a refusal (Don't Allow Paste, or Paste from Other Apps set to Deny) brings its own, which says what lets the paste through.
   - Add to Library is dimmed, with the hint "Enter some text first.", until there is text.
-    It closes the screen and puts the book in the folder the Library showed, or in Library Root at the Reading List, and focus stays where it was in the Library.
+    The book goes in the folder named by Save in.
     VoiceOver then says "Finished importing" and the book's title.
   - Text the library already holds brings the question any duplicate does, and "Finished importing" waits for Keep Both or Replace Existing (see [Duplicate books and Replace Existing](duplicate-books.md)).
   - Open in Editor and Reload from Editor are only on the Mac: iOS lets an app open no file in another app's editor and read it back.
@@ -176,18 +180,15 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 - Known wrong (FU48): Import Folder… on a folder of loose package files, where it is not one book, imports nothing: each .opf file is tried as a DAISY book and refused, one failure per file.
 
 ## A transcript chosen with its audio
-<!-- id: transcript-chosen-audio; keys: .vtt, .srt, WebVTT, SubRip, Attach Transcript, Dock icon, sidecar; src: TextMouth/Services/TranscriptPairing.swift, TextMouth/Services/FileImportService.swift -->
+<!-- id: transcript-chosen-audio; keys: .vtt, .srt, WebVTT, SubRip, Attach Transcript, Dock icon, sidecar; src: TextMouth/Services/TranscriptPairing.swift, TextMouth/Services/FileImportService.swift, TextMouth/Phone/PhoneImportCopy.swift -->
 
 - A WebVTT (.vtt) or SubRip (.srt) file chosen or opened together with its audio is attached to that audio's book as the audio is imported.
-  It is not imported as a book of its own, and nothing is refused.
 - It works with Open Book… and when you open the files from Finder or drop them on the Dock icon.
 - The file must be the one the audio finds as its transcript: named as the track is, with its extension changed (01.vtt beside 01.mp3), and, when both are beside the audio, the .vtt (see [Transcribing an audiobook](transcribing.md)).
   A .srt chosen beside an audio file that has a .vtt of its own is not that audio's transcript.
-- A transcript file chosen without its audio, or with audio that does not find it, is refused as a book: "Unsupported file format: .vtt.
-  A .vtt file is a transcript, not a book.
-  To use it, import its audio, open the book, and choose Attach Transcript… from the Book menu."
-  For a .srt file it says ".srt".
-  On the iPhone it ends "choose Attach Transcript… in Book Actions."
+- A .vtt or .srt file chosen without its audio is a book of its own, a caption book (see [Caption files as books](reads-text-files.md#caption-files-as-books)).
+  With tracks from the same folder, a different name brings a notice instead.
+  Choose the caption alone to read it, or use Attach Transcript… to attach it.
 - If the audio's own import is skipped, as a duplicate or a refused file is, a transcript chosen with it is dropped too, silently.
 
 ## A Kindle book chosen with its .apnx file

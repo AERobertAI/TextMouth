@@ -13,6 +13,9 @@ Everything here is words that VoiceOver and a braille display read; nothing depe
 Settings ends with the Sync section, after About.
 VoiceOver reads, in order, the heading Sync, "Keeps your books, places, and bookmarks the same on your Mac and iPhone, through iCloud Drive.", the status line, and the buttons.
 The status line and the lines after it (who was last heard from, how far the backup is) are one element.
+While the library's index can't be read, the status line says "Sync is unavailable because the library index could not be read."
+Sync Now says the same and does nothing, and Set Up Sync… and Join Sync Folder… are dimmed.
+Books that a newer TextMouth added and this one can't show are counted after the status, and at the top of the Library, as in "2 books in this library need a newer version of TextMouth".
 
 - With sync off the status line says "Sync is off." and the buttons are Set Up Sync… and Join Sync Folder….
 - With sync on they are Sync Now and Stop Syncing….
@@ -100,10 +103,10 @@ Remove Download is a row action and a button in Book Information, for a book who
 A refusal is an alert in words, and the iPhone never downloads over cellular data to check a copy: it says the book waits for Wi-Fi.
 Stop Syncing's question counts the books only in iCloud Drive, as the Mac's does.
 
-Delete Permanently in the Remove Book? alert deletes the book and its files from the iPhone.
-With sync off, the alert ends with "Your Mac's library isn't touched."
-With sync on, it ends with "Sync is on, so the book is removed from your Mac's library too."
-With sync on, choosing Delete Everything Permanently under Delete Folder… brings a second question ending with "Sync is on, so what you remove here is also deleted on your other devices."
+Remove sends a book to [Recently Deleted](settings-storage.md#recently-deleted-on-the-iphone) on this iPhone.
+Delete Everything under Delete Folder… keeps the books there too, but the folder and its subfolders are gone for good.
+With sync on, removing a book removes it from your other libraries too, and Recover adds it back.
+For a book only in the cloud, you still need access to its files in the original sync folder.
 
 ## What isn't synced yet on the iPhone
 <!-- id: iphone-not-yet; keys: settings, feeds, text edits, Remove Download; src: TextMouth/Models/Sync/SyncProjection.swift; status: incomplete; issues: FR43 -->

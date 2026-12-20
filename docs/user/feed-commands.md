@@ -50,6 +50,7 @@ It asks first, as in "Delete the feed “Finish It!”?", saying what goes, to t
 It deletes its 5 downloaded episodes and the place and bookmarks kept for 1 removed download: they go to the Trash, where you can recover them until the Trash is emptied.
 Its folder “Podcasts/Finish It!” goes too when nothing else is in it.
 To keep an episode, choose Move to Library… on its row first."
+With sync on, the question ends with "Sync is on, so what you remove here is also deleted on your other devices.", also when this device has no downloads of the feed to lose.
 Once the question has closed, VoiceOver says what went, as in "Deleted the feed “Finish It!”, its 5 downloaded episodes, and the place and bookmarks kept for 1 removed download.
 Its folder “Podcasts/Finish It!” is gone too.", or that the folder stays, as something else is in it.
 A kept episode downloading again as the feed is deleted goes as Removal Behavior says, with its place, bookmarks, and transcript, and if Delete Feed… stops short, no episode stays Downloading or Waiting to Download.
@@ -107,17 +108,17 @@ New episodes a check found are not lost when TextMouth quits, or the library can
 ### Move to Library
 <!-- id: feeds-move-to-library; keys: Move to Folder, In Library, folder picker, book of the library, Book menu, episode becomes a book; src: TextMouth/Views/Feeds/MoveToLibrarySheet.swift, TextMouth/ViewModels/LibraryViewModel+FeedItemMove.swift, TextMouth/ViewModels/LibraryViewModel+MoveToLibrary.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Views/Feeds/FeedWording.swift -->
 
-Move to Library…, on a downloaded episode's or article's book row, among its VoiceOver actions, and in its reader's Book menu, makes it a book of the library's own.
+Move to Library…, on a downloaded episode's or article's book row, among its VoiceOver actions, and in its reader's Book menu or, on the iPhone, Book Actions, makes it a book of the library's own.
 It has no key until you give it one in the Shortcuts tab of Settings, under Library, and then acts on the episodes and articles selected in a Library window, or on a reader's book.
 It opens the folder picker Move to Folder… uses, under a heading such as "Move “Ep.
 368” to Library" and the line "Moves this episode into a library folder as a book you can edit; it leaves the feed", which VoiceOver reads once, as text; the Move button gives no hint that says it again.
 It takes only an episode or article still downloaded in its feed.
 The book keeps its place, playback times, bookmarks, settings, transcript, place on the reading list, and history in Stats, where Books Finished still counts it as an episode, and VoiceOver says what happened a moment after the sheet has closed, as in "Moved “Ep.
 368” into Podcasts/Keepers.
-It's a book of your library now, and its feed lists it In Library."
+It's a library book now, and its feed lists it In Library."
 A move that moves only some of the items keeps the sheet open and says both what moved and what stayed, and why, as in "Moved “Ep.
 1” into Podcasts/Keepers.
-It's a book of your library now, and its feed lists it In Library.
+It's a library book now, and its feed lists it In Library.
 “Ep.
 2” stays in its feed: The file couldn't be moved."
 Book Info, Edit Text, and Move to Folder… then work on it as on any book.

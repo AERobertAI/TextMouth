@@ -145,8 +145,8 @@ Titles as the lists read them (the Leading articles setting): what a leading art
   LibraryListCache keeps each title's inverted form (rowTitle(of:articles:), by the title and the book's language, at most invertedTitleLimit), and the rows letter navigation compares typed letters with (typedRows(of:)), each title folded once.
   LibraryViewModel.rowTitle(of:articles:), booksRotorEntries(of:articles:), and typedRows(of:) are its windows' ways to them.
 - Who may write it: nobody while TextMouth runs: FilingTitle, ArticleLanguage, and the cache's records are made from the titles and the setting.
-  The setting itself is written through SettingsViewModel (see [Preferences](preferences.md)).
-- How others observe it: every sort and search takes the setting as a parameter (articles:), read by LibraryViewModel.leadingArticles from the preferences store each time it is asked, and the iPhone's is always LeadingArticles.partOfTitle.
+  Both apps write the local choice (see [Preferences](preferences.md)).
+- How others observe it: every sort and search takes the setting as a parameter (articles:), read by LibraryViewModel.leadingArticles from the preferences store each time it is asked on both devices.
   A list's titles are read with the articles of English and of the book's epubLanguage, a feed's with English's alone (a feed names no language), and a folder's name with none.
   A search finds a book by its title as written, its author, or, while the setting shows titles inverted, its title as the row shows it (LibraryViewModel.book(_:isFoundBy:shownTitle:)).
   The Reading List is never sorted; a folder's manual order breaks the tie of books it has not numbered by title, so ManualBookOrder.orderedBooks, which Move Book Up and Down, a drag, and Continue to Next Book all follow, takes the setting too.
@@ -158,27 +158,20 @@ Titles as the lists read them (the Leading articles setting): what a leading art
 ## Index-write suspension
 <!-- id: index-write-suspension; keys: unreadable library.json, quarantine, recovery banner, Try Again, Rebuild Library Index, Recovery Options, damaged index; src: TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/LibraryIndexQuarantine.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/Views/Library/LibraryIndexRecoveryViews.swift -->
 
-Index-write suspension: what protects an index that cannot be read.
-
 - Owner: LibraryPersistenceService.
   The flag lives on its save queue, beside the waiting snapshot.
 - Who may write it: load() suspends index writes when library.json exists but cannot be read, after LibraryIndexQuarantine has preserved its bytes as library.json.unreadable- followed by the date and time.
   Only resumeIndexWrites() (Try Again, once the index reads) and replaceUnreadableIndex(with:) (Rebuild Library Index, which first preserves whatever is there) end it.
   LibraryViewModel+IndexRecovery drives both.
-  A library.json that names a format this build does not know cannot be read either, since BookFormat decodes by raw value.
-  A build that predates rtf, rtfd, doc, odt, wordml, webarchive, or ssml and meets one in an index, or one that predates braille and meets it, fails to decode it, preserves it, and suspends writes as for any damage.
-  Its repair adopts no package whose bookInfo.json names such a format (orphanedBook gives nil when BookInfo.load fails), so its Rebuild Library Index leaves those books out, with the folder rows and manual order that only the index held (the preserved copy keeps them).
-  Its package record writes go on, as the service's own comment says, and drop the fields it does not know (editedText and pageReaderVersion among them), which a newer build reads back as an edit not recorded and a book not yet given pages.
-  So for mobi (0.3.0), kfx (0.4.0), picture and comic (0.5.0): a build from 0.2.1 on keeps their rows and leaves them out of its lists, and an older one cannot decode them.
-  The raw values are therefore never changed (see [Imports](imports-textutil.md)).
-  A build with V03 keeps such a row as it was read, as it keeps any row it cannot decode, and the index stays readable (Rows this TextMouth cannot read, below).
-- How others observe it: LibraryViewModel.indexRecovery is set while recovering, and the Library window shows the recovery banner and its Recovery Options….
-  LibraryViewModel.beginIndexRecovery gives the provisional library the arrangement recoveredArrangement(session:unreadableIndex:) finds (FR09).
-  Each LibraryIndexArrangement part, .readingList and .sortSettings, comes from the session when it holds one, as when the data directory came back with an unreadable index.
-  Otherwise it comes from SalvagedLibraryArrangement.read(from:) over the preserved bytes, or over the unreadable file itself when no copy could be made, each part read on its own and the sort settings entry by entry.
-  LibraryIndexRecovery.arrangementNotKept records what neither gave.
-  The .rebuilt and .savedProvisionalLibrary outcomes carry it as notKept, and LibraryIndexArrangement.notReadSentence(in:) words it for them and for the recovery sheet's Rebuild choice (LibraryIndexRecoveryText.rebuild(savedCopy:notKept:)).
-  A reading list ID that names no book is kept, and dropped at the list's next change, as ever.
+  Unknown formats stay as unreadable rows from 0.2.1 on.
+  Older builds can suspend writes for the whole index when they meet one.
+- Both apps offer Recovery Options… while `LibraryViewModel.indexRecovery` is set.
+  See [The index recovery sheet](../platforms-phone-interface.md#the-index-recovery-sheet).
+  `recoveredArrangement` prefers the session, then salvages the list, sort settings and folder rows separately.
+  A folder row preserves the feed's link and listening options.
+  `takeArrangementFromSync` matches folder IDs by path and supplies a missing list from this device's projection, including at launch without an index.
+  That list lacks feed items, reported by `restoredFromSyncSentence`.
+  An ID without a book survives until the next list change.
   Snapshots taken meanwhile are dropped, never kept for later, and no feed's index is written either, since each is written with library.json (see [Feed items](library-index-reading-feeds.md)). areIndexWritesSuspended makes data-directory moves refuse.
   Package records are still written, so reading positions are not lost.
 
@@ -226,6 +219,12 @@ The on-disk contract (V02): what 0.2.0 writes, pinned so that a change is a deli
   Each assertion's message says what a change forces: an older build's refusal, a re-read of the library, or a re-index.
   What other tests pin already, as the text cache format and the metadata reader's version, is not pinned again.
 
+A missing package can follow an interrupted move only on confirmed absence.
+`FileImportService` matches both package name and book ID, preferring the newest record and breaking ties by folder path.
+It checks the record time again before changing the row's location.
+
+See [Recently Deleted](../launch.md#recently-deleted) for iPhone removal receipts.
+
 ## Retirement markers
 <!-- id: retirement-markers; keys: tombstone, retired package, orphan adoption, reinstate, braille table, text encoding; src: TextMouth/Models/RemovedFromLibraryMarker.swift, TextMouth/Models/LenientFields.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Packages.swift -->
 
@@ -255,21 +254,19 @@ Retirement markers: books removed with Remove from Library Only.
 
 Duplicate books: what Find Duplicate Books, in Storage settings, groups and removes.
 
-- Owner: DuplicateFinderView's @State, for as long as the sheet is open:
-  - the criteria checked (DuplicateFilter: md5Hash, isbn, title, and author; Identical File (MD5) is checked at each opening, and nothing persists the choice),
-  - the groups the last scan found (DuplicateGroup),
-  - the page of them shown (pageIndex),
-  - the books checked for removal, on every page,
-  - and the ISBNs read from EPUB records when Same ISBN is first scanned.
+- `DuplicateFinderModel` owns one sheet's criteria, ISBNs, groups and selection on both apps.
+  The Mac pages the groups, the phone uses one form.
 
   The criteria combine: DuplicateFinderEngine.findDuplicates puts a book in a group only when every checked criterion has a value for it, and books share a group only when every value matches.
   So the former titleAndAuthor case is gone, and a book without an author is left out while author is checked.
   DuplicateGroup.matchDescription names the criteria with ListFormatter, and its matchKey gives the values shared, a title and author matched together as "Title by Author"; the two make one heading.
 - Who may write it: the sheet's checkboxes and its Scan for Duplicates, which runs the engine over the library's own books, never a feed's items (LibraryViewModel.booksForDuplicateScan, FR11).
-  DuplicateRemoval.firstStep(removing:preferences:) decides from RemovalPreferences whether DuplicateRemovalButton asks first, and DuplicateRemoval.remove(_:from:) deletes the checked books through LibraryViewModel.removeBooksAndDeleteReturningOutcome, to the Trash or not as the preference says.
+  `confirm` compares the groups losing every copy with those named when the question opened.
+  A difference cancels removal and starts another scan.
+  The iPhone always asks and uses Recently Deleted.
 - How others observe it: DuplicateFinderWording makes each row's label and the scan-result phrase (scanResult(groupCount:), through CountWording).
   The results carry the phrase as their accessibility label, and VoiceOverAnnouncer announces it after a scan the user asks for (runScan()), not after the rescan that follows a removal (runScan(afterRemoval: true)), whose outcome is announced instead.
-  That rescan keeps the page now holding the group that headed the page shown (DuplicateGroupPages.page(keeping:of:orElse:)).
+  On the Mac that rescan keeps the page now holding the group that headed the page shown (DuplicateGroupPages.page(keeping:of:orElse:)).
   The groups are shown a page at a time (DuplicateGroupPages, REV13): whole groups in the scan's order, listing at most rowsPerPage (40) books, or one larger group alone.
   While there is more than one page, DuplicateGroupPager shows DuplicateFinderWording.pageLine(groups:of:), with Previous Groups and Next Groups, which announce it as they turn the page.
   The list is made anew for each page, so it opens at its top.

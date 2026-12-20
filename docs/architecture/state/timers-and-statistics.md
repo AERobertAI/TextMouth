@@ -240,3 +240,10 @@ How the app's timers wake the Mac (the audit's C16).
   The timer's generation is checked first, so a tick of a countdown that was replaced does nothing, and a countdown whose service is gone invalidates its timer.
 - How others observe it: nobody does; a timer fires up to a tenth of its interval late, which macOS can fold into other work.
   TimerCoalescingTests read each timer's tolerance, and read that the countdown's is zero (SleepTimerService._fireCountdownTimerForTesting()).
+
+## Editing the restart gesture
+<!-- id: restart-pattern-editing; keys: Gesture time window, Add gesture step; src: TextMouth/Views/Settings/MiscellaneousSettingsView.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Services/MediaGestureDetector.swift -->
+
+Both editors use `GesturePattern` to change the sequence of media commands.
+`PhoneGestureStepChange` supplies the new pattern and focus target when a step is added or removed.
+`MediaGestureDetector` consumes the final matching event only.

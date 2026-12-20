@@ -322,6 +322,7 @@ MachineLocalPaths (Base/MachineLocalPaths.swift): this Mac's own folders, which 
 - the working copies;
 - import staging;
 - archive extraction;
+- unsaved books from New from Text (`MachineLocalPaths.textDrafts` in `Models/TextDraft.swift`);
 - the takes being recorded (MachineLocalPaths.recordings, in Services/RecordingTake.swift);
 - the feeds' downloads waiting to be imported (MachineLocalPaths.feedDownloads, in Services/Feeds/FeedStore.swift);
 - the Reread Journals (MachineLocalPaths.rereadJournals): a book's files kept until a re-read's record is written;

@@ -10,8 +10,8 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   It says the low priority is queued and spoken after other speech has finished.
   - The first draft had these reversed, so every shared high or medium word cut off what VoiceOver was saying.
 - `VoiceOverAnnouncer.postThroughAccessibility` now maps the shared priorities on iOS this way:
-  - high and medium post at iOS's default priority, so they interrupt;
-  - low posts at iOS's low priority, so it waits its turn.
+  - High uses the default and can interrupt.
+  - Medium and low wait behind speech.
 - iOS's own high priority cannot be interrupted once started.
   The shared announcer never posts it.
   `PhoneAnnouncer.important` posts it by a path of its own (`VoiceOverAnnouncer.postToVoiceOver`).
@@ -28,7 +28,9 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 - Words that should follow VoiceOver's speech go through `say`: the sheets' farewell words and a folder's arrival words.
 - `ImportProgress.announceUnasked(_:)` posts progress and results at low priority on the iPhone and medium on the Mac.
   Even a low-priority announcement can be cut off by another or by VoiceOver landing on a screen after a sheet closes.
-  For [import results](state/imports.md#telling-how-an-import-ended), `LibraryViewModel.say(_:)` waits for the completion notice before posting more.
+  `AnnouncementResults` serializes results across screens because a completion identifies speech by its words alone.
+  It retries an interrupted sentence only while current and drops expired results after a minute.
+  Progress and results check playback and recording before posting.
   The start and quarter announcements get no retry.
 
 ## Book content: PhonePassagePolicy
@@ -77,7 +79,8 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - It closes a sheet unless the sheet turned off its interactive dismissal.
 - The import question turns it off (`interactiveDismissDisabled(true)`), so only an answer settles it.
   A scrub on the question must leave it open.
-- A search is the one place where the system does not know what "back" means, so `PhoneEscapePolicy.libraryOutcome(isSearching:isFolderScreen:)` says.
+- New from Text asks before a scrub discards nonblank text.
+- The Library handles Edit Mode first, then follows `PhoneEscapePolicy`.
   It returns one of three outcomes:
   - `clearSearch`, if the search field holds text, wherever the screen is.
     The field is emptied and focus goes to it.
@@ -254,13 +257,13 @@ Export on the iPhone (FR31, phase 1) is the shared `BookExportModel` under a she
 - These are not done: the rotors on Play, Book content's language, the Files drop folder, and sounds.
   [The audit and its accepted findings](../developer/testing-iphone-audit.md) lists the audit findings that are still open.
 - Phase 1 left these places empty or approximate, and the first run has not settled them:
-  - the Shortcuts recorder, hardware keys, and menus, which compile but are untested on iOS;
+  - physical keyboard behavior with Quick Nav and Full Keyboard Access (see [Hardware keyboard routing](state/preferences-shortcuts.md#a-hardware-keyboard-on-iphone)),
   - the window passed through shared code, which is nil on iOS, since `PlatformApplication` names no key or main window.
 - The iOS app has a bundle identifier of its own, `com.textmouth.TextMouth.iOS`, so the question phase 0 left open is settled.
 - Everything that sounds or needs VoiceOver can be checked only on a phone, with the spec's hand-check list.
 - A change to shared code has a second check.
   Compile it for iOS with `make typecheck-ios`, and show it leaves the Mac as it was with `make mac-projection`, besides the hosted test suite, which tests the Mac only.
-  The type-checks do not compile tests (see [Testing the iPhone app](../developer/testing-iphone.md)).
+  Use the separate [test type-checks](../developer/testing-iphone.md) for the test bundles.
   Count the AppKit uses left by compiling, not by searching for `import AppKit`: SwiftUI brings AppKit's names in, and a file that imports it without using it shows no census error, so check strict mode or list the bare imports before calling the census done.
 
 ## What the iPhone's import refuses
@@ -275,3 +278,25 @@ Export on the iPhone (FR31, phase 1) is the shared `BookExportModel` under a she
     The iPhone reads other braille books itself, a Mac's `mac:<file>` with the pack's table of that name (see [The translator on the iPhone](state/imports-braille-tables.md#the-translator-on-the-iphone)).
 - A folder, ZIP, or playlist leaves out a file named like one only FFmpeg reads whose bytes are of none, with the Mac's notice (`FFmpegImportWording.tracksLeftOutNotice`), and refuses what is left that needs converting.
   The iPhone's converter is never missing, so it leaves out no file for that.
+
+## The index recovery sheet
+<!-- id: phone-index-recovery-sheet; keys: Recovery Options, Last attempt, Continue Reading; src: TextMouth/Phone/PhoneIndexRecovery.swift, TextMouth/Platform/iOS/App/PhoneRootView.swift, TextMouth/Views/Library/LibraryIndexRecoveryViews.swift, TextMouth/Phone/PhoneAppModel.swift -->
+
+`PhoneIndexRecoveryPresenter` presents the shared sheet over the root.
+The phone names files without paths and omits Quit and Show Saved Copy in Finder.
+iOS chooses opening focus.
+A failed retry focuses Last attempt, a success the result.
+Rebuild asks again because someone moving by buttons can miss the warning.
+Continue Reading, a scrub or a swipe down leaves the Library banner available.
+`indexRecoverySheetClosed` releases a waiting reader only after dismissal so its title and focus cannot interrupt recovery.
+
+## Library selection, history and views
+<!-- id: phone-library-selection; keys: Edit Mode, Go Forward, view editor; src: TextMouth/Phone/PhoneLibraryEdit.swift, TextMouth/Phone/PhoneRoute.swift, TextMouth/Phone/PhoneLibraryChoices.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryEditBar.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryViews.swift, TextMouth/ViewModels/LibraryViewsSettingsActions.swift -->
+
+`PhoneFolderHistory` follows folder pushes and pops only.
+Going forward checks both ID and path so another folder at the same path cannot inherit a visit.
+A reader or Search Library above the list leaves the checks intact.
+`PhoneLibraryEdit` checks the selection again when a command runs, including the destination of a move and the reach of sync at removal.
+Reading progress alone cannot invalidate a selection.
+`PhoneViewTarget` compares the definition and stored sort before using a menu command.
+`PhoneViewDraft` also checks the target at save so an outdated editor cannot overwrite a newer choice.

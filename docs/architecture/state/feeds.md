@@ -59,7 +59,8 @@ Feed records (FR03): each subscription and the episodes and articles it keeps.
   - a subscription, a refresh's end, the end of a refresh of every feed, a download's start, end, failure, or cancelling (downloadCancelled(feedID:itemID:)),
   - and a change of the List and download choice taking effect, itemPolicyApplied(global:feedIDs:),
   - which the interface reads ([The feed reader's interface](feeds-interface.md)).
-  A record that can't be read is preserved beside itself (SavedFile.preserveUnusable, FEED_RECORD_UNREADABLE) and its feed left out; one only in the cloud is asked of the sync service and read at the next refresh of every feed (FEED_RECORD_IN_CLOUD).
+  A corrupt record is preserved (`FEED_RECORD_UNREADABLE`).
+  Incomplete reads or cloud records block feed sync through `canSyncRecords`.
 
 ## This Mac's fetch details
 <!-- id: this-mac-fetch-details; keys: ETag, Last-Modified, If-None-Match, 304, conditional request, machine-local; src: TextMouth/Services/Feeds/FeedFetchState.swift, TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/Feeds/FeedRefresher.swift, TextMouth/Services/Feeds/FeedCenter.swift -->

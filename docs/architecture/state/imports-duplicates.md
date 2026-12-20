@@ -50,6 +50,12 @@ Import questions.
   `presentWaiting()` waits for activation and an uncovered screen (`ListenerPlace.isLibraryCovered`).
   When both are waiting, it offers a question first, with password and collection requests ahead of other decisions.
 
+## Typed books and recordings
+<!-- id: import-authored-books; keys: AUTHORED_PACKAGE_LEFT, commitOnceSaved; src: TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Models/TextDraft.swift, TextMouth/ViewModels/RecordingWindowModel.swift -->
+
+For a recording or typed book, `commitOnceSaved` requires a durable index before the caller can discard the take or draft.
+On failure TextMouth tries to remove the new package and logs `AUTHORED_PACKAGE_LEFT` with the path and reason if cleanup fails.
+
 ## Unanswered duplicates
 <!-- id: unanswered-duplicates; keys: duplicate dialog, pending question, hidden marker file, orphaned package, grace period, abandoned import, iCloud; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/ImportDecision.swift, TextMouthProductionTests/ImportDecisionFlowTests.swift, TextMouthProductionTests/TMBPackageImportTests.swift -->
 
@@ -137,6 +143,13 @@ The transcript is kept only when the new copy's audio is proven to be the audio 
 - each file the same by path, size, and date (TranscriptTextLoader.audioCheck with no hasher).
 
 A file only in the cloud proves nothing, and a transcript of a later layout goes into the new package as it is.
+### If a replacement fails
+<!-- id: replacement-rollback; keys: digest, content index, concurrent save; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift -->
+
+The rollback checks the replacement's own write digest separately for text, index and record.
+After the final record write it must compare with that committed record's digest.
+Otherwise restoring an earlier snapshot could undo a later edit.
+
 ### Committing a replacement
 <!-- id: committing-replacement; keys: IndexNotSaved, commit order, Trash, hidden name, DUPLICATE_REPLACED, removeReplacedPackage, Edit Text session; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/ImportStaging.swift, TextMouth/Services/ReadingTextCache.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/Platform/macOS/Services/BookTextEditor.swift, TextMouth/ViewModels/TranscribedBooks.swift -->
 

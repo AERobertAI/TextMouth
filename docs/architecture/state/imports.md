@@ -118,14 +118,19 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
 - `ListenerPlace` (`away`, `library`, `elsewhere`) says where the words are heard.
   `wordsWait` holds them while it is `away`, and, in the `library`, while the alert is up or an import asks.
   `bringWhatWaitsOnceClosed()` brings the next alert and the words 0.6 seconds (`VoiceOverAnnouncer.afterSheetDelay`) after an alert, a question, or the last import has gone, and as the listener arrives (`observeTheListenersPlace(in:)`).
-- `say(_:)` posts the combined announcement.
-  On an iPhone, while VoiceOver runs, `VoiceOverAnnouncer.whenDone(saying:_:)` tells how it ended one, capped at 60 seconds.
-  `isSayingWords` holds later messages until completion.
-  `ImportWordsToTell.putBack(_:)` moves interrupted messages to the front while `ImportEndWords.sayingsLeft` permits another attempt.
+- The iPhone submits import results to the [shared announcement queue](../platforms-phone-interface.md#the-announcement-priorities-on-ios).
+  A question can hold the remaining sentences without repeating the ones already heard.
 - `tellEnd(_:isToldOtherwise:)` skips a deferred single-book announcement when the reader opens or the book joins the Reading List.
-  An immediate one still goes out, with `sayingsLeft` set to one.
+  An immediate one still goes out.
   Otherwise `announcement` groups simple successes into a count and removes repeated sentences.
 - A refused package is deleted only if it is the very directory this import made (`ImportedBook.packageIsOwnCopy`, checking captured directory identity, links, and library ownership).
+
+## An interrupted archive on the iPhone
+<!-- id: phone-archive-result; keys: PhoneImport, importing.json, finished; src: TextMouth/Phone/PhoneImportHolding.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift -->
+
+An entry in `PhoneImport/importing.json` can hold `finished` with counts for `imported`, `skipped` and `failed`.
+If a folder question outlives the process, startup can report that result and exclude completed copies from the request to add missing files again.
+Older records omit the field.
 
 ## Packages and originals
 <!-- id: packages-originals; keys: tmb, package import, reinstate, original file, Trash, ID collision, add back; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Models/RemovedFromLibraryMarker.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/Services/BookTextEditing.swift -->

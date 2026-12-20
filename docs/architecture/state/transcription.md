@@ -248,13 +248,19 @@ FeedEpisodeExtras, for a podcast (see Feeds).
 ### A transcript file chosen with its audio
 <!-- id: transcript-file-chosen-audio; keys: drag and drop, Open Book, Finder, Dock, unsupported format, iPhone import; src: TextMouth/Services/TranscriptPairing.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Services/FileImportService.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift -->
 
-A transcript file chosen with its audio (0.4.3): TranscriptPairing.droppingTranscriptsChosenWithTheirAudio(_:) takes out of the items to import each .vtt or .srt that a chosen audio file finds as its transcript (besideFile), since the audio's import attaches it.
-Both loops over user-chosen items call it, importAndOpenFiles (Finder, the Dock, and the router's openFiles) and importFiles (Open Book…).
-A transcript file chosen alone, or beside audio that does not find it, stays in the list and is refused by FileImportError.unsupportedFormat, whose sentence for a .vtt or .srt is "Unsupported file format: .vtt.
-A .vtt file is a transcript, not a book.
-To use it, import its audio, open the book, and choose Attach Transcript… from the Book menu."
-A transcript chosen with an audio file whose import is then skipped is dropped silently, and is untested.
-The iOS PhoneImportCopier calls the same filtered functions, and whether its copies sit beside each other for the lookup was not checked.
+`TranscriptPairing.bookSources` keeps a caption selected without audio in its directory as a book, even beside unselected audio.
+With selected audio it removes matching companions from the queue and reports unmatched names for manual attachment.
+`PhoneImportCopyPlan.folderSharing` preserves source directories when staging picks so tracks from another folder can't claim the file.
+A folder of captions alone supplies books in Finder order, but a track at any depth sends the folder to audiobook import.
+
+### Standalone caption text
+<!-- id: standalone-caption-text; keys: webVTT, subRip, rolling captions, cue; src: TextMouth/Parsers/TimedTextReader.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TranscriptPairing.swift, TextMouth/Phone/PhoneImportCopy.swift -->
+
+`readCaptionHeader` scans up to 4096 bytes before a blank line or timing line for Title (1 to 256 characters) and Language (`ExportBookDetails.languageTag`).
+A language suffix supplies the fallback language and drops out of the title.
+`TimedTextReader.bookMarkdown` escapes Markdown and checks up to three repeated lines, keeping speaker changes.
+Long paragraphs split at a sentence boundary, a space or finally a character boundary.
+Attached transcripts retain repetitions and times.
 
 ### Transcribe Audio waits while attaching
 <!-- id: transcribe-audio-waits-while-attaching; keys: notice, one book at a time, Attach; src: TextMouth/Views/Transcription/TranscriptionPresentation.swift, TextMouth/Models/TranscriptionWording.swift, TextMouth/ViewModels/TranscriptAttachments.swift -->

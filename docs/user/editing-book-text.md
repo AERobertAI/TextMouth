@@ -115,8 +115,11 @@ A text book's edit saved while TextMouth was closed, or while no Edit Text sessi
 It is then taken as the book's text, as Edit Text takes one but without an announcement, when it is UTF-8 text with a chapter in it and the book's own file hasn't changed.
 Otherwise it is kept in the book's package as content.md.edited- followed by the date and time, and the text is read from the book's own file again.
 Whatever else reads a book's text from its own file again, such as opening the book before TextMouth has found the edit, or Redo Text Extraction, first keeps text in content.md that TextMouth didn't write or take the same way, and leaves the book as it is when no copy can be kept.
+When a transcript edit fails, or a synced edit is refused, TextMouth restores the earlier text only if nothing else has saved the book since: a later save stays, and the earlier text is kept beside it as a copy, with VoiceOver saying where.
 An edit TextMouth took stays the book's text after it quits, and TextMouth's automatic reads of the book's file again, such as one after a new version of TextMouth reads the book's format better, leave it as it is, logging TEXT_EDIT_KEPT in the debug log.
 Only Redo Text Extraction and a choice in a book's Text Encoding pop-up read the text from the book's own file again over such an edit.
+Redo Text Extraction's question says in how many books it would.
+On the iPhone, look in Book Information under [Kept Copies](book-information.md#kept-copies-on-the-iphone) for Put Back….
 Each first keeps a copy of the text it replaces in the book's package as content.md.edited- followed by the date and time, which TextMouth leaves for you to delete.
 Bookmarks keep their chapter and position, so an edit earlier in a chapter can shift the words they point at.
 

@@ -25,6 +25,12 @@ So every file-level check reads a placeholder as a book not downloaded, and the 
 A pointer is read only while sync is on (R1): `SyncActivity.isOn` is readable from any thread.
 After each sync the host records its placeholders as In Cloud (`LibraryViewModel.syncDidApply`), since the cloud refresher runs only while a Mac Library window is open.
 
+## Copies that stay on one device
+<!-- id: sync-kept-files; keys: Kept Copies, old manifests; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift -->
+
+`StoreBackup` excludes files matching `PackageFileNames.isKeptCopy`.
+`StoreFetch` filters both pointers and manifests so a full download from an older backup cannot install another device's kept files.
+
 ## Blobs, backup, and fetch
 <!-- id: library-sync-blobs; keys: SHA-256, content-addressed, manifest, StoreBackup, StoreFetch, budget, staging, backup order; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Parsers/FileDigest.swift -->
 
@@ -52,11 +58,20 @@ Which books go when, in `SyncCenter.backUpBooks`:
 - each file is written at its manifest path, and the host sets the row's `filePath` (`syncDidFetch`); the device's own record is kept;
 - on the iPhone the package is left out of iCloud Backup.
 
+### A local edit during a download
+<!-- id: store-interrupted-download; keys: kept download, pointer, digest; src: TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreBookStorage.swift -->
+
+`StoreFetch` retains the previous digest until installation.
+Matching an older blob in the store alone cannot prove that a file is safe to overwrite.
+An ambiguous match is copied and both digests checked before replacement.
+A local change can remain in place for backup.
+Installation checks ownership again and cannot recreate a package removed during the fetch.
+
 ## A book's changed files
 <!-- id: library-sync-changed-content; keys: B37, StoreBackup.travels, StoreUpdatePlan, StoreFetch.update, SyncContentUpdate, heldContents, StoreBackupLook, carryPointer; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Services/DuplicateReplacement.swift -->
 
 After a book's first copy its package can change, and the change travels as the book's next version.
-`StoreBackup.travels(_:)` says which files count: every file but `bookInfo.json` (the device's own record) and the text each device reads for itself (`isDerivedText`: `content.md`, the copies Edit Text keeps, the content index).
+`StoreBackup.travels(_:)` excludes kept copies as well as `bookInfo.json` (the device's own record) and the text each device reads for itself (`isDerivedText`: `content.md`, the copies Edit Text keeps, the content index).
 So the book's own files, `descriptions.json`, and a transcript travel; a text cache or a record change alone makes no version, and Redo Text Extraction uploads nothing.
 A text book's Edit Text edit travels as `.editedText.json`, which `EditedTextTravel` writes from the device's content.md and reads back into it (FU26).
 A book reloaded from the web on a schedule backs up and takes no files (`Book.staysOffSyncBackup`, FR69).
@@ -113,6 +128,10 @@ The folder panel and the Files picker are each platform's own interface (`SyncSe
 - The network back: a satisfied path after one that wasn't, held 30 seconds, at most once in five minutes.
 - Sync Now, and on the iPhone each activation after the first (`PhoneSyncLifeCycle`).
 - The iPhone to the background, and the Mac quitting: record and copy only, bounded at 20 and 2 seconds, reading nothing and applying nothing.
+
+A refusal to start schedules another attempt after a minute (`SyncTiming.afterRefusal`).
+`libraryWasReadAgain` requests a run after index recovery and renews the launch hold.
+`applyAgain` carries an interrupted application into the next run.
 
 One run at a time: a moment during a run is folded (`SyncCenter.folded`) into the one run that follows it.
 A run records, renews a stale bookmark, opens the folder, reads `store.json` (expecting this store), copies the outbox, reads the upload states, reads other devices' files, merges, applies, saves, and lets the backup go on.

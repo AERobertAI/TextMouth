@@ -15,7 +15,8 @@ The reading list (FR09): books from any folder, in an order the user arranges, a
     - skipsFinished (true until cleared),
     - and removesFinished (false until set: a finished book on the list leaves it).
 
-  It is read leniently: an ID that can't be read is skipped, one listed twice is kept where it first appears, an option missing or unknown reads as its default, and a list that can't be read at all is left empty, so it never makes the index unreadable.
+  The first occurrence of an ID wins, unknown options use defaults and an unreadable list appears empty.
+  `UnreadableFields` preserves unreadable entries, options or the whole list for writing back until replaced by a choice or a new list.
 - Who may write it: LibraryViewModel+ReadingList, every change through editReadingList(_:), which edits the list as the window shows it, any ID naming no book left out, and makes a change one change of library and one save, and a request that changes nothing no save:
   - addToReadingList and removeFromReadingList, whose announcing forms serve a row's, a selection's, the edit-mode bar's, and the Library menu's commands and say what they did, or why nothing changed, in ReadingListWording's words, each through LibraryView's changeReadingList(_:with:).
     At the Reading List it also takes the books taken off the list out of both selections, so the edit-mode bar counts the books still shown;
