@@ -23,7 +23,7 @@ enum BookRetention: Int, CaseIterable, Codable {
 /// Each removal owns one directory. Its UUID identifies this particular
 /// copy, even if sync brings the book back and it is removed again.
 /// Only the iPhone installs this store. Tests can give it a sandbox root.
-struct RecentlyDeleted {
+struct RecentlyDeleted: Sendable {
     let root: URL
 
     /// Use the same root for validation, the rename and any replay.
@@ -64,7 +64,8 @@ struct RecentlyDeleted {
     private static let pending = "removing.json"
     private static let saved = "entry.json"
     private static let deleting = "deleting.json"
-    private let files = FileManager.default
+    /// Keep only the root URL when passing a scan to a background queue.
+    private var files: FileManager { .default }
 
     /// Only direct children under a real directory are ever modified.
     func folder(_ id: UUID) -> URL {

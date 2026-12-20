@@ -804,7 +804,7 @@ extension PhoneLibraryEditTests {
     }
 
     /// No expiry while browsing and no repeat sweep after a clock rollback.
-    func testExpiryTurnAndIndefiniteBooks() throws {
+    func testExpiryTurnAndIndefiniteBooks() async throws {
         let bin = RecentlyDeletedBooks()
         let now = Date()
         bin.isOpen = true
@@ -818,7 +818,9 @@ extension PhoneLibraryEditTests {
         let id = try store.put(book, folderID: folder.id, retention: .indefinitely)
         try store.commit(id)
         try store.erase(id, expiredAt: .distantFuture)
-        XCTAssertEqual(try store.entries().count, 1)
+        // Use the same background scan as the Library and Settings.
+        let rows = try await OffMainWork.runThrowing { try store.entries() }
+        XCTAssertEqual(rows.map(\.id), [id])
         var index = Library(folders: [folder])
         _ = try store.recover(id, into: &index)
         try store.finish(id)
