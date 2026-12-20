@@ -54,7 +54,7 @@ final class LargeTextUITests: TextMouthUITestCase {
         XCTAssertTrue(row.isHittable, "The book must scroll clear of the toolbar")
         XCTAssertTrue(row.isSelected)
         // Both fixed buttons count the checked books, in their labels: a toolbar button's value never reaches VoiceOver.
-        let count = "Edit mode, 1 of 1 book selected"
+        let count = "1 of 1 selected"
         XCTAssertEqual(actions.label, "Book Actions, \(count)")
         XCTAssertEqual(done.label, "Exit edit mode, \(count)")
         let order = try elementsInOrder(of: app)
