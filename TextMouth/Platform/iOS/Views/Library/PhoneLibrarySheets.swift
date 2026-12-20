@@ -37,11 +37,14 @@ enum PhoneLibrarySheet: Identifiable {
     case export(UUID)
     /// The Export sheet of every book in the folder at this path and below it.
     case exportFolder(String)
+    /// Keep the named books even when the list changes under Export.
+    case exportSelection([Book])
 
     /// One sheet at a time, told apart by what it is for.
     var id: String {
         switch self {
         case .moveSelection: "moveSelection"
+        case .exportSelection: "exportSelection"
         case .libraryView: "libraryView"
         case .sort: "sort"
         case .readingListOptions: "readingListOptions"

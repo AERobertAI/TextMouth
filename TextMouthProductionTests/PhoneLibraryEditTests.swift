@@ -1333,3 +1333,79 @@ extension PhoneLibraryEditTests {
         XCTAssertTrue(try store.copies(of: [UUID()]).isEmpty)
     }
 }
+
+extension PhoneLibraryEditTests {
+    /// Keep a feed item in the count, even when its neighbor is in the
+    /// cloud. An empty or entirely unavailable selection has no Export.
+    func testExportCountsFeedItemsAndKeepsListOrder() throws {
+        var item = PhoneLibraryFixture.book("Dispatch")
+        item.feedLink = FeedBookLink(feedID: UUID(), itemID: "dispatch")
+        let own = PhoneLibraryFixture.book("Atlas")
+        let library = PhoneLibraryFixture.model(books: [own, item], readingList: [item.id, own.id])
+        let rows = PhoneLibraryFixture.rows(of: library, at: LibraryLocation(category: .readingList, folderPath: ""))
+        rows.toggleEditing()
+        let states = BookCloudStates()
+        states.setSyncIsOn(true)
+        XCTAssertNil(rows.editBar?.exportTitle(states: states))
+        XCTAssertTrue(rows.toggleCheck(own.id))
+        XCTAssertEqual(rows.editBar?.exportTitle(states: states), "Export…")
+        states.record(.inCloud, for: own.id)
+        XCTAssertNil(rows.editBar?.exportTitle(states: states))
+        XCTAssertTrue(rows.toggleCheck(item.id))
+        let bar = try XCTUnwrap(rows.editBar)
+        XCTAssertEqual(bar.exportTitle(states: states), "Export 2 Books…")
+        XCTAssertEqual(try rows.checkedExport(bar.selected).get().map(\.id), [item.id, own.id])
+        library.library.books = [item]
+        XCTAssertThrowsError(try rows.checkedExport(bar.selected).get())
+        XCTAssertEqual(rows.editSelection, [item.id])
+    }
+
+    /// The same sheet can export again. Replacing a checked book under
+    /// the same ID must stop that retry before even one new file is saved.
+    func testCheckedExportWritesOneFolderPerBookAndRechecksOnRetry() async throws {
+        let source = try makeSandboxDirectory("Edit export inputs")
+        let folder = try makeSandboxDirectory("Edit export outputs")
+        let books = try ["Atlas", "Venice"].map { title in
+            var book = PhoneLibraryFixture.book(title)
+            book.filePath = source.appendingPathComponent(title + ".txt").path
+            try Data(title.utf8).write(to: book.bookFileURL)
+            return book
+        }
+        let library = PhoneLibraryFixture.model(books: books)
+        let rows = PhoneLibraryFixture.rows(of: library)
+        rows.toggleEditing()
+        rows.selectAll(try XCTUnwrap(rows.editBar))
+        let named = try rows.checkedExport(books).get()
+        let model = BookExportModel(
+            books: named, library: library, destination: folder, offering: PhoneExportOffer.kinds,
+            checkSelection: rows.checkedExport
+        )
+        XCTAssertEqual(model.title, "Export 2 Books")
+        await model.load()
+        let poster = VoiceOverAnnouncer.poster
+        defer { VoiceOverAnnouncer.poster = poster }
+        var reports: [String] = []
+        VoiceOverAnnouncer.poster = { announcement, _ in reports.append(announcement.message) }
+        let first = await model.export()
+        XCTAssertEqual(first?.exported.count, 2)
+        for book in books {
+            let saved = folder.appendingPathComponent(book.title).appendingPathComponent(book.bookFileURL.lastPathComponent)
+            XCTAssertEqual(try Data(contentsOf: saved), Data(book.title.utf8))
+        }
+        XCTAssertEqual(rows.editSelection, Set(books.map(\.id)))
+        let success = try XCTUnwrap(model.finishedWords)
+        XCTAssertEqual(reports, [success])
+
+        let unchanged = try XCTUnwrap(books.first)
+        var replacement = try XCTUnwrap(books.last)
+        replacement.md5Hash = "replacement"
+        library.library.books = [unchanged, replacement]
+        let retry = await model.export()
+        XCTAssertNil(retry)
+        XCTAssertNil(model.finishedWords)
+        XCTAssertEqual(model.summary, PhoneLibraryEditWording.changed)
+        XCTAssertEqual(reports, [success, PhoneLibraryEditWording.changed])
+        XCTAssertEqual(rows.editSelection, [unchanged.id])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted(), ["Atlas", "Venice"])
+    }
+}

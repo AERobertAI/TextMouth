@@ -25,6 +25,8 @@ enum PhoneLibraryFocus: Hashable, Sendable {
     case sort
     /// The Move button of Edit Mode, which the folder sheet returns to.
     case moveSelection
+    /// The Edit Mode menu returns here when Export closes.
+    case bookActions
     /// The title of the export card at the top of the list.
     case exportCard
     /// The Stop button of the export card, which goes when its export ends.
@@ -662,28 +664,34 @@ struct PhoneLibraryView: View {
         case .moveSelection(let move):
             PhoneFolderSheet(model: move) { _ in }
                 .environment(\.systemFocusOnArrival, true)
+        case .exportSelection(let books):
+            exportSheet(books, checkSelection: rows.checkedExport)
+                .environment(\.systemFocusOnArrival, true)
         case .export(let bookID):
             // A book gone meanwhile has no sheet. What keeps the app running
             // while an export does is the life cycle's.
             if let book = library.bookByID(bookID) {
-                PhoneExportSheet(
-                    books: [book],
-                    library: library,
-                    beginHold: { [lifeCycle = model.lifeCycle] name in lifeCycle.beginHold(name) }
-                )
+                exportSheet([book])
             }
         case .exportFolder(let path):
             // The folder's books as the library holds them now, each exported into a folder of its own (the Mac's way for
             // several books); a folder emptied meanwhile has no sheet.
             let books = library.library.booksInFolderTree(path)
             if !books.isEmpty {
-                PhoneExportSheet(
-                    books: books,
-                    library: library,
-                    beginHold: { [lifeCycle = model.lifeCycle] name in lifeCycle.beginHold(name) }
-                )
+                exportSheet(books)
             }
         }
+    }
+
+    /// One export session for all three entry points. Only Edit Mode needs
+    /// to check the list again before writing.
+    private func exportSheet(_ books: [Book], checkSelection: BookExportModel.SelectionCheck? = nil) -> some View {
+        PhoneExportSheet(
+            books: books,
+            library: library,
+            beginHold: { [lifeCycle = model.lifeCycle] name in lifeCycle.beginHold(name) },
+            checkSelection: checkSelection
+        )
     }
 
     /// Slice 2b's folder sheet for `request`, one initializer for each. Each
@@ -746,7 +754,9 @@ struct PhoneLibraryView: View {
         // An export sheet that closed on a card gives focus to the card, and nothing else asks: one owner, one request.
         let landing = PhoneExportCardFocus.afterSheetClosed(cardAppeared: exportCardAppeared)
         exportCardAppeared = false
-        if landing == .card {
+        // Edit Mode always returns to Book Actions, even for one book
+        // whose spoken export carries on after Close.
+        if landing == .card && sheetOpener != .bookActions {
             DispatchQueue.main.async { requestFocus(.exportCard) }
         } else if let opener = sheetOpener {
             let before = rowsWhenSheetOpened

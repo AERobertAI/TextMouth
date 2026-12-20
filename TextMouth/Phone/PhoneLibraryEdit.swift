@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthExport
 
 /// One rendering of the Mac's edit bar over an iPhone list. Keep the books
 /// in screen order, including when a reading list or a feed sets that order.
@@ -14,6 +15,20 @@ struct PhoneLibraryEdit {
         listedBooks = books
         selected = LibrarySelectionPolicy.selected(in: books, native: [], edit: checked)
         readingList = ReadingListCommand.editBarCommands(for: selected, inList: inList, atReadingList: atReadingList)
+    }
+
+    /// Count all checks, including downloaded feed items. The sheet decides
+    /// which kinds each book offers, just as it does for a folder.
+    @MainActor
+    func exportTitle(states: BookCloudStates = .shared) -> String? {
+        guard Self.canExport(selected, states: states) else { return nil }
+        return BookExportWording.commandTitle(count: selected.count)
+    }
+
+    /// A mixed selection can still export its local files.
+    @MainActor
+    static func canExport(_ books: [Book], states: BookCloudStates) -> Bool {
+        books.contains { states.listedState(of: $0.id)?.isInTheCloud != true }
     }
 
     /// A replacement import can reuse an ID and a title. A change in
@@ -217,12 +232,29 @@ extension PhoneLibraryRows {
         return current
     }
 
-    /// Run a file command only on a still-visible selection, checking busy
-    /// books at the point of use, even after a long wait in a sheet.
-    func checkedFiles(_ expected: [Book], moving: Bool) -> Result<[Book], LibraryEditFailure> {
+    /// Every file command needs the same books in the same order. Read-only
+    /// exports and sync commands have their own rules for partial downloads.
+    func checkedFiles(_ expected: [Book]) -> Result<[Book], LibraryEditFailure> {
         guard let books = currentSelection(matching: expected) else {
             return .failure(LibraryEditFailure(message: PhoneLibraryEditWording.changed))
         }
+        return .success(books)
+    }
+
+    /// Check on opening Export and again when Export or Share is pressed.
+    func checkedExport(_ expected: [Book]) -> Result<[Book], LibraryEditFailure> {
+        checkedFiles(expected).flatMap { books in
+            guard PhoneLibraryEdit.canExport(books, states: .shared) else {
+                return .failure(LibraryEditFailure(message: LibraryCloudWording.notDownloaded(titles: books.map(\.title))))
+            }
+            return .success(books)
+        }
+    }
+
+    /// A move or deletion also needs exclusive access to the affected files.
+    func checkedFiles(_ expected: [Book], moving: Bool) -> Result<[Book], LibraryEditFailure> {
+        let selection = checkedFiles(expected)
+        guard case .success(let books) = selection else { return selection }
         if let refusal = fileRefusal(for: books, moving: moving) { return .failure(LibraryEditFailure(message: refusal)) }
         return .success(books)
     }
