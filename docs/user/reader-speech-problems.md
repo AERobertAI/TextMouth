@@ -158,7 +158,7 @@ Sound effects never hold up the window: a sound the system can't start is skippe
 On the iPhone, a sound is part of the book's audio:
 - It comes through your AirPods, and at the media volume, also in silent mode.
 - It never stops another app.
-  A sound plays only once Play or Where Am I? has given TextMouth the iPhone's audio, so a skip may be silent in a book you paused before you left the app.
+  A sound needs the iPhone's audio, which Play and Where Am I? ask for, so a skip may be silent in a book you paused before you left the app.
   Preview is heard even then, beside whatever another app plays.
 - None plays while you record, or as your headphones disconnect, when it would come from the iPhone's speaker.
 
