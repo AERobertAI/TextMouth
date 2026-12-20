@@ -673,7 +673,7 @@ final class PhoneReaderModel {
     ///
     /// A menu closing can undo a request for the text. Wait for its landing, and check the book
     /// again before changing the page. The page owns the request and its retry.
-    func goToSpokenPassage(afterMenu: (@escaping @MainActor @Sendable () -> Void) -> Void) {
+    func goToSpokenPassage(afterMenu: (@escaping @MainActor @Sendable () -> Void) -> Void = { $0() }) {
         guard let chosenFor = reader else { return }
         afterMenu { [weak self] in
             guard let self, self.reader === chosenFor else { return }

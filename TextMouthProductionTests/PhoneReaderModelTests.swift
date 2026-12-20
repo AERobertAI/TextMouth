@@ -537,10 +537,10 @@ final class PhoneReaderModelTests: XCTestCase {
                 settings.bookContentMode = mode
                 XCTAssertNil(reader.formattedText)
 
-                model.goToSpokenPassage { $0() }
+                model.goToSpokenPassage()
 
                 XCTAssertEqual(posted.map(\.message), ["Go to Spoken Passage works in formatted text."], "\(format) \(mode)")
-                // The menu landing was supplied above. Only the answer has a timed delay.
+                // A keyboard shortcut has no menu. Only the answer has a timed delay.
                 XCTAssertEqual(delays, [PhoneAnnouncer.delay])
                 XCTAssertEqual(reader.currentChapterIndex, 0)
                 XCTAssertEqual(reader.currentCharacterOffset, 0)

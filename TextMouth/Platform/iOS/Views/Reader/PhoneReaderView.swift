@@ -515,6 +515,11 @@ struct PhoneReaderView: View {
                 Task { @MainActor in
                     guard readerShortcuts.available(), session.reader === reader,
                           choice.isOffered(for: reader.book) else { return }
+                    // A shortcut has no menu to wait for.
+                    if choice == .goToSpokenPassage {
+                        model.goToSpokenPassage()
+                        return
+                    }
                     if choice == .moveToLibrary { keyboardOpener = PhoneShortcutReturn() }
                     await Self.perform(choice, in: reader, model: model)
                     // The download may have disappeared before presentation.
@@ -534,9 +539,10 @@ struct PhoneReaderView: View {
         switch shownText.move(focusIsInContent: inContent) {
         case .toControls:
             reader.formattedText?.focusWentElsewhere()
-            registry.requestFocus(on: .play, after: 0)
+            VoiceOverLanding.shared.arrive(at: .view { registry.view(for: .play) }, immediately: true)
         case .intoFormattedText: reader.formattedText?.focusLastOrSpokenBlock()
-        case .intoPlainText: registry.requestFocus(on: .bookContent, after: 0)
+        case .intoPlainText:
+            VoiceOverLanding.shared.arrive(at: .view { registry.view(for: .bookContent) }, immediately: true)
         case .sayHidden: VoiceOverAnnouncer.announce(BookContentWording.contentIsHidden)
         }
     }
@@ -723,8 +729,8 @@ struct PhoneReaderView: View {
     private func arrive() {
         guard let snapshot = session.snapshot else { return }
         // Don't repeat a previous book's name over a new reader or the Library.
-        let sayTitle: @MainActor () -> Void = {
-            PhoneAnnouncer.sayResult(snapshot.title) { [weak session] in
+        let sayTitle: @MainActor () -> Void = { [weak session] in
+            PhoneAnnouncer.sayResult(snapshot.title) {
                 session?.snapshot?.bookID == snapshot.bookID && session?.snapshot?.title == snapshot.title
                     && PhoneAnnouncer.canHearReader(session?.reader)
             }
