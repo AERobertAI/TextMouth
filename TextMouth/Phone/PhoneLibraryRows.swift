@@ -161,6 +161,8 @@ final class PhoneLibraryRows: ObservableObject {
     private var listening: PhoneLibraryListening?
     /// The library's changes and the book's playing, heard while the model lasts.
     private var subscriptions = Set<AnyCancellable>()
+    /// A config change need not publish a new book or dismiss Settings.
+    private var articleObserver: PreferenceObserver?
 
     /// The rows of the screen at `location`.
     ///
@@ -198,6 +200,12 @@ final class PhoneLibraryRows: ObservableObject {
         self.bookInReach = bookInReach
         self.transcribedBooks = transcribedBooks
 
+        // Keep the current search and checks while refiling the list.
+        articleObserver = PreferenceObserver(
+            keys: [LeadingArticles.preference.key], in: TextMouthRuntime.current.preferences
+        ) { [weak self] _ in
+            self?.libraryChanged()
+        }
         // `$library` publishes before the library changes, so the change is
         // read a turn of the main queue later, once it is in place.
         library.$library
@@ -555,6 +563,7 @@ final class PhoneLibraryRows: ObservableObject {
             at: location,
             subfolders: location.view.kind == .folders ? library.subfoldersOf(location.folderPath) : [],
             books: contents.books,
+            articles: contents.articles,
             in: library,
             feedFolders: feedFolders,
             wordsPerMinute: wordsPerMinute(),

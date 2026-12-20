@@ -241,6 +241,7 @@ enum PhoneFeedRows {
         at location: LibraryLocation,
         subfolders: [BookFolder],
         books: [Book],
+        articles: LeadingArticles,
         in library: LibraryViewModel,
         feedFolders: LibraryFeedFolders,
         wordsPerMinute: Double,
@@ -248,7 +249,6 @@ enum PhoneFeedRows {
         bookCount: (BookFolder) -> Int
     ) -> Gathered {
         let center = feedFolders.center
-        let articles = library.leadingArticles
         var gathered = Gathered()
         gathered.feeds = LibraryFeedsSectionRows.rows(at: location, center: center, articles: articles)
         // Only the Folders view shows folders: a feed's folder whose feed the

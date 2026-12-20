@@ -578,8 +578,9 @@ extension PhoneLibraryRowsTests {
         let model = PhoneLibraryFixture.model(books: books + [german, hobbit])
         let rows = PhoneLibraryFixture.rows(of: model)
         XCTAssertEqual(rows.sections.compactMap(\.indexLabel), ["D", "I", "T"])
+        rows.toggleEditing(selecting: hobbit.id)
         LeadingArticles.preference.write(.ignoredWhenTypingAndSorting, to: store)
-        rows.rebuild()
+        XCTAssertEqual(rows.editSelection, [hobbit.id])
         XCTAssertEqual(rows.sections.compactMap(\.indexLabel), ["H", "I", "V"])
         let first = try XCTUnwrap(rows.sections.flatMap(\.rows).first)
         XCTAssertEqual(first.title, "Hobbit, The")
@@ -593,5 +594,9 @@ extension PhoneLibraryRowsTests {
         rows.search(for: "hobbit, the")
         XCTAssertEqual(rows.rowIDs, [.book(hobbit.id)])
         XCTAssertEqual(model.library.books.last?.title, "The Hobbit")
+        LeadingArticles.preference.write(.partOfTitle, to: store)
+        XCTAssertTrue(rows.isSearching)
+        XCTAssertTrue(rows.rowIDs.isEmpty)
+        XCTAssertEqual(rows.editSelection, [])
     }
 }
