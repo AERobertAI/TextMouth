@@ -3772,8 +3772,11 @@ enum FileImportService {
         // (e.g. sitting at root when they should be in a subfolder)
         relocateMisplacedTMBPackages(library: &library)
 
-        // Adopt any orphaned .tmb packages found on disk
-        adoptOrphanedTMBPackages(library: &library)
+        // As at launch, a row that followed its package needs the
+        // folder and its parents in the list before the next save.
+        if adoptOrphanedTMBPackages(library: &library) > 0 {
+            adoptLibraryFolders(library: &library, includingFoldersOnDisk: false)
+        }
 
         // Clean up empty subdirectories left behind by folder removal
         removeEmptyLibrarySubdirectories(library: library)
@@ -3983,9 +3986,7 @@ enum FileImportService {
                   !book.folderPath.isEmpty
             else { continue }
 
-            let expectedDir = libraryDirectory
-                .appendingPathComponent(book.folderPath, isDirectory: true)
-                .appendingPathComponent(book.tmbDirectoryName, isDirectory: true)
+            let expectedDir = packagePlace(of: book, in: libraryDirectory)
             let rootDir = libraryDirectory
                 .appendingPathComponent(book.tmbDirectoryName, isDirectory: true)
 
@@ -4014,6 +4015,21 @@ enum FileImportService {
                     skips?.record(book)
                     continue
                 }
+            }
+
+            // A package with a record can be a Finder copy, another
+            // book, or a move to the top cut off before publication.
+            // Unless this row itself names the file here, let adoption
+            // compare all the records. Older packages can lack a record.
+            let record = TextMouthPaths.bookInfoPath(in: rootDir)
+            if access.isInCloud(record) {
+                skips?.record(book)
+                continue
+            }
+            if access.presence(of: record) == .present {
+                guard book.bookFileURL.deletingLastPathComponent().standardizedFileURL.path == rootDir.standardizedFileURL.path,
+                      let info = try? access.read(record, { try StoredBookRecord.read(from: rootDir).info }),
+                      info.metadata.bookID == book.id else { continue }
             }
 
             do {
@@ -4238,10 +4254,21 @@ enum FileImportService {
 
     /// Scan the library directory for .tmb packages that exist on disk but are not
     /// tracked in the library. Reconstructs Book objects from their bookInfo.json
-    /// and adds them to the library. Returns the number of adopted books.
+    /// and adds them to the library. Returns the number of adopted books and
+    /// of rows that followed their packages (below).
     ///
     /// This handles cases where the app was quit or crashed during import before
     /// the book could be saved to library.json, leaving orphaned .tmb packages.
+    ///
+    /// A row whose package is gone from its folder follows it to the folder
+    /// the walk finds it in: the package of the row's own name, whose record
+    /// names the row's book. A folder edit moves its packages first and saves
+    /// the index after all of them (`LibraryTransitionDiskWork`), so one cut
+    /// off in between, by a crash or by iOS ending an app it had suspended,
+    /// leaves rows that name the old folder, and nothing else looks for the
+    /// files of those books. The package stays where it is: in a library two
+    /// Macs share, the other one may have moved it, with its library.json
+    /// still on the way.
     ///
     /// A package whose book was taken out with Remove from Library Only is not
     /// an orphan: its `RemovedFromLibraryMarker` keeps it out at startup,
@@ -4302,14 +4329,31 @@ enum FileImportService {
         let fm = FileManager.default
         let libraryDir = libraryDirectory
 
-        // Collect all .tmb directory names currently tracked in the library
-        let knownTMBNames = Set(library.books.map { $0.tmbDirectoryName })
+        // The rows currently tracked in the library, by their .tmb directory names
+        let rowsByPackage = Dictionary(grouping: library.books.indices) { library.books[$0].tmbDirectoryName }
+        /// Whether the package of `book`, one of the library's own, is gone from where its row says it is.
+        func isAstray(_ book: Book) -> Bool {
+            guard !book.tmbDirectoryName.isEmpty, !book.isFeedItem else { return false }
+            let expected = packagePlace(of: book, in: libraryDir)
+            // Maintenance treats other failures (including permission denied)
+            // as absent too. Only a missing entry allows a copy to take over.
+            guard access.presence(of: expected) == .absent else { return false }
+            return expected.withUnsafeFileSystemRepresentation { path in
+                guard let path else { return false }
+                var status = stat()
+                return lstat(path, &status) != 0 && errno == ENOENT
+            }
+        }
         // The packages of the rows kept unshown (V03), owned by those rows.
         let keptPackages = library.keptRowPackages
 
         return DatalessFiles.withoutDownloading { () -> Int in
             // Walk the library directory tree to find all .tmb packages on disk
             var adopted = 0
+            // A Finder copy and the moved package can have the same name
+            // and book ID. As for an unlisted book, decide by record time
+            // after the walk, before rewriting any record.
+            var moved: [Int: (book: Book, written: Int64, needsFix: Bool)] = [:]
             // The books this walk adopted, by ID: the package each came from
             // and when its record was written.
             var adoptedHere: [UUID: (package: String, recordWritten: Int64)] = [:]
@@ -4332,8 +4376,16 @@ enum FileImportService {
                 // Don't recurse into .tmb packages
                 enumerator.skipDescendants()
 
-                // Skip if already tracked in the library
-                if knownTMBNames.contains(url.lastPathComponent) { continue }
+                // Skip if already tracked in the library: a package where its
+                // row says it is, or one elsewhere whose name's rows all have
+                // their own. The walk's level tells how many of the path's
+                // last parts are library folders, so the disk is asked only
+                // about a package found elsewhere.
+                if let rows = rowsByPackage[url.lastPathComponent] {
+                    let folder = url.pathComponents.dropLast().suffix(enumerator.level - 1).joined(separator: "/")
+                    guard !rows.contains(where: { library.books[$0].folderPath == folder }),
+                          rows.contains(where: { isAstray(library.books[$0]) }) else { continue }
+                }
 
                 // Skip if a kept row owns it: adopting it would show the
                 // book twice once a newer TextMouth reads that row.
@@ -4359,6 +4411,26 @@ enum FileImportService {
                 } catch {
                     // Only a refusal: part of the package is in the cloud.
                     skips?.record(package: url)
+                    continue
+                }
+
+                // Look only among this name's rows. A move of the whole
+                // library should not scan the whole index for each package.
+                if let rows = rowsByPackage[url.lastPathComponent],
+                   let row = rows.first(where: { library.books[$0].id == orphan.book.id }) {
+                    // A Finder copy beyond the library's folder limit
+                    // cannot be listed. It must not displace a usable one.
+                    let path = orphan.book.folderPath
+                    guard BookFolder.isValidLibraryPath(path),
+                          path.split(separator: "/").count <= BookFolder.maxDepth else { continue }
+                    let written = recordWrittenTime(inPackageAt: url)
+                    if let prior = moved[row] {
+                        // Break ties consistently even if enumeration changes.
+                        if prior.written > written || (prior.written == written && prior.book.folderPath <= orphan.book.folderPath) {
+                            continue
+                        }
+                    }
+                    moved[row] = (orphan.book, written, orphan.recordedFolderPath != orphan.book.folderPath)
                     continue
                 }
 
@@ -4403,8 +4475,28 @@ enum FileImportService {
                     }
                 }
             }
+            for (row, candidate) in moved where isAstray(library.books[row]) {
+                let book = candidate.book
+                let package = packagePlace(of: book, in: libraryDir)
+                guard recordWrittenTime(inPackageAt: package) == candidate.written,
+                      candidate.written != .min else { continue }
+                library.books[row].fileLocation = book.fileLocation
+                adopted += 1
+                if candidate.needsFix { folderPathFixes[book.id] = book }
+                DiagnosticLog.event(
+                    .storage,
+                    "PACKAGE_FOLLOWED: \(book.tmbDirectoryName): its row named a place it had been moved from"
+                )
+            }
+            // Another Mac may have saved a place or notes during the walk.
+            // Amend only the folder of the current record in this library.
             for book in folderPathFixes.values {
-                try? book.saveBookInfoThrowing()
+                let package = packagePlace(of: book, in: libraryDir)
+                guard var record = try? StoredBookRecord.read(from: package).info,
+                      record.metadata.bookID == book.id, record.metadata.folderPath != book.folderPath else { continue }
+                record.metadata.folderPath = book.folderPath
+                record.state.revision = BookState.revision(after: record.state.revision ?? 0)
+                _ = try? record.saveRecord(to: package)
             }
 
             if adopted > 0 {
@@ -4437,6 +4529,12 @@ enum FileImportService {
             unanswered?.record(url)
         }
         return true
+    }
+
+    /// Where `book`'s package belongs in the library folder `libraryDir`, as its row says.
+    private static func packagePlace(of book: Book, in libraryDir: URL) -> URL {
+        libraryDir.appendingPathComponent(book.folderPath, isDirectory: true)
+            .appendingPathComponent(book.tmbDirectoryName, isDirectory: true)
     }
 
     /// When the record in the package at `url` was last written, in

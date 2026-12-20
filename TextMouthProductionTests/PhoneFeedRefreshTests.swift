@@ -22,6 +22,20 @@ final class PhoneFeedRefreshTests: XCTestCase {
         XCTAssertTrue(ready)
     }
 
+    /// With TextMouth on the screen a sync that is still going when the wait
+    /// ends doesn't cost the listener the check, which may be the only one
+    /// until the next launch. In the background the check is put off, and is
+    /// made there too when the receipts are in.
+    func testACheckOnTheScreenIsMadeWithoutLateReceipts() async {
+        let late: @MainActor () async -> Void = { try? await Task.sleep(for: .seconds(10)) }
+        let onScreen = await PhoneFeedRefresh.mayCheck(within: .milliseconds(10), inBackground: { false }, exchange: late)
+        XCTAssertTrue(onScreen, "a launch whose sync is slow checks no feed")
+        let away = await PhoneFeedRefresh.mayCheck(within: .milliseconds(10), inBackground: { true }, exchange: late)
+        XCTAssertFalse(away, "the check began with little of the background's time left")
+        let inTime = await PhoneFeedRefresh.mayCheck(inBackground: { true }, exchange: {})
+        XCTAssertTrue(inTime)
+    }
+
     /// A listener's check can be joined by a scheduled one. A second
     /// automatic caller must not announce the first caller's report again.
     func testOnlyNewAutomaticReportsAreTakenOnce() throws {

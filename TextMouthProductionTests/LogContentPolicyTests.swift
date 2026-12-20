@@ -446,8 +446,9 @@ final class LogContentPolicyTests: XCTestCase {
         // Keep Both refused because the mark that a new copy awaits its answer could not be taken off it; the
         // system's reason goes here, not into the sentence the listener hears.
         "DUPLICATE_KEEP_FAILED",
-        // A package left unadopted because its record names a book the library lists in another package.
-        "ORPHAN_ID_LISTED",
+        // A package left unadopted because its record names a book the library lists in another package, and one
+        // found in another folder than its row named, which the row then follows.
+        "ORPHAN_ID_LISTED", "PACKAGE_FOLLOWED",
         // Search Library's background preparation (November 13, 2026): how a pass ended, with its counts
         // and seconds.
         "LIBRARY_SEARCH_PREPARATION",

@@ -539,7 +539,8 @@ enum DuplicateReplacement {
     /// What a replacement carries over from the old copy's package, read in
     /// full before anything is written.
     private struct Carried {
-        /// The names of the copies Edit Text kept in the old package.
+        /// The names of the copies kept in the old package of its text, its
+        /// transcript, or its record (`PackageFileNames.isKeptCopy(_:)`).
         var keptCopyNames: [String] = []
         /// The old copy's text, to keep beside the new copy's, when it holds
         /// text TextMouth did not write.
@@ -692,8 +693,8 @@ enum DuplicateReplacement {
         let names = try old.read(old.package) { try FeedItemPackage.listedEntryNames(of: old.package) }
         var carried = Carried()
 
-        // The copies Edit Text kept, which may be the only copy of an edit.
-        carried.keptCopyNames = names.filter(TextMouthPaths.isKeptTextCopy).sortedStably()
+        // The copies kept beside a save, each of which may be the only copy of an edit.
+        carried.keptCopyNames = names.filter(PackageFileNames.isKeptCopy).sortedStably()
         for name in carried.keptCopyNames {
             try old.requireOnThisMac(old.package.appendingPathComponent(name))
         }
@@ -1074,9 +1075,9 @@ enum DuplicateReplacement {
         return MarkdownCacheService.parseMultiChapterMarkdown(markdown, bookTitle: title, bookAuthor: author)
     }
 
-    /// Writes `carried` into the new package at `package`: the copies Edit
-    /// Text kept, copied from `oldPackage`; the old text, kept beside the new
-    /// text when the two differ; and the transcript.
+    /// Writes `carried` into the new package at `package`: the copies kept
+    /// beside a save, copied from `oldPackage`; the old text, kept beside the
+    /// new text when the two differ; and the transcript.
     /// - Returns: The copy of the old text kept now, when one was made.
     /// - Throws: `TextNotKept`, or the file system's error; the caller undoes
     ///   what was written.

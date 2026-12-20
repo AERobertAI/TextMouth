@@ -31,6 +31,15 @@ extension LibraryViewModel {
         }
     }
 
+    /// Deletion and Remove from Library Only both need the package's
+    /// current path. Until publication, the old path can look empty, so
+    /// neither deletion nor its removal marker would reach the package.
+    private func removalRefusalWhileMoving(_ book: Book) -> String? {
+        guard StorageBoundary.shared.heldFor == .movingBooksBetweenFolders,
+              bookUpdates.isPackageMoving(book.id) else { return nil }
+        return "\(book.title): \(StorageBusyError(reason: .movingBooksBetweenFolders).localizedDescription)"
+    }
+
     /// Remove books from the library index only, keeping each .tmb package
     /// and its content file on disk for a later re-import (TODO S06). Each
     /// package is retired before its row is removed
@@ -49,6 +58,10 @@ extension LibraryViewModel {
             // the current row, so a book moved meanwhile is marked where its
             // package is now; a book no longer listed needs nothing.
             guard let book = bookByID(requested.id) else { continue }
+            if let refusal = removalRefusalWhileMoving(book) {
+                refused.append(refusal)
+                continue
+            }
             // A feed item stays in its feed while its file is here, and
             // retiring its package would delete its record, with its place
             // and bookmarks (FR11, branch A2): Delete Download removes it.
@@ -152,8 +165,9 @@ extension LibraryViewModel {
     /// confirmation or a sheet may have captured it before a data-directory
     /// move published, or before another change, and its package is where
     /// the library says now (TODO S04). A book no longer listed needs
-    /// nothing. Removals run on the main actor, as a move's copy and
-    /// publication do, so the two never interleave.
+    /// nothing. Removals run on the main actor, as a data-directory move's
+    /// copy and publication do, so the two never interleave. A folder edit
+    /// moves its packages off it (PERF14), so a book on the move then stays.
     private func removeBooksReturningOutcome(
         _ books: [Book],
         deletingPackages: Bool,
@@ -164,10 +178,17 @@ extension LibraryViewModel {
         }
         var removed: [Book] = []
         var failures: [String] = []
-        // Closed before the rows are read: a reader saves its place into its
-        // book's row as it closes.
-        books.forEach { readerCloser($0.id) }
-        for book in books.compactMap({ bookByID($0.id) }) {
+        // Leave a refused book open. Close the others before reading
+        // their rows, since a reader saves its place as it closes.
+        let allowed = books.filter { book in
+            if let refusal = removalRefusalWhileMoving(book) {
+                failures.append(refusal)
+                return false
+            }
+            return true
+        }
+        allowed.forEach { readerCloser($0.id) }
+        for book in allowed.compactMap({ bookByID($0.id) }) {
             // A feed item's Remove is its Delete Download (FR11, branch A2):
             // its file goes, and its package stays while it holds the
             // listener's place, bookmarks, settings, or transcript.
@@ -353,7 +374,10 @@ extension LibraryViewModel {
     /// text extractions, and analyses started meanwhile wait until it is
     /// done, so none writes into a package as it moves; those already under
     /// way finish first, VoiceOver hearing what it waits for; and the saves
-    /// already queued are written before anything moves. Throws
+    /// already queued are written before anything moves. The new index is on
+    /// disk when this returns, and the iPhone app is held until then
+    /// (`beginHold`): ended in between, TextMouth would find the packages
+    /// where no row says they are. Throws
     /// `StorageBusyError` while another operation holds the storage work,
     /// saying which (#673): a data-directory move, Rebuild Directory, or
     /// another folder edit. A transition that moves no package and rewrites
@@ -399,6 +423,8 @@ extension LibraryViewModel {
         await hold.waitForWorkUnderWay { work in
             VoiceOverAnnouncer.announce(work.waitingMessage)
         }
+        let endHold = beginHold("Moving books between folders") // l10n: no (a background task's name, in the system's diagnostics only)
+        defer { endHold() }
         LibraryPersistenceService.flushPendingSave()
         try beforeMovingPackages()
 
@@ -416,6 +442,8 @@ extension LibraryViewModel {
             VoiceOverAnnouncer.announce(announcement)
         }
         publish(plan)
+        // Not left to the save's half-second wait, and off the main actor.
+        await OffMainWork.run { LibraryPersistenceService.flushPendingSave() }
     }
 
     /// Plans the transition to `proposedLibrary`: checks the paths it

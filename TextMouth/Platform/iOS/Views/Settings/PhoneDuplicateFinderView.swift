@@ -177,7 +177,7 @@ struct PhoneDuplicateFinderView: View {
     /// to the scan button.
     private func delete(_ removal: DuplicateFinderModel.PendingRemoval) {
         let before = rowIDs
-        finder.finishRemoval(of: removal.bookIDs)
+        finder.confirm(removal)
         let after = rowIDs
         switch pressed {
         case .book(let id):

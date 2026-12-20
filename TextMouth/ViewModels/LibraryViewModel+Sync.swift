@@ -404,10 +404,15 @@ extension LibraryViewModel: SyncLibraryHost {
         // 6. The feeds (FR56), once the folders they list in are in place. A
         // feed whose change did not land keeps its keys for a later sync.
         let applied = merge.appliedKeys(of: application, failed: failed)
-        guard !application.feeds.isEmpty else { return applied }
         let (landing, waiting) = Self.feedsWithTheirFolders(application, in: library)
-        let failedFeeds = await feeds.applySync(landing).union(waiting)
-        return applied.filter { key in key.feedID.map { !failedFeeds.contains($0) } ?? true }
+        var waitingFeeds = waiting
+        if !application.feeds.isEmpty { waitingFeeds.formUnion(await feeds.applySync(landing)) }
+        // Like the index above, a feed's record is on disk before its keys
+        // count as applied: the next launch would read the old record, and
+        // send it to every device as a newer choice made here.
+        await feeds.store.flush()
+        waitingFeeds.formUnion(feeds.store.unsavedFeedIDs)
+        return applied.filter { key in key.feedID.map { !waitingFeeds.contains($0) } ?? true }
     }
 
     /// What `application` does to the feeds, less the feeds it adds to, or moves into, a folder

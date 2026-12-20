@@ -273,6 +273,51 @@ final class StoreFetchTests: XCTestCase {
     }
 }
 
+extension StoreFetchTests {
+    /// A second book can occupy the same path by the time the next
+    /// file arrives. Neither its pointer nor its files belong to us.
+    func testAFetchLeavesAReplacementAtTheSamePathAlone() async throws {
+        let world = try makeWorld()
+        let package = world.placeholder
+        let other = UUID()
+        do {
+            try await world.fetch.fetch(package: package) { files, _, _, _ in
+                guard files == 1, var pointer = StoreFetch.pointer(in: package) else { return }
+                pointer.bookID = other
+                do {
+                    try StoreFetch.write(pointer, in: package)
+                } catch {
+                    XCTFail("Could not substitute the second book: \(error)")
+                }
+            }
+            XCTFail("The fetch wrote to a different book")
+        } catch {
+            XCTAssertTrue(error is StoreFetch.UpdateDeferred, "\(error)")
+            XCTAssertEqual(StoreBookStorage.cloudError(for: error) as? BookCloudError, .provider("Try again in a moment."))
+        }
+        XCTAssertEqual(StoreFetch.pointer(in: package)?.bookID, other)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: package.appendingPathComponent("contentIndex.json").path))
+    }
+
+    /// A book deleted while its files arrive stays deleted: the fetch makes no package again, which the next
+    /// launch would take for a book and bring back. A book that only moved can be asked for again.
+    func testABookDeletedWhileItsFilesArriveStaysDeleted() async throws {
+        let world = try makeWorld()
+        let package = world.placeholder
+        do {
+            try await world.fetch.fetch(package: package) { files, _, _, _ in
+                if files == 1 { try? FileManager.default.removeItem(at: package) }
+            }
+            XCTFail("the fetch of a deleted book went on")
+        } catch {
+            XCTAssertTrue(error is StoreFetch.PackageGone, "\(error)")
+            XCTAssertEqual(StoreBookStorage.cloudError(for: error) as? BookCloudError, .provider("Try again in a moment."))
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: package.path))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: world.fetch.staging.path), [], "the file that arrived too late is gone")
+    }
+}
+
 /// Collects the fetch's progress reports.
 ///
 /// `@unchecked Sendable`: `values` is read and changed only under `lock`.

@@ -116,6 +116,8 @@ final class PhoneAppModel: ObservableObject {
         // Redo Text Extraction, which goes on a moment longer, and pauses
         // until TextMouth is back.
         library.textExtraction.beginHold = hold
+        // A move of books between folders, whose index is saved last.
+        library.beginHold = hold
         // Files from other apps go to the library once it has started. The
         // import slice replaces this with its holding and its copying: a file
         // opened in place is security-scoped, and must be copied in its scope.
