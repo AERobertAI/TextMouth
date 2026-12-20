@@ -10,9 +10,11 @@ Its library stays in the app's own folder, which the Files app doesn't show.
 Storage Directory and Import Behavior are not built for it yet, except the switch for originals of converted audio (see Import Behavior, below).
 
 ## Recently Deleted on the iPhone
-<!-- id: iphone-recently-deleted; keys: Recover, Keep Removed Books For, Delete Permanently; src: TextMouth/Platform/iOS/Views/Library/PhoneRecentlyDeleted.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Phone/RecentlyDeletedWording.swift, TextMouth/Services/RecentlyDeleted.swift -->
+<!-- id: iphone-recently-deleted; keys: Recover, Keep Removed Books For, Delete Permanently; src: TextMouth/Platform/iOS/Views/Library/PhoneLibraryEditBar.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/Views/Library/PhoneRecentlyDeleted.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Phone/RecentlyDeletedWording.swift, TextMouth/Services/RecentlyDeleted.swift -->
 
-- In Settings under Removal Behavior, Keep Removed Books For starts at 30 days.
+- In Settings under Removal Behavior, Confirm before removing a book controls removal from a single book's row.
+  Edit Mode and Find Duplicate Books always ask.
+- Keep Removed Books For starts at 30 days.
   Choose 7, 30 or 90 days, or Until I Delete Them.
   A change applies to books you remove from then on.
 - Removed books still take up space.
@@ -77,7 +79,8 @@ And the books you check, on every page, are moved to the Trash or deleted togeth
 The groups are shown a page at a time: whole groups listing at most 40 books in all, or one larger group on a page of its own.
 While there is more than one page, a line above the list, shown and spoken alike, says which groups are shown, as in "Showing groups 1 to 5 of 116", and Previous Groups and Next Groups, each dimmed where there is no page to turn to, turn the page and announce the new line.
 Each page opens at its top.
-The question begins with any group in which you checked every book, as in "You selected every book in the group “Atlas”, so none of them stays in your library."
+On the Mac with confirmation off, the selected books go at once, even if you checked every copy.
+When TextMouth asks, the question begins with any group in which you checked every book, as in "You selected every book in the group “Atlas”, so none of them stays in your library."
 While sync is on, it also says "Sync is on, so what you remove here is also deleted on your other devices."
 On the iPhone, Find Duplicate Books… is in the Storage section of Settings, with the same criteria and the same scan.
 Its list has no pages: each group is a heading, and each book a switch that selects it.
