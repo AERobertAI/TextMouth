@@ -309,6 +309,13 @@ extension TimedTextModelTests {
                        ["أين أنت؟ متى؟ هنا؟ الآن؟", "نعم"])
     }
 
+    /// A four-line display still joins words across every line and rolls
+    /// its last three lines into the beginning of the next display.
+    func testCaptionBookRollsThreeLinesWithinLongDisplays() throws {
+        let text = "WEBVTT\n\n00:00 --> 00:01\n私\nは\n東\n京\n\n00:01 --> 00:02\nは\n東\n京\n駅"
+        XCTAssertEqual(try TimedTextReader.bookParagraphs(text, as: .webVTT), ["私は東京駅"])
+    }
+
     /// Read a rolling display once, keeping real repetition after a gap or
     /// a speaker change. Attachment still needs each original timed cue.
     func testCaptionBookRollsLinesWithoutChangingAttachedCues() throws {

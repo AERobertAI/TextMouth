@@ -133,32 +133,38 @@ extension TimedTextReader {
         return result
     }
 
-    /// Read just the new lines of each rolling caption. A typical sequence is
-    /// A, A/B, B, B/C. Compare with the previous *display*, even when it
-    /// added nothing, and only across a small timing gap. Search at most
-    /// three lines of overlap so long, repetitive cues still take linear time.
-    private static func newText(in cue: TimedTextCue, after previous: TimedTextCue?) -> String {
-        // Cap the array too. One long cue can have millions of short lines.
-        let lines = cue.text.split(separator: "\n", maxSplits: 3)
-        guard lines.count <= 3 else { return cue.text.replacingOccurrences(of: "\n", with: " ") }
-        guard let previous, cue.startMilliseconds - previous.endMilliseconds <= 100,
-              previous.lastVoice == nil, cue.lastVoice == nil, previous.voice == cue.voice else {
-            return joined(lines)
+    /// Stream the lines of even a very long cue. An array of all its
+    /// one-word lines could take many times the file's size.
+    private static func lines(of text: Substring) -> some Sequence<Substring> {
+        sequence(state: text) { rest in
+            guard !rest.isEmpty else { return nil }
+            let end = rest.firstIndex(of: "\n") ?? rest.endIndex
+            defer { rest = rest[end...].dropFirst() }
+            return rest[..<end]
         }
-        let earlier = previous.text.split(separator: "\n", maxSplits: 3)
-        // A brief redisplay between two rolling cues can be a single
-        // repeated line. Overlapping times alone do not prove a repeat.
-        let isFlash = cue.endMilliseconds - cue.startMilliseconds <= 100
-        if earlier.count > 1 || lines.count > 1 || isFlash {
-            for count in stride(from: min(3, earlier.count, lines.count), through: 1, by: -1)
-            where earlier.suffix(count).elementsEqual(lines.prefix(count)) {
-                // A leading dash marks a turn in dialogue. Two people can
-                // say the same thing even across a change of display.
-                if lines.prefix(count).contains(where: { $0.unicodeScalars.first?.properties.isDash == true }) { break }
-                return joined(lines.dropFirst(count))
+    }
+
+    /// Read just the new lines of each rolling caption. Compare with the
+    /// previous display even when it added nothing (A, A/B, B, B/C).
+    /// At most three prefix comparisons keep even repetitive cues linear.
+    private static func newText(in cue: TimedTextCue, after previous: TimedTextCue?) -> String {
+        var fresh = cue.text[...]
+        if let previous, cue.startMilliseconds - previous.endMilliseconds <= 100,
+           previous.lastVoice == nil, cue.lastVoice == nil, previous.voice == cue.voice,
+           // A brief redisplay between two rolling cues can be a single
+           // repeated line. Overlapping times alone do not prove a repeat.
+           cue.text.contains("\n") || previous.text.contains("\n") || cue.endMilliseconds - cue.startMilliseconds <= 100 {
+            for line in lines(of: fresh).prefix(3) {
+                // A dash marks a new speaker, even for the same words.
+                if line.unicodeScalars.first?.properties.isDash == true { break }
+                let prefix = cue.text[..<line.endIndex]
+                // Match whole lines only. Keep the longest overlap found.
+                if previous.text == prefix || previous.text.hasSuffix("\n" + prefix) {
+                    fresh = cue.text[line.endIndex...].dropFirst()
+                }
             }
         }
-        return joined(lines)
+        return joined(lines(of: fresh))
     }
 
     /// The transcript formatter counts finished sentences. Let short pieces
