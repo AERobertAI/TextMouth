@@ -108,6 +108,7 @@ final class PhoneImportCopyTests: XCTestCase {
         XCTAssertNil(PhoneImportCopyPlan.realFileName(ofPlaceholder: "Dune.epub"))
         XCTAssertNil(PhoneImportCopyPlan.realFileName(ofPlaceholder: ".icloud"))
         XCTAssertNil(PhoneImportCopyPlan.realFileName(ofPlaceholder: ".hidden"))
+        XCTAssertNil(PhoneImportCopyPlan.realFileName(ofPlaceholder: "....icloud"))
     }
 
     /// A file inside a folder is told apart from the folder itself and from
@@ -284,18 +285,19 @@ final class PhoneImportCopyTests: XCTestCase {
         PhoneImportCopyPlan.copyPlaces(forItemsNamed: names).map(\.name)
     }
 
-    /// Starts `run`, cancelling it at once when asked, and waits up to ten
-    /// seconds for its one outcome; nil if none came.
+    /// Starts `run`, cancelling it at once when asked, and waits up to the
+    /// download stall limit for its one outcome; nil if none came.
     private func waitForOutcome(of run: PhoneImportCopyRun, cancellingAtOnce: Bool = false) -> PhoneImportCopyRun.Outcome? {
         let ended = expectation(description: "The run ends")
         ended.assertForOverFulfill = true
         var outcome: PhoneImportCopyRun.Outcome?
         run.start { result in
+            guard outcome == nil else { return XCTFail("A copy finished twice") }
             outcome = result
             ended.fulfill()
         }
         if cancellingAtOnce { run.cancel() }
-        wait(for: [ended], timeout: 10)
+        wait(for: [ended], timeout: PhoneImportStallWatch.limit)
         return outcome
     }
 }
@@ -333,8 +335,8 @@ extension PhoneImportCopyTests {
         return copies
     }
 
-    /// Q61 baseline. Even picking the audio first leaves both readers empty.
-    func testListsLoseTheirTracksEvenWhenPickedTogether() throws {
+    /// The readers see only what was picked. Two lists may share the same track.
+    func testListsSeeTracksOnlyWhenPickedTogether() throws {
         let sandbox = try makeSandboxDirectory("PhoneLists")
         let list = sandbox.appendingPathComponent("Book.m3u")
         let sheet = sandbox.appendingPathComponent("Book.cue")
@@ -347,10 +349,64 @@ extension PhoneImportCopyTests {
             let playlist = try XCTUnwrap(copies.first(where: M3UPlaylist.isPlaylist))
             let cue = try XCTUnwrap(copies.first(where: CueSheet.isCueSheet))
             let resolution = try M3UPlaylist.read(at: playlist).resolve(inFolder: playlist.deletingLastPathComponent())
-            XCTAssertEqual(resolution.skipped.map(\.reason), [.missing])
             let files = try CueSheetArrangement.resolvedFiles(of: CueSheet.read(at: cue), at: cue)
-            XCTAssertEqual(files.skipped.map(\.reason), [.missing])
-            XCTAssertEqual(copies.count, selection.count)
+            XCTAssertEqual(copies.count, 2)
+            if selection.contains(track) {
+                XCTAssertEqual(resolution.tracks.map(\.path), ["01.mp3"])
+                let arranged = try CueSheetArrangement.arranging(sheetAt: cue, measure: { _ in [:] })
+                XCTAssertEqual(arranged.files.map(\.path), ["01.mp3"])
+                XCTAssertEqual(arranged.segments.count, 1)
+            } else {
+                XCTAssertEqual(resolution.skipped.map(\.reason), [.missing])
+                XCTAssertEqual(files.skipped.map(\.reason), [.missing])
+            }
         }
+    }
+
+    /// A late download in a subfolder, the same title in another location,
+    /// and a traversal attempt. Neither a sibling nor an unlisted track is lost.
+    func testPlaylistTreesPreserveOrderAndKeepOtherBooksSeparate() throws {
+        let sandbox = try makeSandboxDirectory("PhonePlaylistTrees")
+        let first = sandbox.appendingPathComponent("A/Book.m3u8")
+        let second = sandbox.appendingPathComponent("B/Book.m3u8")
+        let track = sandbox.appendingPathComponent("A/Disc 2/01.mp3")
+        let other = sandbox.appendingPathComponent("B/Disc 2/01.mp3")
+        let extra = sandbox.appendingPathComponent("A/extra.mp3")
+        let start = sandbox.appendingPathComponent("A/start.mp3")
+        for file in [track, other] {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        }
+        try Data("Disc%202/01.mp3\n#EXTINF:5,Return\nstart.mp3".utf8).write(to: first)
+        try Data("Disc 2/01.mp3\n%2e%2e/A/extra.mp3".utf8).write(to: second)
+        try Data([1]).write(to: track)
+        try Data([2]).write(to: other)
+        try Data([3]).write(to: extra)
+        try Data([4]).write(to: start)
+        let copies = try scratchCopies([other, start, first, extra, second, track], in: sandbox)
+        XCTAssertEqual(copies.map(\.lastPathComponent), ["Book.m3u8", "extra.mp3", "Book.m3u8"])
+        let a = try XCTUnwrap(copies.first)
+        let b = try XCTUnwrap(copies.last)
+        let one = try M3UPlaylist.read(at: a).resolve(inFolder: a.deletingLastPathComponent())
+        let two = try M3UPlaylist.read(at: b).resolve(inFolder: b.deletingLastPathComponent())
+        XCTAssertEqual(one.tracks.map(\.path), ["Disc 2/01.mp3", "start.mp3"])
+        XCTAssertEqual(one.tracks.last?.title, "Return")
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(one.tracks.first).url), Data([1]))
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(two.tracks.first).url), Data([2]))
+        XCTAssertEqual(two.skipped.map(\.reason), [.outsideFolder])
+    }
+
+    /// PLS and XSPF use the same resolver. A stream must not claim audio.
+    func testOtherListsUseSharedReadersAndLeaveUnrelatedTracks() throws {
+        let sandbox = try makeSandboxDirectory("PhoneOtherLists")
+        let files = ["list.pls", "list.xspf", "live.m3u8", "a.mp3", "b.mp3", "c.mp3"].map {
+            sandbox.appendingPathComponent($0)
+        }
+        let contents = [
+            "[playlist]\nFile1=a.mp3", "<playlist xmlns=\"http://xspf.org/ns/0/\"><trackList><track><location>b.mp3</location></track></trackList></playlist>",
+            "#EXT-X-VERSION:3\nc.mp3", "a", "b", "c"
+        ]
+        for (file, content) in zip(files, contents) { try Data(content.utf8).write(to: file) }
+        let copies = try scratchCopies(files, in: sandbox)
+        XCTAssertEqual(copies.map(\.lastPathComponent), ["list.pls", "list.xspf", "live.m3u8", "c.mp3"])
     }
 }

@@ -93,6 +93,73 @@ enum PhoneImportCopyPlan {
         }
     }
 
+    /// Mirror only picked lists, audio and their companions below the outermost
+    /// picked list's parent. Never build a destination from a playlist entry,
+    /// or enumerate the source folder. Nested lists can share one track.
+    static func scratchFolders(for items: [PhoneImportCopyItem], owners: [Int], in temporary: URL) -> [URL] {
+        var folders = items.map { _ in scratchFolder(in: temporary, id: UUID()) }
+        var roots: [[String]: URL] = [:]
+        for (index, item) in items.enumerated() where !item.isFolder {
+            guard let file = item.files.first?.source else { continue }
+            guard M3UPlaylist.isPlaylist(file) || CueSheet.isCueSheet(file) else { continue }
+            let parent = item.source.standardizedFileURL.deletingLastPathComponent().pathComponents
+            if roots[parent] == nil { roots[parent] = folders[index] }
+        }
+        if !roots.isEmpty {
+            var placed = Set<String>()
+            let audio = Set(BookFormat.audio.fileExtensions)
+            for (index, item) in items.enumerated() where !item.isFolder && owners[index] == index {
+                guard let file = item.files.first?.source else { continue }
+                guard M3UPlaylist.isPlaylist(file) || CueSheet.isCueSheet(file)
+                    || audio.contains(file.pathExtension.lowercased()) else { continue }
+                let parent = item.source.standardizedFileURL.deletingLastPathComponent()
+                // A second selection of the same file keeps its own UUID.
+                guard placed.insert(parent.appendingPathComponent(item.name, isDirectory: false).path).inserted else {
+                    folders[index] = scratchFolder(in: temporary, id: UUID())
+                    continue
+                }
+                var prefix: [String] = []
+                var destination: URL?
+                for part in parent.pathComponents {
+                    if let base = destination {
+                        destination = base.appendingPathComponent(part, isDirectory: true)
+                    } else {
+                        prefix.append(part)
+                        destination = roots[prefix]
+                    }
+                }
+                if let destination { folders[index] = destination }
+            }
+        }
+        return owners.map { folders[$0] }
+    }
+
+    /// Once the last download has finished, resolve against the scratch tree
+    /// just as the shared importer will. Leave malformed lists to that importer
+    /// for its precise error. Only the tracks actually used lose a separate row.
+    static func bookCopies(_ copies: [URL], cancellation: ImportCancellation) -> [URL] {
+        // The resolver uses realpath, while the picker may omit /private.
+        func key(_ url: URL) -> String { url.resolvingSymlinksInPath().standardizedFileURL.path }
+        var used = Set<String>()
+        for copy in copies {
+            if cancellation.isCancelled { return [] }
+            guard !copy.hasDirectoryPath else { continue }
+            if M3UPlaylist.isPlaylist(copy), let list = try? M3UPlaylist.read(at: copy), !list.isStreaming {
+                let resolved = list.resolve(inFolder: copy.deletingLastPathComponent())
+                for track in FileImportService.distinctTracks(of: resolved).tracks { used.insert(key(track.url)) }
+            } else if CueSheet.isCueSheet(copy),
+                      let sheet = try? CueSheetArrangement.arranging(sheetAt: copy, measure: { _ in [:] }) {
+                for track in sheet.files { used.insert(key(track.url)) }
+            }
+        }
+        guard !used.isEmpty else { return copies }
+        // Keep the caption beside its track for publishTracks, without also
+        // handing it to the library as a standalone text book.
+        return TranscriptPairing.droppingTranscriptsChosenWithTheirAudio(copies).filter {
+            !used.contains(key($0))
+        }
+    }
+
     /// `tmp/PhoneImport` in the temporary directory `temporary`.
     static func scratchRoot(in temporary: URL) -> URL {
         temporary.appendingPathComponent(scratchFolderName, isDirectory: true)
@@ -129,7 +196,8 @@ enum PhoneImportCopyPlan {
         let prefix = "."
         let suffix = ".icloud"
         guard name.hasPrefix(prefix), name.hasSuffix(suffix), name.count > prefix.count + suffix.count else { return nil }
-        return String(name.dropFirst(prefix.count).dropLast(suffix.count))
+        let file = String(name.dropFirst(prefix.count).dropLast(suffix.count))
+        return file == "." || file == ".." ? nil : file
     }
 
     /// Whether `url` lies inside `folder`, comparing their standardized,
@@ -307,6 +375,11 @@ struct PhoneImportCopyItem: Equatable, Sendable {
         for (index, file) in files.enumerated() {
             guard !cancellation.isCancelled else { throw ImportCancelled() }
             let readURL = index < grantedURLs.count ? grantedURLs[index] : file.source
+            // Never put a link in a scratch tree where a later track or
+            // playlist could follow it out of the chosen files.
+            if !isFolder, try readURL.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == true {
+                throw CocoaError(.fileReadNoPermission)
+            }
             let destination = isFolder ? itemCopy.appendingPathComponent(file.relativePath) : itemCopy
             try manager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             try manager.copyItem(at: readURL, to: destination)
@@ -339,7 +412,7 @@ struct PhoneImportCopyItem: Equatable, Sendable {
 final class PhoneImportCopyRun {
     /// How a run ended.
     enum Outcome: Equatable, Sendable {
-        /// Every item was copied: their copies, in the order given.
+        /// Every item was copied. The library receives the books in selection order.
         case copied([URL])
         /// There wasn't room for twice the items' size.
         case noRoom
@@ -469,8 +542,10 @@ final class PhoneImportCopyRun {
             // Constants, for the closure that crosses to the main thread.
             let plan = planned
             let ending = failure
+            let places = PhoneImportCopyPlan.copyPlaces(forItemsNamed: plan.map(\.name)) { plan[$0].source }
+            let folders = PhoneImportCopyPlan.scratchFolders(for: plan, owners: places.map(\.folder), in: temporary)
             DispatchQueue.main.async {
-                run?.planned(plan, scoped: scoped, failure: ending)
+                run?.planned(plan, folders: folders, names: places.map(\.name), scoped: scoped, failure: ending)
             }
         }
     }
@@ -486,14 +561,11 @@ final class PhoneImportCopyRun {
 
     /// Takes the plan made on the work queue: copies its first item, or ends
     /// with `failure`.
-    private func planned(_ planned: [PhoneImportCopyItem], scoped: [URL], failure: Outcome?) {
+    private func planned(_ planned: [PhoneImportCopyItem], folders: [URL], names: [String], scoped: [URL], failure: Outcome?) {
         scopedURLs = scoped
         items = planned
-        // A folder for each book and the companions selected beside it.
-        let places = PhoneImportCopyPlan.copyPlaces(forItemsNamed: planned.map(\.name)) { planned[$0].source }
-        copyNames = places.map(\.name)
-        let ids = planned.indices.map { _ in UUID() }
-        folders = places.map { PhoneImportCopyPlan.scratchFolder(in: temporaryDirectory, id: ids[$0.folder]) }
+        copyNames = names
+        self.folders = folders
         if let failure {
             finish(failure)
         } else if endingReason != nil {
@@ -511,7 +583,14 @@ final class PhoneImportCopyRun {
             return
         }
         guard index < items.count else {
-            finish(.copied(copies))
+            // Reading the lists belongs off the main thread. Keep this run
+            // active until resolution finishes, including across Cancel.
+            let copies = copies
+            let cancellation = cancellation
+            workQueue.async { [self] in
+                let books = PhoneImportCopyPlan.bookCopies(copies, cancellation: cancellation)
+                DispatchQueue.main.async { self.finish(self.endingReason ?? .copied(books)) }
+            }
             return
         }
         let item = items[index]
