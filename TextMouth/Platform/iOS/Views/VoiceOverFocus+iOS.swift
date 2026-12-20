@@ -62,7 +62,7 @@ final class VoiceOverLanding: NSObject {
                 },
                 ask: {
                     guard let target = resolve(), !target.accessibilityElementIsFocused(),
-                          VoiceOverLanding.containingView(of: target)?.window != nil else { return }
+                          Place.onTop().holds(target) else { return }
                     UIAccessibility.post(notification: .layoutChanged, argument: target)
                 }
             )
@@ -119,12 +119,14 @@ final class VoiceOverLanding: NSObject {
     /// The UIKit view marked with the accessibility identifier `identifier` in the key window: how a button of a
     /// navigation bar or a bottom bar is found, which UIKit draws from what SwiftUI hands it.
     private static func view(marked identifier: String) -> UIView? {
+        let place = Place.onTop()
         /// `view`, or the first view under it, that carries the identifier.
         func find(in view: UIView) -> UIView? {
-            if view.accessibilityIdentifier == identifier { return view }
+            if view.accessibilityIdentifier == identifier, place.holds(view) { return view }
             return view.subviews.lazy.compactMap(find).first
         }
-        return keyWindow().flatMap(find)
+        // The window can contain another marked button behind a sheet.
+        return place.window.flatMap(find)
     }
 
     /// The window that has the keyboard.
@@ -204,10 +206,20 @@ final class VoiceOverLanding: NSObject {
     /// SwiftUI has taken in a focus state that was cleared.
     func afterATurn(_ work: @escaping @MainActor () -> Void) {
         let expected = revision
+        let place = course?.place
         waiting.append { [weak self] in
-            if self?.revision == expected { work() }
+            guard let self, self.revision == expected else { return }
+            // The final SwiftUI write can outlive the timer that queued it.
+            guard place?.isCurrent == true else { return self.listenerActed() }
+            work()
         }
         perform(#selector(runWaiting), with: nil, afterDelay: 0)
+    }
+
+    /// A listener action or interruption invalidates even a final write waiting for the next turn.
+    func listenerActed() {
+        revision &+= 1
+        end()
     }
 
     /// Runs what `afterATurn(_:)` put off.
@@ -228,9 +240,16 @@ final class VoiceOverLanding: NSObject {
     private func watchLandings() {
         guard !isWatching else { return }
         isWatching = true
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(heardLanding(_:)), name: UIAccessibility.elementFocusedNotification, object: nil
-        )
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(heardLanding(_:)), name: UIAccessibility.elementFocusedNotification, object: nil)
+        for name in [UIScene.willDeactivateNotification, UIAccessibility.voiceOverStatusDidChangeNotification] {
+            center.addObserver(self, selector: #selector(interrupted(_:)), name: name, object: nil)
+        }
+    }
+
+    /// A phone call or a trip away can end before the retry deadline. Never resume a pending move.
+    @objc private func interrupted(_ notification: Notification) {
+        listenerActed()
     }
 
     /// UIKit says where VoiceOver landed, on the main thread. The arrival hears of it a turn later, by when SwiftUI has
@@ -291,7 +310,9 @@ final class VoiceOverLanding: NSObject {
     // MARK: The Place
 
     /// What is on top of the key window when an arrival begins, by which a landing is known to be in the place.
-    private struct Place {
+    struct Place {
+        weak var window: UIWindow?
+        weak var top: UIViewController?
         /// The view of the window's root, when nothing is presented over it.
         weak var root: UIView?
         /// The views of everything under the sheet on top, when one is presented.
@@ -305,18 +326,24 @@ final class VoiceOverLanding: NSObject {
         /// The place now. A sheet that is on its way out is passed over: what is under it is the place then.
         @MainActor
         static func onTop() -> Place {
-            guard let root = VoiceOverLanding.keyWindow()?.rootViewController else { return Place() }
+            guard let window = VoiceOverLanding.keyWindow(), let root = window.rootViewController else { return Place() }
             let shown = Array(sequence(first: root) { under in
                 under.presentedViewController.flatMap { $0.isBeingDismissed ? nil : $0 }
             })
-            return Place(root: root.view, covered: shown.dropLast().map { WeakView(view: $0.view) })
+            return Place(window: window, top: shown.last, root: root.view, covered: shown.dropLast().map { WeakView(view: $0.view) })
         }
 
         /// A dismissed sheet cannot use its deadline to take focus from the place beneath it.
         @MainActor
         var isCurrent: Bool {
-            let now = Self.onTop()
-            return root != nil && root === now.root && covered.count == now.covered.count
+            matches(Self.onTop(), active: window?.windowScene?.activationState == .foregroundActive)
+        }
+
+        /// The same presenter can replace one sheet with another at exactly the same depth.
+        @MainActor
+        func matches(_ now: Place, active: Bool) -> Bool {
+            active && window != nil && window === now.window && top != nil && top === now.top
+                && root != nil && root === now.root && covered.count == now.covered.count
                 && zip(covered, now.covered).allSatisfy { $0.view === $1.view }
         }
 
@@ -334,7 +361,7 @@ final class VoiceOverLanding: NSObject {
         /// first view among its accessibility containers.
         @MainActor
         func holds(_ element: NSObject) -> Bool {
-            guard let view = VoiceOverLanding.containingView(of: element), view.window != nil else { return false }
+            guard let window, let view = VoiceOverLanding.containingView(of: element), view.window === window else { return false }
             if covered.isEmpty { return root.map(view.isDescendant(of:)) ?? false }
             return !covered.contains { $0.view.map(view.isDescendant(of:)) ?? false }
         }

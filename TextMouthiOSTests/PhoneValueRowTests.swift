@@ -60,6 +60,29 @@ final class PhoneValueRowTests: XCTestCase {
         XCTAssertEqual(lists, 1)
     }
 
+    /// Replacing a sheet over the same presenter changes the place. Neither a covered
+    /// control nor a control in another window can count as a landing in the new sheet.
+    func testAPlaceChecksTheTopControllerAndWindow() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let other = UIWindow(windowScene: scene)
+        let root = UIView()
+        let first = UIViewController()
+        let next = UIViewController()
+        window.addSubview(root)
+        window.addSubview(first.view)
+        other.addSubview(next.view)
+        let place = VoiceOverLanding.Place(window: window, top: first, root: root, covered: [.init(view: root)])
+        var replacement = place
+        replacement.top = next
+        XCTAssertTrue(place.matches(place, active: true))
+        XCTAssertFalse(place.matches(place, active: false))
+        XCTAssertFalse(place.matches(replacement, active: true))
+        XCTAssertTrue(place.holds(first.view))
+        XCTAssertFalse(place.holds(root))
+        XCTAssertFalse(place.holds(next.view))
+    }
+
     /// A navigation title may arrive late after a request. The same trait on a list heading
     /// means that the listener moved and the pending retry must stop.
     func testOnlyNavigationHeadersAreLateTitles() {
