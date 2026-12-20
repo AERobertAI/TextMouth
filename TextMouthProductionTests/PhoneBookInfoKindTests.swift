@@ -123,6 +123,23 @@ extension PhoneBookInfoKindTests {
         }
     }
 
+    /// Returning from a question follows a retained text, then the next
+    /// row, then the previous one, then the title when nothing remains.
+    func testKeptCopyFocusFollowsTheFileAndItsNeighbors() throws {
+        let folder = try makeSandboxDirectory("Kept Focus")
+        for name in ["content.md.edited-1", "content.md.edited-2", "content.md.edited-3"] {
+            try Data().write(to: folder.appendingPathComponent(name))
+        }
+        let rows = try PhoneKeptCopy.list(in: folder)
+        let first = try XCTUnwrap(rows.first)
+        let second = try XCTUnwrap(rows.dropFirst().first)
+        let third = try XCTUnwrap(rows.dropFirst(2).first)
+        XCTAssertEqual(PhoneKeptCopy.returnRow(for: second.id, before: rows, after: [second, first, third]), second.id)
+        XCTAssertEqual(PhoneKeptCopy.returnRow(for: second.id, before: rows, after: [first, third]), third.id)
+        XCTAssertEqual(PhoneKeptCopy.returnRow(for: third.id, before: rows, after: [first, second]), second.id)
+        XCTAssertNil(PhoneKeptCopy.returnRow(for: first.id, before: [first], after: []))
+    }
+
     /// A large file stays available for sharing or deletion. Never
     /// open a session with an oversized current text either.
     func testKeptTextHonorsTheEditorLimitOnBothSides() throws {

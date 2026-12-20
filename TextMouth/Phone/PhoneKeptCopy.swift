@@ -38,6 +38,15 @@ struct PhoneKeptCopy: Identifiable, Sendable {
         }.sorted { $0.date == $1.date ? $0.id.path < $1.id.path : $0.date > $1.date }
     }
 
+    /// After a question or share sheet closes, follow the chosen file
+    /// across a reorder. For a deletion, use the nearest surviving row.
+    /// With no row left the list title takes its place.
+    static func returnRow(for id: URL, before: [Self], after: [Self]) -> URL? {
+        let rows = after.map(\.id)
+        if rows.contains(id) { return id }
+        return PhoneListFocus.fallback(forGone: id, oldRows: before.map(\.id), newRows: rows, otherwise: rows.first)
+    }
+
     /// Refuse links and folders, including a link swapped in after listing.
     private static func regularFile(_ url: URL) -> ContentFileIdentity? {
         guard (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false else { return nil }
