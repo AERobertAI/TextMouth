@@ -684,27 +684,93 @@ final class RecordingSystemPauseTests: XCTestCase {
         XCTAssertEqual(calls, ["start \(TestMicrophones.builtIn.id)", "pause", "resume"])
     }
 
-    /// The iPhone's screen has no switch for announcing the level every few
-    /// seconds, so its model never does, whatever the Mac's switch was left
-    /// at, and leaves that switch as it found it.
-    func testAScreenWithoutTheLevelSwitchNeverAnnouncesTheLevel() async throws {
+    /// Only recorded seconds advance the interval. Redraws during a pause
+    /// and delayed redraws have no effect on the cadence. Both automatic and
+    /// requested levels must go through the same output check during capture.
+    func testRecordingLevelsUseThePrivateOutputAndCountOnlyRecordingTime() async throws {
         let store = makeSandboxedPreferences("recording-phone-level")
         RecordingLevelAnnouncements.enabled.write(true, to: store)
-        RecordingLevelAnnouncements.interval.write(5, to: store)
-
-        let phone = try RecordingWindowHarness(test: self, store: store, offersLevelAnnouncements: false)
-        XCTAssertFalse(phone.model.announcesLevel)
-        XCTAssertTrue(RecordingLevelAnnouncements.enabled.read(from: store), "the Mac's switch was changed")
+        var levels: [String] = []
+        let phone = try RecordingWindowHarness(test: self, store: store, announceLevel: {
+            levels.append($0)
+            return true
+        })
+        XCTAssertTrue(phone.model.announcesLevel)
+        XCTAssertEqual(phone.model.levelAnnouncementInterval, 10)
         await phone.model.record()
+        await phone.backend.record(seconds: 9.25, levels: RecordingLevels(average: -24, peak: -12))
+        await phone.model.service.refresh()
+        for _ in 0..<10 { phone.model.tick() }
+        XCTAssertTrue(levels.isEmpty)
+        await phone.model.togglePause()
+        for _ in 0..<10 { phone.model.tick() }
+        XCTAssertTrue(levels.isEmpty)
+        await phone.model.togglePause()
+        await phone.backend.record(seconds: 0.5)
+        await phone.model.service.refresh()
+        phone.model.tick()
+        XCTAssertTrue(levels.isEmpty, "Only 9.75 seconds reached the file")
+        await phone.backend.record(seconds: 0.25, levels: RecordingLevels(average: -24, peak: -15))
+        await phone.model.service.refresh()
+        phone.model.tick()
+        XCTAssertEqual(levels, ["Level minus 15 decibels, good"])
+        // Two intervals missed. Say only the latest reading, then resume at 40.
+        await phone.backend.record(seconds: 21)
+        await phone.model.service.refresh()
+        phone.model.tick()
+        phone.model.tick()
+        XCTAssertEqual(levels.count, 2)
+        await phone.backend.record(seconds: 9)
+        await phone.model.service.refresh()
+        phone.model.tick()
+        XCTAssertEqual(levels.count, 3)
+        phone.model.speakCurrentLevel()
+        XCTAssertEqual(levels.count, 4)
+        phone.model.announcesLevel = false
+        await phone.backend.record(seconds: 10)
+        await phone.model.service.refresh()
+        for _ in 0..<10 { phone.model.tick() }
+        XCTAssertEqual(levels.count, 4)
+        phone.model.announcesLevel = true
+        await phone.model.stop()
+        for _ in 0..<10 { phone.model.tick() }
+        XCTAssertEqual(levels.count, 4)
+        XCTAssertFalse(phone.announcements.sentences.contains { $0.hasPrefix("Level") })
+    }
+
+    /// A refused level leaves a readable explanation. Hear it once after
+    /// pausing or saving, never through the ordinary announcer during a take.
+    func testBlockedLevelsAreExplainedOnceAfterCapture() async throws {
+        var attempts = 0
+        let phone = try RecordingWindowHarness(test: self, announceLevel: { _ in
+            attempts += 1
+            return false
+        })
+        phone.model.announcesLevel = true
+        await phone.model.record()
+        await phone.backend.record(seconds: 10)
+        await phone.model.service.refresh()
+        let before = phone.announcements.sentences
+        phone.model.tick()
+        phone.model.speakCurrentLevel()
+        XCTAssertTrue(phone.model.skippedLevel)
+        XCTAssertEqual(phone.announcements.sentences, before)
+        await phone.model.togglePause()
+        XCTAssertTrue(phone.announcements.sentences.last?.contains(RecordingWording.levelSkipped) == true)
+        phone.model.speakCurrentLevel()
+        XCTAssertEqual(attempts, 3, "A paused request must still use the guarded announcer")
+        await phone.model.togglePause()
+        await phone.model.stop()
+        XCTAssertEqual(phone.announcements.sentences.filter { $0.contains(RecordingWording.levelSkipped) }.count, 1)
+        XCTAssertFalse(phone.announcements.sentences.contains { $0.hasPrefix("Level") })
+
+        await phone.model.record()
+        XCTAssertFalse(phone.model.skippedLevel)
         await phone.backend.record(seconds: 1)
         await phone.model.service.refresh()
-        for _ in 0..<12 {
-            phone.model.tick()
-        }
-        XCTAssertFalse(phone.announcements.sentences.contains { $0.hasPrefix("Level") }, "\(phone.announcements.sentences)")
-
-        let mac = try RecordingWindowHarness(test: self, store: store)
-        XCTAssertTrue(mac.model.announcesLevel)
+        phone.model.speakCurrentLevel()
+        await phone.model.stop()
+        XCTAssertTrue(phone.announcements.sentences.last?.contains(RecordingWording.levelSkipped) == true)
     }
 
     // MARK: - The iPhone's Words

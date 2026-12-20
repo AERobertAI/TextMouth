@@ -255,10 +255,10 @@ final class RecordingWindowTests: XCTestCase {
         XCTAssertEqual(RecordingLevelAnnouncements.interval.read(from: store), 60)
 
         await second.model.record()
-        await second.backend.record(seconds: 1, levels: RecordingLevels(average: -30, peak: -15))
+        await second.backend.record(seconds: 20, levels: RecordingLevels(average: -30, peak: -15))
         await second.model.service.refresh()
         let before = second.announcements.sentences.count
-        for _ in 0..<20 { second.model.tick() }
+        second.model.tick()
         XCTAssertEqual(Array(second.announcements.sentences.dropFirst(before)), ["Level minus 15 decibels, good"])
         await second.model.stop()
     }
@@ -440,7 +440,11 @@ final class RecordingWindowTests: XCTestCase {
 
         harness.model.announcesLevel = true
         harness.model.levelAnnouncementInterval = 5
-        for _ in 0..<10 { harness.model.tick() }
+        for _ in 0..<2 {
+            await harness.backend.record(seconds: 5, levels: RecordingLevels(average: -30, peak: -15))
+            await harness.model.service.refresh()
+            harness.model.tick()
+        }
         XCTAssertEqual(
             Array(harness.announcements.sentences.dropFirst(before)),
             ["Level minus 15 decibels, good", "Level minus 15 decibels, good"]

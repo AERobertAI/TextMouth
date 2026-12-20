@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import TextMouthBase
 
@@ -156,5 +157,33 @@ struct PhoneLibraryMaintenance: View {
     /// iOS 26 hasn't been measured.
     private func returnFocus(to target: Target) {
         PhoneListFocus.focus(target, state: $focus)
+    }
+}
+
+/// The current cost stays readable even after the switch is turned off.
+/// Attach the task to a permanent row so scrolling away cancels the scan.
+struct PhoneConvertedOriginalSpace: View {
+    @ObservedObject var library: LibraryViewModel
+    @State private var size: String?
+    @State private var cloudRevision = 0
+
+    var body: some View {
+        let originals = PhoneConvertedOriginals(library: library, cloudRevision: cloudRevision)
+        let label = ConvertedOriginalWording.spaceOnPhone
+        let value = size ?? "…"
+        PhoneValueRow(name: label, value: value)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityValue(value)
+            // Coalesce transfer updates. Recount once downloads settle, even
+            // when sync filled or evicted a package in place.
+            .onReceive(BookCloudStates.shared.objectWillChange.debounce(for: .milliseconds(500), scheduler: RunLoop.main)) {
+                cloudRevision &+= 1
+            }
+            .task(id: originals, priority: .utility) {
+                size = nil
+                guard let bytes = try? await originals.bytes(in: library.library.books), !Task.isCancelled else { return }
+                size = ImportProgressWording.size(bytes)
+            }
     }
 }

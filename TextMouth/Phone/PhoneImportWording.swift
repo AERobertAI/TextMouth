@@ -190,3 +190,77 @@ enum PhoneImportWording {
         InterfaceText.line("phoneImport.addToLibraryButtonHint", "Opens options to open a book, import a folder, record audio, or add a feed.")
     }
 }
+
+/// The two Library cards available from Book Actions and Settings (FR106).
+/// Keep only the command in an open menu. Read the card anew on activation.
+@MainActor
+enum PhoneProgressCommand: Hashable {
+    case speakImport, speakDownload
+
+    /// Match the Library's visibility rules, including a copy before the import starts.
+    static func offered(importing: Bool, downloading: Bool) -> [Self] {
+        var commands: [Self] = []
+        if importing { commands.append(.speakImport) }
+        if downloading { commands.append(.speakDownload) }
+        return commands
+    }
+
+    /// The Mac's Library menu names.
+    var title: String {
+        switch self {
+        case .speakImport: ShortcutAction.speakImportProgress.title
+        case .speakDownload: ShortcutAction.speakDownloadProgress.title
+        }
+    }
+
+    /// Wait for the menu to close before reading progress. A completed job gets
+    /// the Mac's idle sentence, even if its last progress is still in memory.
+    func announceAfterMenu(
+        importing: @escaping @MainActor () -> Bool,
+        copying: @escaping @MainActor () -> PhoneImportCopyRun.Status?,
+        progress: ImportProgress,
+        downloadStatus: @escaping @MainActor () -> String
+    ) {
+        PhoneAnnouncer.schedule(VoiceOverAnnouncer.afterSheetDelay) {
+            let words: String
+            switch self {
+            case .speakImport:
+                words = importing()
+                    ? PhoneImportWording.cardSummary(copying: copying(), state: progress.state, at: Date())
+                    : ImportProgressWording.noImportUnderWay
+            case .speakDownload:
+                words = downloadStatus()
+            }
+            VoiceOverAnnouncer.announce(words, priority: .low)
+        }
+    }
+}
+
+/// Hold only command identities while VoiceOver is on Progress or its list
+/// is open. An active choice can finish without taking a row away mid-read.
+@MainActor
+struct PhoneProgressChoices {
+    private var focused: [PhoneProgressCommand] = []
+    private(set) var opened: [PhoneProgressCommand] = []
+
+    /// The toolbar can follow new jobs until the listener opens its list.
+    func commands(live: [PhoneProgressCommand]) -> [PhoneProgressCommand] {
+        if !opened.isEmpty { return opened }
+        return live.isEmpty ? focused : live
+    }
+
+    /// Observe the system's focus without asking it to move.
+    mutating func focusChanged(_ hasFocus: Bool, live: [PhoneProgressCommand]) {
+        focused = hasFocus ? commands(live: live) : []
+    }
+
+    /// Freeze the list as Book Actions does when its menu opens.
+    mutating func open(live: [PhoneProgressCommand]) {
+        opened = commands(live: live)
+    }
+
+    /// Subsequent openings get the jobs running then.
+    mutating func close() {
+        opened = []
+    }
+}

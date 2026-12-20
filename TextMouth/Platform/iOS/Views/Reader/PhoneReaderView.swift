@@ -97,10 +97,15 @@ struct PhoneReaderView: View {
             .task {
                 await arrive()
             }
-            // A transcription sheet, question, or file picker of this book closing returns focus to Book Actions,
-            // which opened it (DR27): sheets and alerts don't return focus by themselves.
+            // A transcription sheet, question, or file picker closing returns focus to Book Actions, which opened it (DR27),
+            // whichever book the reader shows by then: sheets and alerts don't return focus by themselves.
             .onReceive(PhoneTranscriptionHub.shared.closedBooks) { closing in
-                guard closing.origin == .reader, session.reader?.book.id == closing.bookID else { return }
+                guard closing.origin == .reader else { return }
+                returnFocus(to: PhoneReaderControl.bookActions.focusKind)
+            }
+            // Move to Library…'s sheet is the root's (FR101): as it closes, moved or cancelled, focus returns to Book Actions,
+            // as from the reader's own sheets, whichever book the reader shows by then.
+            .onReceive(PhoneFeedsHub.shared.readerMoveClosings) {
                 returnFocus(to: PhoneReaderControl.bookActions.focusKind)
             }
             // The same reader keeps the same watch on its timer; the next book's is a new one.
@@ -323,8 +328,9 @@ struct PhoneReaderView: View {
     ///
     /// The commands that open no sheet of the reader's come last, each only
     /// for a book it applies to (`PhoneBookActionCommand.commands(for:)`):
-    /// Edit Audio… for an audiobook whose audio can be edited (FR61), and
-    /// Describe Pictures… for a book whose pictures TextMouth can describe.
+    /// Edit Audio… for an audiobook whose audio can be edited (FR61),
+    /// Describe Pictures… for a book whose pictures TextMouth can describe, and
+    /// Move to Library… for an episode or article in its feed (FR101).
     /// Speak Info and Speak Full Info end the menu, for every book (FR86),
     /// in the Mac's order.
     private func bookActionsMenu() -> [UIMenuElement] {
@@ -354,6 +360,15 @@ struct PhoneReaderView: View {
             // Edit Text… and Edit Manifest…, each for a book the Mac offers its command for, open the editor over the reader (FR84).
             items += PhoneBookEditCommand.menuItems(for: reader)
         }
+        // Read both cards as the menu opens, without observing progress in the reader.
+        let library = session.library
+        let progress = PhoneProgressCommand.offered(
+            importing: PhoneImportCopier.shared.isUnderWay,
+            downloading: library.feedDownloadProgress.state.isRunning
+        )
+        items += progress.map { command in
+            UIAction(title: command.title) { _ in command.announceAfterMenu(in: library) }
+        }
         return items + speakInfoMenuItems()
     }
 
@@ -371,6 +386,10 @@ struct PhoneReaderView: View {
     ///   a minute how far a long run is, and what it did.
     /// - Go to Spoken Passage (FR78) is the model's, which says what the
     ///   command says a moment later, as every answer is said.
+    /// - Move to Library… (FR101) opens the sheet the Library row's command
+    ///   opens, over this screen. The book stays open through the move, and one
+    ///   that plays plays on: the reader follows its book's package, as on the
+    ///   Mac.
     @MainActor
     private static func perform(_ command: PhoneBookActionCommand, in reader: ReaderViewModel, model: PhoneReaderModel) async {
         let library = reader.libraryViewModel
@@ -394,6 +413,8 @@ struct PhoneReaderView: View {
                 VoiceOverAnnouncer.announce(progress, priority: .low)
             }
             VoiceOverAnnouncer.announce(said)
+        case .moveToLibrary:
+            PhoneFeedsHub.shared.moveFromReader(book, in: library)
         case .reloadFromWeb:
             // As the Mac's Book menu runs it: said as it begins, and what came of it (FR69).
             await library.reloadFromWebSayingOutcome(bookID: book.id)

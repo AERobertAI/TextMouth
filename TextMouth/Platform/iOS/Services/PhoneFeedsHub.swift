@@ -385,6 +385,20 @@ final class PhoneFeedsHub {
 
     // MARK: - Move to Library…'s Sheet
 
+    /// Each closing of the sheet when the reader's Book Actions opened it (FR101), whether it moved the book or was
+    /// cancelled: VoiceOver's focus goes back to Book Actions. `moveToLibrarySheetClosings` tells the Library's screens of
+    /// every other closing.
+    let readerMoveClosings = PassthroughSubject<Void, Never>()
+    /// Whether the reader opened the sheet now open, or closing.
+    private var readerOpenedTheMove = false
+
+    /// Opens the sheet for `book`, the reader's, as the command of its row in the Library does. A book its feed no longer
+    /// has downloaded, as when a rule deleted it while the menu was open, opens none, and VoiceOver hears why.
+    func moveFromReader(_ book: Book, in library: LibraryViewModel) {
+        presenter.requestMoveToLibrary([book], in: context(in: library))
+        readerOpenedTheMove = isMovingToLibrary
+    }
+
     /// Whether Move to Library…'s sheet is open, or was opened by the command just run: a row whose command opened none
     /// (nothing of it was left to move, which the runner says) has no sheet to wait for.
     var isMovingToLibrary: Bool {
@@ -397,12 +411,18 @@ final class PhoneFeedsHub {
     }
 
     /// Once Move to Library…'s sheet has closed, which the root reports from the sheet's `onDismiss`:
-    /// - tells every Library screen, once, with whether the sheet moved anything, so the screen whose row asked sends
-    ///   VoiceOver's focus after the row (`PhoneFeedFocusRequest`): this closing is the state that focus waits on;
+    /// - tells the reader, when its Book Actions opened the sheet, or else the Library screens whether the sheet moved
+    ///   anything, so the screen whose row asked sends VoiceOver's focus after the row (`PhoneFeedFocusRequest`): this
+    ///   closing is the state that focus waits on;
     /// - then says what the move did, a moment later and queued after VoiceOver's own speech (`PhoneAnnouncer`), so
     ///   the row focus lands on is read first and never cuts the sentence off. A cancelled sheet says nothing.
     func moveToLibrarySheetClosed() {
-        moveToLibrarySheetClosings.send(afterMoveToLibrary.pending != nil)
+        if readerOpenedTheMove {
+            readerOpenedTheMove = false
+            readerMoveClosings.send()
+        } else {
+            moveToLibrarySheetClosings.send(afterMoveToLibrary.pending != nil)
+        }
         afterMoveToLibrary.sheetDidClose { PhoneAnnouncer.sayResult($0) }
     }
 

@@ -9,6 +9,79 @@ import XCTest
 /// Each test has a sandboxed preferences store of its own.
 @MainActor
 final class PhoneSettingsDefaultsTests: XCTestCase {
+    /// The phone reads and saves the Mac's switch. A feed episode never
+    /// keeps its source, even when other imports do.
+    func testConvertedOriginalSwitchAndImportPolicy() throws {
+        let item = PhoneSettingsSwitch.keepConvertedOriginals
+        XCTAssertEqual(item.title, ConvertedOriginalWording.label)
+        XCTAssertEqual(item.label, "Keep originals of converted audio")
+        XCTAssertEqual(item.hint, ConvertedOriginalWording.hint)
+        let folder = try makeSandboxDirectory("PhoneConverted")
+        let config = ConfigService(fileURL: folder.appendingPathComponent("config.json"))
+        defer { config._dropScheduledSaveForTesting() }
+        let settings = SettingsViewModel(
+            notificationCenter: NotificationCenter(), initializeServices: false,
+            userDefaults: makeSandboxedPreferences("PhoneConverted"), configService: config
+        )
+        XCTAssertFalse(settings.keepsOriginalOfConvertedAudio)
+        let saved = ConfigService.shared.config.keepsOriginalOfConvertedAudio
+        defer { ConfigService.shared.config.keepsOriginalOfConvertedAudio = saved }
+        for keep in [true, false] {
+            settings.keepsOriginalOfConvertedAudio = keep
+            XCTAssertEqual(config.config.keepsOriginalOfConvertedAudio, keep)
+            ConfigService.shared.config.keepsOriginalOfConvertedAudio = config.config.keepsOriginalOfConvertedAudio
+            XCTAssertEqual(FileImportService.keepsOriginalsOfConvertedAudio(feedLink: nil), keep)
+            XCTAssertFalse(FileImportService.keepsOriginalsOfConvertedAudio(
+                feedLink: FeedBookLink(feedID: UUID(), itemID: "episode")
+            ))
+        }
+    }
+
+    /// Count nested originals alone, even with retention off. Removing the
+    /// package removes the originals too. All bytes are stand-ins.
+    func testConvertedSpaceFollowsPackagesAndDeletion() async throws {
+        let name = UUID().uuidString + ".tmb"
+        let package = TextMouthPaths.libraryDir.appendingPathComponent(name, isDirectory: true)
+        guard package.resolvingSymlinksInPath().path.hasPrefix(HostedTestSandbox.home.resolvingSymlinksInPath().path + "/")
+        else { throw XCTSkip("Requires a sandboxed library") }
+        let audio = package.appendingPathComponent("Track.m4a")
+        let book = Book(title: "Track", format: .audio, filePath: audio.path, md5Hash: "a", tmbDirectoryName: name)
+        let original = package.appendingPathComponent(".convertedOriginals/Disc/Track.wav")
+        try FileManager.default.createDirectory(at: original.deletingLastPathComponent(), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: package) }
+        try Data(repeating: 1, count: 32768).write(to: original)
+        try Data(repeating: 2, count: 16384).write(to: audio)
+        let expected = try XCTUnwrap(SyncFolderIO.allocatedBytes(of: original))
+        XCTAssertGreaterThan(expected, 0)
+        let config = ConfigService.shared
+        let saved = config.config
+        defer {
+            config.config.keepsOriginalOfConvertedAudio = saved.keepsOriginalOfConvertedAudio
+            config.config.moveToTrashInsteadOfDeleting = saved.moveToTrashInsteadOfDeleting
+        }
+        config.config.keepsOriginalOfConvertedAudio = false
+        config.config.moveToTrashInsteadOfDeleting = false
+        // A cloud placeholder is metadata. Even two rows naming the
+        // same package must count its locally allocated audio only once.
+        let placeholder = original.deletingLastPathComponent().appendingPathComponent(".Away.wav.icloud")
+        try Data(repeating: 3, count: 16384).write(to: placeholder)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        let snapshot = PhoneConvertedOriginals(library: library, cloudRevision: 0)
+        let measured = try await snapshot.bytes(in: [book, book])
+        XCTAssertEqual(measured, expected)
+        var replacement = book
+        replacement.md5Hash = "b"
+        library.library = Library(books: [replacement])
+        let replaced = PhoneConvertedOriginals(library: library, cloudRevision: 0)
+        XCTAssertNotEqual(snapshot, replaced)
+        XCTAssertNotEqual(replaced, PhoneConvertedOriginals(library: library, cloudRevision: 1))
+        try FileImportService.deleteBookPackage(book)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: original.path))
+        let after = try await snapshot.bytes(in: [book])
+        XCTAssertEqual(after, 0)
+    }
+
     /// Library counts belong to Storage, separate from reading statistics.
     /// A subscription adds a line without changing the number of books.
     func testStorageCountsBooksAndSubscriptionsSeparately() {

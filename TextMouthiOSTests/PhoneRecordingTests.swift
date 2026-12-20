@@ -1,4 +1,5 @@
 import XCTest
+@testable import TextMouthBase
 @testable import TextMouth
 
 /// How often a controller under test held the phone's sound for a take and
@@ -69,6 +70,92 @@ final class PhoneRecordingTests: XCTestCase {
         return controller
     }
 
+    /// Each supported port may play a level, alone or together. A single
+    /// refused output at either end must veto the whole route.
+    func testLevelRequiresEveryOutputToSupportHeadphones() {
+        typealias Output = PhoneLevelAnnouncer.Output
+        let supported: [Output] = [.headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .usbAudio]
+        let refused: [Output] = [
+            .builtInSpeaker, .builtInReceiver, .airPlay, .HDMI, .displayPort, .lineOut, .carAudio,
+            .virtual, Output(rawValue: "Unknown output")
+        ]
+        XCTAssertFalse(PhoneLevelAnnouncer.allows(outputs: []))
+        for port in supported {
+            XCTAssertTrue(PhoneLevelAnnouncer.allows(outputs: [port]), port.rawValue)
+        }
+        XCTAssertTrue(PhoneLevelAnnouncer.allows(outputs: supported))
+        for port in refused {
+            XCTAssertFalse(PhoneLevelAnnouncer.allows(outputs: [port]), port.rawValue)
+            XCTAssertFalse(PhoneLevelAnnouncer.allows(outputs: supported + [port]), port.rawValue)
+            XCTAssertFalse(PhoneLevelAnnouncer.allows(outputs: [port] + supported), port.rawValue)
+        }
+    }
+
+    /// Keep the warning about speakers and queued speech available on
+    /// the switch, and give the skipped reading a short remedy of its own.
+    func testPhoneLevelWarnings() {
+        XCTAssertEqual(
+            RecordingWording.announceLevelPhoneHint,
+            "Keep headphones connected until speech ends. Announcements over speakers can be recorded."
+        )
+        XCTAssertEqual(RecordingWording.levelSkipped, "Level announcement skipped. Check your headphone connection.")
+    }
+
+    /// No backlog behind VoiceOver, no interruption and no fallback speech.
+    /// A disconnect after a successful reading disallows the next one.
+    func testLevelsFollowVoiceOverAndTheCurrentOutput() {
+        // Both callbacks see the same live route and speech state.
+        @MainActor final class Listener {
+            var outputs: [PhoneLevelAnnouncer.Output] = [.bluetoothA2DP]
+            var voiceOver = false
+            var finished: (@MainActor (Bool) -> Void)?
+        }
+        let listener = Listener()
+        let levels = PhoneLevelAnnouncer(canSpeak: {
+            PhoneLevelAnnouncer.allows(outputs: listener.outputs)
+        }, watch: { _, done in
+            guard listener.voiceOver else { return false }
+            listener.finished = done
+            return true
+        })
+        let poster = VoiceOverAnnouncer.poster
+        defer { VoiceOverAnnouncer.poster = poster }
+        var heard: [VoiceOverAnnouncement] = []
+        VoiceOverAnnouncer.poster = { words, _ in heard.append(words) }
+        XCTAssertTrue(levels.say("off"))
+        listener.voiceOver = true
+        levels.say("first")
+        levels.say("busy")
+        listener.finished?(false)
+        listener.outputs = [.builtInSpeaker]
+        XCTAssertFalse(levels.say("speaker"))
+        listener.outputs = [.usbAudio]
+        levels.say("second")
+        XCTAssertEqual(heard.map(\.message), ["first", "second"])
+        XCTAssertEqual(heard.map(\.priority), [.low, .low])
+    }
+
+    /// The real controller must honour the saved switch and interval.
+    func testNewRecordingReadsSavedLevelChoices() throws {
+        let store = TextMouthRuntime.current.preferences
+        let enabled = RecordingLevelAnnouncements.enabled
+        let interval = RecordingLevelAnnouncements.interval
+        let priorEnabled = enabled.read(from: store)
+        let priorInterval = interval.read(from: store)
+        defer {
+            enabled.write(priorEnabled, to: store)
+            interval.write(priorInterval, to: store)
+        }
+        enabled.write(true, to: store)
+        interval.write(15, to: store)
+        let controller = makeController(HoldCounts())
+        controller.show(library: library(folders: []))
+        let model = try XCTUnwrap(controller.screen?.model)
+        XCTAssertTrue(model.announcesLevel)
+        XCTAssertEqual(model.levelAnnouncementInterval, 15)
+        XCTAssertEqual(RecordingWording.announceLevelTitle(seconds: 15), "Announce level every 15 seconds")
+    }
+
     // MARK: - Opening
 
     /// New Recording… opens its screen once the Add to Library sheet has
@@ -93,7 +180,7 @@ final class PhoneRecordingTests: XCTestCase {
         XCTAssertEqual(screen.model.folders, ["", "Memos"])
         XCTAssertEqual(counts.begun, 1)
         XCTAssertTrue(counts.isHeld)
-        XCTAssertFalse(screen.model.announcesLevel, "the level is said on request on the iPhone, never by itself")
+        XCTAssertFalse(screen.model.announcesLevel, "automatic levels start off")
         XCTAssertEqual(screen.model.closeNeed, RecordingWindowModel.CloseNeed.nothing)
 
         // A second request while it shows opens no second screen, and takes no second hold.

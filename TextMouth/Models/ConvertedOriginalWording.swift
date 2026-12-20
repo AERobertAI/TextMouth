@@ -17,6 +17,12 @@ enum ConvertedOriginalWording {
         InterfaceText.line("convertedOriginal.hint", "Keeps each audio file an import converts, such as Ogg or AC-3, inside the book's package.")
     }
 
+    /// The size of retained conversion sources, independent of the current switch.
+    static var spaceOnPhone: String {
+        // Translators: Storage row followed by a size such as 32 MB. Only originals of converted audio stored on this iPhone count.
+        InterfaceText.line("convertedOriginal.spaceOnPhone", "Space used by originals of converted audio on this iPhone")
+    }
+
     /// The caption while the setting is on.
     static var keepingCaption: String {
         // Translators: Caption under the Keep Originals switch while it is on. "Original file" names the choice Export offers; keep it the same as that choice's translation.

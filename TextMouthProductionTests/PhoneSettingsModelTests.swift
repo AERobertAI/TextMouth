@@ -1,4 +1,5 @@
 import AVFoundation
+import SwiftUI
 import XCTest
 @testable import TextMouth
 
@@ -45,6 +46,8 @@ final class PhoneSettingsModelTests: XCTestCase {
                 "When resuming playback, rewind to the start of this unit"
             ),
             (.endOfBook, "When book ends", "End of book behavior", "What happens when a book finishes playing"),
+            (.gestureStep(0), "Step 1", "Step 1", nil),
+            (.addGestureStep, "Add step", "Add gesture step", "Appends a new step to the gesture sequence"),
             (.readingStatistics, "Reading Statistics", "Reading Statistics", nil),
             (
                 .brailleTable, "Braille code", "Braille code",
@@ -73,6 +76,32 @@ final class PhoneSettingsModelTests: XCTestCase {
             XCTAssertEqual(entry.row.label, entry.label)
             XCTAssertEqual(entry.row.hint, entry.hint)
         }
+    }
+
+    // MARK: - The Restart Gesture's Steps (FR98)
+
+    /// Adding a step keeps VoiceOver's focus on Add step. Removing one sends it nowhere, so that nothing cuts the pattern's
+    /// words off, unless the step was the last: its button went with it, and focus goes to the step that is last now.
+    /// Either way the whole pattern is there to say, since nothing else of the change is heard.
+    func testChangingTheGesturesStepsTellsWhereFocusGoesAndThePatternNow() {
+        var stored = "previousTrack,nextTrack"
+        let pattern = GesturePattern(patternString: Binding(get: { stored }, set: { stored = $0 }))
+
+        XCTAssertEqual(
+            PhoneGestureStepChange.adding(to: pattern),
+            PhoneGestureStepChange(
+                focus: .addGestureStep, words: "Current pattern: Previous track, then Next track, then Previous track"
+            )
+        )
+        XCTAssertEqual(
+            PhoneGestureStepChange.removing(0, from: pattern),
+            PhoneGestureStepChange(focus: nil, words: "Current pattern: Next track, then Previous track")
+        )
+        XCTAssertEqual(
+            PhoneGestureStepChange.removing(1, from: pattern),
+            PhoneGestureStepChange(focus: .gestureStep(0), words: "Current pattern: Next track")
+        )
+        XCTAssertEqual(stored, "nextTrack")
     }
 
     // MARK: - What Sliders and Steppers Say

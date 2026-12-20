@@ -99,6 +99,10 @@ enum PhoneSettingsRow: Hashable, Identifiable {
     case textNavigationUnit
     case audioNavigationUnit
     case rewindTo
+    /// A step of the restart gesture's pattern (FR98), by its place in it from 0, whose row says "Step 1" for the first.
+    case gestureStep(Int)
+    /// Add step, under the gesture's steps: it opens nothing, but the list grows above it, and focus must stay with it.
+    case addGestureStep
     case endOfBook
     case readingStatistics
     case interfaceLanguage
@@ -123,6 +127,8 @@ enum PhoneSettingsRow: Hashable, Identifiable {
         case .voice: return Words.voice.title
         case .textNavigationUnit: return PhoneSettingsWording.textNavigationUnit
         case .audioNavigationUnit: return PhoneSettingsWording.audioNavigationUnit
+        case .gestureStep(let index): return MiscellaneousSettingsWording.stepLabel(index + 1)
+        case .addGestureStep: return MiscellaneousSettingsWording.addStepTitle
         case .rewindTo: return Words.rewindTo.title
         case .endOfBook: return Words.whenBookEnds.title
         case .readingStatistics: return PhoneSettingsWording.readingStatistics
@@ -144,8 +150,9 @@ enum PhoneSettingsRow: Hashable, Identifiable {
         case .voice: return Words.selectVoice.title
         case .rewindTo: return Words.rewindOnResumeUnit.title
         case .endOfBook: return Words.endOfBookBehavior.title
+        case .addGestureStep: return MiscellaneousSettingsWording.addStepLabel
         case .textNavigationUnit, .audioNavigationUnit, .readingStatistics, .interfaceLanguage, .exportInterfaceText, .shareLogs,
-             .brailleTable, .brailleFileCode, .bookContentHeight, .feedItemPolicy:
+             .brailleTable, .brailleFileCode, .bookContentHeight, .feedItemPolicy, .gestureStep:
             return title
         }
     }
@@ -157,14 +164,49 @@ enum PhoneSettingsRow: Hashable, Identifiable {
         case .textNavigationUnit, .audioNavigationUnit: return PhoneSettingsWording.navigationUnitHint
         case .rewindTo: return Words.rewindToHint.title
         case .endOfBook: return Words.endOfBookHint.title
+        case .addGestureStep: return MiscellaneousSettingsWording.addStepHint
         case .shareLogs: return PhoneSettingsWording.shareLogsHint
         case .interfaceLanguage: return InterfaceLanguagePickerWording.hint
         case .brailleTable: return PhoneSettingsWording.brailleCodeHint
         case .brailleFileCode: return BrailleSettingsWording.fileCodeHint
         case .exportInterfaceText: return InterfaceTextOverridesWording.exportHint
         // The "List and download" row's hint is the sentence of the choice in force, which the screen gives it.
-        case .language, .readingStatistics, .bookContentHeight, .feedItemPolicy: return nil
+        case .language, .readingStatistics, .bookContentHeight, .feedItemPolicy, .gestureStep: return nil
         }
+    }
+}
+
+// MARK: - The Restart Gesture's Steps
+
+/// What adding or removing a step of the restart gesture's pattern leaves for
+/// VoiceOver on the iPhone (FR98). The list grows above the button pressed, or
+/// takes it away, and nothing on the screen says so by itself.
+struct PhoneGestureStepChange: Equatable {
+    /// The row VoiceOver's focus goes to, or nil where VoiceOver keeps its
+    /// place by itself. Sent to another row it reads that row, which cuts the
+    /// words off (iOS 27.2, GitHub run 50576715853).
+    let focus: PhoneSettingsRow?
+    /// The whole pattern as it is now, the line under the steps, to say once
+    /// focus has landed (`PhoneTextRulesModel.sayOnceFocusIsBack`).
+    let words: String
+
+    /// Adds a step at the end of `pattern`. Focus stays on Add step, so a
+    /// longer pattern takes one press for each step.
+    @MainActor
+    static func adding(to pattern: GesturePattern) -> PhoneGestureStepChange {
+        pattern.addStep()
+        return PhoneGestureStepChange(focus: .addGestureStep, words: pattern.summary)
+    }
+
+    /// Removes the step at `index` of `pattern`. VoiceOver stays on the button
+    /// pressed, which is now the next step's, so several steps go with one
+    /// press each. Only the last step's button goes with its step: focus then
+    /// goes to the step that is last now.
+    @MainActor
+    static func removing(_ index: Int, from pattern: GesturePattern) -> PhoneGestureStepChange {
+        pattern.removeStep(index)
+        let last = pattern.pattern.count - 1
+        return PhoneGestureStepChange(focus: index > last ? .gestureStep(last) : nil, words: pattern.summary)
     }
 }
 
@@ -218,6 +260,21 @@ struct PhoneSettingsAdjustment: Sendable {
     /// `value` to six decimal places, far finer than any step here.
     private static func tidied(_ value: Double) -> Double {
         (value * 1_000_000).rounded() / 1_000_000
+    }
+
+    /// New Recording uses the same five-second steps as the Mac.
+    static var levelInterval: PhoneSettingsAdjustment {
+        let limits = RecordingWording.announceIntervals
+        return PhoneSettingsAdjustment(
+            label: RecordingWording.announceIntervalLabel,
+            hint: SpeechExportWording.rangeName(
+                from: RecordingWording.announceIntervalValue(seconds: limits.lowerBound),
+                through: RecordingWording.announceIntervalValue(seconds: limits.upperBound)
+            ),
+            range: SettingsPolicy.recordingLevelAnnouncementSeconds.range,
+            step: 5,
+            words: { RecordingWording.announceIntervalValue(seconds: Int($0.rounded())) }
+        )
     }
 
     /// "Default speed": 50 to 650 words per minute, in steps of 25.
@@ -316,6 +373,18 @@ struct PhoneSettingsAdjustment: Sendable {
             range: SettingsPolicy.sleepFadeOutDuration.range,
             step: 1,
             words: { PlaybackSettingsView.fadeOutText($0) }
+        )
+    }
+
+    /// "Gesture time window" (FR98): the time the restart gesture's whole sequence may take, 0.5 to 10 seconds, in the
+    /// half seconds of the Mac's slider.
+    static var gestureWindow: PhoneSettingsAdjustment {
+        PhoneSettingsAdjustment(
+            label: MiscellaneousSettingsWording.timeWindowLabel,
+            hint: MiscellaneousSettingsWording.timeWindowExplanation,
+            range: SettingsPolicy.restartTimerGestureWindow.range,
+            step: 0.5,
+            words: { CountWording.secondsToTheTenth($0) }
         )
     }
 
@@ -511,6 +580,11 @@ struct PhoneSettingsSwitch: Sendable {
             hint: PhoneSettingsWording.hideSkipButtonsHint,
             showsHintAsCaption: true
         )
+    }
+
+    /// Under Storage, independently of the audio editor's retention policy.
+    static var keepConvertedOriginals: PhoneSettingsSwitch {
+        PhoneSettingsSwitch(title: ConvertedOriginalWording.label, hint: ConvertedOriginalWording.hint)
     }
 
     /// Under Transcription: whether an import offers to transcribe the audiobook it added (the Mac's own words, DR27).
@@ -826,6 +900,58 @@ enum PhoneSettingsModel {
         utterance.rate = SpeechService.rateForWPM(wordsPerMinute)
         utterance.pitchMultiplier = Float(SpeechService.clampedPitch(pitch))
         return utterance
+    }
+}
+
+/// The Storage row's task identity. Reading the existing list revision is
+/// constant time even during playback in a large library. A cloud download
+/// can change what is here without changing the book's row at all.
+struct PhoneConvertedOriginals: Equatable, Sendable {
+    private let root: URL
+    private let listRevision: Int
+    private let cloudRevision: Int
+
+    /// The list cache tracks moves, replacements and additions, but ignores
+    /// changes to the reader's position.
+    @MainActor
+    init(library: LibraryViewModel, cloudRevision: Int, root: URL = TextMouthPaths.root) {
+        self.root = root
+        self.listRevision = library.listCache.listRevision
+        self.cloudRevision = cloudRevision
+    }
+
+    /// Take a copy-on-write snapshot of the books only when the task runs.
+    /// Filter and walk on the worker, never opening audio or following links.
+    @concurrent
+    func bytes(in books: [Book]) async throws -> Int64 {
+        try DatalessFiles.withoutDownloading {
+            var total: Int64 = 0
+            var seen = Set<URL>()
+            let base = root.resolvingSymlinksInPath()
+            let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey, .totalFileAllocatedSizeKey]
+            let properties = Array(keys)
+            for book in books {
+                try Task.checkCancellation()
+                guard !book.isFeedItem, book.format.isAudio, FileImportService.namesManagedPackage(book) else { continue }
+                let folder = book.fileLocation.packageDirectory(inDataDirectory: base)
+                    .appendingPathComponent(ImportAudioConverter.keptOriginalsFolderName, isDirectory: true)
+                guard seen.insert(folder).inserted, FileManager.default.fileExists(atPath: folder.path),
+                      folder.resolvingSymlinksInPath().path == folder.path,
+                      // As in Export, omit hidden metadata, including iCloud stand-ins.
+                      let files = FileManager.default.enumerator(
+                          at: folder, includingPropertiesForKeys: properties, options: .skipsHiddenFiles
+                      )
+                else { continue }
+                for case let file as URL in files {
+                    try Task.checkCancellation()
+                    guard let values = try? file.resourceValues(forKeys: keys),
+                          values.isRegularFile == true, values.isSymbolicLink != true,
+                          let size = values.totalFileAllocatedSize else { continue }
+                    total += Int64(size)
+                }
+            }
+            return total
+        }
     }
 }
 

@@ -169273,6 +169273,162 @@
         }
       }
     },
+    "convertedOriginal.spaceOnPhone" : {
+      "comment" : "Storage row followed by a size such as 32 MB. Only originals of converted audio stored on this iPhone count.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "المساحة التي تشغلها الملفات الصوتية الأصلية بعد التحويل على هذا الـ iPhone"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই iPhone-এ রূপান্তরিত অডিওর মূল ফাইলগুলির ব্যবহৃত স্থান"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Speicherplatz der Originale konvertierter Audiodateien auf diesem iPhone"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Space used by originals of converted audio on this iPhone"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Espacio que ocupan los originales de los archivos de audio convertidos en este iPhone"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فضای اشغال‌شده در این iPhone توسط نسخه‌های اصلی فایل‌های صوتی تبدیل‌شده"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Espace occupé sur cet iPhone par les originaux des fichiers audio convertis"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "המקום שתופסים ב‑iPhone זה קובצי המקור של השמע שהומר"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस iPhone पर बदली गई ऑडियो फ़ाइलों की मूल प्रतियों द्वारा इस्तेमाल की गई जगह"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ruang yang digunakan di iPhone ini oleh berkas asli audio yang dikonversi"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Spazio occupato su questo iPhone dagli originali dei file audio convertiti"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "変換したオーディオの元ファイルがこのiPhoneで使用している容量"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "변환된 오디오의 원본이 이 iPhone에서 사용하는 공간"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ruimte die de originele bestanden van geconverteerde audio op deze iPhone innemen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Miejsce zajmowane na tym iPhonie przez oryginały przekonwertowanych plików audio"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Espaço ocupado neste iPhone pelos originais dos arquivos de áudio convertidos"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Место, которое занимают на этом iPhone оригиналы преобразованных аудиофайлов"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Utrymme på denna iPhone som används av originalen till konverterade ljudfiler"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "พื้นที่บน iPhone เครื่องนี้ที่ใช้เก็บต้นฉบับของไฟล์เสียงที่แปลงแล้ว"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dönüştürülen ses dosyalarının asıllarının bu iPhone’da kapladığı alan"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Місце, яке займають на цьому iPhone оригінали перетворених аудіофайлів"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس iPhone پر تبدیل شدہ آڈیو کی اصل فائلوں کے زیر استعمال جگہ"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dung lượng mà các tệp gốc của âm thanh đã chuyển đổi chiếm trên iPhone này"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已转换音频的原始文件在此 iPhone 上占用的空间"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已轉換音訊的原始檔案在此 iPhone 上佔用的空間"
+          }
+        }
+      }
+    },
     "count.articles" : {
       "comment" : "A count of news articles in a list, counted beside books. %lld is the number of articles.",
       "extractionState" : "manual",
@@ -642949,6 +643105,162 @@
         }
       }
     },
+    "recording.announceLevelPhoneHint" : {
+      "comment" : "Hint for automatic microphone levels on iPhone. Keep headphones connected because speakers can be recorded.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "أبقِ سماعات الرأس متصلة حتى ينتهي النطق. قد تُسجَّل الإعلانات الصادرة من مكبرات الصوت."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বলা শেষ না হওয়া পর্যন্ত হেডফোন সংযুক্ত রাখুন। স্পিকারে শোনা ঘোষণা রেকর্ড হয়ে যেতে পারে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lass die Kopfhörer angeschlossen, bis die Sprachausgabe endet. Ansagen über Lautsprecher können mit aufgenommen werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep headphones connected until speech ends. Announcements over speakers can be recorded."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mantén los auriculares conectados hasta que termine la locución. Los anuncios por los altavoces pueden quedar grabados."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تا پایان گفتار، اتصال هدفون را قطع نکنید. ممکن است اعلان‌های پخش‌شده از بلندگو ضبط شوند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gardez le casque connecté jusqu’à la fin de l’annonce. Les annonces diffusées par haut-parleur risquent d’être enregistrées."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "יש להשאיר את האוזניות מחוברות עד לסיום הדיבור. הכרזות מהרמקולים עלולות להיקלט בהקלטה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "बोलना ख़त्म होने तक हेडफ़ोन कनेक्ट रखें। स्पीकर से सुनाई देने वाली घोषणाएँ रिकॉर्ड हो सकती हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Biarkan headphone tersambung hingga ucapan selesai. Pengumuman melalui pengeras suara bisa ikut terekam."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tieni le cuffie collegate fino alla fine dell’annuncio. Gli annunci dagli altoparlanti possono finire nella registrazione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "読み上げが終わるまでヘッドフォンを接続したままにしてください。スピーカーからの読み上げ音声が録音されることがあります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "음성 안내가 끝날 때까지 헤드폰을 연결해 두세요. 스피커에서 나오는 안내 음성이 녹음될 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Laat de koptelefoon aangesloten tot de spraak stopt. Meldingen via de luidsprekers kunnen in de opname terechtkomen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie odłączaj słuchawek do końca wypowiedzi. Komunikaty z głośników mogą się nagrać."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mantenha os fones de ouvido conectados até o fim da fala. Os anúncios pelos alto-falantes podem ser gravados."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не отключайте наушники до конца речи. Объявления из динамиков могут попасть в запись."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Låt hörlurarna vara anslutna tills uppläsningen är klar. Meddelanden från högtalarna kan höras i inspelningen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เชื่อมต่อหูฟังไว้จนกว่าจะพูดจบ เสียงประกาศจากลำโพงอาจติดไปในเสียงบันทึก"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Konuşma bitene kadar kulaklığı bağlı tutun. Hoparlörden gelen duyurular kayda girebilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не від’єднуйте навушники до завершення мовлення. Оголошення з динаміків можуть потрапити в запис."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بولنا ختم ہونے تک ہیڈفون منسلک رکھیں۔ اسپیکر سے سنائی دینے والے اعلانات ریکارڈ ہو سکتے ہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Giữ kết nối tai nghe cho đến khi đọc xong. Thông báo phát qua loa có thể lọt vào bản ghi."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "请保持耳机连接，直到播报结束。通过扬声器播报的内容可能会被录入。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "請保持耳機連線，直到播報結束。透過揚聲器播報的內容可能會被錄下來。"
+          }
+        }
+      }
+    },
     "recording.announceLevelTitle" : {
       "comment" : "Title of the switch in the Record window that makes VoiceOver speak the microphone level while recording. %lld is how many seconds pass between announcements.",
       "extractionState" : "manual",
@@ -646569,6 +646881,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "音量大小"
+          }
+        }
+      }
+    },
+    "recording.levelSkipped" : {
+      "comment" : "iPhone recording status after skipping a microphone level announcement to keep speech out of the recording.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تم تخطي إعلان مستوى الصوت. تحقق من اتصال سماعات الرأس."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "শব্দের মাত্রা ঘোষণা করা হয়নি। হেডফোনের সংযোগ পরীক্ষা করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pegelansage übersprungen. Prüfe die Verbindung der Kopfhörer."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Level announcement skipped. Check your headphone connection."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se omitió el anuncio del nivel. Comprueba la conexión de los auriculares."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سطح صدا اعلام نشد. اتصال هدفون را بررسی کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Annonce du niveau sonore ignorée. Vérifiez la connexion du casque."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "המערכת דילגה על הכרזת עוצמת הקול. יש לבדוק את חיבור האוזניות."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ध्वनि स्तर की घोषणा छोड़ दी गई। हेडफ़ोन का कनेक्शन जाँचें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pengumuman tingkat suara dilewati. Periksa sambungan headphone."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Annuncio del livello audio saltato. Verifica il collegamento delle cuffie."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "レベルの読み上げをスキップしました。ヘッドフォンの接続を確認してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "음량 안내를 건너뛰었습니다. 헤드폰 연결을 확인하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Niveaumelding overgeslagen. Controleer de aansluiting van je koptelefoon."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pominięto komunikat o poziomie dźwięku. Sprawdź połączenie słuchawek."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O anúncio do nível de áudio foi ignorado. Verifique a conexão dos fones de ouvido."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Объявление уровня звука пропущено. Проверьте подключение наушников."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Uppläsningen av ljudnivån hoppades över. Kontrollera att hörlurarna är anslutna."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ข้ามการประกาศระดับเสียงแล้ว ตรวจสอบการเชื่อมต่อหูฟัง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ses düzeyi duyurusu atlandı. Kulaklık bağlantısını kontrol edin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Оголошення рівня звуку пропущено. Перевірте підключення навушників."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آواز کی سطح کا اعلان چھوڑ دیا گیا۔ ہیڈفون کا کنکشن چیک کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đã bỏ qua thông báo mức âm thanh. Kiểm tra kết nối tai nghe."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已跳过电平播报。请检查耳机连接。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已略過音量播報。請檢查耳機連線。"
           }
         }
       }

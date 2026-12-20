@@ -323,8 +323,7 @@ final class PhoneRecordingSourceTests: XCTestCase {
             announce: { announcements.sentences.append($0) },
             openBook: { _ in },
             announcementLead: .zero,
-            pauseReaders: { 0 },
-            offersLevelAnnouncements: false
+            pauseReaders: { 0 }
         )
 
         XCTAssertEqual(model.selectedDevice?.name, "iPhone Microphone")

@@ -334,8 +334,7 @@ struct RecordingWindowHarness {
     /// of another test is ever touched; keeping its preferences in `store`,
     /// a new sandboxed store unless given, as a window opened again finds
     /// the last one's; opening on `recovered`, as launch opens it; and
-    /// without the level announcements' switch unless
-    /// `offersLevelAnnouncements`, as the iPhone's screen has none.
+    /// with an independent level announcer when the output matters.
     init(
         test: XCTestCase,
         devices: [AudioInputDevice] = [TestMicrophones.builtIn, TestMicrophones.airPods, TestMicrophones.usb],
@@ -346,7 +345,7 @@ struct RecordingWindowHarness {
         readers: NowPlayingService? = nil,
         store: UserDefaults? = nil,
         recovered: [RecoveredTake] = [],
-        offersLevelAnnouncements: Bool = true
+        announceLevel: (@MainActor (String) -> Bool)? = nil
     ) throws {
         let backend = FakeCaptureBackend()
         let catalog = FakeRecordingInputCatalog(devices, systemDefault: systemDefault)
@@ -375,7 +374,7 @@ struct RecordingWindowHarness {
             announcementLead: .zero,
             pauseReaders: { readers?.pauseEveryPlayingReader() ?? 0 },
             recovered: recovered,
-            offersLevelAnnouncements: offersLevelAnnouncements,
+            announceLevel: announceLevel,
             appIsActive: { activity.isActive }
         )
         self.backend = backend
