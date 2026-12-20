@@ -12,7 +12,9 @@ The formatted Book content (FR78) is described in [The formatted Book content](.
   - `FormattedTextMeasurementTests` and `FormattedTextAccessibilityTreeTests`;
   - `FormattedTextLinkTests` and `FeedShowNotesFormattedTests`, phase 4's (see below); the second is in the area `feeds` too.
   - `FormattedBookSourceTests`, `FormattedTextAlignmentTests`, and `FormattedTextOwnMarkupTests`, phase 5's (see below).
-- The iPhone's half runs in the area `phone`, in `PhoneReaderControlsTests`, `PhoneReaderModelTests`, `PhoneFocusRequestsTests`, and `PhoneAudioEditorTests` (Go to Spoken Passage in Book Actions), and in the interface test `ReaderUITests`.
+- The `phone` area includes `PhoneReaderControlsTests`, `PhoneAudioEditorTests` and `PhoneReaderModelTests`.
+  `PhoneReaderModelTests` checks that Go to Spoken Passage waits for the menu to close and still belongs to the same book.
+  See also [Testing where VoiceOver lands](testing-voiceover.md#testing-where-voiceover-lands) and the interface test `ReaderUITests`.
   The iPhone's own unit tests run `FormattedTextAlignmentTests` too; its other phase 5 classes host a web view, and run on the Mac alone.
 - `FormattedTextFixtures` (`FormattedTextTestSupport.swift`) is what these tests share: a chapter built piece by piece so every offset is known, and the English labels.
   `blockTexts(in:)` reads each block's text back from the markup without a web view, passing over the tags inside a block.
@@ -28,7 +30,7 @@ The formatted Book content (FR78) is described in [The formatted Book content](.
 - The two tree tests skip unless the test host holds the Accessibility permission.
   The host xcodebuild starts holds it neither on this Mac nor on GitHub's runner, so they are left out there too (see [Tests left out](testing-github.md#tests-left-out)).
   The tree is tested on no machine until FU42 reads it in a Mac UI test.
-- Control-Tab in both directions (`FormattedTextCommandsTests`) runs on GitHub only, since it posts a screen change to VoiceOver.
+- The first responder test for Control-Tab in `FormattedTextCommandsTests` runs only on GitHub because it can move VoiceOver.
 - `FormattedTextVoiceOverUITests` turns VoiceOver on, so no train or suite runs it: [VoiceOver tests on GitHub](testing-voiceover.md#the-formatted-text-tests) says how it is run by hand.
 - `FORMATTED_FOCUS` on the iPhone is logged by no test: the hand test reads it.
 - The log lines the app writes (`FORMATTED_RULES_FAILED` and the rest) are in [Logs](../architecture/state/logs.md#log-tags-the-formatted-book-content).
