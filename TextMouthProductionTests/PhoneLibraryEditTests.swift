@@ -176,6 +176,8 @@ extension PhoneLibraryEditTests {
         let feed = PhoneLibraryRemoval(books: [episode], syncIsOn: true)
         XCTAssertEqual(feed.question.title, "Delete Download?")
         XCTAssertEqual(feed.buttonTitle, "Delete Download")
+        XCTAssertEqual(PhoneRowWording.removalButton(for: episode), feed.buttonTitle)
+        XCTAssertEqual(PhoneLibraryAlert.removal(episode).message(syncIsOn: true), feed.message)
         XCTAssertEqual(feed.message, FeedDownloadRemovalWording(.deletePermanently, items: [episode]).confirmationMessage)
         let own = PhoneLibraryRemoval(books: [book, other], syncIsOn: false)
         XCTAssertEqual(own.question.title, "Remove 2 Books?")

@@ -310,7 +310,11 @@ enum PhoneLibraryAlert: Equatable {
     func message(syncIsOn: Bool) -> String {
         switch self {
         case .selection(let request): return request.message
-        case .removal: return PhoneRowWording.removalMessage(syncIsOn: syncIsOn)
+        case .removal(let book):
+            if book.isFeedItem {
+                return FeedDownloadRemovalWording(.deletePermanently, items: [book]).confirmationMessage
+            }
+            return PhoneRowWording.removalMessage(syncIsOn: syncIsOn)
         case .removeDownloadRefused(let refusal): return refusal.message
         }
     }

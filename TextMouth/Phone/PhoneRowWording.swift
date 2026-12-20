@@ -201,6 +201,11 @@ enum PhoneRowWording {
     /// Ordinary removal never deletes the package for good.
     static var removalDeleteButton: String { RecentlyDeletedWording.remove }
 
+    /// A feed row without its usual feed actions still deletes a download.
+    static func removalButton(for book: Book) -> String {
+        RemovalChoiceWording(books: [book], movesToTrash: false).feedDownloads?.buttonTitle ?? removalDeleteButton
+    }
+
     /// What VoiceOver says once the package has moved.
     static func removalDone(title: String) -> String {
         RecentlyDeletedWording.moved(RemovalText.quoted(title))

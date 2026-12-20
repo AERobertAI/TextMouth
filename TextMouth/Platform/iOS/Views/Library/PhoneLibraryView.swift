@@ -365,7 +365,7 @@ struct PhoneLibraryView: View {
         ) { shown in
             switch shown {
             case .removal(let book):
-                Button(PhoneRowWording.removalDeleteButton, role: .destructive) {
+                Button(PhoneRowWording.removalButton(for: book), role: .destructive) {
                     remove(book)
                 }
                 Button(PhoneAppWording.cancel, role: .cancel) {}
@@ -1374,8 +1374,12 @@ struct PhoneLibraryView: View {
     /// A book that stays is named by the library's own alert.
     private func remove(_ book: Book) {
         let neighbor = rows.neighbor(of: .book(book.id))
-        library.removeBooksAndDelete([book])
-        guard library.bookByID(book.id) == nil else { return }
+        if let downloadReport = library.removeBooksAndDelete([book]) {
+            PhoneLibraryEdit.announceResult(downloadReport)
+            rows.rebuild()
+            return
+        }
+        guard !book.isFeedItem, library.bookByID(book.id) == nil else { return }
         rows.rebuild()
         if let neighbor {
             requestFocus(.row(neighbor))
