@@ -16,7 +16,7 @@ import tempfile
 import threading
 import time
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -26,6 +26,7 @@ from unittest import mock
 # imported it first (TL37).
 from heavy_lock_case import HeavyLockTestCase  # noqa: E402,F401  (imported for that effect)
 from pbxproj_fixtures import phase, project
+from test_source_rules import SourceTree
 
 AGENTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTS))
@@ -259,6 +260,79 @@ class ThrowawayRepoTestCase(unittest.TestCase):
             self.addCleanup(setattr, train, name, getattr(train, name))
             setattr(train, name, self.repo)
         self.assertTrue(str(train.WORKTREE).startswith(str(self.folder)))
+
+
+class RequestSourceTests(SourceTree, ThrowawayRepoTestCase):
+    """Exercise request and the real lint against a private queue and tiny Git tree."""
+
+    def setUp(self):
+        """Keep the pre-fixture commit reachable and isolate all train records."""
+        super().setUp()
+        self.root = self.repo
+        self.queue = self.folder / "queue"
+        patcher = mock.patch.multiple(train, QUEUE=self.queue, NEXT=self.folder / "next",
+                                      RESULTS=self.folder / "results", known_names=lambda _: (set(), set()))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.git("branch", "old")
+        self.write_sources()
+        self.git("add", "--", *(str(p.relative_to(self.repo)) for p in self.repo.rglob("*.swift")))
+        self.git("commit", "-qm", "Add the Swift fixtures")
+
+    def request(self, branch, *options):
+        """Capture the same command line and diagnostics an agent sees."""
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = train.main(["request", "--agent", "reader", "--branch", branch, *options])
+        return code, out.getvalue(), err.getvalue()
+
+    def queued_head(self):
+        """Exactly one request must name the commit we checked."""
+        request, = self.queue.glob("*.json")
+        return json.loads(request.read_text())["head"]
+
+    def test_refuses_another_branch_before_writing_and_anyway_queues_that_commit(self):
+        """A clean checkout must not hide a broken request, even for --now."""
+        self.git("switch", "-qc", "broken")
+        head = self.commit("TextMouth/A file.swift", "// café\nPhoneView()")
+        expected = list(train.source_rules.check(self.repo))
+        self.git("switch", "-q", "main")
+        code, out, err = self.request("broken", "--now")
+        self.assertEqual(code, 2)
+        self.assertFalse(self.queue.exists())
+        self.assertNotIn("queued", out)
+        self.assertIn("TextMouth/A file.swift:2:", err)
+        self.assertIn("Nothing was requested", err)
+        self.assertIn("--anyway", err)
+        code, _, override = self.request("broken", "--anyway")
+        self.assertEqual(code, 0)
+        self.assertEqual(override.splitlines(), expected)
+        self.assertEqual(self.queued_head(), head)
+
+    def test_uncommitted_changes_do_not_break_a_clean_request(self):
+        """Read both app and fixture from Git even when both are dirty."""
+        self.write("TextMouth/View.swift", "PhoneView()")
+        self.write("TextMouthProductionTests/IOSBranchTests.swift", "changed")
+        code, out, err = self.request("main")
+        self.assertEqual((code, err), (0, ""))
+        self.assertNotIn("skipping", out)
+        self.assertEqual(self.queued_head(), self.git("rev-parse", "HEAD"))
+
+    def test_pre_fixture_branch_gets_one_notice_and_is_queued(self):
+        """The caller has all the fixtures but this commit has none."""
+        code, out, err = self.request("old")
+        self.assertEqual((code, err), (0, ""))
+        self.assertEqual(len(out.splitlines()), 2)
+        self.assertIn("SourceScanTestSupport.swift", out)
+        self.assertEqual(self.queued_head(), self.git("rev-parse", "old"))
+
+    def test_unreadable_commit_is_not_a_missing_fixture(self):
+        """Git errors must not be mistaken for an old tree."""
+        with mock.patch.object(train, "committed_sources", side_effect=OSError("read failed")):
+            code, _, err = self.request("main")
+        self.assertEqual(code, 2)
+        self.assertIn("read failed", err)
+        self.assertFalse(self.queue.exists())
 
 
 class MergeTests(ThrowawayRepoTestCase):

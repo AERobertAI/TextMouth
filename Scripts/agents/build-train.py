@@ -44,7 +44,7 @@ into each build". So agents no longer build on their own:
   queued for the next train and tells the orchestrator who held the lock.
 
 Usage:
-  build-train.py request --agent SLUG --branch BRANCH [--classes A,B] [--areas x,y] [--note TEXT] [--now] [--ios-size] [--mac-size]
+  build-train.py request --agent SLUG --branch BRANCH [--classes A,B] [--areas x,y] [--note TEXT] [--now] [--ios-size] [--mac-size] [--anyway]
   build-train.py status
   build-train.py run [--base REF] [--remote]
   build-train.py loop [--every MINUTES (default 60)] [--hours HOURS] [--base REF] [--remote [--soon MINUTES]]
@@ -70,6 +70,7 @@ and results live in the main checkout's gitignored build/orchestrator/train/.
 import argparse
 import contextlib
 import difflib
+import io
 import json
 import os
 import re
@@ -90,6 +91,7 @@ import github_run  # noqa: E402
 import heavy_lock  # noqa: E402  (imported by path, after sys.path is set)
 import ios_ui_tests  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "test"))
+import source_rules  # noqa: E402
 import testkit  # noqa: E402  (reads the Mac test classes and their methods, as run-area.py does)
 import runner_module_cache  # noqa: E402
 import mac_size  # noqa: E402
@@ -233,11 +235,62 @@ def closest_methods(name, cwd):
 
 # MARK: - Requests
 
+def committed_sources(head):
+    """Read the requested Swift tree in two Git calls without checking it out."""
+    listing = subprocess.check_output(["git", "ls-tree", "-rz", head], cwd=ROOT)
+    files = []
+    for entry in listing.split(b"\0"):
+        # Regular files only. Never follow a link into the caller's checkout.
+        if entry.startswith(b"100") and entry.endswith(b".swift"):
+            metadata, path = entry.split(b"\t", 1)
+            if re.match(rb"TextMouth\w*/", path):
+                files.append((metadata.split()[2], path.decode("utf-8")))
+
+    # Ask by object ID so paths with spaces or newlines are unambiguous.
+    # Each answer is a header, the exact byte count it gives, and a newline.
+    ids = b"".join(oid + b"\n" for oid, _ in files)
+    data = io.BytesIO(subprocess.check_output(["git", "cat-file", "--batch"], input=ids, cwd=ROOT))
+    folders = {}
+    for oid, path in files:
+        header = data.readline().split()
+        if len(header) != 3 or header[:2] != [oid, b"blob"]:
+            raise ValueError(f"Git could not read {path}")
+        contents = data.read(int(header[2]))
+        if data.read(1) != b"\n":
+            raise ValueError(f"incomplete Git response for {path}")
+        folder, name = path.split("/", 1)
+        folders.setdefault(folder, {})[name] = contents.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+    return folders
+
+
+def source_rules_pass(head, anyway):
+    """Check the exact commit to be queued, leaving older branches usable."""
+    findings = []
+    try:
+        folders = committed_sources(head)
+        findings.extend(source_rules.check_sources(lambda folder: folders.get(folder, {})))
+    except source_rules.MissingFixture as path:
+        print(f"build-train: {head[:8]} lacks {path}, skipping remaining source rules")
+    except (OSError, subprocess.CalledProcessError, ValueError) as error:
+        print(f"build-train: could not read {head[:8]} for source rules ({error}). "
+              "Nothing was requested. Check the commit and retry.", file=sys.stderr)
+        return False
+    for finding in findings:
+        print(finding, file=sys.stderr)
+    if findings and not anyway:
+        print(f"build-train: {head[:8]} failed source rules. Nothing was requested. "
+              "Fix and commit the changes, then retry. For a deliberate break, repeat with --anyway.", file=sys.stderr)
+        return False
+    return True
+
+
 def command_request(args):
     """Queues a request to test `--branch` with the classes and areas named."""
     head = git("rev-parse", "--verify", "--quiet", args.branch, check=False).stdout.strip()
     if not head:
         print(f"build-train: no branch named {args.branch}", file=sys.stderr)
+        return 2
+    if not source_rules_pass(head, getattr(args, "anyway", False)):
         return 2
     QUEUE.mkdir(parents=True, exist_ok=True)
     # Names are checked for certain against the merged tree at train time, where
@@ -1490,6 +1543,8 @@ def main(argv):
     request.add_argument("--classes", default="")
     request.add_argument("--areas", default="")
     request.add_argument("--note", default="")
+    request.add_argument("--anyway", action="store_true",
+                         help="queue a deliberate break even when the requested commit fails source rules")
     request.add_argument("--now", action="store_true", help="leave at once, not after the --soon wait (or as soon as the running train ends); other waiting requests ride along. Meant for a retry of ONE failing class or method with no --areas; a run that covers areas should wait and batch (with --areas, one line says the batching was skipped)")
     request.add_argument("--ios-size", action="store_true", help="have the train's run on GitHub also build the iPhone app for a device (Release, unsigned) and measure it: the app, the IPA, the App Store download, the biggest files, the libraries (12 to 18 minutes, in the size job beside the other jobs)")
     request.add_argument("--mac-size", action="store_true", help="have the train's run on GitHub also build the Mac app as it ships (make release: every size setting, Xcode's ad hoc signature only, a link map) and measure it: the app, the biggest files, the executable by library (an estimated 20 to 35 minutes, in the size job beside the other jobs)")
