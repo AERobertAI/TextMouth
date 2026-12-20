@@ -698,6 +698,26 @@ final class SyncCenterTests: XCTestCase {
         XCTAssertEqual(world.host.appliedCount, applied)
     }
 
+    /// Leaving while the host applies a merge ends the old run there: the host hears no more of it, and the status stays the
+    /// one of a sync that is off, with no time of a last sync.
+    func testLeavingDuringAnApplyEndsTheOldRun() async throws {
+        let world = try makeWorld()
+        let center = world.center
+        center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await center.setUp(in: world.parent)
+        await center.waitUntilIdle()
+        XCTAssertNotNil(world.host.lastKept, "a run that ends tells the host")
+        let applied = world.host.appliedCount
+        world.host.lastKept = nil
+        center.applyAtNextSync()
+        world.host.pauseApply = { [weak center] in center?.stop() }
+        center.moment(.active)
+        await center.waitUntilIdle()
+        XCTAssertEqual(world.host.appliedCount, applied + 1, "the sync was left during this apply")
+        XCTAssertNil(world.host.lastKept, "the old run went on to the host")
+        XCTAssertEqual(center.status, SyncStatus(), "the old run wrote on the status")
+    }
+
     /// What a sync had read when the library stopped being fit to sync is applied by the next one, which finds nothing new.
     func testWhatWasReadAsTheLibraryStoppedSyncingIsAppliedLater() async throws {
         let world = try makeWorld()
