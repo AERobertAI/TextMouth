@@ -219,7 +219,8 @@ extension LibraryFeedsPresenter {
                 keptParts: keptParts(ofFeed: feedID, in: context),
                 noun: .of(center.listedItems(of: feedID)),
                 folderPath: center.folderPath(of: feed),
-                mode: context.library.removalPreferences.deletionMode
+                mode: context.library.removalPreferences.deletionMode,
+                syncIsOn: SyncCenter.shared.status.isOn
             ),
             confirmTitle: FeedWording.deleteFeedButton
         )

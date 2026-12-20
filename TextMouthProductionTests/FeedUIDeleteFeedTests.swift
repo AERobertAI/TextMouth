@@ -29,7 +29,8 @@ final class FeedUIDeleteFeedTests: XCTestCase {
                 keptParts: [.place, .bookmarks],
                 noun: .episode,
                 folderPath: "Podcasts/Finish It!",
-                mode: .moveToTrash
+                mode: .moveToTrash,
+                syncIsOn: false
             ),
             "The feed leaves your library, with its list of episodes and its settings. It deletes its 5 downloaded episodes "
                 + "and the places and bookmarks kept for 3 removed downloads: they go to the Trash, where you can recover them "
@@ -37,18 +38,18 @@ final class FeedUIDeleteFeedTests: XCTestCase {
                 + "To keep an episode, choose Move to Library… on its row first."
         )
         XCTAssertEqual(
-            FeedWording.deleteFeedMessage(downloads: 1, kept: 0, keptParts: [], noun: .article, folderPath: "Notes", mode: .deletePermanently),
+            FeedWording.deleteFeedMessage(downloads: 1, kept: 0, keptParts: [], noun: .article, folderPath: "Notes", mode: .deletePermanently, syncIsOn: false),
             "The feed leaves your library, with its list of articles and its settings. It deletes its downloaded article: "
                 + "it is deleted permanently and cannot be recovered. Its folder “Notes” goes too when nothing else is in it. "
                 + "To keep an article, choose Move to Library… on its row first."
         )
         XCTAssertEqual(
-            FeedWording.deleteFeedMessage(downloads: 0, kept: 1, keptParts: [.transcript], noun: .item, folderPath: nil, mode: .moveToTrash),
+            FeedWording.deleteFeedMessage(downloads: 0, kept: 1, keptParts: [.transcript], noun: .item, folderPath: nil, mode: .moveToTrash, syncIsOn: false),
             "The feed leaves your library, with its list of items and its settings. It deletes the transcript kept for "
                 + "1 removed download: it goes to the Trash, where you can recover it until the Trash is emptied."
         )
         XCTAssertEqual(
-            FeedWording.deleteFeedMessage(downloads: 0, kept: 0, keptParts: [], noun: .episode, folderPath: "", mode: .moveToTrash),
+            FeedWording.deleteFeedMessage(downloads: 0, kept: 0, keptParts: [], noun: .episode, folderPath: "", mode: .moveToTrash, syncIsOn: false),
             "The feed leaves your library, with its list of episodes and its settings."
         )
     }
@@ -209,7 +210,8 @@ final class FeedUIDeleteFeedTests: XCTestCase {
             keptParts: [],
             noun: .episode,
             folderPath: folderPath,
-            mode: harness.world.library.removalPreferences.deletionMode
+            mode: harness.world.library.removalPreferences.deletionMode,
+            syncIsOn: false
         ))
         XCTAssertNotNil(harness.world.center.store.record(of: harness.feed.id), "deleted before it was confirmed")
 

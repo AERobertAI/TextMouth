@@ -166,6 +166,9 @@ final class RemovalWordingTests: XCTestCase {
         }
     }
 
+    /// The sentence shared by book, folder and feed confirmations on both platforms.
+    private let syncWarning = "Sync is on, so what you remove here is also deleted on your other devices."
+
     /// While sync is on, the question ends by saying that the other devices
     /// delete their copies, whichever button is chosen: Remove from Library
     /// Only keeps the files on this Mac alone, and an iPhone, which has no
@@ -176,9 +179,28 @@ final class RemovalWordingTests: XCTestCase {
                 let wording = RemovalChoiceWording(books: books, movesToTrash: movesToTrash)
                 XCTAssertEqual(
                     wording.message(syncIsOn: true),
-                    wording.message(syncIsOn: false) + " Sync is on, so what you remove here is also deleted on your other devices.",
+                    wording.message(syncIsOn: false) + " " + syncWarning,
                     "\(books.count) book(s), Trash \(movesToTrash ? "on" : "off")"
                 )
+            }
+        }
+    }
+
+    /// Delete Feed reaches the other devices even if only they have downloads.
+    /// The warning follows any advice about keeping a local download (B123).
+    func testDeleteFeedNamesTheOtherDevicesOnlyWhileSyncIsOn() {
+        for mode in [RemovalMode.moveToTrash, .deletePermanently] {
+            for downloads in [0, 1] {
+                // Compare the same question with only the sync setting changed.
+                func message(syncIsOn: Bool) -> String {
+                    FeedWording.deleteFeedMessage(
+                        downloads: downloads, kept: 0, keptParts: [], noun: .episode,
+                        folderPath: "Podcasts", mode: mode, syncIsOn: syncIsOn
+                    )
+                }
+                let local = message(syncIsOn: false)
+                XCTAssertFalse(local.contains(syncWarning), local)
+                XCTAssertEqual(message(syncIsOn: true), local + " " + syncWarning, "\(mode), \(downloads) downloads")
             }
         }
     }
@@ -358,7 +380,7 @@ final class RemovalWordingTests: XCTestCase {
             XCTAssertEqual(wording.confirmationMessage(syncIsOn: false), wording.confirmationMessage)
             XCTAssertEqual(
                 wording.confirmationMessage(syncIsOn: true),
-                wording.confirmationMessage + " Sync is on, so what you remove here is also deleted on your other devices."
+                wording.confirmationMessage + " " + syncWarning
             )
         }
     }
