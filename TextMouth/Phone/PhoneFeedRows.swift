@@ -248,12 +248,13 @@ enum PhoneFeedRows {
         bookCount: (BookFolder) -> Int
     ) -> Gathered {
         let center = feedFolders.center
+        let articles = library.leadingArticles
         var gathered = Gathered()
-        gathered.feeds = LibraryFeedsSectionRows.rows(at: location, center: center)
+        gathered.feeds = LibraryFeedsSectionRows.rows(at: location, center: center, articles: articles)
         // Only the Folders view shows folders: a feed's folder whose feed the
         // Feeds section lists is left out, its row standing for it.
         gathered.folders = location.view.kind == .folders
-            ? feedFolders.folderRows(subfolders, at: location, bookCount: bookCount).shown
+            ? feedFolders.folderRows(subfolders, at: location, articles: articles, bookCount: bookCount).shown
             : []
         for folder in gathered.folders {
             if let feedID = feedFolders.feedID(inFolder: folder.id) {
@@ -271,7 +272,8 @@ enum PhoneFeedRows {
                 folderBooks: books,
                 search: "",
                 wordsPerMinute: wordsPerMinute,
-                defaultAudioSpeed: defaultAudioSpeed
+                defaultAudioSpeed: defaultAudioSpeed,
+                articles: articles
             )
             gathered.folder = FolderContents(feedID: feedID, listing: listing, summary: center.folderSummary(of: feedID, now: Date()))
         }

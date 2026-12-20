@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthFeeds
 
 /// Feeds on the iPhone's Library (FR53, phase F1): the Feeds section's rows, a
@@ -509,5 +510,25 @@ final class PhoneFeedRowsTests: XCTestCase {
         world.library.library.books.append(book)
         world.center.store.updateItem(itemID, of: feed.id) { $0.state = .downloaded(bookID: book.id) }
         return book
+    }
+}
+
+extension PhoneFeedRowsTests {
+    /// Feed titles and undownloaded episodes pass through the same choice.
+    func testLeadingArticlesInFeedAndItemLabels() async throws {
+        let world = try FeedTestWorld(self, label: "PhoneFeedArticles")
+        let feed = try await subscribe(world, title: "The Tactile Atlas", path: "/atlas.xml")
+        let store = TextMouthRuntime.current.preferences
+        preservePreferences([LeadingArticles.preference.key], in: store)
+        LeadingArticles.preference.write(.ignoredWhenTypingAndSorting, to: store)
+        let rows = PhoneLibraryFixture.rows(of: world.library)
+        let row = try XCTUnwrap(rows.sections.flatMap(\.rows).first { $0.id == .feed(feed.id) })
+        XCTAssertEqual(row.title, "Tactile Atlas, The")
+        XCTAssertTrue(row.label.hasPrefix("Tactile Atlas, The,"), row.label)
+        let path = try XCTUnwrap(world.library.feedFolderPath(forFolderID: feed.folderID))
+        rows.show(LibraryLocation(category: .folders, folderPath: path))
+        let episode = try XCTUnwrap(rows.sections.flatMap(\.rows).first)
+        XCTAssertEqual(episode.title, "map you can touch, A")
+        XCTAssertTrue(episode.label.hasPrefix("map you can touch, A,"), episode.label)
     }
 }

@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Small libraries for the iPhone Library's tests, held in memory: nothing is
 /// read from or written to a disk, and no book is ever opened.
@@ -560,5 +561,37 @@ final class PhoneLibraryRowsTests: XCTestCase {
         let drained = expectation(description: "the main queue ran")
         DispatchQueue.main.async { drained.fulfill() } // lint-ok: one block, so fulfilled once
         wait(for: [drained], timeout: 5)
+    }
+}
+
+extension PhoneLibraryRowsTests {
+    /// The rebuilt list and search speak and file exactly what they show.
+    /// Authors keep their initial even when titles break an author tie.
+    func testLeadingArticlesReachTheIndexSpokenTitlesSearchAndTies() throws {
+        let store = TextMouthRuntime.current.preferences
+        preservePreferences([LeadingArticles.preference.key], in: store)
+        LeadingArticles.preference.write(.ignoredWhenTyping, to: store)
+        var german = PhoneLibraryFixture.book("Die Verwandlung")
+        german.epubLanguage = "de"
+        let hobbit = PhoneLibraryFixture.book("The Hobbit")
+        let books = (1...29).map { PhoneLibraryFixture.book("Ivanhoe \($0)") }
+        let model = PhoneLibraryFixture.model(books: books + [german, hobbit])
+        let rows = PhoneLibraryFixture.rows(of: model)
+        XCTAssertEqual(rows.sections.compactMap(\.indexLabel), ["D", "I", "T"])
+        LeadingArticles.preference.write(.ignoredWhenTypingAndSorting, to: store)
+        rows.rebuild()
+        XCTAssertEqual(rows.sections.compactMap(\.indexLabel), ["H", "I", "V"])
+        let first = try XCTUnwrap(rows.sections.flatMap(\.rows).first)
+        XCTAssertEqual(first.title, "Hobbit, The")
+        XCTAssertTrue(first.label.hasPrefix("Hobbit, The,"), first.label)
+        XCTAssertEqual(rows.sections.flatMap(\.rows).last?.title, "Verwandlung, Die")
+        model.library.folderSortSettings[""] = FolderSortSetting(sortField: .author, sortAscending: true)
+        rows.rebuild()
+        XCTAssertEqual(rows.sections.compactMap(\.indexLabel), ["O"])
+        XCTAssertEqual(rows.rowIDs.first, .book(hobbit.id))
+        XCTAssertEqual(rows.rowIDs.last, .book(german.id))
+        rows.search(for: "hobbit, the")
+        XCTAssertEqual(rows.rowIDs, [.book(hobbit.id)])
+        XCTAssertEqual(model.library.books.last?.title, "The Hobbit")
     }
 }

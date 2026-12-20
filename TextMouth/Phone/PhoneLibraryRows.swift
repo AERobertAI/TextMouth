@@ -387,6 +387,8 @@ final class PhoneLibraryRows: ObservableObject {
     /// What a list holds, gathered from the library before any row's words
     /// are made, so a change can be compared cheaply first.
     private struct Contents {
+        /// One choice for the whole list, including the section index.
+        let articles: LeadingArticles
         /// The folders listed.
         var folders: [BookFolder] = []
         /// The books listed, in order.
@@ -414,9 +416,13 @@ final class PhoneLibraryRows: ObservableObject {
                 folders: folders.map { Signature.FolderEntry(path: $0.fullPath, name: $0.name) },
                 feeds: feeds.signature,
                 books: books.map {
-                    Signature.BookEntry(id: $0.id, title: $0.title, author: $0.author, inReadingList: inReadingList.contains($0.id))
+                    Signature.BookEntry(
+                        id: $0.id, title: $0.title, author: $0.author,
+                        language: articles.sortsWithoutArticles ? $0.epubLanguage : nil,
+                        inReadingList: inReadingList.contains($0.id)
+                    )
                 },
-                sortField: sortField,
+                articles: articles, sortField: sortField,
                 note: note
             )
         }
@@ -436,12 +442,14 @@ final class PhoneLibraryRows: ObservableObject {
             let id: UUID
             let title: String
             let author: String
+            let language: String?
             let inReadingList: Bool
         }
         let folders: [FolderEntry]
         /// What the feeds on the screen say (FR53).
         let feeds: [String]
         let books: [BookEntry]
+        let articles: LeadingArticles
         let sortField: LibrarySortField
         let note: PhoneRowNote?
         var folderCounts: [Int] = []
@@ -450,7 +458,7 @@ final class PhoneLibraryRows: ObservableObject {
     /// What the list holds now: the search's results across the library, or
     /// the location's folders and books.
     private func gather() -> (contents: Contents, signature: Signature) {
-        var contents = Contents()
+        var contents = Contents(articles: library.leadingArticles)
         contents.inReadingList = Set(library.readingList.bookIDs)
         if isSearching {
             gatherSearch(into: &contents)
@@ -598,7 +606,9 @@ final class PhoneLibraryRows: ObservableObject {
         // The books' heading, then a heading for each letter. A List can't
         // nest sections, so the heading stands as a section of its own.
         sections.append(PhoneLibrarySection(id: "books", header: header, indexLabel: nil, rows: []))
-        for (number, run) in PhoneLibrarySections.letterRuns(of: contents.books, sortedBy: contents.sortField).enumerated() {
+        for (number, run) in PhoneLibrarySections.letterRuns(
+            of: contents.books, sortedBy: contents.sortField, articles: contents.articles
+        ).enumerated() {
             sections.append(PhoneLibrarySection(
                 id: "letter-\(number)-\(run.letter)",
                 header: run.letter,
@@ -667,8 +677,9 @@ final class PhoneLibraryRows: ObservableObject {
         // "Transcribed", or "Transcribing" while its audio is transcribed (DR27), said by the Mac's own row after any
         // cloud note, and shown.
         let transcriptionNote = transcribedBooks.note(for: book.id)
+        let shownTitle = library.rowTitle(of: book, articles: contents.articles)
         let macRow = BookRow(
-            book: book,
+            book: book, shownTitle: shownTitle,
             isOpenInWindow: library.openBookIDs.contains(book.id),
             wpm: wordsPerMinute(),
             defaultAudioSpeed: defaultAudioSpeed(),
@@ -687,7 +698,7 @@ final class PhoneLibraryRows: ObservableObject {
             label: isKept == true
                 ? SentenceWording.commaJoined([macRow.rowAccessibilityLabel, SyncWording.keptState])
                 : macRow.rowAccessibilityLabel,
-            title: book.title,
+            title: shownTitle ?? book.title,
             // What the label says of the cloud and, for a book from a web address, of its loading (FR69), shown too.
             detail: [book.author, progress, cloudState?.visibleNote, transcriptionNote?.text, WebSourceWording.rowNote(for: book)]
                 .compactMap { $0 }.joined(separator: ", "),
