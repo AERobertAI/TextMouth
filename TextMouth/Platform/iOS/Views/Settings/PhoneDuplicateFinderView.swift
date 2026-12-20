@@ -27,6 +27,8 @@ struct PhoneDuplicateFinderView: View {
     @State private var pressed = Target.scan
     /// VoiceOver's focus, set only as the question closes.
     @AccessibilityFocusState private var focus: Target?
+    /// The list's scroller, kept for the return of focus, which is asked for outside its builder.
+    @State private var scroller: ScrollViewProxy?
     /// Closes the sheet.
     @Environment(\.dismiss) private var dismiss
 
@@ -54,30 +56,42 @@ struct PhoneDuplicateFinderView: View {
         let selected = finder.selectedBooks
         let deletion = RemovalWording(.deletePermanently, books: selected)
         NavigationStack {
-            Form {
-                Section {
-                    criteria
-                } header: {
-                    heading(Words.criteriaHeading)
-                }
-                Section {
-                    results
-                    if !finder.scanResults.isEmpty {
-                        PhoneActionButton(title: deletion.selectionButtonTitle, role: .destructive) { ask(from: .delete) }
-                            .accessibilityLabel(deletion.selectionAccessibilityLabel)
-                            .accessibilityFocused($focus, equals: .delete)
-                            .disabled(selected.isEmpty)
-                    }
-                }
-                ForEach(finder.scanResults) { group in
+            ScrollViewReader { proxy in
+                Form {
                     Section {
-                        ForEach(group.books) { book in
-                            row(book, deletion: selected.isEmpty ? nil : deletion)
-                        }
+                        criteria
                     } header: {
-                        heading(AudioEditorWording.labeled(group.matchDescription, group.matchKey))
+                        heading(Words.criteriaHeading)
+                    }
+                    Section {
+                        results
+                        if !finder.scanResults.isEmpty {
+                            PhoneActionButton(title: deletion.selectionButtonTitle, role: .destructive) { ask(from: .delete) }
+                                .accessibilityLabel(deletion.selectionAccessibilityLabel)
+                                .accessibilityFocused($focus, equals: .delete)
+                                .disabled(selected.isEmpty)
+                                .id(Target.delete)
+                        }
+                    }
+                    ForEach(finder.scanResults) { group in
+                        Section {
+                            ForEach(group.books) { book in
+                                PhoneDuplicateBookRow(
+                                    found: book,
+                                    library: library,
+                                    isSelected: DuplicateGroupList.selectionBinding(for: book.id, in: $finder.selectedForRemoval),
+                                    deletion: selected.isEmpty ? nil : deletion,
+                                    ask: { ask(from: .book(book.id)) }
+                                )
+                                .accessibilityFocused($focus, equals: .book(book.id))
+                                .id(Target.book(book.id))
+                            }
+                        } header: {
+                            heading(AudioEditorWording.labeled(group.matchDescription, group.matchKey))
+                        }
                     }
                 }
+                .onAppear { scroller = proxy }
             }
             .navigationTitle(Words.sheetTitle)
             .navigationBarTitleDisplayMode(.inline)
@@ -125,6 +139,7 @@ struct PhoneDuplicateFinderView: View {
         .accessibilityHint(Words.scanHint)
         .accessibilityFocused($focus, equals: .scan)
         .disabled(!finder.canScan)
+        .id(Target.scan)
     }
 
     /// What the last removal did, and what the scan found, or that there has
@@ -139,31 +154,6 @@ struct PhoneDuplicateFinderView: View {
         Text(finder.hasScanned ? Words.scanResult(groupCount: finder.scanResults.count) : Words.notScannedYet)
             .phonePrimaryText()
             .phoneWholeWords()
-    }
-
-    /// The row of `found`, one book of a group: a switch that selects it,
-    /// with `deletion`'s command as an action while any book is selected. It
-    /// says the book as the library holds it now, and not as the scan found
-    /// it, since one that plays on moves on.
-    private func row(_ found: Book, deletion: RemovalWording?) -> some View {
-        let book = library.livePositions.applied(to: library.bookByID(found.id) ?? found)
-        let label = Words.phoneBookLabel(
-            book,
-            isInReadingList: library.isInReadingList(book.id),
-            isOpen: library.openBookIDs.contains(book.id),
-            cloudState: BookCloudStates.shared.listedState(of: book.id)
-        )
-        return Toggle(isOn: DuplicateGroupList.selectionBinding(for: book.id, in: $finder.selectedForRemoval)) {
-            Text(label)
-                .phonePrimaryText()
-                .phoneWholeWords()
-        }
-        .accessibilityLabel(label)
-        .accessibilityHint(Words.phoneSelectionHint)
-        .voiceOverActions([deletion].compactMap { $0 }.map { deletion in
-            VoiceOverAction(deletion.selectionAccessibilityLabel) { ask(from: .book(book.id)) }
-        })
-        .accessibilityFocused($focus, equals: .book(book.id))
     }
 
     /// A section's heading, which VoiceOver's Headings rotor moves by.
@@ -223,8 +213,55 @@ struct PhoneDuplicateFinderView: View {
     }
 
     /// Asks VoiceOver's focus back to the control that asked, or to what took
-    /// its place.
+    /// its place. The groups above a row can go with the deletion, which
+    /// leaves that row above the screen, where VoiceOver doesn't follow a
+    /// request (B104 measured it in the Headings sheet). So the list is
+    /// scrolled to the row first, a tenth of a second on, when it should hold
+    /// its new rows (not measured). Focus is still asked for before what was
+    /// done is said.
     private func returnFocus() {
-        PhoneListFocus.focus(pressed, state: $focus)
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(0.1))
+            guard let scroller else { return }
+            PhoneListFocus.focus(pressed, proxy: scroller, state: $focus)
+        }
+    }
+}
+
+/// One book of a group in the iPhone's Find Duplicate Books: a switch that
+/// selects it, with the delete button's command as an action while any book
+/// is selected. It says the book as the library holds it now, and not as the
+/// scan found it, since one that plays on moves on. It is a view of its own,
+/// so that its words are worked out only once it is drawn.
+private struct PhoneDuplicateBookRow: View {
+    /// The book, as the scan found it.
+    let found: Book
+    /// The library that holds it, observed by the screen.
+    let library: LibraryViewModel
+    /// Whether the book is selected.
+    let isSelected: Binding<Bool>
+    /// The delete button's words, or nil while no book is selected.
+    let deletion: RemovalWording?
+    /// Asks before deleting the selected books.
+    let ask: () -> Void
+
+    var body: some View {
+        let book = library.livePositions.applied(to: library.bookByID(found.id) ?? found)
+        let label = DuplicateFinderWording.phoneBookLabel(
+            book,
+            isInReadingList: library.isInReadingList(book.id),
+            isOpen: library.openBookIDs.contains(book.id),
+            cloudState: BookCloudStates.shared.listedState(of: book.id)
+        )
+        Toggle(isOn: isSelected) {
+            Text(label)
+                .phonePrimaryText()
+                .phoneWholeWords()
+        }
+        .accessibilityLabel(label)
+        .accessibilityHint(DuplicateFinderWording.phoneSelectionHint)
+        .voiceOverActions([deletion].compactMap { $0 }.map { deletion in
+            VoiceOverAction(deletion.selectionAccessibilityLabel, perform: ask)
+        })
     }
 }
