@@ -38,11 +38,23 @@ A new arrival replaces the preceding one in that place.
   A gesture that VoiceOver handles itself may leave only a landing for the app to see.
 
 ## What each app adds as VoiceOver lands
-<!-- id: voiceover-arrival-by-app; keys: B104, VoiceOverLanding, text field, marked control, 1 updated item, Play, systemFocusOnArrival; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Platform/iOS/Views/VoiceOverFocus+iOS.swift -->
+<!-- id: voiceover-arrival-by-app; keys: B104, VoiceOverLanding, text field, keyboard, window beneath, 1 updated item, Play, systemFocusOnArrival; src: TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Platform/iOS/Views/VoiceOverFocus+iOS.swift, TextMouth/Services/KeyboardShortcutManager.swift -->
 
-On the Mac, a marked text field takes the keyboard as it comes into its window, with VoiceOver on or off.
+On the Mac, a marked control that takes the keyboard gets it 0.5 seconds after VoiceOver has landed on it.
+VoiceOver drops what it was about to say when the keyboard moves while it is still arriving.
+In the focus bench, Bookmarks and Search in Book were silent in all 80 openings in which the keyboard moved 0.1 to 0.15 seconds after the sheet came.
+A move 0.1 seconds after the landing cut off a deleted bookmark's next row in 5 of 10, which VoiceOver then said again from its start.
+A key or click before then gives the control the keyboard at once.
+The shortcut monitor asks for this before it reads a key, so a letter typed as the sheet opens goes into the field, not to a shortcut of the window beneath.
+If the listener moves VoiceOver elsewhere first, the keyboard stays where it is.
+With VoiceOver off, the keyboard comes 0.15 seconds after the control.
+A view gives its own way to take the keyboard, such as setting its focus state, and a marked view without one takes it through AppKit.
+On the iPhone the same closure runs 0.15 seconds after the control appears, as the shared views always did.
 A field that has the keyboard keeps it, since taking it again would select what was typed.
 SwiftUI puts a text field's accessibility identifier on the field's cell, and AppKit puts a control's on the control, so `VoiceOverLanding` looks for the mark on both.
+
+When VoiceOver is seen in the window beneath a sheet, each of that sheet's requests first tells VoiceOver which window it is in, as does any second request of an arrival.
+Opened with VoiceOver on another control than Play, Headings and the Sleep Timer had VoiceOver land on the book's window first, and then came to their control in 2 of 16 openings; told, in 16 of 16.
 
 On the Mac, only a reader in front asks for Play, and only once VoiceOver has landed in its window.
 In the focus bench on GitHub's Macs, VoiceOver followed all 305 requests made after its own landing and none of the 17 made before it.

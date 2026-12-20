@@ -99,6 +99,8 @@ Older versions hide caption books and can undo changes you sync, such as deletin
 
 - When you open a window or sheet, VoiceOver should go just once to the control you need, such as Play when you open a book.
   If VoiceOver gets there on its own, TextMouth leaves it there.
+- On the Mac, a sheet that puts you in a field or a list, such as Search in Book or Bookmarks, now lets VoiceOver say where you are before the keyboard goes there.
+  If you start typing at once, the field still gets every letter.
 - On the Mac, closing Headings or the Sleep Timer brings VoiceOver back to where it was in the [reader](reader-windows.md).
   If that control has gone, VoiceOver goes to Play.
 
