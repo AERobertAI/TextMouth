@@ -347,15 +347,16 @@ actor SyncEngine {
 
         // A mass removal is not a person's: index recovery or a wrong folder empties the library, or the
         // feeds (FR56), at once. Books and feeds are each measured against their own number.
-        var heldBooks = massRemoval(in: changes) { if case .book(_, .presence) = $0 { return true } else { return false } }
+        // A batch held at an earlier record waits for its own answer, and isn't counted again: it would take every
+        // removal made after it for a part of it.
+        let waiting = Set(requests.filter(\.held).map { SyncKey.book($0.book, .presence) }.filter { requested[$0] != nil })
+        var heldBooks = massRemoval(in: changes.filter { !waiting.contains($0.key) }) {
+            if case .book(_, .presence) = $0 { return true } else { return false }
+        }
         // Only requests the listener made can protect a local absence
         // from re-addition. Never hide a book missing through index loss.
-        for request in requests {
-            let key = SyncKey.book(request.book, .presence)
-            guard requested[key] != nil else { continue }
-            if request.held, !confirmedKeys.contains(key) { heldBooks.insert(key) }
-            if heldBooks.contains(key) { try local.hold(request) }
-        }
+        heldBooks.formUnion(waiting.subtracting(confirmedKeys))
+        for request in requests where heldBooks.contains(.book(request.book, .presence)) { try local.hold(request) }
         heldBookIDs = Set(heldBooks.intersection(requested.keys).compactMap(\.bookID))
         let heldFeeds = massRemoval(in: changes) { if case .feed(_, .presence) = $0 { return true } else { return false } }
         heldKeys = heldBooks.union(heldFeeds)

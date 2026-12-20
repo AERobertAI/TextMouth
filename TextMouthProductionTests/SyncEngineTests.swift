@@ -490,6 +490,32 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertTrue(merge.addedBookIDs.isEmpty)
     }
 
+    /// While a batch waits for its answer, one book removed later is no part of it, and goes on every device as ever.
+    func testOneRemovalIsSentWhileABatchIsHeld() async throws {
+        let files = local(try makeSandboxDirectory("sync-removal-beside-held"), "a")
+        let engine = try SyncEngine(local: files, identity: identity())
+        let batch = (0...SyncEngine.massRemovalLimit).map { _ in SyncTestFixtures.book() }
+        let one = SyncTestFixtures.book(), kept = SyncTestFixtures.book()
+        var library = SyncTestFixtures.library(books: batch + [one, kept])
+        try await engine.record(library: library, removalIDs: [])
+        for book in batch {
+            try files.removing(book.id, at: Date()) {}
+            library.removeBook(id: book.id)
+        }
+        let held = try await engine.record(library: library, removalIDs: files.removalIDs())
+        XCTAssertEqual(held.heldRemovals, batch.count)
+
+        try files.removing(one.id, at: Date()) {}
+        library.removeBook(id: one.id)
+        let next = try await engine.record(library: library, removalIDs: files.removalIDs())
+        XCTAssertEqual(next.heldRemovals, batch.count)
+        let registers = files.loadRegisters()
+        XCTAssertEqual(registers.entries[.book(one.id, .presence)]?.value, .null)
+        for book in batch + [kept] {
+            XCTAssertEqual(registers.entries[.book(book.id, .presence)]?.value, .bool(true))
+        }
+    }
+
     /// A mass removal, as index recovery makes, is held back and reported, not sent.
     func testAMassRemovalIsHeldBack() async throws {
         let sandbox = try makeSandboxDirectory("sync-engine-mass")
