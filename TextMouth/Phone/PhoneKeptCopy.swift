@@ -13,6 +13,9 @@ struct PhoneKeptCopy: Identifiable, Sendable {
     let id: URL
     let kind: Kind
     let date: Date
+    /// Spoken and shown on the row and in its question, including the
+    /// number when two copies would otherwise sound exactly alike.
+    private(set) var label: String
     private let identity: ContentFileIdentity
     var bytes: Int64 { identity.byteCount }
 
@@ -22,7 +25,7 @@ struct PhoneKeptCopy: Identifiable, Sendable {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withYear, .withMonth, .withDay, .withTime, .withTimeZone]
         let names = try FileManager.default.contentsOfDirectory(atPath: package.path)
-        return names.filter(PackageFileNames.isKeptCopy).compactMap { name -> Self? in
+        var rows = names.filter(PackageFileNames.isKeptCopy).compactMap { name -> Self? in
             let url = package.appendingPathComponent(name, isDirectory: false)
             guard let identity = regularFile(url) else { return nil }
             let kind: Kind
@@ -34,8 +37,21 @@ struct PhoneKeptCopy: Identifiable, Sendable {
             let stamp = name.components(separatedBy: PackageFileNames.keptTextCopyMarker).dropFirst().first
             let parsed = kind == .download ? nil : stamp.flatMap { formatter.date(from: String($0.prefix(16))) }
             let date = parsed ?? Date(timeIntervalSince1970: Double(identity.modificationTimeNanoseconds) / 1e9)
-            return Self(id: url, kind: kind, date: date, identity: identity)
-        }.sorted { $0.date == $1.date ? $0.id.path < $1.id.path : $0.date > $1.date }
+            let label = KeptCopyWording.label(kind: kind, date: date, bytes: identity.byteCount)
+            return Self(id: url, kind: kind, date: date, label: label, identity: identity)
+        }.sorted {
+            if $0.date != $1.date { return $0.date > $1.date }
+            // Same-second retries have numeric suffixes, newest last on disk.
+            return $0.id.lastPathComponent.compare($1.id.lastPathComponent, options: .numeric) == .orderedDescending
+        }
+        // Rounded sizes and times can coincide, even for different files.
+        // Number the matching rows before offering any destructive action.
+        for group in Dictionary(grouping: rows.indices, by: { rows[$0].label }).values where group.count > 1 {
+            for (offset, index) in group.enumerated() {
+                rows[index].label = SentenceWording.commaJoined([(offset + 1).interfaceFormatted(), rows[index].label])
+            }
+        }
+        return rows
     }
 
     /// After a question or share sheet closes, follow the chosen file
@@ -243,14 +259,14 @@ enum KeptCopyWording {
     }
 
     /// The whole row, also spoken in the deletion question.
-    static func label(_ copy: PhoneKeptCopy) -> String {
-        SentenceWording.commaJoined([name(copy.kind), copy.date.interfaceFormatted(date: .abbreviated, time: .standard),
-                                     ImportProgressWording.size(copy.bytes)])
+    static func label(kind: PhoneKeptCopy.Kind, date: Date, bytes: Int64) -> String {
+        SentenceWording.commaJoined([name(kind), date.interfaceFormatted(date: .abbreviated, time: .standard),
+                                     ImportProgressWording.size(bytes)])
     }
 
     /// Name the same file the listener chose.
     static func deleteQuestion(_ copy: PhoneKeptCopy) -> String {
-        RemovalText.question(RemovalMode.deletePermanently.spokenLabel(label(copy)))
+        RemovalText.question(RemovalMode.deletePermanently.spokenLabel(copy.label))
     }
 
     static var noUndo: String {

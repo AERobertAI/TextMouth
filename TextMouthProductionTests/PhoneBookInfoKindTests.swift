@@ -106,7 +106,7 @@ extension PhoneBookInfoKindTests {
             XCTAssertEqual(copy.kind, expected[copy.id.lastPathComponent])
             XCTAssertEqual(copy.bytes, 5)
             let question = KeptCopyWording.deleteQuestion(copy)
-            XCTAssertTrue(question.contains(KeptCopyWording.label(copy)), question)
+            XCTAssertTrue(question.contains(copy.label), question)
             XCTAssertTrue(question.contains("permanently"), question)
             XCTAssertEqual(KeptCopyWording.noUndo, "You can't undo this.")
             XCTAssertFalse(question.contains(copy.id.lastPathComponent))
@@ -120,6 +120,24 @@ extension PhoneBookInfoKindTests {
             } else {
                 XCTAssertThrowsError(try copy.text(in: folder))
             }
+        }
+    }
+
+    /// Equal sizes within one second must not produce indistinguishable
+    /// delete questions, and retry ten is newer than retry two.
+    func testSameSecondCopiesHaveDistinctNamesAndQuestions() throws {
+        let folder = try makeSandboxDirectory("Kept Names")
+        let prefix = "content.md.edited-20261024T123012Z"
+        let names = [prefix + "-10", prefix + "-2", prefix]
+        for (number, name) in names.enumerated() {
+            try Data(String(number).utf8).write(to: folder.appendingPathComponent(name))
+        }
+        let rows = try PhoneKeptCopy.list(in: folder)
+        XCTAssertEqual(rows.map(\.id.lastPathComponent), names)
+        XCTAssertEqual(Set(rows.map(\.label)).count, 3)
+        XCTAssertEqual(Set(rows.map(KeptCopyWording.deleteQuestion)).count, 3)
+        for row in rows {
+            XCTAssertTrue(KeptCopyWording.deleteQuestion(row).contains(row.label))
         }
     }
 

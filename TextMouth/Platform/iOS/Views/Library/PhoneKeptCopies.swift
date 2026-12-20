@@ -73,7 +73,7 @@ private struct PhoneKeptCopies: View {
     private struct Question {
         let copy: PhoneKeptCopy
         let deleting: Bool
-        var title: String { deleting ? Words.deleteQuestion(copy) : Words.label(copy) }
+        var title: String { deleting ? Words.deleteQuestion(copy) : copy.label }
     }
 
     var body: some View {
@@ -83,9 +83,9 @@ private struct PhoneKeptCopies: View {
                     if working { ProgressView().accessibilityLabel(PhoneAppWording.loading) }
                     ForEach(copies) { copy in
                         Menu { actions(copy) } label: {
-                            Text(Words.label(copy)).phonePrimaryText().phoneWholeWords()
+                            Text(copy.label).phonePrimaryText().phoneWholeWords()
                         }
-                        .accessibilityLabel(Words.label(copy))
+                        .accessibilityLabel(copy.label)
                         .accessibilityActions { actions(copy) }
                         .accessibilityFocused($focus, equals: .copy(copy.id))
                         .id(Target.copy(copy.id))
@@ -187,7 +187,7 @@ private struct PhoneKeptCopies: View {
                     try await OffMainWork.runThrowing {
                         try StorageBoundary.shared.perform(.contentAnalysis) { _ in try copy.delete(in: current.tmbDirectory) }
                     }
-                    result = LibraryViewsSettingsWording.deleted(name: Words.label(copy))
+                    result = LibraryViewsSettingsWording.deleted(name: copy.label)
                 } catch { message = Words.unavailable }
             } else {
                 switch await PhoneBookTextEditing.shared.putBack(copy, for: current, in: library) {
@@ -205,7 +205,7 @@ private struct PhoneKeptCopies: View {
         guard !working else { return }
         working = true
         pressed = copy.id
-        let name = Words.label(copy) + " - " + book.title
+        let name = copy.label + " - " + book.title
         let package = book.tmbDirectory
         Task {
             defer { working = false }
