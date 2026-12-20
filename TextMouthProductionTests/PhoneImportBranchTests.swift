@@ -154,7 +154,7 @@ final class PhoneImportBranchTests: XCTestCase {
         XCTAssertTrue(try Self.iOSBranch(after: quarterStart, in: source).contains("guard !isBookPlaying() else { return }"))
         let quarter = try XCTUnwrap(source.components(separatedBy: quarterStart).last?.components(separatedBy: "\n    }\n").first)
         XCTAssertTrue(quarter.contains("Self.announceUnasked("))
-        XCTAssertTrue(source.contains("VoiceOverAnnouncer.announce(words, priority: unaskedPriority)"))
+        XCTAssertTrue(source.contains("VoiceOverAnnouncer.announceProgress(words, priority: unaskedPriority)"))
         let isAwaited = "let isAwaited = ranLong || state.isCancelling || chapterNaming != nil"
         XCTAssertTrue(try Self.iOSBranch(after: isAwaited, in: source).contains("let saysOneBookAtOnce = true"))
         // The Mac's lines, in their #else branches.
