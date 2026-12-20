@@ -575893,162 +575893,6 @@
         }
       }
     },
-    "phoneRow.removalMessage.permanently" : {
-      "comment" : "First sentence of the message of the iPhone's question before a book is removed: nothing is kept on this iPhone.",
-      "extractionState" : "stale",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "يحذف الكتاب وملفاته نهائيًا من هذا الـ iPhone."
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "বইটি ও এর ফাইলগুলো এই iPhone থেকে স্থায়ীভাবে মুছে ফেলে।"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Löscht das Buch und seine Dateien endgültig von diesem iPhone."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permanently deletes the book and its files from this iPhone."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Elimina de forma permanente el libro y sus archivos de este iPhone."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "کتاب و فایل‌هایش را برای همیشه از این iPhone حذف می‌کند."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Supprime définitivement le livre et ses fichiers de cet iPhone."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "מוחק לצמיתות את הספר ואת הקבצים שלו מה-iPhone הזה."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "पुस्तक और उसकी फ़ाइलें इस iPhone से हमेशा के लिए मिटा देता है।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Menghapus buku beserta file-nya dari iPhone ini secara permanen."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Elimina definitivamente il libro e i suoi file da questo iPhone."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "このブックとそのファイルを、この iPhone から完全に削除します。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "이 iPhone에서 책과 그 파일을 영구적으로 삭제합니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Verwijdert het boek en de bijbehorende bestanden definitief van deze iPhone."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Trwale usuwa książkę i jej pliki z tego urządzenia iPhone."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Exclui permanentemente o livro e seus arquivos deste iPhone."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Безвозвратно удаляет книгу и её файлы с этого iPhone."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Raderar boken och dess filer permanent från den här iPhone."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ลบหนังสือและไฟล์ของหนังสือออกจาก iPhone เครื่องนี้อย่างถาวร"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Kitabı ve dosyalarını bu iPhone'dan kalıcı olarak siler."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Остаточно видаляє книгу та її файли з цього iPhone."
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "کتاب اور اس کی فائلیں اس iPhone سے مستقل طور پر حذف کر دیتا ہے۔"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Xóa vĩnh viễn sách và các tệp của sách khỏi iPhone này."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "从此 iPhone 永久删除图书及其文件。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "從這部 iPhone 永久刪除這本書及其檔案。"
-          }
-        }
-      }
-    },
     "phoneRow.removalMessage.synced.one" : {
       "comment" : "Last sentence of the message of the iPhone's question before one book is deleted, while TextMouth keeps the iPhone's and the Mac's libraries the same (sync): the Mac loses the book as well.",
       "extractionState" : "manual",
@@ -642848,7 +642692,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "हाल ही में कोई किताब डिलीट नहीं की गई है।"
+            "value" : "हाल ही में कोई किताब नहीं मिटाई गई है।"
           }
         },
         "id" : {
@@ -643004,7 +642848,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "सभी को स्थायी रूप से डिलीट करें"
+            "value" : "सभी को स्थायी रूप से मिटाएँ"
           }
         },
         "id" : {
@@ -643160,7 +643004,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "सब डिलीट करें"
+            "value" : "सब मिटाएँ"
           }
         },
         "id" : {
@@ -643472,7 +643316,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“सब डिलीट करें” से फ़ोल्डर और उसके सबफ़ोल्डर स्थायी रूप से डिलीट हो जाते हैं।"
+            "value" : "“सब मिटाएँ” से फ़ोल्डर और उसके सबफ़ोल्डर स्थायी रूप से मिट जाते हैं।"
           }
         },
         "id" : {
@@ -643628,7 +643472,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "जब तक मैं इन्हें डिलीट न करूँ"
+            "value" : "जब तक मैं इन्हें न मिटाऊँ"
           }
         },
         "id" : {
@@ -643940,7 +643784,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "आप %@ तक “हाल ही में डिलीट की गईं” से किताबें वापस पा सकते हैं। उनकी फ़ाइलें अब भी जगह लेती हैं।"
+            "value" : "आप %@ तक “हाल ही में मिटाई गईं” से किताबें वापस पा सकते हैं। उनकी फ़ाइलें अब भी जगह लेती हैं।"
           }
         },
         "id" : {
@@ -644252,7 +644096,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%@ को “हाल ही में डिलीट की गईं” में ले जाया गया।"
+            "value" : "%@ को “हाल ही में मिटाई गईं” में ले जाया गया।"
           }
         },
         "id" : {
@@ -645032,7 +644876,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "हाल ही में डिलीट की गईं"
+            "value" : "हाल ही में मिटाई गईं"
           }
         },
         "id" : {
@@ -645188,7 +645032,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "किताबें “हाल ही में डिलीट की गईं” में तब तक रहती हैं जब तक आप उन्हें वापस नहीं पाते या स्थायी रूप से डिलीट नहीं करते। उनकी फ़ाइलें अब भी जगह लेती हैं।"
+            "value" : "किताबें “हाल ही में मिटाई गईं” में तब तक रहती हैं जब तक आप उन्हें वापस नहीं पाते या स्थायी रूप से नहीं मिटाते। उनकी फ़ाइलें अब भी जगह लेती हैं।"
           }
         },
         "id" : {
