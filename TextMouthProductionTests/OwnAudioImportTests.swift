@@ -695,10 +695,12 @@ final class OwnAudioImportTests: XCTestCase {
         let hybrid = try copySample("wv/hybrid16.wv", alone: true)
         let lossy = try FileImportService.importChosenFile(from: hybrid, toFolder: "", observer: nil)
         importedPackages.append(lossy.book.tmbDirectory)
-        XCTAssertEqual(lossy.notice, PhoneImportWording.missingCorrection("hybrid16.wv"))
-        XCTAssertTrue(lossy.notice?.contains("hybrid16.wvc") == true)
-        XCTAssertTrue(lossy.notice?.contains("AAC") == true)
-        XCTAssertTrue(lossy.notice?.contains("Apple Lossless") == true)
+        // A lossy recording cannot tell us whether a correction was ever made.
+        XCTAssertEqual(
+            lossy.notice,
+            "“hybrid16.wv” is a lossy recording, so it was imported as AAC. "
+                + "If you also have “hybrid16.wvc”, you can get Apple Lossless: choose both files together or use Import Folder…"
+        )
         let ordinary = try copySample("wv/stereo16.wv")
         let lossless = try FileImportService.importChosenFile(from: ordinary, toFolder: "", observer: nil)
         importedPackages.append(lossless.book.tmbDirectory)

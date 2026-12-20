@@ -179,8 +179,8 @@ enum PhoneImportWording {
     /// Only a lossy WavPack decode needs this advice.
     static func missingCorrection(_ file: String) -> String {
         let folder = AddToLibraryChoice.importFolder.title
-        // Translators: %1$@ is the WavPack audio file, %2$@ its missing correction file, %3$@ the Import Folder… command.
-        return InterfaceText.line("phoneImport.missingCorrection", "“\(file)” was imported as AAC because “\(OwnAudioWording.companionName(of: file))” was missing. For Apple Lossless, choose both files together or use \(folder)")
+        // Translators: %1$@ is a lossy WavPack recording. %2$@ is the name of its correction file if one was made. The ellipsis in %3$@ (Import Folder…) ends the sentence.
+        return InterfaceText.line("phoneImport.missingCorrection", "“\(file)” is a lossy recording, so it was imported as AAC. If you also have “\(OwnAudioWording.companionName(of: file))”, you can get Apple Lossless: choose both files together or use \(folder)")
     }
 
     /// A refusal's subject: the name in quotation marks, or "This file"

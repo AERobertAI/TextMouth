@@ -569858,157 +569858,157 @@
       }
     },
     "phoneImport.missingCorrection" : {
-      "comment" : "%1$@ is the WavPack audio file, %2$@ its missing correction file, %3$@ the Import Folder… command.",
+      "comment" : "%1$@ is a lossy WavPack recording. %2$@ is the name of its correction file if one was made. The ellipsis in %3$@ (Import Folder…) ends the sentence.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "استُورد «%@» بتنسيق AAC لغياب «%@». للحصول على Apple Lossless، اختر الملفين معًا أو استخدم %@"
+            "value" : "«%@» تسجيل مضغوط مع فقدان بعض البيانات، لذا استُورد بتنسيق AAC. إذا كان لديك أيضًا «%@»، فيمكنك الحصول على تنسيق Apple Lossless باختيار الملفين معًا أو باستخدام الأمر %@"
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” AAC হিসেবে আমদানি করা হয়েছে কারণ “%@” পাওয়া যায়নি। Apple Lossless পেতে দুটি ফাইল একসঙ্গে বেছে নিন অথবা %@ ব্যবহার করুন।"
+            "value" : "“%@” রেকর্ডিংটি কম্প্রেস করার সময় কিছু তথ্য হারিয়েছে, তাই এটি AAC হিসেবে আমদানি করা হয়েছে। আপনার কাছে “%@” ফাইলটিও থাকলে Apple Lossless পেতে দুটি ফাইল একসঙ্গে বেছে নিন অথবা ব্যবহার করুন %@"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "„%@“ wurde als AAC importiert, weil „%@“ fehlte. Für Apple Lossless wähle beide Dateien zusammen aus oder verwende „%@“."
+            "value" : "„%@“ ist eine verlustbehaftete Aufnahme und wurde deshalb als AAC importiert. Wenn du auch „%@“ hast, kannst du Apple Lossless erhalten. Wähle dazu beide Dateien zusammen aus oder verwende %@"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“%@” was imported as AAC because “%@” was missing. For Apple Lossless, choose both files together or use %@"
+            "value" : "“%@” is a lossy recording, so it was imported as AAC. If you also have “%@”, you can get Apple Lossless: choose both files together or use %@"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Se importó «%@» en formato AAC porque faltaba «%@». Para usar Apple Lossless, selecciona ambos archivos juntos o usa %@"
+            "value" : "«%@» es una grabación con pérdida de calidad, por lo que se importó como AAC. Si también tienes «%@», puedes obtener Apple Lossless al seleccionar ambos archivos juntos o usar %@"
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "«%@» با قالب AAC وارد شد چون «%@» موجود نبود. برای Apple Lossless هر دو فایل را با هم انتخاب کنید یا از %@ استفاده کنید."
+            "value" : "«%@» با افت کیفیت فشرده شده است و به همین دلیل با فرمت AAC وارد شد. اگر «%@» را هم دارید، برای دریافت Apple Lossless هر دو فایل را با هم انتخاب کنید یا از این فرمان استفاده کنید: %@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "« %@ » a été importé au format AAC, car « %@ » manquait. Pour obtenir le format Apple Lossless, sélectionnez les deux fichiers ensemble ou utilisez %@"
+            "value" : "« %@ » est un enregistrement compressé avec perte, donc il a été importé au format AAC. Si vous avez aussi « %@ », vous pouvez obtenir le format Apple Lossless en sélectionnant les deux fichiers ensemble ou en utilisant la commande %@"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "״%@״ יובא כ־AAC כי ״%@״ היה חסר. כדי לקבל Apple Lossless, יש לבחור את שני הקבצים יחד או להשתמש בפקודה %@"
+            "value" : "ההקלטה ״%@״ נדחסה עם אובדן נתונים, ולכן יובאה כ־AAC. אם יש לך גם את ״%@״, אפשר לקבל Apple Lossless בבחירת שני הקבצים יחד או בשימוש בפקודה %@"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” को AAC के रूप में इंपोर्ट किया गया क्योंकि “%@” नहीं मिली। Apple Lossless के लिए दोनों फ़ाइलें साथ चुनें या %@ का उपयोग करें।"
+            "value" : "“%@” को कंप्रेस करने पर कुछ डेटा खो गया था, इसलिए इसे AAC के रूप में इंपोर्ट किया गया। अगर आपके पास “%@” भी है, तो Apple Lossless पाने के लिए दोनों फ़ाइलें एक साथ चुनें या इस कमांड का उपयोग करें: %@"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” diimpor sebagai AAC karena “%@” tidak ditemukan. Untuk Apple Lossless, pilih kedua file sekaligus atau gunakan %@"
+            "value" : "“%@” adalah rekaman dengan kompresi lossy, sehingga diimpor sebagai AAC. Jika Anda juga memiliki “%@”, Anda bisa mendapatkan Apple Lossless dengan memilih kedua file sekaligus atau menggunakan %@"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” è stato importato in formato AAC perché mancava “%@”. Per Apple Lossless, seleziona entrambi i file insieme o usa %@"
+            "value" : "“%@” è una registrazione compressa con perdita di qualità, quindi è stata importata in formato AAC. Se hai anche “%@”, puoi ottenere il formato Apple Lossless selezionando entrambi i file insieme o usando %@"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "「%2$@」がないため、「%1$@」をAACで読み込みました。Apple Losslessで読み込むには、両方のファイルを一緒に選択するか、「%3$@」を使ってください。"
+            "value" : "「%@」は非可逆圧縮の録音なので、AACで読み込みました。「%@」もある場合は、両方のファイルを一緒に選択するか、「%@」を使うとApple Losslessで読み込めます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "‘%2$@’ 파일이 없어 ‘%1$@’ 파일을 AAC로 가져왔습니다. Apple Lossless로 가져오려면 두 파일을 함께 선택하거나 ‘%3$@’을(를) 사용하십시오."
+            "value" : "‘%@’은(는) 손실 압축된 녹음이므로 AAC로 가져왔습니다. ‘%@’도 있는 경우 두 파일을 함께 선택하거나 ‘%@’ 명령을 사용하면 Apple Lossless로 가져올 수 있습니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "‘%@’ is als AAC geïmporteerd omdat ‘%@’ ontbrak. Selecteer voor Apple Lossless beide bestanden tegelijk of gebruik ‘%@’."
+            "value" : "‘%@’ is een opname met kwaliteitsverlies en is daarom als AAC geïmporteerd. Als je ook ‘%@’ hebt, kun je Apple Lossless krijgen door beide bestanden tegelijk te selecteren of de volgende opdracht te gebruiken: %@"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Zaimportowano „%@” jako AAC, ponieważ brakowało pliku „%@”. Aby uzyskać format Apple Lossless, wybierz oba pliki razem lub użyj polecenia %@"
+            "value" : "Nagranie „%@” skompresowano stratnie, dlatego zaimportowano je w formacie AAC. Jeśli masz też plik „%@”, możesz uzyskać format Apple Lossless. Wybierz oba pliki razem lub użyj polecenia %@"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” foi importado como AAC porque “%@” estava ausente. Para usar Apple Lossless, selecione os dois arquivos juntos ou use %@"
+            "value" : "“%@” é uma gravação com perda de qualidade, por isso foi importada como AAC. Se você também tiver “%@”, poderá obter o formato Apple Lossless selecionando os dois arquivos juntos ou usando %@"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Файл «%@» импортирован в формате AAC, так как не найден файл «%@». Для Apple Lossless выберите оба файла вместе или используйте команду «%@»."
+            "value" : "Запись «%@» сжата с потерями, поэтому она импортирована в формате AAC. Если у вас есть и файл «%@», для импорта в формате Apple Lossless выберите оба файла вместе или используйте команду %@"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "”%@” importerades som AAC eftersom ”%@” saknades. För Apple Lossless väljer du båda filerna tillsammans eller använder %@"
+            "value" : "”%@” är en inspelning med förstörande komprimering och importerades därför som AAC. Om du även har ”%@” kan du få Apple Lossless genom att välja båda filerna samtidigt eller använda %@"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "นำเข้า “%@” เป็น AAC เนื่องจากไม่พบ “%@” หากต้องการ Apple Lossless ให้เลือกทั้งสองไฟล์พร้อมกันหรือใช้ %@"
+            "value" : "“%@” เป็นไฟล์บันทึกเสียงที่บีบอัดแบบสูญเสียข้อมูล จึงนำเข้าเป็น AAC หากคุณมี “%@” ด้วย คุณสามารถนำเข้าเป็น Apple Lossless ได้โดยเลือกทั้งสองไฟล์พร้อมกันหรือใช้ %@"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%2$@” eksik olduğu için “%1$@” AAC olarak içe aktarıldı. Apple Lossless için iki dosyayı birlikte seçin veya %3$@ komutunu kullanın."
+            "value" : "“%@” kayıplı sıkıştırılmış bir kayıt olduğu için AAC olarak içe aktarıldı. Elinizde “%@” da varsa Apple Lossless biçiminde içe aktarmak için iki dosyayı birlikte seçin veya şu komutu kullanın: %@"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Файл «%@» імпортовано у форматі AAC, бо немає файлу «%@». Для Apple Lossless виберіть обидва файли разом або скористайтеся командою «%@»."
+            "value" : "Запис «%@» стиснуто з втратами, тому його імпортовано у форматі AAC. Якщо у вас також є файл «%@», для імпорту у форматі Apple Lossless виберіть обидва файли разом або скористайтеся командою %@"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "”%@“ کو AAC کے طور پر درآمد کیا گیا کیونکہ ”%@“ موجود نہیں تھی۔ Apple Lossless کے لیے دونوں فائلیں ایک ساتھ منتخب کریں یا %@ استعمال کریں۔"
+            "value" : "”%@“ کی کمپریشن میں کچھ ڈیٹا ضائع ہوا تھا، اس لیے یہ ریکارڈنگ AAC کے طور پر درآمد کی گئی۔ اگر آپ کے پاس ”%@“ بھی ہے تو Apple Lossless حاصل کرنے کے لیے دونوں فائلیں ایک ساتھ منتخب کریں یا یہ کمانڈ استعمال کریں: %@"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Đã nhập “%@” ở định dạng AAC vì thiếu “%@”. Để dùng Apple Lossless, hãy chọn cả hai tệp cùng lúc hoặc dùng %@"
+            "value" : "“%@” là bản ghi nén có mất dữ liệu nên đã được nhập ở định dạng AAC. Nếu bạn cũng có “%@”, bạn có thể nhập ở định dạng Apple Lossless bằng cách chọn cả hai tệp cùng lúc hoặc dùng %@"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "由于缺少“%2$@”，已将“%1$@”导入为 AAC。要使用 Apple Lossless，请同时选择这两个文件或使用“%3$@”。"
+            "value" : "“%@”是有损压缩的录音，因此已按 AAC 格式导入。如果你还有“%@”，可以同时选择这两个文件或使用“%@”来以 Apple Lossless 格式导入。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "由於缺少「%2$@」，已將「%1$@」輸入為 AAC。若要使用 Apple Lossless，請同時選取這兩個檔案或使用「%3$@」。"
+            "value" : "「%@」是失真壓縮的錄音，因此已用 AAC 格式輸入。如果你也有「%@」，可以同時選取這兩個檔案或使用「%@」來以 Apple Lossless 格式輸入。"
           }
         }
       }
