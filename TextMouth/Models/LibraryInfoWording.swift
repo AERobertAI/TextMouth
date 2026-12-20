@@ -628,8 +628,9 @@ enum TextEncodingWording {
     /// or a save no edit took, either kept as Replace Existing keeps it
     /// (`ImportDecisionWording.replacingKeepsTextSentence`).
     static var keptTextNote: String {
+        if ThisDevice.isPhone { return KeptCopyWording.keeps }
         // Translators: Text of Speak Info, Book Information's braille code and text encoding rows, and the re-read alerts. What a re-read does to text TextMouth did not write, said only for a book whose content.md holds such text: an edit made with Edit Text, or a save no edit took, either kept as Replace Existing keeps it (ImportDecisionWording.replacingKeepsTextSentence).
-        InterfaceText.line("textEncoding.keptTextNote", "An edit of its text is kept beside the new reading, as a copy in the book's package.")
+        return InterfaceText.line("textEncoding.keptTextNote", "An edit of its text is kept beside the new reading, as a copy in the book's package.")
     }
     /// What a re-read does to Edit Text, said only for a book being edited:
     /// the session ends with the re-read, whose new text it never watched
