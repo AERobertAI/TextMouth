@@ -147,6 +147,37 @@ final class EditedTextTravelTests: XCTestCase {
         XCTAssertEqual(try text(of: book), before)
     }
 
+    /// A save arrives after the traveling text lands, just as the read
+    /// that would accept it is refused. Neither rollback nor removal of
+    /// a first reading may take that save with it (B124).
+    @MainActor
+    func testAnInterveningSaveSurvivesARollbackAndAFirstReading() async throws {
+        let world = try makeIntegrationWorld("Traveling text rollback")
+        let read = try importMarkdown(Self.original, named: "Pilot schedule.md", into: world)
+        let fetched = try world.bookFromAnotherDevice(named: "Pilot roster", fileText: Self.original)
+        let earlier = try text(of: read)
+        let incoming = Data(Self.edited.utf8)
+        let later = Data(Self.otherEdit.utf8)
+        for book in [read, fetched] {
+            let cache = MarkdownCacheService.cacheURL(for: book)
+            try EditedTextTravel.write(EditedTextEnvelope(takenAt: Date(), digest: "x", text: Self.edited), in: book.tmbDirectory)
+            let access = MaintenanceFileAccess(isDataless: { _ in false }, refusesRead: { url in
+                guard url == cache, (try? Data(contentsOf: url)) == incoming else { return false }
+                try? later.write(to: cache, options: .atomic)
+                return true
+            })
+            let outcome = await OffMainWork.run { EditedTextTravel.reconcile(book, access: access) }
+            guard case .waits = outcome else { return XCTFail("The read of the incoming edit was not refused") }
+            XCTAssertEqual(try Data(contentsOf: cache), later)
+            let copies = LibraryIndexQuarantine.existingCopies(of: cache, marker: TextMouthPaths.keptTextCopyMarker)
+            if book.id == read.id {
+                XCTAssertEqual(try Data(contentsOf: XCTUnwrap(copies.first)), Data(earlier.utf8))
+            } else {
+                XCTAssertTrue(copies.isEmpty, "there was no earlier reading to keep")
+            }
+        }
+    }
+
     /// A drop leaves this device's text as it is; an edit made after the drop is written to travel again.
     @MainActor
     func testADropLeavesTheTextAndALaterEditTravelsAgain() async throws {

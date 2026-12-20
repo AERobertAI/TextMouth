@@ -393,7 +393,7 @@ struct PackageFileBeforeInstall {
 
     /// Whether the file's state before the install is known, so it can be
     /// put back.
-    private var isKept: Bool {
+    var isKept: Bool {
         if case .unkept = state { return false }
         return true
     }
