@@ -38,16 +38,24 @@ final class PhoneImportWordingTests: XCTestCase {
         let downloads = FeedDownloadProgress()
         let copy = PhoneImportCopyRun.Status(name: "Emma", isDownloading: true)
         var importing = true
+        var waits = FeedDownloadWaits()
+        var refreshes = 0
 
         // Simulate both actions, without ever speaking to a device.
         func requestBoth() {
             for command in [PhoneProgressCommand.speakImport, .speakDownload] {
-                command.announceAfterMenu(importing: { importing }, copying: { copy }, progress: progress, downloads: downloads)
+                command.announceAfterMenu(importing: { importing }, copying: { copy }, progress: progress) {
+                    refreshes += 1
+                    // A change of waiting items alone need not publish progress.
+                    if !waits.isEmpty { downloads.update(queued: [], waits: waits) }
+                    return downloads.spokenStatus()
+                }
             }
         }
         downloads.update(queued: [100], waits: FeedDownloadWaits())
         requestBoth()
         XCTAssertTrue(heard.isEmpty)
+        XCTAssertEqual(refreshes, 0)
         let running = downloads.state.spokenStatus(at: Date())
         pending.forEach { $0() }
         pending.removeAll()
@@ -55,11 +63,17 @@ final class PhoneImportWordingTests: XCTestCase {
         importing = false
         downloads.update(queued: [], waits: FeedDownloadWaits())
         pending.forEach { $0() }
+        pending.removeAll()
+        requestBoth()
+        waits.room = 2
+        pending.forEach { $0() }
+        XCTAssertEqual(refreshes, 3)
         XCTAssertEqual(heard.map(\.message), [
             "Importing Books: Downloading “Emma”.", running,
             "No import is under way.", "No feed download is under way.",
+            "No import is under way.", FeedDownloadProgressWording.noneUnderWay(waits: waits),
         ])
-        XCTAssertEqual(heard.map(\.priority), [.low, .low, .low, .low])
+        XCTAssertEqual(heard.map(\.priority), Array(repeating: .low, count: 6))
     }
 
     // MARK: - Names

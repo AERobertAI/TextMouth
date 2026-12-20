@@ -73,7 +73,9 @@ extension PhoneProgressCommand {
             importing: { PhoneImportCopier.shared.isUnderWay },
             copying: { PhoneImportCopier.shared.copyStatus },
             progress: library.importProgress,
-            downloads: library.feedDownloadProgress
+            // A feed may have disappeared or stopped waiting for room
+            // since the last progress event. Refresh as the Mac command does.
+            downloadStatus: { library.feeds.downloads.spokenProgress() }
         )
     }
 }

@@ -219,7 +219,7 @@ enum PhoneProgressCommand: Hashable {
         importing: @escaping @MainActor () -> Bool,
         copying: @escaping @MainActor () -> PhoneImportCopyRun.Status?,
         progress: ImportProgress,
-        downloads: FeedDownloadProgress
+        downloadStatus: @escaping @MainActor () -> String
     ) {
         PhoneAnnouncer.schedule(VoiceOverAnnouncer.afterSheetDelay) {
             let words: String
@@ -229,7 +229,7 @@ enum PhoneProgressCommand: Hashable {
                     ? PhoneImportWording.cardSummary(copying: copying(), state: progress.state, at: Date())
                     : ImportProgressWording.noImportUnderWay
             case .speakDownload:
-                words = downloads.spokenStatus()
+                words = downloadStatus()
             }
             VoiceOverAnnouncer.announce(words, priority: .low)
         }
