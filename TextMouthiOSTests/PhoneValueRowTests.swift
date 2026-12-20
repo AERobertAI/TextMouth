@@ -18,6 +18,31 @@ import XCTest
 @MainActor
 final class PhoneValueRowTests: XCTestCase {
 
+    /// Use the actual list action without ever delivering onDismiss. Losing
+    /// the presenter must not lose an edit, even when nil means Library Root.
+    func testChoosingWritesBeforeDismissalAndNeverReplaysAnOldSelection() {
+        let folder = UUID()
+        var selected: UUID? = folder
+        var writes = 0
+        let picker = ChoicePicker(
+            "Folder", selection: Binding(get: { selected }, set: { selected = $0; writes += 1 }),
+            choices: LibraryFolderChoice.options([LibraryFolderChoice(id: folder, path: "Talks")], selected: folder)
+        )
+        let list = picker.phoneRow.list
+        XCTAssertEqual(list.selected, .some(folder))
+        // Another writer selects Root while the list is up. A redraw marks
+        // that value. Choosing the old folder explicitly must still take.
+        selected = nil
+        XCTAssertEqual(picker.phoneRow.list.selected, .some(nil))
+        XCTAssertEqual(writes, 0)
+        list.onChoose(folder)
+        XCTAssertEqual(selected, folder)
+        XCTAssertEqual(writes, 1)
+        picker.phoneRow.list.onChoose(nil)
+        XCTAssertNil(selected)
+        XCTAssertEqual(writes, 2)
+    }
+
     // MARK: - Fixtures
 
     /// A narrow phone's row, in points: a Form's rows are inset from the

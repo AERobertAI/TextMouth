@@ -62,6 +62,9 @@ struct ChoicePicker<Value: Hashable>: View {
     /// A condition speaks its whole test while showing just the kind.
     let spokenValue: String?
 
+    /// A re-read must wait until the list is gone to present its question.
+    private var asksForConfirmation = false
+
     /// A list with explicit identities, including the Library Root's nil ID.
     init(_ label: String, selection: Binding<Value>, choices: [LabeledChoice<Value>], spokenValue: String? = nil) {
         self.label = label
@@ -71,16 +74,28 @@ struct ChoicePicker<Value: Hashable>: View {
     }
 
     /// Most menus list an enum's cases in their declared order.
-    init(_ label: String, selection: Binding<Value>, values: [Value], named name: (Value) -> String) {
+    init(
+        _ label: String, selection: Binding<Value>, values: [Value],
+        asksForConfirmation: Bool = false, named name: (Value) -> String
+    ) {
         self.init(label, selection: selection, choices: values.map { LabeledChoice(id: $0, label: name($0)) })
+        self.asksForConfirmation = asksForConfirmation
     }
 
+    #if os(iOS)
     /// An optional value of nil can be a real selection, unlike no selection.
+    var phoneRow: PhoneChoiceRow<Value> {
+        PhoneChoiceRow(
+            title: label, choices: choices, selected: .some(selection.wrappedValue), spokenValue: spokenValue,
+            waitsForDismissal: asksForConfirmation
+        ) { selection.wrappedValue = $0 }
+    }
+    #endif
+
+    /// Only the phone presents a separate list.
     var body: some View {
         #if os(iOS)
-        PhoneChoiceRow(
-            title: label, choices: choices, selected: .some(selection.wrappedValue), spokenValue: spokenValue
-        ) { selection.wrappedValue = $0 }
+        phoneRow
         #else
         Picker(label, selection: selection) {
             ForEach(choices) { choice in

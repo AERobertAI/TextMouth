@@ -228,7 +228,7 @@ struct LibraryViewEditorSheet: View {
     @ViewBuilder
     private var addCondition: some View {
         #if os(iOS)
-        PhoneChoiceRow(title: Wording.addCondition, choices: conditionChoices, selected: nil) { kind in
+        PhoneChoiceRow(title: Wording.addCondition, choices: conditionChoices, selected: nil, waitsForDismissal: true) { kind in
             guard let added = model.addCondition(kind) else { return }
             let words = Self.conditionValue(added, folders: folders)
             let number = model.conditions.count
