@@ -21,6 +21,23 @@ import ZIPFoundation
 @MainActor
 final class TranscriptPairingTests: XCTestCase {
 
+    /// Finding one track ends the caption scan before the remaining
+    /// tracks are visited or the import sorts any names.
+    func testCaptionFolderScanStopsAtItsFirstTrack() throws {
+        let folder = try makeSandboxDirectory("CaptionScan")
+        for name in ["01.mp3", "02.mp3", "03.mp3"] {
+            try Data().write(to: folder.appendingPathComponent(name))
+        }
+        var visited = 0
+        let files = try AudioBookParser.regularFiles(in: folder, unless: { file in
+            visited += 1
+            return file.pathExtension == "mp3"
+        }) { _ in true }
+        XCTAssertTrue(files.isEmpty)
+        XCTAssertEqual(visited, 1)
+        XCTAssertTrue(TranscriptPairing.standaloneBooks(in: folder).isEmpty)
+    }
+
     // MARK: - Beside the One File Imported
 
     /// The WebVTT sample beside its tone becomes the tone's transcript: the

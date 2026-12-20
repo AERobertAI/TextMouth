@@ -134,9 +134,13 @@ package enum AudioBookParser {
     /// files, Finder's `__MACOSX` folder, and symbolic links inside the
     /// folder are passed over; the folder itself may be a link, which is read
     /// as the folder it leads to (`resolvingALinkedFolder(_:)`).
+    /// - Parameter excludesAll: Stop at the first regular file that rules
+    ///   out the entire selection, returning nothing without sorting.
     /// - Throws: `AudioParseError.noAudioFiles` when the folder cannot be
     ///   walked at all, or the error the walk met.
-    package static func regularFiles(in directory: URL, accepting accepts: (URL) -> Bool) throws -> [URL] {
+    package static func regularFiles(
+        in directory: URL, unless excludesAll: (URL) -> Bool = { _ in false }, accepting accepts: (URL) -> Bool
+    ) throws -> [URL] {
         let keys: Set<URLResourceKey> = [.isRegularFileKey, .isDirectoryKey]
         var enumerationError: Error?
         guard let enumerator = FileManager.default.enumerator(
@@ -157,6 +161,7 @@ package enum AudioBookParser {
             // metadata folder alone (`skipFinderMetadataFolder`).
             if enumerator.skipFinderMetadataFolder(file, isDirectory: values.isDirectory) { continue }
             guard values.isRegularFile == true else { continue }
+            if excludesAll(file) { return [] }
             if accepts(file) { files.append(file) }
         }
         if let enumerationError { throw enumerationError }
