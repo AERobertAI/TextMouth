@@ -16,6 +16,40 @@ import XCTest
 /// A failed order prints the whole order found.
 final class ScreenOrderUITests: TextMouthUITestCase {
 
+    /// A choice replaces the value controls under Condition 1. The editor
+    /// must keep its other unsaved edits and read the updated test as a whole.
+    func testViewEditorKeepsTheDraftAcrossChoiceSheets() throws {
+        let app = try launch(sendingTheBook: false)
+        openSettings(in: app)
+        try pressInSettings("Views", until: app.buttons["New View…"], in: app)
+        let editor = app.navigationBars["New View"]
+        tap(app.buttons["New View…"], until: editor, in: app, what: "New View…")
+
+        /// A navigation bar with the row's title distinguishes the list
+        /// from a pop-up. Wait for the presenter to finish dismissing it.
+        func choose(_ value: String, from row: String) {
+            let bar = app.navigationBars[row]
+            tap(app.buttons[row], until: bar, in: app, what: row)
+            let option = app.buttons[value]
+            XCTAssertTrue(option.appears(within: Self.patience))
+            option.tap()
+            XCTAssertTrue(bar.waitForNonExistence(timeout: Self.patience))
+            XCTAssertTrue(editor.appears(within: Self.patience))
+        }
+
+        choose("Any Condition", from: "Match")
+        choose("Format", from: "Add Condition")
+        XCTAssertTrue(app.buttons["Condition 1 format"].appears(within: Self.patience))
+        choose("Reading State", from: "Condition 1")
+        choose("Finished", from: "Condition 1 reading state")
+        XCTAssertFalse(app.buttons["Condition 1 format"].exists)
+        XCTAssertEqual(app.buttons["Match"].value as? String, "Any Condition")
+        XCTAssertEqual(app.buttons["Condition 1"].value as? String, "reading state is Finished")
+        XCTAssertEqual(app.buttons["Condition 1 reading state"].value as? String, "Finished")
+        editor.buttons["Cancel"].tap()
+        XCTAssertTrue(app.alerts["Discard your changes?"].appears(within: Self.patience))
+    }
+
     // MARK: - Add to Library
 
     /// The Add to Library sheet reads its title, Cancel, "Open Book…" with the

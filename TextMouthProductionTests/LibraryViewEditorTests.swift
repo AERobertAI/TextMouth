@@ -468,6 +468,75 @@ extension LibraryViewEditorTests {
 }
 
 extension LibraryViewEditorTests {
+    /// Use the editor's binding, including after a change of kind. A stale
+    /// choice for a removed row must never land on the next condition.
+    @MainActor
+    func testChoiceListsKeepTheDraftAndItsIdentity() throws {
+        let model = LibraryViewEditorModel()
+        let opening = model.inputs
+        model.name = "Saved for later"
+        let first = try XCTUnwrap(model.addCondition(.format))
+        let other = try XCTUnwrap(model.addCondition(.inReadingList))
+        let folder = LibraryFolderChoice(id: UUID(), path: "Talks")
+        let sheet = LibraryViewEditorSheet(model: model, folders: [folder], count: { "" }, onCancel: {}, onSave: {})
+        let draft = sheet.binding(for: first.id)
+        draft.format.wrappedValue = .pdf
+        draft.isNegated.wrappedValue = true
+        draft.kind.wrappedValue = .folder
+        draft.folderID.wrappedValue = folder.id
+        XCTAssertEqual(model.filter.conditions.first?.test, .folder(id: folder.id, includingSubfolders: true))
+        draft.kind.wrappedValue = .readingState
+        draft.readingState.wrappedValue = .finished
+        XCTAssertEqual(model.filter.conditions.first, LibraryViewCondition(test: .readingState(.finished), isNegated: true))
+        draft.kind.wrappedValue = .format
+        XCTAssertEqual(model.filter.conditions.first?.test, .format(.pdf))
+        XCTAssertEqual(model.conditions.map(\.id), [first.id, other.id])
+        XCTAssertEqual(model.name, "Saved for later")
+        XCTAssertTrue(model.needsDiscardConfirmation(since: opening))
+        model.removeCondition(first.id)
+        draft.kind.wrappedValue = .folder
+        XCTAssertEqual(model.conditions, [other])
+    }
+
+    /// Library Root is a selectable nil, and an absent folder stays
+    /// selected by ID without adding a duplicate when it returns.
+    func testFolderOptionsIncludeOnlyTheSelectedMissingFolder() {
+        let folders = ["Talks", "Talks/Travel"].map { LibraryFolderChoice(id: UUID(), path: $0) }
+        let missing = UUID()
+        let choices = LibraryFolderChoice.options(folders, selected: missing)
+        XCTAssertEqual(choices.map(\.id), [nil] + folders.map { Optional($0.id) } + [missing])
+        XCTAssertEqual(choices.map(\.label), ["Library Root", "Talks", "Talks/Travel", "a folder no longer in the library"])
+        for selected in [nil, folders.last?.id] {
+            XCTAssertEqual(LibraryFolderChoice.options(folders, selected: selected).map(\.id), choices.dropLast().map(\.id))
+        }
+    }
+
+    /// The view definition keeps Match and Chosen By. The listener's
+    /// sort is stored separately, with manual order always ascending.
+    @MainActor
+    func testEditorChoicesSurviveReopening() {
+        let model = LibraryViewEditorModel()
+        model.limitIsOn = true
+        for match in LibraryViewMatch.allCases {
+            model.match = match
+            for order in LibraryViewLimit.Order.allCases {
+                model.limitChosenBy = order
+                let reopened = LibraryViewEditorModel(editing: model.definition(), sort: .defaultSort)
+                XCTAssertEqual(reopened.match, match)
+                XCTAssertEqual(reopened.limitChosenBy, order)
+            }
+        }
+        for field in LibrarySortField.allCases {
+            model.sortField = field
+            for ascending in [false, true] {
+                model.sortAscending = ascending
+                let sort = model.sortSetting(from: .defaultSort)
+                XCTAssertEqual(sort.sortField, field)
+                XCTAssertEqual(sort.sortAscending, field == .manual || ascending)
+            }
+        }
+    }
+
     /// Hear the whole test again without stepping through every control.
     @MainActor
     func testPhoneConditionValueTracksFolderRelationAndReadingState() {
