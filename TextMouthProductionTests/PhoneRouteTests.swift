@@ -152,3 +152,37 @@ extension PhoneRouteTests {
         XCTAssertFalse(history.canGoForward)
     }
 }
+
+extension PhoneRouteTests {
+    /// A delayed arrival must not follow the reader or refer to a
+    /// replacement. A renamed or moved destination is no longer offered.
+    @MainActor
+    func testArrivalEndsWithTheVisitAndForwardNeedsTheOriginalPath() {
+        let folder = BookFolder(name: "Shelf")
+        let library = PhoneLibraryFixture.model(books: [], folders: [folder])
+        let history = PhoneFolderHistory()
+        history.observeFolders(in: library)
+        let path: [PhoneRoute] = [.folder(path: folder.fullPath)]
+        history.followStack(from: [], to: path)
+        let arrival = history.arrivalIsCurrent(at: folder.fullPath)
+        XCTAssertTrue(arrival())
+        history.followStack(from: path, to: path + [.reader])
+        XCTAssertFalse(arrival())
+        history.followStack(from: path + [.reader], to: path)
+        XCTAssertFalse(arrival())
+        let returned = history.arrivalIsCurrent(at: folder.fullPath)
+        library.library.folders = [BookFolder(name: folder.name)]
+        XCTAssertFalse(returned())
+        history.followStack(from: path, to: [])
+        var changed = folder
+        changed.name = "Renamed"
+        library.library.folders = [changed]
+        XCTAssertNil(history.forwardID)
+        changed = folder
+        changed.parentPath = "Moved"
+        library.library.folders = [changed]
+        XCTAssertNil(history.forwardID)
+        library.library.folders = [folder]
+        XCTAssertEqual(history.forwardID, folder.id)
+    }
+}

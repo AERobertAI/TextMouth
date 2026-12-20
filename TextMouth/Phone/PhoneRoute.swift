@@ -59,6 +59,22 @@ final class PhoneFolderHistory: FolderNavigationHistory {
     /// One identity per recorded visit, including nil for the root.
     private var visited: [UUID?] = [nil]
 
+    /// A reader visit ends an arrival announcement even when returning
+    /// to exactly the same path. It does not change Forward history.
+    private var screen = UUID()
+
+    /// Check the visit and folder again after a push settles and before
+    /// any retry. Returning to the same path starts another visit.
+    @MainActor
+    func arrivalIsCurrent(at path: String) -> @MainActor () -> Bool {
+        let arrival = screen
+        return { [weak self] in
+            guard let self, self.screen == arrival, self.currentPath == path,
+                  self.visited.indices.contains(self.index), let id = self.visited[self.index] else { return false }
+            return self.folders.contains { $0.id == id && $0.fullPath == path }
+        }
+    }
+
     /// A removed folder must hide Forward even when the current view
     /// lists no folders and its book rows have not changed.
     @Published private(set) var folders: [BookFolder] = []
@@ -73,6 +89,8 @@ final class PhoneFolderHistory: FolderNavigationHistory {
     /// levels, and an escape dismissing a folder all change the same path.
     /// Settings, the reader and Search Library are never folder visits.
     func followStack(from old: [PhoneRoute], to new: [PhoneRoute]) {
+        guard old != new else { return }
+        screen = UUID()
         let shared = zip(old, new).prefix { $0 == $1 }.count
         for route in old.dropFirst(shared).reversed() {
             if case .folder = route, let path = goBack() {

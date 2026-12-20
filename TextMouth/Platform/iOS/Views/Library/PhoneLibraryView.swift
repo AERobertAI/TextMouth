@@ -239,7 +239,7 @@ struct PhoneLibraryView: View {
         // On return, arrive() reads the latest definition and sort together.
         .onReceive(LibraryViewDefinitionStore.shared.$list.dropFirst()) { list in
             guard model.path.isEmpty, !isFolderScreen else { return }
-            if let words = rows.followViews(in: list, opening: false) { PhoneAnnouncer.say(words) }
+            followViews(in: list, opening: false)
         }
         // Published delivers the new path before model.path changes.
         .onReceive(model.$path.removeDuplicates().dropFirst()) { path in
@@ -827,13 +827,21 @@ struct PhoneLibraryView: View {
         searchFieldFocused = false
     }
 
+    /// A fallback after deletion is worth repeating only while the
+    /// replacement view is still on screen.
+    private func followViews(in list: LibraryViewDefinitionList, opening: Bool) {
+        guard let words = rows.followViews(in: list, opening: opening) else { return }
+        let shown = rows.location
+        PhoneAnnouncer.sayResult(words) { [weak rows, weak model] in
+            model?.path.isEmpty == true && rows?.location == shown
+        }
+    }
+
     /// On arrival and on every return: the rows built afresh; a folder says
     /// its words once; a return sends focus to the row left, or to the row
     /// now in its place, or the Continue row.
     private func arrive() {
-        if let words = rows.followViews(in: LibraryViewDefinitionStore.shared.list, opening: !hasAppeared) {
-            PhoneAnnouncer.say(words)
-        }
+        followViews(in: LibraryViewDefinitionStore.shared.list, opening: !hasAppeared)
 
         guard hasAppeared else {
             hasAppeared = true
@@ -844,9 +852,10 @@ struct PhoneLibraryView: View {
                     in: library.library,
                     feedFolders: LibraryFeedFolders.shared
                 )
-                DispatchQueue.main.asyncAfter(deadline: .now() + PhoneListFocus.settleDelay) {
-                    PhoneAnnouncer.say(words)
-                }
+                PhoneAnnouncer.sayResult(
+                    words, after: PhoneListFocus.settleDelay + PhoneAnnouncer.delay,
+                    isCurrent: folderHistory.arrivalIsCurrent(at: rows.location.folderPath)
+                )
             }
             return
         }
