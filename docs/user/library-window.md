@@ -24,25 +24,34 @@ Part of [TextMouth's documentation](../../README.md).
   VoiceOver calls Edit "Enter edit mode", with the hint "Enters edit mode, for selecting several books to move or remove."
   After you go Back from a folder, Go Forward returns to it while the same folder is still in the same place under the same name.
   With a keyboard, Command-] goes forward and Command-[ goes back.
-- In Edit Mode you select several books.
-  Double tap a book to check it; VoiceOver reads a checked book as selected, with no tap to open it until you leave.
-  Or choose Select, the action after Book Info, on a book's row, which enters Edit Mode with that book checked.
-  Folders and feeds can't be checked, and a row offers only its information actions meanwhile.
-  The button is then "Exit edit mode", and its value counts: "Edit mode, 2 of 40 books selected".
-- The bottom bar then has Select All (Deselect All once all are checked), the sort button, Move, and Book Actions, whose value is the same count.
-  Book Actions has the [Reading List commands](library-reading-list.md#adding-and-removing-books) and a command to remove the selection, as in "Remove 2 books from the library".
-  With only feed items, you hear a command such as "Delete 2 downloads".
-  It always asks first and names books and downloads separately.
-  Move opens the folder sheet and counts only library books, as in "Move 2 books to folder".
+### Edit Mode on the iPhone
+<!-- id: library-edit-mode-iphone; keys: Edit Mode, select several books, Select All, Book Actions, Export 2 Books…, Download Now, checks; src: TextMouth/Platform/iOS/Views/Library/PhoneLibraryEditBar.swift, TextMouth/Phone/PhoneLibraryEdit.swift -->
+
+In Edit Mode you select several books.
+Double tap a book to check it; VoiceOver reads a checked book as selected, with no tap to open it until you leave.
+Or choose Select, the action after Book Info, on a book's row, which enters Edit Mode with that book checked.
+Folders and feeds can't be checked, and a row offers only its information actions meanwhile.
+The button is then "Exit edit mode", and its value counts: "Edit mode, 2 of 40 books selected".
+
+The bottom bar then has Select All (Deselect All once all are checked), the sort button, Move, and Book Actions, whose value is the same count.
+
+- Move opens the folder sheet and counts only library books, as in "Move 2 books to folder".
   Episodes and articles stay in their feeds, and VoiceOver says which stayed.
   With only downloads checked, Move explains this without opening the sheet.
   If someone removes, replaces, moves or renames the destination folder while you choose, the move stops.
-  Each command says what it did, and refuses with "The library changed.
+- Book Actions has, in this order:
+  - the [Reading List commands](library-reading-list.md#adding-and-removing-books);
+  - Export, as in "Export 2 Books…", with [a folder for each book](exporting-on-iphone.md#several-books-and-share); closing the sheet returns VoiceOver to Book Actions;
+  - with sync on, Download Now, Remove Download and Keep on All Devices, each counting the books it acts on (see [Saving space on the iPhone](syncing-on-iphone.md#saving-space-on-the-iphone));
+  - a command to remove the selection, as in "Remove 2 books from the library", or "Delete 2 downloads" with only feed items.
+    It always asks first and names books and downloads separately.
+- Each command says what it did, and refuses with "The library changed.
   Check your selection and try again." if the selection has gone out of date.
-- The checks stay while you open a book or Search Library and come back, and when a call arrives.
-  Changing the folder or the view clears them.
-  VoiceOver's escape gesture leaves Edit Mode before it clears a search or goes Back; Command-E also toggles it.
-- Each book's Actions rotor starts with the count of books checked.
+
+The checks stay while you open a book or Search Library and come back, and when a call arrives.
+Changing the folder or the view clears them.
+VoiceOver's escape gesture leaves Edit Mode before it clears a search or goes Back; Command-E also toggles it.
+Each book's Actions rotor starts with the count of books checked.
 
 ## Choosing a view
 <!-- id: choosing-view; keys: View pop-up, Library view, view picker, categories, categoryPickerLabel; src: TextMouth/Models/LibraryViewPickerWording.swift, TextMouth/ViewModels/LibraryViewModel+Views.swift, TextMouth/Views/Library/LibraryView.swift -->
