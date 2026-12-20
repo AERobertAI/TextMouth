@@ -27,6 +27,13 @@ extension PhoneListFocus {
         )
     }
 
+    /// A navigation bar button or title can take the place of an empty list.
+    static func focusInBar<ID: Hashable>(_ value: ID, marked identifier: String, state: AccessibilityFocusState<ID?>.Binding) {
+        VoiceOverLanding.shared.arrive(
+            at: .barButton(marked: identifier, state, value), waitForLanding: true, patience: settleDelay
+        )
+    }
+
     /// A single button with a Boolean binding has the same stale-value problem as a row in a list.
     static func focus(_ state: AccessibilityFocusState<Bool>.Binding) {
         let target = Row(wanted: { true }, read: { state.wrappedValue }, write: { state.wrappedValue = $0 ?? false })

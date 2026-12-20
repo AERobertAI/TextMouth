@@ -276,7 +276,7 @@ final class VoiceOverLanding: NSObject {
     }
 
     /// A navigation title may still land after a request. Section headings elsewhere are listener destinations.
-    private static func position(_ element: NSObject, for target: Target) -> VoiceOverArrival.Landing {
+    static func position(_ element: NSObject, for target: Target) -> VoiceOverArrival.Landing {
         if target.holds(element) { return .target }
         if isTitle(element) { return .title }
         return .other(ObjectIdentifier(element))
@@ -483,13 +483,13 @@ extension View {
         on value: Value?,
         _ focus: AccessibilityFocusState<Value?>.Binding,
         row: VoiceOverLandingRow? = nil,
-        barButton: Bool = false,
+        barButton: String? = nil,
         reveal: @escaping @MainActor () -> Void = {}
     ) -> some View {
         background(VoiceOverArrivalRunner(asItBegins: true) {
             guard let value else { return }
-            if barButton {
-                VoiceOverLanding.shared.arrive(at: .barButton(marked: voiceOverFocusID, focus, value), waitForLanding: true)
+            if let barButton {
+                VoiceOverLanding.shared.arrive(at: .barButton(marked: barButton, focus, value), waitForLanding: true)
                 return
             }
             let control = VoiceOverLanding.Target.state(focus, value, marked: voiceOverFocusID)

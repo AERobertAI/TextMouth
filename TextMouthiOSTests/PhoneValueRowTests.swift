@@ -123,6 +123,26 @@ final class PhoneValueRowTests: XCTestCase {
         XCTAssertFalse(place.holds(next.view))
     }
 
+    /// Add Bookmark is a bar destination even when the sheet opened on a real bookmark.
+    func testAnEmptyBookmarkListReturnsToTheMarkedBarControl() {
+        XCTAssertEqual(PhoneBookmarksSheet.Focus.addButton.barIdentifier, PhoneBookmarksSheet.addIdentifier)
+        XCTAssertNil(PhoneBookmarksSheet.Focus.bookmark(UUID()).barIdentifier)
+    }
+
+    /// The empty list may target its own navigation title. A matching mark must win over
+    /// the general rule treating navigation headers as the system's late title.
+    func testAMarkedTitleCanBeTheDestination() {
+        let bar = UINavigationBar()
+        let title = UILabel()
+        bar.addSubview(title)
+        title.accessibilityTraits = .header
+        title.accessibilityIdentifier = "kept-copies-title"
+        let target = VoiceOverLanding.Target.marked("kept-copies-title", value: true) { _ in XCTFail("Unexpected write") }
+        XCTAssertEqual(VoiceOverLanding.position(title, for: target), .target)
+        title.accessibilityIdentifier = nil
+        XCTAssertEqual(VoiceOverLanding.position(title, for: target), .title)
+    }
+
     /// A navigation title may arrive late after a request. The same trait on a list heading
     /// means that the listener moved and the pending retry must stop.
     func testOnlyNavigationHeadersAreLateTitles() {

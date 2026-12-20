@@ -53,6 +53,11 @@ struct PhoneBookmarksSheet: View {
         /// A bookmark's row.
         case bookmark(UUID)
 
+        /// Only Add lives in UIKit's bar. Its identifier must survive the first bookmark's deletion.
+        var barIdentifier: String? {
+            self == .addButton ? PhoneBookmarksSheet.addIdentifier : nil
+        }
+
         /// The focus the Mac's rule names.
         init(_ target: BookmarkPanelFocusTarget) {
             switch target {
@@ -61,6 +66,8 @@ struct PhoneBookmarksSheet: View {
             }
         }
     }
+
+    nonisolated static let addIdentifier = "bookmarks-add" // l10n: no (accessibility identifier)
 
     /// The sheet open over this one: Add Bookmark, at the place taken as it
     /// opened, or Edit Note for a bookmark.
@@ -94,7 +101,7 @@ struct PhoneBookmarksSheet: View {
                 }
                 .modifier(ListRotor.bookmarks(model.rows, id: { Focus.bookmark($0.id) }, label: \.label, proxy: proxy))
                 .onAppear { revealBookmark(with: proxy) }
-                .voiceOverLands(on: openingFocus, $focus, row: openingRow, barButton: openingFocus == .addButton) {
+                .voiceOverLands(on: openingFocus, $focus, row: openingRow, barButton: openingFocus.barIdentifier) {
                     revealBookmark(with: proxy)
                 }
                 .sheet(item: $noteSheet, onDismiss: { afterNoteSheet(proxy: proxy) }) { sheet in
@@ -116,7 +123,7 @@ struct PhoneBookmarksSheet: View {
                     }
                     .accessibilityHint(PhoneBookmarksVocabulary.addBookmarkHint)
                     .accessibilityFocused($focus, equals: .addButton)
-                    .modifier(InitialVoiceOverFocusModifier(isTarget: openingFocus == .addButton))
+                    .accessibilityIdentifier(Self.addIdentifier)
                 }
             }
             .alert(
@@ -224,7 +231,16 @@ struct PhoneBookmarksSheet: View {
         let target = Focus(model.focus(after: .delete(bookmark.id)))
         reader.removeBookmark(bookmark)
         model = PhoneBookmarksModel(reader: reader)
-        PhoneListFocus.focus(target, state: $focus)
+        returnFocus(to: target)
+    }
+
+    /// Cancellation and deletion can both leave only the Add button.
+    private func returnFocus(to target: Focus, proxy: ScrollViewProxy? = nil) {
+        if let identifier = target.barIdentifier {
+            PhoneListFocus.focusInBar(target, marked: identifier, state: $focus)
+        } else {
+            PhoneListFocus.focus(target, proxy: proxy, state: $focus)
+        }
     }
 
     // MARK: Add Bookmark and Edit Note
@@ -281,13 +297,7 @@ struct PhoneBookmarksSheet: View {
     private func afterNoteSheet(proxy: ScrollViewProxy) {
         let target = focusAfterNoteSheet
         focusAfterNoteSheet = nil
-        if let target {
-            if case .bookmark = target {
-                PhoneListFocus.focus(target, proxy: proxy, state: $focus)
-            } else {
-                PhoneListFocus.focus(target, state: $focus)
-            }
-        }
+        if let target { returnFocus(to: target, proxy: proxy) }
         // A removed bookmark can no longer be announced as newly added.
         noteFarewell.sheetDidClose { [weak reader] in
             guard let reader, !reader.hasClosed, case .bookmark(let id) = target else { return false }

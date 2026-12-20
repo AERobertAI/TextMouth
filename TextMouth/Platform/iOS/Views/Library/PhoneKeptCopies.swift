@@ -65,6 +65,8 @@ private struct PhoneKeptCopies: View {
     @AccessibilityFocusState private var focus: Target?
 
     /// The list stays open after deleting its final copy.
+    private static let titleIdentifier = "kept-copies-title" // l10n: no (accessibility identifier)
+
     private enum Target: Hashable {
         case title
         case copy(URL)
@@ -103,6 +105,7 @@ private struct PhoneKeptCopies: View {
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityValue(copies.count.interfaceFormatted())
                         .accessibilityFocused($focus, equals: .title)
+                        .accessibilityIdentifier(Self.titleIdentifier)
                 }
                 PhoneSheetButton(title: FeedItemBookInfoWording.done, isEnabled: !working) { dismiss() }
             }
@@ -167,7 +170,7 @@ private struct PhoneKeptCopies: View {
         if let row, let scroller {
             PhoneListFocus.focus(.copy(row), proxy: scroller, state: $focus)
         } else {
-            PhoneListFocus.focus(.title, state: $focus)
+            PhoneListFocus.focusInBar(.title, marked: Self.titleIdentifier, state: $focus)
         }
         if let result { PhoneTextRulesModel.sayOnceFocusIsBack([result]) }
     }
