@@ -565,6 +565,38 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         XCTAssertTrue(onMac.feeds.feedsToAdd.isEmpty)
     }
 
+    /// A saved folder must not make an unsaved subscription look like a
+    /// fresh local change when the sync records the library again.
+    func testAPartlySavedMergeDoesNotPublishTheUnsavedFeed() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("feed-partly-saved"))
+        let folder = BookFolder(name: "Interviews")
+        let library = SyncTestFixtures.library(folders: [folder])
+        let show = Feed(
+            feedURL: try XCTUnwrap(URL(string: "https://example.com/interviews.xml")), folderID: folder.id,
+            subscribedDate: Date(timeIntervalSince1970: 1_000)
+        )
+        try await world.mac.engine.record(library: library, feeds: [show])
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        try await world.phone.engine.record(library: Library(), feeds: [])
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        let landing = await world.phone.engine.application(for: Library(), feeds: [], voices: nil)
+        let arrived = try XCTUnwrap(landing.feeds.feedsToAdd.first)
+        let saved = landing.appliedKeys.filter { $0.feedID == nil }
+        XCTAssertFalse(saved.isEmpty)
+        XCTAssertTrue(landing.appliedKeys.contains(.feed(show.id, .presence)))
+        try await world.phone.engine.didApply(landing, keys: saved)
+        try await world.phone.engine.settleLaunch(library: landing.library, feeds: [arrived])
+        let sent = try await world.phone.engine.record(library: landing.library, feeds: [arrived])
+        XCTAssertEqual(sent.recorded, 0, "The unsaved subscription was sent as a fresh edit")
+
+        // Only the folder survived the restart. The feed must still come in.
+        try world.restart(\.phone)
+        let restarted = try await world.phone.engine.record(library: landing.library, feeds: [])
+        XCTAssertEqual(restarted.recorded, 0)
+        let again = await world.phone.engine.application(for: landing.library, feeds: [], voices: nil)
+        XCTAssertEqual(again.feeds.feedsToAdd.map(\.id), [show.id])
+    }
+
     /// One show subscribed apart on both devices is one feed on each; Delete Feed… on the Mac
     /// deletes the iPhone's copy too, and the Mac never adds that copy back at its next sync.
     func testDeletingOneCopyDeletesTheOther() async throws {

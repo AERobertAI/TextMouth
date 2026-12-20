@@ -616,7 +616,11 @@ actor SyncEngine {
         }
         // The baseline takes the winning entry of each applied key, through `absorbApplied` alone.
         baseline.absorbApplied(keys, from: registers, own: own)
-        isMergeUnsaved = !application.appliedKeys.isEmpty && application.appliedKeys.isDisjoint(with: keys)
+        // A single feed can fail to save while every other record lands.
+        // Its in-memory values still came from this merge. Sending them as
+        // local edits would advance the baseline past the record on disk.
+        isMergeUnsaved = (!application.appliedKeys.isEmpty && application.appliedKeys.isDisjoint(with: keys))
+            || application.appliedKeys.contains { $0.feedID != nil && !keys.contains($0) }
         try local.saveBaseline(baseline)
         // A host that deferred the folder change still holds the original
         // row. Publishing the fold now would forget it in the baseline.
