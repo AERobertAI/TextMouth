@@ -1086,3 +1086,23 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(try store.entries().first?.record?.book.id, book.id)
     }
 }
+
+extension PhoneLibraryEditTests {
+    /// Moving the package must not dismiss a failed record write.
+    func testUnsavedRecordHoldsRemovalUntilRetrySucceeds() throws {
+        let (store, book, folder) = try removalFixture(current: true)
+        let host = PhoneLibraryFixture.model(books: [book], folders: [folder])
+        host.recentlyDeleted = RecentlyDeletedBooks()
+        let center = PersistenceFailureCenter.shared
+        center.recordFailure(.bookRecord(bookID: book.id, title: book.title),
+                             path: book.filePath, error: CocoaError(.fileWriteOutOfSpace))
+        defer { center.withdraw(.book(book.id)) }
+        XCTAssertFalse(host.removeBooksAndDeleteReturningOutcome([book]).succeeded)
+        XCTAssertTrue(center.unsavedFailures().contains { $0.key == .book(book.id) })
+        XCTAssertTrue(try store.entries().isEmpty)
+        XCTAssertEqual(host.library.books, [book])
+        center.recordSuccess(.book(book.id))
+        XCTAssertTrue(host.removeBooksAndDeleteReturningOutcome([book]).succeeded)
+        XCTAssertEqual(try store.entries().first?.record?.book, book)
+    }
+}

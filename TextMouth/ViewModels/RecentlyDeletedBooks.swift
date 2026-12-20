@@ -149,6 +149,11 @@ extension LibraryViewModel {
         guard !isBookBusyForSync(book.id) else { throw PhoneLibraryEditFailure(message: RecentlyDeletedWording.busy) }
         let folderID = library.folders.first { $0.fullPath == book.folderPath }?.id
         LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
+        // Removing the row withdraws its outstanding retry. Leave both
+        // the original and the retry in place until the edit is safe.
+        if let failure = PersistenceFailureCenter.shared.unsavedFailures().first(where: { $0.key == .book(book.id) }) {
+            throw PhoneLibraryEditFailure(message: failure.sentence)
+        }
         do {
             let id = try bin.store.put(book, folderID: folderID, retention: RecentlyDeletedBooks.retention)
             pending.append(id)
