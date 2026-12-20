@@ -1,6 +1,8 @@
 import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
+@testable import TextMouthSearch
+import UniformTypeIdentifiers
 
 /// The encoding a text book was guessed to be in (FMT16), kept in the book's
 /// row, its package record, and its removal marker, so that every later
@@ -423,6 +425,8 @@ extension BookTextEncodingTests {
             let book = try importedForTest(file).book
             XCTAssertEqual(book.format, format)
             XCTAssertEqual(book.format.displayName, captions.name)
+            let type = try XCTUnwrap(UTType(filenameExtension: captions.fileExtension))
+            XCTAssertTrue(FileImportService.supportedTypes.contains(type))
             XCTAssertTrue(book.offersTextEncodingChoice)
             XCTAssertTrue(BookTextEditSessions.canEditText(of: book, isTranscribed: false))
             XCTAssertEqual(book.title, "Interview")
@@ -517,5 +521,28 @@ extension BookTextEncodingTests {
         let unnamed = ImportedFileMetadata.read(from: revision, format: .subRip)
         XCTAssertEqual(unnamed.title, "Lesson.02")
         XCTAssertNil(unnamed.language)
+    }
+}
+
+extension BookTextEncodingTests {
+    /// The same package as plain text supplies search, all four export
+    /// choices and the original to sync. A phrase crosses a cue boundary.
+    func testCaptionTextFeedsSearchExportAndSync() throws {
+        let file = try makeSandboxDirectory("CaptionSearch").appendingPathComponent("Order.vtt")
+        try Data("WEBVTT\n\n00:00 --> 00:01\nHold the\n\n00:01 --> 00:02\nreceipt.".utf8).write(to: file)
+        let book = try importedForTest(file).book
+        let content = try openedContent(of: book)
+        let corpus = BookSearchCorpus(
+            chapterTexts: content.chapters.map(\.text), chapterTitles: content.chapters.map(\.title),
+            headings: content.allHeadings, bookTitle: book.title
+        )
+        guard case .matches(let matches, false) = try BookSearchEngine.search(query: "the receipt", useRegex: false, in: corpus)
+        else { return XCTFail("Expected an ordinary phrase search") }
+        XCTAssertEqual(matches.count, 1)
+        XCTAssertEqual(try BookSearchEngine.search(query: "00:01", useRegex: false, in: corpus), .matches([], isTruncated: false))
+        let offer = BookExportService.offer(for: book)
+        XCTAssertEqual(offer.items.map(\.kind), [.originalFile, .markdown, .plainText, .spokenAudio])
+        XCTAssertEqual(offer.item(.originalFile)?.suggestedName, file.lastPathComponent)
+        XCTAssertEqual(BookDataTravel.verdict(forFile: book.bookFileURL.lastPathComponent), .travels(.files))
     }
 }
