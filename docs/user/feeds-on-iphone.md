@@ -40,7 +40,7 @@ It is the Mac's sheet, and the feed's folder goes in the folder the Library was 
 - In the reader, Book Info is an item of the Book Actions menu for every book, an episode or article included.
 
 ## Move to Library
-<!-- id: iphone-feeds-move-to-library; keys: Move to Library, keep an episode, In Library, Destination folder, New Folder; src: TextMouth/Phone/PhoneFolderSheetModel.swift, TextMouth/Platform/iOS/Views/Library/PhoneFolderSheet.swift, TextMouth/Views/Feeds/MoveToLibrarySheet.swift, TextMouth/Platform/iOS/App/PhoneFeedPresentations.swift -->
+<!-- id: iphone-feeds-move-to-library; keys: Move to Library, keep an episode, In Library, Destination folder, New Folder; src: TextMouth/Phone/PhoneFeedRows.swift, TextMouth/Phone/PhoneFolderSheetModel.swift, TextMouth/Platform/iOS/Views/Library/PhoneFolderSheet.swift, TextMouth/Views/Feeds/MoveToLibrarySheet.swift, TextMouth/Platform/iOS/App/PhoneFeedPresentations.swift -->
 
 Move to Library…, on a downloaded episode's or article's row, makes it a book of your library that stays when its feed's download rules or Delete Feed… would remove it ([Move to Library](feed-commands.md#move-to-library)).
 - Its sheet is Move to Folder's: the heading, as in "Move “The Long Count” to Library", Cancel, Move, a line saying what moving does, the "Destination folder" row, and the New Folder row.
@@ -49,11 +49,12 @@ Move to Library…, on a downloaded episode's or article's row, makes it a book 
   Once it has closed, focus goes to the episode's row in the feed's folder, which now says In Library, and VoiceOver then says where the episode went and that its feed lists it In Library.
 - Cancel closes the sheet and leaves focus where VoiceOver puts it.
 - The reader's Book Actions offer it too.
-  From there VoiceOver returns to Book Actions, and Back takes you to the episode's row.
+  When the sheet closes, VoiceOver returns to Book Actions.
+  Go Back to the Library and VoiceOver looks for the book or its entry in the feed among the rows showing.
 - A move that fails keeps the sheet open and says why.
 
 ## Feed Info and Show Description
-<!-- id: iphone-feeds-info; keys: Feed Info, Show Description, description, Unsubscribe, Delete Feed, address, web site, web link; src: TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedItemDescriptionSheet.swift, TextMouth/Views/Reader/FormattedNotesArea.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift; status: incomplete; issues: FU46 -->
+<!-- id: iphone-feeds-info; keys: Feed Info, Show Description, description, Unsubscribe, Delete Feed, address, web site, web link; src: TextMouth/Platform/iOS/Views/Library/PhoneFolderSettingsSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedItemDescriptionSheet.swift, TextMouth/Views/Reader/FormattedNotesArea.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift; status: incomplete; issues: FU46 -->
 
 - Feed Info… reads its title as a heading, Done, rows for the address, web site, author, items, last check, subscription date, and a warning for a plain-http address, then the description as formatted text.
 - VoiceOver calls the "Downloads go to" row "Folder the feed's downloads go to".
@@ -133,9 +134,10 @@ The section ends with the commands on every feed, which the Mac has in its Libra
 - iOS asks permission for notifications only when you turn the second switch on, never in the background.
   If you say no, the switch is dimmed and VoiceOver reads it with "Notifications for TextMouth are off in iPhone Settings."; the button "Open Notification Settings" follows it and opens that page.
   When you come back to TextMouth, the switch reads iOS's permission again.
-- Nothing speaks over audio or a recording, over what VoiceOver is reading to you, or while you are exploring a screen; the news waits for a quiet moment, and for the end of a password prompt.
+- While TextMouth is in front, the alert waits for a pause in playback, recording and your work with VoiceOver, and for the end of a password prompt.
   An episode that another device already announced is not announced again here, as sync allows; two devices that can't reach each other may both announce it.
-- Tapping a notification opens the feed's folder in the Library, and, for a single item that is still new, opens that item.
+- Tap a notification to go to the current folder of the first feed it names.
+  If it names just one item and that item is still new in a feed you follow, TextMouth opens it.
   Nothing is posted for a feed whose new items are not yet saved.
 - A refresh you ask for, Refresh All Feeds Now or Check Feed, is answered by VoiceOver as described under Refreshing every feed.
 - At launch, with either switch on, the check waits up to five seconds for sync, so that an episode another device announced isn't announced twice; with TextMouth on the screen it then goes on without the sync, so a slow sync does not cost the check; in the background it waits for the next run.

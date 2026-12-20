@@ -115,10 +115,10 @@ It opens the folder picker Move to Folder… uses, under a heading such as "Move
 It takes only an episode or article still downloaded in its feed.
 The book keeps its place, playback times, bookmarks, settings, transcript, place on the reading list, and history in Stats, where Books Finished still counts it as an episode, and VoiceOver says what happened a moment after the sheet has closed, as in "Moved “Ep.
 368” into Podcasts/Keepers.
-It's a book of your library now, and its feed lists it In Library."
+It's a library book now, and its feed lists it In Library."
 A move that moves only some of the items keeps the sheet open and says both what moved and what stayed, and why, as in "Moved “Ep.
 1” into Podcasts/Keepers.
-It's a book of your library now, and its feed lists it In Library.
+It's a library book now, and its feed lists it In Library.
 “Ep.
 2” stays in its feed: The file couldn't be moved."
 Book Info, Edit Text, and Move to Folder… then work on it as on any book.
