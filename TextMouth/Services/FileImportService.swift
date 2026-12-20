@@ -4607,7 +4607,10 @@ enum FileImportService {
         } catch {
             tmbContents = []
         }
-        let recordedName = info.metadata.originalFileName
+        // A stopped first download may have saved its pointer before
+        // the record changed from the placeholder to the real name.
+        let recordedName = StoreFetch.sourceName(in: url, recorded: info.metadata.originalFileName)
+            ?? info.metadata.originalFileName
         // A reserved spelling cannot disqualify the very file named by
         // the record. Keep all the other exclusions, including content.md.
         let canBeSource = PackageFileNames.isPackageContentName(recordedName, source: recordedName)

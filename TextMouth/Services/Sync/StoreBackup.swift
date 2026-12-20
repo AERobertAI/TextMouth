@@ -185,8 +185,7 @@ struct StoreBackup: Sendable {
         let base = package.standardizedFileURL.path
         // The live scan supplies the row. Package-only callers read a
         // record at most once and only when a reserved name occurs.
-        lazy var original = source ?? StoredBookRecord.sourceName(in: package)
-            ?? StoreFetch.pointer(in: package)?.files.first { $0.reservedContent == true }.map { PackageFileNames.topLevelName($0.path) }
+        lazy var original = StoreFetch.sourceName(in: package, recorded: source ?? StoredBookRecord.sourceName(in: package))
         var found: [PackageFile] = []
         for case let url as URL in walker {
             let values = try url.resourceValues(forKeys: Set(keys))

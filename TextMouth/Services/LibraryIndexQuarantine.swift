@@ -50,8 +50,10 @@ enum LibraryIndexQuarantine {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
         let matches = names.filter { $0.hasPrefix(prefix) }
         // An equal source is not an independent backup of an edit.
-        let original = marker == PackageFileNames.keptTextCopyMarker && !matches.isEmpty
+        let recorded = marker == PackageFileNames.keptTextCopyMarker && !matches.isEmpty
             ? source ?? StoredBookRecord.sourceName(in: directory) : nil
+        let original = recorded == SyncPlaceholder.defaultContentName && SyncActivity.isOn
+            ? StoreFetch.sourceName(in: directory, recorded: recorded) : recorded
         return matches
             .filter { !PackageFileNames.isSource($0, of: original) }
             .sortedStably()

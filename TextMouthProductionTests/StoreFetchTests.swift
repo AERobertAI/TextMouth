@@ -94,6 +94,20 @@ final class StoreFetchTests: XCTestCase {
         XCTAssertEqual(fetched, name)
         XCTAssertEqual(try Data(contentsOf: destination), try Data(contentsOf: source))
 
+        // A stop after fetch, before the row and record are saved,
+        // must not publish an apparent deletion on the next backup.
+        let placeholderName = SyncPlaceholder.defaultContentName
+        let stale = try backup.back(up: world.placeholder, bookID: bookID, source: placeholderName)
+        XCTAssertEqual(stale.manifest.contentPath, name)
+        XCTAssertEqual(stale.manifestName, world.backup.manifestName)
+        let row = Book(id: bookID, title: "Notes", format: .txt,
+                       filePath: world.placeholder.appendingPathComponent(placeholderName).path,
+                       md5Hash: "notes", tmbDirectoryName: world.placeholder.lastPathComponent)
+        try row.makeBookInfo().saveRecord(to: world.placeholder)
+        var rebuilt = Library()
+        FileImportService.adoptOrphanedTMBPackages(library: &rebuilt, libraryDirectory: world.placeholder.deletingLastPathComponent())
+        XCTAssertEqual(rebuilt.books.first?.bookFileURL.lastPathComponent, name)
+
         let first = try XCTUnwrap(StoreFetch.pointer(in: world.original))
         XCTAssertFalse(StoreBackup.looksChanged(world.original, since: first, source: name))
         let revised = Data("Revised words".utf8)

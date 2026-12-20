@@ -84,6 +84,17 @@ struct StoreFetch: Sendable {
         return pointer
     }
 
+    /// A fetch can finish before the library replaces its placeholder
+    /// name. In that interval the manifest, via its checkpoint, is the
+    /// only evidence of the book's actual file. Never consult sync state
+    /// for an ordinary local row.
+    static func sourceName(in package: URL, recorded: String?) -> String? {
+        guard recorded == nil || recorded == SyncPlaceholder.defaultContentName else { return recorded }
+        guard let file = pointer(in: package)?.files.first(where: { $0.reservedContent == true }) else { return recorded }
+        let name = PackageFileNames.topLevelName(file.path)
+        return PackageFileNames.isKeptCopy(name) ? name : recorded
+    }
+
     /// Writes `pointer` atomically in the package at `package`.
     static func write(_ pointer: StorePointer, in package: URL) throws {
         try SyncFormats.encode(pointer).write(to: package.appendingPathComponent(StorePointer.fileName), options: .atomic)
