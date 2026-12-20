@@ -46,7 +46,11 @@ final class RecordingUITests: TextMouthUITestCase {
         let elements = try elementsOfSheet(titled: "New Recording", in: app)
         assertOrder([
             "New Recording", "Close", "Microphone", "Title", "Save in", "Record", "Stop", "Add Marker", "Elapsed", "Level",
+            "Announce level every 10 seconds",
         ], in: elements)
+        let levels = app.switches["Announce level every 10 seconds"]
+        XCTAssertEqual(levels.value as? String, "0")
+        press(switch: levels, expecting: true, in: app)
 
         // Nothing is recording: the time is zero, the level says so, and the
         // buttons that need a take do nothing yet.

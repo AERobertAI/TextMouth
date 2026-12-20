@@ -684,27 +684,39 @@ final class RecordingSystemPauseTests: XCTestCase {
         XCTAssertEqual(calls, ["start \(TestMicrophones.builtIn.id)", "pause", "resume"])
     }
 
-    /// The iPhone's screen has no switch for announcing the level every few
-    /// seconds, so its model never does, whatever the Mac's switch was left
-    /// at, and leaves that switch as it found it.
-    func testAScreenWithoutTheLevelSwitchNeverAnnouncesTheLevel() async throws {
+    /// Only actual recording ticks advance the interval. The first drawing,
+    /// a pause and a stopped take contribute no ticks. Both automatic and
+    /// requested levels must go through the same output check during capture.
+    func testRecordingLevelsUseThePrivateOutputAndCountOnlyRecordingTime() async throws {
         let store = makeSandboxedPreferences("recording-phone-level")
         RecordingLevelAnnouncements.enabled.write(true, to: store)
-        RecordingLevelAnnouncements.interval.write(5, to: store)
-
-        let phone = try RecordingWindowHarness(test: self, store: store, offersLevelAnnouncements: false)
-        XCTAssertFalse(phone.model.announcesLevel)
-        XCTAssertTrue(RecordingLevelAnnouncements.enabled.read(from: store), "the Mac's switch was changed")
+        var levels: [String] = []
+        let phone = try RecordingWindowHarness(test: self, store: store, announceLevel: { levels.append($0) })
+        XCTAssertTrue(phone.model.announcesLevel)
+        XCTAssertEqual(phone.model.levelAnnouncementInterval, 10)
         await phone.model.record()
-        await phone.backend.record(seconds: 1)
+        await phone.backend.record(seconds: 1, levels: RecordingLevels(average: -24, peak: -12))
         await phone.model.service.refresh()
-        for _ in 0..<12 {
-            phone.model.tick()
-        }
-        XCTAssertFalse(phone.announcements.sentences.contains { $0.hasPrefix("Level") }, "\(phone.announcements.sentences)")
-
-        let mac = try RecordingWindowHarness(test: self, store: store)
-        XCTAssertTrue(mac.model.announcesLevel)
+        for _ in 0..<9 { phone.model.tick() }
+        XCTAssertTrue(levels.isEmpty)
+        await phone.model.togglePause()
+        for _ in 0..<10 { phone.model.tick() }
+        XCTAssertTrue(levels.isEmpty)
+        await phone.model.togglePause()
+        await phone.backend.record(seconds: 1, levels: RecordingLevels(average: -24, peak: -15))
+        await phone.model.service.refresh()
+        phone.model.tick()
+        XCTAssertEqual(levels, ["Level minus 15 decibels, good"])
+        phone.model.speakCurrentLevel()
+        XCTAssertEqual(levels.count, 2)
+        phone.model.announcesLevel = false
+        for _ in 0..<10 { phone.model.tick() }
+        XCTAssertEqual(levels.count, 2)
+        phone.model.announcesLevel = true
+        await phone.model.stop()
+        for _ in 0..<10 { phone.model.tick() }
+        XCTAssertEqual(levels.count, 2)
+        XCTAssertFalse(phone.announcements.sentences.contains { $0.hasPrefix("Level") })
     }
 
     // MARK: - The iPhone's Words

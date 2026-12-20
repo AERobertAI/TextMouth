@@ -1,3 +1,4 @@
+import AVFAudio
 import Combine
 import Foundation
 import TextMouthBase
@@ -162,12 +163,12 @@ final class RecordingWindowController: ObservableObject {
 
     /// The model of a new screen saving into `library`: the iPhone's
     /// microphones, the app's preferences, and the phone's announcer, opening
-    /// on `recovered`. The level is spoken on request on the iPhone, so the
-    /// model never announces it by itself; and it reads whether the app is
-    /// active, so an interruption that ends while the listener is away is
+    /// on `recovered`. Only this screen owns the level announcer, never
+    /// the audio editor's punch-in. An interruption that ends away is
     /// said on their return, not unheard (answer 20).
     private func makeModel(library: LibraryViewModel, recovered: [RecoveredTake]) -> RecordingWindowModel {
-        RecordingWindowModel(
+        let levels = PhoneLevelAnnouncer()
+        return RecordingWindowModel(
             service: RecordingService.system(),
             catalog: PhoneRecordingInputCatalog(),
             store: TextMouthRuntime.current.preferences,
@@ -178,7 +179,7 @@ final class RecordingWindowController: ObservableObject {
             announce: { PhoneAnnouncer.say($0) },
             openBook: { [weak self] bookID in self?.closeAndOpen(bookID) },
             recovered: recovered,
-            offersLevelAnnouncements: false,
+            announceLevel: levels.say,
             appIsActive: { PlatformApplication.isActive }
         )
     }
@@ -386,5 +387,55 @@ final class RecordingWindowController: ObservableObject {
     /// does. An iPhone app is never asked to quit, so nothing is held.
     func holdQuit(then quit: @escaping @MainActor @Sendable () -> Void) -> Bool {
         false
+    }
+}
+
+/// Posts one level at a time. No app delay or capture work: the route is
+/// tested at the point of delivery. VoiceOver owns speech once posted, so
+/// the hint asks listeners to keep headphones connected until it finishes.
+@MainActor
+final class PhoneLevelAnnouncer {
+    /// The shared completion observer also refuses when VoiceOver is off.
+    typealias Watch = @MainActor (String, @escaping @MainActor (Bool) -> Void) -> Bool
+
+    private let canSpeak: @MainActor () -> Bool
+    private let watch: Watch
+    private var awaitingSpeech = false
+
+    /// Tests provide a route and a completion notice without calling iOS.
+    init(
+        canSpeak: @escaping @MainActor () -> Bool = PhoneLevelAnnouncer.hasPrivateOutput,
+        watch: @escaping Watch = VoiceOverAnnouncer.whenDone(saying:_:)
+    ) {
+        self.canSpeak = canSpeak
+        self.watch = watch
+    }
+
+    /// Skip a reading if the previous one is still pending. A completion,
+    /// interruption or timeout only releases the gate, never starts speech.
+    func say(_ words: String) {
+        guard !awaitingSpeech, canSpeak() else { return }
+        awaitingSpeech = watch(words) { [weak self] _ in self?.awaitingSpeech = false }
+        guard awaitingSpeech else { return }
+        VoiceOverAnnouncer.announce(words, priority: .low)
+    }
+
+    /// Read the active route, never the remembered microphone. Bluetooth
+    /// speakers also advertise A2DP or hands-free calling. Require the
+    /// recording extension to be active on the paired hands-free route.
+    private static func hasPrivateOutput() -> Bool {
+        guard PlatformApplication.isActive else { return false }
+        let route = AVAudioSession.sharedInstance().currentRoute
+        let input = route.inputs.first
+        return allows(
+            outputs: route.outputs.map(\.portType),
+            highQualityInput: input?.portType == .bluetoothHFP
+                && input?.bluetoothMicrophoneExtension?.highQualityRecording.isEnabled == true
+        )
+    }
+
+    /// A second output, an unknown output or a speaker always vetoes speech.
+    static func allows(outputs: [AVAudioSession.Port], highQualityInput: Bool) -> Bool {
+        outputs == [.headphones] || (outputs == [.bluetoothHFP] && highQualityInput)
     }
 }

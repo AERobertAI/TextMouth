@@ -1,4 +1,6 @@
+import AVFAudio
 import XCTest
+@testable import TextMouthBase
 @testable import TextMouth
 
 /// How often a controller under test held the phone's sound for a take and
@@ -69,6 +71,71 @@ final class PhoneRecordingTests: XCTestCase {
         return controller
     }
 
+    /// A wired headphone output and a high-quality headset may speak.
+    /// A phone speaker, a mixed or absent route, or an ambiguous Bluetooth
+    /// route never qualifies, even when a headset microphone is selected.
+    func testLevelOutputMustBePrivate() {
+        XCTAssertTrue(PhoneLevelAnnouncer.allows(outputs: [.headphones], highQualityInput: false))
+        XCTAssertTrue(PhoneLevelAnnouncer.allows(outputs: [.bluetoothHFP], highQualityInput: true))
+        XCTAssertFalse(PhoneLevelAnnouncer.allows(outputs: [.bluetoothHFP], highQualityInput: false))
+        let unsafe: [[AVAudioSession.Port]] = [
+            [], [.builtInSpeaker], [.builtInReceiver], [.headphones, .builtInSpeaker],
+            [.bluetoothA2DP], [.bluetoothLE], [.carAudio], [.airPlay], [.usbAudio]
+        ]
+        for outputs in unsafe {
+            XCTAssertFalse(PhoneLevelAnnouncer.allows(outputs: outputs, highQualityInput: true), "\(outputs)")
+        }
+    }
+
+    /// No backlog behind VoiceOver, no interruption and no fallback speech.
+    /// A disconnect after a successful reading disallows the next one.
+    func testLevelsFollowVoiceOverAndTheCurrentOutput() {
+        var connected = true
+        var voiceOver = false
+        var finished: (@MainActor (Bool) -> Void)?
+        let levels = PhoneLevelAnnouncer(canSpeak: { connected }, watch: { _, done in
+            guard voiceOver else { return false }
+            finished = done
+            return true
+        })
+        let poster = VoiceOverAnnouncer.poster
+        defer { VoiceOverAnnouncer.poster = poster }
+        var heard: [VoiceOverAnnouncement] = []
+        VoiceOverAnnouncer.poster = { words, _ in heard.append(words) }
+        levels.say("off")
+        voiceOver = true
+        levels.say("first")
+        levels.say("busy")
+        finished?(false)
+        connected = false
+        levels.say("speaker")
+        connected = true
+        levels.say("second")
+        XCTAssertEqual(heard.map(\.message), ["first", "second"])
+        XCTAssertEqual(heard.map(\.priority), [.low, .low])
+    }
+
+    /// The real controller must honour the saved switch and interval.
+    func testNewRecordingReadsSavedLevelChoices() throws {
+        let store = TextMouthRuntime.current.preferences
+        let enabled = RecordingLevelAnnouncements.enabled
+        let interval = RecordingLevelAnnouncements.interval
+        let priorEnabled = enabled.read(from: store)
+        let priorInterval = interval.read(from: store)
+        defer {
+            enabled.write(priorEnabled, to: store)
+            interval.write(priorInterval, to: store)
+        }
+        enabled.write(true, to: store)
+        interval.write(15, to: store)
+        let controller = makeController(HoldCounts())
+        controller.show(library: library(folders: []))
+        let model = try XCTUnwrap(controller.screen?.model)
+        XCTAssertTrue(model.announcesLevel)
+        XCTAssertEqual(model.levelAnnouncementInterval, 15)
+        XCTAssertEqual(RecordingWording.announceLevelTitle(seconds: 15), "Announce level every 15 seconds")
+    }
+
     // MARK: - Opening
 
     /// New Recording… opens its screen once the Add to Library sheet has
@@ -93,7 +160,7 @@ final class PhoneRecordingTests: XCTestCase {
         XCTAssertEqual(screen.model.folders, ["", "Memos"])
         XCTAssertEqual(counts.begun, 1)
         XCTAssertTrue(counts.isHeld)
-        XCTAssertFalse(screen.model.announcesLevel, "the level is said on request on the iPhone, never by itself")
+        XCTAssertFalse(screen.model.announcesLevel, "automatic levels start off")
         XCTAssertEqual(screen.model.closeNeed, RecordingWindowModel.CloseNeed.nothing)
 
         // A second request while it shows opens no second screen, and takes no second hold.

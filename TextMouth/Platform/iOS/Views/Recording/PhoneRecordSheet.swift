@@ -19,12 +19,12 @@ private enum PhoneRecordElement: Hashable, Sendable {
 /// left behind, when there are any, under their own heading; Microphone,
 /// Title, and Save in; Record, which becomes Pause and then Resume, Stop,
 /// which saves the audiobook, and Add Marker; the elapsed time and the level;
-/// the sentence saying what is happening; and, once saved, Open in Reader.
+/// the level switch and interval, the sentence saying what is happening; and, once saved, Open in Reader.
 ///
-/// - **Nothing speaks by itself while recording.** The elapsed time is an
+/// - **Automatic levels are opt-in.** The elapsed time is an
 ///   element whose value VoiceOver reads when the listener moves to it. The
 ///   level is a button whose value is the level, and pressing it says the
-///   level as it is at that moment. Each change of state is said once,
+///   level on a suitable route. Each change of state is said once,
 ///   through the model's announcements.
 /// - **The screen is redrawn once a second at most while recording.** The
 ///   recorder reads the time and level ten times a second; only the drawn
@@ -90,6 +90,9 @@ struct PhoneRecordSheet: View {
                 }
                 // A take is never lost to a swipe: Close asks first.
                 .interactiveDismissDisabled(model.closeNeed != .nothing || model.isSettling)
+                .accessibilityAction(.escape) {
+                    if !model.isSettling, !isAskingToClose { close() }
+                }
                 .sheet(isPresented: $isChoosingMicrophone, onDismiss: {
                     PhoneListFocus.focus(PhoneRecordElement.microphone, proxy: proxy, state: $focus)
                 }) {
@@ -264,7 +267,7 @@ struct PhoneRecordSheet: View {
 
             // Its value is the level; pressing it says the level as it is now.
             Button {
-                PhoneAnnouncer.say(RecordingWording.levelAnnouncement(service.isRecording ? service.levels : nil))
+                model.speakCurrentLevel()
             } label: {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(RecordingWording.levelText(model.levels))
@@ -276,6 +279,23 @@ struct PhoneRecordSheet: View {
             }
             .accessibilityLabel(RecordingWording.levelLabel)
             .accessibilityValue(RecordingWording.levelValue(model.levels))
+
+            PhoneSwitchRow(
+                item: PhoneSettingsSwitch(
+                    title: RecordingWording.announceLevelTitle(seconds: model.levelAnnouncementInterval),
+                    hint: RecordingWording.announceLevelPhoneHint,
+                    showsHintAsCaption: true
+                ),
+                isOn: $model.announcesLevel
+            )
+            // Like the Mac, keep the interval adjustable even with the switch off.
+            Stepper(value: $model.levelAnnouncementInterval, in: RecordingWording.announceIntervals, step: 5) {
+                Text(RecordingWording.announceIntervalText(seconds: model.levelAnnouncementInterval))
+                    .phonePrimaryText()
+                    .phoneWholeWords()
+            }
+            .accessibilityLabel(RecordingWording.announceIntervalLabel)
+            .accessibilityValue(RecordingWording.announceIntervalValue(seconds: model.levelAnnouncementInterval))
         }
     }
 

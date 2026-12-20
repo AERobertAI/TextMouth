@@ -640345,6 +640345,162 @@
         }
       }
     },
+    "recording.announceLevelPhoneHint" : {
+      "comment" : "Hint for automatic microphone levels on iPhone. Keep headphones connected because speakers can be recorded.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ليعلن VoiceOver عن مستويات الصوت، استخدم سماعات رأس سلكية أو AirPods مع التسجيل عالي الجودة. أبقِ السماعات متصلة حتى ينتهي النطق."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver দিয়ে শব্দের মাত্রা ঘোষণা করাতে তারযুক্ত হেডফোন বা উচ্চমানের রেকর্ডিংসহ AirPods ব্যবহার করুন। বলা শেষ না হওয়া পর্যন্ত সংযুক্ত রাখুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Damit VoiceOver die Pegel ansagt, verwende kabelgebundene Kopfhörer oder AirPods mit hochwertiger Aufnahme. Lass sie verbunden, bis die Sprachausgabe endet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use wired headphones or AirPods with high-quality recording for VoiceOver to announce levels. Keep them connected until speech ends."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Para que VoiceOver anuncie los niveles, usa auriculares con cable o AirPods con grabación de alta calidad. Mantenlos conectados hasta que VoiceOver termine de hablar."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "برای اعلام سطح صدا توسط VoiceOver، از هدفون سیمی یا AirPods با ضبط با کیفیت بالا استفاده کنید. تا پایان گفتار، اتصال را قطع نکنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pour que VoiceOver annonce les niveaux, utilisez un casque filaire ou des AirPods avec enregistrement haute qualité. Gardez-les connectés jusqu’à la fin de l’annonce."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "כדי ש‑VoiceOver יכריז על עוצמת הקול, יש להשתמש באוזניות חוטיות או ב‑AirPods עם הקלטה באיכות גבוהה. יש להשאיר אותן מחוברות עד סיום הדיבור."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver से ध्वनि स्तर सुनने के लिए तार वाले हेडफ़ोन या उच्च गुणवत्ता वाली रिकॉर्डिंग के साथ AirPods इस्तेमाल करें। बोलना ख़त्म होने तक उन्हें कनेक्ट रखें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Agar VoiceOver mengumumkan tingkat suara, gunakan headphone berkabel atau AirPods dengan perekaman berkualitas tinggi. Biarkan tetap tersambung hingga VoiceOver selesai berbicara."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Per far annunciare i livelli a VoiceOver, usa cuffie con cavo o AirPods con registrazione di alta qualità. Mantieni la connessione finché VoiceOver non ha finito di parlare."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOverでレベルを読み上げるには、有線ヘッドフォンまたは高音質録音を有効にしたAirPodsを使用してください。読み上げが終わるまで接続したままにしてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver로 음량을 들으려면 유선 헤드폰이나 고품질 녹음이 켜진 AirPods을 사용하세요. 음성 안내가 끝날 때까지 연결을 유지하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gebruik een bedrade koptelefoon of AirPods met opname van hoge kwaliteit om VoiceOver de niveaus te laten uitspreken. Laat ze aangesloten totdat VoiceOver is uitgesproken."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aby VoiceOver odczytywał poziomy dźwięku, użyj słuchawek przewodowych lub AirPods z nagrywaniem wysokiej jakości. Nie odłączaj ich do końca wypowiedzi."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Para que o VoiceOver anuncie os níveis, use fones de ouvido com fio ou AirPods com gravação de alta qualidade. Mantenha-os conectados até o fim da fala."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Чтобы VoiceOver объявлял уровни звука, используйте проводные наушники или AirPods с записью высокого качества. Не отключайте их до конца речи."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Använd trådbundna hörlurar eller AirPods med inspelning av hög kvalitet om du vill att VoiceOver ska läsa upp nivåerna. Låt dem vara anslutna tills uppläsningen är klar."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "หากต้องการให้ VoiceOver อ่านระดับเสียง ให้ใช้หูฟังแบบมีสายหรือ AirPods ที่เปิดการบันทึกคุณภาพสูง เชื่อมต่อไว้จนกว่าจะอ่านจบ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver’ın ses düzeylerini duyurması için kablolu kulaklık veya yüksek kaliteli kayıt açıkken AirPods kullanın. Konuşma bitene kadar bağlantıyı kesmeyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Щоб VoiceOver оголошував рівні звуку, використовуйте дротові навушники або AirPods із записом високої якості. Не від’єднуйте їх до кінця мовлення."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver سے آواز کی سطح سننے کے لیے تار والے ہیڈفون یا اعلیٰ معیار کی ریکارڈنگ والے AirPods استعمال کریں۔ بولنا ختم ہونے تک انہیں منسلک رکھیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Để VoiceOver đọc mức âm thanh, hãy dùng tai nghe có dây hoặc AirPods với chế độ ghi âm chất lượng cao. Giữ kết nối cho đến khi VoiceOver đọc xong."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "要让 VoiceOver 播报电平，请使用有线耳机或已开启高质量录音的 AirPods。请保持连接，直到播报结束。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "如要讓 VoiceOver 播報音量，請使用有線耳機或已開啟高品質錄音的 AirPods。請保持連線，直到播報結束。"
+          }
+        }
+      }
+    },
     "recording.announceLevelTitle" : {
       "comment" : "Title of the switch in the Record window that makes VoiceOver speak the microphone level while recording. %lld is how many seconds pass between announcements.",
       "extractionState" : "manual",

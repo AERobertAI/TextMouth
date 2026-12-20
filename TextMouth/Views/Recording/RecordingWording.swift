@@ -410,6 +410,12 @@ enum RecordingWording {
         // Translators: VoiceOver hint and tooltip of the switch in the Record window that announces the microphone level.
         InterfaceText.line("recording.announceLevelHint", "VoiceOver speaks the level while recording. Over speakers, its speech can be recorded.")
     }
+    /// The route needed for the phone to post a level, and the limit once VoiceOver has it.
+    static var announceLevelPhoneHint: String {
+        // Translators: Hint for automatic microphone levels on iPhone. Keep headphones connected because speakers can be recorded.
+        InterfaceText.line("recording.announceLevelPhoneHint", "Use wired headphones or AirPods with high-quality recording for VoiceOver to announce levels. Keep them connected until speech ends.")
+    }
+
     /// The stepper choosing how often.
     static var announceIntervalLabel: String {
         // Translators: Label of the stepper in the Record window that sets how many seconds pass between the spoken microphone levels.

@@ -109,6 +109,9 @@ final class RecordingWindowModel: ObservableObject {
     private let saver: Saver
     /// Makes VoiceOver speak a sentence.
     private let announce: @MainActor (String) -> Void
+    /// Only the level uses this path. A recording device can refuse to
+    /// speak it without suppressing the take's other announcements.
+    private let announceLevel: @MainActor (String) -> Void
     /// Opens a book's reader window.
     private let openBook: @MainActor (UUID) -> Void
     /// The library folders, read when the window opens and after a save.
@@ -211,10 +214,8 @@ final class RecordingWindowModel: ObservableObject {
     ///     many it paused, as a recording starts or resumes.
     ///   - recovered: The takes left behind that launch found, which the
     ///     window opens on; it reads the folder again itself either way.
-    ///   - offersLevelAnnouncements: Whether the window has the switch that
-    ///     makes VoiceOver announce the level every few seconds. The iPhone's
-    ///     screen has none (the level is spoken on request there), so its
-    ///     model never announces it, whatever the Mac's switch was left at.
+    ///   - announceLevel: Delivers a level immediately on a safe output.
+    ///     The Mac uses the ordinary announcer and warns about speakers.
     ///   - appIsActive: Whether TextMouth is the active app now, so that an
     ///     interruption's end, which may come while the listener is in
     ///     another app, says nothing unheard (`interruptionEnded()`): the
@@ -233,7 +234,7 @@ final class RecordingWindowModel: ObservableObject {
         announcementLead: Duration = .seconds(1),
         pauseReaders: @escaping @MainActor () -> Int = { NowPlayingService.shared.pauseEveryPlayingReader() },
         recovered: [RecoveredTake] = [],
-        offersLevelAnnouncements: Bool = true,
+        announceLevel: (@MainActor (String) -> Void)? = nil,
         appIsActive: @escaping @MainActor () -> Bool = { true }
     ) {
         self.service = service
@@ -242,6 +243,7 @@ final class RecordingWindowModel: ObservableObject {
         self.saver = saver
         self.folderPaths = folderPaths
         self.announce = announce
+        self.announceLevel = announceLevel ?? announce
         self.openBook = openBook
         self.now = now
         self.announcementLead = announcementLead
@@ -249,7 +251,7 @@ final class RecordingWindowModel: ObservableObject {
         self.appIsActive = appIsActive
         // Read, never written here: a property's observer does not run in
         // its type's initializer, so the stored switch stays as it was.
-        announcesLevel = offersLevelAnnouncements && RecordingLevelAnnouncements.enabled.read(from: store)
+        announcesLevel = RecordingLevelAnnouncements.enabled.read(from: store)
         levelAnnouncementInterval = RecordingLevelAnnouncements.interval.read(from: store)
         recoveredTakes = recovered
         recoveredTakeFocusedAtOpen = recovered.first?.id
@@ -984,7 +986,9 @@ final class RecordingWindowModel: ObservableObject {
         secondsSinceLevelAnnouncement = 0
         silentSeconds = 0
         warnedOfSilence = false
-        tick()
+        // Draw immediately, but the first second has not elapsed yet.
+        elapsed = service.elapsed
+        levels = service.levels
         ticker = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
@@ -1021,7 +1025,19 @@ final class RecordingWindowModel: ObservableObject {
         secondsSinceLevelAnnouncement += 1
         if secondsSinceLevelAnnouncement >= levelAnnouncementInterval {
             secondsSinceLevelAnnouncement = 0
-            announce(RecordingWording.levelAnnouncement(levels))
+            // A missing sample during capture is not "Level not recording".
+            if let levels { announceLevel(RecordingWording.levelAnnouncement(levels)) }
+        }
+    }
+
+    /// A manual press during capture takes the same route as a timed level.
+    /// Outside capture there is no microphone to pick up the ordinary reply.
+    func speakCurrentLevel() {
+        let words = RecordingWording.levelAnnouncement(service.isRecording ? service.levels : nil)
+        if service.state == .recording {
+            announceLevel(words)
+        } else {
+            announce(words)
         }
     }
 
