@@ -2083,7 +2083,8 @@ enum FileImportService {
             defer { staging.discard() }
 
             try run.begin(.copying, in: staging.directory)
-            let file = staging.directory.appendingPathComponent(fileName)
+            let proposed = staging.directory.appendingPathComponent(fileName)
+            let file = staging.directory.appendingPathComponent(stagedFileName(for: proposed))
             try text.write(to: file, atomically: true, encoding: .utf8)
             let hash = try md5Hash(of: file)
 

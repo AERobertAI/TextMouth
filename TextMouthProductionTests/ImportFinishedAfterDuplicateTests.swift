@@ -52,6 +52,11 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         for name in ["storeCopy.edited-notes.txt", "content.md.edited.txt", "my.edited-notes.txt"] {
             XCTAssertEqual(FileImportService.stagedFileName(for: root.appendingPathComponent(name)), name)
         }
+        let typed = try FileImportService.importText(
+            "A separate note.", title: "A separate note", author: "",
+            fileName: source.lastPathComponent, toFolder: folderPath
+        )
+        XCTAssertEqual(typed.book.bookFileURL.lastPathComponent, "book.txt")
         let braille = root.appendingPathComponent("bookInfo.json.edited-a.epub")
         XCTAssertEqual(FileImportService.stagedFileName(for: braille, format: .braille), "book.ebrl")
     }
