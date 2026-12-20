@@ -140,7 +140,7 @@ A Personal Voice, or no voice, is refused before anything is spoken, in sentence
 - Settings' Share Logs… uses the same sheet.
 
 ## What the iPhone doesn't export yet
-<!-- id: iphone-export-not-yet; keys: Word, not yet, .doc, RTF; src: TextMouth/Phone/PhoneExportOffer.swift; status: incomplete; issues: FR31 -->
+<!-- id: iphone-export-not-yet; keys: Word, not yet, .doc, RTF; src: TextMouth/Phone/PhoneExportOffer.swift; status: incomplete; issues: FR47 -->
 
 - Word 97-2003 (.doc) isn't a Convert to choice, since only the Mac writes it.
   RTF opens in Word, with its headings at their outline levels.
