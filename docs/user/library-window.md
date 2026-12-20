@@ -4,7 +4,7 @@
 Part of [TextMouth's documentation](../../README.md).
 
 ## On the iPhone
-<!-- id: library-window-iphone; keys: iPhone, iOS, Library screen, Actions rotor, Edit Mode, Folder Settings, parity; src: TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Phone/PhoneReadingListOptions.swift, TextMouth/Platform/iOS/Views/Library/PhoneReadingListOptionsSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneFolderSettingsSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryEditBar.swift, TextMouth/Phone/PhoneLibraryEdit.swift, TextMouth/Phone/PhoneRoute.swift; status: incomplete; issues: B104 -->
+<!-- id: library-window-iphone; keys: iPhone, iOS, Library screen, Actions rotor, Edit Mode, Folder Settings, parity; src: TextMouth/Models/RemovalWording.swift, TextMouth/Phone/PhoneFolderSheetModel.swift, TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Phone/PhoneReadingListOptions.swift, TextMouth/Platform/iOS/Views/Library/PhoneReadingListOptionsSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneFolderSettingsSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryEditBar.swift, TextMouth/Phone/PhoneLibraryEdit.swift, TextMouth/Phone/PhoneRoute.swift; status: incomplete; issues: B104 -->
 
 - The iPhone's Library lists folders and books by the view you choose, and each row's commands are on VoiceOver's Actions rotor and in its context menu, one row at a time.
 - At the Reading List, the row after Library view is Reading List Options, whose value is the choice of When a book ends, as in "Reading List Options, Play the book below".
@@ -22,7 +22,7 @@ Part of [TextMouth's documentation](../../README.md).
 - Before you delete a book, [check what happens on your Mac](syncing-on-iphone.md#saving-space-on-the-iphone).
 - At the top right of a Library screen, after the title, are Search Library, Edit, and Go Forward.
   VoiceOver calls Edit "Enter edit mode", with the hint "Enters edit mode, for selecting several books to move or remove."
-  Go Forward shows only after you went Back from a folder; it returns to that folder, if the folder is still there under its name.
+  After you go Back from a folder, Go Forward returns to it while the same folder is still in the same place under the same name.
   With a keyboard, Command-] goes forward and Command-[ goes back.
 - In Edit Mode you select several books.
   Double tap a book to check it; VoiceOver reads a checked book as selected, with no tap to open it until you leave.
@@ -31,13 +31,14 @@ Part of [TextMouth's documentation](../../README.md).
   The button is then "Exit edit mode", and its value counts: "Edit mode, 2 of 40 books selected".
 - The bottom bar then has Select All (Deselect All once all are checked), the sort button, Move, and Book Actions, whose value is the same count.
   Book Actions has the Reading List commands and a command to remove the selection, as in "Remove 2 books from the library".
-  For feed items alone it deletes downloads.
-  For a mixture the question names the books and downloads separately.
-  It always asks first.
-  Move opens the folder sheet; episodes and articles stay in their feeds, and VoiceOver says which stayed once the sheet closes.
-  If the destination folder disappears, the move stops.
+  With only feed items, you hear a command such as "Delete 2 downloads".
+  It always asks first and names books and downloads separately.
+  Move opens the folder sheet if you checked a library book.
+  Episodes and articles stay in their feeds, and VoiceOver says which stayed.
+  With only downloads checked, Move explains this without opening the sheet.
+  If someone removes, replaces, moves or renames the destination folder while you choose, the move stops.
   Each command says what it did, and refuses with "The library changed.
-  Check your selection and try again" when sync changed the books meanwhile.
+  Check your selection and try again." if the selection has gone out of date.
 - The checks stay while you open a book or Search Library and come back, and when a call arrives.
   Changing the folder or the view clears them.
   VoiceOver's escape gesture leaves Edit Mode before it clears a search or goes Back; Command-E also toggles it.
