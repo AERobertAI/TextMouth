@@ -293,7 +293,7 @@ final class LegacyOrphanRecoveryScenarioTests: XCTestCase {
     func testOrphanAdoptionScenariosUseProductionRecovery() {
         let initialCount = LegacyScenarioRecorder.shared.count
         runOrphanAdoptionTests()
-        XCTAssertEqual(LegacyScenarioRecorder.shared.count - initialCount, 9)
+        XCTAssertEqual(LegacyScenarioRecorder.shared.count - initialCount, 11)
     }
 
     func testMisplacedPackageScenariosUseProductionRecovery() {
