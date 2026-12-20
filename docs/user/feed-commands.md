@@ -50,6 +50,7 @@ It asks first, as in "Delete the feed “Finish It!”?", saying what goes, to t
 It deletes its 5 downloaded episodes and the place and bookmarks kept for 1 removed download: they go to the Trash, where you can recover them until the Trash is emptied.
 Its folder “Podcasts/Finish It!” goes too when nothing else is in it.
 To keep an episode, choose Move to Library… on its row first."
+With sync on, the question ends with "Sync is on, so what you remove here is also deleted on your other devices.", also when this device has no downloads of the feed to lose.
 Once the question has closed, VoiceOver says what went, as in "Deleted the feed “Finish It!”, its 5 downloaded episodes, and the place and bookmarks kept for 1 removed download.
 Its folder “Podcasts/Finish It!” is gone too.", or that the folder stays, as something else is in it.
 A kept episode downloading again as the feed is deleted goes as Removal Behavior says, with its place, bookmarks, and transcript, and if Delete Feed… stops short, no episode stays Downloading or Waiting to Download.
