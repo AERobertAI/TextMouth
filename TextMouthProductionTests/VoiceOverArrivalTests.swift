@@ -77,7 +77,7 @@ final class VoiceOverArrivalTests: XCTestCase {
                 let didAsk = event.happen(to: &arrival)
                 let ready = event == .ready || order.contains(.ready)
                 let origin = first ?? (event.isLanding ? event : nil)
-                let moved = event.isLanding && event != .title && event != origin
+                let moved = event.isLanding && event != .title && (event != origin || (asked > 0 && first == nil))
                 let ended = stopped || event == .target || event == .cancel || moved
                 let expected = !ended && ((asked == 0 && ready && (origin != nil || event == .timeout))
                     || (asked == 1 && event == .retry))
@@ -137,6 +137,21 @@ final class VoiceOverArrivalTests: XCTestCase {
             }
             record.fireAll()
             XCTAssertEqual(record.requests, stop == .retry ? 2 : 1)
+        }
+    }
+
+    /// A request with no preceding landing cannot claim the listener's next element as its origin.
+    @MainActor
+    func testFirstFlickAfterAnUnpromptedRequestCancelsTheRetry() {
+        for notified in [false, true] {
+            let position = VoiceOverArrival.Landing.other(ObjectIdentifier(NSString.self))
+            let clock = Clock()
+            let wait = clock.wait(retry: 2, position: position)
+            wait.begin(at: nil, patience: 1.5, immediately: true)
+            if notified { wait.landed(position) }
+            clock.fireAll()
+            XCTAssertEqual(clock.requests, 1)
+            XCTAssertEqual(clock.finishes, 1)
         }
     }
 
