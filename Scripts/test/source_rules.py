@@ -13,11 +13,10 @@ TESTS = "TextMouthProductionTests"
 IOS = "IOSBranchTests.swift"
 IMPORT = "ReadingListImportRuleTests.swift"
 CONCURRENCY = "TextMouthModuleTests/UncheckedConcurrencyPolicyTests.swift"
-# Test file, exemptions (basename for engines, repository path for services),
-# and the helper whose teardown finishes the work.
+# Test file and exemptions (basename for engines, repository path for services).
 MAKERS = (
-    ("FeedUIAddFeedTests.swift", "makers", "makeFeedEngine(on:)"),
-    ("ConfigTestWorldTeardownTests.swift", "allowed", "makeConfigService(fileURL:)"),
+    ("FeedUIAddFeedTests.swift", "makers"),
+    ("ConfigTestWorldTeardownTests.swift", "allowed"),
 )
 # Direct source assertions that failed on a train. The variable names
 # distinguish the file from values the same test checks at runtime.
@@ -96,18 +95,21 @@ def makings(text, pattern):
             yield number
 
 
-def check_makers(sources, test, exemptions, helper):
+def check_makers(sources, test, exemptions):
     """Each test bundle must use the helper, except for the Swift test's makers."""
     pattern = re.compile(required(test, r'let making = try NSRegularExpression\(\s*pattern: #"(.*?)"#'))
     guard = required(test, r'guard text.contains\("([^"]+)"\) else \{ return \[\] \}')
-    allowed = set(array(test, exemptions))
+    advice = required(test, r'"(make each [^"]+ with [^"]+)"')
+    # With only one maker the Swift test can compare its name directly.
+    single = re.search(r'where source\.name != "([^"]+)"', test)
+    allowed = {single[1]} if single and exemptions == "makers" else set(array(test, exemptions))
     for folder, minimum in array(test, "folders"):
         for path, text in sources(folder, minimum).items():
             relative = f"{folder}/{path}"
             key = path.rsplit("/", 1)[-1] if exemptions == "makers" else relative
             if key not in allowed and guard in text:
                 for number in makings(text, pattern):
-                    yield f"{relative}:{number}: test teardown: use {helper} so teardown handles pending writes"
+                    yield f"{relative}:{number}: test teardown: {advice}"
 
 
 def missing(path, text, rule, expected):
@@ -257,8 +259,8 @@ def check(root):
         app = sources("TextMouth", int(required(tests[fixture], r"atLeast minimum: Int = (\d+)")))
         fixture = IOS
         yield from phone_names(app, tests[fixture])
-        for fixture, exemptions, helper in MAKERS:
-            yield from check_makers(sources, tests[fixture], exemptions, helper)
+        for fixture, exemptions in MAKERS:
+            yield from check_makers(sources, tests[fixture], exemptions)
         fixture = IMPORT
         yield from imports(app, tests[fixture])
         for fixture, method, variable in LITERALS:

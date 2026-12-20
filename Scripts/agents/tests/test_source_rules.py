@@ -113,8 +113,9 @@ PhoneName()
 
     def test_constructor_samples(self):
         """Use the Swift placeholders, substitutions, and expected line numbers."""
-        for fixture, _, helper in rules.MAKERS:
+        for fixture, _ in rules.MAKERS:
             test = (TESTS / fixture).read_text()
+            helper = rules.required(test, r'"make each [^"]+ with ([^,]+),')
             old, first, second = re.search(r'replacingOccurrences\(of: "(\w+)", with: "(\w+)" \+ "(\w+)"', test).groups()
             expected = ast.literal_eval(rules.required(test, r'Makings\(in: sample\), (\[.*?\])'))
             path = "TextMouthiOSTests/More/Example.swift"
@@ -124,6 +125,15 @@ PhoneName()
             self.assertTrue(all(line.startswith(path) and helper in line for line in errors))
             self.write(path, f"let value = {helper}")
             self.assertEqual(self.run_lint(), [])
+
+    def test_single_maker(self):
+        """A single maker can be named directly, as in the Mac-only helper test."""
+        path = self.root / rules.TESTS / rules.MAKERS[0][0]
+        path.write_text(path.read_text().replace('!makers.contains(source.name)', 'source.name != "Only.swift"'))
+        self.write("TextMouthiOSTests/Only.swift", "FeedCenter(environment: env)")
+        self.write("TextMouthiOSTests/FeedTestSupport.swift", "FeedCenter(environment: env)")
+        finding, = self.run_lint(1)
+        self.assertIn("FeedTestSupport.swift:1:", finding)
 
     def test_exemptions_use_the_right_path(self):
         """Only config compares the full path. Engines compare the basename."""
