@@ -535,6 +535,29 @@ final class LibraryTransitionOffMainTests: XCTestCase {
         XCTAssertEqual(library.books.first?.folderPath, blocked.folderPath)
     }
 
+    /// A library folder can be a link to another disk. While that disk isn't
+    /// connected its books are away, not gone, so an older copy elsewhere in
+    /// the library never takes one over: nothing would give it back later.
+    @MainActor
+    func testACopyNeverTakesOverABookOnADiskThatIsAway() throws {
+        let (model, _) = try makeShelf(bookCount: 1)
+        let copy = try XCTUnwrap(model.library.books.first)
+        var away = copy
+        away.folderPath = uniqueFolder("External")
+        let link = TextMouthPaths.libraryDir.appendingPathComponent(away.folderPath)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: TextMouthPaths.libraryDir.appendingPathComponent(uniqueFolder("NotConnected")))
+        defer { try? FileManager.default.removeItem(at: link) }
+        var library = Library(books: [away])
+
+        FileImportService.adoptOrphanedTMBPackages(library: &library)
+        XCTAssertEqual(library.books.map(\.folderPath), [away.folderPath])
+
+        // Without the link the book is gone from there, and the copy is it.
+        try FileManager.default.removeItem(at: link)
+        FileImportService.adoptOrphanedTMBPackages(library: &library)
+        XCTAssertEqual(library.books.map(\.folderPath), [copy.folderPath])
+    }
+
     /// Only a transition that moves many packages, and so can take a while,
     /// says when it is done; a small one finishes before anyone could wonder.
     @MainActor

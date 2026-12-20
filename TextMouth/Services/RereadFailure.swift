@@ -51,7 +51,7 @@ enum RereadFailure: Equatable {
             guard let stamp else {
                 // The file must have been absent already. A volume going away or a file
                 // disappearing during a read is never evidence of a lasting refusal.
-                guard ReaderRefusal.canMeanMissing(error), Self.isMissing(source), Self.isMissing(standIn),
+                guard ReaderRefusal.canMeanMissing(error), access.isGone(source), access.isGone(standIn),
                       access.presence(of: folder) == .present else { return .passing }
                 return .missing
             }
@@ -60,15 +60,6 @@ enum RereadFailure: Equatable {
                   let fingerprint = FileFingerprint(of: source, hasher: access.hasher), fingerprint.stamp == stamp,
                   FileStamp(of: source) == stamp else { return .passing }
             return .refused(fingerprint)
-        }
-    }
-
-    /// Only ENOENT says nothing is there. No access, I/O errors and even a dangling link leave the question open.
-    private static func isMissing(_ file: URL) -> Bool {
-        var info = stat()
-        return file.withUnsafeFileSystemRepresentation { path in
-            guard let path else { return false }
-            return lstat(path, &info) != 0 && errno == ENOENT
         }
     }
 }

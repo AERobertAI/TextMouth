@@ -108,6 +108,28 @@ struct MaintenanceFileAccess: Sendable {
         return .absent
     }
 
+    /// Whether the item at `url` is certainly gone, so that another may take
+    /// its place: stricter than `presence(of:)`, whose `.absent` is every
+    /// failure but the cloud's.
+    ///
+    /// Only ENOENT says that nothing is there, asked of the item itself: no
+    /// permission, a read error, and a link leading nowhere leave it open. An
+    /// item below such a link, as in a library folder on a disk that isn't
+    /// connected, is answered with ENOENT as well, so the nearest folder above
+    /// it that is there must be one that can be looked into.
+    func isGone(_ url: URL) -> Bool {
+        guard presence(of: url) == .absent else { return false }
+        return DatalessFiles.withoutDownloading {
+            var place = url.standardizedFileURL
+            guard Self.lookupFailure(at: place) == ENOENT else { return false }
+            repeat {
+                place.deleteLastPathComponent()
+            } while place.path.count > 1 && Self.lookupFailure(at: place) == ENOENT
+            var isFolder: ObjCBool = false
+            return FileManager.default.fileExists(atPath: place.path, isDirectory: &isFolder) && isFolder.boolValue
+        }
+    }
+
     /// Whether the item at `url` is in the cloud: dataless itself, or behind
     /// a dataless folder, so that looking at it would download something.
     func isInCloud(_ url: URL) -> Bool {
@@ -269,10 +291,16 @@ struct MaintenanceFileAccess: Sendable {
     /// metadata alone with one lstat(2), which reads no content and follows
     /// no link.
     static func hasItem(at url: URL) -> Bool {
+        lookupFailure(at: url) == nil
+    }
+
+    /// Why lstat(2) finds nothing at `url`, as its `errno`; nil when something
+    /// is there, a link leading nowhere included.
+    private static func lookupFailure(at url: URL) -> Int32? {
         var status = stat()
-        return url.withUnsafeFileSystemRepresentation { path in
-            guard let path else { return false }
-            return lstat(path, &status) == 0
+        return url.withUnsafeFileSystemRepresentation { path -> Int32? in
+            guard let path else { return EINVAL }
+            return lstat(path, &status) == 0 ? nil : errno
         }
     }
 

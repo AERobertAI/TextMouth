@@ -76,6 +76,34 @@ final class CloudMaintenanceAccessTests: CloudMaintenanceTestCase {
         XCTAssertFalse(access.isInCloud(folderURL.appendingPathComponent("Missing.md")))
     }
 
+    /// Only what can be looked for and isn't there is gone. A link leading
+    /// nowhere, as to a disk that isn't connected, leaves it open for itself
+    /// and for everything below it; so do a file where a folder should be and
+    /// a folder only the cloud can list.
+    func testOnlyWhatCanBeLookedForIsGone() throws {
+        let files = FileManager.default
+        let shelf = folderURL.appendingPathComponent("Shelf", isDirectory: true)
+        let cloudShelf = folderURL.appendingPathComponent("Cloud Shelf", isDirectory: true)
+        let linked = folderURL.appendingPathComponent("Linked", isDirectory: true)
+        let away = folderURL.appendingPathComponent("Away", isDirectory: true)
+        let note = folderURL.appendingPathComponent("Note.md")
+        for folder in [shelf, cloudShelf] { try files.createDirectory(at: folder, withIntermediateDirectories: true) }
+        try files.createSymbolicLink(at: linked, withDestinationURL: shelf)
+        try files.createSymbolicLink(at: away, withDestinationURL: folderURL.appendingPathComponent("Not Connected"))
+        try Data("Words.".utf8).write(to: note)
+        cloud.markDataless(cloudShelf)
+        let access = cloud.access
+
+        for gone in [folderURL.appendingPathComponent("Missing.tmb"), shelf.appendingPathComponent("Missing.tmb"),
+                     folderURL.appendingPathComponent("No Shelf/Deeper/Missing.tmb"), linked.appendingPathComponent("Missing.tmb")] {
+            XCTAssertTrue(access.isGone(gone), gone.path)
+        }
+        for open in [note, shelf, away, away.appendingPathComponent("Missing.tmb"), away.appendingPathComponent("Deeper/Missing.tmb"),
+                     note.appendingPathComponent("Missing.tmb"), cloudShelf.appendingPathComponent("Missing.tmb")] {
+            XCTAssertFalse(access.isGone(open), open.path)
+        }
+    }
+
     /// A missing item whose nearest folders are missing too, below a folder
     /// only the cloud can list, is in the cloud however many levels up that
     /// folder is.

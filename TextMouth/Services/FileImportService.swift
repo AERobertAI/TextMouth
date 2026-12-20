@@ -4340,16 +4340,9 @@ enum FileImportService {
             guard !book.tmbDirectoryName.isEmpty, !book.isFeedItem else { return false }
             // One place in the whole library. A walk of a single folder in it
             // (`libraryDirectory`) still finds its books in their own places.
-            return [packagePlace(of: book, in: libraryDir), book.tmbDirectory].allSatisfy { expected in
-                // Maintenance treats other failures (including permission denied)
-                // as absent too. Only a missing entry allows a copy to take over.
-                guard access.presence(of: expected) == .absent else { return false }
-                return expected.withUnsafeFileSystemRepresentation { path in
-                    guard let path else { return false }
-                    var status = stat()
-                    return lstat(path, &status) != 0 && errno == ENOENT
-                }
-            }
+            // Only a package certainly gone lets a copy of it take over, never
+            // one in a folder that can't be reached now.
+            return Set([packagePlace(of: book, in: libraryDir), book.tmbDirectory]).allSatisfy(access.isGone)
         }
         // The packages of the rows kept unshown (V03), owned by those rows.
         let keptPackages = library.keptRowPackages
