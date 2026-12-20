@@ -173,8 +173,8 @@ For automatic readings, turn on the switch after Level, "Announce level every 10
 Its hint reads "Keep headphones connected until speech ends.
   Announcements over speakers can be recorded"
 The stepper after it, "Seconds between level announcements", sets the wait from 5 to 60 seconds in steps of 5, and works with the switch off.
-A level is spoken only while every output of the iPhone is a headphone connection: wired, Bluetooth, USB, or a hearing aid.
-Otherwise the reading is skipped, so that it stays out of the recording.
+Before asking VoiceOver to speak a level, TextMouth checks that iOS reports only headphones, Bluetooth or USB audio, or hearing aids.
+Otherwise it skips the reading.
 Beside Level a line then reads "Level announcement skipped.
   Check your headphone connection", which VoiceOver says once after the recording pauses or ends.
 A Bluetooth or USB speaker can look like a headphone to iOS, and a reading already queued may still play after headphones are unplugged; both can end up in the recording.

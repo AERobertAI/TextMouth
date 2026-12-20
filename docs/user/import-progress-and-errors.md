@@ -32,7 +32,7 @@ How books are added is in [Adding books](adding-books.md).
 - Once a book has taken 10 seconds, the overlay says for how long, as in "1 minute, 5 seconds on this book", in steps of 5 seconds, so a stuck book shows as a time growing on one step.
 
 ### What VoiceOver hears
-<!-- id: what-voiceover-hears; keys: announcement, quarter, Finished importing, spoken progress; src: TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/Views/Library/ImportDecisionPresenter.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Phone/PhoneChapterNamingLifeCycle.swift -->
+<!-- id: what-voiceover-hears; keys: announcement, quarter, Finished importing, spoken progress; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/Views/Library/ImportDecisionPresenter.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Phone/PhoneChapterNamingLifeCycle.swift -->
 
 - One book's announcement is "Finished importing “Dune.epub”."
   The iPhone can say it as soon as the book arrives.
@@ -48,9 +48,10 @@ How books are added is in [Adding books](adding-books.md).
   For example, you hear "Could not import “notes.md”." and can return to the Library window for the reason.
   A duplicate question waits there without an announcement.
 - On the iPhone, if VoiceOver is interrupted during the result, TextMouth can repeat it up to twice.
-- On the iPhone, TextMouth's other announcements, such as a feed download's progress, a transcription's, or the sleep timer's time left, are said after VoiceOver finishes what it is saying, and stay silent over playback or a recording.
-  One that VoiceOver landing on a new screen cut off is said again.
-- On the iPhone, questions and alerts take turns, so none is lost behind another.
+- Import progress waits its turn behind VoiceOver on the iPhone.
+  If a swipe cuts off the progress, TextMouth leaves it there and you can ask for it again with Speak Import Progress.
+  During playback or a recording, it skips progress you did not ask for.
+- On the iPhone, import questions and alerts take turns.
   If TextMouth closed while it asked about an archive's folder, the next launch says what came in and asks you to add again only what is missing.
   If TextMouth closed while importing a picked file, listen at the next launch for its name and "Add it again."
 - For a talking book, the announcement can include "Named 15 of 17 chapters from the audio."
@@ -87,7 +88,7 @@ How books are added is in [Adding books](adding-books.md).
   If the file picker fails, Nothing Imported gives the system's reason.
 
 ### Cancel and speaking the overlay
-<!-- id: cancel-speaking-overlay; keys: Cancelling now, Cancelling after this book, Speak Import Progress, No import is under way, Information shortcut; src: TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/App/MenuCommands.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/Parsers/BookFormat.swift; status: incomplete; issues: FU48 -->
+<!-- id: cancel-speaking-overlay; keys: Cancelling now, Cancelling after this book, Speak Import Progress, No import is under way, Information shortcut; src: TextMouth/Phone/PhoneImportWording.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/App/MenuCommands.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/Parsers/BookFormat.swift; status: incomplete; issues: FU48 -->
 
 - Cancel says at once what it will do, on the overlay, and VoiceOver says it:
   - "Cancelling..." before the first book is under way;
