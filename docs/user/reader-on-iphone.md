@@ -285,7 +285,7 @@ Today's limits:
 ## Settings for the reader
 <!-- id: iphone-reader-settings; keys: Book content height, Short, Medium, Tall, Hide skip buttons, Shake to restart the timer, Follow in Braille, Reading; src: TextMouth/Views/Settings/MiscellaneousSettingsView.swift, TextMouth/Phone/PhoneBookContentHeight.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Phone/PhoneDefaults.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Models/BookContentWording.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift -->
 
-Settings has these rows for the reader, the first seven under Reading:
+Settings has these rows for the reader, the first eight under Reading:
 - Move VoiceOver to the spoken paragraph, off.
   While VoiceOver is in the book's text, it moves on with the speech: in the formatted text, VoiceOver goes to each new paragraph; in the plain text, the text moves on under VoiceOver, as the switch's earlier name, Follow in Braille, did.
   Once VoiceOver leaves the text, it stays where you put it.
@@ -299,6 +299,7 @@ Settings has these rows for the reader, the first seven under Reading:
   Its caption names those four kinds of book and ends "What is read aloud stays the same."
 - Book content height, Short, Medium, or Tall: about 6, 12, or 18 lines of text, Medium until you choose, and never more than 55% of the screen.
 - Hide skip buttons from VoiceOver.
+- Sounds, the short sounds for Where Am I?, Play, Pause, and the skips (see [Sound effects](reader-speech-problems.md#sound-effects)).
 - Shake to restart the timer, under Sleep Timer.
 - Enable restart-timer gesture, under Sleep Timer, is off at first.
   Turn it on to [restart the timer from headphones](reader-media-and-sleep-timer.md#showing-setting-and-restarting-the-timer).
