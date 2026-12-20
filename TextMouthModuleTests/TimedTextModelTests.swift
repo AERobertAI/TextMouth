@@ -294,7 +294,7 @@ extension TimedTextModelTests {
         """
         XCTAssertEqual(try TimedTextReader.bookParagraphs(film, as: .subRip),
                        ["NO! NO! - YES. - WHY? - WHY? - ♪ GO ♪"])
-        let flash = "WEBVTT\\n\\n00:00 --> 00:01\\nthis\\n\\n00:01 --> 00:01.010\\nthis\\n\\n00:01.010 --> 00:02\\nthis\\nworks"
+        let flash = "WEBVTT\n\n00:00 --> 00:01\nthis\n\n00:01 --> 00:01.010\nthis\n\n00:01.010 --> 00:02\nthis\nworks"
         XCTAssertEqual(try TimedTextReader.bookParagraphs(flash, as: .webVTT), ["this works"])
     }
 
