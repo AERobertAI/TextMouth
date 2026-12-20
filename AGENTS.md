@@ -62,6 +62,7 @@ The agent:
    It ends with `done: <branch>` and `bbs release <slug> --all`; posts are short, and the board's topic limit is 200 characters.
    In `Issues/` it changes only the issue assigned to it: comments, and the status in-progress or blocked (`issuelib comment ID TEXT --as <slug>`).
 3. Tests through the build train and never builds on its own: it commits, runs `make typecheck-tests REF=<commit>`, and queues `python3 -I Scripts/agents/build-train.py request --agent <slug> --branch <branch> --classes <A,B> --areas <x,y>`, naming everything its change could break.
+   A new screen needs an interface test that opens and leaves it: one without closed by itself.
    It waits with one background `python3 -I Scripts/agents/wait-for-result.py --agent <slug>`.
    [Making each train count](docs/agents/working-with-agents.md) in `working-with-agents.md` has the rest; Tests on GitHub Actions in [Testing TextMouth](docs/developer/testing-github.md) says how to read a result.
    A new test file needs `make generate` and the committed `project.pbxproj`, which the train regenerates and so never notices missing.
@@ -69,7 +70,7 @@ The agent:
    A line a person reads or hears is an `InterfaceText.line` call in a `…Wording` enum, then `make l10n-sync`, and translates it into all 24 languages (`l10n.py todo`, `apply`) before merging: [Localizing TextMouth's code](docs/developer/localization.md).
    It edits no `*.md` file, with two exceptions: it fixes the citations of any page its change leaves stale, when the change renames or removes a path or type that page cites (`doclib stale` lists them), and it adds one line to the doc-library `SKILL.md` for a new subcommand.
    The rest of the docs stay the documentation pass's, from the agent's report.
-5. Before reporting, rebases onto `main`, keeping both sides of adjacent-line conflicts (common in `ConfigService`, `SettingsViewModel`, `MenuCommands`, `AppDelegate.applicationShouldTerminate`, and the config test fixtures).
+5. Before reporting, rebases onto `main`, keeping both sides of adjacent-line conflicts (common in `ConfigService`, `SettingsViewModel`, `MenuCommands`, and the config test fixtures).
    It type-checks the tests, requests one last train naming every area its change touches, records that train's exact `Executed N tests, with S tests skipped and F failures` line, and releases its claims.
    When its change could alter the Release build or the app's size, it also runs `make check` (The make check gate, in [Building TextMouth](docs/developer/building.md)).
 6. Reports: the branch; the commits with hashes and subjects; the files changed; the train's exact result; what it could not verify; its decisions and assumptions; what the iPhone got, or why not; and its findings posted on the board.
@@ -78,7 +79,7 @@ The agent:
 ## Lessons that cost time
 
 - Write merge messages and helper scripts to files: `git merge -F -` does not read standard input, and two heredocs on one command line swallow the second.
-- Prefix every scratch file with your slug, or keep a subfolder named for it: all agents of a session share its scratchpad folder, and the orchestrator's files start with `orchestrator-`.
+- Prefix every scratch file with your slug, or keep a subfolder named for it: all agents of a session share its scratchpad folder.
 - Run a changed copy of `bbs.py` only with `TEXTMOUTH_BBS_DIR` set to a scratch folder, never against the live board.
 - Give every `rm` a literal or relative path, never a variable, substitution, glob, or built path, and put the rule in every agent's prompt: a tool call that waits on a permission prompt stops its agent until the user answers.
 - Before a revert, grep for each symbol the commit added: a revert also removes helpers that other code uses.
