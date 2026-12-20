@@ -12,12 +12,13 @@ A book's index file (FR79, F2) is a file that stands for the book kept unpacked 
 `onPhone` is set only in an `#if os(iOS)` branch, since `IOSBranchTests` requires the iPhone's types to be named only there.
 
 - The action is one of four:
-  - `importAsFile`: the file is no index file, and imports as before;
+  - `importAsFile` sends the file to `importFileWithReport` unless it is a [lone iPhone correction](imports.md#files-chosen-together-on-the-iphone).
   - `importFolder(folder)`: on the Mac, `importFileWithReport(from: folder)`, the path Import Folder… takes, so the folder's checksum is the same and `isFromFolder` keeps the original from being offered for deletion;
   - `refuseWithoutBook`: an `IndexFileWithoutBookError`, worded by `IndexFileWording`, thrown inside an `ImportRun` so the failure names the file;
   - `refuseChooseTheFolder`: on the iPhone, `PhoneImportRefusal.indexFile`, worded by `PhoneImportWording.indexFileRefusal` with the name of the Add to Library choice.
-- The iPhone sees only the file chosen, so it asks `PublicationIndexFile.role(ofFileAt:)` alone, which reads the file and not its folder.
-  A DAISY 3 package document is no index file there either, and a file that only shares an index file's name imports as the file it is.
+- On the iPhone, `indexFileAction` returns `refuseChooseTheFolder` for a [BARD package file](imports-braille.md#bard-braille-books) by extension.
+  For other candidates it asks `PublicationIndexFile.role(ofFileAt:)`, which reads only the chosen file.
+  A DAISY 3 package document and an ordinary web page named `index.html` pass through as files.
 - `FileImportService.supportedTypes` offers, on the Mac only, `com.apple.ibooks.epub` (the type macOS 27.2 gives a folder named `.epub`, measured) and `org.idpf.epub-folder`, so Open Book… can choose one.
   The folder then takes the `importAsFile` path, which imports a folder.
 - Open Book… and a file opened from Finder both reach `importSingleFileAsync` through `importBooks(in:)`.

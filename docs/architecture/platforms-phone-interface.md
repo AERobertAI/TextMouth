@@ -269,7 +269,9 @@ Export on the iPhone (FR31, phase 1) is the shared `BookExportModel` under a she
 ## What the iPhone's import refuses
 <!-- id: iphone-import-refusals; keys: PhoneImportRefusal, undecodedSound, PhoneImportWording, tracksLeftOut, refuseConversion, copy protection; src: TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouth/Phone/PhoneImportRefusal+App.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Services/FileImportService+AudioConversion.swift -->
 
-- PhoneImportRefusal is thrown only on iOS (`#if os(iOS)`), where the Mac would start a program the phone has no stand-in for.
+- `PhoneImportRefusal` gives the iPhone's reason and the next step.
+  - `.missingTracks` and `.correctionFile` explain [which files to choose together](state/imports.md#files-chosen-together-on-the-iphone).
+  - `.indexFile` names Import Folder… for [a book's index](state/imports-index-files.md#what-choosing-an-index-file-does).
   - No audio is refused for its format: the iPhone converts in the app what only FFmpeg reads (FMT54), what the Mac hands to afconvert (FMT55, see [The audio the Mac hands to afconvert](state/imports-audio-ffmpeg.md#the-audio-the-mac-hands-to-afconvert)), and what TextMouth's own readers decode.
     `refuseConversion` throws only `FFmpegAudioConverter.Failure.copyProtected`, the Mac's own sentence, for a copy-protected file, under the conversion's step, before any file is converted.
   - `.undecodedSound` for a file of a format the Mac hands to afconvert whose codec FFmpeg does not decode, thrown by `FFmpegAudioConverter.convert`: the sentence every undecoded sound has, then the next step, naming the track.
