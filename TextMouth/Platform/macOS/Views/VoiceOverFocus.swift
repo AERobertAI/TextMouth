@@ -379,8 +379,7 @@ final class VoiceOverLanding: NSObject {
                       let focused = window.perform(AccessibilityGetter.focused)?.takeUnretainedValue() else { return nil }
                 // Window focus can confirm the target. Elsewhere it may just be keyboard focus,
                 // so only an actual cursor notification is allowed to count as the listener moving.
-                let element = (focused as? NSCell)?.controlView ?? focused
-                return Self.isSame(element, target) ? .target : nil
+                return Self.isSame(Self.control(of: focused), target) ? .target : nil
             },
             ask: { [weak self, weak window] in
                 guard let window, Self.voiceOverRuns(), Self.isFront(window),
@@ -409,11 +408,9 @@ final class VoiceOverLanding: NSObject {
         return .other(element.hash)
     }
 
-    /// VoiceOver landed on `element`: its window's arrival hears of it. A control's cell, which is what VoiceOver lands
-    /// on in an AppKit control, stands for its control here, since the control is what carries a mark and takes the
-    /// keyboard.
+    /// VoiceOver landed on `element`: its window's arrival hears of it.
     func voiceOverLanded(on element: NSObject) {
-        let element = (element as? NSCell)?.controlView ?? element
+        let element = Self.control(of: element) as? NSObject ?? element
         let window = Self.window(of: element)
         lastLanding = (WeakElement(element: element), WeakElement(element: window))
         guard let window else { return }
@@ -544,10 +541,16 @@ final class VoiceOverLanding: NSObject {
         if let view = target as? NSView {
             window.makeFirstResponder(view)
         }
-        AccessibilityNotification.ScreenChanged(target).post()
+        AccessibilityNotification.ScreenChanged(NSAccessibility.unignoredDescendant(of: target) ?? target).post()
     }
 
     // MARK: Elements
+
+    /// The control that `element` stands for. AppKit gives VoiceOver a control's cell, while the control is what takes
+    /// the keyboard and what this class holds; any other element stands for itself.
+    static func control(of element: Any) -> Any {
+        (element as? NSCell)?.controlView ?? element
+    }
 
     /// The element of `window` marked `voiceOverFocusID`, or nil when it has none (a window showing "Loading book..."
     /// has none) or no content.
@@ -557,12 +560,13 @@ final class VoiceOverLanding: NSObject {
     }
 
     /// The first element at or under `root` whose accessibility identifier is `identifier`, at most 15 levels down the
-    /// accessibility tree, each element looked at once. An AppKit control's cell stands in the tree for its control and
-    /// doesn't carry the control's identifier (measured in a scratch program, December 19, 2026), so a cell is taken
-    /// for its control.
+    /// accessibility tree, each element looked at once. An AppKit control's cell stands in the tree for its control.
+    /// AppKit keeps the identifier on the control, and SwiftUI puts a text field's on its cell alone (both measured in
+    /// scratch programs, December 19 and 20, 2026), so both are asked, and the control is the answer.
     private static func element(marked identifier: String, under root: Any, depth: Int) -> Any? {
-        guard depth < 15, let object = ((root as? NSCell)?.controlView ?? root) as? NSObject else { return nil }
+        guard depth < 15, let object = control(of: root) as? NSObject else { return nil }
         if Self.identifier(of: object) == identifier { return object }
+        if let cell = root as? NSCell, Self.identifier(of: cell) == identifier { return object }
         // A control's only child is its cell again: nothing more is under it.
         guard !(root is NSCell) else { return nil }
         let children: [Any]

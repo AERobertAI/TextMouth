@@ -289,6 +289,28 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertEqual(moves, [place.marked], "VoiceOver was not sent to the marked control when its old place had gone")
     }
 
+    /// SwiftUI puts a text field's identifier on the field's cell alone, which is also what VoiceOver lands on. Until
+    /// December 20 only the field was asked for it, so VoiceOver was never sent to the field of a sheet such as Search
+    /// in Book.
+    func testAFieldMarkedOnItsCellIsFoundAndAskedFor() throws {
+        for landsOnTheField in [false, true] {
+            let place = Place(marksControl: false)
+            defer { place.window.close() }
+            let field = NSTextField(string: "")
+            let cell = try XCTUnwrap(field.cell)
+            cell.setAccessibilityIdentifier(voiceOverFocusID)
+            place.window.contentView?.addSubview(field)
+            XCTAssertEqual(field.accessibilityIdentifier(), "", "The field answers for its cell now, so this test shows nothing")
+
+            VoiceOverLanding.shared.markedElementAppeared(in: place.window)
+            XCTAssertNotNil(field.currentEditor(), "The field did not take the keyboard")
+            if landsOnTheField { VoiceOverLanding.shared.voiceOverLanded(on: cell) }
+            VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+            XCTAssertEqual(moves, landsOnTheField ? [] : [field], "The landing on the field: \(landsOnTheField)")
+            moves = []
+        }
+    }
+
     /// Each coming of a marked control is counted, with VoiceOver on or off, and a window with no marked control has
     /// nothing to move VoiceOver to (`SwitchedWindowFocus` goes by both).
     func testArrivalsAreCountedAndAWindowWithoutAMarkHasNoTarget() {
