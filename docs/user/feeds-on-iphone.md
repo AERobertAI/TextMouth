@@ -140,8 +140,7 @@ Both are in Settings under Feeds, and work as on the Mac ([Importing and exporti
 - None of this has been tried on an iPhone: the file picker and exporter are the system's, and no test opens them.
 
 ## What the iPhone leaves out
-<!-- id: iphone-feeds-not-yet; keys: listening options, When an episode ends, notifications, alert, new episodes, Show in Finder; src: TextMouth/Phone/PhoneFeedRows.swift, TextMouth/Phone/PhoneFeedAnnouncements.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift; status: incomplete; issues: FR23 -->
+<!-- id: iphone-feeds-not-yet; keys: listening options, When an episode ends, notifications, alert, new episodes, Show in Finder; src: TextMouth/Phone/PhoneFeedRows.swift, TextMouth/Phone/PhoneFeedAnnouncements.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift; status: incomplete; issues: FR97 -->
 
-- A feed's listening options (When an episode ends and the two switches under it in the Mac's Feed Info) and a folder's are not on the iPhone yet (FR23).
-  Their words name the Mac, and one names a pop-up the iPhone has not; options set on the Mac sync and apply.
+- You can change a feed's [listening options](feed-listening-and-settings.md#on-the-iphone) only on the Mac (FR97).
 - The Mac's alert and notification for new episodes ("When New Episodes Arrive") are not on the iPhone: a refresh nobody asked for says nothing aloud there.

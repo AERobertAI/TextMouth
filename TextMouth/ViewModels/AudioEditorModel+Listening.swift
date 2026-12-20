@@ -97,6 +97,13 @@ extension AudioEditorModel {
         AudioEditorPreferences.playAfterMoves.read(from: store)
     }
 
+    /// A stopped editor seeks silently when scrubbing is off or there is
+    /// nothing left. Never request playback beyond the last sample.
+    static func scrubEnd(from target: TimeInterval, duration: TimeInterval, enabled: Bool) -> TimeInterval? {
+        guard enabled, target < duration - timeTolerance else { return nil }
+        return min(duration, target + scrubLength)
+    }
+
     /// Moves the cursor to `time`, kept inside the audio, and says
     /// `sentence` when there is one. While listening, the audio plays on
     /// from there; otherwise half a second of it plays there, when the
@@ -116,9 +123,9 @@ extension AudioEditorModel {
         case .listening:
             player.play(from: target, until: nil)
         case .scrubbing, .previewing, .idle:
-            if scrubsAfterMoves, target < duration - Self.timeTolerance {
+            if let end = Self.scrubEnd(from: target, duration: duration, enabled: scrubsAfterMoves) {
                 playing = .scrubbing
-                player.play(from: target, until: min(duration, target + AudioEditorModel.scrubLength))
+                player.play(from: target, until: end)
             } else {
                 playing = .idle
                 player.seek(to: target)

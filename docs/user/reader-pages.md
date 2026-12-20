@@ -7,11 +7,13 @@ The reader window itself, its menus, and search are in [Reader windows](reader-w
 On the iPhone, Go To takes a page too, and its Settings have a Pages section (see [Go To's value](reader-on-iphone.md#go-tos-value)).
 
 ## Pages
-<!-- id: reader-pages; keys: page labels, roman numerals, printed page numbers, PageBreak, page list; src: TextMouth/Parsers/BookPages.swift, TextMouth/Models/PageReaderVersions.swift -->
+<!-- id: reader-pages; keys: page labels, roman numerals, printed page numbers, PageBreak, page list; src: TextMouth/Parsers/BookPages.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Base/WordRange.swift, TextMouth/Models/TextAnchorFinder.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift -->
 
 Pages: a book can have pages, numbered as its source numbers them, such as 12, xii, or A-3 ([What TextMouth reads](reads-pages-and-limits.md) says which books have them).
 A page is a place in the book's text and adds no words: nothing is read aloud for a page, and moving by page moves no saved place.
 A page begins at its first whole word.
+In Chinese, Japanese, Thai, Lao, Khmer and Burmese, TextMouth uses the device's dictionaries to find word breaks without spaces.
+These breaks also guide skips by time, voice changes, the word highlighted in formatted text and the estimate of your place when an edit removes the words around it.
 
 ## A page break inside a heading
 <!-- id: reader-page-break-inside-heading; keys: pagebreak, epub:type, page-list, Part 9Two, heading text; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/HTMLReadingText.swift -->

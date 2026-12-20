@@ -288,6 +288,13 @@ struct PhoneSettingsView: View {
             switchRow(.offerTranscriptionAfterImport, isOn: noted(offersTranscriptionAfterImport))
         case .removalBehavior:
             switchRow(.confirmBeforeRemoving, isOn: confirmsBeforeRemoving)
+        case .storage:
+            if let library {
+                PhoneLibraryStatistics(library: library, feeds: library.feeds.store)
+                PhoneLibraryMaintenance(library: library)
+            }
+            // Its own view, as Sync is: the choices, the filter presets, and the focus they return are its own.
+            PhoneAudioEditingSettings()
         case .statistics:
             statisticsRow
         case .interfaceLanguage:

@@ -24,7 +24,10 @@ extension LibraryViewModel {
         let places = library.books
             .filter { $0.format.isAudio && !$0.tmbDirectoryName.isEmpty }
             .map(AudioBookPlace.init(book:))
-        let global = AudioOriginalPolicy.global(in: TextMouthRuntime.current.preferences)
+        // Asked only for a book that records no policy: the longest one this
+        // device has had, so that no number of days passed in Settings on the
+        // way to another deletes an original.
+        let global = AudioOriginalPolicy.forOlderBooks(in: TextMouthRuntime.current.preferences)
         let activity = audioEditActivity
         DispatchQueue.global(qos: .utility).async {
             let result = StorageBoundary.shared.perform(.audioEditing) { _ in

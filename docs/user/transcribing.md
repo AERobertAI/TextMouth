@@ -31,7 +31,7 @@ The iPhone transcribes with the recognizer the Mac uses and saves the same trans
   An end that comes while TextMouth is off the screen stays on the card until you press Close.
 - **Rows** say Transcribed, or Transcribing, after the title, as on the Mac.
 - **Not on the iPhone:** Clean Up Transcript (Experimental)….
-  Its rules are a file that TextMouth opens in your own text editor, which an iPhone app cannot do; TextMouth has no rules of its own, and the rules file does not sync.
+  TextMouth has no rules of its own, and the Mac's rules file does not sync.
   A transcript cleaned up on the Mac reads the same on the iPhone.
 - TextMouth declares the .vtt and .srt types for the Files picker; whether it offers every .srt file, as in iCloud Drive, and how long iOS lets a continued task run, only an iPhone can show.
 

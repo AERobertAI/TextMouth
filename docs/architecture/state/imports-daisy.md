@@ -31,8 +31,9 @@ A talking book's placeholder chapter names are named from its audio on the Mac (
 
 - `DAISYAudioConverter.convert(from:version:toDirectory:)` returns a `DAISYAudioConversion`: the manifest and `language`, the first non-empty `dc:language` of the OPF or the NCC (`DAISY202NCCResult.language`), empty when the book gives none.
   `convertToAudioBook` still returns the manifest alone.
+  While copying audio (`copyIfNeeded`), a missing track is skipped with a warning, while `ImportCancelled`, `ArchiveBudgetError`, and a full disk (`ErrorLogDescription.isOutOfSpace`) stop the copy and propagate.
 - `importDAISYAudioZipWithReport(...chapterNames:)` runs, in order: the conversion; `ImportCancellation.throwIfCancelled()`; `nameChapters(of:audioDirectory:by:run:in:)`; the write of `manifest.json`; and `publishReadableBook`, wrapped in `finishingImport(afterNaming:)`.
-  The check after the conversion is what makes Cancel stop the import there, where a DAISY ZIP's conversion used to ignore it.
+  `copyIfNeeded` checks before each track, so the check after conversion also catches a Cancel during the final copy.
 - Only the library's import of an archive passes a recognizer: `LibraryViewModel.importZipAsync` reads `LibraryViewModel.chapterNames` on the main actor and hands it to `importCollection(...chapterNames:)`.
   So a ZIP, and a RAR, 7z, or tar stand-in, of a DAISY book with audio is named, with `systemChapterNames`, a `SystemChapterNameTranscriber` on both apps.
   The iPhone's Add to Library and files from other apps reach that import through `PhoneImportCopier`; tests set `chapterNames` to a stand-in (`ScriptedChapterNames`).
@@ -53,9 +54,9 @@ A talking book's placeholder chapter names are named from its audio on the Mac (
   It is in `TextMouth/Phone/` so that the shared naming names no iPhone type (`IOSBranchTests`).
 - Each wait for the recognizer uses `AsyncBridge.waitForResult(timeLimit: transcriber.timeLimit, cancelledBy: stop.cancellation)`, 30 seconds (`ChapterNameTranscriber.timeLimit`), and `AsyncBridge.TimeLimitExceeded` ends the hearing and keeps the names already heard, unless a stop came meanwhile.
   A `CancellationError` with no stop given counts as a Cancel; another error leaves that chapter with the book's name.
-- The report (`ChapterNamingReport`, on `ImportedBook.chapterNaming`) reaches `ImportProgress.end(_:chapterNaming:)`, which joins `ImportProgressWording.chapterNaming(_:)` to the "Finished importing" line.
-  That line says the chapters named, the naming cancelled, or the naming stopped as the app left the screen, and Cancel silences it unless Cancel stopped the naming.
-  After a naming stopped by leaving the screen, the iPhone posts it as the rest of the import ends, usually with the app still in the background, and nothing holds it for the app's return.
+- The report (`ChapterNamingReport`, on `ImportedBook.chapterNaming`) reaches `ImportProgress.endHoldingAnnouncement(_:chapterNaming:)`, which joins `ImportProgressWording.chapterNaming(_:)` to the "Finished importing" line.
+  That line says the chapters named, the naming cancelled, or the naming stopped as the app left the screen.
+  After a naming stopped by leaving the screen, the words wait for the app's return (`ListenerPlace.away`).
 - Left (FMT63): no command names a book again, and `BookManifestEditing.renameTrack` leaves `nameClip.file` on the old file after a conversion, which D3 must mend.
   The book's language is not kept in `manifest.json`, a language written as a word ("English") gives no locale, and a book marked only "en" is heard in whichever English the system picks.
 - The overlay says "Cancelling now..." for a DAISY book, since it is told by the file's name that Cancel stops it (see [Imports](imports.md#import-progress)).

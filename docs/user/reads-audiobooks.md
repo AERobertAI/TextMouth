@@ -289,10 +289,9 @@ Not yet checked:
   When the import ends, VoiceOver hears, for example, "Named 15 of 17 chapters from the audio."
 - Cancel while the chapters are named keeps the book, with its own chapter names, and none of the names heard.
   VoiceOver then says that the naming was cancelled and that the book keeps its own chapter names.
-  Cancel while the book's audio is converted stops the import, once that conversion ends.
+  During the [copy of the audio tracks](import-progress-and-errors.md#cancel-and-speaking-the-overlay), Cancel stops the import.
 - On the iPhone, the naming also stops when TextMouth leaves the screen, because the phone was locked or another app came to the front.
-  The book is still imported, with its own chapter names and none of the names heard, and as the import ends VoiceOver says that the naming stopped when TextMouth left the screen.
+  The book is still imported, with its own chapter names and none of the names heard, and VoiceOver tells you why naming stopped when you return to TextMouth.
   The naming does not start again when you come back to TextMouth.
-- The iPhone names nothing: a book keeps the chapter names its own book gives.
-  A book imported before naming existed keeps its placeholders until it is imported again, and no command names them again yet.
+- A book imported before naming existed keeps its placeholders until it is imported again, and no command names them again yet.
 - A DAISY audiobook imported by an earlier version keeps one stretch of audio per section until it is imported again.

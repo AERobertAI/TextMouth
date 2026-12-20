@@ -18,6 +18,15 @@ Every version of TextMouth, newest first, and what changed for you in each.
   A transcript you clean up on the Mac reads the same on the iPhone.
 - See [Transcribing on the iPhone](transcribing.md#on-the-iphone) and [Transcription in the iPhone's Settings](transcribing.md#transcription-in-the-iphones-settings).
 
+### Folder Settings on the iPhone
+- On a folder's row in the Library, choose Folder Settings, the first action.
+  Inside the folder, the first button at the bottom says "Folder settings for" followed by the folder's name.
+- You can check the folder's location and book count, choose what happens under When a book ends and turn Skip finished books on or off.
+  Only the Mac offers "Open the next book in" because it can open a new reader window.
+- For a feed's folder, Feed Settings on the row and "Feed settings for …" at the bottom open Feed Info.
+- After you open either sheet from the bottom button and choose Done, VoiceOver can land on Back.
+- See [The Library on the iPhone](library-window.md#on-the-iphone).
+
 ### Hearing the cells in a table
 - On the Mac and the iPhone, new books and new feed articles have a comma between cells in a row, so you can tell the cells apart in speech and braille.
   Empty cells add nothing.
@@ -86,7 +95,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - On the iPhone, books you add with Open Book…, Import Folder…, New from Text… or Add from URL… while viewing the Reading List join its end.
   VoiceOver names the folder, Library Root.
 - On the Mac, Add from URL… now adds books to the list too, in the last folder that window showed.
-- See [Importing at the Reading List](library-window.md#importing-at-the-reading-list).
+- See [Importing at the Reading List](library-reading-list.md#importing-at-the-reading-list).
 
 ### Stopping a voice just as it starts
 - On the Mac and the iPhone, Where Am I? stops even if you stop it just before the voice begins.
@@ -160,13 +169,19 @@ Every version of TextMouth, newest first, and what changed for you in each.
 ### When a duplicate finishes importing
 - When you import a duplicate on the Mac or the iPhone, VoiceOver waits to say "Finished importing" until you keep the new copy with Keep Both or Replace Existing.
   Cancel discards the new copy and brings no such announcement.
-- On the Mac, imports lasting ten seconds or more get this announcement, and the iPhone announces even short imports.
-  On both, it comes after any message about where TextMouth kept your earlier text or about a transcript it didn't use.
+- Even for short imports, VoiceOver now gives the result after the last question closes.
+  It includes any message about earlier text, a transcript or chapter names in the same announcement so the next sentence can't cut it off.
 - See [A book that is already in the library](duplicate-books.md#a-book-that-is-already-in-the-library).
 
-### Cancelling a comic book or Word import
+### Cancelling an import
 - On both the Mac and the iPhone, Cancel Import, on the import's progress overlay, stops a comic book archive or a Word document (.docx, .docm, .dotx or .dotm) even while TextMouth reads the list of files or the book's details.
   The cancelled book stays out of the library and brings no failure alert.
+- Both apps could miss Cancel Import or report damage while reading a PowerPoint presentation, an Excel workbook, an OpenDocument text or a DAISY book.
+  Cancel now stops the import even between DAISY audio tracks.
+  When VoiceOver says "Cancelling now...", even a short document gets a final check as TextMouth finishes reading its text.
+- Cancelling while TextMouth unpacks a RAR, 7z or tar archive with another file type's name no longer makes it report a damaged file.
+- If space runs out while unpacking a comic or copying DAISY audio, both apps now tell you the disk is full.
+  Before, you could hear that the comic was unreadable or that an audio file was missing.
 - See [Cancelling an import](import-progress-and-errors.md#cancel-and-speaking-the-overlay) and [Pictures of pages and comic book archives](reads-text-files.md#pictures-of-pages-and-comic-book-archives).
 
 ### Files added from a web address
@@ -217,7 +232,13 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - When Book Information's Save also writes to the library's copy of an EPUB, and TextMouth can't list every file in it, nothing changes and the message names the first missing file when it can.
   Before, the Mac's saved copy could lose that file and everything after it.
 - Both apps refuse a ZIP archive holding a link that leads outside it through another link: "The archive holds a link to a file outside it, which is never extracted."
-- See [Checks on ZIP files and EPUBs](import-progress-and-errors.md#a-book-package-that-is-too-large).
+- Both apps check for files missing from a ZIP's list, including in books and documents stored as ZIPs.
+  When they find a gap they refuse the import, which could previously leave out files without warning.
+  An EPUB can still open with a report of missing chapters.
+- A ZIP with more than 65,535 files that restarted its count at zero could import just the first few.
+  Both apps now tell you it holds too many files.
+- Both apps refuse a Pages, Numbers or Keynote document containing more than 200,000 files, which they could previously read only in part.
+- See [Checks on ZIP files and EPUBs](import-progress-and-errors.md#a-book-package-that-is-too-large) and [Pages, Keynote and Numbers](reads-slides-and-sheets.md#pages-keynote-and-numbers).
 
 ### More audiobooks on the iPhone
 - When you add an M4A, M4B, MP4 or MOV file with Opus, AC-3 or Vorbis sound, the iPhone converts it to AAC first, as the Mac does.
@@ -234,6 +255,53 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - On the Mac and the iPhone, if you start playing near the end of one file, the book goes on to the next file instead of stopping between them.
   You may hear a short pause before the next file starts.
 - See [How audiobook chapters follow one another](speed-and-memory.md#audiobooks).
+
+### Words in Chinese, Japanese and Thai
+- Go to Page… on the Mac and Jump to page under Go To on the iPhone now find the start of the word even when there are no spaces between words.
+  Before, you could land back at the start of the paragraph.
+- The same fix applies when you skip by time, change voices or return to a place TextMouth had to estimate after an edit.
+  In formatted text, the highlight can follow one word at a time instead of running to the end of the paragraph.
+- Both apps also recognize word breaks in Lao, Khmer and Burmese.
+  See [Pages](reader-pages.md#pages) and [Where Kindle pages begin](#where-kindle-pages-begin).
+
+### Hearing how imports end
+- Short imports on the Mac could end in silence.
+  VoiceOver now gives the book's name or a count such as "Imported 12 books."
+  Opening the book or announcing that it joined the Reading List can take the place of that message.
+- If a TextMouth package is already in your library and the book doesn't open, both apps now tell you it's already there.
+  On the iPhone, the file picker also reports failures that used to leave you waiting.
+- Import alerts now come in turn instead of replacing one another.
+  On the iPhone, alerts and questions wait for an open sheet or editor to close.
+  If VoiceOver is interrupted while announcing the result, TextMouth can try twice more.
+- Cancel Import now stops files still waiting their turn and tells you when the import stops.
+  On both devices it leaves recordings, books made with New from Text and their duplicate questions intact.
+- See [What VoiceOver hears](import-progress-and-errors.md#what-voiceover-hears) and [The Nothing Imported alert](import-progress-and-errors.md#the-nothing-imported-alert).
+
+### Unreadable books and Redo Text Extraction
+- When the Mac or iPhone checks for updated text at launch, it can now recognize a missing file or one it has already refused as damaged or protected.
+  Before, it tried the same file every time you opened the app.
+  It still tries again after a temporary problem such as a full disk.
+- If TextMouth stops halfway through saving new text during a library update, the next launch restores the earlier text and respects later edits.
+  Before, TextMouth could mistake its own unfinished work for your edit and skip future updates to that book.
+- On the Mac, VoiceOver calls the button under Storage, Library Maintenance in Settings "Redo text extraction".
+  It used to finish without telling you which books it couldn't read.
+  Now it gives the count and up to three titles, and the debug log gives each reason.
+  Those books keep their text.
+- See [Redo Text Extraction](settings-storage.md#redo-text-extraction) and [How the launch that adds pages treats your text](book-packages.md#how-the-launch-that-adds-pages-treats-your-text).
+
+### Removing books while sync is on
+- Since version 0.6.0, the iPhone's "Remove Book?" alert said your Mac's library was untouched even when sync removed the book there too.
+  With sync on, it now warns you that the book also leaves your Mac's library.
+- On the Mac, the question now warns that even Remove from Library Only deletes the other devices' copies when sync is on.
+  To free space on just one device, choose Remove Download on the book's row.
+- With sync on, the second question before deleting a folder and its contents now warns about deletion on other devices too.
+- See [Saving space on the iPhone](syncing-on-iphone.md#saving-space-on-the-iphone) and [Saving space on this Mac](syncing-your-library.md#saving-space-on-this-mac).
+
+### Episodes and articles on the Reading List with sync on
+- Since version 0.6.0, with sync on, the first sync after each launch took every episode and article off your Reading List, on the Mac and the iPhone.
+  Each device now keeps those items on its own list, even when the order of the books changes.
+  Those already gone don't come back by themselves, so add again the ones you still want.
+- See [What sync carries](syncing-your-library.md#what-sync-carries).
 
 ## 0.6.8 (December 14, 2026)
 
@@ -1273,7 +1341,9 @@ Every version of TextMouth, newest first, and what changed for you in each.
 ### Files built to stall an import
 - A Word, EPUB, DAISY, SSML, OpenDocument text, Word 2003 XML, or PEF file can hold one start tag with thousands of attributes, which takes the system's XML reader longer the more it holds, minutes for a tag of 200,000.
   TextMouth now refuses a tag with more than 1,024 attributes, 27 times the most any real file in its collection has, before reading it, as damaged: "The file “word/document.xml” in this document is damaged or incomplete: it has a tag with too many attributes for TextMouth to read safely.
-  Get a fresh copy of the document, then import it again." An EPUB says "this EPUB book", a DAISY book "this DAISY book", and an SSML file "This SSML file is damaged or incomplete: it has a tag with too many attributes for TextMouth to read safely." See [Adding books](import-progress-and-errors.md).
+  Get a fresh copy of the document, then import it again."
+  An EPUB says "this EPUB book", a DAISY book "this DAISY book", and an SSML file "This SSML file is damaged or incomplete: it has a tag with too many attributes for TextMouth to read safely."
+  See [XML parts](import-errors-formats.md#xml-parts-textmouth-cant-safely-read).
 - The limit on the length of a start tag, one million bytes in OpenDocument text and Word 2003 XML, is gone, since the length of a tag costs nothing: only its attributes do.
   A Word document that holds a picture's data in one very long attribute (`o:gfxdata`, 267 KB in a government form) reads, and so do the words after a picture whose data passes 10 MB once encoded (a photo of about 7.5 MB), which the system's XML reader stopped at, losing every word after it.
 - A Word, EPUB, DAISY, or SSML file whose document type declaration defines entities of its own is refused, where only the declaration's presence was a problem for OpenDocument text and Word 2003 XML before:
@@ -1355,7 +1425,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
   - Markup nested thousands of levels deep overflowed the stack of an import.
   - A document of millions of tags filled the Mac's memory, since each tag takes a kilobyte or two however few bytes it has.
 - TextMouth now looks through the markup once before it reads it, and again at the tree it makes. A broken declaration is read as nothing, with the words around it, and no sentence is spoken.
-- Markup that passes a limit is refused with a sentence that says what is wrong and what to do, and never calls the file damaged, since it may not be (see [Adding books](import-progress-and-errors.md)):
+- Markup that passes a limit is refused with a sentence that says what is wrong and what to do, and never calls the file damaged, since it may not be (see [Markup limits](import-errors-formats.md#markup-textmouth-cant-safely-read)):
   - More than 128 levels deep: "This file's markup nests more than 128 levels deep, which TextMouth can't read safely. Get another copy of the file, or save it in another format, then import it again."
   - Too much markup in one document: "One document in this file holds too much markup for TextMouth to read without running out of memory. Divide the document into smaller files, then import them."
   - More than 1,000 attributes on one tag: "One tag in this file has more than 1,000 attributes, which TextMouth can't read safely. Get another copy of the file, or save it in another format, then import it again."
@@ -1378,7 +1448,8 @@ Every version of TextMouth, newest first, and what changed for you in each.
   A page list that a machine made to approximate pages is not read as pages.
 - A copy-protected book is refused, never read, and TextMouth never tries to remove the protection: "This Kindle book is copy-protected, and TextMouth can't read copy-protected books."
   A book with no flowing text, such as a fixed-layout book, a print replica, a comic, a magazine, a children's book, or a notebook, is refused with "This Kindle book has no flowing text to read, such as a comic or a print replica, so TextMouth can't read it."
-  A Kindle Create package (.kpf) is refused with "This file is a Kindle Create package, which TextMouth can't read yet." [Adding books](import-progress-and-errors.md) gives every sentence.
+  A Kindle Create package (.kpf) is refused with "This file is a Kindle Create package, which TextMouth can't read yet."
+  See [KFX errors](import-errors-formats.md#kfx-kindle-books-that-cant-be-read).
 
 ### OpenDocument text and Word 2003 XML
 - TextMouth reads OpenDocument text (.odt, .ott) and Word 2003 XML with code of its own, on the Mac as on iPhone, where Apple's textutil does not exist. On the Mac, textutil now reads only Word 6 and Word 95 documents, which iPhone still refuses.
@@ -1438,7 +1509,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - A book's chapters come from its own table of contents, the entries under a chapter being its headings, and a book with no table of contents is a chapter for each page break its maker wrote. What a book's head says about it is never read aloud.
 - Open Book… offers Kindle books, and Finder offers TextMouth in the Open With menu for them.
 - A copy-protected book is refused, never read: "This Kindle book is copy-protected, and TextMouth can't read copy-protected books." A book only in the newer KF8 format, as an .azw3 is, is refused for now, with "This Kindle book is in the newer KF8 format, which TextMouth can't read yet."
-  [Adding books](import-progress-and-errors.md) gives every sentence.
+  See [Kindle errors](import-errors-formats.md#kindle-books-that-cant-be-read).
 - Kindle books have no pages yet.
 
 ### Older versions

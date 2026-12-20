@@ -143,7 +143,7 @@ They compare against `main`; `LINT_BASE=REF` on the `make` line compares against
 - `make lint-tests` runs
   - `trap-lint.py`, which flags test lines that can crash the test host (a `try!`, a force unwrap, a literal subscript, a `.wait()`), play sound, record, or touch the real library.
   - `ui-loop-lint.py`, which flags a line the branch adds to the interface tests (`TextMouthiOSUITests`) that searches with `for _ in … where`, a loop that goes on querying the app after its condition holds.
-    Use `TextMouthUITestCase.repeatUntil` instead ([Scrolling to a run of rows](testing-iphone.md#scrolling-to-a-run-of-rows)).
+    Use `TextMouthUITestCase.repeatUntil` instead ([Scrolling to a run of rows](testing-iphone-shared.md#scrolling-to-a-run-of-rows)).
     It reports its findings, and takes `lint-ok`, `--all`, `--counts` and `--rule`, as `trap-lint.py` does (below).
   - `test-diff.py`, which lists what the branch did to tests that already existed: removed, renamed, or moved a test, removed or changed an assertion, added a skip or an expected failure, raised a timeout, commented out test code, or changed a fixture.
 - The `real-speech` rule of `trap-lint.py` is an error for a line that makes a real `SpeechService`, or a reader or iPhone session that makes one.

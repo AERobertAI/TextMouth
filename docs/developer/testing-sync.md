@@ -65,7 +65,7 @@ The seam skips the Sync section's judgment of a picked folder, which hid B40.
 <!-- id: sync-test-real-drive; keys: SyncRealDriveTests, TEXTMOUTH_CLOUD_TEST_ROOTS, SYNC SPIKE, privacy prompt, TextMouth Cloud Tests, orchestrator; src: TextMouthProductionTests/SyncRealDriveTests.swift, TextMouthProductionTests/CloudDriveTestSupport.swift -->
 
 `SyncRealDriveTests` is the spike of the build plan: what iCloud Drive does with the files sync puts in it.
-It is opt-in and skips unless `TEXTMOUTH_CLOUD_TEST_ROOTS` lists a folder named TextMouth Cloud Tests (prefix it `TEST_RUNNER_` for xcodebuild), the rules of [Testing on real cloud drives](testing.md).
+It is opt-in and skips unless `TEXTMOUTH_CLOUD_TEST_ROOTS` lists a folder named TextMouth Cloud Tests (prefix it `TEST_RUNNER_` for xcodebuild), the rules of [Testing on real cloud drives](#testing-on-real-cloud-drives).
 Only the orchestrator runs it, with the user present, because touching iCloud Drive can put a privacy prompt on the screen; no other agent runs it or sets the variable.
 
 Its cases, each in a run folder of its own with files of random bytes, removed when the test ends:
@@ -92,3 +92,39 @@ Sync writes only a few lines, as events in the `storage` category of textmouth_d
 
 A run that works writes nothing: read the status line, and the counts a test reads from `SyncExchangeResult`.
 A new log tag in sync code needs `LogContentPolicyTests` named in the train request.
+
+## Testing on real cloud drives
+<!-- id: testing-real-cloud-drives; keys: File Provider, evict, dataless file, cloud fetch, real drive, sync service; src: TextMouthProductionTests/CloudDriveIntegrationTests.swift, TextMouthProductionTests/CloudDriveTestSupport.swift, TextMouthProductionTests/CloudDriveTestSupportTests.swift, TextMouthProductionTests/LibraryCloudFetchTests.swift, TextMouthProductionTests/LibraryLaunchFilesTests.swift, TextMouth/Services/BookCloudStorageService.swift, research/CLOUD-STORAGE-MANUAL-TESTS-2026-10-03.md -->
+
+CloudDriveIntegrationTests runs the cloud services against real sync services.
+It is opt-in: its tests skip unless the TEXTMOUTH_CLOUD_TEST_ROOTS environment variable lists folders for them.
+
+- Make a folder named TextMouth Cloud Tests in each drive to test, and list the folders' full paths, separated by colons. xcodebuild hands a variable to the test host when you set it with the prefix TEST_RUNNER_, as in:
+  - `TEST_RUNNER_TEXTMOUTH_CLOUD_TEST_ROOTS="$HOME/Library/CloudStorage/Dropbox/TextMouth Cloud Tests" xcodebuild test -project TextMouth.xcodeproj -scheme TextMouth -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO -only-testing:TextMouthProductionTests/CloudDriveIntegrationTests`
+- When any entry isn't the full path of an existing folder with that name inside a cloud drive, or is listed twice, the tests fail and use no folder at all.
+  CloudDriveTestSupportTests checks these rules in every ordinary run.
+- Each test works only inside a new folder of its own, writes small files of random bytes there (the small-library test uses the repository's TestData books), and deletes the folder when it ends, even after a failure.
+  Nothing else on the drive is read or changed, and the app's library stays in the test sandbox.
+  With TEST_RUNNER_TEXTMOUTH_CLOUD_TEST_KEEP_SMALL_LIBRARY=1, the small library stays on the drive, for the checks made by hand.
+  A run moves about 36 MB up and 10 MB down for each drive.
+- `testTheLibraryFetchBringsAnEvictedFileBackWhole` and `testTheLibraryFetchListsAnEvictedFolder` check the library's fetch from the cloud: a 12 MiB file is removed from the Mac, fetched, and read back with downloads refused, so a partial read can't pass, and a folder is removed and listed.
+  LibraryCloudFetchTests and LibraryLaunchFilesTests cover the rest with a scripted cloud in every ordinary run.
+- Against Dropbox, the tests showed that:
+  - Download and removal requests work: a test book's files uploaded within 5 seconds, their downloads were removed at once, and they downloaded again within a second through TextMouth's book service.
+  - A file whose download was removed reports its real size, and a clone made before the removal stays readable.
+  - A package renamed into the drive, as an import puts a new book in place, syncs as one book, and a hidden folder syncs within 4 seconds.
+  - Remove Download refuses a book whose new file hasn't finished uploading.
+  - Progress is reported only at 0 and 100 percent for small files, and a file's modification time moves by up to 118 nanoseconds when it downloads again, which is why TextMouth compares the times of a text cache's files to the microsecond.
+- TextMouth treats a book's package that iCloud Drive syncs whole as one item.
+  Against iCloud Drive and Google Drive, the tests showed that:
+  - iCloud Drive syncs a book's package as one item: the package carries the sync flags and the files inside it none, and a request to download or remove one of those files is refused as if the file didn't exist.
+    Removing the package's download leaves the whole package in the cloud at once, nothing inside it can be looked up until it downloads again, and TextMouth's book service brought it back within a second.
+    Google Drive syncs each file, as Dropbox does, though its package folders carry sync flags too.
+  - iCloud Drive uploaded a test book within 10 seconds, and Google Drive within half a minute, since Google Drive waits 15 to 30 seconds before it starts uploading.
+  - iCloud Drive publishes the progress of a package as a whole and none for the files inside it, and Google Drive each file's; on a quick download both reported only 0 and 100 percent.
+  - Google Drive reports an evicted file's real size.
+    iCloud Drive gives a file it downloads again a modification time in whole seconds, so a text book whose package came back has its files read once for their digests when it next opens, before its text cache is trusted.
+    Google Drive moves the time by up to 107 nanoseconds, as Dropbox does.
+  - On both, a clone made before a removal stays readable, a package renamed into the drive syncs as one book, a hidden folder syncs within half a minute, and Remove Download refuses a book whose new file hasn't finished uploading.
+- [research/CLOUD-STORAGE-MANUAL-TESTS-2026-10-03.md](../../research/CLOUD-STORAGE-MANUAL-TESTS-2026-10-03.md) gives the commands for every drive and the matrix of checks to make by hand, with VoiceOver steps.
+  That file covers what these tests can't reach: TextMouth's own screens and commands on a real drive, and a drive that is paused, signed out, or offline.

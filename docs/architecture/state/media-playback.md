@@ -66,15 +66,18 @@ The engine's calls into the audio hardware run on a queue of its own, and a call
   This happens when a Pause comes within about 0.3 seconds of Play and the engine's own offset is 0 or stale, so a quick Play and Pause keeps the place instead of restarting the chapter.
 
 ### How speech is observed
-<!-- id: how-speech-observed; keys: word highlight, cursor, stall, refusal, recovery, sleep fade; src: TextMouth/Services/SpeechService.swift, TextMouth/Services/AudioEngineService.swift, TextMouth/Models/SpeechRefusalReport.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel+VoiceAndSpeed.swift, TextMouth/ViewModels/ReaderViewModel+WhereAmI.swift, TextMouth/Services/SpeechMarkupGuard.swift -->
+<!-- id: how-speech-observed; keys: word highlight, cursor, stall, refusal, recovery, sleep fade; src: TextMouth/Services/SpeechService.swift, TextMouth/Services/AudioEngineService.swift, TextMouth/Models/SpeechRefusalReport.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel+VoiceAndSpeed.swift, TextMouth/ViewModels/ReaderViewModel+WhereAmI.swift, TextMouth/Services/SpeechMarkupGuard.swift, TextMouth/Base/WordRange.swift, TextMouth/ViewModels/ChapterSpeechCache.swift -->
 
 - Speech's delegate, `SynthesizerKeeper`, forwards reports on the main thread.
 - How others observe it: the reader sets onWordSpoken, which moves its cursor through the offset map, and, for each play, onUtteranceFinished ([The playback generation](reader-playback.md)), and mirrors whether speech is playing or paused and its speed.
   The position timer, every 0.1 s on the main run loop with SpeechService.positionTimerTolerance, 20 ms, publishes the engine's offset in its own turn through publishRenderedPosition(_:generation:).
-  It sets currentWordRange and calls onWordSpoken with the word at the offset, which wordStarting(at:in:) reads on the main thread, only when the offset differs from the last one published (lastPublishedPositionOffset).
+  It sets `currentWordRange` to the whole `Character` at the offset, so a tick on a tone mark or low surrogate does not re-publish the same character.
+  For a new character, `wordStarting(at:in:)` takes the text from that character to the end of its word on the main thread, using `String.wordRange(at:within:)`.
+  `onWordSpoken` gets that part of the word only when it is nonempty.
   Each startPositionTracking clears it, so the new timer's first position is always published.
   It drops the position when positionGeneration moved, as a seek or a stop does.
-  There is no positionQueue and no hop to a background queue and back, and warmPositionLookup(in:) makes the text's UTF-16 lookup table off the main thread when tracking starts.
+  There is no positionQueue and no hop to a background queue and back; warmPositionLookup(in:) makes the text's UTF-16 lookup table off the main thread when tracking starts.
+  `ChapterSpeechCache` warms only the unspaced-script dictionaries (`WordDictionaryWarmUp.shared.prepare(for:)`) that prepared chapters actually use, at `.utility` priority.
   currentWordRange is a plain property that publishes nothing, since only onWordSpoken carries each word.
   Every utterance a synthesizer callback reports (a word, a start, a pause, a continue, a finish, or a cancel) is held until the callback is handled on the main queue (ReportedUtterance), so a new utterance made at a reused address can never take that callback for its own.
   There the service reads the synthesizer's state from its own synthesizer, never the callback's.
@@ -136,43 +139,7 @@ The engine's calls into the audio hardware run on a queue of its own, and a call
   Refused again (a second RENDER_REFUSED), nothing is installed, and speech, which began directly, goes on directly.
   AudioEngineService's render(_:completion:) runs its job on the engine's renderQueue (the global queue unless a test passes its own), and a job whose engine is gone reports false on the main queue, so SpeechRenderCoordinator's queue, which waits for each report, is never held.
 
-## Audiobook playback and its failures
-<!-- id: audiobook-playback-failures; keys: audio player, M4B, MP3, chapter end, retry, DAISY, stopped responding; src: TextMouth/Services/AudioPlaybackService.swift, TextMouth/Parsers/AudioSegment.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Services/SleepTimerService.swift -->
-
-Audiobook playback, and its failures.
-
-- Owner: each reader's AudioPlaybackService, which plays files with an AVQueuePlayer at a speed held to the steps AudioSpeed.normalized(_:) allows.
-  A chapter is a whole file, a time range within one, or, in a segmented book such as a DAISY audiobook, a section (AudioSegment) holding a list of clips, each a time range of a file.
-  The service's playClips(_:fromChapterTime:) plays a section's clips one after another as one chain (AudioClipChain), timed from the chapter's start whichever clip and file are playing.
-  DAISYAudioConverter (Parsers/DAISYParser+Audio.swift) gathers every clip a heading plays, up to the next heading and across files, when the book is imported, and the content index records and validates every clip.
-  The service's setFileAfterCurrent(_:) names the file that plays after the loaded one, so that at the loaded file's end the player rolls straight on into it rather than starting a new player.
-  The name is forgotten on any load, clip end, stop, or failure, and never queued during a clip chain.
-  A file named with under 0.1 s of real time left in the loaded file is not queued but played by the next chapter's own load on a new player, and one named before that length is known waits for it (`AudioFollowingFilePolicy`, B67).
-  AVFoundation's queue lost a file inserted 7 ms before an item's end, a race Apple documents nothing for; the 0.1 s is a guess, and the policy's comment has the measurements.
-  The reader names the next chapter's file as each chapter's audio starts, and again as this reader's sleep timer is set or cancelled (nameFileAfterCurrentChapter()), in a multi-file audiobook only, whose chapters are whole files, and only while its own chapter's file plays.
-  It names none where playback may have to stop or wait at the chapter's end (fileAfterCurrentChapter):
-  - at the last chapter,
-  - while this reader's sleep timer stops playback at the chapter's end, as one set for the end of the heading does in an audiobook, whose every chapter begins with its heading (SleepTimerService.stopsPlaybackAtChapterEnd(endingTheHeading:endingTheBook:ownedBy:)),
-  - or when the next chapter's file is only in the cloud (chapterHasFileOnlyInCloud(_:)).
-  The reader takes the next chapter in the same turn of the main queue in which the service reports the end and adopts the queued file, and the service ignores that file's clock until then, so the cursor never runs back to the start of the chapter that ended.
-  A file named while it was on this Mac that has gone back to the cloud by its turn is stopped as its chapter begins, and the chapter downloads first, as any chapter only in the cloud does.
-  Every file opens as an AVURLAsset with precise duration and timing (AudioPlaybackService.playerAssetOptions(for:), AVURLAssetPreferPreciseDurationAndTimingKey, ST06): without it,
-  - a variable-bit-rate MP3 made without a Xing header has a duration estimated from its size and its first frames,
-  - and seeks land seconds from where they were asked,
-  - and seekPlayer clamps to the shorter duration, which moved a saved place back.
-  Measured on a 3-hour pink-noise MP3 of that kind, the estimate was 78 seconds short and loaded in 1 to 18 ms, while precise timing loaded in a median 0.13 seconds; with a Xing header the two agree.
-  The url stays a parameter so that a size limit could return, decided in that one place.
-- Who may write it: the reader (playAudioChapter, setAudioSpeed, setAudioPitch, retryAudioPlayback).
-  An audiobook's pitch is made by a tap in each item's audio mix, and costs 93 ms (see [An audiobook's pitch](media-playback-audio-pitch.md)).
-- How others observe it: what plays ends once.
-  Every load, play from a time, seek, stop, and finish begins a new play (AudioPlaybackGeneration), and AudioEndNoticePolicy judges each of AVFoundation's end-of-file notices by the generation and the playhead read when it was posted.
-  - The notice ends the play under way;
-  - or it is held while playback is paused, and finishes the play when it resumes;
-  - or it is ignored, when it was posted during an earlier play;
-  - or, as the late end of an earlier playthrough of the same file, it is ignored while the play under way starts again on a fresh player.
-  onPlaybackFinished is called once for each play that runs to its end, never while paused.
-  A file that cannot be played is reported through one channel, AudioPlaybackService.failure (an AudioPlaybackFailure naming the file) and onPlaybackFailed, and never also as finished.
-  Playback stops where it was, and the reader publishes audioPlaybackFailure, which shows an alert with Retry.
+Audiobook playback and its failures are in [Audiobook pitch and playback](media-playback-audio-pitch.md#audiobook-playback-and-its-failures).
 
 ## Now Playing and media keys
 <!-- id: now-playing-media-keys; keys: MPRemoteCommandCenter, Control Center, AirPods, headphones, Bluetooth, remote commands; src: TextMouth/Services/NowPlayingService.swift, TextMouth/Services/MediaGestureDetector.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/Views/Reader/BookReaderWindowView.swift, TextMouth/App/MenuCommands.swift -->
@@ -274,7 +241,7 @@ AudioPlaybackService.fileProblem(at:) refuses, as a last guard, every format the
 
 AudioPlaybackService.metadataAsset(for:) is the one place the metadata readers (extractChapters(from:), extractFullMetadata(from:), and getDuration(of:)) open an AVURLAsset to probe a file.
 It returns nil for a file of a format the import converts, by extension in any case (ImportAudioConverter.isConvertedAtImport, CAF included, since an import runs these readers on a source before converting it).
-So such audio never reaches AVFoundation's probing in the app's process, where AsyncBridge.waitForResult has only the time limit its caller gives it (audioTagsTimeLimit, audioAnalysisTimeLimit; [Shared helpers](../shared-helpers.md)).
+So such audio never reaches AVFoundation's probing in the app's process, where AsyncBridge.waitForResult has only the time limit its caller gives it (audioTagsTimeLimit, audioAnalysisTimeLimit; [Shared helpers: values and wording](../shared-helpers-values.md#asyncbridge)).
 Each reader then answers without AVFoundation.
 For an Ogg file, extractFullMetadata fills the title, artist, album, genre, year, and length from OggHeaderReader (see [Imports: audio](imports-audio.md)), getDuration gives its length, and extractChapters gives none.
 For a CAF file, extractChapters lists the markers it reads from the file's own bytes (CAFMarkerReader; see [Imports: audio](imports-audio.md)).

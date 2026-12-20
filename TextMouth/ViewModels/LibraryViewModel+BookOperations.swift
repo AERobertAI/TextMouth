@@ -164,6 +164,9 @@ extension LibraryViewModel {
         }
         var removed: [Book] = []
         var failures: [String] = []
+        // Closed before the rows are read: a reader saves its place into its
+        // book's row as it closes.
+        books.forEach { readerCloser($0.id) }
         for book in books.compactMap({ bookByID($0.id) }) {
             // A feed item's Remove is its Delete Download (FR11, branch A2):
             // its file goes, and its package stays while it holds the

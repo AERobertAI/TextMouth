@@ -75,6 +75,8 @@
 "PhoneExportSheetTests": 1.3,
 "PhoneFolderSettingsVoiceOverUITests": 0.7,
 "PhoneLaunchRequestTests": 0.0,
+"PhoneLibraryStorageUITests": 281.0,
+"PhoneLibraryStorageVoiceOverUITests": 0.7,
 "PhoneLogExportTests": 0.4,
 "PhoneReaderControlsTests": 0.4,
 "PhoneSyncFolderAccessTests": 0.2,

@@ -284,8 +284,8 @@ final class PhoneAppModelTests: XCTestCase {
     }
 
     /// Going to the background keeps whether the reader's screen showed; the
-    /// session's hold is the life cycle's, and so is the hold of a book
-    /// being read again.
+    /// session's hold is the life cycle's, and so are the holds of a book
+    /// being read again and of Redo Text Extraction.
     func testTheLifeCycleReachesTheSession() throws {
         let parts = try makeParts("PhoneModelLifeCycle")
         let book = try parts.world.makeSilentAudioBook(title: "Tide Tables", trackDurations: [5])
@@ -307,6 +307,8 @@ final class PhoneAppModelTests: XCTestCase {
         // A book being read again is held through the life cycle too.
         _ = parts.world.library.textRereads.beginHold("A re-read")
         XCTAssertEqual(held, ["A hand-over", "A re-read"])
+        _ = parts.world.library.textExtraction.beginHold("A redo")
+        XCTAssertEqual(held, ["A hand-over", "A re-read", "A redo"])
     }
 
     // MARK: - Support

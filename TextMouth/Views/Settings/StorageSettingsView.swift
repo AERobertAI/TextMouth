@@ -181,6 +181,12 @@ enum StorageLocationWording {
 /// The words of Storage settings' other controls and alerts, each defined
 /// once for the screen, VoiceOver, and the tests.
 enum StorageSettingsWording {
+    /// Books stored in a TextMouth package, out of all books.
+    static var packagesLabel: String {
+        // Translators: Library Statistics row counting books kept in TextMouth packages. Keep TMB unchanged.
+        InterfaceText.line("storageSettings.packagesLabel", "TMB Packages")
+    }
+
     /// The status after an operation that has nothing more to say.
     static var done: String {
         // Translators: Storage settings status line after an operation finished and has nothing more to say.
@@ -386,13 +392,41 @@ enum StorageSettingsWording {
         // Translators: Button of the Redo Text Extraction question that starts the extraction.
         InterfaceText.line("storageSettings.reExtractAllTitle", "Re-extract All")
     }
-    static var redoMessage: String {
-        SentenceWording.joined([
+    /// The phone may suspend a batch between any two writes. The next
+    /// launch recovers interrupted books but does not requeue the rest.
+    static var phoneInterruption: String {
+        // Translators: Redo Text Extraction on iPhone. Work may pause in the background. If iOS ends the app, run the command again.
+        InterfaceText.line("storageSettings.phoneInterruption", "Locking your iPhone or switching apps may pause the work until you return. If TextMouth quits, run it again. Completed books are saved.")
+    }
+
+    /// What the question before Redo Text Extraction says, in a library
+    /// where `editedBooks` books hold text the listener changed with Edit
+    /// Text (`LibraryViewModel.editedBooksRedoReplaces`): the work replaces
+    /// it, and TextMouth keeps a copy of it in the book's package. The Mac's
+    /// question says where the copy is. The iPhone shows nobody a package's
+    /// files, so its question says that the change is gone for good, and it
+    /// ends with what pauses the work there.
+    /// - Parameter isPhone: Which app asks; a test passes each.
+    static func redoMessage(editedBooks: Int, isPhone: Bool = ThisDevice.isPhone) -> String {
+        var sentences = [
             // Translators: First sentence of the Redo Text Extraction question.
             InterfaceText.line("storageSettings.redoMessage.extracts", "This re-extracts the cached text of every book, which may take a while for a large library."),
-            // Translators: Last sentence of the Redo Text Extraction question.
-            InterfaceText.line("storageSettings.redoMessage.positions", "Reading positions are kept, but character offsets may shift slightly if the text changes."),
-        ])
+        ]
+        if editedBooks > 0 {
+            // Translators: Sentence of the Redo Text Extraction question, said when the user changed the text of some books. Edit Text is the name of the command they used; write it as that command is written in your language. %lld is how many books. A sentence follows that says whether the changes can be had back.
+            sentences.append(InterfaceText.line("storageSettings.redoMessage.edited", "The changes you made with Edit Text in \(number: editedBooks) books are replaced by the text of the books' files."))
+            if isPhone {
+                // Translators: Sentence of the iPhone's Redo Text Extraction question, after the one saying that the user's own changes to books' text are replaced.
+                sentences.append(InterfaceText.line("storageSettings.redoMessage.noUndo", "You can't undo this."))
+            } else {
+                // Translators: Sentence of the Mac's Redo Text Extraction question, after the one saying that the user's own changes to books' text are replaced. A book's package is the folder in which TextMouth keeps the book.
+                sentences.append(InterfaceText.line("storageSettings.redoMessage.copies", "A copy of each changed text is kept in its book's package."))
+            }
+        }
+        // Translators: Last sentence of the Redo Text Extraction question.
+        sentences.append(InterfaceText.line("storageSettings.redoMessage.positions", "Reading positions are kept, but character offsets may shift slightly if the text changes."))
+        if isPhone { sentences.append(phoneInterruption) }
+        return SentenceWording.joined(sentences)
     }
 }
 
@@ -422,9 +456,6 @@ struct StorageSettingsView: View {
     /// The copy of the library a listener chose to compare with this one
     /// (Compare Libraries), whose sheet is showing.
     @State private var compareRequest: CompareRequest?
-    @State private var showRedoExtractionConfirmation = false
-    /// What the last Redo Text Extraction did, once it is done.
-    @State private var extractionStatus: StorageStatus?
     /// Failed writes, so the status never says all is well while changes
     /// are unsaved (TODO S09).
     @ObservedObject private var failureCenter = PersistenceFailureCenter.shared
@@ -675,41 +706,7 @@ struct StorageSettingsView: View {
                     .font(.caption)
                     .foregroundColor(.secondary)
 
-                // The batch's own progress object: only this part redraws as
-                // each book finishes (TODO PERF12).
-                ProgressObserver(progress: libraryViewModel.textExtraction) { extraction in
-                    Button(StorageSettingsWording.redoExtractionTitle) {
-                        showRedoExtractionConfirmation = true
-                    }
-                    .disabled(extraction.isExtracting || isMovingLibrary)
-                    .accessibilityLabel(StorageSettingsWording.redoExtractionLabel)
-                    .accessibilityHint(StorageSettingsWording.redoExtractionHint)
-
-                    if extraction.isExtracting {
-                        HStack(spacing: 8) {
-                            ProgressView(value: Double(extraction.current),
-                                         total: Double(max(extraction.total, 1)))
-                                .progressViewStyle(.linear)
-                            Text(StorageSettingsWording.extractionProgress(current: extraction.current, total: extraction.total))
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel(StorageSettingsWording.extractionProgressLabel(current: extraction.current, total: extraction.total))
-                    } else {
-                        Text(StorageSettingsWording.redoExtractionCaption)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                        // What the last run did, such as how many books in the
-                        // cloud it skipped (FR02).
-                        if let extractionStatus {
-                            Text(extractionStatus.message)
-                                .font(.caption)
-                                .foregroundColor(extractionStatus.isFailure ? .red : .secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                }
+                StorageExtractionRows(library: libraryViewModel, isMovingLibrary: isMovingLibrary)
             } header: {
                 Text(StorageSettingsWording.libraryMaintenanceHeader)
             }
@@ -765,14 +762,6 @@ struct StorageSettingsView: View {
             Button(StorageSettingsWording.cancelTitle, role: .cancel) {}
         } message: { confirmation in
             Text(confirmation.message)
-        }
-        .alert(StorageSettingsWording.redoAlertTitle, isPresented: $showRedoExtractionConfirmation) {
-            Button(StorageSettingsWording.reExtractAllTitle) {
-                redoTextExtraction()
-            }
-            Button(StorageSettingsWording.cancelTitle, role: .cancel) {}
-        } message: {
-            Text(StorageSettingsWording.redoMessage)
         }
         .sheet(isPresented: $showDuplicateFinder) {
             DuplicateFinderView(libraryViewModel: libraryViewModel)
@@ -1148,19 +1137,6 @@ struct StorageSettingsView: View {
         }
     }
 
-    /// Redo Text Extraction: re-extracts every book's text, its progress
-    /// shown meanwhile, then says what it did in the Library Maintenance
-    /// section's status line, which VoiceOver hears once: "Done.", with how
-    /// many books in the cloud it skipped when it left any (FR02), or, while
-    /// changes are left unsaved, the failure that is (TODO S09).
-    private func redoTextExtraction() {
-        extractionStatus = nil
-        Task { @MainActor in
-            guard let outcome = await libraryViewModel.redoAllTextExtractionReturningOutcome() else { return }
-            extractionStatus = .announced(after: libraryViewModel.outcomeConfirmingSaves(outcome))
-        }
-    }
-
     /// Whether a folder exists at `path`, asked through `directoryCheck` off
     /// the main thread, so a slow or missing volume never holds the
     /// interface.
@@ -1210,16 +1186,96 @@ struct LibraryStatistics: Equatable {
     /// The lines, in the order the section shows them.
     let lines: [Line]
 
-    /// The statistics of `library`, subscribed to `feedCount` feeds.
+    /// The statistics of `library`, subscribed to `feedCount` feeds. Every
+    /// count is written as the interface's language writes numbers, so 1,204
+    /// books are never "1,204 of 1204" packages.
     init(library: Library, feedCount: Int) {
         let books = library.libraryBooks
-        var lines = [Line(label: "Books", value: "\(books.count)")]
+        let bookCount = books.count.interfaceFormatted()
+        var lines = [Line(label: FolderSettingsWording.booksLabel, value: bookCount)]
         if feedCount > 0 {
-            lines.append(Line(label: "Feeds", value: "\(feedCount)"))
+            lines.append(Line(label: FolderSettingsWording.feedsLabel, value: feedCount.interfaceFormatted()))
         }
-        lines.append(Line(label: "Folders", value: "\(library.folders.count)"))
+        lines.append(Line(label: LibraryListWording.foldersHeader, value: library.folders.count.interfaceFormatted()))
         let packaged = books.count { !$0.tmbDirectoryName.isEmpty }
-        lines.append(Line(label: "TMB Packages", value: "\(packaged) of \(books.count)"))
+        lines.append(Line(label: StorageSettingsWording.packagesLabel, value: CountWording.part(packaged, of: bookCount)))
         self.lines = lines
+    }
+}
+
+/// Redo Text Extraction in the Mac's Storage settings: its button, then how
+/// far the work is, or its caption and what the last redo did. Only these
+/// rows are drawn again as each book is done, and the library keeps what they
+/// show, so it is here again when Settings is opened again. The iPhone's are
+/// `PhoneLibraryMaintenance`'s.
+private struct StorageExtractionRows: View {
+    /// The library whose books are read again.
+    let library: LibraryViewModel
+    /// Whether the library is being moved, when its books must not change.
+    let isMovingLibrary: Bool
+    /// The work under way, and what the last redo did.
+    @ObservedObject private var extraction: TextExtractionProgress
+    /// Whether the question is up.
+    @State private var asking = false
+    /// How many books hold the listener's own text, counted as the question
+    /// goes up.
+    @State private var editedBooks = 0
+
+    /// The rows for `library`, observing its extraction and not all of it.
+    init(library: LibraryViewModel, isMovingLibrary: Bool) {
+        self.library = library
+        self.isMovingLibrary = isMovingLibrary
+        self.extraction = library.textExtraction
+    }
+
+    var body: some View {
+        Button(StorageSettingsWording.redoExtractionTitle) {
+            editedBooks = library.editedBooksRedoReplaces
+            asking = true
+        }
+        .disabled(extraction.isExtracting || isMovingLibrary)
+        .accessibilityLabel(StorageSettingsWording.redoExtractionLabel)
+        .accessibilityHint(StorageSettingsWording.redoExtractionHint)
+        .alert(StorageSettingsWording.redoAlertTitle, isPresented: $asking) {
+            Button(StorageSettingsWording.reExtractAllTitle) {
+                redoTextExtraction()
+            }
+            Button(StorageSettingsWording.cancelTitle, role: .cancel) {}
+        } message: {
+            Text(StorageSettingsWording.redoMessage(editedBooks: editedBooks))
+        }
+
+        if extraction.isExtracting {
+            HStack(spacing: 8) {
+                ProgressView(value: Double(extraction.current),
+                             total: Double(max(extraction.total, 1)))
+                    .progressViewStyle(.linear)
+                Text(StorageSettingsWording.extractionProgress(current: extraction.current, total: extraction.total))
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(StorageSettingsWording.extractionProgressLabel(current: extraction.current, total: extraction.total))
+        } else {
+            Text(StorageSettingsWording.redoExtractionCaption)
+                .font(.caption)
+                .foregroundColor(.secondary)
+            // What the last run did, such as how many books in the
+            // cloud it skipped (FR02).
+            if let extractionStatus = extraction.lastRedo {
+                Text(extractionStatus.message)
+                    .font(.caption)
+                    .foregroundColor(extractionStatus.isFailure ? .red : .secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// Reads every book's text again, which goes on when Settings closes,
+    /// and says what it did.
+    private func redoTextExtraction() {
+        Task {
+            await extraction.redo(in: library) { VoiceOverAnnouncer.announce($0) }
+        }
     }
 }

@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """Runs the tools tests (Scripts/agents/tests), several test files at a time.
 
-    python3 -I -B Scripts/agents/tools_tests.py [--jobs N] [--folder FOLDER]
+    python3 -I -B Scripts/agents/tools_tests.py [--jobs N] [--now] [--folder FOLDER]
     make tools-tests
 
 They are the same tests as `python3 -I -B -m unittest discover -s Scripts/agents/tests`, which runs them one after
 another: about six minutes, most of it waiting. Here every test file has a process of its own, five at a time unless
 --jobs says otherwise, which took one and a half to three and a half minutes on the same Mac. A single file is still
 quickest with unittest's own command and `-p test_NAME.py`.
+
+Several agents work on one Mac, and its user works there too. So only one run goes on at a time: the next waits for it,
+unless --now is given, as a merge does, which holds main meanwhile. And every run has a low priority, so that the
+user's apps go first. (On December 19, 2026, four runs began together, twenty processes, and the load went to 43.)
 
 It ends with status 0 only when
 - every file ran at least one test and passed, and
@@ -18,6 +22,9 @@ which the merge records read the count from; they are printed only when everythi
 """
 import argparse
 import concurrent.futures
+import contextlib
+import fcntl
+import os
 import re
 import subprocess
 import sys
@@ -28,10 +35,32 @@ from pathlib import Path
 TESTS = Path(__file__).resolve().parent / "tests"
 # How many files run at once. Five kept an 8 GB Mac usable beside a type-check; more gained little.
 JOBS = 5
+# How far a run lowers its own priority, which its processes take over: 0 is an app's, 20 the lowest.
+NICENESS = 10
 # How much of a failed file's output is printed: its end, where unittest puts the failures.
 OUTPUT_CHARACTERS = 3000
 # How many of the slowest files the summary names.
 SLOWEST = 4
+
+
+def lock_path():
+    """The file whose lock is a run's turn, in the git folder that all worktrees of this repository share."""
+    done = subprocess.run(["git", "-C", str(TESTS), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                          capture_output=True, text=True, check=True)
+    return Path(done.stdout.strip()) / "textmouth-tools-tests.lock"
+
+
+def take_turn(path, announce=print):
+    """Waits until no other run holds the lock on `path`, and returns the file that holds it now.
+
+    The turn ends when the file is closed, or with the process, however it ends. `announce` is told once if it has to wait."""
+    turn = open(path, "w")
+    try:
+        fcntl.flock(turn, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        announce("tools_tests: waiting for another run of the tools tests on this Mac to end")
+        fcntl.flock(turn, fcntl.LOCK_EX)
+    return turn
 
 
 def run_file(path):
@@ -83,14 +112,18 @@ def run_folder(folder, jobs=JOBS):
 
 
 def main():
-    """Reads the options and runs the folder; the exit status says whether everything passed."""
+    """Reads the options, waits for its turn, and runs the folder; the exit status says whether everything passed."""
     parser = argparse.ArgumentParser(description="Runs the tools tests, several test files at a time.")
     parser.add_argument("--jobs", type=int, default=JOBS, help=f"how many test files run at once (default {JOBS})")
+    parser.add_argument("--now", action="store_true", help="start at once, also beside another run on this Mac")
     parser.add_argument("--folder", type=Path, default=TESTS, help="the folder of the tests (default: this checkout's)")
     options = parser.parse_args()
     if options.jobs < 1:
         parser.error("--jobs must be at least 1")
-    sys.exit(0 if run_folder(options.folder.resolve(), options.jobs) else 1)
+    with contextlib.nullcontext() if options.now else take_turn(lock_path()):
+        os.nice(NICENESS)
+        passed = run_folder(options.folder.resolve(), options.jobs)
+    sys.exit(0 if passed else 1)
 
 
 if __name__ == "__main__":

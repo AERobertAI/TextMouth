@@ -4,14 +4,22 @@
 Part of [TextMouth's documentation](../../README.md).
 
 ## On the iPhone
-<!-- id: library-window-iphone; keys: iPhone, iOS, Library screen, Actions rotor, Edit Mode, Folder Settings, parity; src: TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Phone/PhoneReadingListOptions.swift, TextMouth/Platform/iOS/Views/Library/PhoneReadingListOptionsSheet.swift; status: incomplete; issues: FR87 -->
+<!-- id: library-window-iphone; keys: iPhone, iOS, Library screen, Actions rotor, Edit Mode, Folder Settings, parity; src: TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Phone/PhoneReadingListOptions.swift, TextMouth/Platform/iOS/Views/Library/PhoneReadingListOptionsSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneFolderSettingsSheet.swift; status: incomplete; issues: FR87, B104 -->
 
 - The iPhone's Library lists folders and books by the view you choose, and each row's commands are on VoiceOver's Actions rotor and in its context menu, one row at a time.
 - At the Reading List, the row after Library view is Reading List Options, whose value is the choice of When a book ends, as in "Reading List Options, Play the book below".
-  It opens a sheet with the list's three choices in the Mac's words (see The options above the list, below): When a book ends, as three rows with the one in force read as selected, then the switches Skip finished books and Remove books when finished.
+  It opens a sheet with the list's three choices in the Mac's words (see [The options above the list](library-reading-list.md#the-options-above-the-list)): When a book ends, as three rows with the one in force read as selected, then the switches Skip finished books and Remove books when finished.
   Each choice is saved as you make it, the sheet stays until Done, and VoiceOver's focus returns to Reading List Options.
   The choice to keep the list's books downloaded is in Settings (see [Syncing on the iPhone](syncing-on-iphone.md)).
-- Not built for the iPhone yet: Edit Mode, the Folder Settings sheet, and Go Forward.
+- Open a folder and choose the first button on the bottom bar, "Folder settings for …", or choose Folder Settings, the first action on the folder's row.
+  After the [folder's facts](#the-folder-settings-sheet), choose a row under When a book ends and set the Skip finished books switch.
+  Each change takes effect at once.
+  Only the Mac offers Open the next book in.
+- For a feed's folder, the button says "Feed settings for …" and the row action is Feed Settings.
+  Both open [Feed Info](feeds-on-iphone.md#feed-info-and-show-description).
+- If you opened either sheet from the bottom bar, Done can leave VoiceOver on Back (B104).
+- Before you delete a book, [check what happens on your Mac](syncing-on-iphone.md#saving-space-on-the-iphone).
+- Not built for the iPhone yet: Edit Mode and Go Forward.
 
 ## Choosing a view
 <!-- id: choosing-view; keys: View pop-up, Library view, view picker, categories, categoryPickerLabel; src: TextMouth/Models/LibraryViewPickerWording.swift, TextMouth/ViewModels/LibraryViewModel+Views.swift, TextMouth/Views/Library/LibraryView.swift -->
@@ -58,7 +66,7 @@ Unopened, as shipped, lists every book you have never opened, from every folder,
 So a podcast's back catalog never keeps it there.
 It replaces No Folder: the books in no folder, which No Folder listed, are at the top of the library in Folders.
 Recently Opened, as shipped, lists the ten books, episodes, and articles you opened last, and of each feed's episodes and articles only the one you opened last, which takes one of the ten places; it keeps the sort you chose for it under its old name, Recent.
-The Reading List lists the books you add to it, in the order you arrange (below).
+The [Reading List](library-reading-list.md#the-reading-list) shows the books you add to it in the order you arrange.
 
 ### The Feeds view
 <!-- id: choosing-feeds-view; keys: feed list, Sort feeds by Title, feedsSortMenuLabel, subscribed feeds; src: TextMouth/Models/LibraryViewPickerWording.swift, TextMouth/ViewModels/LibraryViewModel+Views.swift -->
@@ -129,67 +137,6 @@ Where the list shows an order you arrange, a folder in manual order or the Readi
 The first book offers Move Down alone, and a book alone in the list offers neither.
 The VoiceOver actions move the book one place and say where it now stands, as in "Dune, 3 of 12"; the context menu's items, and Move Book Up and Move Book Down from the Library menu or the keyboard, say which book the move passed, as in "Moved Dune above Almanac".
 Should the list change after the row offered a move it can no longer make, the action says so, as in "Dune can't move up."
-
-## The Reading List
-<!-- id: library-window-reading-list; keys: reading list, playlist, queue, ReadingList; src: TextMouth/Models/ReadingList.swift, TextMouth/Models/ReadingListWording.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/Views/Library/ReadingListOptionsBar.swift -->
-
-The Reading List lists books from any folder in an order you arrange, each book once.
-
-### Adding and removing books
-<!-- id: adding-removing-books; keys: Add to Reading List, Remove from Reading List, ReadingListCommand, reading list label; src: TextMouth/Models/ReadingListCommand.swift, TextMouth/Models/ReadingListWording.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/Views/Library/LibrarySubviews.swift -->
-
-Add to Reading List, in a book's context menu, its actions in VoiceOver's Actions menu, and the Library menu, adds the selected books to its end, and Remove from Reading List takes them off it, leaving them in the library.
-For several books selected, each command counts them, as in "Add 3 Books to Reading List", and a selection holding books of both kinds offers both.
-VoiceOver says what changed, as in "Added to reading list: Moby-Dick", or why nothing did, as in "Moby-Dick is already in the reading list."
-Neither command has a key until you give it one in the Shortcuts tab of Settings, under Library.
-In every other view, a book in the list says "In reading list" right after its title and author in its row's VoiceOver label, as in "Loose Pages, by Ines Okonkwo-Varga, In reading list, New, Plain Text", so it is in the same place on every row.
-In edit mode a selected row still begins "Selected", and the row has no VoiceOver value of its own.
-
-### Rearranging and removing at the Reading List
-<!-- id: rearranging-removing-at-reading-list; keys: Reading List Order, empty list, Delete key, Remove from Library; src: TextMouth/Models/ReadingListWording.swift, TextMouth/ViewModels/LibraryViewModel+SortAndOrder.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift -->
-
-At the Reading List, Move Book Up, Move Book Down, and dragging rearrange the list, its Sort menu names its one order, Reading List Order, and an empty list says how to add a book.
-Remove from Library… and the Delete key still remove a book from the library there, so take a book off the list alone with Remove from Reading List.
-A book that leaves the library leaves the list too, one taken out with Remove from Library Only included, even when the next launch is what takes it out.
-
-### Importing at the Reading List
-<!-- id: importing-at-reading-list; keys: import to reading list, duplicate, Replace, Library Root, ZIP; src: TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Models/ReadingListWording.swift -->
-
-At the Reading List, Open Book…, Import Folder…, New from Text… and Add from URL… add their books to the end of the reading list, whether chosen in the Add to Library sheet or, on the Mac, from their menus.
-The Mac puts the books in the folder the window showed last, as anywhere else, and the iPhone puts them in Library Root.
-VoiceOver says where the books themselves went, as in "Added to reading list: Moby-Dick.
-The book is in Essays/Sea.", calling the top folder Library Root, and says it after the import's own words, not over them.
-A ZIP archive's books join together, a duplicate joins once you keep both, and a book opened from Finder never joins.
-Replace on a duplicate gives the new copy the old one's place on the reading list, wherever you import it; at the Reading List, the new copy of a book that wasn't on the list joins its end, and VoiceOver says so.
-
-### The options above the list
-<!-- id: options-above-list; keys: options bar, When a book ends, Skip finished books, EndOfBookRule; src: TextMouth/Views/Library/ReadingListOptionsBar.swift, TextMouth/Models/ReadingListWording.swift, TextMouth/Models/EndOfBookRule.swift -->
-
-Above the list, When a book ends chooses what a book opened from the list does at its end: Play the book below, the default, Play the book above, or Stop (see [Reader windows](reader-book-end.md)).
-Skip finished books, checked unless you clear it, passes over the books Books Finished counts, in the Stats tab of Settings: a book joins them when it is played or read to its end and doesn't start again, and stays when you read it again.
-
-### Remove books when finished
-<!-- id: remove-books-when-finished; keys: removeFinishedLabel, finished books, auto remove, Books Finished; src: TextMouth/Models/ReadingListWording.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/ViewModels/ReaderViewModel+ReadingList.swift -->
-
-Remove books when finished, unchecked unless you check it (VoiceOver reads its hint, "Takes each finished book off the list when its window moves on or closes.
-Books finished before you turn it on stay."), takes a book off the list as soon as it is finished, whether you opened it from the list or not, the same way Remove from Reading List does, so the book stays in the library and is saved off the list at once.
-Nothing is said of it, so the end of a book says what it always said, and the Reading List, if open, shows the book gone.
-A book read from the list that ends still goes on to the book that followed it, or preceded it with Play the book above, and Skip finished books still passes over finished books after it.
-While its window rests on the finished book, the book stays on the list, so Rewind, Play, and Next in Reading List in that window still follow the list as before, and it leaves the list when the window goes on to another book or closes.
-A book finished with no window resting on it leaves at once.
-A feed episode you mark played, with Mark Played or Mark All Played, is finished in the same way: it leaves at once, or, while a window reads it from the list, when that window goes on or closes.
-Mark Unplayed lets an episode still waiting to leave stay, and puts none back.
-Checking it takes off none of the books already finished; only books finished from then on leave.
-A rewind's replay of a book's end tells nothing, so a book that stayed on the list stays, and Books Finished counts a book only once.
-A book that is not on the list is not touched.
-The sleep timer, Where Am I?, and Next in Reading List are unchanged, though a book that has left the list reads as any book from then on (see [Reader windows](reader-book-end.md)).
-
-### The options bar in a cloud library and a narrow window
-<!-- id: options-bar-cloud-library-narrow; keys: Keep these books on this Mac, kept books, iCloud, narrow window; src: TextMouth/Views/Library/ReadingListOptionsBar.swift, TextMouth/Models/ReadingListWording.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift -->
-
-In a library in the cloud the options bar has a fourth control, the checkbox "Keep these books on this Mac", checked unless you clear it, which keeps every book on the list downloaded on this Mac (see [Cloud libraries](cloud-library.md)).
-It is this Mac's own choice, and it is not there for a library on this Mac or another drive.
-In a window too narrow for all the options on one line, the bar goes on to a second line rather than cutting a label, in the same order.
 
 ## Edit Mode
 <!-- id: edit-mode; keys: select several books, Select All, Deselect All, Exit edit mode, Command-E, toggleEditMode; src: TextMouth/Views/Library/LibrarySubviews.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/Models/KeyboardShortcut.swift -->
@@ -311,7 +258,7 @@ The toolbar's buttons for adding and for settings:
 ## The Folder Settings sheet
 <!-- id: folder-settings-sheet; keys: folder options, listening options, Open the next book in, When a book ends, Skip finished books; src: TextMouth/Views/Library/FolderSettingsSheet.swift, TextMouth/Models/FolderSettingsWording.swift, TextMouth/Models/ListeningOptions.swift, TextMouth/Models/NextBookWindow.swift -->
 
-The Folder Settings sheet shows a plain folder's facts and how listening goes on from one of its books to another:
+On the Mac, the Folder Settings sheet shows a plain folder's facts and how listening goes on from one of its books to another:
 
 - Its title is "Folder Settings", and the folder's name is its heading.
   Under the heading are read-only rows.

@@ -15,6 +15,67 @@ import XCTest
 @MainActor
 final class AudioEditorSettingsTests: XCTestCase {
 
+    /// Drive the phone command through a real editor with a silent player.
+    /// A change must reach the already open editor on its next command.
+    func testPhoneMovesAndApplyReadStorageAtEachCommand() async throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 6, for: self)
+        fixture.library.audioFilterEngine = { .builtIn }
+        let harness = try await EditorHarness.open(fixture, for: self)
+        let model = harness.model
+        defer { model.windowClosed() }
+        await model.loadPreview()
+        let settings = AudioEditingSettingsModel(store: harness.store, locate: { nil })
+        settings.playsAfterMoves = false
+        PhoneAudioEditorControls.adjust(model, by: .skip, forward: true)
+        XCTAssertTrue(harness.player.plays.isEmpty)
+        XCTAssertEqual(harness.player.seeks.last, 1)
+        settings.playsAfterMoves = true
+        PhoneAudioEditorControls.adjust(model, by: .skip, forward: true)
+        XCTAssertEqual(harness.player.plays.last, .init(from: 2, until: 2.5))
+        harness.player.finishPlaying(at: 2.5)
+        settings.choice = .deleteAfterDays
+        settings.days = 7
+        XCTAssertEqual(model.globalPolicy, .deleteAfter(days: 7))
+        let filter = AudioFilterPreset(id: UUID(), name: "Boost", chain: "volume=3dB")
+        model.perform(.editorApplyFilter)
+        settings.previewsFiltersFirst = true
+        await model.chooseApply(filter, to: .wholeFile)
+        XCTAssertFalse(model.session.canUndo)
+        model.endFilterPreview()
+        settings.previewsFiltersFirst = false
+        XCTAssertFalse(model.applyWouldPreview(filter, on: .selection))
+        await model.chooseApply(filter, to: .wholeFile)
+        XCTAssertTrue(model.session.canUndo)
+    }
+
+    /// Audio Info names the policy an original really follows. One kept by a
+    /// TextMouth that recorded no setting with it stays as long as the
+    /// longest setting since, which a shorter one chosen now doesn't change;
+    /// a book with no original yet takes the setting as it stands, which its
+    /// first save will record.
+    func testAudioInfoNamesWhatAnOlderOriginalFollows() async throws {
+        let older = try AudioEditorTestBook.ramp(seconds: 2, for: self)
+        let file = older.book.bookFileURL.lastPathComponent
+        let kept = try AudioEditPackage.keepOriginal(ofAudioFile: file, inPackage: older.package, at: Date())
+        try AudioEditHistoryStore.write(
+            AudioEditHistory(files: [AudioEditList(audioFile: file, original: kept)]),
+            source: .noRecord,
+            toPackage: older.package,
+            bookFile: file
+        )
+        let untouched = try AudioEditorTestBook.ramp(seconds: 2, named: "Ferry Notes.wav", for: self)
+
+        for (fixture, expected) in [(older, AudioOriginalPolicy.deleteAfter(days: 30)), (untouched, .deleteAfter(days: 2))] {
+            let harness = try await EditorHarness.open(fixture, for: self)
+            let model = harness.model
+            AudioOriginalPolicy.saveGlobal(.deleteAfter(days: 30), in: harness.store)
+            AudioOriginalPolicy.saveGlobal(.deleteAfter(days: 2), in: harness.store)
+            XCTAssertNil(model.session.policyAtLastEdit)
+            XCTAssertEqual(model.globalPolicy, expected, fixture.book.title)
+            model.windowClosed()
+        }
+    }
+
     // MARK: - The Two Switches
 
     /// Both switches are on until turned off, and the group's model reads
@@ -170,11 +231,52 @@ final class AudioEditorSettingsTests: XCTestCase {
         )
     }
 
+    /// Reset, the moves, and Delete are carried out in one place, for the
+    /// Mac's sheet and the iPhone's screen, each returning what to say of it.
+    /// A move that can't be made changes nothing, and Edit is the screen's to
+    /// do, by opening the editor.
+    func testACommandChangesThePresetsAndReturnsWhatToSay() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("audio-filters-\(UUID().uuidString).json")
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        let library = AudioFilterPresetLibrary(url: url, reader: SavedFile.readWithoutDownloading)
+        let mine = try library.add(name: "Telephone", chain: "highpass=f=300")
+        let count = library.presets.count
+
+        XCTAssertNil(try AudioFilterPresetCommand.edit.carryOut(on: mine, in: library))
+        XCTAssertEqual(library.presets.last, mine)
+        XCTAssertEqual(
+            try AudioFilterPresetCommand.moveUp.carryOut(on: mine, in: library),
+            AudioFilterPresetsWording.moved("Telephone", to: count - 2, of: count)
+        )
+        XCTAssertEqual(library.presets.firstIndex(of: mine), count - 2)
+
+        // A premade preset goes back as it came; one the listener made has nothing to go back to.
+        var changed = try XCTUnwrap(AudioFilterPresetLibrary.standard.first)
+        let premade = changed
+        changed.chain = "highpass=f=100"
+        try library.update(changed)
+        XCTAssertEqual(
+            try AudioFilterPresetCommand.reset.carryOut(on: changed, in: library),
+            AudioFilterPresetsWording.reset(premade.title)
+        )
+        XCTAssertEqual(library.presets.first, premade)
+        XCTAssertNil(try AudioFilterPresetCommand.reset.carryOut(on: mine, in: library))
+
+        XCTAssertEqual(
+            try AudioFilterPresetCommand.delete.carryOut(on: mine, in: library),
+            AudioFilterPresetsWording.deleted("Telephone")
+        )
+        XCTAssertEqual(library.presets, AudioFilterPresetLibrary.standard)
+        XCTAssertEqual(AudioFilterPresetLibrary(url: url).presets, AudioFilterPresetLibrary.standard, "the file holds it too")
+    }
+
     /// A chain is checked as it is typed: TextMouth's own filters run it,
     /// or only ffmpeg does, or it isn't a chain at all.
     func testAChainIsCheckedAsItIsTyped() {
         XCTAssertEqual(AudioFilterPresetsWording.chainCheck("highpass=f=80,volume=3dB"), "TextMouth's own filters run this chain.")
         XCTAssertTrue(AudioFilterPresetsWording.chainCheck("aecho=0.8:0.9:500:0.3").hasSuffix("It runs only through ffmpeg."))
+        // An iPhone can't have ffmpeg, so there the line doesn't sound like something to install.
+        XCTAssertTrue(AudioFilterPresetsWording.chainCheck("aecho=0.8:0.9:500:0.3", isPhone: true).hasSuffix("It runs only through ffmpeg, on a Mac."))
         XCTAssertEqual(AudioFilterPresetsWording.chainCheck("highpass=f='80"), "A quote isn't closed in “highpass=f='80”.")
         XCTAssertEqual(AudioFilterPresetsWording.chainCheck("   "), "Type a chain of filters.")
     }
