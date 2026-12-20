@@ -41,6 +41,9 @@ struct PhoneFolderSheetForm: View {
     /// Closes the sheet: with what was done after a success, or nil.
     let finish: @MainActor (PhoneFolderSheetResult?) -> Void
 
+    /// Edit Mode and its New Folder sheet leave arrival to the system.
+    var systemFocus = false
+
     /// Whether the name field has the keyboard.
     @FocusState private var nameHasKeyboard: Bool
     /// Where VoiceOver's focus is asked to go, on arrival and on return.
@@ -104,7 +107,7 @@ struct PhoneFolderSheetForm: View {
                 }
             }
             .task {
-                arrive(proxy: proxy)
+                if !systemFocus { arrive(proxy: proxy) }
             }
         }
     }
@@ -154,7 +157,7 @@ struct PhoneFolderSheetForm: View {
         .sheet(isPresented: $isMakingFolder, onDismiss: {
             PhoneListFocus.focus(PhoneFolderFormElement.newFolderRow, proxy: proxy, state: $focus)
         }) {
-            PhoneFolderSheet(model: model.newFolderModel()) { result in
+            PhoneFolderSheet(model: model.newFolderModel(), systemFocus: systemFocus) { result in
                 if case .createdFolder(let path) = result {
                     model.destination = path
                 }

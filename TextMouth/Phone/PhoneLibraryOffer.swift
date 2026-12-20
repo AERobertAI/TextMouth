@@ -14,6 +14,8 @@ enum PhoneLibraryOffer {
     enum Action: Hashable, Sendable {
         /// Opens the book's Book Info sheet.
         case bookInfo
+        /// Enter Edit Mode checking this book alone.
+        case select
         /// Puts the book at the end of the reading list.
         case addToReadingList
         /// Takes the book off the reading list; it stays in the library.
@@ -132,6 +134,27 @@ enum PhoneLibraryOffer {
         case .deleteTranscript: return .deleteTranscript(book)
         default: return nil
         }
+    }
+
+    /// The commands for one book as shown. Edit Mode keeps information
+    /// available and reserves changes for the bar. In particular a rotor
+    /// action cannot delete or reorder just one of the checked books.
+    @MainActor
+    static func actions(onBook row: PhoneRowValue, editing: Bool) -> [Command] {
+        let commands = row.offeredCommands
+        if editing {
+            return commands.filter {
+                switch $0.action {
+                case .bookInfo, .spokenInfo: true
+                default: false
+                }
+            }
+        }
+        var ordinary = commands
+        // After Book Info, as on the Mac. Speak Info stays last.
+        let position = ordinary.first?.action == .bookInfo ? 1 : 0
+        ordinary.insert(Command(action: .select, title: LibrarySubviewWording.select), at: position)
+        return ordinary
     }
 
     /// The commands of `book`'s row, each only where it applies, in the
@@ -259,12 +282,15 @@ enum PhoneLibraryOffer {
 enum PhoneLibraryAlert: Equatable {
     /// Asks whether to remove `book` from the library.
     case removal(Book)
+    /// The counted question from Edit Mode, including any feed downloads.
+    case selection(PhoneLibraryRemoval)
     /// Says why Remove Download left a book's download, in the words the command gave.
     case removeDownloadRefused(LibraryCloudRefusal)
 
     /// The alert's title.
     var title: String {
         switch self {
+        case .selection(let request): return request.question.title
         case .removal(let book): return PhoneRowWording.removalTitle(for: book)
         case .removeDownloadRefused(let refusal): return refusal.title
         }
@@ -274,6 +300,7 @@ enum PhoneLibraryAlert: Equatable {
     /// says of the Mac's library (`PhoneRowWording.removalReach(count:syncIsOn:)`).
     func message(syncIsOn: Bool) -> String {
         switch self {
+        case .selection(let request): return request.message
         case .removal: return PhoneRowWording.removalMessage(syncIsOn: syncIsOn)
         case .removeDownloadRefused(let refusal): return refusal.message
         }

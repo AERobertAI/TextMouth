@@ -24,6 +24,8 @@ struct PhoneFolderSheet: View {
     @StateObject private var model: PhoneFolderSheetModel
     /// Told what was done, after a success.
     private let onFinish: @MainActor (PhoneFolderSheetResult) -> Void
+    /// New presentations leave VoiceOver's initial focus to the system.
+    private var systemFocus = false
     /// Closes the sheet.
     @Environment(\.dismiss) private var dismiss
 
@@ -40,7 +42,8 @@ struct PhoneFolderSheet: View {
     /// A sheet over a model another sheet made, as Move to Folder makes its
     /// New Folder...'s (`PhoneFolderSheetModel.newFolderModel()`). SwiftUI
     /// keeps the first model it's handed for as long as the sheet shows.
-    init(model: PhoneFolderSheetModel, onFinish: @escaping @MainActor (PhoneFolderSheetResult) -> Void) {
+    init(model: PhoneFolderSheetModel, systemFocus: Bool = false, onFinish: @escaping @MainActor (PhoneFolderSheetResult) -> Void) {
+        self.systemFocus = systemFocus
         _model = StateObject(wrappedValue: model)
         self.onFinish = onFinish
     }
@@ -93,7 +96,7 @@ struct PhoneFolderSheet: View {
                 PhoneFolderDeleteQuestion(model: model, finish: finish)
             } else {
                 // Move to Library… says what moving does first, as the Mac's sheet does under its heading.
-                PhoneFolderSheetForm(model: model, title: model.title, explanation: model.explanation, showsCancel: true, finish: finish)
+                PhoneFolderSheetForm(model: model, title: model.title, explanation: model.explanation, showsCancel: true, finish: finish, systemFocus: systemFocus)
             }
         }
     }

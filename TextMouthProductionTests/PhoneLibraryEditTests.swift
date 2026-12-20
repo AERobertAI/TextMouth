@@ -270,3 +270,33 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(rows.listedBookIDs, [c.id])
     }
 }
+
+extension PhoneLibraryEditTests {
+    /// The same commands drive the Actions rotor and the context menu. An
+    /// edit check must not coexist with a destructive single-row shortcut.
+    func testSelectAndTheCheckedRowsActions() throws {
+        let book = PhoneLibraryFixture.book("Census")
+        let commands = PhoneLibraryOffer.bookCommands(
+            for: book, isInReadingList: false,
+            moves: LibraryManualMoves(canMoveUp: true, canMoveDown: true),
+            removal: RemovalPreferences(confirmsFirst: false, movesToTrash: false)
+        )
+        let row = PhoneRowValue(id: .book(book.id), label: book.title, title: book.title, detail: nil, commands: commands)
+        let ordinary = PhoneLibraryOffer.actions(onBook: row, editing: false)
+        XCTAssertEqual(ordinary.map(\.action), [
+            .bookInfo, .select, .addToReadingList, .moveToFolder, .export,
+            .moveUp, .moveDown, .remove, .spokenInfo(.brief), .spokenInfo(.full),
+        ])
+        XCTAssertEqual(ordinary.first { $0.action == .select }?.title, "Select")
+        let editing = PhoneLibraryOffer.actions(onBook: row, editing: true)
+        XCTAssertEqual(editing.map(\.action), [.bookInfo, .spokenInfo(.brief), .spokenInfo(.full)])
+        let bar = PhoneLibraryEdit(books: [book], checked: [book.id], inList: [], atReadingList: false)
+        XCTAssertTrue(bar.removal.preferences.confirmsFirst)
+        XCTAssertEqual(bar.removal.preferences.deletionMode, .deletePermanently)
+        let request = PhoneLibraryRemoval(books: bar.selected, syncIsOn: true)
+        let alert = PhoneLibraryAlert.selection(request)
+        XCTAssertEqual(alert.title, "Remove Book?")
+        XCTAssertEqual(alert.message(syncIsOn: false), request.message)
+        XCTAssertTrue(request.message.contains("Census"))
+    }
+}

@@ -19,6 +19,8 @@ enum PhoneLibraryFocus: Hashable, Sendable {
     case newFolder
     /// Sort, in the bottom bar.
     case sort
+    /// The Move button of Edit Mode, which the folder sheet returns to.
+    case moveSelection
     /// The title of the export card at the top of the list.
     case exportCard
     /// The Stop button of the export card, which goes when its export ends.
@@ -55,13 +57,13 @@ enum PhoneLibraryFocus: Hashable, Sendable {
 /// button; and how quickly 700 rows flick by.
 struct PhoneLibraryView: View {
     /// The app's model: the library, the settings, the session, the path.
-    private let model: PhoneAppModel
+    let model: PhoneAppModel
     /// Whether this is a folder's screen, which has Back, no Library view, and
     /// its own settings in place of the app's.
     private let isFolderScreen: Bool
 
     /// The list, as values that change only when the list does.
-    @StateObject private var rows: PhoneLibraryRows
+    @StateObject var rows: PhoneLibraryRows
     /// What the search field holds.
     @State private var searchText = ""
     /// The sheet shown, if any.
@@ -71,7 +73,7 @@ struct PhoneLibraryView: View {
     /// The rows as they were when the sheet opened.
     @State private var rowsWhenSheetOpened: [PhoneRowID] = []
     /// What VoiceOver says once the sheet has closed.
-    @State private var sayAfterSheet: String?
+    @State var sayAfterSheet: String?
     /// Whether the export card appeared as the sheet now closing closed (`PhoneExportCardFocus`): its dismissal then focuses
     /// the card.
     @State private var exportCardAppeared = false
@@ -98,9 +100,11 @@ struct PhoneLibraryView: View {
     /// The list's scroller, kept for focus requests from outside its builder.
     @State private var scroller: ScrollViewProxy?
     /// The search field's keyboard focus, put down when a book opens.
-    @FocusState private var searchFieldFocused: Bool
+    @FocusState var searchFieldFocused: Bool
     /// VoiceOver's focus on this screen, set only on arrival and return.
-    @AccessibilityFocusState private var focus: PhoneLibraryFocus?
+    @AccessibilityFocusState var focus: PhoneLibraryFocus?
+    /// A backgrounded screen keeps no selection for a later session.
+    @Environment(\.scenePhase) private var scenePhase
     /// Pops this screen when it is a folder's, for the escape gesture.
     @Environment(\.dismiss) private var dismiss
 
@@ -130,9 +134,10 @@ struct PhoneLibraryView: View {
     }
 
     /// The library the rows come from, called but never observed here.
-    private var library: LibraryViewModel { model.library }
+    var library: LibraryViewModel { model.library }
 
     var body: some View {
+        let bar = rows.editBar
         ScrollViewReader { proxy in
             List {
                 // The import's progress, Slice 3's, at the top of the list
@@ -174,6 +179,11 @@ struct PhoneLibraryView: View {
                     if PhoneReadingListOptions.areOffered(at: rows.location) {
                         readingListOptionsRow
                     }
+                }
+                if let bar {
+                    // A wrapping count for sight. Both fixed bars say it too.
+                    Text(bar.count)
+                        .accessibilityAddTraits(.isHeader)
                 }
                 ForEach(rows.sections) { section in
                     Section {
@@ -218,8 +228,15 @@ struct PhoneLibraryView: View {
             prompt: Text(PhoneLibraryVocabulary.searchPrompt)
         )
         .searchFocused($searchFieldFocused)
-        // VoiceOver's escape (the two-finger scrub): the search is cleared
-        // first, then a folder goes back, as `PhoneEscapePolicy` says.
+        // A push leaves no checks behind on the covered Library screen.
+        // Sheets such as Sort stay on the same path and preserve checks.
+        .onReceive(model.$path.removeDuplicates().dropFirst()) { _ in rows.endEditing() }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .background, rows.endEditing() else { return }
+            if case .selection = alert { alert = nil }
+            if case .moveSelection(let move) = sheet, !move.isWorking { sheet = nil }
+        }
+        // VoiceOver's escape leaves Edit Mode before clearing search or going Back.
         .accessibilityAction(.escape) { scrubbed() }
         .onChange(of: searchText) { _, text in
             searched(text)
@@ -246,8 +263,11 @@ struct PhoneLibraryView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 searchLibraryButton
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                editButton(bar)
+            }
             ToolbarItemGroup(placement: .bottomBar) {
-                bottomBar
+                if let bar { editButtons(bar) } else { bottomBar }
             }
         }
         // The export card appearing, ending, and being closed moves VoiceOver's focus.
@@ -288,6 +308,11 @@ struct PhoneLibraryView: View {
             case .removal(let book):
                 Button(PhoneRowWording.removalDeleteButton, role: .destructive) {
                     remove(book)
+                }
+                Button(PhoneAppWording.cancel, role: .cancel) {}
+            case .selection(let request):
+                Button(request.question.deleteButtonTitle, role: .destructive) {
+                    removeSelection(request)
                 }
                 Button(PhoneAppWording.cancel, role: .cancel) {}
             case .removeDownloadRefused:
@@ -363,8 +388,12 @@ struct PhoneLibraryView: View {
     private func rowView(_ row: PhoneRowValue) -> some View {
         switch row.id {
         case .book(let bookID):
-            PhoneBookRow(value: row, open: { openBook(bookID) }, perform: performing(on: row) { perform($0, onBook: bookID, titled: row) })
-                .equatable()
+            PhoneBookRow(
+                value: row, selected: rows.editSelection?.contains(bookID),
+                open: { if !rows.toggleCheck(bookID) { openBook(bookID) } },
+                perform: performing(on: row) { perform($0, onBook: bookID, titled: row) }
+            )
+            .equatable()
         case .folder(let folderID):
             PhoneFolderRow(
                 value: row, open: { openFolder(folderID) }, perform: performing(on: row) { perform($0, onFolder: folderID, titled: row) }
@@ -478,14 +507,7 @@ struct PhoneLibraryView: View {
             .accessibilityLabel(PhoneLibraryVocabulary.newFolderLabel)
             .accessibilityFocused($focus, equals: .newFolder)
         }
-        Button {
-            open(.sort, from: .sort)
-        } label: {
-            Label(PhoneLibraryVocabulary.sortTitle, systemImage: "arrow.up.arrow.down")
-        }
-        .accessibilityLabel(PhoneLibraryChoices.sortLabel(at: rows.location, sort: library.sortState(at: rows.location)))
-        .accessibilityHint(PhoneRowWording.sortHint)
-        .accessibilityFocused($focus, equals: .sort)
+        sortButton
         Button {
             // Only a folder screen has a folder path. The Reading List
             // imports at Library Root and adds the books to the list (FU64).
@@ -496,6 +518,23 @@ struct PhoneLibraryView: View {
         }
         .accessibilityLabel(AddToLibraryWording.buttonLabel)
         .accessibilityHint(PhoneRowWording.addToLibraryHint)
+    }
+
+    /// Both modes sort the same list and return focus to the same button.
+    var sortButton: some View {
+        Button {
+            open(.sort, from: .sort)
+        } label: {
+            Label(PhoneLibraryVocabulary.sortTitle, systemImage: "arrow.up.arrow.down")
+        }
+        .accessibilityLabel(PhoneLibraryChoices.sortLabel(at: rows.location, sort: library.sortState(at: rows.location)))
+        .accessibilityHint(PhoneRowWording.sortHint)
+        .accessibilityFocused($focus, equals: .sort)
+    }
+
+    /// A selection always asks, even with single-row confirmation off.
+    func askToRemove(_ books: [Book]) {
+        alert = .selection(PhoneLibraryRemoval(books: books, syncIsOn: SyncCenter.shared.status.isOn))
     }
 
     // MARK: - Sheets
@@ -538,6 +577,8 @@ struct PhoneLibraryView: View {
             }
         case .folder(let request):
             folderSheet(request)
+        case .moveSelection(let move):
+            PhoneFolderSheet(model: move, systemFocus: true) { _ in }
         case .export(let bookID):
             // A book gone meanwhile has no sheet. What keeps the app running
             // while an export does is the life cycle's.
@@ -592,7 +633,7 @@ struct PhoneLibraryView: View {
 
     /// Shows `shown`, and remembers `opener` for focus to return to, with the
     /// rows as they were, for a row a sheet moves or deletes.
-    private func open(_ shown: PhoneLibrarySheet, from opener: PhoneLibraryFocus) {
+    func open(_ shown: PhoneLibrarySheet, from opener: PhoneLibraryFocus) {
         rememberOpener(opener)
         sheet = shown
     }
@@ -862,10 +903,11 @@ struct PhoneLibraryView: View {
         }
     }
 
-    /// The escape gesture: clears a search and puts focus on the field, else
+    /// The escape gesture leaves Edit Mode first, else clears a search and puts focus on the field, else
     /// goes back from a folder to its parent. The top of the Library has
     /// nowhere to go, so nothing happens there.
     private func scrubbed() {
+        if rows.endEditing() { return }
         switch PhoneEscapePolicy.libraryOutcome(isSearching: !searchText.isEmpty, isFolderScreen: isFolderScreen) {
         case .clearSearch:
             // The text's change reaches `rows` through `onChange(of:)`.
@@ -884,6 +926,9 @@ struct PhoneLibraryView: View {
     private func perform(_ action: PhoneLibraryOffer.Action, onBook bookID: UUID, titled row: PhoneRowValue) {
         guard let book = library.bookByID(bookID) else { return }
         switch action {
+        case .select:
+            searchFieldFocused = false
+            rows.toggleEditing(selecting: bookID)
         case .bookInfo:
             showBookInfo(for: book)
         case .addToReadingList:

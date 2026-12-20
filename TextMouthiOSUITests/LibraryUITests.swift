@@ -2,7 +2,7 @@ import XCTest
 
 /// The Library, as XCUITest reads it in the simulator: its words, their order
 /// (the spec, under "The Library's top"), and Apple's accessibility audit,
-/// empty and with a book. Nothing is pressed but a book's row and Back.
+/// empty and with a book. Edit Mode stops at the deletion question.
 final class LibraryUITests: TextMouthUITestCase {
 
     /// The empty Library says what it is and what to do, and its bar at the
@@ -65,6 +65,39 @@ final class LibraryUITests: TextMouthUITestCase {
         let elements = try elementsInOrder(of: app)
         assertOrder(["Library", "Library view", "Books (1)", "\(rowStart)…", "1 book…", "Settings", "Sort books by…", "Add to Library"], in: elements)
         keepScreenshot(of: app, named: "Library, one book")
+        try checkEditMode(in: app, on: row)
+    }
+
+    /// Exercise the system's selected trait, the real bars and the destructive
+    /// question in the same launch. A tap must never open the reader here.
+    private func checkEditMode(in app: XCUIApplication, on row: XCUIElement) throws {
+        let enter = app.buttons["Enter edit mode"]
+        let done = app.buttons["Exit edit mode"]
+        let deselect = app.buttons["Deselect all books"]
+        let actions = app.buttons["Book Actions"]
+        XCTAssertTrue(enter.isHittable)
+        row.press(forDuration: 1.5)
+        tap(app.buttons["Select"], until: deselect, in: app, what: "Select on the book")
+        XCTAssertTrue(row.isSelected)
+        XCTAssertEqual(actions.value as? String, "Edit mode, 1 of 1 book selected")
+        let order = try elementsInOrder(of: app)
+        assertOrder(["Exit edit mode", "Deselect all books", "Sort books by…", "Move 1 book to folder", "Book Actions"], in: order)
+        assertLast("Book Actions", in: order)
+        tap(row, until: app.buttons["Select all 1 book"], in: app, what: "Deselect the book")
+        XCTAssertFalse(row.isSelected)
+        tap(row, until: deselect, in: app, what: "Select the book")
+        XCTAssertTrue(row.isSelected)
+        let add = app.buttons["Add 1 book to the reading list"]
+        tap(actions, until: add, in: app, what: "Book Actions")
+        let remove = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Remove")).firstMatch
+        let question = app.alerts["Remove Book?"]
+        tap(remove, until: question, in: app, what: "Remove from Library")
+        XCTAssertTrue(question.buttons["Delete Permanently"].exists)
+        question.buttons["Cancel"].tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience))
+        XCTAssertTrue(row.isSelected)
+        tap(done, until: enter, in: app, what: "Exit edit mode")
+        XCTAssertFalse(row.isSelected)
     }
 
     /// The Library with a book in it passes Apple's audit.
