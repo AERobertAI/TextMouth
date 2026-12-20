@@ -47,6 +47,33 @@ enum TranscriptPairing: Sendable, Equatable {
         let name: String
     }
 
+    /// An ordinary folder with captions and no tracks contributes the
+    /// captions in Finder order. A track at any depth leaves the folder to
+    /// the audiobook importer. Never take captions out of a book package.
+    /// Run on the import queue with the chosen folder's access still held.
+    static func standaloneBooks(in folder: URL) -> [URL] {
+        guard FileImportService.isFolder(folder), !FileImportService.isTMBPackageFolder(folder),
+              BookFormat.detect(from: folder) == nil, PublicationFolder.detect(at: folder) == nil else { return [] }
+        let audio = Set(BookFormat.audio.fileExtensions)
+        // Do not collect and sort every audio track here. Their importer
+        // already puts them in order, and one track decides the question.
+        var hasTracks = false
+        let files = try? AudioBookParser.regularFiles(in: folder) { file in
+            guard !hasTracks else { return false }
+            let ext = file.pathExtension.lowercased()
+            if audio.contains(ext) {
+                hasTracks = true
+                return false
+            }
+            guard TimedTextFormat.cueFileFormat(forExtension: ext) != nil else { return false }
+            let path = AudioBookParser.relativeName(of: file, in: folder)
+            return !PackageFileNames.liesInTMBPackage(path)
+                && !path.split(separator: "/").dropLast().contains { $0.lowercased().hasSuffix(".rtfd") }
+        }
+        guard let files, !hasTracks else { return [] }
+        return files
+    }
+
     // MARK: Transcript Files Chosen With Their Audio
 
     /// `urls`, the items chosen to import, without the WebVTT and SubRip

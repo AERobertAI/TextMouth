@@ -884,21 +884,28 @@ extension LibraryViewModel {
             guard let self, self.mayStart(url.lastPathComponent) else { return }
             let didAccess = url.startAccessingSecurityScopedResource()
             defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
-            do {
-                // The overlay names the file and each step it begins (FR10).
-                // A book's index file imports its folder (FR79, F2).
-                let observer = progress.observeBook(url.lastPathComponent, then: queue.stepObserver)
-                let imported: ImportedBook
-                if asksIfIndexFile {
-                    imported = try FileImportService.importChosenFile(from: url, toFolder: folderPath, observer: observer)
-                } else {
-                    imported = try FileImportService.importFileWithReport(from: url, toFolder: folderPath, observer: observer)
+            // Expand a caption folder here, off the main thread. Finish
+            // every child before releasing access or sweeping phone copies.
+            let captions = TranscriptPairing.standaloneBooks(in: url)
+            for source in captions.isEmpty ? [url] : captions {
+                guard self.mayStart(source.lastPathComponent) else { return }
+                do {
+                    let observer = progress.observeBook(source.lastPathComponent, then: queue.stepObserver)
+                    let imported: ImportedBook
+                    if asksIfIndexFile && captions.isEmpty {
+                        imported = try FileImportService.importChosenFile(from: source, toFolder: folderPath, observer: observer)
+                    } else {
+                        var result = try FileImportService.importFileWithReport(from: source, toFolder: folderPath, observer: observer)
+                        // A folder import never offers to remove any of its files.
+                        if !captions.isEmpty { result.isFromFolder = true }
+                        imported = result
+                    }
+                    DispatchQueue.main.sync {
+                        self.completeSingleImportedBook(imported, originalURL: source, request: request)
+                    }
+                } catch {
+                    DispatchQueue.main.async { self.presentImportError(error) }
                 }
-                DispatchQueue.main.sync {
-                    self.completeSingleImportedBook(imported, originalURL: url, request: request)
-                }
-            } catch {
-                DispatchQueue.main.async { self.presentImportError(error) }
             }
         }
     }

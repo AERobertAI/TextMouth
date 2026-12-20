@@ -1594,3 +1594,36 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         wait(for: [mainQueue], timeout: 10)
     }
 }
+
+extension ImportFinishedAfterDuplicateTests {
+    /// Caption folders use the ordinary queue, retain the originals even
+    /// under Delete, and announce each name after the book reaches the library.
+    func testCaptionFolderAddsBooksInOrderAndPreservesTheOriginals() throws {
+        let folder = try makeSandboxDirectory("CaptionFolder")
+        let nested = folder.appendingPathComponent("Part 2", isDirectory: true)
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        let first = folder.appendingPathComponent("01.vtt")
+        let second = nested.appendingPathComponent("02.srt")
+        try Data("WEBVTT\n\n00:01 --> 00:02\nFirst.".utf8).write(to: first)
+        try Data("1\n00:01 --> 00:02\nSecond.".utf8).write(to: second)
+        try Data().write(to: folder.appendingPathComponent(".hidden.srt"))
+        useAfterImportingBehavior(.deleteAfterImport)
+        model.importDAISYFolders([folder], toFolder: folderPath)
+        drainImports()
+        XCTAssertEqual(Set(model.library.books.map(\.title)), ["01", "02"])
+        XCTAssertEqual(heard.map(\.words), [first, second].map { ImportProgressWording.finished(book: $0.lastPathComponent) })
+        XCTAssertTrue(FileManager.default.fileExists(atPath: first.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: second.path))
+
+        // The same caption again prompts as any other text book does.
+        model.importFiles(urls: [second], toFolder: folderPath)
+        drainImports()
+        XCTAssertEqual(model.importDecisions.current?.duplicate?.existing.title, "02")
+
+        XCTAssertTrue(model.answerCurrentImportDecision(.cancel).succeeded)
+
+        // Even unrelated tracks leave the whole folder to audio pairing.
+        try Data().write(to: folder.appendingPathComponent("Other.mp3"))
+        XCTAssertTrue(TranscriptPairing.standaloneBooks(in: folder).isEmpty)
+    }
+}
