@@ -809,6 +809,16 @@ enum PhoneSettingsModel {
         }
     }
 
+    /// The device's download policy, Wi-Fi first as on the Mac.
+    static var connectionChoices: [PhoneChoice<Bool>] {
+        [PhoneChoice(id: false, label: SyncWording.connectionWiFiOnly), PhoneChoice(id: true, label: SyncWording.connectionAny)]
+    }
+
+    /// The deadline that will apply to future removals on this phone.
+    static var retentionChoices: [PhoneChoice<BookRetention>] {
+        choices(of: BookRetention.allCases, titled: RecentlyDeletedWording.duration)
+    }
+
     /// The Rewind to row's choices, in the Mac's order.
     static var rewindChoices: [PhoneChoice<RewindUnit>] { choices(of: RewindUnit.allCases, titled: \.title) }
 

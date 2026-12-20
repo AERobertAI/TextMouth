@@ -28,25 +28,9 @@ struct PictureSettingsRows: View {
     private typealias Wording = PictureWording
 
     var body: some View {
-        #if os(iOS)
-        PhoneChoiceRow(
-            title: Wording.readingLabel,
-            hint: Wording.readingHint,
-            choices: PhoneSettingsModel.pictureReadingChoices,
-            selected: settings.pictureReading
-        ) { settings.pictureReading = $0 }
-        #else
-        Picker(Wording.readingLabel, selection: Binding(
-            get: { settings.pictureReading },
-            set: { settings.pictureReading = $0 }
-        )) {
-            ForEach(PictureReading.allCases, id: \.self) { choice in
-                Text(Wording.title(of: choice)).tag(choice)
-            }
-        }
-        .accessibilityLabel(Wording.readingLabel)
-        .accessibilityHint(Wording.readingHint)
-        #endif
+        ChoicePicker(Wording.readingLabel, selection: $settings.pictureReading, choices: PhoneSettingsModel.pictureReadingChoices)
+            .accessibilityLabel(Wording.readingLabel)
+            .accessibilityHint(Wording.readingHint)
 
         TextField(Wording.instructionsLabel, text: $draft, axis: .vertical)
             .lineLimit(2...5)

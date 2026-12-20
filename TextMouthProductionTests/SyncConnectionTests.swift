@@ -84,8 +84,9 @@ final class SyncConnectionTests: XCTestCase {
     /// The setting's words, which VoiceOver reads as its label, its values, and its hint.
     func testTheSettingsWords() {
         XCTAssertEqual(SyncWording.connectionLabel, "Automatic syncing uses")
-        XCTAssertEqual(SyncWording.connectionWiFiOnly, "Wi-Fi only")
-        XCTAssertEqual(SyncWording.connectionAny, "Any connection")
+        let choices = PhoneSettingsModel.connectionChoices
+        XCTAssertEqual(choices.map(\.id), [false, true])
+        XCTAssertEqual(choices.map(\.label), ["Wi-Fi only", "Any connection"])
         XCTAssertEqual(SyncWording.connectionHint, "Sync Now always uses any connection. Low Data Mode holds automatic syncing back.")
     }
 

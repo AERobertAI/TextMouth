@@ -176,9 +176,7 @@ struct ShortcutBindingRow: View {
                 }
             }
             if scopes.count > 1 {
-                Picker(ShortcutsSettingsWording.worksInLabel, selection: scopeSelection) {
-                    ForEach(scopes, id: \.self) { scope in Text(scope.title).tag(scope) }
-                }
+                ChoicePicker(ShortcutsSettingsWording.worksInLabel, selection: scopeSelection, values: scopes, named: \.title)
                 .accessibilityHint(ShortcutsSettingsWording.worksInHint)
                 .disabled(isRecording)
             }

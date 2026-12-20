@@ -16,21 +16,9 @@ struct SyncSpaceControls: View {
     private let longestWait = SyncDeviceSettings.longestWait
 
     var body: some View {
-        #if os(iOS)
-        PhoneChoiceRow(
-            title: SyncWording.booksOnDeviceLabel,
-            hint: SyncWording.booksOnDeviceHint,
-            choices: PhoneSettingsModel.booksOnDeviceChoices,
-            selected: settings.settings.books
-        ) { settings.setBooks($0) }
-        #else
-        Picker(SyncWording.booksOnDeviceLabel, selection: booksBinding) {
-            Text(SyncWording.booksOnDeviceAll).tag(BooksOnThisDevice.allBooks)
-            Text(SyncWording.booksOnDeviceOpenedOrKept).tag(BooksOnThisDevice.openedOrKept)
-        }
-        .accessibilityLabel(SyncWording.booksOnDeviceLabel)
-        .accessibilityHint(SyncWording.booksOnDeviceHint)
-        #endif
+        ChoicePicker(SyncWording.booksOnDeviceLabel, selection: booksBinding, choices: PhoneSettingsModel.booksOnDeviceChoices)
+            .accessibilityLabel(SyncWording.booksOnDeviceLabel)
+            .accessibilityHint(SyncWording.booksOnDeviceHint)
 
         // The days apply only to "Books you open or keep", so under "All books" there is nothing to set.
         if settings.settings.books == .openedOrKept {
@@ -60,12 +48,9 @@ struct SyncSpaceControls: View {
         }
 
         // The connection automatic syncing downloads on (FU27): a pop-up, last, so nothing above it moves.
-        Picker(SyncWording.connectionLabel, selection: connectionBinding) {
-            Text(SyncWording.connectionWiFiOnly).tag(false)
-            Text(SyncWording.connectionAny).tag(true)
-        }
-        .accessibilityLabel(SyncWording.connectionLabel)
-        .accessibilityHint(SyncWording.connectionHint)
+        ChoicePicker(SyncWording.connectionLabel, selection: connectionBinding, choices: PhoneSettingsModel.connectionChoices)
+            .accessibilityLabel(SyncWording.connectionLabel)
+            .accessibilityHint(SyncWording.connectionHint)
     }
 
     /// Whether automatic syncing uses any connection, as a binding that says the new choice when a person changes it.

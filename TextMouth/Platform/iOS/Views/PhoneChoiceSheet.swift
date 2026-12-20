@@ -12,12 +12,15 @@ extension EnvironmentValues {
 /// when a preset has been renamed or two presets share a name.
 struct PhoneChoiceRow<ID: Hashable>: View {
     let title: String
-    var hint: String = ""
     let choices: [PhoneChoice<ID>]
     let selected: ID?
+    var spokenValue: String? = nil
     let onChoose: (ID) -> Void
 
     @State private var isChoosing = false
+    /// Hold the choice until the sheet has gone. A change may replace
+    /// adjacent controls or open a confirmation alert. Cancel stores nothing.
+    @State private var pending: ID?
     private enum Focus { case button }
     @AccessibilityFocusState private var focus: Focus?
 
@@ -31,13 +34,16 @@ struct PhoneChoiceRow<ID: Hashable>: View {
             PhoneValueRow(name: title, value: value)
         }
         .accessibilityLabel(title)
-        .accessibilityValue(value)
-        .accessibilityHint(hint)
+        .accessibilityValue(spokenValue ?? value)
         .accessibilityFocused($focus, equals: .button)
         .sheet(isPresented: $isChoosing, onDismiss: {
+            if let pending {
+                self.pending = nil
+                onChoose(pending)
+            }
             PhoneListFocus.focus(.button, state: $focus)
         }) {
-            PhoneChoiceSheet(title: title, choices: choices, selected: selected, onChoose: onChoose)
+            PhoneChoiceSheet(title: title, choices: choices, selected: selected) { pending = .some($0) }
                 .environment(\.systemFocusOnArrival, true)
                 .accessibilityAction(.escape) { isChoosing = false }
         }

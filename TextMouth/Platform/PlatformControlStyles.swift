@@ -28,3 +28,42 @@ extension View {
         #endif
     }
 }
+
+/// One list and one binding for both controls. Keep the Mac's style, hint,
+/// keyboard shortcuts and focus modifiers at each call site. On the phone
+/// only the button opens a sheet, even when the list is in another sheet.
+struct ChoicePicker<Value: Hashable>: View {
+    let label: String
+    let selection: Binding<Value>
+    let choices: [PhoneChoice<Value>]
+    /// A condition speaks its whole test while showing just the kind.
+    let spokenValue: String?
+
+    /// A list with explicit identities, including the Library Root's nil ID.
+    init(_ label: String, selection: Binding<Value>, choices: [PhoneChoice<Value>], spokenValue: String? = nil) {
+        self.label = label
+        self.selection = selection
+        self.choices = choices
+        self.spokenValue = spokenValue
+    }
+
+    /// Most menus list an enum's cases in their declared order.
+    init(_ label: String, selection: Binding<Value>, values: [Value], named name: (Value) -> String) {
+        self.init(label, selection: selection, choices: values.map { PhoneChoice(id: $0, label: name($0)) })
+    }
+
+    /// An optional value of nil can be a real selection, unlike no selection.
+    var body: some View {
+        #if os(iOS)
+        PhoneChoiceRow(
+            title: label, choices: choices, selected: .some(selection.wrappedValue), spokenValue: spokenValue
+        ) { selection.wrappedValue = $0 }
+        #else
+        Picker(label, selection: selection) {
+            ForEach(choices) { choice in
+                Text(choice.label).tag(choice.id)
+            }
+        }
+        #endif
+    }
+}

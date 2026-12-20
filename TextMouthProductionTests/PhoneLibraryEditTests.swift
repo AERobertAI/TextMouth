@@ -860,14 +860,19 @@ extension PhoneLibraryEditTests {
     func testRecentlyDeletedRowsAndPreference() throws {
         let defaults = makeSandboxedPreferences("removed-books")
         XCTAssertEqual(BookRetention.read(defaults), .month)
-        XCTAssertEqual(BookRetention.allCases.map(RecentlyDeletedWording.duration),
-                       ["7 days", "30 days", "90 days", "Until I Delete Them"])
+        let choices = PhoneSettingsModel.retentionChoices
+        XCTAssertEqual(choices.map(\.id), [.week, .month, .quarter, .indefinitely])
+        XCTAssertEqual(choices.map(\.label), ["7 days", "30 days", "90 days", "Until I Delete Them"])
         let (store, book, folder) = try removalFixture()
         let now = Date()
         let id = try store.put(book, folderID: folder.id, retention: BookRetention.read(defaults), now: now)
         try store.commit(id)
-        defaults.set(0, forKey: BookRetention.key)
-        XCTAssertEqual(BookRetention.read(defaults), .indefinitely)
+        // The row writes the enum's raw value through AppStorage. None
+        // of these changes should move the existing removal's deadline.
+        for choice in choices {
+            defaults.set(choice.id.rawValue, forKey: BookRetention.key)
+            XCTAssertEqual(BookRetention.read(defaults), choice.id)
+        }
         let entry = try XCTUnwrap(store.entries().first)
         let day = now.addingTimeInterval(29 * 86_400)
         XCTAssertEqual(RecentlyDeletedWording.row(entry, at: day),
