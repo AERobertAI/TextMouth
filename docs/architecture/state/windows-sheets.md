@@ -166,6 +166,8 @@ Show Description uses it for the web address.
   - the "Listening" heading with the three controls (ListeningOptionsWording, and NextBookWindowPicker, shared with Feed Info, for "Open the next book in", dimmed while the folder's books do not go on to another book),
   - and Done, on Return and Escape (SilentKeyEquivalent);
   - once the folder is gone it says "This folder is no longer in the library."
+  The phone shares `PhoneListeningOptions` between folders and feeds.
+  It writes each choice immediately and leaves the Mac's reader window preference alone.
   On the iPhone, `PhoneFolderSettingsSheet` uses the same `FolderSettingsModel` (without "Open the next book in"), and `PhoneFeedsHub.feedInfoClosings` tells `PhoneLibraryView` that Feed Info has closed.
 
   AddToLibrarySheet draws each choice as one button labelled with its title and its key in words (AddToLibraryWording.label(_:key:)), its summary under it and spoken as its hint, or, dimmed, with "Not available in this window." after the summary; the first takes VoiceOver's initial focus.

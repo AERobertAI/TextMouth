@@ -149,6 +149,8 @@ Every writer changes `LibraryViewModel.library`, whose `didSet` calls `SyncCente
 Recording waits for a merge to finish and then takes changes made during it.
 
 A feed's change reaches the recorder through `LibraryViewModel.followFeedsForSync`: it watches the store's synced values, so a refresh, which changes none, schedules nothing.
+Applying feed changes waits for the store to flush.
+Keys for `unsavedFeedIDs` wait for a later sync, including an unsubscribe.
 Until `FeedStore.canSyncRecords`, `syncFeeds` is nil and no feed key is recorded or applied, so a launch never reads as every feed removed.
 
 `record` makes the library's `SyncProjection`, with each book's content as the device holds it (`heldContents()`), and compares it with `baseline.json`, skipping books equal to their baseline, and stamps each changed key.
