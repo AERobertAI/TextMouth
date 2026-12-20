@@ -42,7 +42,7 @@ final class PhoneImportWordingTests: XCTestCase {
         // Simulate both actions, without ever speaking to a device.
         func requestBoth() {
             for command in [PhoneProgressCommand.speakImport, .speakDownload] {
-                command.speak(importing: { importing }, copying: { copy }, progress: progress, downloads: downloads)
+                command.announceAfterMenu(importing: { importing }, copying: { copy }, progress: progress, downloads: downloads)
             }
         }
         downloads.update(queued: [100], waits: FeedDownloadWaits())

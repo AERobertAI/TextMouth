@@ -428,14 +428,24 @@ final class PhoneLevelAnnouncer {
         let route = AVAudioSession.sharedInstance().currentRoute
         let input = route.inputs.first
         return allows(
-            outputs: route.outputs.map(\.portType),
+            outputs: route.outputs.map { port in
+                switch port.portType {
+                case .headphones: .wiredHeadphones
+                case .bluetoothHFP: .handsFree
+                default: .other
+                }
+            },
             highQualityInput: input?.portType == .bluetoothHFP
                 && input?.bluetoothMicrophoneExtension?.highQualityRecording.isEnabled == true
         )
     }
 
+    /// Everything except these two candidates is unsafe, including A2DP
+    /// speakers, USB audio, AirPlay and the phone's own speaker and receiver.
+    enum Output { case wiredHeadphones, handsFree, other }
+
     /// A second output, an unknown output or a speaker always vetoes speech.
-    static func allows(outputs: [AVAudioSession.Port], highQualityInput: Bool) -> Bool {
-        outputs == [.headphones] || (outputs == [.bluetoothHFP] && highQualityInput)
+    static func allows(outputs: [Output], highQualityInput: Bool) -> Bool {
+        outputs == [.wiredHeadphones] || (outputs == [.handsFree] && highQualityInput)
     }
 }

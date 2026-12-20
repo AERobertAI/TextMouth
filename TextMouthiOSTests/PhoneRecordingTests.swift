@@ -1,4 +1,3 @@
-import AVFAudio
 import XCTest
 @testable import TextMouthBase
 @testable import TextMouth
@@ -75,12 +74,11 @@ final class PhoneRecordingTests: XCTestCase {
     /// A phone speaker, a mixed or absent route, or an ambiguous Bluetooth
     /// route never qualifies, even when a headset microphone is selected.
     func testLevelOutputMustBePrivate() {
-        XCTAssertTrue(PhoneLevelAnnouncer.allows(outputs: [.headphones], highQualityInput: false))
-        XCTAssertTrue(PhoneLevelAnnouncer.allows(outputs: [.bluetoothHFP], highQualityInput: true))
-        XCTAssertFalse(PhoneLevelAnnouncer.allows(outputs: [.bluetoothHFP], highQualityInput: false))
-        let unsafe: [[AVAudioSession.Port]] = [
-            [], [.builtInSpeaker], [.builtInReceiver], [.headphones, .builtInSpeaker],
-            [.bluetoothA2DP], [.bluetoothLE], [.carAudio], [.airPlay], [.usbAudio]
+        XCTAssertTrue(PhoneLevelAnnouncer.allows(outputs: [.wiredHeadphones], highQualityInput: false))
+        XCTAssertTrue(PhoneLevelAnnouncer.allows(outputs: [.handsFree], highQualityInput: true))
+        XCTAssertFalse(PhoneLevelAnnouncer.allows(outputs: [.handsFree], highQualityInput: false))
+        let unsafe: [[PhoneLevelAnnouncer.Output]] = [
+            [], [.other], [.wiredHeadphones, .other], [.handsFree, .other]
         ]
         for outputs in unsafe {
             XCTAssertFalse(PhoneLevelAnnouncer.allows(outputs: outputs, highQualityInput: true), "\(outputs)")

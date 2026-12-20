@@ -215,7 +215,7 @@ enum PhoneProgressCommand: Hashable {
 
     /// Wait for the menu to close before reading progress. A completed job gets
     /// the Mac's idle sentence, even if its last progress is still in memory.
-    func speak(
+    func announceAfterMenu(
         importing: @escaping @MainActor () -> Bool,
         copying: @escaping @MainActor () -> PhoneImportCopyRun.Status?,
         progress: ImportProgress,

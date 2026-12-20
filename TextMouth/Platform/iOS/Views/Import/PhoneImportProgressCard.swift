@@ -68,8 +68,8 @@ struct PhoneImportProgressCard: View {
 
 extension PhoneProgressCommand {
     /// Both menus report the app's live copy and this library's two cards.
-    func speak(in library: LibraryViewModel) {
-        speak(
+    func announceAfterMenu(in library: LibraryViewModel) {
+        announceAfterMenu(
             importing: { PhoneImportCopier.shared.isUnderWay },
             copying: { PhoneImportCopier.shared.copyStatus },
             progress: library.importProgress,
@@ -89,7 +89,7 @@ struct PhoneProgressMenu: View {
         let commands = PhoneProgressCommand.offered(importing: copier.isUnderWay, downloading: downloads.state.isRunning)
         Menu {
             ForEach(commands, id: \.self) { command in
-                Button(command.title) { command.speak(in: library) }
+                Button(command.title) { command.announceAfterMenu(in: library) }
             }
         } label: {
             Label(AudioEditorWording.progressLabel, systemImage: "chart.bar")

@@ -344,7 +344,7 @@ struct PhoneReaderView: View {
             downloading: library.feedDownloadProgress.state.isRunning
         )
         items += progress.map { command in
-            UIAction(title: command.title) { _ in command.speak(in: library) }
+            UIAction(title: command.title) { _ in command.announceAfterMenu(in: library) }
         }
         return items + speakInfoMenuItems()
     }
