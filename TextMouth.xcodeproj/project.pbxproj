@@ -4326,6 +4326,7 @@
 		F4EBD2D3307B462BF9C8AD8B /* transcript-cleanup.json in Resources */ = {isa = PBXBuildFile; fileRef = DE6A5C6D0EA499925EF7184E /* transcript-cleanup.json */; };
 		F4FC7FE4298F102F8F678AD0 /* WebReloadScheduleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D969CEBF916ADCBCE337EC3D /* WebReloadScheduleTests.swift */; };
 		F50A4D7434D25FCB54513F52 /* FFmpegAudioConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DD8C95BE65D0E219E04F265 /* FFmpegAudioConverter.swift */; };
+		F5163EC7E652C346D0D340EE /* PhoneShortcutSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B6207731942824BA8899A03 /* PhoneShortcutSettings.swift */; };
 		F527F219B2CB6A5D9D06BABF /* TranscriptionModelInstaller.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3513FFEA50E02225F427D2D5 /* TranscriptionModelInstaller.swift */; };
 		F528E0611263BCBC90C02128 /* ZIPTestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAF6A827A1C13BAD91B094DE /* ZIPTestSupport.swift */; };
 		F52A3F21243B52C2C405B4D6 /* PhoneNowPlayingInfoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 658547559121347327EE4D06 /* PhoneNowPlayingInfoTests.swift */; };
@@ -5876,6 +5877,7 @@
 		2B37AE821110AC99E30841FA /* PreferenceStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreferenceStoreTests.swift; sourceTree = "<group>"; };
 		2B37FEF360310FC570790EB7 /* FeedRefresherTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedRefresherTests.swift; sourceTree = "<group>"; };
 		2B61DB21D9D4267BFCFA2A20 /* ReaderViewModel+Commands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ReaderViewModel+Commands.swift"; sourceTree = "<group>"; };
+		2B6207731942824BA8899A03 /* PhoneShortcutSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneShortcutSettings.swift; sourceTree = "<group>"; };
 		2B937A381C7C000F48FF125B /* ToneWriting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToneWriting.swift; sourceTree = "<group>"; };
 		2B98B8F90DDA3E1EC295FA9D /* fft.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = fft.h; sourceTree = "<group>"; };
 		2BA3DD12FBAF31C730FB17F7 /* SevenZipPPMd.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SevenZipPPMd.swift; sourceTree = "<group>"; };
@@ -10373,6 +10375,7 @@
 				27CA1C91EFE6FD79265E078B /* PhoneLibraryViews.swift */,
 				E6D39C7ED53A996892222950 /* PhoneSettingRows.swift */,
 				0544CC2E1BEACAF11F15DF72 /* PhoneSettingsView.swift */,
+				2B6207731942824BA8899A03 /* PhoneShortcutSettings.swift */,
 				12DDC7C118FA6E33A09879B4 /* PhoneSyncSettingsSection.swift */,
 				F1CC6E7C31D77E3DC6648EC9 /* PhoneTextLexiconDocument.swift */,
 				7C0E38758880F72DD6ED49BD /* PhoneTextRepeatedSymbolsRows.swift */,
@@ -17265,6 +17268,7 @@
 				2590993FE5C67698B7870EF9 /* PhoneShakeRestart.swift in Sources */,
 				E48FAA0A38F6A588F4CBF9A4 /* PhoneShareSheet.swift in Sources */,
 				0E33EE22A6748742C1962908 /* PhoneSheetButton.swift in Sources */,
+				F5163EC7E652C346D0D340EE /* PhoneShortcutSettings.swift in Sources */,
 				64FB3481B1A37FE3A199B445 /* PhoneShortcuts.swift in Sources */,
 				55CBED5530416008777EA1B4 /* PhoneSleepDeadline.swift in Sources */,
 				EF40548BC38AA36C5304B67C /* PhoneSleepTimerModel.swift in Sources */,

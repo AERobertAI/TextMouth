@@ -570,6 +570,28 @@ final class KeyboardShortcutManager: ObservableObject {
         trial.start()
     }
 
+    #if os(iOS)
+    /// Keep edits to commands the phone cannot show, even on Reset All.
+    func resetPhoneShortcuts(_ actions: [ShortcutAction]) {
+        var changed = edits
+        for action in actions { changed.reset(action) }
+        save(changed)
+    }
+
+    /// The iPhone's trial listens only on its Settings screen.
+    func tryPhoneKey(_ key: KeyBinding, at time: TimeInterval) {
+        if key.key == "escape" { endPhoneTrial() }
+        else { trial?.take(key, at: time, isRepeat: false) }
+    }
+
+    /// A dismissal cancels the trial without speaking over the next screen.
+    func endPhoneTrial() {
+        guard let trial else { return }
+        trial.cancel()
+        self.trial = nil
+    }
+    #endif
+
     // MARK: - Event Monitoring
 
 #if os(macOS)

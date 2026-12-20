@@ -215,6 +215,7 @@ struct PhoneSettingsView: View {
             sliderRow(.defaultSpeed, value: noted($settings.wordsPerMinute))
             sliderRow(.defaultPitch, value: noted($settings.pitchMultiplier))
         case .navigation:
+            NavigationLink(SettingsWording.shortcutsTab) { PhoneShortcutSettings() }
             choiceRow(.textNavigationUnit, value: skipValue(isAudio: false))
             choiceRow(.audioNavigationUnit, value: skipValue(isAudio: true))
             switchRow(.autoPlayAfterNavigation, isOn: noted($settings.autoPlayOnNavigate))

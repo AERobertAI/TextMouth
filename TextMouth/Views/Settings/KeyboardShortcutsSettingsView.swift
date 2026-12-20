@@ -160,6 +160,53 @@ struct ShortcutBindingRow: View {
     @State private var isRecording = false
     @State private var recordingSlot: Int?
 
+    #if os(iOS)
+    @Environment(\.dismiss) private var dismiss
+
+    /// A separate screen per command lets every key and action wrap at the
+    /// largest type sizes. The edit methods below remain common to both apps.
+    var body: some View {
+        Form {
+            Text(PhoneShortcutWording.reserved)
+            ForEach(Array(currentBindings.enumerated()), id: \.offset) { index, binding in
+                Section {
+                    recorderButton(for: binding, at: index)
+                        .disabled(isRecording && recordingSlot != index)
+                    if !action.isKeyEquivalent {
+                        Button(ShortcutsSettingsWording.pressChange(for: binding)) { togglePresses(at: index) }
+                            .disabled(isRecording)
+                    }
+                    Button(ShortcutsSettingsWording.removeShortcutLabel(binding, from: action), role: .destructive) {
+                        removeBinding(at: index)
+                        VoiceOverAnnouncer.announce(KeyBinding.accessibleDisplayString(for: currentBindings))
+                    }
+                    .disabled(isRecording)
+                }
+            }
+            if currentBindings.count < ShortcutsSettingsWording.mostKeys(for: action) {
+                recorderButton(for: nil, at: currentBindings.count)
+                    .disabled(isRecording && recordingSlot != currentBindings.count)
+            }
+            if !defaultsHeldElsewhere.isEmpty {
+                Text(ShortcutsSettingsWording.defaultsHeldElsewhere(defaultsHeldElsewhere))
+            }
+            if isEdited {
+                Button(ShortcutsSettingsWording.resetToDefaultTitle, action: resetToDefault)
+                    .accessibilityLabel(ShortcutsSettingsWording.resetToDefaultLabel(for: action))
+                    .accessibilityHint(ShortcutsSettingsWording.resetToDefaultHint)
+                    .disabled(isRecording)
+            }
+        }
+        .navigationTitle(action.title)
+        .accessibilityAction(.escape) {
+            if isRecording {
+                isRecording = false
+                recordingSlot = nil
+            } else { dismiss() }
+        }
+    }
+    #else
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
@@ -260,6 +307,7 @@ struct ShortcutBindingRow: View {
         ))
         .voiceOverActions(isEdited ? [VoiceOverAction(ShortcutsSettingsWording.resetToDefaultTitle) { resetToDefault() }] : [])
     }
+    #endif
 
     /// The button recording a key in slot `index`: the button of `binding`,
     /// recording in its place, or, with nil, the button adding a key.
@@ -869,7 +917,11 @@ struct ShortcutRecorderButton: View {
         .buttonStyle(.plain)
         .accessibilityLabel(accessibilityLabel)
         .accessibilityHint(isRecording ? ShortcutsSettingsWording.recordingHint : ShortcutsSettingsWording.recordHint)
-        #if os(macOS)
+        #if os(iOS)
+        .background {
+            if isRecording { PhoneShortcutRecorder(button: self) }
+        }
+        #else
         .background(
             ShortcutRecorderEventHandler(
                 isActive: isRecording,

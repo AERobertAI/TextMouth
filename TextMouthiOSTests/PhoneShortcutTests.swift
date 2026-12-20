@@ -124,4 +124,55 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertTrue(entries.contains { $0.0 == .toggleEditMode && $0.1 == KeyBinding(key: "e", command: true) })
         XCTAssertTrue(entries.contains { $0.0 == .goForward && $0.1 == KeyBinding(key: "]", command: true) })
     }
+
+    /// A physical arrow or space can produce no text. A modifier alone
+    /// cannot complete recording. A held key cannot become a double press.
+    func testRecordingAndTrial() {
+        let space = KeyBinding.phoneKey(.keyboardSpacebar, characters: "", flags: [])
+        XCTAssertEqual(space, KeyBinding(key: "space"))
+        XCTAssertNil(KeyBinding.phoneKey(.keyboardLeftShift, characters: "", flags: [.shift]))
+        XCTAssertEqual(KeyBinding.phoneKey(.keyboardLeftArrow, characters: "", flags: [.command]),
+                       KeyBinding(key: "leftArrow", command: true))
+        let letter = KeyBinding.phoneKey(.keyboardB, characters: "B", flags: [.shift, .command])
+        XCTAssertEqual(letter, KeyBinding(key: "b", command: true, shift: true))
+        var outcomes: [ShortcutRecording.Outcome] = []
+        let recorder = ShortcutRecording(doublePressTime: 0.5, clock: { 1 }) { outcomes.append($0) }
+        recorder.take(space, at: 1, isRepeat: false, isEscape: false)
+        recorder.take(space, at: 1.1, isRepeat: true, isEscape: false)
+        XCTAssertTrue(outcomes.isEmpty)
+        recorder.take(space, at: 1.2, isRepeat: false, isEscape: false)
+        XCTAssertEqual(outcomes, [.recorded(KeyBinding(key: "space", isDoublePress: true))])
+        let manager = KeyboardShortcutManager(userDefaults: makeSandboxedPreferences("PhoneTrial"))
+        manager.tryDoublePress { _ in XCTFail("A cancelled trial must not speak.") }
+        manager.tryPhoneKey(KeyBinding(key: "escape"), at: 2)
+        XCTAssertFalse(manager.isTryingDoublePress)
+        manager.tryDoublePress { outcome in XCTAssertEqual(outcome, .doublePress) }
+        manager.tryPhoneKey(KeyBinding(key: "k"), at: 3)
+        manager.tryPhoneKey(KeyBinding(key: "k"), at: 3.1)
+        XCTAssertEqual(manager.lastDoublePressTrialOutcome, .doublePress)
+    }
+
+    /// A claimed key is taken immediately, restored on reset and never
+    /// offered by an absent command. Reset All preserves Mac-only edits.
+    func testConflictAndReset() {
+        let manager = KeyboardShortcutManager(userDefaults: makeSandboxedPreferences("PhoneShortcutEdits"))
+        let key = KeyBinding(key: "k")
+        let actions = PhoneShortcutSettings.actions
+        XCTAssertFalse(actions.contains(.releaseMediaControls))
+        XCTAssertTrue(actions.contains(.editorPlayPause))
+        XCTAssertTrue(actions.contains(.recordingAddMarker))
+        XCTAssertNotNil(manager.updateBindings(for: .openBook, to: [key]))
+        let before = manager.bindings
+        XCTAssertNil(manager.addBinding(key, to: .whereAmI))
+        XCTAssertEqual(manager.actions(thatLostKeysSince: before, besides: .whereAmI), [.togglePlayback])
+        XCTAssertFalse(manager.bindingsFor(.togglePlayback).contains(key))
+        manager.resetToDefault(.whereAmI)
+        XCTAssertTrue(manager.bindingsFor(.togglePlayback).contains(key))
+        manager.addBinding(key, to: .whereAmI)
+        manager.addBinding(KeyBinding(key: "z", option: true), to: .releaseMediaControls)
+        manager.resetPhoneShortcuts(actions)
+        XCTAssertFalse(manager.isEdited(.whereAmI))
+        XCTAssertTrue(manager.isEdited(.releaseMediaControls))
+        XCTAssertTrue(manager.bindingsFor(.togglePlayback).contains(key))
+    }
 }
