@@ -52,11 +52,13 @@ final class PhoneShortcutTests: XCTestCase {
     /// A Pause scheduled just before Stop must never start a new take.
     func testRecordingKeysAfterStop() {
         let ready = PhoneShortcuts.recording.filter {
-            PhoneRecordSheet.enabled($0, canRecord: true, canPause: false, canStop: false, canMark: false)
+            PhoneRecordSheet.enabled($0, onScreen: true, canRecord: true, canPause: false, canStop: false, canMark: false)
         }
         XCTAssertEqual(ready, [.recordingRecord])
+        XCTAssertFalse(PhoneRecordSheet.enabled(.recordingRecord, onScreen: false, canRecord: true,
+                                                canPause: false, canStop: false, canMark: false))
         let taking = PhoneShortcuts.recording.filter {
-            PhoneRecordSheet.enabled($0, canRecord: false, canPause: true, canStop: true, canMark: false)
+            PhoneRecordSheet.enabled($0, onScreen: true, canRecord: false, canPause: true, canStop: true, canMark: false)
         }
         XCTAssertEqual(taking, [.recordingPauseOrResume, .recordingStop])
     }

@@ -304,16 +304,23 @@ struct PhoneRecordSheet: View {
         }
     }
 
+    /// The controller clears its screen as dismissal begins. A queued
+    /// action belongs only to the recording sheet that received the key.
+    private var acceptsRecordingKeys: Bool {
+        RecordingWindowController.shared.screen?.model === model
+            && !isChoosingFolder && !isChoosingMicrophone && !isAskingToClose
+    }
+
     /// The two keys for the primary button never substitute for each
     /// other. Pause cannot accidentally start a fresh recording.
     private var recordingShortcuts: PhoneShortcuts {
         PhoneShortcuts(kind: .recording, actions: PhoneShortcuts.recording, available: {
-            !isChoosingFolder && !isChoosingMicrophone && !isAskingToClose
+            acceptsRecordingKeys
         }) { action in
             guard canRun(action) else { return nil }
             return {
                 Task { @MainActor in
-                    guard recordingShortcuts.available(), canRun(action) else { return }
+                    guard canRun(action) else { return }
                     switch action {
                     case .recordingRecord: await model.record()
                     case .recordingPauseOrResume: await model.togglePause()
@@ -328,13 +335,15 @@ struct PhoneRecordSheet: View {
 
     /// The service may have stopped before the task gets its turn.
     private func canRun(_ action: ShortcutAction) -> Bool {
-        Self.enabled(action, canRecord: model.canRecord, canPause: model.canPause,
+        Self.enabled(action, onScreen: acceptsRecordingKeys, canRecord: model.canRecord, canPause: model.canPause,
                      canStop: model.canStop, canMark: model.canAddMarker)
     }
 
     /// Match each key to its own button, including the two primary states.
-    static func enabled(_ action: ShortcutAction, canRecord: Bool, canPause: Bool, canStop: Bool, canMark: Bool) -> Bool {
-        switch action {
+    static func enabled(_ action: ShortcutAction, onScreen: Bool, canRecord: Bool,
+                        canPause: Bool, canStop: Bool, canMark: Bool) -> Bool {
+        guard onScreen else { return false }
+        return switch action {
         case .recordingRecord: canRecord
         case .recordingPauseOrResume: canPause
         case .recordingStop: canStop
