@@ -1627,3 +1627,54 @@ extension ImportFinishedAfterDuplicateTests {
         XCTAssertTrue(TranscriptPairing.standaloneBooks(in: folder).isEmpty)
     }
 }
+
+extension ImportFinishedAfterDuplicateTests {
+    /// A picked caption can stand alone even when the matching track
+    /// exists. When both are picked the shared importer keeps only audio.
+    func testCaptionSelectionAndMismatchedFolderNotice() throws {
+        let folder = try makeSandboxDirectory("CaptionSelection")
+        let track = folder.appendingPathComponent("Sample.wav")
+        try ToneWriting.writeWAVE([.silence(1)], to: track, sampleRate: 8_000)
+        let caption = folder.appendingPathComponent("Sample.vtt")
+        let other = folder.appendingPathComponent("Else.srt")
+        try Data("WEBVTT\n\n00:00 --> 00:00.8\nYes.".utf8).write(to: caption)
+        try Data("1\n00:00 --> 00:00.8\nNo.".utf8).write(to: other)
+        XCTAssertEqual(TranscriptPairing.bookSources([caption]).books, [caption])
+        let picked = TranscriptPairing.bookSources([caption, other, track])
+        XCTAssertEqual(picked.books, [track])
+        XCTAssertEqual(picked.unmatched, [other])
+
+        let result = try importedForTest(folder)
+        XCTAssertEqual(result.book.format, .audio)
+        XCTAssertTrue(TranscriptStore.hasTranscript(of: result.book))
+        XCTAssertEqual(result.notice, TranscriptionWording.transcriptNotAttached(
+            fileName: "Else.srt", reason: TranscriptionWording.howToAttach()
+        ))
+    }
+
+    /// A ZIP of captions is a batch. One beside its audio in a mixed ZIP
+    /// stays a transcript, and one in another folder still becomes a book.
+    func testCaptionArchiveRoutingAndMixedBatch() throws {
+        let text = Data("WEBVTT\n\n00:00 --> 00:00.8\nYes.".utf8)
+        let subRip = Data("1\n00:00 --> 00:00.8\nNo.".utf8)
+        XCTAssertTrue(LibraryViewModel.holdsOnlyTracks(["Sample.wav", "Sample.vtt", "Other.srt"]))
+        XCTAssertFalse(LibraryViewModel.holdsOnlyTracks(["Sample.vtt", "Other.srt"]))
+        let track = try makeSandboxDirectory("CaptionZip").appendingPathComponent("Sample.wav")
+        try ToneWriting.writeWAVE([.silence(1)], to: track, sampleRate: 8_000)
+        let archive = try makeTemporaryZip(prefix: "CaptionZip", entries: [
+            "Audio/Sample.wav": try Data(contentsOf: track), "Audio/Sample.vtt": text,
+            "Audio/Unused.srt": subRip, "Separate/Other.srt": subRip, "Index.txt": Data("Notes".utf8)
+        ])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        XCTAssertFalse(LibraryViewModel.isAudioZip(url: archive))
+        let result = try FileImportService.importZip(from: archive, toFolder: folderPath)
+        XCTAssertEqual(Set(result.books.map(\.format)), [.audio, .subRip, .txt])
+        XCTAssertEqual(result.books.count, 3)
+        let audio = try XCTUnwrap(result.books.first { $0.format == .audio })
+        XCTAssertTrue(TranscriptStore.hasTranscript(of: audio))
+        let book = try XCTUnwrap(result.books.first { $0.format == .subRip })
+        XCTAssertEqual(try openedContent(of: book).allText, "No.")
+        XCTAssertEqual(result.failures.map(\.fileName), ["Unused.srt"])
+        XCTAssertTrue(result.keepsOriginal)
+    }
+}

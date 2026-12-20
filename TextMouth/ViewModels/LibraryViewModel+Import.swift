@@ -150,8 +150,7 @@ extension LibraryViewModel {
         // The volumes of a RAR archive opened together are one archive (FMT58).
         // A tar archive, plain or compressed, is one too (FMT61); a single
         // compressed file is imported as the book it holds.
-        for url in RARVolumeNames.droppingLaterVolumes(
-            KindlePageFile.droppingPageFilesChosenWithTheirBooks(TranscriptPairing.droppingTranscriptsChosenWithTheirAudio(urls))) {
+        for url in chosenBookSources(urls) {
             if FileImportService.isBookPackage(url) {
                 openTMBPackage(from: url)
             } else if ArchiveInspection.isArchive(named: url.lastPathComponent) {
@@ -160,6 +159,16 @@ extension LibraryViewModel {
                 importBooks(in: url, toFolder: "", origin: origin, openAfterImport: true)
             }
         }
+    }
+
+    /// Open, drop and Add all use the same companion rules. A caption
+    /// beside selected audio that cannot use it keeps the attachment advice.
+    private func chosenBookSources(_ urls: [URL]) -> [URL] {
+        let sources = TranscriptPairing.bookSources(urls)
+        if let notice = TranscriptPairing.unmatchedNotice(sources.unmatched.map(\.lastPathComponent)) {
+            presentAlert(notice, title: TranscriptionWording.attachCommandTitle)
+        }
+        return RARVolumeNames.droppingLaterVolumes(KindlePageFile.droppingPageFilesChosenWithTheirBooks(sources.books))
     }
 
     /// What the item `url`, chosen with Import Folder… or in the Open
@@ -1321,8 +1330,7 @@ extension LibraryViewModel {
         // audio's book as it is imported, not refused as a book, and a page
         // file chosen with its Kindle book is kept in the book's package (DR13).
         // The volumes of a RAR archive chosen together are one archive (FMT58).
-        for url in RARVolumeNames.droppingLaterVolumes(
-            KindlePageFile.droppingPageFilesChosenWithTheirBooks(TranscriptPairing.droppingTranscriptsChosenWithTheirAudio(urls))) {
+        for url in chosenBookSources(urls) {
             if FileImportService.isBookPackage(url) {
                 openTMBPackage(
                     from: url,

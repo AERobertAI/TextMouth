@@ -2660,6 +2660,13 @@ enum FileImportService {
                 found.nonBookFiles.add(url)
             }
         }
+        // A mixed ZIP is imported file by file. Each audio file will find
+        // its own transcript, exactly as when both were picked together.
+        let sources = TranscriptPairing.bookSources(found.books)
+        found.books = sources.books
+        for unused in sources.unmatched {
+            found.failures.append(ZipImportFailure(fileName: unused.lastPathComponent, message: TranscriptionWording.howToAttach()))
+        }
         found.books.sortStably { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
         found.failures.sortStably { $0.fileName.localizedStandardCompare($1.fileName) == .orderedAscending }
         return found
@@ -3457,7 +3464,10 @@ enum FileImportService {
                 staging: staging,
                 source: source
             )
-            var imported = try publishReadableBook(staged, from: staging, run: &run, pairingTranscripts: .inFolder(transcriptFolder))
+            let pairing = TranscriptPairing.inFolder(
+                transcriptFolder, reportUnmatched: transcriptFolder == audioDirectory || transcriptFolder == source
+            )
+            var imported = try publishReadableBook(staged, from: staging, run: &run, pairingTranscripts: pairing)
             imported.notice = joinedNotices(imported.notice, sheetNotice)
             return imported
         }

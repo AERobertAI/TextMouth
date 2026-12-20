@@ -464,7 +464,7 @@ final class TranscriptPairingTests: XCTestCase {
     /// audio it sits beside is left out of the books to import, since the
     /// audio's import attaches it; a transcript file chosen alone, one whose
     /// audio is not chosen, one the audio does not find (the .srt beside a
-    /// .vtt), and one beside a text book stay, to be refused as they were.
+    /// .vtt), and one beside a text book stay for the next decision.
     /// The other items keep their order.
     func testATranscriptChosenWithItsAudioIsNotImportedAsABook() throws {
         let folder = try makeSandboxDirectory("pairing-chosen")
