@@ -88,7 +88,7 @@ final class ProtectedImportUITests: TextMouthUITestCase {
         )
         // The reader asks again where the simulator's app has no Keychain to remember the password in.
         XCTAssertTrue(
-            app.buttons["Play"].appears(within: Self.patience) || app.staticTexts[Self.readersHeading].exists,
+            readersOwnButton(in: app).appears(within: Self.patience) || app.staticTexts[Self.readersHeading].exists,
             "The book never opened:\n\(app.debugDescription)"
         )
     }
