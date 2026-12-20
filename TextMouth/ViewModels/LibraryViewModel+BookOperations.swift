@@ -70,7 +70,9 @@ extension LibraryViewModel {
                 continue
             }
             do {
-                let retirement = try LibraryPersistenceService.retirePackage(of: book)
+                let retirement = try SyncCenter.shared.removing(book.id, from: self) {
+                    try LibraryPersistenceService.retirePackage(of: book)
+                }
                 if let error = retirement.recordDeletionError {
                     recordsLeft.append("\(book.title): \(error.localizedDescription)")
                 }
@@ -81,9 +83,7 @@ extension LibraryViewModel {
             library.removeBook(id: book.id)
             removedAny = true
         }
-        if removedAny {
-            save()
-        }
+        if removedAny { saveRemoval([]) }
         if let message = Self.libraryOnlyRemovalProblems(refused: refused, recordsLeft: recordsLeft) {
             presentAlert(message)
         }
@@ -127,9 +127,10 @@ extension LibraryViewModel {
     /// which books stayed and why.
     func removeBooksAndDeleteReturningOutcome(
         _ books: [Book],
+        fromSync: Bool = false,
         deletePackage: ((Book) throws -> Void)? = nil
     ) -> OperationOutcome {
-        removeBooksReturningOutcome(books, deletingPackages: true, deletePackage: deletePackage)
+        removeBooksReturningOutcome(books, deletingPackages: true, fromSync: fromSync, deletePackage: deletePackage)
     }
 
     /// Internal helper to remove books with optional .tmb deletion. Books
@@ -171,6 +172,7 @@ extension LibraryViewModel {
     private func removeBooksReturningOutcome(
         _ books: [Book],
         deletingPackages: Bool,
+        fromSync: Bool = false,
         deletePackage: ((Book) throws -> Void)?
     ) -> OperationOutcome {
         var pending: [UUID] = []
@@ -200,21 +202,28 @@ extension LibraryViewModel {
                 }
                 continue
             }
-            if deletingPackages {
-                do {
-                    if let deletePackage { try deletePackage(book) }
-                    else { try takePackage(book, pending: &pending) }
-                } catch {
-                    failures.append("\(book.title): \(error.localizedDescription)")
-                    continue
+            do {
+                // A synced removal already has its own stamp. Reissuing it
+                // here could outweigh a later recovery on the other device.
+                if fromSync {
+                    try takePackage(book, pending: &pending)
+                } else {
+                    try SyncCenter.shared.removing(book.id, from: self) {
+                        guard deletingPackages else { return }
+                        if let deletePackage { try deletePackage(book) }
+                        else { try takePackage(book, pending: &pending) }
+                    }
                 }
-                removeDeletedBook(book)
-            } else {
-                library.removeBook(id: book.id)
+            } catch {
+                failures.append("\(book.title): \(error.localizedDescription)")
+                continue
             }
+            if deletingPackages { removeDeletedBook(book) }
+            else { library.removeBook(id: book.id) }
             removed.append(book)
         }
-        saveRemoval(pending)
+        if fromSync, recentlyDeleted == nil { save() }
+        else { saveRemoval(pending) }
         guard deletingPackages else { return .success(nil) }
 
         let mode = removalPreferences.deletionMode

@@ -43,9 +43,11 @@ In `Sync/<store id>/` of the data directory (`TextMouthPaths.syncDir`), on the d
 - `device.json` (`deviceID`, `incarnation`, `installID`, `lastSeq`, and when the last snapshot was made), `clock.json`, and `cursors.json`, each other device's last `seq` merged;
 - `registers.json`, every key's winning entry, with `throughSeq`, the last outbox file in it;
 - `baseline.json`, the library's values as last recorded or applied;
+- `Removals/`, one [book removal receipt](#book-removal-receipts) per request, named by its UUID.
 - `Outbox/`, with `outbox.json` giving each file's state, and `Staging/`, where files are made whole before they move.
 
-Every write is atomic, and a file that is missing or doesn't decode reads as nothing, so a crash leaves a state the next run repairs.
+Writes are atomic.
+A missing or undecodable file reads as nothing.
 `SyncPreferences` keeps the folder's bookmark, the store's ID, and the install's ID in the process's preferences, like `DataDirectoryPreferences`.
 
 A device's ID is made when its library joins, so two libraries on one Mac are two devices.
@@ -143,6 +145,61 @@ A key or file the table does not name fails `BookDataTravelTests`, so no one add
   `AudioOriginalPolicy.effective` takes the book's own choice first, then the saved policy.
   [Older books without either](audio-edits.md#the-originals-and-the-original-policy) keep their originals while joined to a sync store.
 
+## Where children land after a folder deletion
+<!-- id: library-sync-automatic-landings; keys: automaticLandings, SyncFolderPlan, parent, move, B133; src: TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Models/Sync/SyncFolderPlan.swift, TextMouth/Models/Sync/SyncProjection.swift -->
+
+Deleting a folder can move a book or subfolder without anyone choosing a new destination.
+Before the baseline forgets the old parents, `SyncEngine.automaticLandings` follows them up through folders absent from the current projection.
+It checks absence even when the launch hold protects the missing folder after a restart.
+If the destination is the nearest surviving ancestor or the root reached that way, only the baseline takes the move.
+Sending it as a fresh edit could outweigh another device's removal of the child.
+A move to a different destination still travels.
+
+## Book removal receipts
+<!-- id: library-sync-removal-receipts; keys: B136, Removals, followingOwnEdits, Recently Deleted, presence, removalIDs; src: TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/SyncLocalFiles.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouth/ViewModels/RecentlyDeletedBooks.swift -->
+
+With sync active and a device identity on disk, `SyncCenter.removing` asks for a local receipt before each book removal, including books removed with a folder.
+A removal from sync already has a stamp and makes no new sync receipt.
+On iPhone, Recently Deleted keeps its own separate receipts for the packages.
+On a syncing Mac, `saveRemoval` waits for the index write before the local command returns.
+
+`SyncLocalFiles.removing` dates the request with the saved clock and writes it atomically.
+A failed removal discards the receipt.
+If the first write fails, removal still proceeds and a successful removal gets one more write attempt.
+If both writes fail, the debug log records a `SYNC_RUN` warning and sync sends no removal.
+
+`SyncCenter` takes the request IDs with the library on the main actor.
+A separate ID per request keeps an earlier recording from clearing a second removal of the same book.
+Both apps pass a set even when empty, so `SyncEngine.record` discards all book removals inferred from missing rows.
+It accepts a receipt only when the filename, device ID and incarnation match.
+The full library baseline must show the book present, the projection must lack it and its ID must be absent from `unreadableBookIDs`.
+
+For each eligible book the latest request supplies the stamp for the usual null `presence` entry.
+`followingOwnEdits` moves that stamp past this device's winning entries for the book, including a place or edit recorded while removal was under way.
+At launch a newer live `presence` keeps a leftover receipt at its original time so a recovery still wins.
+A later change on another device can still bring back a book.
+After recording succeeds the engine retires the receipts it read, including those for books still present, except for [held removals](#holding-a-large-removal).
+An interrupted append leaves the receipts for the next run.
+
+## Holding a large removal
+<!-- id: library-sync-holding-removals; keys: massRemovalLimit, heldBookIDs, awaitingConfirmation, Sync Now, Stop Syncing, B136; src: TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Services/Sync/SyncLocalFiles.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift -->
+
+`massRemoval` counts books and feeds separately against their baseline counts.
+It holds more than 20 removals in one recording, or more than half when the baseline has at least four of that kind.
+Copies of a feed at the same address follow the original deletion and do not count towards the limit.
+
+Only book receipts carry a `held` flag across launches.
+An earlier batch stays held even if some books return, and its removals do not count towards the next batch.
+A later single removal can therefore go through.
+`heldBookIDs` contains only books with eligible receipts.
+`SyncLaunchHold.settle` preserves their baseline entries for confirmation.
+`SyncMerge.apply` passes over those IDs when adding books, so neither a placeholder, a scheduled web book nor a return from Recently Deleted undoes the hold.
+
+Sync Now confirms only the keys held at the time, for that run alone.
+Confirmed book removals take fresh stamps when recorded so reading on another device during the wait does not undo them.
+Stop Syncing discards the held book receipts.
+Joining the same store again lets the merge put back books still available there.
+
 ## Recording and applying
 <!-- id: library-sync-record-apply; keys: SyncRecorder, SyncMerge.changes, baseline, applySync, performLibraryTransition, SyncRowMerge, SyncLibraryHost; src: TextMouth/Services/Sync/SyncRecorder.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Services/LibraryPersistenceService.swift -->
 
@@ -151,12 +208,13 @@ Every writer changes `LibraryViewModel.library`, whose `didSet` calls `SyncCente
 Recording waits for a merge to finish and then takes changes made during it.
 
 A feed's change reaches the recorder through `LibraryViewModel.followFeedsForSync`: it watches the store's synced values, so a refresh, which changes none, schedules nothing.
+[Delete Feed…](feeds.md#deleting-a-feed) keeps the feed in the sync projection until its record is gone from disk.
 Applying feed changes waits for the store to flush.
 Keys for `unsavedFeedIDs` wait for a later sync, including an unsubscribe.
 Until `FeedStore.canSyncRecords`, `syncFeeds` is nil and no feed key is recorded or applied, so a launch never reads as every feed removed.
 
-`record` makes the library's `SyncProjection`, with each book's content as the device holds it (`heldContents()`), and compares it with `baseline.json`, skipping books equal to their baseline, and stamps each changed key.
-Its first run after launch stamps what an older TextMouth left in library.json (`SyncLaunchHold`; see R7 in the next page).
+`record` makes the library's `SyncProjection`, with each book's content as the device holds it (`heldContents()`), and compares it with `baseline.json`, skipping books equal to their baseline, and stamps changes to send.
+At launch and after an index reread, `SyncLaunchHold` protects missing books, folders and feeds ([R7](library-sync-store.md#the-rules-r1-to-r9)).
 
 `changesOfAMerge` keeps a crash after an index save but before a baseline write from turning applied changes into new edits.
 `leavesListAlone` protects unreadable Reading List data, and starting a new list over unreadable data sends no deletions.

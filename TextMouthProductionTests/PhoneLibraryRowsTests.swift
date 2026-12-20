@@ -670,7 +670,7 @@ extension PhoneLibraryRowsTests {
         XCTAssertEqual(model.library.books.last?.title, "The Hobbit")
         LeadingArticles.preference.write(.partOfTitle, to: store)
         XCTAssertTrue(rows.isSearching)
-        XCTAssertTrue(rows.rowIDs.isEmpty)
+        XCTAssertEqual(rows.rowIDs, [.note(.noMatches)])
         XCTAssertEqual(rows.editSelection, [])
     }
 }

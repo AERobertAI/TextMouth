@@ -176,6 +176,26 @@ final class FeedStore: ObservableObject {
     /// The feeds whose latest change is not on disk yet: their write failed
     /// or waited while the data directory was unavailable.
     private(set) var unsavedFeedIDs: Set<UUID> = []
+    /// Retire a feed from downloads at once, but keep projecting the
+    /// subscription until its record file has actually gone (B128).
+    private var removing: [UUID: Feed] = [:]
+    let removalSaved = PassthroughSubject<Void, Never>()
+
+    /// A queued or failed deletion must never appear in a sync as an absence.
+    var feedsForSync: [Feed]? {
+        canSyncRecords ? feeds + Array(removing.values) : nil
+    }
+
+    /// A sync that began before Delete Feed must leave the record alone.
+    func isRemoving(_ id: UUID) -> Bool { removing[id] != nil }
+
+    /// The same problem the persistence banner and Retry describe.
+    func removalProblem(_ id: UUID) -> String? {
+        guard isRemoving(id) else { return nil }
+        return failureCenter.unsavedFailures().first { $0.key == .feed(id) }?.sentence
+            ?? FeedRecordQuitWording.stillSaving
+    }
+
     /// The feeds whose retry waited for an operation holding the storage
     /// work (`retryWrite(of:failureID:)`) and whose write has not ended yet.
     /// Once the last has ended, VoiceOver hears how the retry went.
@@ -252,7 +272,8 @@ final class FeedStore: ObservableObject {
         let read = await OffMainWork.run(on: .global(qos: .utility)) {
             Self.readRecords(in: folder)
         }
-        records = read.records.merging(records) { _, kept in kept }
+        // A read that overlaps an unfinished removal must not recreate its record.
+        records = read.records.filter { !isRemoving($0.key) }.merging(records) { _, kept in kept }
         recordsInCloud = read.inCloud
         incompleteRead = read.incomplete
         hasLoaded = true
@@ -270,7 +291,8 @@ final class FeedStore: ObservableObject {
         let read = await OffMainWork.run(on: .global(qos: .utility)) {
             Self.readRecords(in: folder, only: waiting)
         }
-        records = read.records.merging(records) { _, kept in kept }
+        // A read that overlaps an unfinished removal must not recreate its record.
+        records = read.records.filter { !isRemoving($0.key) }.merging(records) { _, kept in kept }
         incompleteRead = incompleteRead || read.incomplete
         recordsInCloud = read.inCloud
         requestDownloads(of: read.inCloud, in: folder)
@@ -358,6 +380,8 @@ final class FeedStore: ObservableObject {
 
     /// Adds a new subscription's record and writes it.
     func add(_ record: FeedRecord) {
+        // A new local subscription supersedes an old retry for the same ID.
+        if removing.removeValue(forKey: record.feed.id) != nil { failureCenter.withdraw(.feed(record.feed.id)) }
         records[record.feed.id] = record
         write(record.feed.id)
     }
@@ -373,35 +397,13 @@ final class FeedStore: ObservableObject {
     /// waiting for the storage work is dropped, silently: nothing is left to
     /// save, and it no longer holds back what VoiceOver hears of the others.
     func remove(_ feedID: UUID) {
-        guard let removed = records.removeValue(forKey: feedID) else { return }
-        unsavedFeedIDs.remove(feedID)
+        guard let feed = records[feedID]?.feed else { return }
+        removing[feedID] = feed
+        unsavedFeedIDs.insert(feedID)
         retriesWaiting.remove(feedID)
         failureCenter.withdraw(.feed(feedID))
-        let location = location
-        noteChangeQueued(of: feedID, title: removed.feed.title)
-        // The store is kept until the removal ends, which reports back to it
-        // on the main queue, as a write does.
-        writeQueue.async {
-            location.boundary.perform(.savingFeeds) { generation in
-                let file = FeedPaths.recordFile(of: feedID, in: location.folder(generation))
-                do {
-                    try FileManager.default.removeItem(at: file)
-                } catch CocoaError.fileNoSuchFile {
-                    // Never written.
-                } catch {
-                    DiagnosticLog.event(
-                        .feeds,
-                        "FEED_RECORD_SAVE_FAILED: could not delete \(file.lastPathComponent): \(error.localizedDescription)"
-                    )
-                }
-            }
-            DispatchQueue.main.async {
-                self.noteChangeEnded(of: feedID)
-                // Nothing is left to save for the feed, including a change a
-                // quit reported as still under way (`quitWork()`).
-                self.failureCenter.withdraw(.feed(feedID))
-            }
-        }
+        records[feedID] = nil
+        write(feedID)
     }
 
     /// Changes the record of the feed `feedID` with `change`, and writes it
@@ -436,26 +438,50 @@ final class FeedStore: ObservableObject {
         let path: String
     }
 
+    /// Both the first attempt and every retry use the same operation.
+    /// Only a pending Delete Feed has no record. Unsubscribe writes one.
+    private struct Change: Sendable {
+        let feed: Feed
+        let record: FeedRecord?
+
+        /// Never recursively delete a directory mistaken for a record file.
+        func perform(in folder: URL) -> WriteFailure? {
+            if let record { return FeedStore.writeRecord(record, in: folder) }
+            let file = FeedPaths.recordFile(of: feed.id, in: folder)
+            guard unlink(file.path) != 0, errno != ENOENT else { return nil }
+            let error = POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            DiagnosticLog.event(.feeds, "FEED_RECORD_SAVE_FAILED: could not delete \(file.lastPathComponent): \(error.localizedDescription)")
+            return WriteFailure(error: error, path: file.path)
+        }
+    }
+
+    /// Never infer a deletion merely from a missing record.
+    private func change(for id: UUID) -> Change? {
+        if let feed = removing[id] { return Change(feed: feed, record: nil) }
+        guard let record = records[id]?.durable else { return nil }
+        return Change(feed: record.feed, record: record)
+    }
+
     /// Writes the record of the feed `feedID` as it is now, on the write
     /// queue, as storage work. The record is encoded there, so a large one
     /// never holds the main thread.
     private func write(_ feedID: UUID) {
-        guard let record = records[feedID]?.durable else { return }
+        guard let change = change(for: feedID) else { return }
         guard !location.isUnavailable() else {
             unsavedFeedIDs.insert(feedID)
             return
         }
         let location = location
-        noteChangeQueued(of: feedID, title: record.feed.title)
+        noteChangeQueued(of: feedID, title: change.feed.title)
         // The store is kept until the write ends, which reports back to it
         // on the main queue.
         writeQueue.async {
             let failure = location.boundary.perform(.savingFeeds) { generation -> WriteFailure? in
-                Self.writeRecord(record, in: location.folder(generation))
+                change.perform(in: location.folder(generation))
             }
             DispatchQueue.main.async {
                 self.noteChangeEnded(of: feedID)
-                self.noteWrite(of: feedID, title: record.feed.title, failure: failure)
+                self.noteWrite(change, failure: failure)
             }
         }
     }
@@ -464,7 +490,16 @@ final class FeedStore: ObservableObject {
     /// (`recordOutcome(of:title:failure:)`), and, when a retry of the feed
     /// waited for the storage work, that its wait is over
     /// (`noteEndOfWaitingRetry(of:)`).
-    private func noteWrite(of feedID: UUID, title: String, failure: WriteFailure?) {
+    private func noteWrite(_ change: Change, failure: WriteFailure?) {
+        let feedID = change.feed.id
+        let title = change.feed.title
+        // A queued write may report after Delete Feed. Its success must
+        // not settle the deletion, nor can its failure retry the old write.
+        guard isRemoving(feedID) == (change.record == nil) else { return }
+        if change.record == nil, failure == nil {
+            removing[feedID] = nil
+            removalSaved.send()
+        }
         recordOutcome(of: feedID, title: title, failure: failure)
         noteEndOfWaitingRetry(of: feedID)
     }
@@ -493,7 +528,7 @@ final class FeedStore: ObservableObject {
             failureCenter.recordSuccess(.feed(feedID))
             return
         }
-        guard records[feedID] != nil else { return }
+        guard records[feedID] != nil || isRemoving(feedID) else { return }
         unsavedFeedIDs.insert(feedID)
         // The failure center keeps the retry while an operation holds the
         // storage work, and runs it once that ends (`retryWrite`).
@@ -537,13 +572,13 @@ final class FeedStore: ObservableObject {
     /// once stands in for one of the feed still waiting, and the failure
     /// center tells how it went.
     private func retryWrite(of feedID: UUID, failureID: PersistenceFailure.ID) {
-        guard let record = records[feedID]?.durable, !location.isUnavailable() else { return }
+        guard let change = change(for: feedID), !location.isUnavailable() else { return }
         if let operation = location.boundary.heldFor {
             let file = FeedPaths.recordFile(of: feedID, in: location.currentFolder())
             // Recorded as an outcome only: the wait has just begun.
             recordOutcome(
                 of: feedID,
-                title: record.feed.title,
+                title: change.feed.title,
                 failure: WriteFailure(error: RetryWaitsForStorageWork(operation: operation, action: .save), path: file.path)
             )
             retriesWaiting.insert(feedID)
@@ -556,12 +591,12 @@ final class FeedStore: ObservableObject {
         let attempt: (wrote: Bool, failure: WriteFailure?) = writeQueue.sync {
             guard failureCenter.isOutstanding(failureID) else { return (false, nil) }
             let failure = location.boundary.perform(.savingFeeds) { generation -> WriteFailure? in
-                Self.writeRecord(record, in: location.folder(generation))
+                change.perform(in: location.folder(generation))
             }
             return (true, failure)
         }
         if attempt.wrote {
-            noteWrite(of: feedID, title: record.feed.title, failure: attempt.failure)
+            noteWrite(change, failure: attempt.failure)
         }
     }
 

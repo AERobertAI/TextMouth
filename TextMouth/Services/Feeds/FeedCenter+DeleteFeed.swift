@@ -46,6 +46,9 @@ enum FeedDeleteError: Error, Equatable, Sendable {
     /// The downloads or kept packages named, each as "Title: why", could not
     /// be deleted, and stay with the feed; the others went.
     case filesStayed([String])
+    /// The subscription's record still needs deletion. Retry is available
+    /// through the same failure notice as for a failed subscription write.
+    case recordStayed(String)
 }
 
 extension FeedCenter {
@@ -159,6 +162,11 @@ extension FeedCenter {
 
         // 4. Its record and fetch details, last.
         store.remove(feedID)
+        await store.flush()
+        if let problem = store.removalProblem(feedID) {
+            downloads.reopenFeed(feedID)
+            throw .recordStayed(problem)
+        }
         fetchStates.remove(feedID)
         downloads.reopenFeed(feedID)
         rulePauses[feedID] = nil

@@ -25,6 +25,10 @@ Older versions hide caption books and can undo changes you sync, such as deletin
   If a feed says "Folder missing", choose its folder again in Feed Info.
 - This update fixes cases where [sync](syncing-your-library.md) brought back a deleted folder or subscription, undid a Reading List choice or cleared a book's voice.
   If a book lost its voice, choose it once more.
+- Sync no longer brings back a book you removed when you restart TextMouth, an upload finishes late or another device deletes the book's folder.
+  Books in a [large removal](syncing-your-library.md#a-large-removal-is-held) stay off this device while you decide whether to remove them everywhere.
+- [Delete Feed…](feed-commands.md#delete-feed) warns you if it can't delete the feed's record.
+  Choose Retry under Storage problems in the Library to try again.
 - If a book's files are still downloading when you remove the book or edit its text, the download now respects that change.
 - If a reread was interrupted, the next launch checks for an edit you saved in the meantime before putting the old text back.
 - After an [interrupted move](library-window.md#when-a-move-fails), TextMouth looks for the book's files and restores its reading place.

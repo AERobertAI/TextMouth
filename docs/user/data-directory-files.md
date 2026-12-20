@@ -114,7 +114,10 @@ TextMouth remembers the identifier it expects, so a folder that only has the rig
 
 Sync: present only once you have set up sync (see [Syncing your library between your devices](syncing-your-library.md)).
 It holds a folder for the sync folder's store, with this device's own files: who it is in the store, its clock, what it has merged from each other device, the latest value of each synced setting, and an Outbox of changes not yet uploaded.
-These stay on this Mac and are never in iCloud Drive; Stop Syncing leaves them where they are.
+The Removals folder keeps a note of each book you ask to remove until sync records the change.
+That way TextMouth remembers what you removed even if it closes before the next sync.
+These files stay on this Mac.
+Stop Syncing clears the notes for [removals held for your confirmation](syncing-your-library.md#a-large-removal-is-held).
 A copy of the library made while sync is on is told from the original, and takes a new identity of its own at its first sync.
 [Library sync](../architecture/state/library-sync.md) says what each file holds.
 

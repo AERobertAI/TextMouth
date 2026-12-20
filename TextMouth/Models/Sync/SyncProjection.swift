@@ -710,12 +710,13 @@ struct SyncLaunchHold: Sendable {
     /// Ends the hold after the first apply after launch: a held key that is still missing from
     /// `now` is dropped from `baseline`, so it is neither put back nor reported as removed.
     /// The feeds' keys wait for a settle whose `now` has the feeds and follows their observing.
-    mutating func settle(baseline: inout SyncProjection, now: SyncProjection) {
+    mutating func settle(baseline: inout SyncProjection, now: SyncProjection, preserving: Set<UUID> = []) {
         let settlesFeeds = hasObservedFeeds && !now.leavesFeedsAlone
         for key in held {
             let isFeed = key.feedID != nil
             if isFeed && !settlesFeeds { continue }
-            if now.values[key] == nil { baseline.forget(key) }
+            // A held request still needs its baseline at confirmation.
+            if now.values[key] == nil, key.bookID.map(preserving.contains) != true { baseline.forget(key) }
             held.remove(key)
         }
         if settlesFeeds { hasSettledFeeds = true }

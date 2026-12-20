@@ -75,6 +75,95 @@ struct SyncLocalFiles: Sendable {
     /// `Staging/`: files being made, moved in when whole.
     var stagingFolder: URL { root.appendingPathComponent("Staging", isDirectory: true) }
 
+    // MARK: Book removals pending the recorder (B136)
+
+    /// Private to this installation. Older versions ignore this directory.
+    /// Each request has its own name so completing an older snapshot cannot
+    /// discard a second removal of a book recovered in the meantime.
+    struct Removal: Codable, Sendable {
+        let id: UUID
+        let book: UUID
+        let incarnation: UUID
+        let stamp: SyncStamp
+        /// Once held, recovering another book cannot confirm this one.
+        var held = false
+    }
+
+    private var removals: URL { root.appendingPathComponent("Removals", isDirectory: true) }
+
+    /// Snapshot the names together with the library on the main actor.
+    /// Reading the records themselves is the engine's work.
+    func removalIDs() throws -> Set<UUID> {
+        do {
+            let names = try FileManager.default.contentsOfDirectory(atPath: removals.path)
+            return Set(names.compactMap(UUID.init(uuidString:)))
+        } catch CocoaError.fileReadNoSuchFile {
+            return []
+        }
+    }
+
+    /// Require the identity and file name to match before accepting a receipt.
+    func removal(_ id: UUID, device: SyncDeviceState) -> Removal? {
+        guard let request = read(Removal.self, at: removals.appendingPathComponent(id.uuidString)),
+              request.id == id, request.incarnation == device.incarnation,
+              request.stamp.device == device.deviceID else { return nil }
+        return request
+    }
+
+    /// Keep the hold across launches even if enough books come back
+    /// that what remains would fit below the threshold.
+    func hold(_ request: Removal) throws {
+        guard !request.held else { return }
+        var held = request
+        held.held = true
+        try SyncFormats.encode(held).write(to: removals.appendingPathComponent(held.id.uuidString), options: .atomic)
+    }
+
+    /// Only a file this device wrote is retired. A leftover keeps its original
+    /// stamp, so replay cannot override a later recovery.
+    func finishRemoval(_ id: UUID) {
+        try? FileManager.default.removeItem(at: removals.appendingPathComponent(id.uuidString))
+    }
+
+    /// Takes back the removals held for a Sync Now that never came. Once this store is joined again, their books are put
+    /// back, as any book is that is missing here.
+    func forgetHeldRemovals() {
+        guard let device = loadDevice(), let requests = try? removalIDs() else { return }
+        for id in requests where removal(id, device: device)?.held == true { finishRemoval(id) }
+    }
+
+    /// Put the person's request on disk before touching the package. The
+    /// local clock dates it now even if the app next opens several days later.
+    ///
+    /// The removal never waits for its receipt: a full disk refuses the file, and is a reason to delete books. The
+    /// receipt is then written once the package is gone. A device with no state has recorded nothing to take back.
+    /// - Parameter write: writes the receipt; a test gives its own.
+    func removing<T>(
+        _ book: UUID, at date: Date, write: (Data, URL) throws -> Void = { try $0.write(to: $1, options: .atomic) },
+        perform: () throws -> T
+    ) throws -> T {
+        guard let device = loadDevice() else { return try perform() }
+        var clock = loadClock(device: device.deviceID)
+        let request = Removal(id: UUID(), book: book, incarnation: device.incarnation, stamp: clock.next(at: date))
+        func writeReceipt() throws {
+            try FileManager.default.createDirectory(at: removals, withIntermediateDirectories: true)
+            try write(SyncFormats.encode(request), removals.appendingPathComponent(request.id.uuidString))
+        }
+        let isWritten = (try? writeReceipt()) != nil
+        do {
+            let result = try perform()
+            if !isWritten {
+                do { try writeReceipt() } catch {
+                    DiagnosticLog.event(.storage, "SYNC_RUN: the removal of \(book) could not be noted, so sync will not send it: \(error)") // l10n: no (debug log text)
+                }
+            }
+            return result
+        } catch {
+            finishRemoval(request.id)
+            throw error
+        }
+    }
+
     // MARK: Reading and writing
 
     /// Makes `root` and its folders if they are missing.

@@ -191,7 +191,8 @@ It writes one `HANDOFF` line: how long the app took to end, or that it was not r
 The wait has not been seen to find the app on a runner: in the first train that logged a handoff (1207-0156) the app was already gone.
 The wait never takes the time the late runs need (their classes' recorded times times 1.25, and 4 minutes for each run's start-up), so a job whose interface tests fill its step waits less.
 Each run has its own limit (`DEFAULT_LIMIT_MINUTES`, 35) within what the step leaves it, so a unit run slowed by the first minutes takes nothing from the late run's.
-A run with interface tests splits the iPhone's work as finely as a phone-only run (`plan_shards.asks_interface_tests`), and a full suite's Mac tests then take one shard.
+A run with interface tests splits the iPhone's work as finely as a phone-only run (`plan_shards.asks_interface_tests`).
+With five iPhone jobs or more the Mac still takes every shard it asked for, since one machine can't run its whole suite in 80 minutes (train 1220-0559).
 The planner uses measured times from `ios-class-times.json` and estimates new classes until measured.
 It can split interface work across ten jobs (`MAX_SHARDS_INTERFACE`).
 The jobs past the 5 macOS jobs a free account runs at once queue for a free slot and end last (TL70); that is accepted, since the step's limit cannot rise without a push of main (the workflow guard) and a job cut off at its limit costs a whole train.

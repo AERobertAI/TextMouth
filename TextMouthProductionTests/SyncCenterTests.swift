@@ -336,6 +336,42 @@ final class SyncCenterTests: XCTestCase {
         try await waitUntil { world.center.keptBookIDs == [book] }
     }
 
+    /// The app quits before the delayed recorder. Of three absent rows
+    /// only one was deliberately removed. A failed operation must leave
+    /// no receipt, and a restored row must be spared too (B136).
+    func testRestartReplaysOnlyExplicitSuccessfulRemovals() async throws {
+        let world = try makeWorld()
+        let gone = SyncTestFixtures.book(), kept = SyncTestFixtures.book()
+        let failed = SyncTestFixtures.book(), lost = SyncTestFixtures.book(), hidden = SyncTestFixtures.book()
+        world.host.library = library([gone, kept, failed, lost, hidden])
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        let files = SyncLocalFiles(dataDirectory: world.dataDirectory, storeID: try XCTUnwrap(world.center.storeID))
+        try world.center.removing(gone.id, from: world.host) {
+            XCTAssertEqual(try files.removalIDs().count, 1, "before the package moves")
+        }
+        XCTAssertThrowsError(try world.center.removing(failed.id, from: world.host) {
+            throw CocoaError(.fileWriteNoPermission)
+        })
+        try world.center.removing(kept.id, from: world.host) {}
+        XCTAssertEqual(try files.removalIDs().count, 2)
+        try world.center.removing(hidden.id, from: world.host) {}
+        let second = laterLaunch(world)
+        world.host.library = library([kept])
+        world.host.library.unreadableRows = [UnreadableLibraryRow(json: .object(["id": .string(hidden.id.uuidString)]))]
+        second.install(host: world.host, dataDirectory: world.dataDirectory)
+        await second.waitUntilIdle()
+        XCTAssertEqual(try presence(of: gone, in: world), .null)
+        for book in [kept, failed, lost, hidden] {
+            XCTAssertEqual(try presence(of: book, in: world), .bool(true))
+        }
+        XCTAssertTrue(try files.removalIDs().isEmpty)
+        world.host.library = library([])
+        await second.recordNow()
+        XCTAssertEqual(try presence(of: kept, in: world), .bool(true), "no stale request or inferred deletion")
+    }
+
     /// An offline launch (the folder lost), and more moments after it, never record a book missing at launch as removed (R7).
     func testAnOfflineLaunchNeverRemovesWhatWasMissing() async throws {
         let world = try makeWorld()
@@ -494,10 +530,12 @@ final class SyncCenterTests: XCTestCase {
         await world.center.waitUntilIdle()
         XCTAssertEqual(try presence(of: books[0], in: world), .bool(true))
 
-        // The library empties at once, as index recovery does, and is allowed to sync.
+        // The listener asks to remove every book.
+        for book in books { try world.center.removing(book.id, from: world.host) {} }
         world.host.library = library([])
         await world.center.recordNow()
         XCTAssertEqual(world.center.status.heldRemovals, 6)
+        XCTAssertEqual(world.spoken.lines.last, SyncWording.heldRemovals(books: 6, device: SyncWording.thisDevice(isPhone: false)))
         XCTAssertEqual(try presence(of: books[0], in: world), .bool(true), "nothing was sent")
 
         // Sync Now, chosen while they are held, is the person's word.
@@ -505,6 +543,35 @@ final class SyncCenterTests: XCTestCase {
         await world.center.waitUntilIdle()
         XCTAssertEqual(try presence(of: books[0], in: world), .null)
         XCTAssertEqual(world.center.status.heldRemovals, 0)
+    }
+
+    /// A batch held back, and never confirmed, is taken back by leaving the store: joined again, it puts the books back.
+    func testJoiningAgainPutsHeldBooksBack() async throws {
+        let world = try makeWorld()
+        let books = (0..<6).map { _ in SyncTestFixtures.book() }
+        world.host.library = library(books)
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        // Their files are backed up by another device, so the store can give them back.
+        let (other, folder) = try anotherDevice(in: world)
+        _ = try await other.exchange(in: folder)
+        for book in books { try await other.recordContent(SyncTestFixtures.content(of: book), for: book.id) }
+        _ = try await other.exchange(in: folder)
+
+        for book in books { try world.center.removing(book.id, from: world.host) {} }
+        world.host.library = library([])
+        world.center.moment(.active)
+        await world.center.waitUntilIdle()
+        XCTAssertEqual(world.center.status.heldRemovals, 6)
+        XCTAssertTrue(world.host.lastAdded.isEmpty, "held, they stay away")
+
+        world.center.stop()
+        try await world.center.join(world.parent.appendingPathComponent("TextMouth Sync", isDirectory: true))
+        await world.center.waitUntilIdle()
+        XCTAssertEqual(world.host.lastAdded, Set(books.map(\.id)))
+        XCTAssertEqual(world.center.status.heldRemovals, 0)
+        XCTAssertEqual(try presence(of: books[0], in: world), .bool(true))
     }
 
     /// A record that fails during the apply does not leave recording off for good.
@@ -570,6 +637,7 @@ final class SyncCenterTests: XCTestCase {
         world.center.install(host: world.host, dataDirectory: world.dataDirectory)
         try await world.center.setUp(in: world.parent)
         await world.center.waitUntilIdle()
+        for book in books { try world.center.removing(book.id, from: world.host) {} }
         world.host.library = library([])
         await world.center.recordNow()
         XCTAssertEqual(world.center.status.heldRemovals, 6)
@@ -711,6 +779,7 @@ final class SyncCenterTests: XCTestCase {
         XCTAssertEqual(try presence(of: lost, in: world), .bool(true), "missing, not removed")
         XCTAssertGreaterThan(world.host.appliedCount, applied)
 
+        try world.center.removing(kept.id, from: world.host) {}
         world.host.library = library([])
         await world.center.recordNow()
         XCTAssertEqual(try presence(of: kept, in: world), .null, "the person's own removal")

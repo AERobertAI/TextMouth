@@ -76,7 +76,12 @@ final class FeedUITests: TextMouthUITestCase {
             StandInFeed.title, "Episodes (2)", "\(StandInFeed.newestEpisode), Not Downloaded…", "Ridges and valleys, Not Downloaded…",
             "2 episodes…", "Sort books by…", "Add to Library",
         ], in: items)
-        try audit(app, screen: "A feed's folder", informing: .dynamicType, accepting: LibraryUITests.systemParts)
+        // Beside Search Library, Enter Edit Mode and Go Forward the bar has less room for the folder's title than the
+        // Library's own short one needs, so the audit warns of it here too.
+        try audit(
+            app, screen: "A feed's folder", informing: .dynamicType,
+            accepting: LibraryUITests.systemParts + [.navigationTitle(StandInFeed.title)]
+        )
 
         // Opening the episode downloads it, and the reader opens on it; Play plays it.
         episode.tap()

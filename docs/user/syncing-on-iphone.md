@@ -54,6 +54,17 @@ VoiceOver hears "Syncing.", then "Synced.
 4 changes from" and the name the other device gives itself, "Synced.
 Nothing new.", or the status line.
 
+## A large removal is held
+<!-- id: iphone-sync-held-removals; keys: mass removal, held back, Sync Now, Stop Syncing, Join Sync Folder; src: TextMouth/Phone/PhoneSyncSettingsModel.swift, TextMouth/Models/Sync/SyncWording.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Models/Sync/SyncApplier.swift -->
+
+If the Sync status says TextMouth [held back removing books](syncing-your-library.md#a-large-removal-is-held), they stay out of the library on this iPhone even when you reopen TextMouth.
+If you remove another book on its own while you decide, TextMouth sends that removal as usual.
+
+- To remove the books from your other devices too, choose Sync Now on this iPhone.
+- To get the books back, go to Sync in Settings and choose Stop Syncing… then Stop Syncing to confirm.
+  Choose Join Sync Folder… and select the same TextMouth Sync folder in Files.
+  TextMouth puts back the books still in that folder.
+
 ## When sync runs on the iPhone
 <!-- id: iphone-when-sync-runs; keys: launch, active, background, 20 seconds, hourly; src: TextMouth/Phone/PhoneSyncLifeCycle.swift, TextMouth/Services/Sync/SyncScheduler.swift -->
 

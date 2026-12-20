@@ -21,9 +21,9 @@ as check.yml) and writes its lines to $GITHUB_OUTPUT:
   size=true|false                   whether the size job runs at all: either of the two. It takes one of the macOS jobs.
 The Mac chose N when it made the request (the "shards" key, from shard.shard_count); this clamps
 it to 1..shard.MAX_SHARDS so that a request cannot ask for more jobs than the workflow allows, to what the iPhone jobs and the
-size job leave of the 5 macOS jobs a free account runs at once, and treats a missing or odd value as 1. The one plan past the
-5 is a request with interface tests that need 4 iPhone jobs and a size job: the Mac is down to 1 shard, so the size job is a
-sixth macOS job, and one of the six waits for a free slot (see main).
+size job leave of the 5 macOS jobs a free account runs at once, and treats a missing or odd value as 1. Two plans pass the 5,
+and their jobs past it wait for a free slot (see main): interface tests in 4 iPhone jobs beside a size job, and interface tests
+that need 5 iPhone jobs or more, which leave the Mac every shard it asked for.
 
 Usage: python3 -I -B Scripts/agents/plan_shards.py REQUEST_FILE >> "$GITHUB_OUTPUT"
 """
@@ -130,8 +130,13 @@ def main(argv):
     # the Mac tests' shards take what is left, and at least one. Beside a size job the iPhone jobs get no fourth for room
     # alone (has_room), but interface tests keep theirs: in three jobs a full suite's interface runs did not fit their step
     # (see asks_interface_tests). Such a request with a size job is 6 macOS jobs, and one waits for the first to end.
-    taken = (ios_count if ios_on else 0) + (1 if size else 0)
+    ios_jobs = ios_count if ios_on else 0
+    taken = ios_jobs + (1 if size else 0)
     count = max(1, min(mac_wanted, MACOS_JOBS_AT_ONCE - taken))
+    # Once the iPhone jobs alone fill the slots, jobs wait in line whatever the Mac does. Its whole suite in one shard
+    # doesn't fit the 80 minutes its runner gives the tests, and that machine was lost with every result (train 1220-0559).
+    if ios_jobs >= MACOS_JOBS_AT_ONCE:
+        count = mac_wanted
     print(f"shards={count}")
     print("matrix=" + json.dumps({"shard": list(range(1, count + 1))}, separators=(",", ":")))
     # One line, with no raw newline (ASCII escapes), since $GITHUB_OUTPUT reads a line as one value.

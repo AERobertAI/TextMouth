@@ -66,6 +66,8 @@ private struct PendingChange {
     var staysHere = false
     /// For a mark the merge itself makes, the stamp of what it answers: it comes right after that.
     var answers: SyncStamp?
+    /// Time of an earlier action, such as a backup scan or removal request.
+    var reserved: SyncStamp?
 }
 
 /// The sync engine for one store on one device: the device's own files, the
@@ -101,6 +103,8 @@ actor SyncEngine {
     private let snapshotInterval: TimeInterval = 86_400
     /// The book removals the last record held back, and the ones the person has confirmed.
     private var heldKeys: Set<SyncKey> = []
+    /// The subset backed by explicit, local book removal requests.
+    private var heldBookIDs: Set<UUID> = []
     private var confirmedKeys: Set<SyncKey> = []
     /// How many runs in a row found a file of this device in the folder that could not be read.
     private var unreadableRuns = 0
@@ -197,6 +201,9 @@ actor SyncEngine {
         cursors = SyncCursors()
         baseline = SyncProjection()
         launchHold = SyncLaunchHold()
+        heldBookIDs = []
+        heldKeys = []
+        confirmedKeys = []
         snapshotDue = true
     }
 
@@ -218,7 +225,10 @@ actor SyncEngine {
         let outgoing = pairs.compactMap { pair -> SyncEntry? in
             let time = now()
             let stamp: SyncStamp
-            if let answered = pair.answers {
+            if let reserved = pair.reserved {
+                stamp = reserved
+                clock.observe(reserved, at: time)
+            } else if let answered = pair.answers {
                 stamp = answered.next(by: deviceID)
             } else if joining || pair.recovering || pair.staysHere || (joinsSharedValues && pair.key.isSharedValue) {
                 stamp = SyncMerge.joiningStamp(for: pair.key, value: pair.value, device: deviceID, now: time)
@@ -269,7 +279,9 @@ actor SyncEngine {
     ///   - readAgain: whether the library was read from the disk again since the last record, as by an
     ///     index recovery: what it lacks is then held as at launch, until the next `settleLaunch`.
     @discardableResult
-    func record(library: Library, feeds: [Feed]? = nil, readAgain: Bool = false) throws -> SyncRecordResult {
+    func record(
+        library: Library, feeds: [Feed]? = nil, readAgain: Bool = false, removalIDs: Set<UUID>? = nil
+    ) throws -> SyncRecordResult {
         // A book's content is what this device holds of it, never the registers' winner: another device's
         // version is no change of this device's, and stays out of the baseline until its files are here (B37).
         let projection = SyncProjection.of(library, contents: heldContents(), feeds: feeds)
@@ -310,9 +322,42 @@ actor SyncEngine {
             }
         }
 
+        // A device with receipts sends only explicit book removals. The
+        // engine's standalone histories model edits directly, without a host.
+        // Keep the launch hold intact for everything else, even another book
+        // missing from the very same index. A failed or undone action leaves
+        // a live row, and an unreadable row cannot vouch for a deletion.
+        let requests = (removalIDs ?? []).compactMap { local.removal($0, device: outbox.device) }
+        var requested: [SyncKey: SyncStamp] = [:]
+        if removalIDs != nil {
+            changes = changes.filter { key, value in
+                if case .book(_, .presence) = key { return value != .null }
+                return true
+            }
+            let unreadable = library.unreadableBookIDs
+            for request in requests {
+                let key = SyncKey.book(request.book, .presence)
+                guard !joining, baseline.values[key] == .bool(true), projection.values[key] == nil,
+                      !unreadable.contains(request.book) else { continue }
+                requested[key] = max(requested[key] ?? request.stamp, request.stamp)
+                changes[key] = .null
+            }
+            requested = followingOwnEdits(requested, atLaunch: opening)
+        }
+
         // A mass removal is not a person's: index recovery or a wrong folder empties the library, or the
         // feeds (FR56), at once. Books and feeds are each measured against their own number.
-        let heldBooks = massRemoval(in: changes) { if case .book(_, .presence) = $0 { return true } else { return false } }
+        // A batch held at an earlier record waits for its own answer, and isn't counted again: it would take every
+        // removal made after it for a part of it.
+        let waiting = Set(requests.filter(\.held).map { SyncKey.book($0.book, .presence) }.filter { requested[$0] != nil })
+        var heldBooks = massRemoval(in: changes.filter { !waiting.contains($0.key) }) {
+            if case .book(_, .presence) = $0 { return true } else { return false }
+        }
+        // Only requests the listener made can protect a local absence
+        // from re-addition. Never hide a book missing through index loss.
+        heldBooks.formUnion(waiting.subtracting(confirmedKeys))
+        for request in requests where heldBooks.contains(.book(request.book, .presence)) { try local.hold(request) }
+        heldBookIDs = Set(heldBooks.intersection(requested.keys).compactMap(\.bookID))
         let heldFeeds = massRemoval(in: changes) { if case .feed(_, .presence) = $0 { return true } else { return false } }
         heldKeys = heldBooks.union(heldFeeds)
         for key in heldKeys { changes[key] = nil }
@@ -329,6 +374,9 @@ actor SyncEngine {
         // A rebuilt row can lack the saved place and its bookmarks.
         // Keep these differences local until the register values land.
         var staying = opening ? baseline.olderReadingKeys(in: changes, winners: registers) : []
+        // Deleting a folder already moves its children on every device. Remember
+        // the landing here so a later record cannot send it as a fresh edit (B133).
+        staying.formUnion(automaticLandings(in: changes, now: projection))
         if joining {
             // The options every new library starts with are no choice of a person's. Sent, they would tie with the ones
             // chosen on the first device before it synced, and the device ID would decide.
@@ -348,10 +396,12 @@ actor SyncEngine {
         }
         let ordered = changes.sorted { "\($0.key)" < "\($1.key)" }
         let recorded = try append(ordered.map { key, value in
+            // A removal is dated when the person asked for it. One that was held is asked for now, with Sync Now: what
+            // another device did to the book while it waited is no later word than that.
             PendingChange(
                 key: key, value: value, byHand: projection.byHand.contains(key),
                 recovering: joining || (joiningFeeds && key.feedID != nil) || (opening && isNewRow(key)) || isOfReturned(key),
-                staysHere: staying.contains(key)
+                staysHere: staying.contains(key), reserved: confirmedKeys.contains(key) ? nil : requested[key]
             )
         }, updatingBaseline: true)
         if outbox.device.hasRecordedLibrary != true {
@@ -361,10 +411,58 @@ actor SyncEngine {
         if outbox.device.hasRecordedSharedValues != true {
             try outbox.updateDevice { $0.hasRecordedSharedValues = true }
         }
+        // Leave a held request on disk. An interrupted append also keeps
+        // its receipt until the outbox and baseline have landed together.
+        for request in requests where !heldBooks.contains(.book(request.book, .presence)) {
+            local.finishRemoval(request.id)
+        }
         try stopAfter?(.record)
         return SyncRecordResult(
             recorded: recorded, heldRemovals: heldBooks.count, heldFeedRemovals: heldFeeds.count, returnsBooks: !returned.isEmpty
         )
+    }
+
+    /// Match SyncFolderPlan's nearest surviving ancestor against the old hierarchy,
+    /// before the baseline forgets deleted folders. A different destination is an
+    /// explicit move. Stop on incomplete or cyclic paths, even in a damaged baseline.
+    /// Check the projected folders directly. A quit before recording the
+    /// deletion leaves the missing folder protected by the launch hold.
+    private func automaticLandings(in changes: [SyncKey: JSONValue], now: SyncProjection) -> Set<SyncKey> {
+        var landings = Set<SyncKey>()
+        for (key, destination) in changes {
+            switch key {
+            case .book(_, .folder), .folder(_, .parent): break
+            default: continue
+            }
+            guard var parent = baseline.values[key] else { continue }
+            var seen = Set<UUID>()
+            while let id = SyncValueCoding.uuid(from: parent),
+                  baseline.values[.folder(id, .presence)] == .bool(true),
+                  now.values[.folder(id, .presence)] == nil,
+                  seen.insert(id).inserted, let next = baseline.values[.folder(id, .parent)] {
+                parent = next
+            }
+            if !seen.isEmpty, parent == destination { landings.insert(key) }
+        }
+        return landings
+    }
+
+    /// The stamps of the removals `requested`, each put after all that this device has recorded of its book. A record
+    /// that was under way as the person removed a book stamps its edits later than the receipt, and such an edit would
+    /// bring the book back on every device. Another device's later change still does.
+    ///
+    /// A receipt found at launch may be one that a stop left behind, older than the recovery of its book. It keeps its
+    /// time then, so it never outranks the later word that the book is here.
+    private func followingOwnEdits(_ requested: [SyncKey: SyncStamp], atLaunch: Bool) -> [SyncKey: SyncStamp] {
+        guard !requested.isEmpty else { return requested }
+        let deviceID = outbox.device.deviceID
+        var stamps = requested
+        for (key, entry) in registers.entries where entry.stamp.device == deviceID {
+            guard let presence = key.rowPresence, let stamp = stamps[presence], entry.stamp >= stamp else { continue }
+            if atLaunch, let here = registers.entries[presence], here.value != .null, let asked = requested[presence], here.stamp > asked { continue }
+            stamps[presence] = entry.stamp.next(by: deviceID)
+        }
+        return stamps
     }
 
     /// Whether the row that `presence` is about lives in the store, though perhaps only because a change made later
@@ -403,7 +501,10 @@ actor SyncEngine {
     /// reported as removed (R7).
     /// The feeds' hold ends at the first settle given the feeds (FR56).
     func settleLaunch(library: Library, feeds: [Feed]? = nil) throws {
-        launchHold.settle(baseline: &baseline, now: SyncProjection.of(library, contents: heldContents(), feeds: feeds))
+        launchHold.settle(
+            baseline: &baseline, now: SyncProjection.of(library, contents: heldContents(), feeds: feeds),
+            preserving: heldBookIDs
+        )
         try local.saveBaseline(baseline)
     }
 
@@ -436,14 +537,32 @@ actor SyncEngine {
             && baseline.values[key]?["manifest"]?.stringValue == manifest
     }
 
+    /// Reserve the time of the scan before any copy can wait on the drive (B136).
+    func beginBackup() -> SyncStamp { clock.next(at: now()) }
+
     /// Records the next version of a book this device changed (B37), in place of `manifest`, the version
     /// the backup made it from. Returns false, recording nothing, when another device's version has arrived
     /// meanwhile: this device takes that one first, keeping its own changed files, and uploads the two
     /// together (`StoreFetch.update`), so no device's change is dropped by a version made without it. The
     /// look and the record are one step of the actor, so no merge comes between them.
-    func recordContent(_ content: SyncContent, for bookID: UUID, replacing manifest: String) throws -> Bool {
-        guard holdsWinningContent(manifest, of: bookID) else { return false }
-        try recordContent(content, for: bookID)
+    func recordContent(
+        _ content: SyncContent, for bookID: UUID, replacing manifest: String?,
+        scanned: SyncStamp? = nil, joining: Bool = false
+    ) throws -> Bool {
+        // Reject a retired scan or a removed row, including a first copy.
+        // A removal still in transit will beat the reserved scan time.
+        if let scanned, scanned.device != deviceID { return false }
+        guard registers.entries[.book(bookID, .presence)]?.value != .null else { return false }
+        let key = SyncKey.book(bookID, .content)
+        if let manifest {
+            guard holdsWinningContent(manifest, of: bookID) else { return false }
+        } else if registers.entries[key] != nil {
+            return false
+        }
+        try append(
+            [PendingChange(key: key, value: SyncValueCoding.json(content), byHand: false, reserved: joining ? nil : scanned)],
+            updatingBaseline: true, joining: joining
+        )
         return true
     }
 
@@ -616,7 +735,10 @@ actor SyncEngine {
 
     /// What the merged registers do to `library`.
     func application(for library: Library, feeds: [Feed]? = nil, voices: Set<String>?) -> SyncApplication {
-        SyncMerge.apply(registers, to: library, feeds: feeds, voices: voices, held: heldContents())
+        SyncMerge.apply(
+            registers, to: library, feeds: feeds, voices: voices, held: heldContents(),
+            awaitingConfirmation: heldBookIDs
+        )
     }
 
     /// Takes the values applied to the library into the baseline, key by key, so a change made
