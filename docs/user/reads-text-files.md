@@ -264,8 +264,9 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
 - For rolling captions, TextMouth skips lines repeated from the previous display when it can tell they overlap.
   It splits long passages at sentence ends where possible.
   Japanese and Chinese words are not split by added spaces.
-- Title and Language in the file's header take precedence over the file name.
-  Without them, talk.fr.vtt gives a book called talk in French.
+- TextMouth looks for Title and Language in the header before the captions.
+  A title of up to 256 characters replaces the title taken from the file name.
+  For example, talk.fr.vtt gives a book called talk in French unless the header supplies a different title or language.
   The Text Encoding pop-up in Book Information works as for other text files.
 - It can be searched and edited like any text book.
 - Update TextMouth on every device first: an older version hides a caption book, and after going back to an older version, sync can drop it from the Reading List.
