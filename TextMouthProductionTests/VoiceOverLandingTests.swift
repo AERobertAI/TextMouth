@@ -10,10 +10,13 @@ final class VoiceOverLandingTests: XCTestCase {
     /// What the recorder was asked to move VoiceOver to, in order.
     private var moves: [NSView] = []
     /// What the tests replace, put back as each ends.
+    private var savedFront: (@MainActor (NSWindow) -> Bool)?
     private var savedMover: VoiceOverLanding.Mover?
     private var savedVoiceOverRuns: (@MainActor () -> Bool)?
 
     override func setUp() async throws {
+        savedFront = VoiceOverLanding.isFront
+        VoiceOverLanding.isFront = { _ in true }
         savedMover = VoiceOverLanding.mover
         savedVoiceOverRuns = VoiceOverLanding.voiceOverRuns
         moves = []
@@ -24,6 +27,7 @@ final class VoiceOverLandingTests: XCTestCase {
     }
 
     override func tearDown() async throws {
+        if let savedFront { VoiceOverLanding.isFront = savedFront }
         if let savedMover { VoiceOverLanding.mover = savedMover }
         if let savedVoiceOverRuns { VoiceOverLanding.voiceOverRuns = savedVoiceOverRuns }
     }
@@ -77,6 +81,20 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertEqual(moves, [], "The app's notification was posted as well")
         VoiceOverLanding.shared.voiceOverLanded(on: place.other)
         XCTAssertEqual(asker.asked, 1, "Asked a second time")
+    }
+
+    /// A restored reader behind the active window must neither set Play nor take the keyboard.
+    func testPlayLeavesABackgroundReaderAlone() {
+        let place = Place()
+        defer { place.window.close() }
+        VoiceOverLanding.isFront = { _ in false }
+        let asker = Asker()
+        place.window.makeFirstResponder(place.other)
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window, ask: { asker.asked += 1 })
+        VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+        XCTAssertEqual(asker.asked, 0)
+        XCTAssertTrue(place.window.firstResponder === place.other)
+        XCTAssertTrue(moves.isEmpty)
     }
 
     /// An early binding does not justify a second reading of Play if VoiceOver got there first.

@@ -149,8 +149,15 @@ struct InitialVoiceOverFocusModifier: ViewModifier {
             isFocused = true
             return
         }
+        // A stale true value needs another turn. The window may have resigned key by then.
+        guard let window = NSApp.keyWindow else { return }
         VoiceOverFocusStateRule.request(
-            true, write: { isFocused = $0 ?? false }, afterATurn: { work in DispatchQueue.main.async { work() } }
+            true, write: { isFocused = $0 ?? false }, afterATurn: { work in
+                DispatchQueue.main.async { [weak window] in
+                    guard let window, VoiceOverLanding.isFront(window) else { return }
+                    work()
+                }
+            }
         )
     }
 }
@@ -230,6 +237,9 @@ final class VoiceOverLanding: NSObject {
     /// Whether VoiceOver runs. A test answers in its place.
     static var voiceOverRuns: @MainActor () -> Bool = { NSWorkspace.shared.isVoiceOverEnabled }
 
+    /// Only the front window may take VoiceOver. Tests use an unshown window and a recorder.
+    static var isFront: @MainActor (NSWindow) -> Bool = { $0.isVisible && $0.isKeyWindow && $0.attachedSheet == nil }
+
     /// The target is resolved again on each landing and request. Neither closure keeps a window alive.
     private struct Course {
         let wait: VoiceOverWait
@@ -276,6 +286,7 @@ final class VoiceOverLanding: NSObject {
         }
         center.addObserver(self, selector: #selector(heardSheetBegin(_:)), name: NSWindow.willBeginSheetNotification, object: nil)
         center.addObserver(self, selector: #selector(heardSheetEnd(_:)), name: NSWindow.didEndSheetNotification, object: nil)
+        center.addObserver(self, selector: #selector(lostKey(_:)), name: NSWindow.didResignKeyNotification, object: nil)
         center.addObserver(self, selector: #selector(heardClose(_:)), name: NSWindow.willCloseNotification, object: nil)
     }
 
@@ -305,6 +316,11 @@ final class VoiceOverLanding: NSObject {
     @objc private func heardSheetEnd(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }
         sheetEnded(over: window)
+    }
+
+    /// A return to this window later must not revive an earlier request.
+    @objc private func lostKey(_ notification: Notification) {
+        if let window = notification.object as? NSWindow { end(window) }
     }
 
     /// A window closes: nothing is kept of it, and VoiceOver is no longer known to be in it.
@@ -342,13 +358,15 @@ final class VoiceOverLanding: NSObject {
         arrivalCounts[ObjectIdentifier(window), default: 0] += 1
         askers[ObjectIdentifier(window)] = ask
         if returnsVoiceOverOnClose { voiceOverReturns(afterSheet: window) }
-        if let field = Self.markedElement(in: window) as? NSView {
+        // Play changes only accessibility focus. In particular, leave the first responder of a
+        // restored reader alone even when AppKit exposes the marked control as a view.
+        if ask == nil, let field = Self.markedElement(in: window) as? NSView {
             window.makeFirstResponder(field)
         }
         // Play alone has a focus binding. In round 4 setting it after the initial landing added
         // “1 updated item” in 76 of 76 books. Try establishing focus before that landing instead.
         // The effect on speech is unmeasured. Sheet returns still wait for VoiceOver.
-        begin(in: window, immediately: ask != nil) { Self.markedElement(in: $0) }
+        begin(in: window, immediately: ask != nil && Self.isFront(window)) { Self.markedElement(in: $0) }
     }
 
     /// Begins the arrival of VoiceOver in `window` at what `target` finds there, ready from the start.
@@ -358,7 +376,7 @@ final class VoiceOverLanding: NSObject {
         guard Self.voiceOverRuns(), let found = target(window) else { return }
         // VoiceOver can already be in the window when the control comes.
         var initial: VoiceOverArrival.Landing?
-        if let last = lastLanding, last.window.element === window {
+        if Self.isFront(window), let last = lastLanding, last.window.element === window {
             initial = last.element.element.map { Self.position($0, target: found, in: window) }
         }
         let wait = VoiceOverWait(
@@ -373,7 +391,7 @@ final class VoiceOverLanding: NSObject {
                 return Self.isSame(element, target) ? .target : nil
             },
             ask: { [weak self, weak window] in
-                guard let window, Self.voiceOverRuns(), window.attachedSheet == nil,
+                guard let window, Self.voiceOverRuns(), Self.isFront(window),
                       let target = target(window) else { return }
                 self?.move(to: target, in: window)
             },
@@ -381,7 +399,8 @@ final class VoiceOverLanding: NSObject {
                 if let window { self?.end(window) }
             },
             stillHere: { [weak window] in
-                window?.isVisible == true && window?.isKeyWindow == true
+                guard let window else { return false }
+                return Self.isFront(window)
             }
         )
         courses[ObjectIdentifier(window)] = Course(wait: wait, target: target)
