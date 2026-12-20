@@ -29,7 +29,7 @@ extension PlatformWindow {
 /// UIKit moves VoiceOver by itself when a screen changes, and posts `UIAccessibility.elementFocusedNotification` for
 /// every landing. So an arrival (`VoiceOverArrival`) begins when the system says the place is ready (`viewDidAppear` for
 /// one that opens, `onDismiss` for a sheet that closed), looks where VoiceOver is, and waits for its landing in the
-/// place: on the control, nothing is asked; elsewhere, VoiceOver is asked once. One arrival runs at a time, since the
+/// place: on the control, nothing is asked; elsewhere, VoiceOver is asked to move, with one retry for a missing landing. One arrival runs at a time, since the
 /// phone shows one place at a time.
 @MainActor
 final class VoiceOverLanding: NSObject {
@@ -112,9 +112,7 @@ final class VoiceOverLanding: NSObject {
     static var voiceOverRuns: @MainActor () -> Bool = { UIAccessibility.isVoiceOverRunning }
 
     /// The arrival under way, if any, with what it needs.
-    private var course: (arrival: VoiceOverArrival, target: Target, place: Place, whenOver: (@MainActor () -> Void)?)?
-    /// The wait of `VoiceOverArrival.patience`, cancelled when the arrival ends first.
-    private var patience: DispatchWorkItem?
+    private var course: (wait: VoiceOverWait, target: Target, place: Place, whenOver: (@MainActor () -> Void)?)?
     /// Whether VoiceOver's landings are watched.
     private var isWatching = false
     /// What waits for the next turn of the main run loop (`afterATurn(_:)`).
@@ -141,20 +139,19 @@ final class VoiceOverLanding: NSObject {
             return
         }
         watchLandings()
-        var arrival = VoiceOverArrival()
         let place = Place.onTop()
-        // VoiceOver may have landed in the place before it was ready: then no landing of its own will follow.
-        if !asASheetOpens, let current = UIAccessibility.focusedElement(using: .notificationVoiceOver) as? NSObject,
-           place.holds(current) {
-            _ = arrival.voiceOverLanded(onTarget: target.holds(current))
-        }
-        let asks = arrival.placeIsReady()
-        course = (arrival, target, place, whenOver)
-        if asks { target.ask() }
-        guard !arrival.isOver else { return end() }
-        let ranOut = DispatchWorkItem { [weak self] in self?.patienceRanOut() }
-        patience = ranOut
-        DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: ranOut)
+        let timer = VoiceOverWait(
+            retryDelay: VoiceOverArrival.phoneRetryDelay,
+            current: { place.current(for: target) },
+            ask: {
+                guard Self.voiceOverRuns() else { return }
+                target.ask()
+            },
+            finish: { [weak self] in self?.end() },
+            stillHere: { place.isCurrent }
+        )
+        course = (timer, target, place, whenOver)
+        timer.begin(at: asASheetOpens ? nil : place.current(for: target), patience: wait)
     }
 
     /// Runs `work` a turn of the main run loop later: by then a list has laid out the row it was scrolled to, and
@@ -190,31 +187,38 @@ final class VoiceOverLanding: NSObject {
     /// UIKit says where VoiceOver landed, on the main thread. The arrival hears of it a turn later, by when SwiftUI has
     /// set the focus state a `state` target reads.
     @objc private func heardLanding(_ notification: Notification) {
-        guard course != nil, let element = notification.userInfo?[UIAccessibility.focusedElementUserInfoKey] as? NSObject
-        else { return }
-        perform(#selector(voiceOverLanded(on:)), with: element, afterDelay: 0)
+        guard let running = course,
+              let element = notification.userInfo?[UIAccessibility.focusedElementUserInfoKey] as? NSObject else { return }
+        // A later arrival must never inherit a notice queued by a sheet that just closed.
+        afterATurn { [weak self, weak wait = running.wait] in
+            guard let current = self?.course, current.wait === wait, current.place.holds(element) else { return }
+            current.wait.landed(Self.position(element, for: current.target))
+        }
     }
 
-    /// VoiceOver landed on `element`: the arrival hears of it if the element is in its place.
-    @objc private func voiceOverLanded(on element: NSObject) {
-        guard var running = course, running.place.holds(element) else { return }
-        let asks = running.arrival.voiceOverLanded(onTarget: running.target.holds(element))
-        course = running
-        if asks { running.target.ask() }
-        if running.arrival.isOver { end() }
+    /// A navigation title may still land after a request. Section headings elsewhere are listener destinations.
+    private static func position(_ element: NSObject, for target: Target) -> VoiceOverArrival.Landing {
+        if target.holds(element) { return .target }
+        if isTitle(element) { return .title }
+        return .other(ObjectIdentifier(element))
     }
 
-    /// VoiceOver reported no landing in the place in `VoiceOverArrival.patience`: it is asked unprompted.
-    private func patienceRanOut() {
-        guard var running = course else { return }
-        if running.arrival.patienceRanOut() { running.target.ask() }
-        end()
+    /// Follow UIKit's accessibility containers and view hierarchy to distinguish the bar title.
+    private static func isTitle(_ element: NSObject) -> Bool {
+        guard element.accessibilityTraits.contains(.header) else { return false }
+        var node: NSObject? = element
+        for _ in 0..<64 {
+            guard let current = node else { break }
+            if current is UINavigationBar { return true }
+            if let view = current as? UIView { node = view.superview }
+            else { node = current.accessibilityContainer as? NSObject }
+        }
+        return false
     }
 
     /// Ends the arrival under way, if any, and runs what waited for its end.
     private func end() {
-        patience?.cancel()
-        patience = nil
+        course?.wait.cancel()
         let whenOver = course?.whenOver
         course = nil
         whenOver?()
@@ -249,6 +253,22 @@ final class VoiceOverLanding: NSObject {
                 under.presentedViewController.flatMap { $0.isBeingDismissed ? nil : $0 }
             })
             return Place(root: root.view, covered: shown.dropLast().map { WeakView(view: $0.view) })
+        }
+
+        /// A dismissed sheet cannot use its deadline to take focus from the place beneath it.
+        @MainActor
+        var isCurrent: Bool {
+            let now = Self.onTop()
+            return root != nil && root === now.root && covered.count == now.covered.count
+                && zip(covered, now.covered).allSatisfy { $0.view === $1.view }
+        }
+
+        /// Ask UIKit at the deadline as well as listening for notices.
+        @MainActor
+        func current(for target: Target) -> VoiceOverArrival.Landing? {
+            guard let element = UIAccessibility.focusedElement(using: .notificationVoiceOver) as? NSObject,
+                  holds(element) else { return nil }
+            return VoiceOverLanding.position(element, for: target)
         }
 
         /// Whether `element` is in the place: on screen, and inside the root's view when nothing is presented, or

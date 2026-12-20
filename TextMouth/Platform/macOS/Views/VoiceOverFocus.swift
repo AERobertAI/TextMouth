@@ -200,12 +200,12 @@ final class VoiceOverFocusTriggerView: NSView {
 /// system lacks it, every arrival falls back on `VoiceOverArrival.patience`. From the landings this class knows which
 /// window VoiceOver is in, and runs one `VoiceOverArrival` for each window that waits for it:
 /// - **A window or sheet opens.** Its marked control (`voiceOverFocusID`) reaches the window, and the arrival waits for
-///   VoiceOver's own landing there. On the control, nothing is asked. Elsewhere, VoiceOver is asked once to move.
+///   VoiceOver's own landing there. On the control, nothing is asked. Elsewhere, VoiceOver is asked to move. A missing landing allows one retry.
 /// - **A marked control comes into a window VoiceOver is already in** (a book that has loaded, the row after a deleted
 ///   one): VoiceOver is asked at once, since no landing of its own will follow.
 /// - **A sheet closes** whose control asked for it (`returnsVoiceOverOnClose`: Headings and the Sleep Timer). The
 ///   element VoiceOver stood on when the sheet began is remembered, and if VoiceOver comes back elsewhere it is asked
-///   once to go there; if that element has gone, to the window's marked control. After any other sheet nothing is
+///   to go there; if that element has gone, to the window's marked control. After any other sheet nothing is
 ///   asked, as before.
 ///
 /// A key or mouse press in the window ends its arrival: VoiceOver is then the listener's.
@@ -226,22 +226,10 @@ final class VoiceOverLanding: NSObject {
     /// Whether VoiceOver runs. A test answers in its place.
     static var voiceOverRuns: @MainActor () -> Bool = { NSWorkspace.shared.isVoiceOverEnabled }
 
-    /// One window's arrival: its rules, what VoiceOver should land on, and its one wait.
-    private final class Course {
-        /// The rules, fed by this class.
-        var arrival = VoiceOverArrival()
-        /// The window, never kept alive by its arrival.
-        weak var window: NSWindow?
-        /// The element VoiceOver should land on, looked for each time it is needed; nil once it has gone.
+    /// The target is resolved again on each landing and request. Neither closure keeps a window alive.
+    private struct Course {
+        let wait: VoiceOverWait
         let target: @MainActor (NSWindow) -> Any?
-        /// The wait of `VoiceOverArrival.patience`, cancelled when the arrival ends first.
-        var patience: DispatchWorkItem?
-
-        /// An arrival in `window` at what `target` finds.
-        init(window: NSWindow, target: @escaping @MainActor (NSWindow) -> Any?) {
-            self.window = window
-            self.target = target
-        }
     }
 
     /// An element held without keeping it.
@@ -361,23 +349,43 @@ final class VoiceOverLanding: NSObject {
         start()
         end(window)
         guard Self.voiceOverRuns(), let found = target(window) else { return }
-        let course = Course(window: window, target: target)
-        // VoiceOver is in the window already when its last landing was there: no landing of its own will follow.
+        // VoiceOver can already be in the window when the control comes.
+        var initial: VoiceOverArrival.Landing?
         if let last = lastLanding, last.window.element === window {
-            _ = course.arrival.voiceOverLanded(onTarget: last.element.element.map { Self.isSame($0, found) } ?? false)
+            initial = last.element.element.map { Self.position($0, target: found, in: window) }
         }
-        if course.arrival.placeIsReady() {
-            move(to: found, in: window)
-        }
-        guard !course.arrival.isOver else { return }
-        let patience = DispatchWorkItem { [weak self, weak window] in
-            guard let self, let window else { return }
-            self.patienceRanOut(in: window)
-        }
-        course.patience = patience
-        courses[ObjectIdentifier(window)] = course
-        DispatchQueue.main.asyncAfter(deadline: .now() + VoiceOverArrival.patience, execute: patience)
+        let wait = VoiceOverWait(
+            retryDelay: VoiceOverArrival.macRetryDelay,
+            current: { [weak window] in
+                guard let window, let target = target(window),
+                      let focused = window.accessibilityFocusedUIElement() else { return nil }
+                // Window focus can confirm the target. Elsewhere it may just be keyboard focus,
+                // so only an actual cursor notification is allowed to count as the listener moving.
+                let element = (focused as? NSCell)?.controlView ?? focused
+                return Self.isSame(element, target) ? .target : nil
+            },
+            ask: { [weak self, weak window] in
+                guard let window, Self.voiceOverRuns(), window.attachedSheet == nil,
+                      let target = target(window) else { return }
+                self?.move(to: target, in: window)
+            },
+            finish: { [weak self, weak window] in
+                if let window { self?.end(window) }
+            },
+            stillHere: { [weak window] in
+                window?.isVisible == true && window?.isKeyWindow == true
+            }
+        )
+        courses[ObjectIdentifier(window)] = Course(wait: wait, target: target)
         watchListener()
+        wait.begin(at: initial, patience: VoiceOverArrival.patience)
+    }
+
+    /// AppKit identifies the window title separately from its controls.
+    private static func position(_ element: AnyObject, target: Any, in window: NSWindow) -> VoiceOverArrival.Landing {
+        if isSame(element, target) { return .target }
+        if let title = window.accessibilityTitleUIElement(), isSame(element, title) { return .title }
+        return .other(ObjectIdentifier(element))
     }
 
     /// VoiceOver landed on `element`: its window's arrival hears of it. A control's cell, which is what VoiceOver lands
@@ -389,10 +397,7 @@ final class VoiceOverLanding: NSObject {
         lastLanding = (WeakElement(element: element), WeakElement(element: window))
         guard let window, let course = courses[ObjectIdentifier(window)] else { return }
         guard let target = course.target(window) else { return end(window) }
-        if course.arrival.voiceOverLanded(onTarget: Self.isSame(element, target)) {
-            move(to: target, in: window)
-        }
-        if course.arrival.isOver { end(window) }
+        course.wait.landed(Self.position(element, target: target, in: window))
     }
 
     /// `sheet` is one whose closing sees VoiceOver back to where it stood in the window beneath. Its marked control says
@@ -405,6 +410,7 @@ final class VoiceOverLanding: NSObject {
 
     /// A sheet begins over `window`: the element VoiceOver stands on there is where it should return.
     func sheetBegins(over window: NSWindow) {
+        end(window)
         let stoodHere = lastLanding.flatMap { $0.window.element === window ? $0.element : nil }
         returnPoints[ObjectIdentifier(window)] = stoodHere
     }
@@ -431,24 +437,13 @@ final class VoiceOverLanding: NSObject {
 
     /// The listener pressed a key or the mouse in `window`: its arrival is over.
     func listenerActed(in window: NSWindow) {
-        courses[ObjectIdentifier(window)]?.arrival.listenerActed()
-        end(window)
-    }
-
-    /// VoiceOver reported no landing in `window` in `VoiceOverArrival.patience`: it is asked unprompted, but only in the
-    /// key window or its sheet, since any other would be brought forward under the listener.
-    private func patienceRanOut(in window: NSWindow) {
-        guard let course = courses[ObjectIdentifier(window)] else { return }
-        if course.arrival.patienceRanOut(), window.isVisible, window.isKeyWindow, let target = course.target(window) {
-            move(to: target, in: window)
-        }
         end(window)
     }
 
     /// Ends the arrival in `window`, if one is under way.
     private func end(_ window: NSWindow) {
         guard let course = courses.removeValue(forKey: ObjectIdentifier(window)) else { return }
-        course.patience?.cancel()
+        course.wait.cancel()
         watchListener()
     }
 

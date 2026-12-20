@@ -1,46 +1,46 @@
 import XCTest
 @testable import TextMouth
 
-/// `VoiceOverArrival`: when the app asks VoiceOver to move to a place's control, and that it asks once at most (B104).
+/// `VoiceOverArrival`: when the app asks VoiceOver to move to a place's control, and when it can ask again (B104).
 /// Each test holds one rule, and fails with that rule undone.
 final class VoiceOverArrivalTests: XCTestCase {
     /// VoiceOver landed on the control by itself: nothing is asked then, or ever after.
     func testALandingOnTheControlAsksNothing() {
         var arrival = VoiceOverArrival()
         XCTAssertFalse(arrival.placeIsReady())
-        XCTAssertFalse(arrival.voiceOverLanded(onTarget: true), "VoiceOver was sent to where it stood")
+        XCTAssertFalse(arrival.voiceOverLanded(.target), "VoiceOver was sent to where it stood")
         XCTAssertTrue(arrival.isOver)
-        XCTAssertFalse(arrival.voiceOverLanded(onTarget: false), "The listener moved on and was pulled back")
+        XCTAssertFalse(arrival.voiceOverLanded(.title), "The listener moved on and was pulled back")
         XCTAssertFalse(arrival.patienceRanOut())
     }
 
-    /// VoiceOver landed elsewhere in a place that is ready: it is asked then, and never again.
-    func testALandingElsewhereIsAnsweredOnce() {
+    /// VoiceOver landed elsewhere in a place that is ready: the first request is immediate. Only the retry deadline can ask again.
+    func testALandingElsewhereStartsTheRetryWait() {
         var arrival = VoiceOverArrival()
         XCTAssertFalse(arrival.placeIsReady(), "Asked before VoiceOver had landed anywhere")
-        XCTAssertTrue(arrival.voiceOverLanded(onTarget: false), "VoiceOver was left where the system put it")
-        XCTAssertTrue(arrival.isOver)
-        XCTAssertFalse(arrival.voiceOverLanded(onTarget: false), "Asked a second time")
+        XCTAssertTrue(arrival.voiceOverLanded(.title), "VoiceOver was left where the system put it")
+        XCTAssertFalse(arrival.isOver)
+        XCTAssertFalse(arrival.voiceOverLanded(.title), "Asked a second time")
         XCTAssertFalse(arrival.patienceRanOut(), "Asked a second time when the wait ended")
     }
 
     /// VoiceOver came before the control did: the request waits for the place to be ready, and is made then.
     func testALandingBeforeThePlaceIsReadyWaitsForIt() {
         var arrival = VoiceOverArrival()
-        XCTAssertFalse(arrival.voiceOverLanded(onTarget: false), "Asked for a control that isn't there yet")
-        XCTAssertFalse(arrival.voiceOverLanded(onTarget: false))
+        XCTAssertFalse(arrival.voiceOverLanded(.title), "Asked for a control that isn't there yet")
+        XCTAssertFalse(arrival.voiceOverLanded(.title))
         XCTAssertFalse(arrival.isOver)
         XCTAssertTrue(arrival.placeIsReady(), "VoiceOver stood elsewhere and was never asked")
-        XCTAssertTrue(arrival.isOver)
+        XCTAssertFalse(arrival.isOver)
     }
 
     /// The control never comes: whatever VoiceOver does, and however long it takes, nothing is asked.
     func testAPlaceThatIsNeverReadyAsksNothing() {
         var arrival = VoiceOverArrival()
-        XCTAssertFalse(arrival.voiceOverLanded(onTarget: false))
+        XCTAssertFalse(arrival.voiceOverLanded(.title))
         XCTAssertFalse(arrival.patienceRanOut(), "Asked for a control that never came")
         XCTAssertFalse(arrival.isOver)
-        arrival.placeLeft()
+        arrival.cancel()
         XCTAssertFalse(arrival.placeIsReady(), "Asked for a place that has gone")
     }
 
@@ -48,13 +48,13 @@ final class VoiceOverArrivalTests: XCTestCase {
     func testTheListenerActingEndsIt() {
         var arrival = VoiceOverArrival()
         XCTAssertFalse(arrival.placeIsReady())
-        arrival.listenerActed()
-        XCTAssertFalse(arrival.voiceOverLanded(onTarget: false), "VoiceOver was moved after the listener acted")
+        arrival.cancel()
+        XCTAssertFalse(arrival.voiceOverLanded(.title), "VoiceOver was moved after the listener acted")
         XCTAssertFalse(arrival.patienceRanOut())
 
         var early = VoiceOverArrival()
-        XCTAssertFalse(early.voiceOverLanded(onTarget: false))
-        early.listenerActed()
+        XCTAssertFalse(early.voiceOverLanded(.title))
+        early.cancel()
         XCTAssertFalse(early.placeIsReady(), "VoiceOver was moved after the listener acted")
     }
 
@@ -64,33 +64,108 @@ final class VoiceOverArrivalTests: XCTestCase {
         XCTAssertFalse(silent.placeIsReady())
         XCTAssertTrue(silent.patienceRanOut(), "A system that reports no landing left VoiceOver where it was")
         XCTAssertFalse(silent.patienceRanOut())
-        XCTAssertFalse(silent.voiceOverLanded(onTarget: false))
+        XCTAssertFalse(silent.voiceOverLanded(.title))
     }
 
-    /// Every order of up to six events: at most one request, none before the place is ready, and none after VoiceOver
-    /// reached the control, the listener acted, or the place went.
-    func testNoOrderOfEventsAsksTwiceOrOutOfTurn() {
-        let events = Event.allCases
-        var orders: [[Event]] = [[]]
-        for _ in 1...6 {
-            orders = orders.flatMap { order in events.map { order + [$0] } }
-            for order in orders {
-                var arrival = VoiceOverArrival()
-                var asked = 0
-                var isReady = false
-                var isSettled = false
-                for event in order {
-                    let asks = event.happen(to: &arrival)
-                    if event == .ready { isReady = true }
-                    if asks {
-                        asked += 1
-                        XCTAssertTrue(isReady, "Asked before the place was ready: \(order)")
-                        XCTAssertFalse(isSettled, "Asked after the arrival was settled: \(order)")
-                    }
-                    if event.settles { isSettled = true }
+    /// Walk every prefix once. The reference history records events, independently of the arrival's state.
+    /// Check required requests as well as forbidden ones: an implementation that never asks must fail.
+    func testEveryOrderThroughSixEvents() {
+        func walk(_ order: [Event], _ prior: VoiceOverArrival, first: Event?, asked: Int, stopped: Bool) {
+            guard order.count < 6 else { return }
+            for event in Event.allCases {
+                var arrival = prior
+                let didAsk = event.happen(to: &arrival)
+                let ready = event == .ready || order.contains(.ready)
+                let origin = first ?? (event.isLanding ? event : nil)
+                let moved = event.isLanding && event != .title && event != origin
+                let ended = stopped || event == .target || event == .cancel || moved
+                let expected = !ended && ((asked == 0 && ready && (origin != nil || event == .timeout))
+                    || (asked == 1 && event == .retry))
+                let count = asked + (didAsk ? 1 : 0)
+                let over = ended || count == 2
+                guard didAsk == expected, arrival.isOver == over else {
+                    XCTFail("Wrong request or completion for \(order + [event])")
+                    return
                 }
-                XCTAssertLessThanOrEqual(asked, 1, "Asked \(asked) times: \(order)")
+                walk(order + [event], arrival, first: origin, asked: count, stopped: over)
             }
+        }
+        walk([], VoiceOverArrival(), first: nil, asked: 0, stopped: false)
+    }
+
+    /// A late title is harmless. A real landing elsewhere, whether reported or found at the deadline,
+    /// prevents a second request. A missing notice for a successful landing must not cause a repeat.
+    @MainActor
+    func testRetryRechecksTheSystemAndFinishesOnceOnBothPlatforms() {
+        XCTAssertEqual(VoiceOverArrival.macRetryDelay, 1.2)
+        XCTAssertEqual(VoiceOverArrival.phoneRetryDelay, 2)
+        let origin = VoiceOverArrival.Landing.other(ObjectIdentifier(NSString.self))
+        let third = VoiceOverArrival.Landing.other(ObjectIdentifier(NSNumber.self))
+        for delay in [VoiceOverArrival.macRetryDelay, VoiceOverArrival.phoneRetryDelay] {
+            for position in [nil, .target, .title, origin, third] {
+                let record = Clock()
+                let wait = record.wait(retry: delay, position: position)
+                wait.begin(at: nil, patience: 1.5)
+                wait.landed(origin)
+                wait.landed(.title)
+                XCTAssertEqual(record.requests, 1)
+                XCTAssertEqual(record.delays, [1.5, delay])
+                record.fireAll()
+                record.fireAll()
+                XCTAssertEqual(record.reads, 1)
+                XCTAssertEqual(record.requests, position == third || position == .target ? 1 : 2)
+                XCTAssertEqual(record.finishes, 1)
+            }
+        }
+    }
+
+    /// Dropped first request, missing notices throughout. Cancel and a third element each disarm the retry.
+    @MainActor
+    func testUnpromptedRequestAlsoGetsOnlyOneRetry() {
+        for stop in [Event.cancel, .target, .other, .retry] {
+            let record = Clock()
+            let wait = record.wait(retry: 2)
+            wait.begin(at: nil, patience: 1.5)
+            record.fireAll()
+            XCTAssertEqual(record.requests, 1)
+            wait.landed(.title)
+            switch stop {
+            case .cancel: wait.cancel()
+            case .target: wait.landed(.target)
+            case .other: wait.landed(.other(ObjectIdentifier(NSString.self)))
+            default: break
+            }
+            record.fireAll()
+            XCTAssertEqual(record.requests, stop == .retry ? 2 : 1)
+        }
+    }
+
+    /// A clock whose obsolete timers deliberately still fire.
+    @MainActor
+    private final class Clock {
+        var requests = 0
+        var reads = 0
+        var finishes = 0
+        var delays: [TimeInterval] = []
+        var jobs: [@MainActor () -> Void] = []
+
+        /// Connect the production wait to a recorder in place of the accessibility service.
+        func wait(retry: TimeInterval, position: VoiceOverArrival.Landing? = nil) -> VoiceOverWait {
+            VoiceOverWait(
+                retryDelay: retry,
+                current: { self.reads += 1; return position },
+                ask: { self.requests += 1 },
+                finish: { self.finishes += 1 },
+                schedule: { delay, job in
+                    self.delays.append(delay)
+                    self.jobs.append(job)
+                }
+            )
+        }
+
+        /// Fire the scheduled jobs, leaving anything they schedule for the next call.
+        func fireAll() {
+            for job in jobs { job() }
         }
     }
 
@@ -127,26 +202,23 @@ final class VoiceOverArrivalTests: XCTestCase {
 
     /// What can happen to an arrival.
     private enum Event: CaseIterable {
-        case ready, landedOnTarget, landedElsewhere, listenerActed, placeLeft, patienceRanOut
+        case ready, target, title, other, third, cancel, timeout, retry
 
-        /// Whether nothing may be asked once this has happened.
-        var settles: Bool {
-            self == .landedOnTarget || self == .listenerActed || self == .placeLeft
-        }
+        var isLanding: Bool { self == .title || self == .other || self == .third }
 
-        /// Tells `arrival` of the event, and returns whether it asks.
+        /// Run this event and report whether it issued a request.
         func happen(to arrival: inout VoiceOverArrival) -> Bool {
             switch self {
             case .ready: return arrival.placeIsReady()
-            case .landedOnTarget: return arrival.voiceOverLanded(onTarget: true)
-            case .landedElsewhere: return arrival.voiceOverLanded(onTarget: false)
-            case .listenerActed:
-                arrival.listenerActed()
+            case .target: return arrival.voiceOverLanded(.target)
+            case .title: return arrival.voiceOverLanded(.title)
+            case .other: return arrival.voiceOverLanded(.other(ObjectIdentifier(NSString.self)))
+            case .third: return arrival.voiceOverLanded(.other(ObjectIdentifier(NSNumber.self)))
+            case .cancel:
+                arrival.cancel()
                 return false
-            case .placeLeft:
-                arrival.placeLeft()
-                return false
-            case .patienceRanOut: return arrival.patienceRanOut()
+            case .timeout: return arrival.patienceRanOut()
+            case .retry: return arrival.retryIfNeeded(current: nil)
             }
         }
     }
