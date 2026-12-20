@@ -301,6 +301,17 @@ final class PhoneImportCopyTests: XCTestCase {
 }
 
 extension PhoneImportCopyTests {
+    /// Language suffixes do not select a transcript. Only the exact stem
+    /// from this track's folder may be copied as its matching companion.
+    func testCaptionSelectionKeepsItsOriginalNeighbors() {
+        let names = ["01.vtt", "01.mp3", "01.en.srt", "01.fr.srt", "01.SRT"]
+        let places = PhoneImportCopyPlan.copyPlaces(forItemsNamed: names) { index in
+            URL(fileURLWithPath: index == 0 ? "/Other/01.vtt" : "/Lesson/item", isDirectory: false)
+        }
+        XCTAssertEqual(places.map(\.folder), [0, 1, 1, 1, 1])
+        XCTAssertEqual(places.map(\.name), ["01.vtt", "01.mp3", "01.en.srt", "01.fr.srt", "01.srt"])
+    }
+
     /// Put both caption types beside their track on a case-sensitive disk.
     /// A duplicate never overwrites the first, and a Kindle book of the same
     /// name still gets only its own page file.
