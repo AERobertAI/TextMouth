@@ -1228,6 +1228,30 @@ struct PhoneLibraryView: View {
     }
 
 
+    /// The shared runner speaks immediately. Let the menu close first,
+    /// then verify sync itself as the row notes can lag a change by a turn.
+    func performSelectionCommand(_ offered: LibraryCloudCommand, for books: [Book]) {
+        VoiceOverAnnouncer.afterSheetCloses {
+            Task { @MainActor in
+                guard SyncCenter.shared.status.isOn,
+                      let command = rows.checkedCloudCommand(offered, for: books, in: library) else {
+                    PhoneAnnouncer.say(PhoneLibraryEditWording.changed)
+                    return
+                }
+                await performCloudCommand(command)
+            }
+        }
+    }
+
+    /// One runner and one report for a single row or a selection. A refusal
+    /// includes partial successes and is spoken only by the alert.
+    private func performCloudCommand(_ command: LibraryCloudCommand) async {
+        if let refusal = await library.cloudCommands.perform(command, in: library, from: nil) {
+            alert = .removeDownloadRefused(refusal)
+        }
+        rows.rebuild()
+    }
+
     /// Runs a book row's command.
     private func perform(_ action: PhoneLibraryOffer.Action, onBook bookID: UUID, titled row: PhoneRowValue) {
         guard let book = library.bookByID(bookID) else { return }
@@ -1252,23 +1276,12 @@ struct PhoneLibraryView: View {
             if let neighbor {
                 requestFocus(.row(neighbor))
             }
-        case .downloadNow:
-            // The Mac's own command, on the book alone: it asks the cloud for the files, and the row shows the progress.
+        case .downloadNow, .removeDownload:
+            // Remove Download proves each copy in iCloud Drive before freeing it.
+            let kind: LibraryCloudCommand.Kind = action == .downloadNow ? .download : .removeDownload
             let commands = LibraryCloudCommand.commands(for: [book], isSelection: false, states: .shared, kept: [])
-            if let download = commands.first(where: { $0.kind == .download }) {
-                Task { await library.cloudCommands.perform(download, in: library, from: nil) }
-            }
-        case .removeDownload:
-            // The Mac's own command, on the book alone: it proves the copy in iCloud Drive first, says what came of it, and the row
-            // shows In Cloud. A refusal is an alert, spoken once by VoiceOver as it appears.
-            let commands = LibraryCloudCommand.commands(for: [book], isSelection: false, states: .shared, kept: [])
-            if let removal = commands.first(where: { $0.kind == .removeDownload }) {
-                Task {
-                    if let refused = await library.cloudCommands.perform(removal, in: library, from: nil) {
-                        alert = .removeDownloadRefused(refused)
-                    }
-                    rows.rebuild()
-                }
+            if let command = commands.first(where: { $0.kind == kind }) {
+                Task { await performCloudCommand(command) }
             }
         case .keepOnAllDevices, .stopKeepingOnAllDevices:
             // Stamped on this device and synced, the set following at once; the person is told, and the rows are built again.

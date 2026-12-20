@@ -56,6 +56,15 @@ extension PhoneLibraryView {
                     }
                 }
             }
+            if SyncCenter.shared.status.isOn {
+                let commands = library.cloudCommands.syncedSelectionCommands(for: bar.selected, in: library)
+                if !commands.isEmpty {
+                    Divider()
+                    ForEach(commands) { command in
+                        Button(command.title) { performSelectionCommand(command, for: bar.selected) }
+                    }
+                }
+            }
             Divider()
             let mixed = PhoneLibraryRemoval.mixedTitle(for: bar.selected)
             Button(mixed ?? bar.removal.menuTitle, role: .destructive) {

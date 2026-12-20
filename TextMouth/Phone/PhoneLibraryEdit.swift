@@ -251,6 +251,19 @@ extension PhoneLibraryRows {
         }
     }
 
+    /// The checks can stay the same while a download finishes or a keep
+    /// changes elsewhere. Even an equal count can name different books.
+    /// Rebuild the command after the menu closes, just before running it.
+    func checkedCloudCommand(
+        _ offered: LibraryCloudCommand, for expected: [Book], in library: LibraryViewModel
+    ) -> LibraryCloudCommand? {
+        guard case .success(let books) = checkedFiles(expected) else { return nil }
+        let commands = library.cloudCommands.syncedSelectionCommands(for: books, in: library)
+        return commands.first {
+            $0.kind == offered.kind && $0.books.elementsEqual(offered.books, by: { $0.id == $1.id })
+        }
+    }
+
     /// A move or deletion also needs exclusive access to the affected files.
     func checkedFiles(_ expected: [Book], moving: Bool) -> Result<[Book], LibraryEditFailure> {
         let selection = checkedFiles(expected)

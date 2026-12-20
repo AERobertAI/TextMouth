@@ -1409,3 +1409,136 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted(), ["Atlas", "Venice"])
     }
 }
+
+extension PhoneLibraryEditTests {
+    /// Count each command's own books, even among downloads under way,
+    /// an episode, and books whose files have yet to arrive.
+    func testSyncedEditCommandsInMacOrderWithSeparateCounts() {
+        let away = PhoneLibraryFixture.book("Tax tables")
+        let failed = PhoneLibraryFixture.book("Register")
+        let whole = PhoneLibraryFixture.book("Almanac")
+        let busy = PhoneLibraryFixture.book("Gazette")
+        let waiting = PhoneLibraryFixture.book("Reports")
+        var episode = PhoneLibraryFixture.audiobook("Interview")
+        episode.feedLink = FeedBookLink(feedID: UUID(), itemID: "interview")
+        let books = [away, busy, whole, waiting, episode, failed]
+        let states = BookCloudStates()
+        states.record(.inCloud, for: away.id)
+        states.record(.downloadFailed("offline"), for: failed.id)
+        states.record(.downloading(.notStarted), for: busy.id)
+        states.record(.waitingForSync, for: waiting.id)
+        let kept = KeptBooks(file: nil)
+        kept.setSyncedBooks([busy.id, failed.id])
+        let library = PhoneLibraryFixture.model(books: books)
+        let commands = LibraryCloudCommands(states: states, kept: kept)
+        XCTAssertTrue(commands.syncedSelectionCommands(for: books, in: library).isEmpty)
+        states.setSyncIsOn(true)
+        XCTAssertTrue(commands.syncedSelectionCommands(for: [], in: library).isEmpty)
+        let offered = commands.syncedSelectionCommands(for: books, in: library)
+        XCTAssertEqual(offered.map(\.title), [
+            "Download 2 Books", "Remove Download of 1 Book",
+            "Keep 4 Books on All Devices", "Stop Keeping 2 Books on All Devices",
+        ])
+        XCTAssertEqual(offered.map { $0.books.map(\.id) }, [
+            [away.id, failed.id], [whole.id], [away.id, whole.id, waiting.id, episode.id], [busy.id, failed.id],
+        ])
+        library.audioEditActivity.setOpenInReader(whole.id, true)
+        defer { library.audioEditActivity.setOpenInReader(whole.id, false) }
+        XCTAssertFalse(commands.syncedSelectionCommands(for: books, in: library).contains { $0.kind == .removeDownload })
+    }
+
+    /// A menu cannot follow a moving target. Swap both the keep and
+    /// download subsets without changing their sizes or the checks.
+    func testSyncCommandsRejectChangedSubsetsAndStaleChecks() throws {
+        let a = PhoneLibraryFixture.book("Atlas")
+        let b = PhoneLibraryFixture.book("Venice")
+        let library = PhoneLibraryFixture.model(books: [a, b])
+        let states = BookCloudStates()
+        states.setSyncIsOn(true)
+        let kept = KeptBooks(file: nil)
+        library.cloudCommands = LibraryCloudCommands(states: states, kept: kept)
+        let rows = PhoneLibraryFixture.rows(of: library)
+        rows.toggleEditing()
+        rows.selectAll(try XCTUnwrap(rows.editBar))
+        let selected = try XCTUnwrap(rows.editBar?.selected)
+        states.record(.inCloud, for: a.id)
+        kept.setSyncedBooks([a.id])
+        let menu = library.cloudCommands.syncedSelectionCommands(for: selected, in: library)
+        XCTAssertEqual(menu.count, 4)
+        for command in menu {
+            XCTAssertEqual(rows.checkedCloudCommand(command, for: selected, in: library), command)
+        }
+        states.record(.downloaded, for: a.id)
+        states.record(.inCloud, for: b.id)
+        kept.setSyncedBooks([b.id])
+        for command in menu {
+            XCTAssertNil(rows.checkedCloudCommand(command, for: selected, in: library), command.title)
+        }
+        let current = library.cloudCommands.syncedSelectionCommands(for: selected, in: library)
+        let download = try XCTUnwrap(current.first { $0.kind == .download })
+        states.setSyncIsOn(false)
+        XCTAssertNil(rows.checkedCloudCommand(download, for: selected, in: library))
+        states.setSyncIsOn(true)
+        XCTAssertEqual(rows.editSelection, [a.id, b.id])
+        library.library.books = [b]
+        XCTAssertNil(rows.checkedCloudCommand(download, for: selected, in: library), "Even a nontarget check disappeared")
+        XCTAssertEqual(rows.editSelection, [b.id])
+    }
+
+    /// Run the actual batch against two sandbox packages. Only the one
+    /// with a proven copy may lose its contents. The alert says both
+    /// outcomes, so there must be no separate completion announcement.
+    func testEditRemovalProvesEachCopyAndReportsOnce() async throws {
+        let (store, backed, folder) = try removalFixture(current: true)
+        var onlyHere = PhoneLibraryFixture.book("Atlas", in: folder.name)
+        onlyHere.tmbDirectoryName = "Atlas.tmb"
+        let local = onlyHere.packageDirectory(inDataDirectory: store.root)
+        try FileManager.default.createDirectory(at: local, withIntermediateDirectories: true)
+        onlyHere.filePath = local.appendingPathComponent("book.txt").path
+        let original = Data("Only copy".utf8)
+        try original.write(to: onlyHere.bookFileURL)
+        let drive = SyncTestDrive(root: try makeSandboxDirectory("Edit sync folder"))
+        let sync = SyncFolder(root: drive.root, access: drive)
+        let staging = try makeSandboxDirectory("Edit sync staging")
+        let storeID = UUID()
+        let backup = StoreBackup(folder: sync, storeID: storeID, staging: staging)
+        _ = try backup.back(up: backed.packageDirectory(inDataDirectory: store.root), bookID: backed.id)
+        let storage = StoreBookStorage(wrapping: LocalBookStorage(), isSyncOn: { true }, remover: { package, allowed in
+            let removal = StoreRemoval(folder: sync, storeID: storeID, staging: staging, finalCheck: FreeingCheck.current)
+            _ = try await removal.removeDownload(of: package.url, bookID: package.bookID, mayDownload: allowed)
+        })
+        let states = BookCloudStates()
+        states.setSyncIsOn(true)
+        let freed = BooksFreedOnPurpose(store: makeSandboxedPreferences("Edit sync removals"))
+        let library = PhoneLibraryFixture.model(books: [onlyHere, backed], folders: [folder])
+        library.cloudCommands = LibraryCloudCommands(
+            states: states, kept: KeptBooks(file: nil), storage: { storage }, refreshAfterRemoval: {},
+            booksChoice: { .openedOrKept }, pathIsCostly: { false }, freedOnPurpose: { freed }
+        )
+        let rows = PhoneLibraryFixture.rows(of: library, at: LibraryLocation(category: .folders, folderPath: folder.fullPath))
+        rows.toggleEditing()
+        rows.selectAll(try XCTUnwrap(rows.editBar))
+        let books = try XCTUnwrap(rows.editBar?.selected)
+        let offered = library.cloudCommands.syncedSelectionCommands(for: books, in: library)
+        let removal = try XCTUnwrap(offered.first { $0.kind == .removeDownload })
+        XCTAssertEqual(removal.title, "Remove Downloads of 2 Books")
+        let command = try XCTUnwrap(rows.checkedCloudCommand(removal, for: books, in: library))
+        let poster = VoiceOverAnnouncer.poster
+        defer { VoiceOverAnnouncer.poster = poster }
+        var reports: [String] = []
+        VoiceOverAnnouncer.poster = { announcement, _ in reports.append(announcement.message) }
+        let refused = await library.cloudCommands.perform(command, in: library, from: nil)
+        rows.rebuild()
+        XCTAssertEqual(try Data(contentsOf: onlyHere.bookFileURL), original)
+        XCTAssertFalse(freed.isHeld(onlyHere))
+        XCTAssertTrue(freed.isHeld(backed))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: backed.filePath))
+        XCTAssertEqual(states.state(of: backed.id), .inCloud)
+        XCTAssertEqual(rows.editSelection, [onlyHere.id, backed.id])
+        XCTAssertEqual(refused?.message, LibraryCloudWording.removalFinished(
+            removed: [backed.title], refused: [(onlyHere.title, BookCloudError.syncRemoval(.notBackedUp).explanation(in: .iCloudDrive))],
+            provider: .iCloudDrive
+        ))
+        XCTAssertTrue(reports.allSatisfy { $0 == SyncWording.checkingTheCopy }, "\(reports)")
+    }
+}
