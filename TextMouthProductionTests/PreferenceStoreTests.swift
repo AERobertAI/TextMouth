@@ -5,8 +5,8 @@ import XCTest
 
 /// The preferences store's building blocks (TODO C04): a preference defined
 /// once, with its owner, and the observer through which owners and the
-/// settings model follow every change to it, whoever makes it. Every test
-/// uses a sandboxed store of its own.
+/// settings model follow every change to it, whoever makes it. All stores
+/// are sandboxed.
 @MainActor
 final class PreferenceStoreTests: XCTestCase {
     // MARK: - Stored Preferences
@@ -42,13 +42,17 @@ final class PreferenceStoreTests: XCTestCase {
         override func removeObserver(_ observer: NSObject, forKeyPath keyPath: String, context: UnsafeMutableRawPointer?) {}
     }
 
-    /// Keep the ordinary handle for writes through a second object on the
-    /// same suite. Both handles share one file and one teardown.
+    /// Reuse one file for the silent tests. The preferences service may
+    /// keep a file descriptor for each domain even after its last use.
+    private static let suite = SandboxedPreferences("silent")
+    private static let silent = SilentDefaults(suiteName: suite.file.deletingPathExtension().path)
+
+    /// Each case has distinct keys. Clear the suite between cases and
+    /// iterations, and keep an ordinary handle for the same-suite check.
     private func silentStore() throws -> (silent: SilentDefaults, ordinary: UserDefaults) {
-        let suite = SandboxedPreferences("silent")
+        let suite = Self.suite
         addTeardownBlock { suite.discard() }
-        let silent = try XCTUnwrap(SilentDefaults(suiteName: suite.file.deletingPathExtension().path))
-        return (silent, suite.defaults)
+        return (try XCTUnwrap(Self.silent), suite.defaults)
     }
 
     /// The first save of the default is a change from absence. A write
