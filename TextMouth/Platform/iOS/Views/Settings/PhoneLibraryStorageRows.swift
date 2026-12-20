@@ -158,3 +158,25 @@ struct PhoneLibraryMaintenance: View {
         PhoneListFocus.focus(target, state: $focus)
     }
 }
+
+/// The current cost stays readable even after the switch is turned off.
+/// Attach the task to a permanent row so scrolling away cancels the scan.
+struct PhoneConvertedOriginalSpace: View {
+    @ObservedObject var library: LibraryViewModel
+    @State private var size: String?
+
+    var body: some View {
+        let originals = PhoneConvertedOriginals(library: library.library)
+        let label = ConvertedOriginalWording.spaceOnPhone
+        let value = size ?? "…"
+        PhoneValueRow(name: label, value: value)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityValue(value)
+            .task(id: originals, priority: .utility) {
+                size = nil
+                guard let bytes = try? await originals.bytes(), !Task.isCancelled else { return }
+                size = ImportProgressWording.size(bytes)
+            }
+    }
+}

@@ -169273,6 +169273,162 @@
         }
       }
     },
+    "convertedOriginal.spaceOnPhone" : {
+      "comment" : "Storage row followed by a size such as 32 MB. Only originals of converted audio stored on this iPhone count.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "المساحة التي تشغلها الملفات الصوتية الأصلية بعد التحويل على هذا الـ iPhone"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই iPhone-এ রূপান্তরিত অডিওর মূল ফাইলগুলির ব্যবহৃত স্থান"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Speicherplatz der Originale konvertierter Audiodateien auf diesem iPhone"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Space used by originals of converted audio on this iPhone"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Espacio que ocupan los originales de los archivos de audio convertidos en este iPhone"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فضای اشغال‌شده در این iPhone توسط نسخه‌های اصلی فایل‌های صوتی تبدیل‌شده"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Espace occupé sur cet iPhone par les originaux des fichiers audio convertis"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "המקום שתופסים ב‑iPhone זה קובצי המקור של השמע שהומר"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस iPhone पर बदली गई ऑडियो फ़ाइलों की मूल प्रतियों द्वारा इस्तेमाल की गई जगह"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ruang yang digunakan di iPhone ini oleh berkas asli audio yang dikonversi"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Spazio occupato su questo iPhone dagli originali dei file audio convertiti"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "変換したオーディオの元ファイルがこのiPhoneで使用している容量"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "변환된 오디오의 원본이 이 iPhone에서 사용하는 공간"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ruimte die de originele bestanden van geconverteerde audio op deze iPhone innemen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Miejsce zajmowane na tym iPhonie przez oryginały przekonwertowanych plików audio"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Espaço ocupado neste iPhone pelos originais dos arquivos de áudio convertidos"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Место, которое занимают на этом iPhone оригиналы преобразованных аудиофайлов"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Utrymme på denna iPhone som används av originalen till konverterade ljudfiler"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "พื้นที่บน iPhone เครื่องนี้ที่ใช้เก็บต้นฉบับของไฟล์เสียงที่แปลงแล้ว"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dönüştürülen ses dosyalarının asıllarının bu iPhone’da kapladığı alan"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Місце, яке займають на цьому iPhone оригінали перетворених аудіофайлів"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس iPhone پر تبدیل شدہ آڈیو کی اصل فائلوں کے زیر استعمال جگہ"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dung lượng mà các tệp gốc của âm thanh đã chuyển đổi chiếm trên iPhone này"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已转换音频的原始文件在此 iPhone 上占用的空间"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已轉換音訊的原始檔案在此 iPhone 上佔用的空間"
+          }
+        }
+      }
+    },
     "count.articles" : {
       "comment" : "A count of news articles in a list, counted beside books. %lld is the number of articles.",
       "extractionState" : "manual",

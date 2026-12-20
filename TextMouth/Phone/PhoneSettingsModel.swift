@@ -508,6 +508,11 @@ struct PhoneSettingsSwitch: Sendable {
         )
     }
 
+    /// Under Storage, independently of the audio editor's retention policy.
+    static var keepConvertedOriginals: PhoneSettingsSwitch {
+        PhoneSettingsSwitch(title: ConvertedOriginalWording.label, hint: ConvertedOriginalWording.hint)
+    }
+
     /// Under Transcription: whether an import offers to transcribe the audiobook it added (the Mac's own words, DR27).
     static var offerTranscriptionAfterImport: PhoneSettingsSwitch {
         PhoneSettingsSwitch(title: TranscriptionWording.offerTitle, hint: TranscriptionWording.offerHint)
@@ -807,5 +812,57 @@ enum PhoneSettingsModel {
         utterance.rate = SpeechService.rateForWPM(wordsPerMinute)
         utterance.pitchMultiplier = Float(SpeechService.clampedPitch(pitch))
         return utterance
+    }
+}
+
+/// A snapshot for the Storage row. Recount when an audio package changes,
+/// including a replacement with the same book ID, but never as playback advances.
+struct PhoneConvertedOriginals: Equatable, Sendable {
+    private struct Package: Equatable, Sendable {
+        let location: Book.FileLocation
+        let hash: String
+        let added: Date
+    }
+
+    private let root: URL
+    private let packages: [Package]
+
+    /// Only library audio imports can retain conversion sources. Feed downloads
+    /// and unrecognised paths have no place in this count.
+    init(library: Library, root: URL = TextMouthPaths.root) {
+        self.root = root
+        packages = library.libraryBooks.compactMap { book in
+            guard book.format.isAudio, FileImportService.namesManagedPackage(book) else { return nil }
+            return Package(location: book.fileLocation, hash: book.md5Hash, added: book.dateAdded)
+        }
+    }
+
+    /// Walk only the hidden originals directories off the UI thread. Count local
+    /// allocated bytes, never open audio or follow links into another package.
+    @concurrent
+    func bytes() async throws -> Int64 {
+        try DatalessFiles.withoutDownloading {
+            var total: Int64 = 0
+            var seen = Set<URL>()
+            let base = root.resolvingSymlinksInPath()
+            let keys: Set<URLResourceKey> = [.isRegularFileKey, .isSymbolicLinkKey, .totalFileAllocatedSizeKey]
+            for package in packages {
+                try Task.checkCancellation()
+                let folder = package.location.packageDirectory(inDataDirectory: base)
+                    .appendingPathComponent(ImportAudioConverter.keptOriginalsFolderName, isDirectory: true)
+                guard seen.insert(folder).inserted, FileManager.default.fileExists(atPath: folder.path),
+                      folder.resolvingSymlinksInPath().path == folder.path,
+                      let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: Array(keys))
+                else { continue }
+                for case let file as URL in files {
+                    try Task.checkCancellation()
+                    guard let values = try? file.resourceValues(forKeys: keys),
+                          values.isRegularFile == true, values.isSymbolicLink != true,
+                          let size = values.totalFileAllocatedSize else { continue }
+                    total += Int64(size)
+                }
+            }
+            return total
+        }
     }
 }

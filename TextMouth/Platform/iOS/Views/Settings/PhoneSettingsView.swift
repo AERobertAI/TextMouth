@@ -300,6 +300,12 @@ struct PhoneSettingsView: View {
                 PhoneLibraryStatistics(library: library, feeds: library.feeds.store)
                 PhoneLibraryMaintenance(library: library)
             }
+            // The import reads this same config setting. Changing it never visits old books.
+            switchRow(.keepConvertedOriginals, isOn: $settings.keepsOriginalOfConvertedAudio)
+            readableCaption(ConvertedOriginalWording.caption(keeping: settings.keepsOriginalOfConvertedAudio))
+            if let library {
+                PhoneConvertedOriginalSpace(library: library)
+            }
             // Its own view, as Sync is: the choices, the filter presets, and the focus they return are its own.
             PhoneAudioEditingSettings()
         case .statistics:
