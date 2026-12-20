@@ -364,6 +364,11 @@ def font_size_is_for_an_icon(lines, index):
     return "Image(" in lines[head] or "Image(" in lines[index]
 
 
+def presents_from_one_view(lines, index):
+    """The excuse of `section-sheet`: True when what the modifier on this line belongs to is no Section or ForEach."""
+    return re.match(r"\s*(?:Section|ForEach)\b", lines[chain_head(lines, index)]) is None
+
+
 # Words and signs that point at something by sight or by a gesture, which
 # nothing says to a blind user. The list starts from
 # A10AccessibilityTests.testNoneOfTheseHintsNamesAGestureAClickOrASign.
@@ -412,6 +417,11 @@ RULES = [
          r"\b(?:TextField|SecureField|Toggle|Picker|Slider|Stepper|DatePicker)\(\s*\"\s*\"\s*[,)]",
          "a control with an empty title has no name for VoiceOver; add .accessibilityLabel",
          view="code_with_strings", unless=field_is_named),
+    Rule("section-sheet", ERROR,
+         r"^\s*\.(?:sheet|alert|phoneAlert|confirmationDialog|fullScreenCover|popover|fileImporter|fileExporter)\s*[({]",
+         "SwiftUI gives a Section's or ForEach's modifiers to each of its rows, so every row presents this: "
+         "it comes up more than once, or closes itself and the sheet under it; attach it to one row or to the Form",
+         unless=presents_from_one_view),
 
     # ---- REVIEW: suspect; a person decides -------------------------------
     Rule("unlabelled-image", REVIEW, r"\bImage\((?:systemName:|\")",
@@ -479,6 +489,11 @@ SELFTEST_CASES = [
     ("unnamed-field", 'Toggle("", isOn: $on)\n    .toggleStyle(.switch)',
      'Toggle("", isOn: $on)\n    .toggleStyle(.switch)\n    .accessibilityLabel("Shuffle")'),
     ("unnamed-field", 'Picker("", selection: $m) {', 'Picker(selection: $m) {'),
+    ("section-sheet", "Section {\n    a()\n    b()\n}\n.task { load() }\n.sheet(isPresented: $shows) {\n    Copies()\n}",
+     "Section {\n    Button(\"Copies\") { shows = true }\n        .sheet(isPresented: $shows) { Copies() }\n}"),
+    ("section-sheet", "Section {\n    a()\n} header: {\n    Text(title)\n}\n.alert(question, isPresented: $asks) {\n    answers()\n}",
+     "Form {\n    Section {\n        a()\n    }\n}\n.alert(question, isPresented: $asks) {\n    answers()\n}"),
+    ("section-sheet", "ForEach(rows) { row in\n    Text(row.name)\n}\n.phoneAlert(title, isPresented: $asks)", None),
     ("unlabelled-image", 'Image(systemName: "star")\n    .font(.title)', 'Image(systemName: "star")\n    .accessibilityHidden(true)'),
     ("unlabelled-image", 'HStack {\n    Image(systemName: "star")\n    Text(x)\n}',
      'Image(systemName: "star").accessibilityLabel("Starred")'),

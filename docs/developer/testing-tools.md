@@ -158,6 +158,8 @@ The checks on added lines compare against `main` unless you set `LINT_BASE=REF` 
 - The `real-sound-effects` rule is an error for a `SoundEffectService` made without a player of the test's own, a `SystemSoundEffectPlayer`, or a bare `PhoneAppModel()`, unless the test is kept to GitHub.
 - The `real-alert-sound` rule is an error for a plain `NSWindow(` or `NSPanel(` in a file that sends keys, or one given a view, since AppKit plays the alert sound for a key no view takes; use `SilentTestWindow`.
 - `make lint-a11y` runs `a11y-lint.py`, which flags SwiftUI lines that VoiceOver or the keyboard cannot use: a control with no VoiceOver label or action, a tap with no VoiceOver action, a drag with no keyboard alternative, and the like.
+  Its `section-sheet` rule is an error for a sheet, alert or file panel attached to a `Section` or `ForEach`: SwiftUI gives their modifiers to each row, so every row presents it.
+  On the iPhone the Kept Copies list then closed as it opened, and Book Information with it.
 - `make lint-l10n` runs `scan.py lint`, which fails when a file has more interface text outside an `InterfaceText.line` call than `Scripts/l10n/scan-baseline.json` records, or any lookup into Apple's tables (see [Localizing TextMouth's code](localization.md#the-scanners-lint)).
   `make check` also runs `make l10n-check` on the catalog, as its first step.
 - `make lint-ogg` runs `ogg-lint.py`, which flags new calls that open audio with an Apple reader (`AVURLAsset`, `AVAssetReader`, `AVAudioFile`, an `AVPlayer`, or `AudioFileOpenURL`).
