@@ -132,7 +132,7 @@ struct PhoneReaderView: View {
         // While the book is got from the cloud its download view takes the place of all of it (FR43).
         PhoneReaderCloudGate(
             reader: session.reader,
-            // The download ended and the controls are there: focus goes to Play, once, as it does when a book opens.
+            // The download ended and the controls are there: focus goes to Play, as it does when a book opens.
             contentArrived: { PhoneReaderView.landOnPlay() }
         ) { readerContent }
     }
@@ -669,7 +669,7 @@ struct PhoneReaderView: View {
     }
 
     /// Returns VoiceOver to the control of `kind` once what was over the
-    /// reader has closed: asked once, and only if VoiceOver comes back
+    /// reader has closed: asked only if VoiceOver comes back
     /// elsewhere (`PhoneFocusRegistry.returnVoiceOver`). While `unless`
     /// answers true, focus is left where it is.
     private func returnFocus(to kind: PhoneControlKind, unless skip: @escaping @MainActor () -> Bool = { false }) {
@@ -740,7 +740,7 @@ struct PhoneReaderView: View {
     }
 
     /// Begins VoiceOver's arrival on Play (`VoiceOverLanding`): where the system lands it elsewhere, on Back or on Book
-    /// content, it is asked once to move to Play. `whenOver` runs when that is settled.
+    /// content, it is asked to move to Play. `whenOver` runs when that is settled.
     static func landOnPlay(whenOver: (@MainActor () -> Void)? = nil) {
         VoiceOverLanding.shared.arrive(at: .view { PhoneFocusRegistry.shared.view(for: .play) }, whenOver: whenOver)
     }

@@ -141,6 +141,8 @@ final class VoiceOverLanding: NSObject {
     private var isWatching = false
     /// What waits for the next turn of the main run loop (`afterATurn(_:)`).
     private var waiting: [@MainActor () -> Void] = []
+    /// A pending focus-state write belongs to one arrival, including its last request.
+    private var revision = 0
 
     private override init() {}
 
@@ -155,9 +157,11 @@ final class VoiceOverLanding: NSObject {
         waitForLanding: Bool = false,
         immediately: Bool = false,
         patience wait: TimeInterval = VoiceOverArrival.patience,
+        reveal: @escaping VoiceOverWait.Reveal = { $0() },
         whenOver: (@MainActor () -> Void)? = nil
     ) {
         end()
+        revision &+= 1
         guard Self.voiceOverRuns() else {
             whenOver?()
             return
@@ -172,7 +176,8 @@ final class VoiceOverLanding: NSObject {
                 target.ask()
             },
             finish: { [weak self] in self?.end() },
-            stillHere: { place.isCurrent }
+            stillHere: { place.isCurrent },
+            reveal: reveal
         )
         course = (timer, target, place, whenOver)
         timer.begin(at: waitForLanding ? nil : place.current(for: target), patience: wait, immediately: immediately)
@@ -193,7 +198,10 @@ final class VoiceOverLanding: NSObject {
     /// Runs `work` a turn of the main run loop later: by then a list has laid out the row it was scrolled to, and
     /// SwiftUI has taken in a focus state that was cleared.
     func afterATurn(_ work: @escaping @MainActor () -> Void) {
-        waiting.append(work)
+        let expected = revision
+        waiting.append { [weak self] in
+            if self?.revision == expected { work() }
+        }
         perform(#selector(runWaiting), with: nil, afterDelay: 0)
     }
 
@@ -229,6 +237,8 @@ final class VoiceOverLanding: NSObject {
         afterATurn { [weak self, weak wait = running.wait] in
             guard let current = self?.course, current.wait === wait, current.place.holds(element) else { return }
             current.wait.landed(Self.position(element, for: current.target))
+            // A listener move or successful landing can beat a queued state write.
+            if self?.course == nil { self?.revision &+= 1 }
         }
     }
 
@@ -416,7 +426,7 @@ struct InitialVoiceOverFocusModifier: ViewModifier {
 extension View {
     /// Sees that VoiceOver lands on the control bound to `value` of `focus` as this sheet opens: the system lands it on
     /// the sheet's title, 0.5 to 1.2 seconds after the sheet begins to appear and before it has finished, and it is
-    /// asked once to move as that landing comes (`VoiceOverLanding`; a request within 0.15 seconds of the landing was
+    /// asked to move as that landing comes (`VoiceOverLanding`; a request within 0.15 seconds of the landing was
     /// followed 38 times of 38 in round 1 of B104's focus bench). The control carries `voiceOverFocusID`, by which a
     /// landing on it is known. With no `value` the sheet has no such control, and nothing is done.
     ///
@@ -425,7 +435,7 @@ extension View {
     ///
     /// A row below the screen can't be landed on: a request for one names the right element and moves nothing (the
     /// iPhone's Headings, 0 of 40, its row's top at 1,011 points on a screen 874 high; run 50554240135). So when
-    /// VoiceOver is to be asked, `reveal` scrolls the list to the row, and the one request is made only once `row`
+    /// VoiceOver is to be asked, `reveal` scrolls the list to the row, and the first request waits until `row`
     /// says that the list shows it, which the row reports itself (`voiceOverLandingRow(_:isTarget:)`). A scroll that
     /// came before the list had laid out its rows does nothing, so this one is asked for as late as the request.
     func voiceOverLands<Value: Hashable>(
@@ -442,12 +452,11 @@ extension View {
                 return
             }
             let control = VoiceOverLanding.Target.state(focus, value, marked: voiceOverFocusID)
-            let shown = VoiceOverLanding.Target(holds: control.holds) {
+            VoiceOverLanding.shared.arrive(at: control, waitForLanding: true, reveal: { ready in
                 reveal()
-                if let row { row.whenShown(control.ask) }
-                else { control.ask() }
-            }
-            VoiceOverLanding.shared.arrive(at: shown, waitForLanding: true)
+                if let row { row.whenShown(ready) }
+                else { ready() }
+            })
         }.accessibilityHidden(true))
     }
 

@@ -248,6 +248,35 @@ final class VoiceOverArrivalTests: XCTestCase {
         }
     }
 
+    /// No landing notice does not mean a return failed. Ask UIKit before the fallback too.
+    @MainActor
+    func testSystemReturnWithoutANotice() {
+        let clock = Clock()
+        let wait = clock.wait(retry: 2, position: .target)
+        wait.begin(at: nil, patience: 1.5)
+        clock.fireAll()
+        XCTAssertEqual(clock.requests, 0)
+        XCTAssertEqual(clock.finishes, 1)
+    }
+
+    /// A row made after a flick must not pull the listener back. Otherwise the clock starts
+    /// when the list actually makes the row, even if the initial wait expired long before.
+    @MainActor
+    func testScrollingCannotRaceARetryOrTheListener() {
+        for moved in [true, false] {
+            let row = VoiceOverLandingRow()
+            let clock = Clock()
+            let wait = clock.wait(retry: 2, reveal: row.whenShown)
+            wait.begin(at: .title, patience: 1.5)
+            XCTAssertTrue(clock.delays.isEmpty)
+            if moved { wait.landed(.other(ObjectIdentifier(NSString.self))) }
+            row.isShown = true
+            XCTAssertEqual(clock.delays, moved ? [] : [2])
+            clock.fireAll()
+            XCTAssertEqual(clock.requests, moved ? 0 : 2)
+        }
+    }
+
     /// A clock whose obsolete timers deliberately still fire.
     @MainActor
     private final class Clock {
@@ -258,12 +287,16 @@ final class VoiceOverArrivalTests: XCTestCase {
         var jobs: [@MainActor () -> Void] = []
 
         /// Connect the production wait to a recorder in place of the accessibility service.
-        func wait(retry: TimeInterval, position: VoiceOverArrival.Landing? = nil) -> VoiceOverWait {
+        func wait(
+            retry: TimeInterval, position: VoiceOverArrival.Landing? = nil,
+            reveal: @escaping VoiceOverWait.Reveal = { $0() }
+        ) -> VoiceOverWait {
             VoiceOverWait(
                 retryDelay: retry,
                 current: { self.reads += 1; return position },
                 ask: { self.requests += 1 },
                 finish: { self.finishes += 1 },
+                reveal: reveal,
                 schedule: { delay, job in
                     self.delays.append(delay)
                     self.jobs.append(job)

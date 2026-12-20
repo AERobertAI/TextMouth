@@ -769,7 +769,7 @@ struct PhoneLibraryView: View {
     /// later, once the list has heard of the change; then what the sheet's
     /// choice says, after VoiceOver has settled (the Mac's `afterSheetDelay`).
     private func sheetClosed() {
-        // An export sheet that closed on a card gives focus to the card, and nothing else asks: one owner, one request.
+        // An export sheet that closed on a card gives focus to the card, and nothing else asks: one owner, one arrival.
         let landing = PhoneExportCardFocus.afterSheetClosed(cardAppeared: exportCardAppeared)
         exportCardAppeared = false
         // Edit Mode always returns to Book Actions, even for one book
@@ -996,7 +996,7 @@ struct PhoneLibraryView: View {
     /// Runs a feed row's command, which the Mac's runner does and says: the
     /// questions it asks and the sheets it opens are the root's. Delete Feed…
     /// takes the row away once confirmed, so focus is asked to follow it to the
-    /// row in its place (`feedRowsChanged(to:)`), as an item's Delete Episode… does.
+    /// row in its place (`feedRowsChanged(to:after:)`), as an item's Delete Episode… does.
     private func perform(_ action: PhoneLibraryOffer.Action, onFeed feedID: UUID) {
         guard case .feed(let command) = action else { return }
         // Any other command forgets a request a cancelled question left behind.
@@ -1014,7 +1014,7 @@ struct PhoneLibraryView: View {
     /// `row`. A command that takes the row away or gives it another identity
     /// (Delete Download and Move to Library… make a book's row the item's;
     /// Delete Episode… takes it out of the list) first asks that focus follow
-    /// it to the row in its place (`feedRowsChanged(to:)`).
+    /// it to the row in its place (`feedRowsChanged(to:after:)`).
     private func perform(_ action: PhoneLibraryOffer.Action, onItem itemID: String, of feedID: UUID, from row: PhoneRowID) {
         guard case .feedItem(let command) = action else { return }
         // Any other command forgets a request a cancelled question or sheet, or a refused deletion, left behind.
@@ -1033,11 +1033,11 @@ struct PhoneLibraryView: View {
     /// leaves focus where VoiceOver has it (the command was cancelled, or
     /// changed only the row's words), and so does a command whose sheet has
     /// yet to close (`PhoneFeedFocusRequest.resolution(in:)`).
-    private func feedRowsChanged(to now: [PhoneRowID]) {
+    private func feedRowsChanged(to now: [PhoneRowID], after change: PhoneListFocus.Change = .replacement) {
         guard case .focus(let target) = feedFocus?.resolution(in: now) else { return }
         feedFocus = nil
         if let target {
-            requestFocus(.row(target))
+            requestFocus(.row(target), after: change)
         }
     }
 
@@ -1048,7 +1048,7 @@ struct PhoneLibraryView: View {
         guard let request = feedFocus, request.awaitsSheet else { return }
         feedFocus = request.afterSheetClosed(moved: moved)
         rows.rebuild()
-        feedRowsChanged(to: rows.rowIDs)
+        feedRowsChanged(to: rows.rowIDs, after: .dismissal)
     }
 
     // MARK: - Searching

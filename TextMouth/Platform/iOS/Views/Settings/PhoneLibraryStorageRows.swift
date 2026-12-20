@@ -122,7 +122,9 @@ struct PhoneLibraryMaintenance: View {
         }
         // The progress goes as the work ends, and focus left on it would go nowhere.
         .onChange(of: extraction.isExtracting) { _, isExtracting in
-            if !isExtracting, focus == .progress { returnFocus(to: .redoExtraction) }
+            if !isExtracting, focus == .progress {
+                PhoneListFocus.focus(Target.redoExtraction, state: $focus, after: .replacement)
+            }
         }
     }
 

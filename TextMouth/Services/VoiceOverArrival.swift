@@ -20,7 +20,7 @@ struct VoiceOverArrival: Equatable, Sendable {
 
     private var isReady = false
     private var origin: Landing?
-    private var requested = false
+    private(set) var requested = false
     private(set) var isOver = false
 
     /// A place can receive a landing before its control appears.
@@ -66,6 +66,7 @@ struct VoiceOverArrival: Equatable, Sendable {
 /// Superseded timers can neither request focus nor finish the next arrival.
 @MainActor
 final class VoiceOverWait {
+    typealias Reveal = @MainActor (@escaping @MainActor () -> Void) -> Void
     typealias Schedule = @MainActor (TimeInterval, @escaping @MainActor () -> Void) -> Void
 
     private var arrival = VoiceOverArrival()
@@ -74,6 +75,7 @@ final class VoiceOverWait {
     private let ask: @MainActor () -> Void
     private let finish: @MainActor () -> Void
     private let stillHere: @MainActor () -> Bool
+    private let reveal: Reveal
     private let schedule: Schedule
 
     /// Tests provide a clock and record requests without running VoiceOver.
@@ -83,6 +85,7 @@ final class VoiceOverWait {
         ask: @escaping @MainActor () -> Void,
         finish: @escaping @MainActor () -> Void,
         stillHere: @escaping @MainActor () -> Bool = { true },
+        reveal: @escaping Reveal = { $0() },
         schedule: @escaping Schedule = { delay, work in DispatchQueue.main.asyncAfter(deadline: .now() + delay) { work() } }
     ) {
         self.retryDelay = retryDelay
@@ -90,6 +93,7 @@ final class VoiceOverWait {
         self.ask = ask
         self.finish = finish
         self.stillHere = stillHere
+        self.reveal = reveal
         self.schedule = schedule
     }
 
@@ -102,9 +106,11 @@ final class VoiceOverWait {
             finish()
         } else {
             schedule(patience) { [weak self] in
-                guard let self, self.arrival.patienceRanOut() else { return }
+                guard let self, !self.arrival.isOver, !self.arrival.requested else { return }
                 guard self.stillHere() else { return self.finish() }
-                self.request()
+                // A notice can be missing even when the system returned to the row on its own.
+                if let position = self.current() { self.landed(position) }
+                else if self.arrival.patienceRanOut() { self.request() }
             }
         }
     }
@@ -121,8 +127,15 @@ final class VoiceOverWait {
         arrival.cancel()
     }
 
-    /// The first request starts exactly one new deadline. A synchronous landing can end the wait inside ask().
+    /// Offscreen rows may not exist yet. A reveal cannot outlive the listener's decision,
+    /// and time spent making the row is not time spent waiting for VoiceOver.
     private func request() {
+        reveal { [weak self] in self?.sendFirstRequest() }
+    }
+
+    /// Only sending the request starts the retry clock. A synchronous landing can end the wait inside ask().
+    private func sendFirstRequest() {
+        guard !arrival.isOver else { return }
         ask()
         guard !arrival.isOver else { return }
         schedule(retryDelay) { [weak self] in
