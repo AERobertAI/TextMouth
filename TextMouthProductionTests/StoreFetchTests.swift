@@ -140,6 +140,45 @@ final class StoreFetchTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: source), revised)
     }
 
+    /// On a device someone went back to 0.6.9 on, that version lists the
+    /// safety copies it finds as the book's own files. Their names sort
+    /// before "zebra.txt", so a device taking that version of the book
+    /// would open a copy of its record in place of the book (B135).
+    func testSafetyCopiesAnOlderVersionCalledContentAreNotTheBook() async throws {
+        let copies = ["bookInfo.json.edited-20261220T081530Z", "transcript.json.edited-20261220T081530Z-2",
+                      "storeCopy.edited-" + String(repeating: "a", count: 64)]
+        for own in ["zebra.txt", "bookInfo.json.edited-notes.txt"] {
+            let world = try makeWorld(named: own)
+            var listed = world.backup.manifest
+            let entry = try XCTUnwrap(listed.files.first { $0.path == own })
+            listed.files += copies.map { name in
+                var copy = entry
+                copy.path = name
+                return copy
+            }
+            let bytes = try SyncFormats.encode(listed)
+            let name = StoreBackup.manifestName(for: bytes)
+            try world.drive.write(bytes, to: world.fetch.folder.bookFolder(bookID).appendingPathComponent(name), replacing: false)
+
+            // A device that has yet to download the book, and one that holds it.
+            try StoreFetch.write(StorePointer(
+                formatVersion: SyncFormats.currentVersion, storeID: world.fetch.storeID, bookID: bookID,
+                manifest: name, uploaded: name, files: []
+            ), in: world.placeholder)
+            let fetched = try await world.fetch.fetch(package: world.placeholder)
+            let outcome = try await world.fetch.update(package: world.original, to: name, takesDerivedText: false)
+
+            XCTAssertEqual(fetched, own)
+            XCTAssertEqual(outcome.contentPath, own)
+            XCTAssertFalse(outcome.changedContent, own)
+            for package in [world.placeholder, world.original] {
+                let names = Set(try FileManager.default.contentsOfDirectory(atPath: package.path))
+                XCTAssertTrue(names.contains(own), "\(names)")
+                XCTAssertTrue(names.isDisjoint(with: copies), "\(names)")
+            }
+        }
+    }
+
     /// Even a full download of an old backup must leave a deleted copy
     /// deleted. A local copy at the same path must survive unchanged.
     func testKeptCopiesStayLocalAcrossBackupAndLegacyDownload() async throws {

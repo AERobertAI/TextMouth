@@ -300,15 +300,28 @@ struct StoreFetch: Sendable {
         // a full fetch should read, restore or track a local safety copy.
         // 0.6.9 could label the recorded source "other". The local
         // record resolves that ambiguity where one is available.
+        // It calls the safety copies it doesn't know content, too, on a
+        // device someone went back to it on: those are told by their names.
         lazy var source = package.flatMap { StoredBookRecord.sourceName(in: $0) }
         manifest.files = manifest.files.compactMap { file in
-            guard file.role != "content", PackageFileNames.isKeptCopy(file.path) else { return file }
-            guard !PackageFileNames.isKeptCopy(file.path, source: source) else { return nil }
+            guard PackageFileNames.isKeptCopy(file.path) else { return file }
+            let isRecorded = !PackageFileNames.isKeptCopy(file.path, source: source)
+            if file.role == "content" { return isRecorded || !Self.isNamedAsKeptHere(file.path) ? file : nil }
+            guard isRecorded else { return nil }
             var content = file
             content.role = "content"
             return content
         }
         return manifest
+    }
+
+    /// Whether `path` is exactly what TextMouth calls a safety copy: the marker, then the time it was kept
+    /// (`LibraryIndexQuarantine.copyURL`), as in "bookInfo.json.edited-20261220T081530Z", with "-2" for the second
+    /// of one second, or a kept download's digest. A book's own file with such a beginning goes on otherwise: no
+    /// file without an extension is imported.
+    static func isNamedAsKeptHere(_ path: String) -> Bool {
+        PackageFileNames.isKeptDownload(path)
+            || path.range(of: #"\.edited-\d{8}T\d{6}Z(-\d+)?$"#, options: .regularExpression) != nil
     }
 
     /// Fetches the blob of `file` from `bookFolder` into `Staging/` and checks it against the manifest's size
