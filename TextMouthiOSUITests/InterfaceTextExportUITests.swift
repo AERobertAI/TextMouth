@@ -10,20 +10,18 @@ final class InterfaceTextExportUITests: TextMouthUITestCase {
     /// The button's label, in English.
     private static let button = "Export Interface Text…"
 
-    /// Swipes up until the button can be tapped, at most ten times.
-    private func scrollToTheButton(in app: XCUIApplication) {
+    /// Swipes Settings, however long it has grown, until the button can be tapped.
+    private func scrollToTheButton(in app: XCUIApplication) throws {
         let export = app.buttons[Self.button]
-        let found = Self.repeatUntil(export.exists && export.isHittable, atMost: 10) {
-            app.swipeUp()
-        }
-        XCTAssertTrue(found, "No \(Self.button) button in Settings:\n\(app.debugDescription)")
+        try swipeThroughSettings(of: app) { export.exists && export.isHittable }
+        XCTAssertTrue(export.exists && export.isHittable, "No \(Self.button) button in Settings:\n\(app.debugDescription)")
     }
 
     /// Finds the button in Settings by its label, opens the exporter, cancels it, and finds the button again.
     func testTheExporterOpensAndCancelsAndTheButtonIsStillThere() throws {
         let app = try launch(sendingTheBook: false)
-        tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
-        scrollToTheButton(in: app)
+        openSettings(in: app)
+        try scrollToTheButton(in: app)
         let export = app.buttons[Self.button]
         XCTAssertFalse(export.label.isEmpty)
 
@@ -49,7 +47,7 @@ final class InterfaceTextExportUITests: TextMouthUITestCase {
             closed = save.waitForNonExistence(timeout: 10)
         }
         XCTAssertTrue(closed, "The exporter stayed open:\n\(app.debugDescription)")
-        scrollToTheButton(in: app)
+        try scrollToTheButton(in: app)
         XCTAssertTrue(app.buttons[Self.button].exists, "The button is gone after the exporter was cancelled")
     }
 }
