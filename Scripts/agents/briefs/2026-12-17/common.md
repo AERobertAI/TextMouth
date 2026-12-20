@@ -47,7 +47,7 @@ Writing synthesized or decoded audio to memory or a file without playing it is o
 ## Building and testing
 
 - **Nothing builds or tests on this Mac except through the heavy-work lock.** Trains run on GitHub Actions:
-  1. commit;
+  1. commit and run `make lint-tests` to catch source rules before asking for a train;
   2. run `make typecheck-tests REF=<commit>` (and `make typecheck-ios` for code the iPhone shares; `make typecheck-ios-tests` for a test file the iPhone's unit bundle shares);
   3. run `python3 -I Scripts/agents/build-train.py request --agent <slug> --branch <branch> --classes <A,B> --areas <x,y>`, naming every class your change could break;
   4. wait with one background `python3 -I Scripts/agents/wait-for-result.py --agent <slug>`, and use the wait to review your own diff (an agent that is not Claude ends its turn instead: `outside.md`).

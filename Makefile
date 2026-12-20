@@ -163,7 +163,7 @@ help:
 	@echo "  make issues-merge-driver - Define, once, the merge driver .gitattributes names for Issues/*.md (in the repository's config)"
 	@echo "  make l10n-merge-driver - Define, once, the merge driver .gitattributes names for *.xcstrings (in the repository's config)"
 	@echo "  make test-area AREAS=\"feeds bookmarks\" - Run only the hosted tests of some areas, in one build, with a short result"
-	@echo "  make lint-tests - Check the test lines this branch adds for traps and for interface-test loops that go on querying the app, and list what it did to existing tests"
+	@echo "  make lint-tests - Check source rules, test traps and interface-test loops, and list changes to existing tests"
 	@echo "  make lint-a11y  - Check the SwiftUI lines this branch adds for accessibility mistakes"
 	@echo "  make lint-ogg   - Check the app lines this branch adds for audio readers that must refuse Ogg first"
 	@echo "  make lint-layers - Check that no lower layer of TextMouth/ (Scripts/layers/layers.conf) names a higher layer's or the app's declarations beyond Scripts/layers/baseline.json (LAYERS_ARGS=--list prints them all)"
@@ -343,7 +343,7 @@ test:
 ## pins, build Release and run the hosted tests from scratch, and fail on any
 ## Swift warning. Pass options through CHECK_ARGS, for example:
 ## make check CHECK_ARGS=--dry-run
-check:
+check: lint-source-rules
 	@Scripts/check.sh $(CHECK_ARGS)
 
 ## Run the golden tests that pin every reader's output against a Release build
@@ -450,13 +450,18 @@ l10n-merge-driver:
 test-area:
 	@python3 Scripts/test/run-area.py $(AREAS) $(AREA_ARGS)
 
+## Check the whole working tree against the source tests before a build or train.
+.PHONY: lint-source-rules
+lint-source-rules:
+	@python3 -I -B Scripts/test/source_rules.py
+
 ## Check the lines this branch added to the hosted tests (since LINT_BASE) for
 ## what can crash a test host, play sound aloud, record, or touch the real
 ## library, and the lines it added to the interface tests for a search loop that
 ## goes on querying the app after it has succeeded (Q64), then list what it did
 ## to tests that already existed: removed or changed assertions, skips, raised
 ## timeouts. No building.
-lint-tests:
+lint-tests: lint-source-rules
 	@python3 Scripts/test/trap-lint.py --base $(LINT_BASE)
 	@python3 Scripts/test/ui-loop-lint.py --base $(LINT_BASE)
 	@python3 Scripts/test/test-diff.py --base $(LINT_BASE)
