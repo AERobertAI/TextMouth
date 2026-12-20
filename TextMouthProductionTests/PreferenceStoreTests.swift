@@ -98,26 +98,29 @@ final class PreferenceStoreTests: XCTestCase {
         XCTAssertEqual(reports, 2)
     }
 
-    /// The first handler writes its value back, then changes it. The second
-    /// sees only the current value, never a replay of the superseded one.
+    /// The first handler changes the value again, writing its own back first
+    /// or not. Each observer hears each value once, while it is the current
+    /// one: the second never hears one the first has already replaced.
     func testNestedWriteReadsAfreshForEachObserver() throws {
-        let store = try silentStore()
-        let flag = StoredPreference.flag("nested", default: false)
-        var first: [Bool] = []
-        var second: [Bool] = []
-        let a = PreferenceObserver(keys: [flag.key], in: store) { _ in
-            first.append(flag.read(from: store))
-            // Bound the recursion even if deduplication breaks.
-            guard first.count == 1 else { return }
-            flag.write(true, to: store)
-            flag.write(false, to: store)
-        }
-        let b = PreferenceObserver(keys: [flag.key], in: store) { _ in second.append(flag.read(from: store)) }
-        defer { withExtendedLifetime((a, b)) {} }
+        for writesBack in [false, true] {
+            let store = try silentStore()
+            let flag = StoredPreference.flag("nested\(writesBack)", default: false)
+            var first: [Bool] = []
+            var second: [Bool] = []
+            let a = PreferenceObserver(keys: [flag.key], in: store) { _ in
+                first.append(flag.read(from: store))
+                // Bound the recursion even if deduplication breaks.
+                guard first.count == 1 else { return }
+                if writesBack { flag.write(true, to: store) }
+                flag.write(false, to: store)
+            }
+            let b = PreferenceObserver(keys: [flag.key], in: store) { _ in second.append(flag.read(from: store)) }
+            defer { withExtendedLifetime((a, b)) {} }
 
-        flag.write(true, to: store)
-        XCTAssertEqual(first, [true, false])
-        XCTAssertEqual(second, [false])
+            flag.write(true, to: store)
+            XCTAssertEqual(first, [true, false], "writes back: \(writesBack)")
+            XCTAssertEqual(second, writesBack ? [true, false] : [false], "writes back: \(writesBack)")
+        }
     }
 
     /// Taking a snapshot of strong references would keep both registrations
