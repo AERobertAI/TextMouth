@@ -358,8 +358,7 @@ final class PhoneFolderSheetModel: ObservableObject {
 
     /// The words of Delete Folder's question and of Delete Everything, as the
     /// Mac builds them for the folder (`LibraryView.deleteEverythingWording`),
-    /// in the mode the Trash preference chooses, which on the phone is always
-    /// deleting; nil for the other sheets.
+    /// with the phone's retention period. Nil for the other sheets.
     var deleteWording: FolderRemovalWording? {
         guard case .deleteFolder(let folder) = task else { return nil }
         return FolderRemovalWording(
@@ -368,7 +367,8 @@ final class PhoneFolderSheetModel: ObservableObject {
             bookCount: library.bookCount(inFolderTree: folder.fullPath),
             feedTitles: library.feedTitles(inside: folder),
             ownFeedTitles: library.feedTitles(of: folder),
-            keptBookCount: library.keptBookCount(inFolderTree: folder.fullPath)
+            keptBookCount: library.keptBookCount(inFolderTree: folder.fullPath),
+            retention: RecentlyDeletedBooks.retention
         )
     }
 

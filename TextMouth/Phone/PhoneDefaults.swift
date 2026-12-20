@@ -25,9 +25,9 @@ enum PhoneDefaults {
     nonisolated static let audioNavigationUnitDefault = SkipUnit.seconds15
 
     /// Keeps the shared reader in its one-menu mode. Phone controls resolve
-    /// both directions themselves. Also deletes a book's files rather
-    /// than moving them to a Trash; and keeping the original of an imported
-    /// file, since the phone imports a copy. config.json is written only when
+    /// both directions themselves. The phone keeps removed books in
+    /// Recently Deleted and uses no system Trash for other files. It keeps
+    /// imported originals since it imports a copy. config.json is written only when
     /// something changed.
     static func apply(to settings: SettingsViewModel, config: ConfigService) {
         if settings.playbackNavigationUnitControlMode != .shared {

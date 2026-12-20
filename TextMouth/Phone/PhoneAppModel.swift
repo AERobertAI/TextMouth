@@ -129,6 +129,9 @@ final class PhoneAppModel: ObservableObject {
         // iPhone's first unlock, opens before it first shows (B98).
         lifeCycle.onWillEnterForeground { [weak library] in
             library?.openLibraryIfItIsBack()
+            if let library, library.hasStartedLibrary, library.indexRecovery == nil {
+                library.recentlyDeleted?.refresh(sweep: true)
+            }
         }
         // Leaving the screen: what reopens the book is kept, then everything
         // waiting is saved, since iOS gives a suspended app no last call. The
