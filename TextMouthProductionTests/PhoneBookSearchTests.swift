@@ -60,8 +60,8 @@ final class PhoneBookSearchTests: XCTestCase {
         let model = source.makeModel { _ in }
         XCTAssertEqual(model.displayMode, .percentage)
         XCTAssertEqual(BookSearchWording.displayTitle, "Display")
-        XCTAssertEqual(BookSearchView.DisplayMode.choices(isTimed: false).map(\.title), ["Percentage", "Time"])
-        XCTAssertTrue(BookSearchView.DisplayMode.choices(isTimed: true).isEmpty)
+        XCTAssertEqual(BookSearchView.DisplayMode.choices(isTimed: false, pages: .none).map(\.title), ["Percentage", "Time"])
+        XCTAssertTrue(BookSearchView.DisplayMode.choices(isTimed: true, pages: .none).isEmpty)
 
         model.query = "ferry"
         defer { model.cancelSearch() }
@@ -73,6 +73,28 @@ final class PhoneBookSearchTests: XCTestCase {
         XCTAssertEqual(row.position, TimeFormatting.format(60))
         XCTAssertEqual(row.label, "...the ferry left late..., Pier, at \(TimeFormatting.spoken(60)) into book")
         XCTAssertEqual(source.makeModel { _ in }.displayMode, .percentage)
+    }
+
+    /// Search uses chapter-local offsets, including the boundary itself.
+    /// A single page adds no choice and a transcript wins over page data.
+    func testPageChoiceUsesTheBooksLabelsAndActualMatchOffset() {
+        typealias Mode = BookSearchView.DisplayMode
+        var source = Self.source(totalCharacters: 1_000)
+        let first = PageBreak(label: "iv", chapterIndex: 1, characterOffset: 4)
+        source.pages = BookPages(breaks: [first])
+        XCTAssertEqual(Mode.choices(isTimed: false, pages: source.pages), [.percentage, .time])
+        source.pages = BookPages(breaks: [first, PageBreak(label: "7", chapterIndex: 1, characterOffset: 5)])
+        XCTAssertEqual(Mode.choices(isTimed: false, pages: source.pages).map(\.title), ["Percentage", "Time", "Page"])
+        XCTAssertTrue(Mode.choices(isTimed: true, pages: source.pages).isEmpty)
+        let match = Self.result(globalOffset: 500, location: "Preface")
+        let row = source.row(for: match, displayMode: .page)
+        XCTAssertEqual(row.position, "Page iv of 7")
+        XCTAssertEqual(row.label, "...the ferry left late..., Preface, Page iv of 7")
+
+        let front = BookSearchResult(chapterIndex: 0, characterOffset: 20, matchedText: "ferry", contextSnippet: "ferry", globalOffset: 20)
+        XCTAssertEqual(source.row(for: front, displayMode: .page).label, "ferry, Before page iv")
+        let timed = Self.result(globalOffset: 500, location: nil, time: 75)
+        XCTAssertEqual(source.row(for: timed, displayMode: .page).label, timed.timedLabel)
     }
 
     /// A result with no heading to name reads without a location.

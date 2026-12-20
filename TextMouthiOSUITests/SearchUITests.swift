@@ -53,15 +53,24 @@ final class SearchUITests: TextMouthUITestCase {
     /// Reformat the same match in place. The chosen value and the result
     /// both change only after the choice sheet has closed.
     func testDisplayChangesThePlaceSpokenForTheSameResult() throws {
-        let app = try openSearchSheet(typing: Self.word)
+        try requireSound("Typing a search")
+        // One form feed gives this text two pages and just one match.
+        let words = "Departure times are posted here.\u{000C}The Cheshire service calls at noon."
+        let path = try writeFileToSend(named: "Departures.txt", data: Data(words.utf8))
+        let app = try launchIntoTheReader(sendingBookAt: path)
+        _ = try openReaderSheet("Search in Book", titled: "Search in Book", waitingFor: "Back to Book", in: app)
+        try type(Self.word, intoFieldLabeled: Self.searchFieldLabel, in: app)
         _ = try waitForResults(in: app)
+        let searchKey = app.keyboards.buttons["Search"]
+        if searchKey.exists { searchKey.tap() }
         let display = app.buttons["Display"].firstMatch
         XCTAssertEqual(display.value as? String, "Percentage")
-        for (mode, ending) in [("Time", " into book"), ("Percentage", " percent of book")] {
-            display.tap()
+        for (mode, ending) in [("Time", " into book"), ("Page", "Page 2 of 2"), ("Percentage", " percent of book")] {
+            tap(display, until: app.navigationBars["Display"], in: app, what: "Display")
             let choice = app.buttons[mode].firstMatch
             guard choice.waitForExistence(timeout: Self.patience) else { return XCTFail("Missing \(mode)") }
             choice.tap()
+            XCTAssertTrue(app.navigationBars["Display"].waitForNonExistence(timeout: Self.patience))
             let result = app.buttons.matching(
                 NSPredicate(format: "label CONTAINS[c] %@ AND label ENDSWITH %@", Self.word, ending)
             ).firstMatch

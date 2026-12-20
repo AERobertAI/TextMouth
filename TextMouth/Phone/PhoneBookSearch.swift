@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthParsers
 import TextMouthSearch
 
 /// The words of the phone's Search in Book sheet and of the button that opens
@@ -50,6 +51,8 @@ struct PhoneBookSearchSource: Sendable {
     let totalWordCount: Int
     /// The speed a text book's estimated times count at.
     let wordsPerMinute: Double
+    /// Snapshot of the reader's page markers, in the corpus's coordinates.
+    var pages: BookPages = .none
 
     /// Whether the book searched is a transcript, whose results have the
     /// exact time they are heard and move the audio to it.
@@ -92,7 +95,8 @@ extension PhoneBookSearchSource {
             corpus: corpus,
             totalCharacterCount: content.totalCharacterCount,
             totalWordCount: content.totalWordCount,
-            wordsPerMinute: reader.speechService.wordsPerMinute
+            wordsPerMinute: reader.speechService.wordsPerMinute,
+            pages: content.pages
         )
     }
 }
@@ -128,7 +132,8 @@ struct PhoneBookSearchRow: Identifiable, Equatable, Sendable {
             displayMode: displayMode,
             totalCharacterCount: source.totalCharacterCount,
             totalWordCount: source.totalWordCount,
-            currentWPM: source.wordsPerMinute
+            currentWPM: source.wordsPerMinute,
+            pages: source.pages
         )
         id = result.id
         context = result.contextSnippet

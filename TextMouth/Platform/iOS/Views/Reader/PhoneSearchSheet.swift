@@ -125,10 +125,7 @@ struct PhoneSearchSheet: View {
                 .accessibilityHint(BookSearchWording.regexHint)
                 .phonePrimaryText()
             // The choice sheet returns to this row with its new value.
-            let modes = BookSearchView.DisplayMode.choices(isTimed: source.isTranscript)
-            if !modes.isEmpty {
-                ChoicePicker(BookSearchWording.displayTitle, selection: $model.displayMode, values: modes, named: \.title)
-            }
+            BookSearchDisplayPicker(isTimed: source.isTranscript, pages: source.pages, selection: $model.displayMode)
         }
     }
 
