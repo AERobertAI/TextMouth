@@ -230,6 +230,17 @@ final class IOSBranchTests: XCTestCase {
         XCTAssertTrue(heading.contains(".accessibilityAddTraits(.isHeader)"))
     }
 
+    /// Each event's sounds open as a list on the iPhone, through the control
+    /// the other choices of Settings use. iOS's pop-up menu doesn't give
+    /// VoiceOver's place back as it closes, so the listener would lose the row
+    /// at every choice.
+    func testTheSoundsSheetsChoicesOpenAsLists() throws {
+        let sheet = try Self.source("Views/Settings/SoundEffectsSettingsView.swift")
+        XCTAssertTrue(sheet.contains("ChoicePicker(\n            label, selection: currentSound,"))
+        XCTAssertFalse(sheet.contains("Menu {"), "a pop-up menu loses VoiceOver's place")
+        XCTAssertFalse(sheet.contains(" Picker("), "in a form, SwiftUI's picker is a pop-up menu on the iPhone")
+    }
+
     // MARK: - Reading the Source
 
     /// The lines of `text` the Mac's code holds outside every iOS branch, each

@@ -183,8 +183,8 @@ struct SoundEventRow: View {
         soundEffectService.chosenSound(for: event)
     }
 
-    /// The phone previews a menu selection immediately, while the Mac
-    /// retains its explicit preview button only.
+    /// The phone plays a sound as it is chosen, while the Mac retains its
+    /// explicit preview button only.
     private var currentSound: Binding<String> {
         Binding(
             get: { chosenSound },
@@ -192,13 +192,17 @@ struct SoundEventRow: View {
         )
     }
 
-    /// One set of options, with stable tags and localized labels.
-    private var picker: some View {
-        Picker(event.title, selection: currentSound) {
-            ForEach(SoundEffectService.availableSounds(), id: \.self) { name in
-                Text(SoundEffectService.title(ofSound: name)).tag(name)
-            }
-        }
+    /// The sounds to choose from: a pop-up on the Mac, and on the iPhone a
+    /// row that opens them as a list. iOS's own pop-up menu would lose
+    /// VoiceOver's place at every choice; the row takes it back
+    /// (`ChoicePicker`).
+    private func picker(_ label: String) -> some View {
+        ChoicePicker(
+            label, selection: currentSound,
+            values: SoundEffectService.availableSounds(), named: SoundEffectService.title(ofSound:)
+        )
+        .accessibilityHint(SoundEffectsSettingsWording.eventHint(event))
+        .disabled(!soundEffectService.soundsEnabled)
     }
 
     /// A repeatable preview of the effective choice, including a fallback.
@@ -214,27 +218,16 @@ struct SoundEventRow: View {
 
     var body: some View {
         #if os(iOS)
-        // The event and value stack at accessibility sizes. Separate form
-        // rows give the menu and preview independent full-width targets.
-        let value = SoundEffectService.title(ofSound: chosenSound)
-        Menu {
-            picker.pickerStyle(.inline)
-        } label: {
-            PhoneValueRow(name: event.title, value: value)
-        }
-        .accessibilityLabel(SoundEffectsSettingsWording.soundLabel(event))
-        .accessibilityValue(value)
-        .accessibilityHint(SoundEffectsSettingsWording.eventHint(event))
-        .disabled(!soundEffectService.soundsEnabled)
+        // Two rows of the form, so the choice and its preview each have the
+        // whole width. The list's title says which sound is being chosen.
+        picker(SoundEffectsSettingsWording.soundLabel(event))
 
         PhoneActionButton(title: SoundEffectsSettingsWording.previewLabel(event), action: preview)
             .disabled(!canPreview)
         #else
         HStack {
-            picker
+            picker(event.title)
                 .accessibilityLabel(SoundEffectsSettingsWording.soundLabel(event))
-                .accessibilityHint(SoundEffectsSettingsWording.eventHint(event))
-                .disabled(!soundEffectService.soundsEnabled)
 
             Button(action: preview) {
                 Image(systemName: "speaker.wave.2")

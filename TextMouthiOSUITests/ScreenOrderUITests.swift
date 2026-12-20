@@ -202,7 +202,9 @@ final class ScreenOrderUITests: TextMouthUITestCase {
 
     /// Open the actual sheet without selecting a cue or pressing Preview.
     /// Distinct label and value checks catch a combined form row that hides
-    /// either the picker or the second button from a braille display.
+    /// either the choice or the second button from a braille display. One
+    /// choice is opened and cancelled: a list with the sound in force marked,
+    /// not a pop-up menu, which would lose VoiceOver's place as it closes.
     func testSoundsOffersEachChoiceAndPreviewInReadingOrder() throws {
         let app = try launch(sendingTheBook: false)
         tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
@@ -225,6 +227,18 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             XCTAssertEqual(elements.first { $0.label == label }?.value, value, label)
         }
         assertOrder(labels + ["Reset all sound effects to defaults"], in: elements)
+
+        let last = "Where Am I (End) sound"
+        tap(app.buttons[last], until: app.navigationBars[last], in: app, what: last)
+        assertOrder([
+            last, "Cancel", "None", "Two notes up", "Two notes down", "Three notes up", "Three notes down",
+            "High notes up", "High notes down",
+        ], in: try elementsOfSheet(titled: last, in: app))
+        XCTAssertTrue(app.buttons["High notes down"].isSelected, "The sound in force is not marked selected")
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars[last].waitForNonExistence(timeout: Self.patience), "Cancel left the list open")
+        XCTAssertEqual(app.buttons[last].value as? String, "High notes down", "Cancel changed the sound")
+
         sheet.buttons["Done"].tap()
         XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Done left Sounds open")
     }
