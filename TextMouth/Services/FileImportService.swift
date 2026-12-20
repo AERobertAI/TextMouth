@@ -4338,14 +4338,17 @@ enum FileImportService {
         /// Whether the package of `book`, one of the library's own, is gone from where its row says it is.
         func isAstray(_ book: Book) -> Bool {
             guard !book.tmbDirectoryName.isEmpty, !book.isFeedItem else { return false }
-            let expected = packagePlace(of: book, in: libraryDir)
-            // Maintenance treats other failures (including permission denied)
-            // as absent too. Only a missing entry allows a copy to take over.
-            guard access.presence(of: expected) == .absent else { return false }
-            return expected.withUnsafeFileSystemRepresentation { path in
-                guard let path else { return false }
-                var status = stat()
-                return lstat(path, &status) != 0 && errno == ENOENT
+            // One place in the whole library. A walk of a single folder in it
+            // (`libraryDirectory`) still finds its books in their own places.
+            return [packagePlace(of: book, in: libraryDir), book.tmbDirectory].allSatisfy { expected in
+                // Maintenance treats other failures (including permission denied)
+                // as absent too. Only a missing entry allows a copy to take over.
+                guard access.presence(of: expected) == .absent else { return false }
+                return expected.withUnsafeFileSystemRepresentation { path in
+                    guard let path else { return false }
+                    var status = stat()
+                    return lstat(path, &status) != 0 && errno == ENOENT
+                }
             }
         }
         // The packages of the rows kept unshown (V03), owned by those rows.
