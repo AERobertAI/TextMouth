@@ -43,6 +43,34 @@ struct PhoneShortcuts {
             && !(key.command && ["space", "tab"].contains(key.key))
     }
 
+    /// Only playback, navigation and spoken information may act on a
+    /// bare key. In particular Delete, T, M and R in the editor must not
+    /// cut, trim, add markers or record. F and B persist a book setting.
+    static func needsCommandOrControl(_ action: ShortcutAction) -> Bool {
+        switch action {
+        case .togglePlayback, .skipBackward, .skipForward, .whereAmI, .whereAmIFull,
+             .speakInfo, .speakFullInfo, .speakDownloadProgress, .speakImportProgress,
+             .openSelectedBook, .nextHeading, .previousHeading, .nextBookmark, .previousBookmark,
+             .editorPlayPause, .editorStop, .editorSkipBack, .editorSkipForward,
+             .editorSkipBackLong, .editorSkipForwardLong, .editorSkipBackShort, .editorSkipForwardShort,
+             .editorGoToStart, .editorGoToEnd, .editorGoToTime, .editorPreviousChapter, .editorNextChapter,
+             .editorPreviousPause, .editorNextPause, .editorWhereAmI, .editorSpeakSelection,
+             .editorPlaySelection, .editorShowMarkers, .editorInfo, .editorClearSelection:
+            return false
+        default: return true
+        }
+    }
+
+    /// Apply the same restrictions to shipped defaults, imported edits,
+    /// recordings and double presses. Leave Tab and Escape to navigation.
+    static func admits(_ key: KeyBinding, for action: ShortcutAction, scope: ShortcutScope) -> Bool {
+        guard admits(key) else { return false }
+        if key.key == "escape" { return action == .editorClearSelection && key == KeyBinding(key: "escape") }
+        if key.key == "tab" { return action == .moveBetweenContentAndControls && KeyBinding.contentAndControlsKeys.contains(key) }
+        if key.isLetterAlone && (scope == .library || !reader.contains(action) && library.contains(action)) { return false }
+        return key.command || key.control || !needsCommandOrControl(action)
+    }
+
     /// Only offer a scope choice when the command has a button on both
     /// screens. A Library-only action must not be assigned to the reader.
     static func scopes(for action: ShortcutAction) -> [ShortcutScope] {
@@ -63,7 +91,7 @@ struct PhoneShortcuts {
         }.flatMap { action in
             (bindings[action] ?? []).compactMap { key -> (ShortcutAction, KeyBinding)? in
                 guard kind != .library || !key.isLetterAlone,
-                      Self.admits(key) else { return nil }
+                      Self.admits(key, for: action, scope: scopes[action] ?? action.defaultScope) else { return nil }
                 return (action, key)
             }
         }
@@ -120,7 +148,7 @@ final class PhoneShortcutHost: UIView {
         if dispatcher == nil || lastEdits != manager.edits {
             lastEdits = manager.edits
             dispatcher = ShortcutPressDispatcher(
-                bindings: manager.bindings.filter { shortcuts.actions.contains($0.key) },
+                bindings: Dictionary(grouping: shortcuts.entries(manager), by: \.0).mapValues { $0.map(\.1) },
                 scopes: manager.edits.scopesInForce, doublePressTime: { manager.doublePressTime }
             ) { [weak self] trigger in
                 guard let self, acceptsKeys else { return }

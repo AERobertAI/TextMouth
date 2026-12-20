@@ -321,6 +321,7 @@ struct ShortcutBindingRow: View {
     /// recording in its place, or, with nil, the button adding a key.
     private func recorderButton(for binding: KeyBinding?, at index: Int) -> ShortcutRecorderButton {
         ShortcutRecorderButton(
+            recordedAction: action,
             binding: binding,
             isRecording: isRecording && recordingSlot == index,
             doublePressTime: shortcutManager.doublePressTime,
@@ -876,6 +877,8 @@ enum ShortcutsSettingsWording {
 /// shortcut: one press, or the same key pressed twice within the
 /// double-press time for a double press (`ShortcutRecording`).
 struct ShortcutRecorderButton: View {
+    /// The phone checks which shortcuts can safely take an unmodified key.
+    let recordedAction: ShortcutAction
     let binding: KeyBinding?
     let isRecording: Bool
     /// How long the recorder waits for a second press of the key.
@@ -945,6 +948,9 @@ struct ShortcutRecorderButton: View {
 
     private var accessibilityLabel: String {
         if isRecording {
+            #if os(iOS)
+            if PhoneShortcuts.needsCommandOrControl(recordedAction) { return ShortcutsSettingsWording.recordingKeyEquivalentLabel }
+            #endif
             return takesDoublePresses ? ShortcutsSettingsWording.recordingLabel : ShortcutsSettingsWording.recordingKeyEquivalentLabel
         } else if let binding = binding {
             return binding.accessibleDisplayString

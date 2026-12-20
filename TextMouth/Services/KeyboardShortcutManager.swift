@@ -97,7 +97,7 @@ final class KeyboardShortcutManager: ObservableObject {
         self.startTimer = startTimer ?? { delay, fire in MainQueuePressTimer(delay: delay, fire: fire) }
         let stored = Self.storedEdits(in: userDefaults)
         edits = stored
-        bindings = stored.effectiveBindings(defaults: ShortcutAction.defaultBindings)
+        bindings = Self.activeBindings(stored)
         doublePressTime = Self.doublePressTimePreference.read(from: userDefaults)
         let observedKeys = [Self.editsPreference.key, Self.doublePressTimePreference.key]
         storeObserver = PreferenceObserver(keys: observedKeys, in: userDefaults) { [weak self] key in
@@ -197,6 +197,20 @@ final class KeyboardShortcutManager: ObservableObject {
         Self.doublePressTimePreference.write(seconds, to: userDefaults)
     }
 
+    /// Keep the stored record portable. On iPhone show and dispatch only
+    /// usable keys, including when an edit came from another device.
+    private static func activeBindings(_ record: ShortcutEdits) -> [ShortcutAction: [KeyBinding]] {
+        let active = record.effectiveBindings(defaults: ShortcutAction.defaultBindings)
+        #if os(iOS)
+        return active.reduce(into: [:]) { result, pair in
+            let (action, keys) = pair
+            result[action] = keys.filter { PhoneShortcuts.admits($0, for: action, scope: record.scope(of: action)) }
+        }
+        #else
+        return active
+        #endif
+    }
+
     /// Makes `newEdits` the record in force, with its keys, publishing once
     /// when it differs from the one in force; key presses go by the new keys
     /// at once.
@@ -204,7 +218,7 @@ final class KeyboardShortcutManager: ObservableObject {
         guard newEdits != edits else { return }
         objectWillChange.send()
         edits = newEdits
-        bindings = newEdits.effectiveBindings(defaults: ShortcutAction.defaultBindings)
+        bindings = Self.activeBindings(newEdits)
         dispatcher.rebuild(from: bindings, scopes: newEdits.scopesInForce)
     }
 

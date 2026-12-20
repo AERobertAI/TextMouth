@@ -151,8 +151,18 @@ struct PhoneShortcutRecorder: View {
 
     var body: some View {
         PhoneShortcutCapture { key, time in
-            guard PhoneShortcuts.admits(key) else {
-                VoiceOverAnnouncer.announce(PhoneShortcutWording.reserved)
+            let action = button.recordedAction
+            guard let manager = button.shortcutManager else { return }
+            if key.key != "escape", !PhoneShortcuts.admits(key, for: action, scope: manager.scope(of: action)) {
+                let reason: String
+                if !PhoneShortcuts.admits(key) || key.key == "tab" {
+                    reason = PhoneShortcutWording.reserved
+                } else if PhoneShortcuts.needsCommandOrControl(action) {
+                    reason = ShortcutsSettingsWording.recordingKeyEquivalentLabel
+                } else {
+                    reason = ShortcutsSettingsWording.letterNavigationNote
+                }
+                VoiceOverAnnouncer.announce(reason)
                 return
             }
             recording?.take(key, at: time, isRepeat: false, isEscape: key.key == "escape")
@@ -164,7 +174,7 @@ struct PhoneShortcutRecorder: View {
                 case .cancelled: button.onCancel()
                 }
             }
-            VoiceOverAnnouncer.announce(button.takesDoublePresses
+            VoiceOverAnnouncer.announce(button.takesDoublePresses && !PhoneShortcuts.needsCommandOrControl(button.recordedAction)
                 ? ShortcutsSettingsWording.recordingLabel : ShortcutsSettingsWording.recordingKeyEquivalentLabel)
         }
         .onDisappear { recording?.cancel() }

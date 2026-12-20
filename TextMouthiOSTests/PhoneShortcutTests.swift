@@ -13,6 +13,26 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertNil(KeyBinding.phoneKey(.keyboardLeftGUI, characters: "", flags: [.command]))
     }
 
+    /// Neither editing nor a persisted change can ride a stray bare key.
+    /// Reset and relaunch must apply the same rule as the recorder.
+    func testChangingDataRequiresAChord() {
+        for action: ShortcutAction in [.removeFromLibrary, .removeFromReadingList, .addBookmark,
+                                      .cycleForwardNavigationUnit, .editorTrimToSelection,
+                                      .editorPunchIn, .editorCut, .editorAddMarker, .editorSave] {
+            XCTAssertFalse(PhoneShortcuts.admits(KeyBinding(key: "t"), for: action, scope: action.defaultScope))
+            XCTAssertTrue(PhoneShortcuts.admits(KeyBinding(key: "t", command: true), for: action, scope: action.defaultScope))
+        }
+        let store = makeSandboxedPreferences("PhoneSafeKeys")
+        let manager = KeyboardShortcutManager(userDefaults: store)
+        XCTAssertEqual(manager.bindingsFor(.editorCut), [KeyBinding(key: "x", command: true)])
+        XCTAssertTrue(manager.bindingsFor(.editorPunchIn).isEmpty)
+        let chord = KeyBinding(key: "r", control: true)
+        XCTAssertNil(manager.addBinding(chord, to: .editorPunchIn))
+        XCTAssertEqual(KeyboardShortcutManager(userDefaults: store).bindingsFor(.editorPunchIn), [chord])
+        XCTAssertFalse(PhoneShortcuts.admits(KeyBinding(key: "j"), for: .speakInfo, scope: .library))
+        XCTAssertFalse(PhoneShortcuts.admits(KeyBinding(key: "tab"), for: .skipForward, scope: .reader))
+    }
+
     /// Keep the reader's sheets on their own controls and the Library's
     /// selection commands on the row's rotor. Never dispatch through both.
     func testScreensAndControls() {
@@ -203,11 +223,12 @@ final class PhoneShortcutTests: XCTestCase {
         manager.resetToDefault(.whereAmI)
         XCTAssertTrue(manager.bindingsFor(.skipForward).contains(key))
         manager.addBinding(key, to: .whereAmI)
-        manager.addBinding(KeyBinding(key: "z", option: true), to: .releaseMediaControls)
+        manager.addBinding(KeyBinding(key: "z", command: true, option: true), to: .releaseMediaControls)
         // Simulate a device with one fewer command.
         manager.resetPhoneShortcuts(actions.filter { $0 != .releaseMediaControls })
         XCTAssertFalse(manager.isEdited(.whereAmI))
         XCTAssertTrue(manager.isEdited(.releaseMediaControls))
+        XCTAssertEqual(manager.bindingsFor(.releaseMediaControls), [KeyBinding(key: "z", command: true, option: true)])
         XCTAssertTrue(manager.bindingsFor(.skipForward).contains(key))
     }
 
