@@ -175,8 +175,10 @@ enum PhoneSettingsRow: Hashable, Identifiable {
 /// VoiceOver on the iPhone (FR98). The list grows above the button pressed, or
 /// takes it away, and nothing on the screen says so by itself.
 struct PhoneGestureStepChange: Equatable {
-    /// The row VoiceOver's focus goes to.
-    let focus: PhoneSettingsRow
+    /// The row VoiceOver's focus goes to, or nil where VoiceOver keeps its
+    /// place by itself. Sent to another row it reads that row, which cuts the
+    /// words off (iOS 27.2, GitHub run 50576715853).
+    let focus: PhoneSettingsRow?
     /// The whole pattern as it is now, the line under the steps, to say once
     /// focus has landed (`PhoneTextRulesModel.sayOnceFocusIsBack`).
     let words: String
@@ -189,13 +191,15 @@ struct PhoneGestureStepChange: Equatable {
         return PhoneGestureStepChange(focus: .addGestureStep, words: pattern.summary)
     }
 
-    /// Removes the step at `index` of `pattern`. Focus goes to the step that
-    /// has its number now, the one after it, else to the last, as after any
-    /// deleted row (`PhoneListFocus.fallback`).
+    /// Removes the step at `index` of `pattern`. VoiceOver stays on the button
+    /// pressed, which is now the next step's, so several steps go with one
+    /// press each. Only the last step's button goes with its step: focus then
+    /// goes to the step that is last now.
     @MainActor
     static func removing(_ index: Int, from pattern: GesturePattern) -> PhoneGestureStepChange {
         pattern.removeStep(index)
-        return PhoneGestureStepChange(focus: .gestureStep(min(index, pattern.pattern.count - 1)), words: pattern.summary)
+        let last = pattern.pattern.count - 1
+        return PhoneGestureStepChange(focus: index > last ? .gestureStep(last) : nil, words: pattern.summary)
     }
 }
 

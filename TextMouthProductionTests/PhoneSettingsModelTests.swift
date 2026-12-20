@@ -80,9 +80,9 @@ final class PhoneSettingsModelTests: XCTestCase {
 
     // MARK: - The Restart Gesture's Steps (FR98)
 
-    /// Adding a step leaves VoiceOver's focus on Add step, and removing one sends it to the step that has its number now,
-    /// or to the last when the last was removed. Either way the whole pattern is there to say, since nothing else of the
-    /// change is heard.
+    /// Adding a step keeps VoiceOver's focus on Add step. Removing one sends it nowhere, so that nothing cuts the pattern's
+    /// words off, unless the step was the last: its button went with it, and focus goes to the step that is last now.
+    /// Either way the whole pattern is there to say, since nothing else of the change is heard.
     func testChangingTheGesturesStepsTellsWhereFocusGoesAndThePatternNow() {
         var stored = "previousTrack,nextTrack"
         let pattern = GesturePattern(patternString: Binding(get: { stored }, set: { stored = $0 }))
@@ -95,7 +95,7 @@ final class PhoneSettingsModelTests: XCTestCase {
         )
         XCTAssertEqual(
             PhoneGestureStepChange.removing(0, from: pattern),
-            PhoneGestureStepChange(focus: .gestureStep(0), words: "Current pattern: Next track, then Previous track")
+            PhoneGestureStepChange(focus: nil, words: "Current pattern: Next track, then Previous track")
         )
         XCTAssertEqual(
             PhoneGestureStepChange.removing(1, from: pattern),

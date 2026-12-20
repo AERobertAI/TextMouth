@@ -403,10 +403,10 @@ struct PhoneSettingsView: View {
         }
     }
 
-    /// A step was added or removed: focus goes to the row `change` names, which VoiceOver reads, and then the pattern as it
-    /// is now is heard, as a deleted text rule's words are.
+    /// A step was added or removed: focus goes to the row `change` names, if it names one, and the pattern as it is now is
+    /// heard, as a deleted text rule's words are.
     private func stepsChanged(_ change: PhoneGestureStepChange) {
-        returnFocus(to: change.focus)
+        if let row = change.focus { returnFocus(to: row) }
         PhoneTextRulesModel.sayOnceFocusIsBack([change.words])
     }
 
