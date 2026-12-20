@@ -23,7 +23,8 @@ final class PhoneFeedsHubTests: XCTestCase {
         return model
     }
 
-    /// Lets the main queue run what was put on it before now, where the hub puts the sheet it opens.
+    /// Lets the main queue run what was put on it before now, where the hub puts the sheet it opens. Only for a test that
+    /// isn't `async`, where this would block the queue it waits for: there, `waitForMainQueueTurnAsync()`.
     private func drainMainQueue() {
         let drained = expectation(description: "the main queue ran")
         DispatchQueue.main.async { drained.fulfill() } // lint-ok: one block, so fulfilled once
@@ -150,13 +151,13 @@ final class PhoneFeedsHubTests: XCTestCase {
         center.store.add(FeedRecord(feed: feed))
         await center.store.flush()
         await center.store.load()
-        drainMainQueue()
+        await waitForMainQueueTurnAsync()
         XCTAssertTrue(paths.isEmpty, "A tap displaced playback or a recording")
         hub.audioIsBusy = { false }
         hub.offerAlert(in: model)
         XCTAssertEqual(paths, ["Moved"])
         hub.open(target, requestID: "tap", in: model) { paths.append($0) }
-        drainMainQueue()
+        await waitForMainQueueTurnAsync()
         XCTAssertEqual(paths, ["Moved"])
     }
 
