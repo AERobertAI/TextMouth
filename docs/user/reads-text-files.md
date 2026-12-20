@@ -261,10 +261,11 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
 - A WebVTT (.vtt) or SubRip (.srt) file added on its own is a book, on the Mac and the iPhone.
   It is read as text: the words of its cues, without the times, in paragraphs.
   A file chosen with the audio it belongs to is that audio's transcript instead (see [A transcript chosen with its audio](adding-books.md#a-transcript-chosen-with-its-audio)).
-- A caption that rolls, showing each line twice, adds only its new words.
-  A long cue is kept whole and broken into paragraphs at sentence ends, so no words are lost.
+- For rolling captions, TextMouth skips lines repeated from the previous display when it can tell they overlap.
+  It splits long passages at sentence ends where possible.
   Japanese and Chinese words are not split by added spaces.
-- The title is the file's Title field when it has one, else its name, and the language is its Language field, or a name such as talk.fr.vtt.
+- Title and Language in the file's header take precedence over the file name.
+  Without them, talk.fr.vtt gives a book called talk in French.
   The Text Encoding pop-up in Book Information works as for other text files.
 - It can be searched and edited like any text book.
 - Update TextMouth on every device first: an older version hides a caption book, and after going back to an older version, sync can drop it from the Reading List.

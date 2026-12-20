@@ -163,7 +163,8 @@ Details: [Audiobooks](reads-audiobooks.md), [The audiobook manifest](audiobook-m
 ## Transcripts and captions
 <!-- id: formats-list-transcripts; keys: WebVTT, SubRip, vtt, srt, podcast transcript, Attach Transcript, sidecar; src: TextMouth/Parsers/WebVTTReader.swift, TextMouth/Parsers/SubRipReader.swift, TextMouth/Parsers/PodcastTranscriptReader.swift, TextMouth/Parsers/PodcastChapters.swift, TextMouth/Parsers/TimedTextReader.swift, TextMouth/Services/TranscriptPairing.swift -->
 
-A caption file beside an audiobook's audio attaches to it as its transcript, from the Book menu (Book Actions on the iPhone) or at import (see [Transcribing an audiobook](transcribing.md)).
+A caption file named after a track can attach at import, or you can choose Attach Transcript… from the Book menu (Book Actions on the iPhone).
+See [Transcribing an audiobook](transcribing.md).
 A caption file chosen alone is a book of its own: its words, without the times (see [Caption files as books](reads-text-files.md#caption-files-as-books)).
 
 - WebVTT (.vtt): timed text, with its speakers, and the first choice when a .srt sits beside it; as a book, its words; iPhone: yes; Tested with made samples.
