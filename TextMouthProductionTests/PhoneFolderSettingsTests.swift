@@ -15,7 +15,7 @@ final class PhoneFolderSettingsTests: XCTestCase {
         let settings: SettingsViewModel
 
         /// A private notification center keeps requests inside this test.
-        func makeReader() -> ReaderViewModel {
+        fileprivate func makeReader() -> ReaderViewModel {
             ReaderViewModel(
                 book: book, libraryViewModel: library, settingsViewModel: settings,
                 notificationCenter: NotificationCenter()
