@@ -21,7 +21,45 @@ enum PhoneLibraryChoices {
             .map { PhoneChoice(id: $0.id, label: $0.name) }
     }
 
+    /// An old choice cannot reveal a view hidden while the sheet was up,
+    /// nor silently switch to a new definition that reused its identifier.
+    static func resolve(
+        _ id: LibraryViewID, offeredIn before: LibraryViewDefinitionList,
+        now list: LibraryViewDefinitionList, current: LibraryViewID, library: LibraryViewModel
+    ) -> LibraryViewDefinition? {
+        guard let original = before.view(id), list.view(id) == original else { return nil }
+        return library.offeredViews(in: list, current: current, center: library.feeds).first { $0.id == id }
+    }
+
     // MARK: - Sort
+
+    /// The target as it stood when Sort opened. A fallback to a different
+    /// view must never redirect an old command, especially Apply to Subfolders.
+    struct SortOffer: Equatable {
+        let location: LibraryLocation
+        let sort: LibrarySortState
+        let folderID: UUID?
+        let hasSubfolders: Bool
+
+        /// A path can be reused by a different folder after a sync.
+        @MainActor
+        init(at location: LibraryLocation, in library: LibraryViewModel) {
+            self.location = location
+            sort = library.sortState(at: location)
+            folderID = library.library.folders.first { $0.fullPath == location.folderPath }?.id
+            hasSubfolders = location.view.kind == .folders && !library.subfoldersOf(location.folderPath).isEmpty
+        }
+
+        /// Recheck the actual command too. Direction, for instance,
+        /// becomes unavailable in Manual Order.
+        @MainActor
+        func permits(_ choice: SortChoice, at current: LibraryLocation, in library: LibraryViewModel) -> Bool {
+            guard self == SortOffer(at: current, in: library),
+                  location.folderPath.isEmpty || folderID != nil else { return false }
+            return PhoneLibraryChoices.sortChoices(at: location, sort: sort, hasSubfolders: hasSubfolders)
+                .contains { $0.id == choice && $0.isEnabled }
+        }
+    }
 
     /// One row of the Sort sheet.
     enum SortChoice: Hashable, Sendable {
@@ -34,6 +72,8 @@ enum PhoneLibraryChoices {
         case applyToSubfolders
         /// The Reading List's one order.
         case readingListOrder
+        /// Feeds are always listed by title.
+        case feedsOrder
     }
 
     /// The Sort sheet's rows at `location`, whose sort is `sort`: the fields,
@@ -47,6 +87,11 @@ enum PhoneLibraryChoices {
     ) -> [PhoneChoice<SortChoice>] {
         guard !location.keepsItsOwnOrder else {
             return [PhoneChoice(id: .readingListOrder, label: ReadingListWording.orderName)]
+        }
+        if location.listsOnlyFeeds {
+            return [PhoneChoice(
+                id: .feedsOrder, label: LibraryViewPickerWording.feedsOrderName, hint: LibraryViewPickerWording.feedsOrderHint
+            )]
         }
         var choices = LibrarySortField.allCases.map { PhoneChoice(id: SortChoice.field($0), label: $0.title) }
         choices.append(PhoneChoice(
@@ -63,13 +108,15 @@ enum PhoneLibraryChoices {
 
     /// The Sort row the sheet marks current at `location`.
     nonisolated static func currentSortChoice(at location: LibraryLocation, sort: LibrarySortState) -> SortChoice {
-        location.keepsItsOwnOrder ? .readingListOrder : .field(sort.field)
+        if location.listsOnlyFeeds { return .feedsOrder }
+        return location.keepsItsOwnOrder ? .readingListOrder : .field(sort.field)
     }
 
     /// The Sort button's spoken label, the Mac's: "Sort books by Title,
     /// ascending", or "Sort books by Reading List Order".
     nonisolated static func sortLabel(at location: LibraryLocation, sort: LibrarySortState) -> String {
-        location.keepsItsOwnOrder ? ReadingListWording.sortMenuLabel : sort.menuAccessibilityLabel
+        if location.listsOnlyFeeds { return LibraryViewPickerWording.feedsSortMenuLabel }
+        return location.keepsItsOwnOrder ? ReadingListWording.sortMenuLabel : sort.menuAccessibilityLabel
     }
 
     /// Makes `choice` at `location`, through the Mac's one path that saves a
@@ -86,6 +133,8 @@ enum PhoneLibraryChoices {
             let sort = library.sortState(at: location)
             library.applySortToSubfolders(sort.setting, from: location.folderPath)
             return sort.subfolderAnnouncement
+        case .feedsOrder:
+            return LibraryViewPickerWording.feedsOrderAnnouncement
         case .readingListOrder:
             return ReadingListWording.orderAnnouncement
         }

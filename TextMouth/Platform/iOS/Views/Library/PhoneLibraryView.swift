@@ -377,7 +377,7 @@ struct PhoneLibraryView: View {
     /// the choices.
     private var libraryViewRow: some View {
         Button {
-            open(.libraryView, from: .libraryView)
+            open(.libraryView(LibraryViewDefinitionStore.shared.list), from: .libraryView)
         } label: {
             // The system's label colors, not the button's tint, which
             // `LabeledContent` would take inside a Button.
@@ -586,7 +586,7 @@ struct PhoneLibraryView: View {
     /// Both modes sort the same list and return focus to the same button.
     var sortButton: some View {
         Button {
-            open(.sort, from: .sort)
+            open(.sort(.init(at: rows.location, in: library)), from: .sort)
         } label: {
             Label(PhoneLibraryVocabulary.sortTitle, systemImage: "arrow.up.arrow.down")
         }
@@ -606,29 +606,26 @@ struct PhoneLibraryView: View {
     @ViewBuilder
     private func sheetView(_ shown: PhoneLibrarySheet) -> some View {
         switch shown {
-        case .libraryView:
+        case .libraryView(let offered):
             PhoneChoiceSheet(
                 title: PhoneRowWording.libraryViewLabel,
                 choices: PhoneLibraryChoices.views(
                     in: library,
-                    list: LibraryViewDefinitionStore.shared.list,
+                    list: offered,
                     current: rows.location.view.id,
                     center: LibraryFeedFolders.shared.center
                 ),
                 selected: rows.location.view.id,
-                onChoose: { chooseView($0) }
+                onChoose: { chooseView($0, offeredIn: offered) }
             )
-        case .sort:
-            let sort = library.sortState(at: rows.location)
+        case .sort(let offer):
             PhoneChoiceSheet(
                 title: PhoneLibraryVocabulary.sortTitle,
                 choices: PhoneLibraryChoices.sortChoices(
-                    at: rows.location,
-                    sort: sort,
-                    hasSubfolders: !library.subfoldersOf(rows.location.folderPath).isEmpty
+                    at: offer.location, sort: offer.sort, hasSubfolders: offer.hasSubfolders
                 ),
-                selected: PhoneLibraryChoices.currentSortChoice(at: rows.location, sort: sort),
-                onChoose: { chooseSort($0) }
+                selected: PhoneLibraryChoices.currentSortChoice(at: offer.location, sort: offer.sort),
+                onChoose: { chooseSort($0, offered: offer) }
             )
         case .readingListOptions:
             // Each choice is saved as it is made; Done closes the sheet.
@@ -754,14 +751,23 @@ struct PhoneLibraryView: View {
 
     /// Shows the view `id` in place, at its top. Nothing is said: focus
     /// returns to Library view, which reads the new value.
-    private func chooseView(_ id: LibraryViewID) {
-        guard let view = LibraryViewDefinitionStore.shared.list.view(id) else { return }
+    private func chooseView(_ id: LibraryViewID, offeredIn list: LibraryViewDefinitionList) {
+        guard let view = PhoneLibraryChoices.resolve(
+            id, offeredIn: list, now: LibraryViewDefinitionStore.shared.list, current: rows.location.view.id, library: library
+        ) else {
+            sayAfterSheet = PhoneLibraryEditWording.changed
+            return
+        }
         rows.show(LibraryLocation(view: view, folderPath: ""))
     }
 
     /// Makes the sort choice through the Mac's one path, lists the books in
     /// the new order, and says the Mac's words once the sheet has closed.
-    private func chooseSort(_ choice: PhoneLibraryChoices.SortChoice) {
+    private func chooseSort(_ choice: PhoneLibraryChoices.SortChoice, offered: PhoneLibraryChoices.SortOffer) {
+        guard offered.permits(choice, at: rows.location, in: library) else {
+            sayAfterSheet = PhoneLibraryEditWording.changed
+            return
+        }
         sayAfterSheet = PhoneLibraryChoices.choose(choice, at: rows.location, in: library)
         rows.show(rows.location)
     }

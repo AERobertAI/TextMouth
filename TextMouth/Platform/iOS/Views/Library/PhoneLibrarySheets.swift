@@ -20,9 +20,9 @@ enum PhoneLibraryFolderSheet: Hashable {
 /// A sheet a Library screen presents.
 enum PhoneLibrarySheet: Identifiable {
     /// Library view's choices.
-    case libraryView
+    case libraryView(LibraryViewDefinitionList)
     /// Sort's choices.
-    case sort
+    case sort(PhoneLibraryChoices.SortOffer)
     /// The Reading List's options (FR88).
     case readingListOptions
     /// The Book Info sheet of the book with this ID.

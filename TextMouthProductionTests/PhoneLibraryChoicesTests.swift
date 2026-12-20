@@ -235,3 +235,47 @@ extension PhoneLibraryChoicesTests {
         XCTAssertTrue(episode.label.hasPrefix("Interview, The,"), episode.label)
     }
 }
+
+extension PhoneLibraryChoicesTests {
+    /// The Feeds view and a custom view listing only feeds offer the
+    /// Mac's single order, with no direction or book-specific actions.
+    func testFeedsOnlyOfferTitleAndSayFeeds() throws {
+        let draft = LibraryViewEditorModel()
+        draft.lists = [.feeds]
+        let library = PhoneLibraryFixture.model(books: [])
+        let feeds = try XCTUnwrap(LibraryViewDefinition.shipped(LibraryViewID.feeds))
+        for view in [feeds, draft.definition()] {
+            let location = LibraryLocation(view: view, folderPath: "")
+            let sort = library.sortState(at: location)
+            let choices = PhoneLibraryChoices.sortChoices(at: location, sort: sort, hasSubfolders: true)
+            XCTAssertEqual(choices.map(\.id), [.feedsOrder])
+            XCTAssertEqual(choices.first?.hint, "Feeds are always listed by title")
+            XCTAssertEqual(PhoneLibraryChoices.currentSortChoice(at: location, sort: sort), .feedsOrder)
+            XCTAssertEqual(PhoneLibraryChoices.sortLabel(at: location, sort: sort), "Sort feeds by Title")
+            XCTAssertEqual(PhoneLibraryChoices.choose(.feedsOrder, at: location, in: library), "Feeds are listed by title")
+            XCTAssertFalse(PhoneLibraryChoices.SortOffer(at: location, in: library).permits(.field(.author), at: location, in: library))
+        }
+    }
+
+    /// A picker cannot reopen a newly hidden view or save a sort into
+    /// another view or a replacement folder at the old path.
+    func testStaleLibraryViewAndSortChoicesAreRefused() throws {
+        let folder = BookFolder(name: "Books")
+        let library = PhoneLibraryFixture.model(books: [], folders: [folder])
+        let before = LibraryViewDefinitionList.shipped
+        var list = before
+        let id = LibraryViewID.category(.allItems)
+        let folders = LibraryViewID.category(.folders)
+        XCTAssertNotNil(PhoneLibraryChoices.resolve(id, offeredIn: before, now: list, current: folders, library: library))
+        XCTAssertTrue(list.setVisibility(.hidden, of: id))
+        XCTAssertNil(PhoneLibraryChoices.resolve(id, offeredIn: before, now: list, current: folders, library: library))
+        let target = LibraryLocation(category: .folders, folderPath: folder.fullPath)
+        let offer = PhoneLibraryChoices.SortOffer(at: target, in: library)
+        XCTAssertTrue(offer.permits(.field(.author), at: target, in: library))
+        XCTAssertFalse(offer.permits(.field(.author), at: LibraryLocation(category: .allItems, folderPath: ""), in: library))
+        library.library.folders = [BookFolder(name: folder.name)]
+        XCTAssertFalse(offer.permits(.field(.author), at: target, in: library))
+        library.library.folders = []
+        XCTAssertFalse(offer.permits(.field(.title), at: target, in: library))
+    }
+}
