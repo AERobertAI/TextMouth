@@ -110,17 +110,20 @@ A window keeps its timer when the book it shows changes in place, as when listen
 A new window that listening goes on to takes the timer once its book has loaded; closing a window stops only its own timer.
 
 ### Showing, setting, and restarting the timer
-<!-- id: reader-showing-setting-restarting-timer; keys: Show Sleep Timer, Restart Sleep Timer, AirPods gesture, MediaGestureDetector, Timer reset, Timer restarted; src: TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Views/Reader/SleepTimerView.swift, TextMouth/Services/MediaGestureDetector.swift, TextMouth/App/MenuCommands.swift -->
+<!-- id: reader-showing-setting-restarting-timer; keys: Show Sleep Timer, Restart Sleep Timer, AirPods gesture, MediaGestureDetector, Timer reset, Timer restarted; src: TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Views/Reader/SleepTimerView.swift, TextMouth/Services/MediaGestureDetector.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/App/MenuCommands.swift -->
 
 Each window's Sleep Timer sheet shows, sets, restarts, and cancels that window's timer, and the sheets of two windows can be open at once.
 Show Sleep Timer and Restart Sleep Timer from the menu or the keyboard act in the window in front.
 Restart Sleep Timer from the AirPods or the media gesture acts on the book you are hearing: the window of the book that is playing or, while none plays, of the book whose window you used last.
 A restart in a window with no timer running starts a timer there, with the duration last started in any window, and VoiceOver says "Timer restarted: 10 minutes."; with a timer running it says "Timer reset." as before.
 
-The gesture is one to eight presses, off until you turn it on: on the Mac in Miscellaneous, on the iPhone under Sleep Timer.
-Sync doesn't carry it.
-Presses before the last do what they always do; the last only restarts the timer, saying "Timer reset." if it runs, or "No previous sleep timer to restart."
-On AirPods three presses are Previous Track, so the starting pattern is nine.
+Turn on Enable restart-timer gesture in Miscellaneous on the Mac or under Sleep Timer on the iPhone.
+Each device keeps its own pattern of one to eight media commands.
+It starts with "Previous track" three times in two seconds.
+If your headphones take three presses for Previous track, that is nine presses.
+The earlier commands work as usual.
+The command that finishes the pattern only restarts the timer.
+If you have never set one, you hear "No previous sleep timer to restart."
 
 ### The custom timer's minutes
 <!-- id: reader-custom-timer-minutes; keys: custom timer, Adjust minutes, stepper, singular minute, accessibility label; src: TextMouth/Views/Reader/SleepTimerView.swift -->

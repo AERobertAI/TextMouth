@@ -274,4 +274,5 @@ The time the Mac sleeps with a book playing is never counted as listening: not i
 ## Restart timer gesture note
 <!-- id: restart-timer-gesture-note; keys: restartTimerGestureEnabled, restartTimerGesturePattern, Restart Sleep Timer, bluetooth, media gesture, Miscellaneous tab; src: TextMouth/Views/Settings/MiscellaneousSettingsView.swift -->
 
-The Miscellaneous tab's note under the restart timer gesture names the action that does the same from the keyboard as the Shortcuts tab names it: "The keyboard shortcut for the same action is Restart Sleep Timer in the Shortcuts tab; its default is Shift + Command + R."
+The note under the restart gesture in Miscellaneous points to Restart Sleep Timer in the Shortcuts tab.
+Its default is Shift + Command + R.
