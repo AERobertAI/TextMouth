@@ -208,12 +208,12 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         model.isScreenCovered = { false }
         // VoiceOver is cut off in the first words it is given, and says the next to their end.
         var isCutOff = true
-        model.whenDoneSaying = { _, ended in
+        model.importResults = AnnouncementResults(reports: { true }, playing: { false }, wait: { _, ended in
             let isWhole = !isCutOff
             isCutOff = false
             DispatchQueue.main.async { ended(isWhole) }
             return true
-        }
+        })
         let locked = try protectedCopy("Receipts", password: "first-pass")
         XCTAssertTrue(model.askForPasswordsBeforeImporting([locked]) {})
         XCTAssertTrue(heard.isEmpty, "the field names the question as VoiceOver lands on it")

@@ -272,10 +272,6 @@ struct ImportEndWords: Equatable {
     var isToldInLibrary = false
     /// Only this folder question can stand in for a short archive's words.
     var folderQuestion: ImportDecision.ID?
-    /// How often it may still be said. An iPhone says it again when VoiceOver
-    /// was cut off in it (`LibraryViewModel.say(_:)`), but not forever to a
-    /// listener who moves on each time.
-    var sayingsLeft = 3
 }
 
 extension [ImportEndWords] {
@@ -309,24 +305,18 @@ struct ImportWordsToTell {
     /// What waits, in the order it arose.
     private var left: [ImportEndWords] = []
 
+    /// A question or leaving the app interrupted a result. Keep the
+    /// unsaid part and its remaining tries until the next arrival.
+    var resume: AnnouncementResults.Work?
+
     /// Whether nothing is left to tell.
-    var isEmpty: Bool { left.isEmpty }
+    var isEmpty: Bool { left.isEmpty && resume == nil }
 
     /// Adds the end of an import, such as "Finished importing “Dune.epub”.",
     /// or what else the listener needs to hear of one, such as where Replace
     /// Existing kept the old copy's text.
     mutating func add(_ words: ImportEndWords) {
         left.append(words)
-    }
-
-    /// Puts back `told`, which VoiceOver was cut off in, in front of the
-    /// rest, but for what has been said as often as it may be.
-    mutating func putBack(_ told: [ImportEndWords]) {
-        left = told.compactMap { words in
-            var again = words
-            again.sayingsLeft -= 1
-            return again.sayingsLeft > 0 ? again : nil
-        } + left
     }
 
     /// Restore the original counts for a question Cancel withdrew (B116).
@@ -415,10 +405,8 @@ final class ImportProgress: ObservableObject {
 
     /// How urgent what an import says unasked is: it waits for VoiceOver's
     /// own speech, and for what was said before it, and never cuts into
-    /// either (the engineering review's F18). Medium does that on the Mac.
-    /// On the phone only low does: iOS speaks medium words over the speech
-    /// under way (`VoiceOverAnnouncer.postThroughAccessibility`), so two
-    /// posted together would leave only the second heard (B85).
+    /// either (the engineering review's F18). Keep B85's explicit low
+    /// priority on the phone. Medium now also queues there.
     #if os(iOS)
     private static let unaskedPriority = NSAccessibilityPriorityLevel.low
     #else

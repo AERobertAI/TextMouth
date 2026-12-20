@@ -219,6 +219,14 @@ final class PhoneFeedsHubTests: XCTestCase {
     /// words, through the phone's announcer, after its own speech. An exporter closed with nothing saved says nothing,
     /// and one that fails says why in an alert, which speaks for itself.
     func testWhatAnExportSaysGoesThroughThePhonesAnnouncer() {
+        let original = VoiceOverAnnouncer.results
+        var finish: (@MainActor (Bool) -> Void)?
+        VoiceOverAnnouncer.results = AnnouncementResults(
+            reports: { true }, playing: { false },
+            wait: { _, done in finish = done; return true },
+            settle: { $0() }
+        )
+        defer { VoiceOverAnnouncer.results = original }
         let hub = PhoneFeedsHub(presenter: LibraryFeedsPresenter())
         let context = hub.context(in: library(folders: []))
         let previous = PhoneAnnouncer.schedule
@@ -233,7 +241,7 @@ final class PhoneFeedsHubTests: XCTestCase {
 
         hub.presenter.opmlExportEnded(.success(URL(fileURLWithPath: "/Files/My feeds.opml")), export, in: context)
         let said = Array(VoiceOverAnnouncer.recordedAnnouncements.dropFirst(before))
-        XCTAssertEqual(said.map(\.message), [FeedWording.exported(count: 2, fileName: "My feeds.opml", unsubscribedCount: 1)])
+        XCTAssertEqual(said.count, 1)
         XCTAssertEqual(said.first?.priority, .low, "the export's words interrupted VoiceOver")
         XCTAssertNil(hub.presenter.notice)
 
@@ -242,6 +250,15 @@ final class PhoneFeedsHubTests: XCTestCase {
         XCTAssertEqual(hub.presenter.notice?.title, FeedWording.exportFailedTitle)
         XCTAssertEqual(hub.presenter.notice?.message, FeedWording.exportFailed(failure.localizedDescription))
         XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.count, before + 1, "the alert's words were announced too")
+        finish?(false)
+        XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.count, before + 2, "the export never retried")
+        XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.last, said.first)
+        finish?(true)
+        let heard = VoiceOverAnnouncer.recordedAnnouncements.dropFirst(before + 1)
+        XCTAssertEqual(heard.map(\.message).joined(separator: " "), FeedWording.exported(
+            count: 2, fileName: "My feeds.opml", unsubscribedCount: 1
+        ))
+        XCTAssertTrue(heard.allSatisfy { $0.priority == .low })
     }
 
     // MARK: - Move to Library…'s Sheet (Phase F4)

@@ -50,6 +50,7 @@ final class PhoneFeedsHub {
         // The phone has one window, so the Mac's "from the window it was chosen in" is nothing: what a command says is
         // queued after VoiceOver's own speech about the change, as the Library's other announcements are.
         presenter.announce = { message, _ in PhoneAnnouncer.say(message) }
+        presenter.resultAfterClosing = { PhoneAnnouncer.sayResult($0) }
     }
 
     // MARK: - Hearing the Downloads End
@@ -174,7 +175,7 @@ final class PhoneFeedsHub {
     ///   the row focus lands on is read first and never cuts the sentence off. A cancelled sheet says nothing.
     func moveToLibrarySheetClosed() {
         moveToLibrarySheetClosings.send(afterMoveToLibrary.pending != nil)
-        afterMoveToLibrary.sheetDidClose { PhoneAnnouncer.say($0) }
+        afterMoveToLibrary.sheetDidClose { PhoneAnnouncer.sayResult($0) }
     }
 
     // MARK: - Every Feed

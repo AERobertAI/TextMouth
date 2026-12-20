@@ -455,7 +455,7 @@ final class PhoneReaderModel {
         playUnlessUnderWay(reader)
         invalidate()
         let reset = VoiceOverAnnouncement(
-            message: SleepTimerView.resetAnnouncement(status: reader.sleepTimerService.spokenStatus), priority: .medium
+            message: SleepTimerView.resetAnnouncement(status: reader.sleepTimerService.spokenStatus), priority: .high
         )
         announceLater([reset] + said)
     }
@@ -651,7 +651,7 @@ final class PhoneReaderModel {
         }
         invalidate()
         let shown = settings.bookContentMode.shown(forAudiobook: reader.isAudioBook)
-        announceLater([VoiceOverAnnouncement(message: BookContentWording.value(for: shown), priority: .medium)])
+        announceLater([VoiceOverAnnouncement(message: BookContentWording.value(for: shown), priority: .high)])
     }
 
     /// Go to Spoken Passage, from the Book Actions menu (FR78): the Mac's
@@ -693,7 +693,7 @@ final class PhoneReaderModel {
         if reader.isLoading {
             announceLater([VoiceOverAnnouncement(
                 message: PhoneReaderVocabulary.loading(reader.book.title),
-                priority: .medium
+                priority: .high
             )])
         } else if reader.isAudioBook {
             answer {

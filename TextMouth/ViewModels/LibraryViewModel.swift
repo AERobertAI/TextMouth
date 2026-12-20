@@ -300,14 +300,10 @@ final class LibraryViewModel: ObservableObject {
     var watchesPhoneImportSheet = !TextMouthRuntime.current.hostsTestBundle
     /// Whether `waitForCoverToGo()` is to look again.
     private var looksForCoverToGo = false
-    /// Waits for VoiceOver to be done with the words it was given last, where
-    /// it tells (`VoiceOverAnnouncer.whenDone(saying:_:)`); a test tells.
-    var whenDoneSaying: @MainActor (String, @escaping @MainActor (_ isWhole: Bool) -> Void) -> Bool = {
-        VoiceOverAnnouncer.whenDone(saying: $0, $1)
-    }
-    /// Whether VoiceOver is saying words of an import now, as far as it tells
-    /// (`say(_:)`).
-    private var isSayingWords = false
+    /// Imports share the screen's queue. A test can supply its own voice.
+    var importResults = VoiceOverAnnouncer.results
+    /// Hold later imports for a single summary until the active one ends.
+    private var sayingImport: String?
 
     /// The phone records what an archive brought in as its books are in,
     /// before any question about them, and retires the report (nil) once
@@ -924,7 +920,11 @@ final class LibraryViewModel: ObservableObject {
     /// goes VoiceOver moves, which cuts off words, and words would cut off
     /// what it reads there.
     private var wordsWait: Bool {
-        if isSayingWords { return true }
+        sayingImport != nil || importsAreCovered
+    }
+
+    /// Check this again before each post, including after another result.
+    private var importsAreCovered: Bool {
         switch listenerPlace() {
         case .away: return true
         case .library: return isImportAsking || isAlertUp
@@ -938,6 +938,7 @@ final class LibraryViewModel: ObservableObject {
     /// question closes its sheet or brings the next, and either would cut off
     /// words said with the press (B85), as an alert would.
     func tellOfImport(_ sentence: String) {
+        guard sayingImport != sentence else { return }
         let words = ImportEndWords(sentence: sentence)
         if wordsWait {
             importWordsToTell.add(words)
@@ -956,11 +957,10 @@ final class LibraryViewModel: ObservableObject {
     /// the words then wait for: the sheet that comes up for them would cut
     /// off words said before it (B85).
     func tellEnd(_ end: ImportEndWords?, isToldOtherwise: Bool = false) {
-        guard var end else { return }
+        guard let end, end.sentence != sayingImport else { return }
         let isNeeded = !(isToldOtherwise && end.isOneBook)
         if end.isSaidAtOnce, !wordsWait {
-            if !isNeeded { end.sayingsLeft = 1 }
-            say([end])
+            say([end], retries: isNeeded)
         } else if isNeeded {
             importWordsToTell.add(end)
             // With no import left, as after a package's move to its folder,
@@ -971,42 +971,32 @@ final class LibraryViewModel: ObservableObject {
 
     /// Says what imports have left to tell, unless it must wait.
     private func tellWhatImportsLeft() {
-        guard !wordsWait else { return }
-        say(importWordsToTell.take(inLibrary: listenerPlace() == .library))
+        guard !importsAreCovered else { return }
+        if let resume = importWordsToTell.resume {
+            importWordsToTell.resume = nil
+            resume()
+        } else if sayingImport == nil {
+            say(importWordsToTell.take(inLibrary: listenerPlace() == .library))
+        }
     }
 
-    /// Has VoiceOver say `told` as one announcement and, where it tells, waits
-    /// until it has, then brings what was left meanwhile. Words it was cut off
-    /// in go back in front of that, and are said again with it.
-    ///
-    /// An iPhone's VoiceOver lands anew on the screen as TextMouth opens and
-    /// as a sheet closes, at no set time: it cut off everything said of an
-    /// archive that another app sent, and all but the first second of what
-    /// was said after Keep Both, 0.6 seconds after its sheet had closed
-    /// (measured on iOS 27.2, B85). A listener who moves on cuts words off
-    /// too, and should hear them after what they moved to, since unasked
-    /// words wait for VoiceOver's own speech.
-    private func say(_ told: [ImportEndWords]) {
+    /// Keep B85's grouping of waiting imports. An interrupted sentence
+    /// finishes separately before the next group, so an interruption in
+    /// the next group can never replay a result already heard.
+    private func say(_ told: [ImportEndWords], retries: Bool = true) {
         guard let words = told.announcement else { return }
-        // Install the observer before posting. A finish notice can
-        // arrive during the post, including an immediate interruption.
-        isSayingWords = true
-        let waits = whenDoneSaying(words) { [weak self] isWhole in
-            guard let self else { return }
-            if !isWhole { importWordsToTell.putBack(told) }
-            // Keep new arrivals behind words already waiting during the
-            // pause before retrying. Otherwise a stream can starve them.
-            guard !importWordsToTell.isEmpty else {
-                isSayingWords = false
-                return
-            }
-            VoiceOverAnnouncer.afterSheetCloses { [weak self] in
-                self?.isSayingWords = false
-                self?.bringWhatWaits()
-            }
-        }
-        if !waits { isSayingWords = false }
-        ImportProgress.announceUnasked(words)
+        sayingImport = words
+        importResults.say(
+            words, retries: retries,
+            isCurrent: { [weak self] in self?.importsAreCovered == false },
+            hold: { [weak self] resume in self?.importWordsToTell.resume = resume },
+            finished: { [weak self] in
+                guard let self else { return }
+                sayingImport = nil
+                if !importWordsToTell.isEmpty { bringWhatWaitsOnceClosed() }
+            },
+            post: ImportProgress.announceUnasked
+        )
     }
 
     // MARK: - Book Update Helpers

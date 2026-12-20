@@ -541,7 +541,7 @@ extension LibraryFeedsPresenter {
         switch result {
         case .success(let url):
             let said = FeedWording.exported(count: export.count, fileName: url.lastPathComponent, unsubscribedCount: export.unsubscribedCount)
-            announce(said, context.window)
+            announceResult(said, from: context.window)
         case .failure(let error):
             guard !error.isUserCancellation else { return }
             notice = FeedNotice(title: FeedWording.exportFailedTitle, message: FeedWording.exportFailed(error.localizedDescription))

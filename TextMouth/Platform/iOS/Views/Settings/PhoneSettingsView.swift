@@ -684,7 +684,7 @@ struct PhoneSettingsView: View {
         interfaceTextExport = nil
         switch outcome {
         case .exported(let fileName):
-            VoiceOverAnnouncer.announce(InterfaceTextOverridesWording.exported(fileName: fileName))
+            VoiceOverAnnouncer.announceAfterSheetCloses(InterfaceTextOverridesWording.exported(fileName: fileName), from: nil)
         case .cancelled:
             break
         case .failed(let reason):

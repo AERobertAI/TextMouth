@@ -351,7 +351,7 @@ private enum PhoneBookInfoSave {
     @MainActor
     static func say(_ saved: String) {
         DispatchQueue.main.asyncAfter(deadline: .now() + VoiceOverAnnouncer.afterSheetDelay) {
-            PhoneAnnouncer.say(saved)
+            PhoneAnnouncer.sayResult(saved)
         }
     }
 }

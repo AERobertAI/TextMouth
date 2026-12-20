@@ -238,7 +238,9 @@ extension ReaderViewModel {
             // said once focus has settled, as the Mac says it.
             let sentence = Self.bookmarkNotAddedAnnouncement(bookTitle: book.title)
             VoiceOverAnnouncer.afterSheetCloses { [weak self] in
-                self?.announceToVoiceOver(sentence)
+                VoiceOverAnnouncer.results.say(sentence, isCurrent: { [weak self] in
+                    self?.hasClosed == false && ListenerPlace.current != .away
+                }, post: { [weak self] in self?.announceToVoiceOverWhenQuiet($0) })
             }
         }
         return added

@@ -573,7 +573,13 @@ struct PhoneReaderView: View {
         if session.reader?.cloudPhase == nil {
             await PhoneReaderArrival().run(heldBack: { session.reader?.unlockPrompt != nil })
         }
-        PhoneAnnouncer.say(snapshot.title)
+        // Reopening announces its title only here. Don't repeat the
+        // previous book's name over a new reader or the Library.
+        guard !Task.isCancelled else { return }
+        PhoneAnnouncer.sayResult(snapshot.title) { [weak session] in
+            session?.snapshot?.bookID == snapshot.bookID && session?.snapshot?.title == snapshot.title
+                && TextMouthAppDelegate.model.path.last == .reader
+        }
         guard session.snapshot?.isLoading == true, session.reader?.cloudPhase == nil else { return }
         try? await Task.sleep(for: .seconds(5))
         // Leaving the screen cancels this task, and `try?` swallows the

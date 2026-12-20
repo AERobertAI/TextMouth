@@ -164,6 +164,7 @@ final class PhoneReaderModelTests: XCTestCase {
         let status = reader.sleepTimerService.spokenStatus
         XCTAssertTrue(status.hasSuffix("remaining"), status)
         XCTAssertEqual(posted.map(\.message), ["Timer reset: \(status)."])
+        XCTAssertEqual(posted.map(\.priority), [.high])
         XCTAssertEqual(delays, [PhoneAnnouncer.delay])
     }
 
@@ -410,6 +411,7 @@ final class PhoneReaderModelTests: XCTestCase {
             XCTAssertEqual(model.description(of: .showTextAs)?.value, words)
         }
         XCTAssertEqual(posted.map(\.message), expected.map { $0.1 })
+        XCTAssertEqual(posted.map(\.priority), [.high, .high, .high])
         XCTAssertEqual(delays, Array(repeating: PhoneAnnouncer.delay, count: 3))
         XCTAssertEqual(engagements, 0, "changing how the text is shown is not reading the book")
     }
@@ -634,6 +636,7 @@ final class PhoneReaderModelTests: XCTestCase {
 
         XCTAssertFalse(model.openSearch())
         XCTAssertEqual(posted.map(\.message), ["Loading Weather Notes"])
+        XCTAssertEqual(posted.map(\.priority), [.high])
         XCTAssertEqual(delays, [PhoneAnnouncer.delay], "The words didn't wait for the activation's own sounds")
     }
 
