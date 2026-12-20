@@ -70,6 +70,13 @@ package enum BookParser {
                 markdown: text, title: url.deletingPathExtension().lastPathComponent,
                 usesTableCommas: TableExtraction.current != nil
             )
+        case .webVTT, .subRip:
+            let caption = try TimedTextReader.bookMarkdown(at: url, format: format, policy: encodingPolicy)
+            let parsed = try MarkdownDocParser.parse(markdown: caption.markdown, title: url.deletingPathExtension().lastPathComponent)
+            return DocumentContent(
+                title: parsed.title, author: parsed.author, chapters: parsed.chapters,
+                contentIndex: parsed.contentIndex.replacingFormat(format)
+            )
         case .txt:
             let text = try TextFileDecoder.readText(at: url, format: format, policy: encodingPolicy)
             return PlainTextParser.parse(text: text, title: url.deletingPathExtension().lastPathComponent)

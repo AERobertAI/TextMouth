@@ -45,6 +45,17 @@ package enum TimedTextReader {
 /// Reading a caption file on its own. Attached transcripts retain every cue
 /// and its times, including repeated lines needed to follow the audio.
 extension TimedTextReader {
+    /// Read once for either the cache or the direct reader. A line that
+    /// looks like a heading, link or chapter marker is still spoken text.
+    package static func bookMarkdown(
+        at url: URL, format: BookFormat, policy: TextFileDecoder.EncodingPolicy
+    ) throws -> (markdown: String, guessedEncoding: String?) {
+        guard let captions = format.captionFormat else { throw FileImportError.unsupportedFormat(url.pathExtension) }
+        let decoded = try TextFileDecoder.readDecodedText(at: url, format: format, policy: policy)
+        let paragraphs = try bookParagraphs(decoded.text, as: captions)
+        return (paragraphs.map(MarkdownLiteral.escaped).joined(separator: "\n\n"), decoded.guessedEncodingIdentifier)
+    }
+
     /// Use the normal cue readers after the book's decoder has chosen an encoding.
     /// Keep line boundaries just long enough to distinguish a rolling display
     /// from two adjacent speakers saying the same words.

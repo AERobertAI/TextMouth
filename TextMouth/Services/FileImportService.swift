@@ -267,7 +267,7 @@ struct ImportedFileMetadata {
         case .epub, .docx, .rtf, .rtfd, .doc, .odt, .wordml, .braille, .pdf, .daisy, .audio, .mobi, .kfx, .comic,
              .spreadsheet: return true
         case .slides: return true
-        case .txt, .markdown, .html, .webarchive, .ssml, .picture, .csv: return false
+        case .txt, .webVTT, .subRip, .markdown, .html, .webarchive, .ssml, .picture, .csv: return false
         // A Pages, Keynote, or Numbers document names no title or author
         // that this reader reads.
         case .iworkPages, .iworkKeynote, .iworkNumbers: return false
@@ -442,7 +442,7 @@ struct ImportedFileMetadata {
             if !tags.album.isEmpty { metadata.audioAlbum = tags.album }
             if !tags.genre.isEmpty { metadata.audioGenre = tags.genre }
             if !tags.year.isEmpty { metadata.audioYear = tags.year }
-        case .txt, .markdown, .html, .webarchive, .ssml, .picture, .csv,
+        case .txt, .webVTT, .subRip, .markdown, .html, .webarchive, .ssml, .picture, .csv,
              .iworkPages, .iworkKeynote, .iworkNumbers:
             break
         }
@@ -1189,6 +1189,7 @@ enum FileImportService {
             }
 
             try run.begin(.readingSource)
+            try checkCaptionSize(at: sourceURL, format: format)
             let package = try daisyPackage(of: sourceURL, format: format)
             let hash = try checksum ?? importHash(of: sourceURL, package: package)
             // A braille book's table and braille file characters, decided
@@ -1425,7 +1426,20 @@ enum FileImportService {
     /// - Throws: when the source cannot be read, or is a folder that is not
     ///   one DAISY book.
     static func importHash(of source: URL) throws -> String {
-        try importHash(of: source, package: daisyPackage(of: source, format: BookFormat.detect(from: source)))
+        let format = BookFormat.detect(from: source)
+        try checkCaptionSize(at: source, format: format)
+        return try importHash(of: source, package: daisyPackage(of: source, format: format))
+    }
+
+    /// Reject oversized captions before hashing or staging, including in
+    /// batches. TextFileDecoder checks again when it reads the actual bytes.
+    private static func checkCaptionSize(at url: URL, format: BookFormat?) throws {
+        guard let caption = format?.captionFormat else { return }
+        let values = try url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
+        guard values.isRegularFile == true else { throw TimedTextError.notTimedText(caption) }
+        if let size = values.fileSize, size > TimedTextLimits.localFileBytes {
+            throw TimedTextError.tooLarge(byteLimit: TimedTextLimits.localFileBytes)
+        }
     }
 
     /// The checksum a book imported from `source` is known by, when
@@ -2150,7 +2164,7 @@ enum FileImportService {
     /// none. A slide deck (FMT33, FMT36) with no slide to read, an empty
     /// deck or one whose slides are all hidden, is refused the same way.
     private static let formatsRefusedWhenBlank: Set<BookFormat> = [
-        .txt, .markdown, .html, .webarchive, .ssml, .rtf, .rtfd, .doc, .docx, .odt, .wordml, .braille,
+        .txt, .webVTT, .subRip, .markdown, .html, .webarchive, .ssml, .rtf, .rtfd, .doc, .docx, .odt, .wordml, .braille,
         .slides,
         .spreadsheet, .csv,
     ]

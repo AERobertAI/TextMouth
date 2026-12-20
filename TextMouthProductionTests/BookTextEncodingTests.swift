@@ -179,6 +179,8 @@ final class BookTextEncodingTests: XCTestCase {
         let cases: [(format: BookFormat, fileName: String, encoding: String?)] = [
             (.txt, "Ledger.txt", "windows-1251"),
             (.markdown, "Ledger.md", "windows-1251"),
+            (.webVTT, "Ledger.vtt", "windows-1251"),
+            (.subRip, "Ledger.srt", "windows-1251"),
             (.epub, "Ledger.epub", nil),
         ]
         for (format, fileName, expected) in cases {
@@ -197,11 +199,11 @@ final class BookTextEncodingTests: XCTestCase {
 
     // MARK: - Formats
 
-    /// Only plain text, Markdown, HTML, and delimited text (FMT15) go
+    /// Plain text, captions, Markdown, HTML, and delimited text go
     /// through the text file decoder and so have an encoding to guess.
-    func testOnlyPlainTextMarkdownHTMLAndDelimitedTextUseTheTextFileDecoder() {
+    func testFormatsUsingTheTextFileDecoder() {
         XCTAssertEqual(
-            Set(BookFormat.allCases.filter(\.usesTextFileDecoder)), [.txt, .markdown, .html, .csv]
+            Set(BookFormat.allCases.filter(\.usesTextFileDecoder)), [.txt, .webVTT, .subRip, .markdown, .html, .csv]
         )
     }
 
@@ -403,5 +405,87 @@ final class BookTextEncodingTests: XCTestCase {
         XCTAssertFalse(TextEncodingRecord(identifier: nil, source: .chosen).isChosen)
         XCTAssertTrue(TextEncodingRecord.unrecorded.isEmpty)
         XCTAssertFalse(TextEncodingRecord(identifier: nil, source: .automatic).isEmpty)
+    }
+}
+
+extension BookTextEncodingTests {
+    /// A caption book is an editable, indexed text book. Opening its cache,
+    /// parsing the original and reading the package record agree on format.
+    func testCaptionImportsKeepSourceAndLiteralTextThroughReopening() throws {
+        let folder = try makeSandboxDirectory("CaptionBooks")
+        let types: [BookFormat] = [.webVTT, .subRip]
+        for format in types {
+            let captions = try XCTUnwrap(format.captionFormat)
+            let file = folder.appendingPathComponent("Interview." + captions.fileExtension.uppercased())
+            let header = captions == .webVTT ? "WEBVTT\n\n" : "1\n"
+            let source = Data((header + "00:01 --> 00:02\n# Which *one*?\n").utf8)
+            try source.write(to: file)
+            let book = try importedForTest(file).book
+            XCTAssertEqual(book.format, format)
+            XCTAssertEqual(book.format.displayName, captions.name)
+            XCTAssertTrue(book.offersTextEncodingChoice)
+            XCTAssertTrue(BookTextEditSessions.canEditText(of: book, isTranscribed: false))
+            XCTAssertEqual(book.title, "Interview")
+            XCTAssertEqual(try Data(contentsOf: book.bookFileURL), source)
+            XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.format, format)
+            XCTAssertEqual(try decoded(row(of: book)).format, format)
+            XCTAssertEqual(try FileImportService.importHash(of: file), book.md5Hash)
+            let content = try openedContent(of: book)
+            XCTAssertNil(content.transcript)
+            XCTAssertEqual(content.allText, "# Which *one*?")
+            XCTAssertEqual(content.contentIndex.format, format)
+            let direct = try BookParser.parse(url: file, format: format)
+            XCTAssertEqual(direct.allText, content.allText)
+            XCTAssertEqual(direct.contentIndex.format, format)
+
+            // The copy in the package, not the outside source, feeds a stale cache.
+            let revised = Data((header + "00:01 --> 00:02\nSecond take.\n").utf8)
+            try revised.write(to: file)
+            XCTAssertNotEqual(try FileImportService.importHash(of: file), book.md5Hash)
+            XCTAssertEqual(try openedContent(of: book).allText, content.allText)
+            try revised.write(to: book.bookFileURL)
+            XCTAssertEqual(try openedContent(of: book).allText, "Second take.")
+        }
+    }
+
+    /// A chosen legacy encoding is applied before reading timing lines, also
+    /// when regenerating content.md. The last byte is Cyrillic in Windows-1251.
+    func testSubRipUsesTheChosenEncodingOnBothReadingPaths() throws {
+        let file = try makeSandboxDirectory("CaptionEncoding").appendingPathComponent("Roll.srt")
+        try (Data("1\r\n00:00:00,000 --> 00:00:01,000\r\n".utf8) + Data([0xC0])).write(to: file)
+        var book = try importedForTest(file).book
+        book.textEncoding = "windows-1251"
+        book.textEncodingSource = .chosen
+        XCTAssertEqual(try MarkdownCacheService.extractedMarkdown(for: book, includesPages: true), "А")
+        XCTAssertEqual(try BookParser.parse(url: file, format: .subRip, encodingPolicy: .chosen("windows-1251")).allText, "А")
+        XCTAssertEqual(try BookParser.parse(url: file, format: .subRip, encodingPolicy: .chosen("windows-1252")).allText, "À")
+    }
+
+    /// An empty book never gets published or loses its original.
+    @MainActor
+    func testCaptionBookWithoutWordsReportsTheReaderReason() throws {
+        let file = try makeSandboxDirectory("NoCaptions").appendingPathComponent("Empty.srt")
+        try Data("1\n00:01 --> 00:02\n".utf8).write(to: file)
+        try assertImportRefused(file, saying: "The SubRip file holds no timed text TextMouth can use.")
+    }
+
+    /// A sparse file tests the boundary before copying. A later read of
+    /// that same path checks the limit independently of the import.
+    func testCaptionSizeLimitAppliesBeforeHashingAndOnReread() throws {
+        let file = try makeSandboxDirectory("LargeCaptions").appendingPathComponent("Notes.vtt")
+        try Data("WEBVTT\n\n00:01 --> 00:02\nYes.\n\n".utf8).write(to: file)
+        let handle = try FileHandle(forWritingTo: file)
+        let limit = TimedTextLimits.localFileBytes
+        try handle.truncate(atOffset: UInt64(limit + 1))
+        try handle.close()
+        XCTAssertThrowsError(try FileImportService.importHash(of: file)) {
+            XCTAssertEqual($0 as? TimedTextError, .tooLarge(byteLimit: limit))
+        }
+        XCTAssertThrowsError(try FileImportService.importFileWithReport(from: file)) {
+            XCTAssertEqual(($0 as? ImportFailure)?.underlying as? TimedTextError, .tooLarge(byteLimit: limit))
+        }
+        XCTAssertThrowsError(try BookParser.parse(url: file, format: .webVTT)) {
+            XCTAssertEqual($0 as? TimedTextError, .tooLarge(byteLimit: limit))
+        }
     }
 }

@@ -314,7 +314,19 @@ package enum TextFileDecoder {
     /// - Throws: the error reading the file, or `TextEncodingError`.
     package static func readDecodedText(at url: URL, format: BookFormat, policy: EncodingPolicy = .fallback) throws -> DecodedText {
         let fileName = url.lastPathComponent
-        let decoded = try decode(Data(contentsOf: url), fileName: fileName, format: format, policy: policy)
+        // The limit also applies to a later re-read and to Text Encoding's
+        // trial reading, even if the file grew after the initial size check.
+        let data: Data
+        if format.captionFormat != nil {
+            let limit = TimedTextLimits.localFileBytes
+            guard let bytes = try SmallTextFile.data(at: url, byteLimit: limit) else {
+                throw TimedTextError.tooLarge(byteLimit: limit)
+            }
+            data = bytes
+        } else {
+            data = try Data(contentsOf: url)
+        }
+        let decoded = try decode(data, fileName: fileName, format: format, policy: policy)
         switch decoded.basis {
         case .fallback:
             logFallback(fileName: fileName, encoding: decoded.encoding)

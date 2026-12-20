@@ -843,6 +843,9 @@ enum MarkdownCacheService {
             let decoded = try TextFileDecoder.readDecodedText(at: url, format: format, policy: encodingPolicy)
             guessedEncoding = decoded.guessedEncodingIdentifier
             markdown = decoded.text
+        case .webVTT, .subRip:
+            let caption = try TimedTextReader.bookMarkdown(at: url, format: format, policy: encodingPolicy)
+            return ExtractedCache(markdown: caption.markdown, guessedEncoding: caption.guessedEncoding)
         case .txt:
             // The same line analysis as the direct parser, written as literal
             // Markdown, so a cached book reads exactly as
