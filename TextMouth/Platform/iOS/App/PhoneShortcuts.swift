@@ -19,7 +19,18 @@ struct PhoneShortcuts {
     let kind: ShortcutWindowKind
     let actions: Set<ShortcutAction>
     let available: () -> Bool
+    var secondarySkip: ((Bool) -> Void)? = nil
     let handler: (ShortcutAction) -> Handler?
+
+    /// A Shift fallback is a second skip only if the primary command works.
+    func run(_ trigger: ShortcutPressDispatcher.Trigger) {
+        guard available(), let run = handler(trigger.action) else { return }
+        if trigger.shiftHeld, trigger.action == .skipForward || trigger.action == .skipBackward {
+            secondarySkip?(trigger.action == .skipForward)
+        } else {
+            run()
+        }
+    }
 
     /// Never advertise a chord reserved here for VoiceOver or Search.
     static func admits(_ key: KeyBinding) -> Bool {
@@ -29,11 +40,17 @@ struct PhoneShortcuts {
 
     /// Keep both counts in the list. Only the UIKit registration deduplicates.
     func entries(_ manager: KeyboardShortcutManager) -> [(ShortcutAction, KeyBinding)] {
+        entries(bindings: manager.bindings, scopes: manager.edits.scopesInForce)
+    }
+
+    /// Let UIKit arbitrate conflicts with text and focus navigation. Library
+    /// letters belong to title typing even when an app-wide edit uses one.
+    func entries(bindings: [ShortcutAction: [KeyBinding]], scopes: [ShortcutAction: ShortcutScope] = [:]) -> [(ShortcutAction, KeyBinding)] {
         ShortcutAction.allCases.filter {
-            actions.contains($0) && manager.scope(of: $0).windowKinds(of: $0).contains(kind)
+            actions.contains($0) && (scopes[$0] ?? $0.defaultScope).windowKinds(of: $0).contains(kind)
         }.flatMap { action in
-            manager.bindingsFor(action).compactMap { key -> (ShortcutAction, KeyBinding)? in
-                guard key.command || key.control || key.option,
+            (bindings[action] ?? []).compactMap { key -> (ShortcutAction, KeyBinding)? in
+                guard kind != .library || key.command || key.control || key.option,
                       Self.admits(key) else { return nil }
                 return (action, key)
             }
@@ -107,7 +124,15 @@ final class PhoneShortcutHost: UIView {
     var commands: [UIKeyCommand] {
         guard let shortcuts else { return [] }
         var seen = Set<KeyBinding>()
-        return shortcuts.entries(Self.manager).compactMap { action, key in
+        let entries = shortcuts.entries(Self.manager)
+        // Register explicit bindings before any implicit Shift variants.
+        let extras = entries.compactMap { action, key -> (ShortcutAction, KeyBinding)? in
+            guard action.takesShiftAlong, !key.shift else { return nil }
+            var extra = key
+            extra.shift = true
+            return (action, extra)
+        }
+        return (entries + extras).compactMap { action, key in
             guard let input = key.phoneInput, seen.insert(key.stroke).inserted else { return nil }
             let command = UIKeyCommand(title: action.title, action: #selector(MagicTapWindow.runShortcut(_:)),
                                        input: input, modifierFlags: key.phoneFlags, propertyList: key.stroke.configText)
@@ -131,7 +156,7 @@ final class PhoneShortcutHost: UIView {
                 scopes: manager.edits.scopesInForce, doublePressTime: { manager.doublePressTime }
             ) { [weak self] trigger in
                 guard let self, acceptsKeys else { return }
-                self.shortcuts?.handler(trigger.action)?()
+                self.shortcuts?.run(trigger)
             }
         }
         guard let dispatcher else { return false }
@@ -242,8 +267,10 @@ extension PhoneShortcuts {
     ]
     static let reader = Set(controls.keys).union([
         .increaseSpeed, .decreaseSpeed, .nextHeading, .previousHeading, .nextBookmark, .previousBookmark,
+        .cycleForwardNavigationUnit, .cycleBackwardNavigationUnit, .whereAmIFull,
         .restartSleepTimer, .copyReadingPosition, .speakInfo, .speakFullInfo, .goToLibrary, .goToSpokenPassage
     ])
+    static let editor = Set(PhoneAudioEditorButtons.commandLists.flatMap(\.actions))
     static let recording: Set<ShortcutAction> = [.recordingRecord, .recordingPauseOrResume, .recordingStop, .recordingAddMarker]
 }
 

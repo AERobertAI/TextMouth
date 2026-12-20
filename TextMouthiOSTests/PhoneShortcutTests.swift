@@ -41,4 +41,42 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertTrue(PhoneShortcuts.admits(KeyBinding(key: "f", control: true)))
         XCTAssertFalse(PhoneShortcutWording.reserved.isEmpty)
     }
+
+    /// Feed real W presses through the shared dispatcher. A disabled button
+    /// and a screen covered between presses must both stay silent.
+    func testReaderPressCountsAndGates() {
+        var heard: [ShortcutAction] = []
+        var visible = true
+        var enabled = true
+        var skips: [Bool] = []
+        let screen = PhoneShortcuts(kind: .reader, actions: PhoneShortcuts.reader, available: { visible },
+                                    secondarySkip: { skips.append($0) }) { action in
+            guard enabled else { return nil }
+            return { heard.append(action) }
+        }
+        let entries = screen.entries(bindings: ShortcutAction.defaultBindings)
+        XCTAssertEqual(entries.filter { $0.1.key == "w" }.map(\.0), [.whereAmI, .whereAmIFull])
+        let dispatcher = ShortcutPressDispatcher(
+            bindings: Dictionary(grouping: entries, by: \.0).mapValues { $0.map(\.1) },
+            doublePressTime: { 0.5 }, perform: screen.run
+        )
+        // The time and window are synthetic. Neither press starts playback.
+        func press(_ key: KeyBinding, _ time: Double) {
+            dispatcher.handle(.init(stroke: key, time: time, window: nil, kind: .reader, textInputIsFocused: false, isRepeat: false))
+        }
+        press(KeyBinding(key: "w"), 1)
+        press(KeyBinding(key: "w"), 1.2)
+        press(KeyBinding(key: "j", shift: true), 2)
+        XCTAssertEqual(skips, [false])
+        XCTAssertEqual(heard, [.whereAmI, .whereAmIFull])
+        enabled = false
+        press(KeyBinding(key: "k"), 3)
+        enabled = true
+        visible = false
+        press(KeyBinding(key: "k"), 4)
+        XCTAssertEqual(heard.count, 2)
+        visible = true
+        press(KeyBinding(key: "k"), 5)
+        XCTAssertEqual(heard.last, .togglePlayback)
+    }
 }

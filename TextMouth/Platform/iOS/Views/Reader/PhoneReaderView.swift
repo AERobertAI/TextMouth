@@ -424,6 +424,10 @@ struct PhoneReaderView: View {
             TextMouthAppDelegate.model.path.last == .reader && sheet == nil && bookmarkToRemove == nil
                 && session.reader?.unlockPrompt == nil && session.reader?.cloudPhase == nil
                 && session.snapshot?.errorAlert == nil && !speechRefusalShows.wrappedValue
+        }, secondarySkip: { forward in
+            guard let reader = session.reader else { return }
+            let unit = model.steps(of: reader, secondary: true).unit(forward: forward)
+            model.perform(.secondSkip(forward: forward, unit: unit))
         }, handler: readerHandler)
     }
 
@@ -437,6 +441,15 @@ struct PhoneReaderView: View {
             return action(for: item)
         }
         switch command {
+        case .whereAmIFull: return { model.whereAmIFullSummary() }
+        case .cycleForwardNavigationUnit, .cycleBackwardNavigationUnit:
+            return {
+                let forward = command == .cycleForwardNavigationUnit
+                let current = model.steps(of: reader).unit(forward: forward)
+                let next = PhoneNavigationUnits.unit(after: current, up: true, in: model.offeredUnits(of: reader))
+                model.choose(next, direction: forward ? .forward : .backward)
+                PhoneAnnouncer.say(model.steps(of: reader).value)
+            }
         case .increaseSpeed, .decreaseSpeed:
             return {
                 model.adjustSpeed(up: command == .increaseSpeed)

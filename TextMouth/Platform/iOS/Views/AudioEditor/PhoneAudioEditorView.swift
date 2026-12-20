@@ -65,7 +65,7 @@ struct PhoneAudioEditorView: View {
         // VoiceOver's escape (the two-finger scrub) is Close.
         .accessibilityAction(.escape) { hub.requestClose() }
         .modifier(PhoneAudioEditorSheets(
-            model: model, hub: hub, keys: screen.keys, sheetClosed: { focus.focusTime(screenChanged: false) }
+            model: model, hub: hub, sheetClosed: { focus.focusTime(screenChanged: false) }
         ))
         // Once, as the screen opens: VoiceOver starts on the time display,
         // as it does in the Mac's window.
@@ -253,85 +253,6 @@ private struct PhoneAudioEditorButtonGroupView: View, Equatable {
     }
 }
 
-// MARK: - A Keyboard's Keys
-
-/// The editor's commands for a hardware keyboard, an iPad's first (FR53,
-/// phase E3): one button for each of the Mac's shortcuts, drawn nowhere and
-/// hidden from VoiceOver, there only so the system gives it its key. Each
-/// runs the command its button on the screen runs. With a sheet or a
-/// question over the screen the keys are off, so a letter typed there is
-/// never a command here.
-///
-/// Nothing here has run on an iPad. Unverified, and on the hand-check list:
-/// that a key reaches its command while VoiceOver's focus is on the time
-/// display, and that Space still activates the focused control when Full
-/// Keyboard Access is on.
-private struct PhoneAudioEditorKeyCommands: View, Equatable {
-    /// The keys and their commands.
-    let keys: [PhoneAudioEditorKey]
-    /// Whether the keys act now.
-    let isOn: Bool
-    /// Runs a key's command.
-    let perform: (ShortcutAction) -> Void
-
-    var body: some View {
-        ZStack {
-            ForEach(keys) { key in
-                if let equivalent = Self.equivalent(of: key.binding) {
-                    // Never drawn or read: there for its key alone.
-                    Button {
-                        perform(key.action)
-                    } label: {
-                        EmptyView()
-                    }
-                    .keyboardShortcut(equivalent, modifiers: Self.modifiers(of: key.binding))
-                }
-            }
-        }
-        .disabled(!isOn)
-        .frame(width: 0, height: 0)
-        .opacity(0)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
-    /// SwiftUI's key for `binding`'s key: the named keys by their names, as
-    /// the shortcut list spells them, and any other key by its one
-    /// character; nil for a key SwiftUI has no name for, which gets no
-    /// command here.
-    static func equivalent(of binding: KeyBinding) -> KeyEquivalent? {
-        switch binding.key {
-        case "space": return .space
-        case "tab": return .tab
-        case "return": return .return
-        case "delete": return .delete
-        case "escape": return .escape
-        case "leftArrow": return .leftArrow
-        case "rightArrow": return .rightArrow
-        case "upArrow": return .upArrow
-        case "downArrow": return .downArrow
-        default:
-            guard binding.key.count == 1, let character = binding.key.first else { return nil }
-            return KeyEquivalent(character)
-        }
-    }
-
-    /// SwiftUI's modifiers for `binding`'s.
-    static func modifiers(of binding: KeyBinding) -> EventModifiers {
-        var modifiers: EventModifiers = []
-        if binding.command { modifiers.insert(.command) }
-        if binding.option { modifiers.insert(.option) }
-        if binding.shift { modifiers.insert(.shift) }
-        if binding.control { modifiers.insert(.control) }
-        return modifiers
-    }
-
-    /// The commands compare by their keys and whether they act.
-    nonisolated static func == (lhs: PhoneAudioEditorKeyCommands, rhs: PhoneAudioEditorKeyCommands) -> Bool {
-        lhs.keys == rhs.keys && lhs.isOn == rhs.isOn
-    }
-}
-
 // MARK: - Sheets and Questions
 
 /// What the editor shows over itself: the Mac's own sheets (a question with
@@ -345,8 +266,6 @@ private struct PhoneAudioEditorSheets: ViewModifier {
     @ObservedObject var model: AudioEditorModel
     /// The hub, which asks about unsaved edits as the editor closes.
     @ObservedObject var hub: PhoneAudioEditorHub
-    /// The keys of a hardware keyboard that run the screen's commands.
-    let keys: [PhoneAudioEditorKey]
     /// Called once a sheet has closed, to send focus back.
     let sheetClosed: () -> Void
 
@@ -358,10 +277,12 @@ private struct PhoneAudioEditorSheets: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background {
-                PhoneAudioEditorKeyCommands(keys: keys, isOn: screenIsInFront) { hub.perform($0) }
-                    .equatable()
-            }
+            .phoneShortcuts(PhoneShortcuts(kind: .audioEditor, actions: PhoneShortcuts.editor, available: {
+                screenIsInFront
+            }) { action in
+                guard model.canPerform(action) else { return nil }
+                return { hub.perform(action) }
+            })
             .sheet(item: $model.sheet, onDismiss: { sheetClosed() }) { sheet in
                 sheetView(sheet)
             }
