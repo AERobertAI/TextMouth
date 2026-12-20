@@ -80,6 +80,8 @@ Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-fe
     On the Mac each is the AppKit expression the code used before (`NSApp.keyWindow`).
     On iOS there is no key or main window to name yet, so those two answer nil, and "active" means in the foreground;
   - `PlatformControlStyles` gives `checkboxToggleStyle()` (a checkbox on the Mac, a switch on iOS) and `radioGroupPickerStyle()` (a radio group on the Mac, an inline list on iOS).
+    Its `ChoicePicker` is the choice of a shared view: a `Picker` on the Mac and a `PhoneChoiceRow` on iOS, whose sheet lists the choices.
+    iOS's own pop-up menu doesn't give VoiceOver's focus back when it closes; the row takes it back, after it has handed over the choice.
 
 ## The five kinds of Mac change
 <!-- id: five-kinds-mac-change; keys: mac-projection, #if os(macOS), typealias, toggleStyle, pickerStyle, equivalences; src: Scripts/ios/mac-projection.py, Makefile, TextMouth/Platform/PlatformTypes.swift, TextMouth/Platform/PlatformApplication.swift, TextMouth/Platform/PlatformControlStyles.swift, TextMouth/Platform/macOS/App/FrontWindowKind.swift, TextMouth/Platform/macOS/Views/Reader/WindowAccessor.swift, TextMouth/Views/AudioEditor/AudioEditorLauncher+Describe.swift, TextMouth/Services/LibrarySessionLease.swift, TextMouth/Services/ReadingStatsService.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Views/ContentView.swift -->

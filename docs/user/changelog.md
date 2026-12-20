@@ -79,6 +79,8 @@ Older versions hide caption books and can undo changes you sync, such as deletin
   The lock screen and AirPods use those steps too.
   For a [second skip](reader-on-iphone.md#what-voiceover-passes-in-order), use a skip button's VoiceOver actions or touch and hold the button.
 - Under Sleep Timer, turn on [Enable restart-timer gesture](reader-media-and-sleep-timer.md#showing-setting-and-restarting-the-timer) to restart the timer from headphones.
+- Choices in Settings, the view editor, Book Information and the audio editor now open as a list.
+  When you choose or cancel, VoiceOver returns to the row you opened.
 - On a [hardware keyboard](settings-shortcuts.md#on-the-iphone), type the start of a title in the Library or press Command-Slash to list the shortcuts the screen offers.
   Change them under Navigation in Settings.
 - To hear the [recording level](recording.md#level-time-and-markers), turn on "Announce level every 10 seconds".
