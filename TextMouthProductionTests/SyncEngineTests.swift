@@ -490,6 +490,33 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertTrue(merge.addedBookIDs.isEmpty)
     }
 
+    /// A receipt that a stop left behind, and an index lost at the next launch, must never remove a book that was
+    /// recovered in between.
+    func testALeftoverReceiptDoesNotOutrankARecovery() async throws {
+        let files = local(try makeSandboxDirectory("sync-removal-leftover"), "a")
+        let book = SyncTestFixtures.book(), kept = SyncTestFixtures.book()
+        let full = SyncTestFixtures.library(books: [book, kept]), without = SyncTestFixtures.library(books: [kept])
+        let first = try SyncEngine(local: files, identity: identity(), now: { Date(timeIntervalSince1970: 100) })
+        try await first.record(library: full, removalIDs: [])
+        try files.removing(book.id, at: Date(timeIntervalSince1970: 200)) {}
+        let receipt = files.root.appendingPathComponent("Removals/\(try XCTUnwrap(files.removalIDs().first).uuidString)")
+        let leftover = try Data(contentsOf: receipt)
+        let second = try SyncEngine(local: files, identity: identity(), now: { Date(timeIntervalSince1970: 300) })
+        try await second.record(library: without, removalIDs: files.removalIDs())
+        try await second.record(library: full, removalIDs: files.removalIDs())
+        let recovered = await second.entry(for: .book(book.id, .presence))
+        XCTAssertEqual(recovered?.value, .bool(true))
+        var edited = full
+        edited.edit(book.id) { $0.title = "Corrected" }
+        try await second.record(library: edited, removalIDs: files.removalIDs())
+
+        try leftover.write(to: receipt)
+        let third = try SyncEngine(local: files, identity: identity(), now: { Date(timeIntervalSince1970: 400) })
+        try await third.record(library: without, removalIDs: files.removalIDs())
+        let presence = await third.entry(for: .book(book.id, .presence))
+        XCTAssertEqual(presence?.value, .bool(true))
+    }
+
     /// While a batch waits for its answer, one book removed later is no part of it, and goes on every device as ever.
     func testOneRemovalIsSentWhileABatchIsHeld() async throws {
         let files = local(try makeSandboxDirectory("sync-removal-beside-held"), "a")

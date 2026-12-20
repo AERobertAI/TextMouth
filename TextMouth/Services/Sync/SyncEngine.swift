@@ -342,7 +342,7 @@ actor SyncEngine {
                 requested[key] = max(requested[key] ?? request.stamp, request.stamp)
                 changes[key] = .null
             }
-            requested = followingOwnEdits(requested)
+            requested = followingOwnEdits(requested, atLaunch: opening)
         }
 
         // A mass removal is not a person's: index recovery or a wrong folder empties the library, or the
@@ -450,12 +450,16 @@ actor SyncEngine {
     /// The stamps of the removals `requested`, each put after all that this device has recorded of its book. A record
     /// that was under way as the person removed a book stamps its edits later than the receipt, and such an edit would
     /// bring the book back on every device. Another device's later change still does.
-    private func followingOwnEdits(_ requested: [SyncKey: SyncStamp]) -> [SyncKey: SyncStamp] {
+    ///
+    /// A receipt found at launch may be one that a stop left behind, older than the recovery of its book. It keeps its
+    /// time then, so it never outranks the later word that the book is here.
+    private func followingOwnEdits(_ requested: [SyncKey: SyncStamp], atLaunch: Bool) -> [SyncKey: SyncStamp] {
         guard !requested.isEmpty else { return requested }
         let deviceID = outbox.device.deviceID
         var stamps = requested
         for (key, entry) in registers.entries where entry.stamp.device == deviceID {
             guard let presence = key.rowPresence, let stamp = stamps[presence], entry.stamp >= stamp else { continue }
+            if atLaunch, let here = registers.entries[presence], here.value != .null, let asked = requested[presence], here.stamp > asked { continue }
             stamps[presence] = entry.stamp.next(by: deviceID)
         }
         return stamps
