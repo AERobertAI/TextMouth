@@ -645,7 +645,7 @@ final class SyncCenterTests: XCTestCase {
         for book in [removed, new] { try await other.recordContent(SyncTestFixtures.content(of: book), for: book.id) }
         _ = try await other.exchange(in: folder)
 
-        world.center.moment(.active)
+        world.center.syncNow()
         await world.center.waitUntilIdle()
         XCTAssertEqual(world.host.lastStart?.books.map(\.id), [removed.id])
         XCTAssertEqual(world.host.lastAdded, [new.id])

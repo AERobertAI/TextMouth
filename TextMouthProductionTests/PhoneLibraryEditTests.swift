@@ -1257,11 +1257,12 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(removed.books.map(\.title), ["Harbor Dues"])
 
         try await world.phone.engine.record(library: Library())
-        onMac.books[0].title = "Harbor Dues, Revised"
-        onMac.books[0].bookmarks[0].label = "The longer note"
+        onMac.edit(book.id) { row in
+            row.title = "Harbor Dues, Revised"
+            for place in row.bookmarks.indices { row.bookmarks[place].label = "The longer note" }
+        }
         try await world.mac.engine.record(library: onMac)
-        // Let the copy come back later by the clock than the Mac's words.
-        try await Task.sleep(for: .milliseconds(5))
+        // Recovered after the Mac wrote, so the old copy is the later record.
         let recovered = try await world.phone.engine.record(library: removed)
         XCTAssertTrue(recovered.returnsBooks)
 
