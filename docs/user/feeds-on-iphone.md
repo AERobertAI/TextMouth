@@ -135,7 +135,7 @@ The section ends with the commands on every feed, which the Mac has in its Libra
 - Tapping a notification opens the feed's folder in the Library, and, for a single item that is still new, opens that item.
   Nothing is posted for a feed whose new items are not yet saved.
 - A refresh you ask for, Refresh All Feeds Now or Check Feed, is answered by VoiceOver as described under Refreshing every feed.
-- At launch, with either switch on, the check waits up to five seconds for sync, so that an episode another device announced isn't announced twice; after that it goes on without it, so a slow sync does not cost the check.
+- At launch, with either switch on, the check waits up to five seconds for sync, so that an episode another device announced isn't announced twice; with TextMouth on the screen it then goes on without the sync, so a slow sync does not cost the check; in the background it waits for the next run.
 
 ## Refreshing every feed
 <!-- id: iphone-feeds-refresh-all; keys: Refresh All Feeds Now, Check Feed, Refreshing all feeds, nothing new, announcement; src: TextMouth/Platform/iOS/Views/Feeds/PhoneFeedCommandRows.swift, TextMouth/Platform/iOS/Services/PhoneFeedsHub.swift, TextMouth/Phone/PhoneFeedAnnouncements.swift, TextMouth/Views/Feeds/FeedCommandRunner.swift -->
