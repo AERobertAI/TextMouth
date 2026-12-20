@@ -489,3 +489,33 @@ extension BookTextEncodingTests {
         }
     }
 }
+
+extension BookTextEncodingTests {
+    /// A header wins over a filename hint. Title-like words inside a cue
+    /// stay in the book. The language survives a package reconstruction.
+    func testCaptionLanguageAndTitleComeFromHeaderThenFileName() throws {
+        let folder = try makeSandboxDirectory("CaptionHeader")
+        let file = folder.appendingPathComponent("Lesson.en.vtt")
+        let text = "WEBVTT\nKind: captions\nLanguage: fr_CA\nTitle: Le reçu\n\n00:00 --> 00:01\nTitle: 3"
+        try Data(text.utf8).write(to: file)
+        let book = try importedForTest(file).book
+        XCTAssertEqual(book.title, "Le reçu")
+        XCTAssertEqual(book.epubLanguage, "fr-CA")
+        XCTAssertEqual(try openedContent(of: book).allText, "Title: 3")
+        XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.language, "fr-CA")
+        let srt = folder.appendingPathComponent("Lesson.en.srt")
+        try Data("1\n00:00 --> 00:01\nReceipt".utf8).write(to: srt)
+        let lesson = try importedForTest(srt).book
+        XCTAssertEqual(lesson.title, "Lesson")
+        XCTAssertEqual(lesson.epubLanguage, "en")
+        let restored = try FileImportService.reconstructedBook(
+            inPackage: lesson.tmbDirectory, marker: RemovedFromLibraryMarker(book: lesson), folderPath: "", dateAdded: Date()
+        )
+        XCTAssertEqual(restored.epubLanguage, "en")
+        let revision = folder.appendingPathComponent("Lesson.02.srt")
+        try Data("Language: ??\n\n00:00 --> 00:01\nReceipt".utf8).write(to: revision)
+        let unnamed = ImportedFileMetadata.read(from: revision, format: .subRip)
+        XCTAssertEqual(unnamed.title, "Lesson.02")
+        XCTAssertNil(unnamed.language)
+    }
+}

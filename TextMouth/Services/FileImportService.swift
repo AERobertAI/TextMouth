@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 import ZIPFoundation
 import TextMouthBase
 import TextMouthParsers
+import TextMouthExport
 import TextMouthArchives
 
 enum TMBPackageImportError: LocalizedError, LogDescribing {
@@ -266,8 +267,8 @@ struct ImportedFileMetadata {
         switch format {
         case .epub, .docx, .rtf, .rtfd, .doc, .odt, .wordml, .braille, .pdf, .daisy, .audio, .mobi, .kfx, .comic,
              .spreadsheet: return true
-        case .slides: return true
-        case .txt, .webVTT, .subRip, .markdown, .html, .webarchive, .ssml, .picture, .csv: return false
+        case .slides, .webVTT, .subRip: return true
+        case .txt, .markdown, .html, .webarchive, .ssml, .picture, .csv: return false
         // A Pages, Keynote, or Numbers document names no title or author
         // that this reader reads.
         case .iworkPages, .iworkKeynote, .iworkNumbers: return false
@@ -278,6 +279,9 @@ struct ImportedFileMetadata {
     var author = Book.unknownAuthor
     /// Everything an EPUB's package document says about the book.
     var epub: EPUBMetadata?
+    /// Caption books can name a language without any EPUB metadata.
+    var captionLanguage: String? = nil
+    var language: String? { captionLanguage ?? epub?.language }
     /// Audio tags, for an audio file.
     var audioAlbum: String?
     var audioGenre: String?
@@ -442,11 +446,49 @@ struct ImportedFileMetadata {
             if !tags.album.isEmpty { metadata.audioAlbum = tags.album }
             if !tags.genre.isEmpty { metadata.audioGenre = tags.genre }
             if !tags.year.isEmpty { metadata.audioYear = tags.year }
-        case .txt, .webVTT, .subRip, .markdown, .html, .webarchive, .ssml, .picture, .csv,
+        case .webVTT, .subRip:
+            metadata.readCaptionHeader(at: url, format: format, usingFileName: fallbackTitle == nil)
+        case .txt, .markdown, .html, .webarchive, .ssml, .picture, .csv,
              .iworkPages, .iworkKeynote, .iworkNumbers:
             break
         }
         return metadata
+    }
+
+    /// A suffix such as .en or .pt-BR is a hint. Do not mistake arbitrary
+    /// initials, a version or a track number for a language.
+    private static let languageCodes = Set(Locale.LanguageCode.isoLanguageCodes.map { $0.identifier.lowercased() })
+
+    /// A caption's leading Title and Language fields take precedence over
+    /// the name. Never scan into cue text or read the whole file for metadata.
+    private mutating func readCaptionHeader(at url: URL, format: BookFormat, usingFileName: Bool) {
+        let stem = url.deletingPathExtension()
+        if let tag = ExportBookDetails.languageTag(stem.pathExtension),
+           let code = tag.split(separator: "-").first, Self.languageCodes.contains(code.lowercased()) {
+            captionLanguage = tag
+            if usingFileName { title = stem.deletingPathExtension().lastPathComponent }
+        }
+        guard (try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
+              let handle = try? FileHandle(forReadingFrom: url) else { return }
+        defer { try? handle.close() }
+        guard let bytes = try? handle.read(upToCount: 4096),
+              let header = try? TextFileDecoder.decode(bytes, fileName: url.lastPathComponent, format: format) else { return }
+        // A final partial line may end in the middle of a field. A valid
+        // header always has a line ending before the first timing line.
+        let lines = header.text.split(separator: "\n", omittingEmptySubsequences: false).dropLast()
+        for line in lines.dropFirst(format == .webVTT ? 1 : 0) {
+            if line.allSatisfy(\.isWhitespace) || line.contains("-->") { break }
+            guard let colon = line.firstIndex(of: ":") else { continue }
+            let value = TimedTextCue.plainText(line[line.index(after: colon)...])
+            switch line[..<colon].lowercased() {
+            case "language":
+                if let tag = ExportBookDetails.languageTag(value) { captionLanguage = tag }
+            case "title" where !value.isEmpty && value.count <= 256:
+                title = value
+            default:
+                break
+            }
+        }
     }
 
     /// The common metadata tags of the audio file at `url`, read through
@@ -1247,7 +1289,7 @@ enum FileImportService {
                 epubPublisher: metadata.epub?.publisher,
                 epubPublicationDate: metadata.epub?.publicationDate,
                 epubISBN: metadata.epub?.isbn,
-                epubLanguage: metadata.epub?.language,
+                epubLanguage: metadata.language,
                 epubIdentifier: metadata.epub?.identifier,
                 epubVersion: metadata.epub?.epubVersion,
                 metadataReaderVersion: ImportedFileMetadata.readerVersion(for: format),
