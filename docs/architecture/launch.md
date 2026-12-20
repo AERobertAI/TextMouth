@@ -66,6 +66,27 @@ The look for a removal marker, which is almost always absent, stops at the first
 An unreadable index skips all of this and enters recovery instead (see [Index-write suspension](state/library-index.md)).
 - Library sync: once the library is loaded, LibraryViewModel hands SyncCenter the library (install(host:dataDirectory:)); with no sync folder set up it does nothing, and otherwise it starts the launch sync ([Library sync](state/library-sync.md)).
 
+## Recently Deleted
+<!-- id: phone-removal-receipts; keys: removing.json, entry.json, deleting.json, recover; src: TextMouth/Services/RecentlyDeleted.swift, TextMouth/ViewModels/RecentlyDeletedBooks.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
+
+Only the phone installs `RecentlyDeletedBooks`.
+Each removal owns a new directory under `RecentlyDeleted`, even for a book removed twice.
+`removing.json` records the book, folder ID, path within the package and deadline before the rename.
+A successful index save for the batch lets the store commit the receipt as `entry.json`.
+A failed save leaves a pending receipt for retry before recovery or erasure.
+Recovery records the return path before moving the package and publishes the same book ID.
+A listed ID blocks recovery even for a shelved feed item, but a matching file hash alone does not.
+The original folder follows its ID through renames, falling back to the root.
+Permanent deletion uses `deleting.json`.
+Erasure runs off the main actor, and automatic expiry waits while the list is open.
+
+## Interrupted removals on the iPhone
+<!-- id: launch-removed-books; keys: Recently Deleted, receipts; src: TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/RecentlyDeleted.swift -->
+
+`migrateOldBooksIfNeeded` reconciles [removal and recovery receipts](#recently-deleted) before adopting unlisted packages.
+It waits for checkpoint repair and a successful index save outside index recovery before finishing the receipts.
+Saving earlier could clear another reader's journal.
+
 ## Background book maintenance
 <!-- id: background-book-maintenance; keys: Books Finished, metadata refresh, text anchors, statistics, hand-edited title, caches; src: TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/RereadJournal.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+TextAnchors.swift, TextMouth/ViewModels/LibraryViewModel+ManifestEdits.swift, TextMouth/Services/BookManifestEditing.swift, TextMouth/Services/ReadingStatsService.swift -->
 

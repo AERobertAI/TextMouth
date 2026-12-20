@@ -18,6 +18,7 @@ Part of [TextMouth's documentation](../../README.md).
 - For a feed's folder, the button says "Feed settings for …" and the row action is Feed Settings.
   Both open [Feed Info](feeds-on-iphone.md#feed-info-and-show-description).
 - If you opened either sheet from the bottom bar, Done can leave VoiceOver on Back (B104).
+- To get a removed book back, choose Recover in [Recently Deleted](settings-storage.md#recently-deleted-on-the-iphone).
 - Before you delete a book, [check what happens on your Mac](syncing-on-iphone.md#saving-space-on-the-iphone).
 - At the top right of a Library screen, after the title, are Search Library, Edit, and Go Forward.
   VoiceOver calls Edit "Enter edit mode", with the hint "Enters edit mode, for selecting several books to move or remove."
@@ -29,9 +30,12 @@ Part of [TextMouth's documentation](../../README.md).
   Folders and feeds can't be checked, and a row offers only its information actions meanwhile.
   The button is then "Exit edit mode", and its value counts: "Edit mode, 2 of 40 books selected".
 - The bottom bar then has Select All (Deselect All once all are checked), the sort button, Move, and Book Actions, whose value is the same count.
-  Book Actions adds to or removes from the Reading List and has Remove.
-  Remove asks first, and says how many books and how many downloads of feed items it removes.
+  Book Actions has the Reading List commands and a command to remove the selection, as in "Remove 2 books from the library".
+  For feed items alone it deletes downloads.
+  For a mixture the question names the books and downloads separately.
+  It always asks first.
   Move opens the folder sheet; episodes and articles stay in their feeds, and VoiceOver says which stayed once the sheet closes.
+  If the destination folder disappears, the move stops.
   Each command says what it did, and refuses with "The library changed.
   Check your selection and try again" when sync changed the books meanwhile.
 - The checks stay while you open a book or Search Library and come back, and when a call arrives.

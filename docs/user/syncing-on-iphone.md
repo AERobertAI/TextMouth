@@ -103,10 +103,10 @@ Remove Download is a row action and a button in Book Information, for a book who
 A refusal is an alert in words, and the iPhone never downloads over cellular data to check a copy: it says the book waits for Wi-Fi.
 Stop Syncing's question counts the books only in iCloud Drive, as the Mac's does.
 
-Delete Permanently in the Remove Book? alert deletes the book and its files from the iPhone.
-With sync off, the alert ends with "Your Mac's library isn't touched."
-With sync on, it ends with "Sync is on, so the book is removed from your Mac's library too."
-With sync on, choosing Delete Everything Permanently under Delete Folder… brings a second question ending with "Sync is on, so what you remove here is also deleted on your other devices."
+Remove sends a book to [Recently Deleted](settings-storage.md#recently-deleted-on-the-iphone) on this iPhone.
+Delete Everything under Delete Folder… keeps the books there too, but the folder and its subfolders are gone for good.
+With sync on, removing a book removes it from your other libraries too, and Recover adds it back.
+For a book only in the cloud, you still need access to its files in the original sync folder.
 
 ## What isn't synced yet on the iPhone
 <!-- id: iphone-not-yet; keys: settings, feeds, text edits, Remove Download; src: TextMouth/Models/Sync/SyncProjection.swift; status: incomplete; issues: FR43 -->

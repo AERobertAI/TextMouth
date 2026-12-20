@@ -158,8 +158,6 @@ Titles as the lists read them (the Leading articles setting): what a leading art
 ## Index-write suspension
 <!-- id: index-write-suspension; keys: unreadable library.json, quarantine, recovery banner, Try Again, Rebuild Library Index, Recovery Options, damaged index; src: TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/LibraryIndexQuarantine.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/Views/Library/LibraryIndexRecoveryViews.swift -->
 
-Index-write suspension: what protects an index that cannot be read.
-
 - Owner: LibraryPersistenceService.
   The flag lives on its save queue, beside the waiting snapshot.
 - Who may write it: load() suspends index writes when library.json exists but cannot be read, after LibraryIndexQuarantine has preserved its bytes as library.json.unreadable- followed by the date and time.
@@ -225,6 +223,8 @@ The on-disk contract (V02): what 0.2.0 writes, pinned so that a change is a deli
   The record alone has movedToLibrary ([Package records](package-records.md)).
   Each assertion's message says what a change forces: an older build's refusal, a re-read of the library, or a re-index.
   What other tests pin already, as the text cache format and the metadata reader's version, is not pinned again.
+
+See [Recently Deleted](../launch.md#recently-deleted) for iPhone removal receipts.
 
 ## Retirement markers
 <!-- id: retirement-markers; keys: tombstone, retired package, orphan adoption, reinstate, braille table, text encoding; src: TextMouth/Models/RemovedFromLibraryMarker.swift, TextMouth/Models/LenientFields.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Packages.swift -->

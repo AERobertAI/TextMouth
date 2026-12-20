@@ -9,6 +9,14 @@ Every version of TextMouth, newest first, and what changed for you in each.
 Update TextMouth on every device together.
 A device that still runs 0.6.9 or an older version goes on undoing what 0.6.10 gets right, such as deleted folders and a book's own voice, and it hides caption books.
 
+### Recover a book or an earlier text on the iPhone
+
+- Removed a book by mistake?
+  Open [Recently Deleted](settings-storage.md#recently-deleted-on-the-iphone) at the end of the Library and choose Recover on the book.
+  In Settings, Removal Behavior lets you choose how long to keep removed books.
+- To get an earlier copy of a book's text, open [Kept Copies](book-information.md#kept-copies-on-the-iphone) in Book Information.
+  You can share a copy, delete it or put editable text back.
+
 ### Sync and a library index that can't be read
 - Sync no longer undoes your choices.
   Deleted folders and books that came back, a book's own voice that was cleared on the device where you chose it, and a Reading List option that went back are fixed, as are changes lost when TextMouth quit in the middle of a sync.
@@ -59,7 +67,7 @@ A device that still runs 0.6.9 or an older version goes on undoing what 0.6.10 g
   The Library sorts, shows and finds titles by it.
 - At the top right of a Library screen, Edit, which VoiceOver calls "Enter edit mode", lets you check several books to move them, put them on the Reading List or take them off, or remove them.
   A book row's Select action starts it with that book checked.
-  Remove says how many books and downloads it removes.
+  If you select both books and feed downloads, the question names each group separately.
 - Go Forward, next to Edit, returns to a folder you went Back from.
 - See [The Library window on the iPhone](library-window.md#on-the-iphone) and [Settings: the Library tab](settings-library.md#on-the-iphone).
 
@@ -75,7 +83,7 @@ A device that still runs 0.6.9 or an older version goes on undoing what 0.6.10 g
 - Settings has a new Storage section after Removal Behavior, with Library Statistics, Library Maintenance and Audio Editing.
 - Find Duplicate Books… finds books with the same file, ISBN, title or author.
   Each group is a heading and each book a switch, whose row says how far you've read that copy.
-  Select the copies you don't want and choose "Delete 2 selected books permanently", or whatever number you selected.
+  Select the copies you don't want and choose "Remove 2 books from the library", with the count you selected.
   It asks first, and says when you've selected every copy of a book, or that sync will delete the books on your other devices too.
 - Redo Text Extraction… reads every text book again and moves your places with their words.
   Its question says how many books you changed with Edit Text, since their text is replaced.

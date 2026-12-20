@@ -3,11 +3,31 @@
 
 Part of [TextMouth's documentation](../../README.md).
 
-Of this tab, the iPhone's Settings has Sync, Removal Behavior with only "Confirm before removing a book", and a Storage section, after Removal Behavior.
+Of this tab, the iPhone's Settings has Sync, Removal Behavior, and a Storage section, after Removal Behavior.
 That section has Library Statistics, Library Maintenance, and Audio Editing.
 Share Logs…, in its About section, stands for the Logs group (see [Library logs](library-logs.md#choosing-where-the-logs-go)).
-Its library stays in the app's own folder, which the Files app doesn't show, and a book it deletes is deleted for good, with no "Move to Trash instead of deleting".
+Its library stays in the app's own folder, which the Files app doesn't show.
 Storage Directory and Import Behavior are not built for it yet, except the switch for originals of converted audio (see Import Behavior, below).
+
+## Recently Deleted on the iPhone
+<!-- id: iphone-recently-deleted; keys: Recover, Keep Removed Books For, Delete Permanently; src: TextMouth/Platform/iOS/Views/Library/PhoneRecentlyDeleted.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Phone/RecentlyDeletedWording.swift, TextMouth/Services/RecentlyDeleted.swift -->
+
+- In Settings under Removal Behavior, Keep Removed Books For starts at 30 days.
+  Choose 7, 30 or 90 days, or Until I Delete Them.
+  A change applies to books you remove from then on.
+- Removed books still take up space.
+  Find Recently Deleted under Library Statistics in Storage, or at the end of the main Library list when there are books to recover and you are outside search and Edit Mode.
+  VoiceOver says how many books and how much space they take.
+- On a book's row, listen for the time left and size.
+  Double tap for a menu, or use VoiceOver's Actions rotor.
+  Recover brings the book back with its reading place, bookmarks and notes, and tells you where it went.
+  If its folder is gone, look at the top level of the Library.
+  A missing file can't be recovered from the book's details alone.
+- Delete Permanently… asks first and can't be undone.
+  More offers Recover All and Delete All Permanently….
+  A damaged entry without the book's details offers only deletion.
+- Removing a feed download frees its space without putting it here.
+  See [Saving space on the iPhone](syncing-on-iphone.md#saving-space-on-the-iphone) for what happens on your other devices.
 
 ## Storage Directory
 <!-- id: storage-directory; keys: data directory, library location, dataDirectoryPath, Status, newer version of TextMouth, library.json, feed index; src: TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift -->
@@ -61,11 +81,11 @@ While sync is on, it also says "Sync is on, so what you remove here is also dele
 On the iPhone, Find Duplicate Books… is in the Storage section of Settings, with the same criteria and the same scan.
 Its list has no pages: each group is a heading, and each book a switch that selects it.
 A book's row says what its row in the Library says: whether it is in the Reading List, new or Now Reading, or in the cloud, and how far you have read it, which tells the copy you are reading from the others.
-Once a book is selected, a button before the groups deletes the selected books ("Delete 2 selected books permanently"), and every book's row has it as an action too.
-It always asks first, and the books are deleted for good; a book that is open closes first.
-If the question warns that no copy of a book would stay, or a sync takes the copy that was to stay while the question is open, answering Yes removes nothing.
-It says "The library changed.
-  Check your selection and try again" and scans again.
+Use the button before the groups or the action on a book's row to remove the selected books.
+The iPhone asks first and puts removed books in [Recently Deleted](#recently-deleted-on-the-iphone).
+If you confirm a warning that you selected every copy in a group, the whole group leaves your library.
+If the groups that would lose every copy change while the question is open, neither app removes anything.
+Check your selection after the new scan.
 After a removal, the list shows the page now holding the group that headed the page you were on.
 Before the first scan, the sheet says "Check the criteria above, then Scan for Duplicates."
 
