@@ -16,16 +16,25 @@ enum PhoneShortcutWording {
 @MainActor
 struct PhoneShortcuts {
     typealias Handler = @MainActor () -> Void
+    /// A second press or a delayed single stays with its original book,
+    /// row and selection. Reusing the same UIView does not imply identity.
+    enum Target: Equatable {
+        case screen
+        case reader(ObjectIdentifier?)
+        case library(PhoneRowID?, Set<UUID>?, Int)
+    }
+
     let kind: ShortcutWindowKind
     let actions: Set<ShortcutAction>
     let available: () -> Bool
+    var target: () -> Target = { .screen }
     var typeTitle: ((String) -> Bool)? = nil
     var secondarySkip: ((Bool) -> Void)? = nil
     let handler: (ShortcutAction) -> Handler?
 
     /// A Shift fallback is a second skip only if the primary command works.
-    func run(_ trigger: ShortcutPressDispatcher.Trigger) {
-        guard available(), let run = handler(trigger.action) else { return }
+    func run(_ trigger: ShortcutPressDispatcher.Trigger, for original: Target) {
+        guard available(), original == target(), actions.contains(trigger.action), let run = handler(trigger.action) else { return }
         if trigger.shiftHeld, trigger.action == .skipForward || trigger.action == .skipBackward {
             secondarySkip?(trigger.action == .skipForward)
         } else {
@@ -109,10 +118,17 @@ struct PhoneShortcuts {
 @MainActor
 final class PhoneShortcutHost: UIView {
     static let manager = KeyboardShortcutManager()
-    var shortcuts: PhoneShortcuts?
+    var shortcuts: PhoneShortcuts? {
+        didSet {
+            // A sheet or alert may open and close inside the double-press interval.
+            if shortcuts?.available() != true { dispatcher = nil }
+        }
+    }
+    var showingList: () -> Bool = { false }
     var showList: PhoneShortcuts.Handler?
     private var dispatcher: ShortcutPressDispatcher?
     private var lastEdits: ShortcutEdits?
+    private var lastTarget: PhoneShortcuts.Target?
 
     /// Keep only weak references in the window. Dismissal releases all handlers.
     override func didMoveToWindow() {
@@ -126,9 +142,10 @@ final class PhoneShortcutHost: UIView {
     var acceptsKeys: Bool {
         guard let window = window as? MagicTapWindow, window.isKeyWindow,
               window.windowScene?.activationState == .foregroundActive,
-              shortcuts?.available() == true, var top = window.rootViewController else { return false }
+              !showingList(), shortcuts?.available() == true, var top = window.rootViewController else { return false }
         while let next = top.presentedViewController { top = next }
-        return !top.isBeingDismissed && isDescendant(of: top.view) && !window.editingText
+        return !top.isBeingPresented && !top.isBeingDismissed && top.transitionCoordinator == nil
+            && isDescendant(of: top.view) && !window.editingText
     }
 
     /// Build the index once per screen and edit, without installing a Mac
@@ -142,23 +159,33 @@ final class PhoneShortcutHost: UIView {
             return true
         }
         guard PhoneShortcuts.admits(key) else { return false }
+        // Letter navigation changes the target at every press. Skip the
+        // shortcut index and abandon any timer aimed at the previous row.
+        if shortcuts.kind == .library && key.isLetterAlone {
+            dispatcher = nil
+            return false
+        }
         // A space joining words in a title wins over the Library's Play.
         if key == KeyBinding(key: "space"), shortcuts.typeTitle?(" ") == true { return true }
         let manager = Self.manager
-        if dispatcher == nil || lastEdits != manager.edits {
+        let original = shortcuts.target()
+        if dispatcher == nil || lastEdits != manager.edits || lastTarget != original {
+            lastTarget = original
             lastEdits = manager.edits
             dispatcher = ShortcutPressDispatcher(
                 bindings: Dictionary(grouping: shortcuts.entries(manager), by: \.0).mapValues { $0.map(\.1) },
                 scopes: manager.edits.scopesInForce, doublePressTime: { manager.doublePressTime }
             ) { [weak self] trigger in
-                guard let self, acceptsKeys else { return }
-                self.shortcuts?.run(trigger)
+                guard let self, acceptsKeys, lastEdits == manager.edits else { return }
+                self.shortcuts?.run(trigger, for: original)
             }
         }
         guard let dispatcher else { return false }
         if dispatcher.index.isKeyEquivalent(key, in: shortcuts.kind) {
             guard let entry = shortcuts.entries(manager).first(where: { $0.1 == key && $0.0.isKeyEquivalent }),
                   let run = shortcuts.handler(entry.0) else { return false }
+            // A menu action can immediately present a different screen.
+            self.dispatcher = nil
             run()
             return true
         }
@@ -182,6 +209,7 @@ extension UIView {
 /// Refresh the closures with SwiftUI's current state, without taking focus.
 private struct PhoneShortcutBridge: UIViewRepresentable {
     let shortcuts: PhoneShortcuts
+    let showingList: () -> Bool
     let show: PhoneShortcuts.Handler
 
     /// The witness has neither content nor interaction.
@@ -194,6 +222,7 @@ private struct PhoneShortcutBridge: UIViewRepresentable {
     /// A new search, question or selection changes what a press may do.
     func updateUIView(_ host: PhoneShortcutHost, context: Context) {
         host.shortcuts = shortcuts
+        host.showingList = showingList
         host.showList = show
     }
 }
@@ -244,7 +273,7 @@ private struct PhoneShortcutModifier: ViewModifier {
 
     /// Background registration leaves the screen's accessibility order alone.
     func body(content: Content) -> some View {
-        content.background(PhoneShortcutBridge(shortcuts: shortcuts) {
+        content.background(PhoneShortcutBridge(shortcuts: shortcuts, showingList: { showing }) {
             guard !showing else { return }
             showing = true
         })

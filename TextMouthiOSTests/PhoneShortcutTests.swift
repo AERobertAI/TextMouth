@@ -108,6 +108,28 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertEqual(builds, 1)
     }
 
+    /// A waiting action cannot transfer to another row, replacement
+    /// list or batch of checked books, even within a single window.
+    func testDelayedCommandKeepsOriginalTarget() {
+        let row = PhoneRowID.book(UUID())
+        var target = PhoneShortcuts.Target.library(row, nil, 1)
+        let original = target
+        var count = 0
+        let screen = PhoneShortcuts(kind: .library, actions: [.showBookInfo], available: { true },
+                                    target: { target }, handler: { _ in { count += 1 } })
+        let trigger = ShortcutPressDispatcher.Trigger(action: .showBookInfo, binding: KeyBinding(key: "i", command: true),
+                                                      shiftHeld: false, window: nil)
+        screen.run(trigger, for: original)
+        XCTAssertEqual(count, 1)
+        target = .library(.book(UUID()), nil, 1)
+        screen.run(trigger, for: original)
+        target = .library(row, [UUID()], 1)
+        screen.run(trigger, for: original)
+        target = .library(row, nil, 2)
+        screen.run(trigger, for: original)
+        XCTAssertEqual(count, 1)
+    }
+
     /// Keep the reader's sheets on their own controls and the Library's
     /// selection commands on the row's rotor. Never dispatch through both.
     func testScreensAndControls() {
@@ -185,7 +207,7 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertEqual(entries.filter { $0.1.key == "w" }.map(\.0), [.whereAmI, .whereAmIFull])
         let dispatcher = ShortcutPressDispatcher(
             bindings: Dictionary(grouping: entries, by: \.0).mapValues { $0.map(\.1) },
-            doublePressTime: { 0.5 }, perform: screen.run
+            doublePressTime: { 0.5 }, perform: { screen.run($0, for: .screen) }
         )
         // The time and window are synthetic. Neither press starts playback.
         func press(_ key: KeyBinding, _ time: Double) {

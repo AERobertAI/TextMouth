@@ -450,7 +450,8 @@ struct PhoneReaderView: View {
             TextMouthAppDelegate.model.path.last == .reader && sheet == nil && bookmarkToRemove == nil
                 && session.reader?.unlockPrompt == nil && session.reader?.cloudPhase == nil
                 && session.snapshot?.errorAlert == nil && !speechRefusalShows.wrappedValue
-        }, secondarySkip: { forward in
+                && !session.library.showError && PhoneImportCopier.shared.question == nil
+        }, target: { .reader(session.reader.map(ObjectIdentifier.init)) }, secondarySkip: { forward in
             guard let reader = session.reader else { return }
             let unit = model.steps(of: reader, secondary: true).unit(forward: forward)
             model.perform(.secondSkip(forward: forward, unit: unit))

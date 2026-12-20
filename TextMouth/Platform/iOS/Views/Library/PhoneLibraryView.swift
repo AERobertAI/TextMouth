@@ -1048,7 +1048,9 @@ struct PhoneLibraryView: View {
         PhoneShortcuts(kind: .library, actions: PhoneShortcuts.library, available: {
             PhoneRoute.showsLibrary(at: rows.location.folderPath, on: model.path)
                 && !searchFieldFocused && sheet == nil && alert == nil && !library.showError
-        }, typeTitle: typeTitle, handler: libraryHandler)
+                && PhoneImportCopier.shared.addToLibraryFolder == nil && PhoneImportCopier.shared.question == nil
+                && !model.indexRecoverySheet.isPresented(in: library)
+        }, target: { .library(keyboardRow, rows.editSelection, rows.buildCount) }, typeTitle: typeTitle, handler: libraryHandler)
     }
 
     /// Prefer a just-typed row while VoiceOver catches up to the scroll.
