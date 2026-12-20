@@ -24,6 +24,51 @@ final class PhoneLifeCycleReopeningTests: XCTestCase {
         XCTAssertFalse(reader.isPlaybackActivelyAdvancing, "Reopened playing")
     }
 
+    /// While the index recovery sheet asks what to do, or says what it did (B98), the book opens but its reader's screen
+    /// waits, so that its arrival puts VoiceOver on Play, and says the title, once the sheet has closed. The Library then
+    /// takes no focus, as it does when the sheet closes with no reader waiting, or a reader that has closed meanwhile.
+    func testTheReadersScreenWaitsForTheIndexRecoverySheet() throws {
+        let parts = try makeParts("PhoneReopenRecovery")
+        let book = try parts.world.makeSilentAudioBook(title: "Tide Tables", trackDurations: [5])
+        keep(book, showingItsScreen: true, in: parts)
+        let model = makeModel(parts)
+        var libraryFocuses = 0
+        let closings = model.indexRecoveryClosed.sink { libraryFocuses += 1 }
+        defer { closings.cancel() }
+        model.library.showIndexRecoveryOptions = true
+
+        XCTAssertTrue(model.lifeCycle.reopenAtLaunch(in: model).showsReader)
+        XCTAssertEqual(model.session.reader?.book.id, book.id)
+        XCTAssertEqual(model.path, [], "the reader's screen arrived under the sheet")
+
+        model.library.showIndexRecoveryOptions = false
+        model.indexRecoverySheetClosed()
+        XCTAssertEqual(model.path, [.reader])
+        XCTAssertEqual(libraryFocuses, 0)
+
+        model.path = []
+        model.indexRecoverySheetClosed()
+        XCTAssertEqual(model.path, [])
+        XCTAssertEqual(libraryFocuses, 1)
+
+        XCTAssertNotNil(model.session.open(book))
+        model.library.showIndexRecoveryOptions = true
+        model.showReader()
+        model.session.closeReader()
+        model.library.showIndexRecoveryOptions = false
+        model.indexRecoverySheetClosed()
+        XCTAssertEqual(model.path, [], "a reader's screen with no book")
+        XCTAssertEqual(libraryFocuses, 2)
+
+        model.indexRecoverySheet = PhoneIndexRecovery(result: .restored(bookCount: 1))
+        XCTAssertNotNil(model.session.open(book))
+        model.showReader()
+        XCTAssertEqual(model.path, [], "the reader's screen arrived under the result")
+        model.indexRecoverySheet.dismiss(in: model.library)
+        model.indexRecoverySheetClosed()
+        XCTAssertEqual(model.path, [.reader])
+    }
+
     /// A book left with the Library showing is not opened: the Library opens,
     /// with nothing said, and the book waits in its Continue row.
     func testABookLeftWithTheLibraryShowingIsNotOpened() throws {

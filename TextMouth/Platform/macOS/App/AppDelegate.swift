@@ -313,6 +313,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        // Include even the last edit before Command-Q.
+        NewFromTextModel.flushEditors()
+        TextDraftStore.shared.drain()
         // An Ogg conversion's afconvert ends with the app, at once, rather
         // than running on beside nothing (REV17a); the hidden file it was
         // writing is cleaned up by the next conversion of that book.

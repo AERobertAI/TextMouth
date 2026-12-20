@@ -145,6 +145,8 @@ struct SyncCenterEnvironment {
     /// missing at launch (an offline launch, a change made while the launch sync reads) is never reported
     /// removed before then (R7). The apply runs even when nothing changed while it is true.
     private var firstApplyPending = true
+    /// Whether the library was read from the disk again since the last record (`libraryWasReadAgain()`).
+    private var wasReadAgain = false
     /// The device name of each applied key's winning writer, for the host to say.
     private var writers: [SyncKey: String] = [:]
     /// The names devices call themselves, by device ID, from what was read.
@@ -222,7 +224,7 @@ struct SyncCenterEnvironment {
         installTask?.cancel()
         guard let bookmark = SyncPreferences.bookmark.read(from: preferences),
               let storeID = SyncPreferences.storeID.read(from: preferences) else { return }
-        let files = SyncLocalFiles(syncFolder: dataDirectory.appendingPathComponent(TextMouthPaths.syncFolderName, isDirectory: true), storeID: storeID)
+        let files = SyncLocalFiles(dataDirectory: dataDirectory, storeID: storeID)
         // R6 and this store's files are looked at off the main actor (R2); sync is on once they are found.
         installTask = Task { [weak self] in
             guard let self, await self.libraryIsLocal(dataDirectory) else { return }
@@ -249,6 +251,15 @@ struct SyncCenterEnvironment {
         storeID = nil
         bookmark = nil
         awaitingUpload = [:]
+        // Deferred work belongs only to this engine. The next one starts
+        // with its own launch apply, even when the host object is reused.
+        pendingReason = nil
+        applyAgain = false
+        wasReadAgain = false
+        recordWantedAfterApply = false
+        writers = [:]
+        deviceNames = [:]
+        sharedValuesLeft = [:]
         scheduler.turnOff()
         SyncActivity.set(false)
         status = SyncStatus()
@@ -262,7 +273,7 @@ struct SyncCenterEnvironment {
         guard let dataDirectory else { return false }
         let environment = environment
         let installID = SyncPreferences.installIDCreatingIfNeeded(in: environment.preferences)
-        let files = SyncLocalFiles(syncFolder: dataDirectory.appendingPathComponent(TextMouthPaths.syncFolderName, isDirectory: true), storeID: storeID)
+        let files = SyncLocalFiles(dataDirectory: dataDirectory, storeID: storeID)
         let identity = SyncDeviceIdentity(name: environment.deviceName, platform: environment.platform, appVersion: environment.appVersion, installID: installID)
         let now = environment.now
         // The engine reads the device's files, megabytes of JSON for a large library: not on the main actor (R2).
@@ -291,7 +302,8 @@ struct SyncCenterEnvironment {
         guard let task = engineTask else { return nil }
         let opened = await task.value
         // Sync may have stopped, or another folder been joined, while it opened.
-        if engineTask == task { engine = opened }
+        guard engineTask == task else { return nil }
+        engine = opened
         return engine
     }
 
@@ -374,26 +386,9 @@ struct SyncCenterEnvironment {
     /// Forgets the folder; deletes nothing, on this device or in the cloud.
     func stop() {
         installTask?.cancel()
-        wakeTask?.cancel()
-        backupTask?.cancel()
-        engineTask?.cancel()
-        wakeTask = nil
-        backupTask = nil
-        engineTask = nil
-        recorder?.cancel()
-        recorder = nil
-        engine = nil
-        access = nil
-        local = nil
-        storeID = nil
-        bookmark = nil
-        awaitingUpload = [:]
-        scheduler.turnOff()
+        deactivate()
         SyncPreferences.bookmark.write(nil, to: environment.preferences)
         SyncPreferences.storeID.write(nil, to: environment.preferences)
-        SyncActivity.set(false)
-        status = SyncStatus()
-        keptBookIDs = []
     }
 
     // MARK: Moments
@@ -424,9 +419,23 @@ struct SyncCenterEnvironment {
     /// and a run three minutes after the first change not yet sent.
     func libraryDidChange() {
         guard status.isOn else { return }
+        // A change made while a merge is applied can be the listener's. Recorded as soon as the merge is in, it is dated
+        // close to when it was made, so it wins over no later change of another device.
+        if recorder?.isApplying == true { recordWantedAfterApply = true }
         recorder?.noteChange()
         scheduler.noteChange(at: environment.now())
         rearm()
+    }
+
+    /// The library was read from the disk again while TextMouth runs, or made again from the books there: an index
+    /// recovery ended (B98), or a data directory that was away came back. A sync begins now. What the library lacks
+    /// was lost on the disk, not removed by the person, so it is held and put back as at launch (R7), and what other
+    /// devices changed meanwhile is applied, also when it had been read before the library stopped syncing.
+    func libraryWasReadAgain() {
+        guard status.isOn else { return }
+        wasReadAgain = true
+        firstApplyPending = true
+        requestRun(.active)
     }
 
     /// The name of the device that wrote the winning value of `key` in the last merge, for a sentence such as
@@ -487,9 +496,16 @@ struct SyncCenterEnvironment {
         }
     }
 
-    /// The timer fired: run what is due, then arm again.
+    /// The timer fired: run what is due. The run arms the timer again as it ends, or as it is refused: what is
+    /// due stays due until then, and a timer armed for it now would fire at once (B102).
     private func fire() {
-        if let reason = scheduler.nextDue(at: environment.now()) { requestRun(reason) }
+        guard let reason = scheduler.nextDue(at: environment.now()) else { return rearm() }
+        requestRun(reason)
+    }
+
+    /// Notes that a sync could not begin, and arms the timer for the next try.
+    private func refuseRun() {
+        scheduler.runRefused(at: environment.now())
         rearm()
     }
 
@@ -617,11 +633,26 @@ struct SyncCenterEnvironment {
         let library = host.library
         let feeds = host.syncFeeds
         // A record that throws leaves what was held as it was.
-        if let result = try? await engine.record(library: library, feeds: feeds) {
-            status.heldRemovals = result.heldRemovals
-            status.heldFeedRemovals = result.heldFeedRemovals
-        }
-        status.pendingChanges = await engine.pendingChanges()
+        try? await record(library, feeds: feeds, with: engine)
+        let pending = await engine.pendingChanges()
+        if self.engine === engine { status.pendingChanges = pending }
+    }
+
+    /// Each suspension can let Stop Syncing or another library retire
+    /// the engine. Its work must never land on the new host or status.
+    private func requireCurrent(_ candidate: SyncEngine) throws {
+        guard engine === candidate else { throw CancellationError() }
+    }
+
+    /// Records what `library` and `feeds` changed, and reports the removals held back.
+    private func record(_ library: Library, feeds: [Feed]?, with engine: SyncEngine) async throws {
+        try requireCurrent(engine)
+        let readAgain = wasReadAgain
+        wasReadAgain = false
+        let result = try await engine.record(library: library, feeds: feeds, readAgain: readAgain)
+        try requireCurrent(engine)
+        status.heldRemovals = result.heldRemovals
+        status.heldFeedRemovals = result.heldFeedRemovals
     }
 
     /// Runs `operation`, giving up after `seconds`: nil then.
@@ -653,7 +684,7 @@ struct SyncCenterEnvironment {
     /// One sync: record, open the folder, copy and read, merge, apply, and let the backup go on.
     private func runOnce(_ reason: SyncReason) async {
         // The engine may still be opening; nothing is checked before it has, so two requests meet below.
-        guard let engine = await readyEngine() else { return }
+        guard let engine = await readyEngine() else { return refuseRun() }
         // Two requests made before either began meet here: the later waits for the earlier.
         if isRunning {
             pendingReason = Self.folded(pendingReason, reason)
@@ -661,17 +692,20 @@ struct SyncCenterEnvironment {
         }
         guard await renewBookmarkIfStale() else {
             if reason == .syncNow { environment.announce(SyncStatusLine.text(for: status, isPhone: environment.isPhone, time: Self.timeOfDay)) }
-            return
+            return refuseRun()
         }
         // Another request may have started while the bookmark was looked at.
         if isRunning {
             pendingReason = Self.folded(pendingReason, reason)
             return
         }
-        guard let access, let storeID, let host else { return }
+        // Reinstalling a library or leaving the store retires the old
+        // engine even when the new library uses the same folder.
+        guard self.engine === engine else { return }
+        guard let access, let storeID, let host else { return refuseRun() }
         guard host.maySyncNow else {
             if reason == .syncNow { environment.announce(SyncStatusLine.text(for: status, isPhone: environment.isPhone, time: Self.timeOfDay)) }
-            return
+            return refuseRun()
         }
         isRunning = true
         status.isSyncing = true
@@ -693,6 +727,7 @@ struct SyncCenterEnvironment {
         }
 
         await recorder?.flush()
+        guard self.engine === engine else { return }
         // The iPhone going to the background and the Mac quitting only send, in a bounded time: no store.json
         // read, no apply, no backup (section 7).
         if !Self.reads(reason) {
@@ -702,7 +737,7 @@ struct SyncCenterEnvironment {
                     try await engine.exchange(in: SyncFolder(root: root, access: access), readsOthers: false).pendingChanges
                 }
             }
-            if let sent { status.pendingChanges = sent }
+            if let sent, self.engine === engine { status.pendingChanges = sent }
             return
         }
 
@@ -713,13 +748,18 @@ struct SyncCenterEnvironment {
                 _ = try await folder.readStore(expecting: storeID, within: .seconds(30))
                 return try await engine.exchange(in: folder, readsOthers: true)
             }
+            guard self.engine === engine else { return }
             announcement = try await finish(result, reason: reason, engine: engine, host: host)
         } catch let problem as SyncProblem {
+            guard self.engine === engine else { return }
             status.problem = problem
             status.isOffline = problem == .offline
-            status.pendingChanges = await engine.pendingChanges()
+            let pending = await engine.pendingChanges()
+            guard self.engine === engine else { return }
+            status.pendingChanges = pending
             announcement = SyncStatusLine.text(for: status, isPhone: environment.isPhone, time: Self.timeOfDay)
         } catch {
+            guard self.engine === engine else { return }
             status.problem = .folderMissing
             announcement = SyncStatusLine.text(for: status, isPhone: environment.isPhone, time: Self.timeOfDay)
         }
@@ -750,31 +790,41 @@ struct SyncCenterEnvironment {
             // The flag is set before the library is read, so nothing recorded meanwhile takes applied values for
             // changes. One library is read: it is recorded exactly as it is, the merge is computed from it, and the
             // host gets it as the start, keeping any field changed since.
-            // The library may have stopped being fit to sync during the exchange's awaits (index recovery began).
-            guard host.maySyncNow else { return SyncStatusLine.text(for: status, isPhone: environment.isPhone, time: Self.timeOfDay) }
+            // The library may have stopped being fit to sync during the exchange's awaits (an import or an index recovery
+            // began). What was read waits for the next sync, which finds nothing new in the folder and must apply it anyway.
+            applyAgain = true
+            guard host.maySyncNow else {
+                return SyncStatusLine.text(for: status, isPhone: environment.isPhone, time: Self.timeOfDay)
+            }
+            let recorder = self.recorder
             recorder?.isApplying = true
             // Reset however this ends: a record that throws must not leave recording off for good.
             defer { recorder?.isApplying = false }
             let source = host.library
             // The feeds are read with the library, so the merge is made from the subscriptions recorded (FR56).
             let sourceFeeds = host.syncFeeds
-            let recorded = try await engine.record(library: source, feeds: sourceFeeds)
-            status.heldRemovals = recorded.heldRemovals
-            status.heldFeedRemovals = recorded.heldFeedRemovals
+            try await record(source, feeds: sourceFeeds, with: engine)
             let application = await engine.application(for: source, feeds: sourceFeeds, voices: host.availableVoiceIDs)
             // Who wrote each winning value, by name, for the host's words.
-            deviceNames.merge(result.read.names) { _, new in new }
             let writerIDs = await engine.writers(of: application.appliedKeys.union(result.changedKeys))
+            try requireCurrent(engine)
+            guard !wasReadAgain, host.maySyncNow else {
+                return SyncStatusLine.text(for: status, isPhone: environment.isPhone, time: Self.timeOfDay)
+            }
+            deviceNames.merge(result.read.names) { _, new in new }
             writers = writerIDs.compactMapValues { deviceNames[$0] }
             var applied = await host.applySync(application, from: source)
+            try requireCurrent(engine)
             // The books another device changed take its files (B37); each one's content key is applied only
             // once they are here, so the baseline keeps saying which version this device holds.
             let updated = await updateContents(application.contentUpdates, host: host, mayDownload: mayDownload(asked: reason == .syncNow))
             applied.formUnion(updated)
+            try requireCurrent(engine)
             // The choices another device made of how a book is read (FU25): each key lands once its book
             // follows it, and a book that is busy is asked again at the next sync.
             let values = await applySharedValues(application.sharedValueUpdates, host: host)
             applied.formUnion(values.landed)
+            try requireCurrent(engine)
             // Keys the host left alone are applied again at the next sync, and so are feeds' keys
             // that waited for the host's feeds to load (FR56), and a book's files that could not come yet.
             applyAgain = !application.appliedKeys.isSubset(of: applied) || application.feeds.waitsForFeeds
@@ -782,12 +832,17 @@ struct SyncCenterEnvironment {
             try await engine.didApply(application, keys: applied)
             // The launch hold ends at the first apply, the feeds' at the first apply that had them.
             let feedsAwaitSettle = await engine.launchHoldAwaitsFeeds
+            try requireCurrent(engine)
             if firstApplyPending || (sourceFeeds != nil && feedsAwaitSettle) {
                 try await engine.settleLaunch(library: host.library, feeds: host.syncFeeds)
-                firstApplyPending = false
+                // A library read again during this apply waits for one of its own.
+                try requireCurrent(engine)
+                firstApplyPending = wasReadAgain
             }
         }
-        keptBookIDs = await engine.keptBookIDs()
+        let kept = await engine.keptBookIDs()
+        try requireCurrent(engine)
+        keptBookIDs = kept
         // What Sync Now brings was asked for, until the next sync (FU27): the downloads the host starts follow it.
         SyncActivity.setWasAsked(reason == .syncNow)
         host.syncDidApply(keptBookIDs: keptBookIDs, mayDownload: mayDownload(asked: reason == .syncNow))

@@ -46,6 +46,19 @@ final class PhoneLifeCycleSavingTests: XCTestCase {
         XCTAssertEqual(PhoneLifeCycle.milliseconds(.zero), 0)
     }
 
+    /// No code reads SwiftUI's scene phase. It never changes in the iPhone
+    /// app, whose scene has a UIKit delegate, so what waits for it never
+    /// happens: a password shown in plain text stayed so as the app left the
+    /// front (FR107). `PhoneLifeCycle` and `PlatformApplication` tell of
+    /// those moments instead.
+    func testNothingWaitsForSwiftUIsScenePhase() throws {
+        // Telling code from comments takes long, so only the files that name it at all are read that way.
+        let readers = try AppSourceFile.all()
+            .filter { $0.text.contains("scenePhase") }
+            .filter { PhoneFontPolicyTests.codeOnly($0.text).contains("scenePhase") }
+        XCTAssertEqual(readers.map(\.path), [])
+    }
+
     /// A memory warning in the background saves inside a hold named for it;
     /// in front, no hold is begun, since the app is not about to be suspended.
     func testAMemoryWarningHoldsOnlyInTheBackground() throws {

@@ -153,7 +153,8 @@ final class SyncFeedTests: XCTestCase {
         XCTAssertTrue(SyncMerge.changes(from: known, to: SyncProjection.of(library, contents: [:], feeds: []), atLaunch: true).isEmpty)
     }
 
-    /// A listening option a later TextMouth added is no change here, so no copy without it is recorded (V04).
+    /// A listening option a later TextMouth added is no change here, so no copy without it is recorded (V04). It doesn't
+    /// keep the choices beside it from arriving either.
     func testLaterListeningFieldIsNoChange() {
         let folder = BookFolder(name: "Show")
         let library = Fixtures.library(folders: [folder])
@@ -169,6 +170,13 @@ final class SyncFeedTests: XCTestCase {
         let application = apply([Fixtures.entry(.feed(show.id, .listening), .object(members), wall: 2)], to: library, feeds: [show])
         XCTAssertTrue(application.feeds.feedsToChange.isEmpty)
         XCTAssertTrue(application.appliedKeys.contains(.feed(show.id, .listening)))
+
+        members["predownloadsNext"] = .bool(false)
+        let chosen = apply([Fixtures.entry(.feed(show.id, .listening), .object(members), wall: 3)], to: library, feeds: [show])
+        let options = chosen.feeds.feedsToChange.first?.listeningOptions
+        XCTAssertEqual(options, ListeningOptions(skipsFinished: false, predownloadsNext: false))
+        XCTAssertEqual(options?.unreadable.isEmpty, true, "this feed's options go on syncing")
+        XCTAssertTrue(chosen.appliedKeys.contains(.feed(show.id, .listening)))
     }
 
     /// A baseline holding feed keys saves and reads back as itself.
@@ -213,10 +221,14 @@ final class SyncFeedTests: XCTestCase {
     func testUnknownChoiceIsNotApplied() {
         let folder = BookFolder(name: "Show")
         let mine = feed(folderID: folder.id)
-        let entry = Fixtures.entry(.feed(mine.id, .itemPolicy), .object(["choice": .string("later"), "newestCount": .integer(2)]), wall: 5)
-        let application = apply([entry], to: Fixtures.library(folders: [folder]), feeds: [mine])
-        XCTAssertTrue(application.feeds.feedsToChange.isEmpty)
-        XCTAssertFalse(application.appliedKeys.contains(entry.key))
+        for entry in [
+            Fixtures.entry(.feed(mine.id, .itemPolicy), .object(["choice": .string("later"), "newestCount": .integer(2)]), wall: 5),
+            Fixtures.entry(.feed(mine.id, .listening), .object(["continuation": .string("later"), "skipsFinished": .bool(true)]), wall: 5),
+        ] {
+            let application = apply([entry], to: Fixtures.library(folders: [folder]), feeds: [mine])
+            XCTAssertTrue(application.feeds.feedsToChange.isEmpty, entry.key.text)
+            XCTAssertFalse(application.appliedKeys.contains(entry.key), entry.key.text)
+        }
     }
 
     /// Without this device's feeds nothing is applied, and the application says feed keys wait.
@@ -368,6 +380,26 @@ final class SyncFeedTests: XCTestCase {
         let application = apply(folderEntries, to: Fixtures.library(folders: [mine]), feeds: [show])
         XCTAssertEqual(application.library.folders.map(\.id), [theirsID])
         XCTAssertEqual(try XCTUnwrap(application.feeds.feedsToChange.first).folderID, theirsID)
+    }
+
+    /// What the baseline is to hold of feeds where this device ends with another value than the winner's: the
+    /// folder its own was folded into, and, for a feed new here, none of a choice this TextMouth doesn't know.
+    /// Neither is then sent as a change made here, which would replace the other device's choice.
+    func testOwnValuesOfFeeds() {
+        let mine = BookFolder(name: "Show", dateCreated: Date(timeIntervalSince1970: 50_000))
+        let theirs = BookFolder(id: Fixtures.id(60), name: "Show"), other = BookFolder(name: "Other Show")
+        let held = feed(folderID: theirs.id), new = feed(address: "https://example.com/other.xml", folderID: other.id)
+        let mark = Fixtures.entry(.folder(mine.id, .presence), SyncValueCoding.id(theirs.id), wall: 9)
+        let policy = Fixtures.entry(.feed(new.id, .itemPolicy), .object(["choice": .string("later"), "newestCount": .integer(2)]), wall: 8)
+        let application = apply(
+            [mark, Fixtures.entry(.feed(held.id, .folder), SyncValueCoding.id(mine.id), wall: 5)] + entries(of: new, wall: 5) + [policy],
+            to: Fixtures.library(folders: [theirs, other]), feeds: [held]
+        )
+        XCTAssertEqual(application.ownValues[.feed(held.id, .folder)], SyncValueCoding.id(theirs.id))
+        XCTAssertTrue(application.appliedKeys.contains(.feed(held.id, .folder)))
+        XCTAssertEqual(application.feeds.feedsToAdd.map(\.id), [new.id])
+        XCTAssertEqual(application.ownValues[policy.key], .null)
+        XCTAssertFalse(application.appliedKeys.contains(policy.key))
     }
 
     /// A feed's folder removed on another device (Delete Folder…, or an older TextMouth's Delete

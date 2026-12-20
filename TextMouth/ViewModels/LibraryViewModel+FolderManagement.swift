@@ -151,6 +151,7 @@ extension LibraryViewModel {
         let booksToRemove = library.booksInFolderTree(path)
         var failures: [String] = []
         for book in booksToRemove {
+            readerCloser(book.id)
             do {
                 try FileImportService.deleteBookPackage(book)
                 removeDeletedBook(book)

@@ -13,10 +13,30 @@ struct VoiceOverTestStopped: Error, CustomStringConvertible {
     }
 }
 
-/// What the interface tests that turn VoiceOver on share: how a control is pressed under it, and how it is listened to.
-/// Every such test follows the probe's rule to the letter (`VoiceOverProbeUITests`).
+/// What the interface tests that turn VoiceOver on share: how it is turned on, how a control is pressed under it, and how it
+/// is listened to. Every such test follows the probe's rule to the letter (`VoiceOverProbeUITests`).
 @available(iOS 27.0, *)
 extension TextMouthUITestCase {
+    /// VoiceOver's service and the record of what it says, under `place`, unless the run may not turn VoiceOver on. The
+    /// test's end turns VoiceOver off, whether or not the test turned it on.
+    func voiceOver(place: String) throws -> (XCUIVoiceOverService, VoiceOverProbeRecord) {
+        try XCTSkipUnless(
+            ProcessInfo.processInfo.environment[VoiceOverProbeUITests.probeVariable] == "1", VoiceOverProbeUITests.skipReason
+        )
+        let service = XCUIDevice.shared.voiceOverService
+        try XCTSkipIf(service.isEnabled, VoiceOverProbeUITests.alreadyOnReason)
+        let record = VoiceOverProbeRecord(place: place, budget: VoiceOverProbeUITests.budget)
+        turnVoiceOverOffAtTheEnd(service, record: record)
+        return (service, record)
+    }
+
+    /// Turns VoiceOver on, or stops the test with the record's lines. A test that turned it off may turn it on again.
+    func turnOn(_ service: XCUIVoiceOverService, record: VoiceOverProbeRecord) throws {
+        guard record.action("enable", { try service.enable() }) else {
+            throw VoiceOverTestStopped(what: "VoiceOver did not start", lines: record.lines)
+        }
+    }
+
     /// Presses `element` as a VoiceOver user does: a tap, which with VoiceOver on moves VoiceOver to it, then a double
     /// tap, which presses what VoiceOver is on; waits for `isDone`. A tap that pressed the element by itself is written,
     /// and no double tap follows it, which would press whatever took its place.

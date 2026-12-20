@@ -9,6 +9,173 @@ import XCTest
 /// Each test has a sandboxed preferences store of its own.
 @MainActor
 final class PhoneSettingsDefaultsTests: XCTestCase {
+    /// Library counts belong to Storage, separate from reading statistics.
+    /// A subscription adds a line without changing the number of books.
+    func testStorageCountsBooksAndSubscriptionsSeparately() {
+        XCTAssertEqual(PhoneSettingsSection.storage.title, "Storage")
+        XCTAssertEqual(StorageSettingsWording.libraryStatisticsHeader, "Library Statistics")
+        let book = Book(title: "Packaged", format: .txt, filePath: "/p.txt", md5Hash: "p", tmbDirectoryName: "P.tmb")
+        let library = Library(books: [book], folders: [BookFolder(name: "Shelf")])
+        XCTAssertEqual(LibraryStatistics(library: library, feedCount: 2).lines.map { "\($0.label): \($0.value)" },
+                       ["Books: 1", "Feeds: 2", "Folders: 1", "TMB Packages: 1 of 1"])
+        XCTAssertEqual(LibraryStatistics(library: Library(), feedCount: 0).lines.map { "\($0.label): \($0.value)" },
+                       ["Books: 0", "Folders: 0", "TMB Packages: 0 of 0"])
+    }
+
+    /// Exercise the editor's decisions without starting a player. Reopen
+    /// the presets from disk just as Apply Filter does after Settings closes.
+    func testStorageAffectsMovesAndTheNextApplyFilter() throws {
+        let store = makeSandboxedPreferences("PhoneEditor")
+        let settings = AudioEditingSettingsModel(store: store, locate: { nil })
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        let library = AudioFilterPresetLibrary(url: url)
+        let draft = AudioFilterPresetDraft(id: UUID(), name: "Boost", chain: "volume=3dB", isNew: true)
+        _ = try AudioFilterPresetsView.save(draft, in: library)
+        let added = try XCTUnwrap(library.presets.last)
+        try library.move(added.id, .up)
+        let reopened = AudioFilterPresetLibrary(url: url)
+        XCTAssertEqual(reopened.presets.dropLast().last, added)
+        XCTAssertEqual(added.chain, "volume=3dB")
+        let previous = AudioEditorFilterPreview(presetID: added.id, target: .selection)
+        for enabled in [false, true] {
+            settings.previewsFiltersFirst = enabled
+            settings.playsAfterMoves = !enabled
+            let previews = AudioEditorPreferences.previewFiltersFirst.read(from: store)
+            let scrubs = AudioEditorPreferences.playAfterMoves.read(from: store)
+            XCTAssertEqual(AudioEditorModel.requiresPreview(added, on: .wholeFile, previous: previous, enabled: previews), enabled)
+            XCTAssertFalse(AudioEditorModel.requiresPreview(added, on: .selection, previous: previous, enabled: previews))
+            XCTAssertEqual(AudioEditorModel.scrubEnd(from: 1, duration: 2, enabled: scrubs), enabled ? nil : 1.5)
+            XCTAssertEqual(AudioEditorModel.scrubEnd(from: 1.9, duration: 2, enabled: scrubs), enabled ? nil : 2)
+        }
+        try library.remove(added.id)
+        XCTAssertFalse(AudioFilterPresetLibrary(url: url).presets.contains(added))
+        try library.resetToDefaults()
+        XCTAssertEqual(AudioFilterPresetLibrary(url: url).presets, AudioFilterPresetLibrary.standard)
+    }
+
+    /// A swipe changes one day. Neither end can offer a value outside
+    /// the original policy's range, and the spoken unit follows the value.
+    func testOriginalAudioAdjustsInWholeDays() {
+        let days = PhoneSettingsAdjustment.originalAudioDays(.deleteAfter(days: 1))
+        XCTAssertEqual(days.label, "Days to keep an original")
+        XCTAssertEqual(days.words(1), "1 day")
+        XCTAssertEqual(days.words(days.value(after: 1, going: .up)), "2 days")
+        XCTAssertEqual(days.value(after: 1, going: .down), 1)
+        XCTAssertEqual(days.value(after: 365, going: .up), 365)
+    }
+
+    /// The setting's time runs to the second. A book keeps the setting it
+    /// was last saved under, even if this device now keeps no original.
+    func testStorageOriginalAudioDeadlineAndSavedPolicy() {
+        let store = makeSandboxedPreferences("PhoneOriginal")
+        let settings = AudioEditingSettingsModel(store: store, locate: { nil })
+        let start = Date(timeIntervalSince1970: 0)
+        settings.choice = .deleteAfterDays
+        settings.days = 3
+        let global = AudioOriginalPolicy.global(in: store)
+        XCTAssertFalse(global.isDue(lastEdited: start, now: start.addingTimeInterval(259_199)))
+        XCTAssertTrue(global.isDue(lastEdited: start, now: start.addingTimeInterval(259_200)))
+        settings.choice = .delete
+        XCTAssertEqual(AudioOriginalPolicy.global(in: store), .delete)
+        XCTAssertEqual(AudioOriginalPolicy.effective(own: nil, atLastEdit: global, global: settings.policy), .deleteAfter(days: 3))
+        settings.choice = .keep
+        XCTAssertEqual(AudioOriginalPolicy.global(in: store), .keep)
+    }
+
+    /// The selected IDs survive paging, never a rescan that no longer
+    /// lists them. A file match alone cannot satisfy a combined search.
+    func testDuplicateSelectionAndPermanentQuestion() throws {
+        let first = Book(title: "Edition", format: .txt, filePath: "/first.txt", md5Hash: "same")
+        let second = Book(title: "Edition", format: .txt, filePath: "/second.txt", md5Hash: "same")
+        let third = Book(title: "Another", format: .txt, filePath: "/other.txt", md5Hash: "same")
+        let groups = DuplicateFinderEngine.findDuplicates(
+            books: [first, second, third], filters: [.md5Hash, .title], isbnCache: [:]
+        )
+        XCTAssertEqual(groups.count, 1)
+        XCTAssertEqual(Set(try XCTUnwrap(groups.first).books.map(\.id)), [first.id, second.id])
+        XCTAssertEqual(DuplicateRemoval.stillShown([second.id, third.id], in: groups), [second.id])
+        XCTAssertTrue(DuplicateRemoval.stillShown([second.id], in: []).isEmpty)
+        for selection in [[second], [first, second]] {
+            guard case .confirm(let wording) = DuplicateRemoval.firstStep(
+                removing: selection, preferences: DuplicateRemoval.phonePreferences
+            ) else { return XCTFail("A phone removal must ask first") }
+            XCTAssertEqual(wording.mode, .deletePermanently)
+            // Each question says that the books go for good, then what sync does to the Mac's library.
+            for syncIsOn in [false, true] {
+                let warning = DuplicateRemoval.phoneWarning(wording, syncIsOn: syncIsOn)
+                XCTAssertTrue(warning.contains(wording.subject), warning)
+                XCTAssertTrue(warning.contains(
+                    selection.count == 1 ? PhoneRowWording.removalMessage(syncIsOn: syncIsOn) : "cannot be recovered"
+                ), warning)
+                XCTAssertTrue(warning.hasSuffix(
+                    PhoneRowWording.removalReach(count: selection.count, syncIsOn: syncIsOn)
+                ), warning)
+            }
+        }
+    }
+
+    /// A background pause cannot drop a completed result when the phone
+    /// rebuilds Settings. A concurrent press must not start a second queue.
+    func testStorageRedoReportsOnceAndKeepsTheResultOnTheLibrary() async {
+        let book = Book(title: "Cloud", format: .txt, filePath: "/cloud.txt", md5Hash: "cloud",
+                        tmbDirectoryName: "\(UUID().uuidString).tmb")
+        let audio = Book(title: "Audio", format: .audio, filePath: "/audio.wav", md5Hash: "audio",
+                         tmbDirectoryName: "\(UUID().uuidString).tmb")
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book, audio])
+        let cloud = MaintenanceFileAccess(isDataless: { _ in true })
+        var spoken: [String] = []
+        let progress = library.textExtraction
+        // What the app holds while it may leave the screen, and how much has been said as the hold ends.
+        var holds: [String] = []
+        progress.beginHold = { name in
+            holds.append(name)
+            return { holds.append("ended after \(spoken.count) messages") }
+        }
+        progress.begin("Busy", total: 8)
+        await progress.redo(in: library, access: cloud) { spoken.append($0) }
+        XCTAssertTrue(spoken.isEmpty)
+        XCTAssertEqual(holds, [], "a press that does nothing holds nothing")
+        XCTAssertEqual(progress.total, 8)
+        progress.end()
+        await progress.redo(in: library, access: cloud) { spoken.append($0) }
+        XCTAssertEqual(spoken, ["Done. 1 book in the cloud was skipped."])
+        XCTAssertEqual(holds, ["Redo Text Extraction", "ended after 1 messages"])
+        XCTAssertEqual(library.textExtraction.lastRedo?.message, spoken.first)
+        XCTAssertEqual(progress.current, 1)
+        XCTAssertEqual(progress.total, 1)
+        XCTAssertFalse(progress.isExtracting)
+        XCTAssertEqual(library.library.books, [book, audio])
+        XCTAssertEqual(StorageSettingsWording.extractionProgressLabel(current: 1, total: 2), "Text extraction progress: 1 of 2")
+    }
+
+    /// The question before Redo Text Extraction says that it replaces text
+    /// the listener changed with Edit Text, only when there is any: on the
+    /// Mac with where the copy is, and on the iPhone, where nobody can reach
+    /// that copy, that it can't be undone. The iPhone's ends with what
+    /// pauses the work.
+    func testTheRedoQuestionNamesTheTextItReplaces() {
+        let start = "This re-extracts the cached text of every book, which may take a while for a large library. "
+        let places = "Reading positions are kept, but character offsets may shift slightly if the text changes."
+        let pause = " Locking your iPhone or switching apps may pause the work until you return. If TextMouth quits, run it again. "
+            + "Completed books are saved."
+        let one = "The changes you made with Edit Text in 1 book are replaced by the text of the book's file. "
+        let several = "The changes you made with Edit Text in 3 books are replaced by the text of the books' files. "
+        let copies = "A copy of each changed text is kept in its book's package. "
+
+        XCTAssertEqual(StorageSettingsWording.redoMessage(editedBooks: 0, isPhone: false), start + places)
+        XCTAssertEqual(StorageSettingsWording.redoMessage(editedBooks: 1, isPhone: false), start + one + copies + places)
+        XCTAssertEqual(StorageSettingsWording.redoMessage(editedBooks: 3, isPhone: false), start + several + copies + places)
+        XCTAssertEqual(StorageSettingsWording.redoMessage(editedBooks: 0, isPhone: true), start + places + pause)
+        XCTAssertEqual(
+            StorageSettingsWording.redoMessage(editedBooks: 1, isPhone: true), start + one + "You can't undo this. " + places + pause
+        )
+        XCTAssertEqual(
+            StorageSettingsWording.redoMessage(editedBooks: 3, isPhone: true), start + several + "You can't undo this. " + places + pause
+        )
+    }
+
     /// The keys are the ones the phone's frame and reader read.
     func testTheKeysAreThePhonesOwn() {
         XCTAssertEqual(PhoneDefaults.textNavigationUnitKey, "phoneTextNavigationUnit")

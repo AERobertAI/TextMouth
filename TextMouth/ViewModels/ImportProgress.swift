@@ -270,6 +270,8 @@ struct ImportEndWords: Equatable {
     /// words are then for a listener in another window of the Mac's, such as
     /// a reader's, where neither is heard to come up.
     var isToldInLibrary = false
+    /// Only this folder question can stand in for a short archive's words.
+    var folderQuestion: ImportDecision.ID?
     /// How often it may still be said. An iPhone says it again when VoiceOver
     /// was cut off in it (`LibraryViewModel.say(_:)`), but not forever to a
     /// listener who moves on each time.
@@ -325,6 +327,18 @@ struct ImportWordsToTell {
             again.sayingsLeft -= 1
             return again.sayingsLeft > 0 ? again : nil
         } + left
+    }
+
+    /// Restore the original counts for a question Cancel withdrew (B116).
+    /// One pass even for many archives. An end already heard in another
+    /// window is no longer here, so it cannot be repeated.
+    mutating func restoreEnds(for withdrawn: [ImportDecision]) {
+        let ids = Set(withdrawn.map(\.id))
+        for index in left.indices {
+            if let id = left[index].folderQuestion, ids.contains(id) {
+                left[index].isToldInLibrary = false
+            }
+        }
     }
 
     /// Takes everything left to tell. A listener who is in the library, as
@@ -395,7 +409,7 @@ final class ImportProgress: ObservableObject {
     #if os(iOS)
     /// Whether a book plays now, which the phone's import sets: while one
     /// does, the quarters of a batch are not said over it (the spec's
-    /// "Progress").
+    /// "Progress"), and a book another app sent doesn't open in its place.
     var isBookPlaying: @MainActor () -> Bool = { false }
     #endif
 

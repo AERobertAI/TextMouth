@@ -157,6 +157,9 @@ final class LibraryViewModel: ObservableObject {
     /// The name of the device that wrote the winning value of a sync key in the
     /// last merge (`SyncCenter.deviceName(forKey:)`); a test gives its own.
     var syncDeviceName: @MainActor (SyncKey) -> String? = { SyncCenter.shared.deviceName(forKey: $0) }
+    /// Tells the sync that the library was read from the disk again (`SyncCenter
+    /// .libraryWasReadAgain()`); a test gives its own.
+    var syncAfterReadingAgain: @MainActor () -> Void = { SyncCenter.shared.libraryWasReadAgain() }
     /// Keeps the books kept on all devices current (`observeSyncStatus()`, FR43).
     var syncKeptSubscription: AnyCancellable?
     /// The reading list (FR09), as the library holds it: its books in
@@ -253,6 +256,17 @@ final class LibraryViewModel: ObservableObject {
     /// choose one, so its results never depend on what this Mac has.
     var audioFilterEngine: () -> AudioFilterEngine = { AudioFilterEngine.current() }
 
+    /// All windows share one launch scan and one line of drafts to reopen.
+    let textDrafts = TextDraftRecovery()
+
+    /// A returning editor waits for B85's sheets, including one in the
+    /// process of closing. Even when its drive is absent the window
+    /// can show the editor and the reason the save failed.
+    var canReturnToText: Bool {
+        !isAlertUp && !isImportAsking && phoneImportSheet == nil && dataDirectoryMove == nil
+            && listenerPlace() != .away && !isCoveredOrAboutToBe
+    }
+
     /// The questions imports are waiting to ask, one at a time and in the
     /// order they arose (TODO I01): whether to replace or keep a duplicate,
     /// whether to delete an original file, and whether to put a ZIP
@@ -274,6 +288,16 @@ final class LibraryViewModel: ObservableObject {
     /// comes up over, which the alert then waits for (`waitForCoverToGo()`);
     /// a test says whether.
     var isScreenCovered: @MainActor () -> Bool = { ListenerPlace.isLibraryCovered }
+    /// Whether something covers the screen or is about to. The sheet of the
+    /// index recovery opens with TextMouth (B98), just when a file another
+    /// app sent or a text left behind can ask something too, and of two
+    /// asked for at the same moment iOS shows neither (B85). The library's
+    /// recovery goes first.
+    private var isCoveredOrAboutToBe: Bool {
+        isScreenCovered() || (Self.alertAndQuestionsTakeTurns && showIndexRecoveryOptions)
+    }
+    /// A hosted unit test has no SwiftUI sheet unless it simulates one.
+    var watchesPhoneImportSheet = !TextMouthRuntime.current.hostsTestBundle
     /// Whether `waitForCoverToGo()` is to look again.
     private var looksForCoverToGo = false
     /// Waits for VoiceOver to be done with the words it was given last, where
@@ -284,6 +308,16 @@ final class LibraryViewModel: ObservableObject {
     /// Whether VoiceOver is saying words of an import now, as far as it tells
     /// (`say(_:)`).
     private var isSayingWords = false
+
+    /// The phone records what an archive brought in as its books are in,
+    /// before any question about them, and retires the report (nil) once
+    /// the question about its folder settles.
+    var archiveReport: ((URL, ZipImportResult?) -> Void)?
+
+    /// On the iPhone, later selections keep their own destinations and
+    /// continuations. The archive question already on screen finishes first.
+    /// Always empty on the Mac (`askForPasswords(of:proceed:)`).
+    var waitingProtectedImports: ArraySlice<ImportPasswordRequest> = []
 
     /// The question about protected books being added, while one waits for
     /// its answer (FR41, `ImportPasswordRequest`); each Library window shows it as a sheet.
@@ -296,7 +330,10 @@ final class LibraryViewModel: ObservableObject {
     /// shown in the same sheet as `importPasswordRequest`, on the Mac and
     /// the iPhone.
     @Published var collectionQuestion: CollectionQuestion? {
-        didSet { importQuestionsChanged() }
+        didSet {
+            if collectionQuestion == nil { advanceProtectedImports() }
+            importQuestionsChanged()
+        }
     }
 
     /// Book removal confirmation (supports single or multi-book removal)
@@ -335,6 +372,13 @@ final class LibraryViewModel: ObservableObject {
     var readerOpener: @MainActor (UUID) -> Void = { bookID in
         NotificationCenter.default.post(name: .openBookWindow, object: bookID)
     }
+    /// Closes the reader that has a book open, if one has, before the book's
+    /// files are deleted. The iPhone's one session sets it
+    /// (`PhoneSession.closeBook(id:)`): a deleted book would otherwise play
+    /// on behind the Library, with no row left to stop it from. The Mac's
+    /// readers are windows, which stay until they are closed, so there it
+    /// does nothing.
+    var readerCloser: @MainActor (UUID) -> Void = { _ in }
     /// Whether an import offers to transcribe the book it added (FR05):
     /// the setting and this Mac's system decide (`TranscriptionOffers`);
     /// tests replace it to offer without either.
@@ -676,6 +720,27 @@ final class LibraryViewModel: ObservableObject {
     private struct WaitingAlert {
         let message: String
         let title: String?
+        /// An alert with its own buttons stays with its presenter. Only
+        /// its place in this same queue belongs to the library (B101).
+        var presenter: UUID?
+    }
+
+    /// The phone presenter whose alert has the screen until it closes.
+    @Published private(set) var phoneAlertPresenter: UUID?
+
+    /// A screen asks for its alert or goes away. A hidden screen must
+    /// never hold a turn. It can ask again on its next appearance.
+    func requestPhoneAlert(_ id: UUID, showing: Bool) {
+        if showing {
+            guard phoneAlertPresenter != id, !waitingAlerts.contains(where: { $0.presenter == id }) else { return }
+            waitingAlerts.append(WaitingAlert(message: "", title: nil, presenter: id))
+            presentWaiting()
+        } else if phoneAlertPresenter == id {
+            phoneAlertPresenter = nil
+            VoiceOverAnnouncer.afterSheetCloses { [weak self] in self?.alertHasClosed() }
+        } else {
+            waitingAlerts.removeAll { $0.presenter == id }
+        }
     }
 
     /// Says `message` in the library alert, which a Library window, or the
@@ -765,7 +830,7 @@ final class LibraryViewModel: ObservableObject {
     /// Takes the library alert as gone, a moment after it was closed, and
     /// brings what waited for it.
     private func alertHasClosed() {
-        guard !showError else { return }
+        guard !showError, phoneAlertPresenter == nil else { return }
         isAlertUp = false
         bringWhatWaits()
     }
@@ -789,18 +854,32 @@ final class LibraryViewModel: ObservableObject {
     /// line each, as the failures of a ZIP archive are listed: a hundred
     /// files refused together take two presses of OK, not a hundred.
     private func presentWaiting() {
-        guard !isAlertUp, phoneImportSheet == nil else { return }
+        guard !isAlertUp else { return }
+        // Activation also resumes the check for a displaced question.
+        if phoneImportSheet != nil {
+            if watchesPhoneImportSheet { waitForCoverToGo() }
+            return
+        }
         let needsSheet = Self.alertAndQuestionsTakeTurns && isImportAsking
         guard needsSheet || !waitingAlerts.isEmpty else { return }
         if Self.alertAndQuestionsTakeTurns && listenerPlace() == .away { return }
-        guard !isScreenCovered() else { return waitForCoverToGo() }
+        guard !isCoveredOrAboutToBe else { return waitForCoverToGo() }
         if needsSheet {
             phoneImportSheet = needsPasswordSheet ? .password : .decision
             if needsPasswordSheet { announceCollectionQuestion() }
+            if watchesPhoneImportSheet { waitForCoverToGo() }
             return
         }
         guard let oldest = waitingAlerts.first else { return }
-        let together = waitingAlerts.prefix { $0.title == oldest.title }
+        // A Delete question, for example, cannot join a group of
+        // errors even when both use the default title.
+        if let presenter = oldest.presenter {
+            waitingAlerts.removeFirst()
+            isAlertUp = true
+            phoneAlertPresenter = presenter
+            return
+        }
+        let together = waitingAlerts.prefix { $0.presenter == nil && $0.title == oldest.title }
         waitingAlerts.removeFirst(together.count)
         // Release the slice's backing storage when the queue drains.
         if waitingAlerts.isEmpty { waitingAlerts = [] }
@@ -818,12 +897,22 @@ final class LibraryViewModel: ObservableObject {
     private func waitForCoverToGo() {
         guard !looksForCoverToGo else { return }
         looksForCoverToGo = true
+        let offered = phoneImportSheet
         VoiceOverAnnouncer.afterSheetCloses { [weak self] in
             guard let self else { return }
             looksForCoverToGo = false
             guard !waitingAlerts.isEmpty || hasWaitingImportPresentation else { return }
             if Self.alertAndQuestionsTakeTurns && listenerPlace() == .away { return }
-            if isScreenCovered() { waitForCoverToGo() } else { bringWhatWaitsOnceClosed() }
+            // Give a newly offered sheet its own presentation interval.
+            if offered != phoneImportSheet || isCoveredOrAboutToBe { return waitForCoverToGo() }
+            // An unanswered sheet is itself a cover. If UIKit declined
+            // it or dismissed it under another presentation, lower only
+            // the binding. The original question and its answer survive
+            // for the next turn, after SwiftUI has seen nil (B115).
+            if watchesPhoneImportSheet, phoneImportSheet != nil {
+                phoneImportSheet = nil
+            }
+            bringWhatWaitsOnceClosed()
         }
     }
 
@@ -976,6 +1065,10 @@ struct DataDirectoryEnvironment {
     /// it comes to this Mac; nil fetches nothing, and the library then waits
     /// for Try Again as before.
     var libraryFetch: LibraryFileFetch?
+    /// Whether the device is locked now. From an iPhone's restart until its
+    /// first unlock that keeps every file of the library shut; after that,
+    /// none, so the check also asks whether it can read one.
+    var isDeviceLocked: @MainActor () -> Bool
 
     /// An environment of a test's own, holding no session lease and fetching
     /// nothing unless it passes them.
@@ -983,12 +1076,14 @@ struct DataDirectoryEnvironment {
         preferences: UserDefaults,
         volumeNotifications: NotificationCenter,
         sessionLease: LibrarySessionLease? = nil,
-        libraryFetch: LibraryFileFetch? = nil
+        libraryFetch: LibraryFileFetch? = nil,
+        isDeviceLocked: @escaping @MainActor () -> Bool = { false }
     ) {
         self.preferences = preferences
         self.volumeNotifications = volumeNotifications
         self.sessionLease = sessionLease
         self.libraryFetch = libraryFetch
+        self.isDeviceLocked = isDeviceLocked
     }
 
     /// The app's: this process's preferences, the shared workspace, and the
@@ -1012,7 +1107,8 @@ struct DataDirectoryEnvironment {
             preferences: TextMouthRuntime.current.preferences,
             volumeNotifications: .default,
             sessionLease: nil,
-            libraryFetch: nil
+            libraryFetch: nil,
+            isDeviceLocked: { !UIApplication.shared.isProtectedDataAvailable }
         )
         #endif
     }
@@ -1043,6 +1139,7 @@ extension LibraryViewModel {
         // The listener's choice to open this folder without its index (risk 5).
         check.opensWithoutItsIndex = libraryIndexWaitWaivedFor == root.standardizedFileURL.path
         check.opensWithoutItsIdentity = libraryIdentityWaitWaivedFor == root.standardizedFileURL.path
+        check.isDeviceLocked = dataDirectoryEnvironment.isDeviceLocked()
         let (outcome, pending) = check.runNamingPending(itemStatus: itemStatus)
         pendingLibraryFiles = pending
         switch outcome {
@@ -1175,14 +1272,24 @@ extension LibraryViewModel {
         return true
     }
 
+    /// Opens a library that was unavailable, if a check finds it now,
+    /// without a word either way. The iPhone asks as TextMouth comes to its
+    /// screen (`PhoneAppModel`): a library kept shut until the first unlock
+    /// is one the listener never knew to be missing (B98).
+    func openLibraryIfItIsBack() {
+        guard dataDirectoryUnavailability != nil, checkDataDirectory() else { return }
+        openLibraryAfterDataDirectoryReturned(isAnnounced: false)
+    }
+
     /// Opens the library once a check has found it (the check has already
     /// opened the gate and cleared the reason): the whole startup when it
     /// was unavailable at launch, or, after it was lost while TextMouth ran,
     /// a fresh read of library.json, then the lease again. Services that
     /// left their files unread are told to read them, and VoiceOver hears
-    /// that the library is available. Try Again and the fetch of the
-    /// library's files (LibraryViewModel+LibraryFetch) both end here.
-    func openLibraryAfterDataDirectoryReturned() {
+    /// that the library is available, unless `isAnnounced` is false. Try
+    /// Again and the fetch of the library's files
+    /// (LibraryViewModel+LibraryFetch) both end here.
+    func openLibraryAfterDataDirectoryReturned(isAnnounced: Bool = true) {
         if hasStartedLibrary {
             reloadLibraryAfterDataDirectoryReturned()
             dataDirectoryEnvironment.sessionLease?.begin()
@@ -1192,6 +1299,7 @@ extension LibraryViewModel {
         }
         announcedUnavailability = nil
         NotificationCenter.default.post(name: .dataDirectoryDidBecomeAvailable, object: nil)
+        guard isAnnounced else { return }
         VoiceOverAnnouncer.announce(LibraryViewModelWording.available, from: unavailabilityWindow)
     }
 

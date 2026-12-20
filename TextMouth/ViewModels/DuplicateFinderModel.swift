@@ -1,0 +1,215 @@
+import Combine
+import Foundation
+import TextMouthBase
+import TextMouthParsers
+
+/// What Find Duplicate Books knows and does on both platforms: the criteria
+/// checked, the last scan's groups and the page of them shown, the books
+/// selected, and their removal. The Mac's sheet (`DuplicateFinderView`) and
+/// the iPhone's (`PhoneDuplicateFinderView`) draw it.
+@MainActor
+final class DuplicateFinderModel: ObservableObject {
+    /// A removal waiting for confirmation: the books it captured when it was
+    /// requested, the groups it leaves without a book, and the words of the
+    /// question.
+    struct PendingRemoval {
+        let bookIDs: Set<UUID>
+        let emptied: [DuplicateGroup]
+        let wording: RemovalWording
+    }
+
+    /// The criteria checked.
+    @Published private(set) var activeFilters: Set<DuplicateFilter> = [.md5Hash]
+    /// The books selected for removal.
+    @Published var selectedForRemoval: Set<UUID> = []
+    /// The groups the last scan found, kept until the next: a selection
+    /// doesn't scan again.
+    @Published private(set) var scanResults: [DuplicateGroup] = []
+    /// The page of `scanResults` shown (`DuplicateGroupPages`), from 0.
+    @Published private(set) var pageIndex = 0
+    /// Whether a scan has been made with the criteria checked.
+    @Published private(set) var hasScanned = false
+    /// Whether the ISBNs are being read, before the scan they're for.
+    @Published private(set) var isLoadingISBNs = false
+    /// The removal waiting for the listener's answer.
+    @Published private(set) var pendingRemoval: PendingRemoval?
+    /// What the last removal did.
+    @Published private(set) var removalOutcome: OperationOutcome?
+
+    /// The library scanned and removed from.
+    private let library: LibraryViewModel
+    /// Says what a removal did.
+    private let sayOutcome: (String) -> Void
+    /// The ISBNs read so far, from the books' bookInfo.json.
+    private var isbnCache = DuplicateISBNCache()
+
+    /// A finder over `library`.
+    /// - Parameter sayOutcome: Says what a removal did: at once on the Mac;
+    ///   the iPhone waits until its question has closed, which would cut the
+    ///   words off.
+    init(library: LibraryViewModel, sayOutcome: @escaping (String) -> Void = { VoiceOverAnnouncer.announce($0) }) {
+        self.library = library
+        self.sayOutcome = sayOutcome
+    }
+
+    // MARK: - The Criteria
+
+    /// Checks or unchecks `filter`. The results and the selection belonged to
+    /// the criteria as they were, so both go.
+    func setFilter(_ filter: DuplicateFilter, isOn: Bool) {
+        if isOn {
+            activeFilters.insert(filter)
+        } else {
+            activeFilters.remove(filter)
+            if filter == .isbn { isbnCache = DuplicateISBNCache() }
+        }
+        hasScanned = false
+        scanResults = []
+        pageIndex = 0
+        selectedForRemoval = []
+    }
+
+    // MARK: - The Scan
+
+    /// Whether a scan can be started: some criterion is checked, and no
+    /// scan is still reading ISBNs.
+    var canScan: Bool { !activeFilters.isEmpty && !isLoadingISBNs }
+
+    /// Start a scan and say what it found. A scan by ISBN first brings the
+    /// ISBN cache up to date with the library: it reads the EPUBs added or
+    /// changed since the last scan, and only those (B36).
+    func performScan() {
+        guard activeFilters.contains(.isbn) else {
+            runScan()
+            return
+        }
+        let books = library.booksForDuplicateScan
+        let toRead = isbnCache.booksToRead(in: books)
+        guard !toRead.isEmpty else {
+            isbnCache.update(keeping: books, read: [], isbns: [:])
+            runScan()
+            return
+        }
+        isLoadingISBNs = true
+        Task { [weak self] in
+            let isbns = await Self.loadISBNs(from: toRead)
+            // The finder goes with its sheet. What was found for one closed meanwhile isn't said over the next screen.
+            guard let self else { return }
+            isbnCache.update(keeping: books, read: toRead, isbns: isbns)
+            isLoadingISBNs = false
+            runScan()
+        }
+    }
+
+    /// Run the duplicate scan and cache results. A scan the user asked for
+    /// shows its first page of groups and says what it found. The scan made
+    /// again `afterRemoval` stays quiet, since the removal's outcome is
+    /// announced instead, and keeps the list where it was: on the page now
+    /// holding the group that headed the page shown.
+    private func runScan(afterRemoval: Bool = false) {
+        let headingGroupID = afterRemoval ? shownGroups.first?.id : nil
+        scanResults = DuplicateFinderEngine.findDuplicates(
+            books: library.booksForDuplicateScan,
+            filters: activeFilters,
+            isbnCache: isbnCache.isbns
+        )
+        selectedForRemoval = DuplicateRemoval.stillShown(selectedForRemoval, in: scanResults)
+        pageIndex = afterRemoval ? pages.page(keeping: headingGroupID, of: scanResults, orElse: pageIndex) : 0
+        hasScanned = true
+        if !afterRemoval {
+            DuplicateFinderWording.announceScanResult(groupCount: scanResults.count)
+        }
+    }
+
+    /// Load the ISBN values of `books`, EPUBs with a package
+    /// (`DuplicateISBNCache.booksToRead`), from their bookInfo.json.
+    private static func loadISBNs(from books: [Book]) async -> [UUID: String] {
+        await withTaskGroup(of: (UUID, String)?.self) { group in
+            for book in books {
+                group.addTask {
+                    let tmbDir = book.tmbDirectory
+                    guard let info = try? BookInfo.load(from: tmbDir),
+                          let isbn = info.metadata.isbn, !isbn.isEmpty else {
+                        return nil
+                    }
+                    return (book.id, isbn)
+                }
+            }
+            var result: [UUID: String] = [:]
+            for await pair in group {
+                if let (id, isbn) = pair {
+                    result[id] = isbn
+                }
+            }
+            return result
+        }
+    }
+
+    // MARK: - Pages
+
+    /// The pages the scan's groups are shown in.
+    var pages: DuplicateGroupPages {
+        DuplicateGroupPages(groups: scanResults)
+    }
+
+    /// The indices of the groups on the page shown.
+    var shownRange: Range<Int> {
+        pages.groupIndices(onPage: pageIndex)
+    }
+
+    /// The groups on the page shown.
+    var shownGroups: [DuplicateGroup] {
+        Array(scanResults[shownRange])
+    }
+
+    /// The line saying which groups are shown, while there are pages.
+    var pageLine: String {
+        DuplicateFinderWording.pageLine(groups: shownRange, of: scanResults.count)
+    }
+
+    /// Turns `offset` pages on, back for a negative one, and says which
+    /// groups are shown now, since VoiceOver stays on the button pressed.
+    func turnPage(by offset: Int) {
+        pageIndex = pages.clamped(pageIndex + offset)
+        VoiceOverAnnouncer.announce(pageLine)
+    }
+
+    // MARK: - Removal
+
+    /// The books selected for removal that are still in the library.
+    var selectedBooks: [Book] {
+        library.library.books.filter { selectedForRemoval.contains($0.id) }
+    }
+
+    /// Removes the selected books, first asking when `preferences` say so.
+    func requestRemoval(preferences: RemovalPreferences) {
+        let books = selectedBooks
+        guard !books.isEmpty else { return }
+        let bookIDs = Set(books.map(\.id))
+        switch DuplicateRemoval.firstStep(removing: books, preferences: preferences) {
+        case .confirm(let wording):
+            let present = Set(library.library.books.map(\.id))
+            let emptied = DuplicateRemoval.emptiedGroups(by: bookIDs, among: scanResults, present: present)
+            pendingRemoval = PendingRemoval(bookIDs: bookIDs, emptied: emptied, wording: wording)
+        case .removeNow:
+            finishRemoval(of: bookIDs)
+        }
+    }
+
+    /// The question has closed, whatever the answer. The selection stays.
+    func dropPendingRemoval() {
+        pendingRemoval = nil
+    }
+
+    /// Removes the books, keeps what happened to be shown and has VoiceOver
+    /// announce it, and scans again. A book that stayed in the library keeps
+    /// its check, to be tried again, while the new scan still lists it.
+    func finishRemoval(of bookIDs: Set<UUID>) {
+        let outcome = DuplicateRemoval.remove(bookIDs, from: library)
+        removalOutcome = outcome
+        if let message = outcome.message {
+            sayOutcome(message)
+        }
+        runScan(afterRemoval: true)
+    }
+}

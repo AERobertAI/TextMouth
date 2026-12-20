@@ -45,6 +45,7 @@ enum PhoneSettingsSection: CaseIterable, Identifiable {
     /// Feeds tab, with the iPhone's own "Download on cellular".
     case feeds
     case removalBehavior
+    case storage
     case statistics
     case interfaceLanguage
     case about
@@ -72,6 +73,7 @@ enum PhoneSettingsSection: CaseIterable, Identifiable {
         case .braille: return BrailleSettingsWording.sectionHeader
         case .transcription: return TranscriptionWording.settingsSection
         case .removalBehavior: return Words.removalBehavior.title
+        case .storage: return SettingsWording.storageTab
         case .statistics: return PhoneSettingsWording.statisticsSection
         case .interfaceLanguage: return InterfaceLanguagePickerWording.title
         case .about: return PhoneSettingsWording.aboutSection
@@ -286,6 +288,18 @@ struct PhoneSettingsAdjustment: Sendable {
                 // here mean a level from anywhere names something rather than traps.
                 return names[min(max(Int(level), 0), names.count - 1)].title
             }
+        )
+    }
+
+    /// The editor and the phone's day stepper use the same whole days.
+    /// Its caption explains when the selected original will be deleted.
+    static func originalAudioDays(_ policy: AudioOriginalPolicy) -> PhoneSettingsAdjustment {
+        PhoneSettingsAdjustment(
+            label: AudioEditingSettingsWording.daysLabel,
+            hint: AudioEditingSettingsWording.explanation(policy),
+            range: SettingsPolicy.recordingOriginalDays.range,
+            step: 1,
+            words: { AudioEditingSettingsWording.days(Int($0.rounded())) }
         )
     }
 

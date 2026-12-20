@@ -1,14 +1,12 @@
 import Combine
 import Foundation
+import TextMouthBase
 
 // MARK: - New from Text… on the iPhone (FR85)
 
-/// What the iPhone's New Book from Text screen holds while it shows (FR85):
-/// the Mac's three fields, in the Mac's order, and the reason its last paste
-/// did nothing. The rules and the words are the Mac's (`TextImportPolicy`,
-/// `TextInputWording`); the screen itself is `PhoneNewFromTextSheet`.
+/// The same fields, autosave and error messages on both platforms.
 @MainActor
-final class PhoneNewFromTextModel: ObservableObject, Identifiable {
+final class NewFromTextModel: ObservableObject, Identifiable {
     /// The library folder the new book goes in: the one the Library showed.
     let folderPath: String
     /// Whether the book also joins the end of the reading list: the Library
@@ -16,11 +14,11 @@ final class PhoneNewFromTextModel: ObservableObject, Identifiable {
     let addsToReadingList: Bool
     /// The book's title, which starts as the Mac's does: "Paste" and the
     /// date and time the screen opened.
-    @Published var title: String
+    @Published var title: String { didSet { edited() } }
     /// The book's author, which starts as the Mac's does: "Unknown".
-    @Published var author = Book.unknownAuthor
+    @Published var author = Book.unknownAuthor { didSet { edited() } }
     /// The book's text: typed, dictated, or pasted.
-    @Published var text = ""
+    @Published var text = "" { didSet { edited() } }
     /// Why the last paste did nothing, shown under the text as well as
     /// spoken, so a braille display shows it too. Cleared when the text
     /// changes and when the next paste begins.
@@ -33,6 +31,102 @@ final class PhoneNewFromTextModel: ObservableObject, Identifiable {
         self.folderPath = folderPath
         self.addsToReadingList = addsToReadingList
         title = TextImportPolicy.defaultTitle(for: date)
+    }
+
+    /// Editors with unsaved changes at quit. Weak entries do not keep a
+    /// closed editor or its text alive.
+    private static let editors = NSHashTable<NewFromTextModel>.weakObjects()
+    private var store: TextDraftStore?
+    private var pause: Task<Void, Never>?
+    private var dirty = false
+    private var revision = 0
+    private(set) var draftID = UUID()
+    @Published private(set) var draftFailure: String?
+    /// Read first on returning from a failed save. Unlike a paste error
+    /// this stays visible until the next attempt.
+    @Published var saveFailure: String?
+
+    /// Reopen the same draft, retaining its identity through every retry.
+    convenience init(draft: TextDraft) {
+        self.init(folderPath: draft.folderPath, addsToReadingList: draft.addsToReadingList)
+        draftID = draft.id
+        title = draft.title
+        author = draft.author
+        text = draft.text
+    }
+
+    /// Start on appearance, so constructing an unused view writes nothing.
+    func watch(in store: TextDraftStore = .shared) {
+        self.store = store
+        Self.editors.add(self)
+    }
+
+    /// A keystroke only restarts the pause. Copy the fields once it ends.
+    private func edited() {
+        guard store != nil else { return }
+        dirty = true
+        revision &+= 1
+        pause?.cancel()
+        pause = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            self?.flush()
+        }
+    }
+
+    /// Submit pending edits before dismissal, backgrounding or quit.
+    func flush() {
+        pause?.cancel()
+        pause = nil
+        guard dirty, let store else { return }
+        dirty = false
+        // Without text there is nothing to add or to lose, and the next
+        // launch would offer to continue a text that isn't there.
+        guard canAdd else {
+            store.remove(draftID)
+            draftFailure = nil
+            return
+        }
+        let snapshot = TextDraft(
+            id: draftID, title: title, author: author, text: text,
+            folderPath: folderPath, addsToReadingList: addsToReadingList
+        )
+        store.write(snapshot) { [weak self, revision] message in
+            guard let self, self.revision == revision, self.store != nil else { return }
+            // A recovered disk must also clear the warning the braille
+            // display reads. Older results never speak for newer edits.
+            guard let message else {
+                draftFailure = nil
+                return
+            }
+            dirty = true
+            let warning = SentenceWording.joined([TextInputWording.draftFailed, message])
+            if draftFailure != warning { VoiceOverAnnouncer.announce(warning) }
+            draftFailure = warning
+        }
+    }
+
+    /// Cancel and committed saves are the only callers. A late disappearance
+    /// or write failure cannot resurrect this draft.
+    func retire() {
+        pause?.cancel()
+        dirty = false
+        store?.remove(draftID)
+        store = nil
+    }
+
+    /// Include a keystroke still inside the pause when leaving the app.
+    static func flushEditors() {
+        for editor in editors.allObjects { editor.flush() }
+    }
+
+    /// An iPhone may be suspended immediately after the scene leaves.
+    static func install(on lifeCycle: PhoneLifeCycle) {
+        lifeCycle.onDidEnterBackground { [weak lifeCycle] in
+            let finish = lifeCycle?.beginHold("Saving text") ?? {} // l10n: no (background task name)
+            flushEditors()
+            TextDraftStore.shared.whenIdle { finish() }
+        }
     }
 
     /// Whether Add to Library can be pressed: the Mac's rule, some text
@@ -58,6 +152,12 @@ final class PhoneNewFromTextModel: ObservableObject, Identifiable {
     }
 }
 
+/// The original iPhone model name, also used by the shared tests.
+typealias PhoneNewFromTextModel = NewFromTextModel
+
+/// The phone has one hub, and each Mac Library window has its own.
+typealias PhoneNewFromTextHub = NewFromTextHub
+
 /// Opens the New Book from Text screen over the iPhone's one window (FR85),
 /// as `PhoneAddFromURLHub` opens Add from URL: the Add to Library sheet's row
 /// asks for it and closes, and the screen opens in its place once that sheet
@@ -69,7 +169,7 @@ final class PhoneNewFromTextModel: ObservableObject, Identifiable {
 /// leaving the screen. The book is made by the Mac's own path
 /// (`LibraryViewModel.createBookFromText`).
 @MainActor
-final class PhoneNewFromTextHub: ObservableObject {
+final class NewFromTextHub: ObservableObject {
     /// The app's hub.
     static let shared = PhoneNewFromTextHub()
 
@@ -104,12 +204,14 @@ final class PhoneNewFromTextHub: ObservableObject {
     /// dimmed, stays as it is.
     func add(_ shown: PhoneNewFromTextModel) {
         guard shown.canAdd else { return }
+        shown.flush()
         accepted = shown
         model = nil
     }
 
     /// Takes Cancel: the screen closes and no book is made.
     func cancel() {
+        model?.retire()
         model = nil
     }
 
@@ -120,7 +222,8 @@ final class PhoneNewFromTextHub: ObservableObject {
     /// Returns whether a book was set going, so a test can tell what the hub
     /// decided from what the library does only later.
     @discardableResult
-    func screenClosed(in library: LibraryViewModel) -> Bool {
+    func screenClosed(in library: LibraryViewModel, from origin: ImportOrigin? = nil) -> Bool {
+        library.textDrafts.closed(by: self, in: library)
         guard let fields = accepted else { return false }
         accepted = nil
         library.createBookFromText(
@@ -128,8 +231,88 @@ final class PhoneNewFromTextHub: ObservableObject {
             author: fields.author,
             text: fields.text,
             toFolder: fields.folderPath,
-            addingToReadingList: fields.addsToReadingList
+            from: origin,
+            addingToReadingList: fields.addsToReadingList,
+            editor: fields
         )
         return true
+    }
+}
+
+/// One launch scan per library and one editor at a time for drafts that
+/// return. Each Mac window has its own hub. The phone has one for the app.
+@MainActor
+final class TextDraftRecovery {
+    private var scanned = false
+    private var pending: ArraySlice<(editor: NewFromTextModel, origin: ImportOrigin?)> = []
+    private weak var showing: PhoneNewFromTextHub?
+    private var scheduled = false
+    let ready = PassthroughSubject<ImportOrigin?, Never>()
+
+    /// Queue a single question for all drafts, newest first. No file is
+    /// removed by answering or ignoring it. While the library can't be
+    /// reached its folders aren't known, so every draft would lose its own:
+    /// the presentation scans again once it can.
+    func scan(in library: LibraryViewModel, store: TextDraftStore = .shared) {
+        guard !scanned, library.dataDirectoryUnavailability == nil else { return }
+        scanned = true
+        #if os(iOS) && DEBUG
+        // A UI test's launch finds the text it asked for.
+        if let left = PhoneLaunchRequest.textLeftBehind(ProcessInfo.processInfo.environment) {
+            store.write(left) { _ in }
+        }
+        #endif
+        Task { [weak library] in
+            let drafts = await store.recover()
+            guard let library, !drafts.isEmpty else { return }
+            library.ask(ImportDecision(kind: .textDrafts(drafts), request: ImportRequest()))
+        }
+    }
+
+    /// Keep the editor itself on a failed write. Even the draft folder
+    /// may be unwritable, in which case memory is the only copy.
+    func reopen(_ editor: NewFromTextModel, from origin: ImportOrigin?, in library: LibraryViewModel) {
+        pending.append((editor, origin))
+        schedule(in: library)
+    }
+
+    /// Let the question or earlier sheet finish closing. Recheck if the
+    /// window is busy or has closed. Never replace an editor being used.
+    /// While the listener is away from TextMouth, perhaps for hours with a
+    /// book playing, nothing rechecks: the library calls this as they come
+    /// back (`LibraryViewModel.observeTheListenersPlace(in:)`).
+    func schedule(in library: LibraryViewModel) {
+        guard !scheduled, showing == nil, !pending.isEmpty else { return }
+        scheduled = true
+        VoiceOverAnnouncer.afterSheetCloses { [weak self, weak library] in
+            guard let self else { return }
+            scheduled = false
+            guard let library, let next = pending.first, library.listenerPlace() != .away else { return }
+            if library.canReturnToText { ready.send(next.origin) }
+            schedule(in: library)
+        }
+    }
+
+    /// Only the first eligible window takes the editor. VoiceOver stays
+    /// where the system puts it, and one that is back because its book
+    /// could not be made says why once VoiceOver has landed in it. The
+    /// library has the words said again if they are cut off, or waits with
+    /// them while TextMouth isn't in front.
+    func present(in hub: PhoneNewFromTextHub, of library: LibraryViewModel) {
+        guard showing == nil, hub.model == nil, let editor = pending.popFirst()?.editor else { return }
+        if pending.isEmpty { pending = [] }
+        showing = hub
+        hub.model = editor
+        VoiceOverAnnouncer.afterSheetOpens { [weak hub, weak library] in
+            guard hub?.model === editor, let reason = editor.saveFailure else { return }
+            library?.tellOfImport(reason)
+        }
+    }
+
+    /// An unrelated window closing must not release the editor on screen.
+    func closed(by hub: PhoneNewFromTextHub, in library: LibraryViewModel) {
+        guard showing === hub else { return }
+        showing = nil
+        schedule(in: library)
     }
 }

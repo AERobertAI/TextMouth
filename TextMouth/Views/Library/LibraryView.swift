@@ -216,6 +216,8 @@ struct LibraryView: View {
     /// File > New from Text... can present the sheet through the router
     /// whichever window is key (TODO A05).
     @Binding var showTextInput: Bool
+    /// The window owns the editor even when the library drive goes away.
+    var textHub = NewFromTextHub()
     let onOpenBook: (Book) -> Void
     /// What VoiceOver calls the View pop-up, whose items are the names of
     /// the views it offers. Until October 30, 2026 it was a segmented picker
@@ -317,6 +319,13 @@ struct LibraryView: View {
                 libraryContent
             }
         }
+        // The command belongs to the window even when its list changes.
+        .onChange(of: showTextInput, initial: true) { _, requested in
+            guard requested else { return }
+            showTextInput = false
+            textHub.request(folderPath: currentFolderPath, addsToReadingList: location.addsImportedBooksToReadingList)
+            textHub.showRequested()
+        }
         // Outside the list, so the window is followed while it is closed too.
         .background(WindowAccessor(
             onWindowFound: { window in
@@ -388,7 +397,8 @@ struct LibraryView: View {
             hasDisplayedBooks: !allBooks.isEmpty || feedID != nil
         )
 
-        VStack(spacing: 0) {
+        // Give the list and the sheets separate expressions to type-check.
+        let listWithToolbar = VStack(spacing: 0) {
             // While the library index cannot be read, keep that visible after
             // the recovery sheet closes, with a way back to its options.
             if libraryViewModel.indexRecovery != nil {
@@ -753,6 +763,8 @@ struct LibraryView: View {
             takesCommand: takesCommand,
             openShownSettings: { openFolderSettings(folderSettingsTarget) }
         ))
+
+        listWithToolbar
         // Library index recovery: presented at launch when library.json
         // cannot be read, and again from the recovery banner.
         .sheet(isPresented: $libraryViewModel.showIndexRecoveryOptions) {
@@ -850,24 +862,6 @@ struct LibraryView: View {
             moveSelectedBook: { moveSelectedBookInManualOrder(direction: $0) },
             changeReadingList: { changeReadingList($0, with: selectedBooks) }
         ))
-        .sheet(isPresented: $showTextInput) {
-            TextInputView(
-                onAdd: { title, author, text in
-                    // Made at the Reading List, the book joins it, and goes
-                    // to the folder this window showed last (FR09).
-                    libraryViewModel.createBookFromText(
-                        title: title,
-                        author: author,
-                        text: text,
-                        toFolder: currentFolderPath,
-                        from: ImportOrigin(window: hostWindow),
-                        addingToReadingList: location.addsImportedBooksToReadingList
-                    )
-                    showTextInput = false
-                },
-                onCancel: { showTextInput = false }
-            )
-        }
         // Rename folder sheet, handed its folder, so it never opens empty.
         .sheet(item: $folderToRename) { folder in
             RenameFolderSheet(

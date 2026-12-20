@@ -57,13 +57,22 @@ enum SyncFeedValues {
         }
     }
 
+    /// A default standing in for unreadable data travels neither way.
+    static func canSync(_ field: SyncFeedField, in feed: Feed) -> Bool {
+        switch field {
+        case .itemPolicy: return feed.itemPolicyOverride?.unreadable.isEmpty != false
+        case .listening: return feed.listeningOptions?.unreadable.isEmpty != false
+        default: return true
+        }
+    }
+
     /// Every synced value of `feeds`, key by key: the feeds' part of a projection
     /// (`SyncProjection.of`), and what the host compares to know whether a change of
     /// the records is one the sync records at all.
     static func values(of feeds: [Feed], using encoder: JSONEncoder? = nil) -> [SyncKey: JSONValue] {
         var values: [SyncKey: JSONValue] = [:]
         for feed in feeds {
-            for field in SyncFeedField.allCases {
+            for field in SyncFeedField.allCases where canSync(field, in: feed) {
                 values[.feed(feed.id, field)] = value(of: field, in: feed, using: encoder)
             }
         }
@@ -101,13 +110,24 @@ enum SyncFeedValues {
             if value == .null {
                 feed.listeningOptions = nil
             } else {
-                guard let options = SyncValueCoding.decode(ListeningOptions.self, from: value) else { return false }
+                guard let options = listeningOptions(from: value) else { return false }
                 feed.listeningOptions = options.isStandard ? nil : options
             }
         case .presence, .subscribed, .folder:
             return false
         }
         return true
+    }
+
+    /// The choices of `value`, a feed's listening options, that this TextMouth knows. What a later one keeps beside them
+    /// is no choice a listener can make here, and is left out. Nil when one of those known here can't be read.
+    private static func listeningOptions(from value: JSONValue) -> ListeningOptions? {
+        guard case .object = value, let read = SyncValueCoding.decode(ListeningOptions.self, from: value),
+              read.unreadable.fields.isEmpty else { return nil }
+        return ListeningOptions(
+            continuation: read.continuation, skipsFinished: read.skipsFinished,
+            predownloadsNext: read.predownloadsNext, nextBookWindow: read.nextBookWindow
+        )
     }
 
     /// The date `value` holds, `.some(nil)` for `.null`, or nil for a value that is neither.
@@ -127,8 +147,8 @@ enum SyncFeedValues {
             guard value != .null, let read = SyncValueCoding.decode(SyncFeedItemPolicyValue.self, from: value) else { return value }
             return SyncValueCoding.json(read)
         case .listening:
-            guard value != .null, let read = SyncValueCoding.decode(ListeningOptions.self, from: value) else { return value }
-            return read.isStandard ? .null : SyncValueCoding.json(read)
+            guard let options = listeningOptions(from: value) else { return value }
+            return options.isStandard ? .null : SyncValueCoding.json(options)
         default:
             return value
         }

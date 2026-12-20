@@ -338,9 +338,12 @@ extension AudioEditorModel {
 
     /// The setting the book follows while it has no policy of its own: the
     /// one its audio was last edited under, which travels with the book
-    /// (FU29), or else the global original policy, in Storage settings.
+    /// (FU29), or else the global original policy, in Storage settings. An
+    /// original kept since before books recorded one follows what the sweep
+    /// deletes it by (`AudioOriginalPolicy.forOlderBooks(in:)`).
     var globalPolicy: AudioOriginalPolicy {
-        session.policyAtLastEdit ?? AudioOriginalPolicy.global(in: store)
+        if let atLastEdit = session.policyAtLastEdit { return atLastEdit }
+        return session.list.original == nil ? .global(in: store) : .forOlderBooks(in: store)
     }
 
     /// The book's Original audio choice, as Audio Info shows it.

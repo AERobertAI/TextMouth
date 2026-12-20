@@ -55,6 +55,10 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
         // Search Library's file access, as on the Mac, before the model is first made: it reaches books' files as
         // maintenance does, never downloading one (FR02).
         LibrarySearchFiles.install(MaintenanceFileAccess.live)
+        #if DEBUG
+        // A UI test of the index recovery (B98) has the library start with an index that can't be read.
+        PhoneLaunchRequest.damageIndex(at: TextMouthPaths.libraryIndexFile, ProcessInfo.processInfo.environment)
+        #endif
         let model = Self.model
         model.lifeCycle.beginHold = { name in
             Self.beginBackgroundTask(named: name)

@@ -31,6 +31,19 @@ struct LibraryIndexArrangement: OptionSet, Equatable, Sendable {
     static let readingList = LibraryIndexArrangement(rawValue: 1 << 0)
     /// The sort setting saved for each folder and view.
     static let sortSettings = LibraryIndexArrangement(rawValue: 1 << 1)
+    /// The episodes and articles on the reading list, when its books came
+    /// back from the sync (`LibraryViewModel.takeArrangementFromSync(...)`),
+    /// which records no feed item.
+    static let listedFeedItems = LibraryIndexArrangement(rawValue: 1 << 2)
+
+    /// The sentence saying that the sync gave back the reading list's books
+    /// and no episode or article; nil unless it did. It fits both places
+    /// that say it: the recovery sheet, before a rebuild, and the outcome.
+    var restoredFromSyncSentence: String? {
+        guard contains(.listedFeedItems) else { return nil }
+        // Translators: Part of the library index recovery sheet, and of the outcome of saving a rebuilt library index: where the reading list came from, and what may be missing from it.
+        return InterfaceText.line("libraryIndexArrangement.restoredFromSync", "TextMouth restored the books on the reading list from the last sync, but not any episodes or articles.")
+    }
 
     /// The sentence saying these parts could not be read in the unreadable
     /// index, named `index` as the sentence's reader knows it: "TextMouth
@@ -90,8 +103,8 @@ enum LibraryIndexRecoveryOutcome: Equatable {
     /// No recovery was in progress.
     case notRecovering
 
-    /// Plain sentences for VoiceOver and for the recovery sheet. Paths are
-    /// spelled out so the preserved copy can be found by name.
+    /// Plain sentences for VoiceOver and for the recovery sheet. They name
+    /// the preserved copy, so it can be found (`LibraryIndexReadFailure.name(of:)`).
     var message: String {
         switch self {
         case .restored(let bookCount):
@@ -128,25 +141,30 @@ enum LibraryIndexRecoveryOutcome: Equatable {
     /// The sentences that follow a saved index's first one: what of the
     /// arrangement could not be kept, and where the old index's copy is.
     private static func followingSentences(notKept: LibraryIndexArrangement, preservedCopy: URL?) -> [String] {
-        [notKept.notReadSentence(in: .previous), keptCopySentence(preservedCopy)].compactMap { $0 }
+        [
+            notKept.notReadSentence(in: .previous),
+            notKept.restoredFromSyncSentence,
+            keptCopySentence(preservedCopy),
+        ].compactMap { $0 }
     }
 
     /// Names the preserved copy of the old index, when there is one.
     private static func keptCopySentence(_ preservedCopy: URL?) -> String? {
         guard let preservedCopy else { return nil }
-        // Translators: Part of the outcome of saving a rebuilt library index: where the old index's copy is kept. %@ is the copy's path.
-        return InterfaceText.line("libraryIndexRecoveryOutcome.keptCopySentence", "The previous index is kept at \(preservedCopy.path).")
+        // Translators: Part of the outcome of saving a rebuilt library index: where the old index's copy is kept. %@ is the copy's path on a Mac, and its name on an iPhone.
+        return InterfaceText.line("libraryIndexRecoveryOutcome.keptCopySentence", "The previous index is kept at \(LibraryIndexReadFailure.name(of: preservedCopy)).")
     }
 }
 
-/// The reading list and the sort settings that an index which cannot be read
-/// as a whole still holds, read from its bytes on their own (FR09). A part
-/// of the index in a layout this version cannot read (its folders, or its
-/// list of books when it is not a list) makes the whole index unreadable but
-/// leaves these readable; an index cut short, or not JSON at all, gives
-/// neither. A single book entry this version cannot read, damaged or in a
-/// format a later version wrote, no longer makes the index unreadable: its
-/// row is kept as it is, unshown (V03, `Library.unreadableRows`).
+/// The reading list, the sort settings, and the folders' rows that an index
+/// which cannot be read as a whole still holds, read from its bytes on their
+/// own (FR09, B98). A part of the index in a layout this version cannot read
+/// (one folder, or its list of books when it is not a list) makes the whole
+/// index unreadable but leaves these readable; an index cut short, or not
+/// JSON at all, gives none. A single book entry this version cannot read,
+/// damaged or in a format a later version wrote, no longer makes the index
+/// unreadable: its row is kept as it is, unshown (V03,
+/// `Library.unreadableRows`).
 struct SalvagedLibraryArrangement: Equatable {
     /// The reading list read; the empty list for an index that holds none,
     /// as one written before the list existed; nil when the index holds one
@@ -157,6 +175,10 @@ struct SalvagedLibraryArrangement: Equatable {
     var sortSettings: [String: FolderSortSetting]?
     /// The parts the index holds that could not be read, wholly or in part.
     var unread: LibraryIndexArrangement
+    /// The folders' rows that can be read, each with its ID and its own
+    /// listening options. A folder whose row can't be gets a new one from
+    /// the disk, which no part of `unread` names.
+    var folders: [BookFolder] = []
     /// The top-level sections of the index that this TextMouth does not
     /// know (V04, `Library.unknownKeys`), kept so that Rebuild Library Index
     /// writes them back; none when the index holds none or gives nothing.
@@ -166,28 +188,30 @@ struct SalvagedLibraryArrangement: Equatable {
     /// or from nothing, when no copy of it could be read, which gives
     /// neither part.
     static func read(from data: Data?) -> SalvagedLibraryArrangement {
-        guard let data, let fields = try? JSONDecoder().decode(Fields.self, from: data) else {
+        guard let data, let fields = try? LibraryPersistenceService.makeIndexDecoder().decode(Fields.self, from: data) else {
             return SalvagedLibraryArrangement(readingList: nil, sortSettings: nil, unread: [.readingList, .sortSettings])
         }
         return SalvagedLibraryArrangement(
             readingList: fields.readingList,
             sortSettings: fields.sortSettings,
             unread: fields.unread,
+            folders: fields.folders,
             unknownSections: fields.unknownSections
         )
     }
 
-    /// The two parts as an index holds them, each read on its own, so one
-    /// that cannot be read never hides the other.
+    /// The parts as an index holds them, each read on its own, so one that
+    /// cannot be read never hides another.
     private struct Fields: Decodable {
         var readingList: ReadingList? = ReadingList()
         var sortSettings: [String: FolderSortSetting]? = [:]
         var unread: LibraryIndexArrangement = []
+        var folders: [BookFolder] = []
         var unknownSections = UnknownKeys()
 
         /// The keys library.json writes them under (`Library.CodingKeys`).
         private enum CodingKeys: String, CodingKey {
-            case readingList, folderSortSettings
+            case readingList, folderSortSettings, folders
         }
 
         /// Reads each part present in the index; a missing part, or one
@@ -215,6 +239,10 @@ struct SalvagedLibraryArrangement: Equatable {
                     unread.insert(.sortSettings)
                 }
             }
+            // One row that can't be read, as of a later layout, may be all
+            // that made the index unreadable: it takes no other with it.
+            let rows = try? container.decode([Lenient<WithUnknownKeys<BookFolder>>].self, forKey: .folders)
+            folders = rows?.compactMap { $0.value?.value } ?? []
         }
 
         /// Whether `container` holds a value other than null for `key`.
@@ -244,7 +272,8 @@ extension LibraryViewModel {
     /// index writes, puts the model into recovery: the library shown is
     /// rebuilt from disk and the recovery options are presented.
     func loadLibraryIndex() {
-        switch LibraryPersistenceService.load() {
+        let result = LibraryPersistenceService.load()
+        switch result {
         case .loaded(let loaded):
             library = loaded
         case .missing:
@@ -254,6 +283,11 @@ extension LibraryViewModel {
             beginIndexRecovery(failure)
         }
         migrateOldBooksIfNeeded()
+        // The repair just made a library without an index again from the
+        // books on disk, as the provisional one is made.
+        if case .missing = result, takeArrangementFromSync(readingList: true) {
+            save()
+        }
     }
 
     /// Reads library.json again once the data directory is back after it was
@@ -299,6 +333,10 @@ extension LibraryViewModel {
     /// they can be read (`recoveredArrangement(session:unreadableIndex:)`).
     /// The books adopted from their records keep their IDs, so the list
     /// names them; Rebuild Library Index saves it all.
+    ///
+    /// The folders' rows come from the same places, for what the disk can't
+    /// give back: the ID by which a feed finds its folder, without which it
+    /// downloads nothing more, and the folder's own listening options (B98).
     private func beginIndexRecovery(_ failure: LibraryIndexReadFailure) {
         var feedItems = library
         feedItems.shelveFeedItems()
@@ -313,6 +351,7 @@ extension LibraryViewModel {
         // must never be recorded as the removal of every book (FR43).
         indexRecovery = LibraryIndexRecovery(failure: failure, arrangementNotKept: arrangement.notKept)
         library = Library(
+            folders: arrangement.folders,
             folderSortSettings: arrangement.sortSettings,
             readingList: arrangement.readingList,
             feedShelf: heldNone ? LibraryPersistenceService.loadFeedShelf(fromPackages: true) : feedItems.feedShelf,
@@ -327,8 +366,9 @@ extension LibraryViewModel {
         showIndexRecoveryOptions = true
     }
 
-    /// The arrangement a provisional library starts with: the reading list
-    /// and the sort settings, and the parts of them it could not keep.
+    /// The arrangement a provisional library starts with: the reading list,
+    /// the sort settings, and the folders' rows, and the parts it could not
+    /// keep.
     struct RecoveredArrangement: Equatable {
         /// The reading list, empty when none could be kept.
         var readingList: ReadingList
@@ -337,6 +377,9 @@ extension LibraryViewModel {
         /// The parts this session did not hold and the unreadable index's
         /// bytes did not give.
         var notKept: LibraryIndexArrangement
+        /// The folders' rows: the session's when it holds any, and otherwise
+        /// those the unreadable index's bytes give.
+        var folders: [BookFolder] = []
         /// The index's sections that this TextMouth does not know (V04):
         /// the session's when it holds any, and otherwise those the
         /// unreadable index's bytes give.
@@ -362,6 +405,7 @@ extension LibraryViewModel {
                 readingList: session.readingList,
                 sortSettings: session.folderSortSettings,
                 notKept: [],
+                folders: session.folders,
                 unknownSections: session.unknownKeys
             )
         }
@@ -377,16 +421,54 @@ extension LibraryViewModel {
             readingList: holdsReadingList ? session.readingList : salvaged.readingList ?? ReadingList(),
             sortSettings: holdsSortSettings ? session.folderSortSettings : salvaged.sortSettings ?? [:],
             notKept: notKept,
+            folders: session.folders.isEmpty ? salvaged.folders : session.folders,
             unknownSections: session.unknownKeys.isEmpty ? salvaged.unknownSections : session.unknownKeys
         )
     }
 
     /// Builds the provisional library shown while the index cannot be read:
     /// every package with a readable bookInfo.json, found by the existing
-    /// orphan adoption, and a row for every folder on disk. Nothing is saved.
+    /// orphan adoption, and a row for every folder on disk that has none
+    /// yet, with what the sync still knows of them. Nothing is saved.
+    ///
+    /// The sync gives the reading list only while nothing else has, and so
+    /// once: what the listener changes on it after that stays when the
+    /// library is built again, as after an import.
     func buildProvisionalLibrary() {
         FileImportService.adoptOrphanedTMBPackages(library: &library)
         FileImportService.adoptLibraryFolders(library: &library)
+        let needsList = indexRecovery?.arrangementNotKept.contains(.readingList) == true
+        guard takeArrangementFromSync(readingList: needsList), needsList else { return }
+        indexRecovery?.arrangementNotKept.remove(.readingList)
+        // Only a library with feed items can have had any on its list.
+        if !library.feedShelf.isEmpty || library.books.contains(where: \.isFeedItem) {
+            indexRecovery?.arrangementNotKept.insert(.listedFeedItems)
+        }
+    }
+
+    /// Gives a library just made again from the books on disk what the sync
+    /// last recorded of it on this device and no book's record holds (B98):
+    /// the folders' IDs and, when `readingList` is true, the reading list
+    /// (`SyncProjection.restoringArrangement(of:readingList:)`). Returns
+    /// whether the sync had recorded the library; with sync off, nothing is
+    /// read and nothing changes.
+    ///
+    /// Without it, the next sync would send the loss to every other device:
+    /// an emptied reading list, and every book in a folder moved into a new
+    /// folder of the same name.
+    private func takeArrangementFromSync(readingList: Bool) -> Bool {
+        guard let recorded = SyncLocalFiles.lastRecordedLibrary(
+            in: TextMouthPaths.root,
+            preferences: TextMouthRuntime.current.preferences
+        ) else { return false }
+        library = recorded.restoringArrangement(of: library, readingList: readingList)
+        let list = CountWording.phrase(library.readingList.bookIDs.count, singular: "book", plural: "books") // l10n: no (debug log text)
+        DiagnosticLog.event(
+            .storage,
+            "LIBRARY_INDEX: took the folders' IDs from what the sync last recorded"
+                + (readingList ? ", and the reading list, which has \(list)" : "")
+        )
+        return true
     }
 
     // MARK: - Recovery Actions
@@ -432,16 +514,17 @@ extension LibraryViewModel {
     /// Rebuild Library Index: saves the provisional library as the new index,
     /// with the reading list and the sort settings it began recovery with,
     /// from this session or from the unreadable index (FR09); the outcome
-    /// says which of them could not be kept. Folder rows and manual order
-    /// that only the unreadable index held are lost; its preserved copy
-    /// keeps them. Nothing is replaced when the current file cannot be
-    /// preserved first.
+    /// says which of them could not be kept. The folders' rows are kept as
+    /// far as they could be read. The manual order that only the unreadable
+    /// index held is lost; its preserved copy keeps it. Nothing is replaced
+    /// when the current file cannot be preserved first.
     @discardableResult
     func rebuildLibraryIndex() -> LibraryIndexRecoveryOutcome {
         guard let recovery = indexRecovery else { return .notRecovering }
         do {
             let replacedCopy = try LibraryPersistenceService.replaceUnreadableIndex(with: library)
             finishRecovery()
+            syncAfterReadingAgain()
             return .rebuilt(
                 bookCount: library.libraryBookCount,
                 preservedCopy: replacedCopy ?? recovery.failure.quarantineURL,
@@ -489,11 +572,13 @@ extension LibraryViewModel {
 
     /// Runs the startup work skipped while the index could not be read: the
     /// ordinary repair and a save, which also writes an index whose legacy
-    /// migration was deferred. The app's model also refreshes text caches and
-    /// statistics; the inert model used by tests starts no background work.
+    /// migration was deferred, and the sync, which waited too (FR43). The
+    /// app's model also refreshes text caches and statistics; the inert model
+    /// used by tests starts no background work.
     private func resumeStartupWork() {
         migrateOldBooksIfNeeded()
         save()
+        syncAfterReadingAgain()
         if runsBackgroundWork {
             updateContentCachesAndStatistics()
         }
@@ -506,10 +591,13 @@ extension LibraryViewModel {
     /// folders, sort settings, order, and book metadata. For each book in
     /// both, it takes from the provisional library:
     /// - the package location, when the recorded file is gone but the
-    ///   provisional path exists, because the package moved meanwhile; and
-    /// - the reading position with its playback times, and the last-opened
-    ///   date, when they are newer. They are timestamped, so newer is known
-    ///   to be the latest progress, which was saved to bookInfo.json.
+    ///   provisional path exists, because the package moved meanwhile;
+    /// - the reading state, the bookmarks and the book's own settings with
+    ///   the place, unless the loaded place was saved later
+    ///   (`Book.readingState(standingAgainst:)`). Places saved together
+    ///   keep the provisional library's, which holds what the listener
+    ///   changed since without moving, such as a bookmark; and
+    /// - the last-opened date, when it is later.
     ///
     /// The feed items' rows are the session's (FR11), on the shelf for the
     /// startup repair to join again: no feed's index was written while the
@@ -535,15 +623,9 @@ extension LibraryViewModel {
                 book.folderPath = session.folderPath
                 book.tmbDirectoryName = session.tmbDirectoryName
             }
-            if let position = session.readingPosition,
-               position.lastUpdated > (book.readingPosition?.lastUpdated ?? .distantPast) {
-                book.readingPosition = position
-                book.lastPlaybackStarted = session.lastPlaybackStarted
-                book.lastPlaybackStopped = session.lastPlaybackStopped
-            }
-            if let opened = session.lastOpened, opened > (book.lastOpened ?? .distantPast) {
-                book.lastOpened = opened
-            }
+            let opened = [book.lastOpened, session.lastOpened].compactMap { $0 }.max()
+            book.readingState = session.readingState(standingAgainst: book.readingState)
+            book.lastOpened = opened
             merged.books[index] = book
         }
         return merged

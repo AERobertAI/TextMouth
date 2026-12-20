@@ -29,7 +29,7 @@ final class PhoneImportCopier: ObservableObject {
     static let shared = PhoneImportCopier(model: TextMouthAppDelegate.model)
 
     /// What a request's books do once copied.
-    private enum Destination {
+    enum Destination {
         /// Picked with Add to Library: imported into the folder the Library
         /// showed, and not opened, so focus stays where it was. Picked while
         /// the Reading List showed, the books also join that list, as on the
@@ -129,6 +129,8 @@ final class PhoneImportCopier: ObservableObject {
         // once the alert has closed (`PhoneImportQuestion.toShow(in:)`).
         library.$importDecisions.map { _ in () }
             .merge(with: library.$phoneImportSheet.map { _ in () })
+            .merge(with: library.$importPasswordRequest.map { _ in () })
+            .merge(with: library.$collectionQuestion.map { _ in () })
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.questionsChanged() }
             .store(in: &subscriptions)
@@ -141,17 +143,23 @@ final class PhoneImportCopier: ObservableObject {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.releaseHeldFiles() }
         }
+        // Update the launch report synchronously, before a question
+        // can appear. The record holds no book text or secret.
+        library.archiveReport = { archive, result in
+            PhoneImportRecord.recordArchive(archive, finishedWith: result, in: Self.recordFile)
+        }
         // Read, then removed, before this run's first import writes its own.
-        stoppedAtLastClose = Self.stoppedImports(in: library)
+        lastRun = PhoneImportRecord.load(from: Self.recordFile)
         try? FileManager.default.removeItem(at: Self.recordFile)
         questionsChanged()
         updateUnderWay()
     }
 
-    /// What the last run's close stopped importing, read as the copier is
-    /// installed, before anything sweeps the record; said once the first
-    /// screen has settled.
-    private var stoppedAtLastClose: String?
+    /// The earlier run's completed archives and interrupted imports, read as
+    /// the copier is installed, before anything sweeps the record; told once
+    /// the first screen has settled, less what is added again by then
+    /// (`record(starting:)`).
+    private var lastRun: PhoneImportRecord?
 
     /// Whether `rootAppeared()` has run.
     private var hasRootAppeared = false
@@ -163,11 +171,19 @@ final class PhoneImportCopier: ObservableObject {
         install()
         guard !hasRootAppeared else { return }
         hasRootAppeared = true
-        guard let sentence = stoppedAtLastClose else { return }
-        stoppedAtLastClose = nil
+        guard lastRun != nil else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.launchSentenceDelay) {
-            self.library.tellOfImport(sentence)
+            self.tellOfLastRun()
         }
+    }
+
+    /// Tells the earlier run's report, once. An unfinished import asks for a
+    /// retry, and an archive whose books came in gives only its counts.
+    private func tellOfLastRun() {
+        let imported = Set(library.library.books.compactMap(\.sourceFilePath))
+        let report = lastRun?.launchReport(importedPaths: imported)
+        lastRun = nil
+        if let report { library.tellOfImport(report) }
     }
 
     /// How long after the first screen appears what a close stopped is said:
@@ -260,22 +276,36 @@ final class PhoneImportCopier: ObservableObject {
             self?.copyStatus = status
         })
         run = copy
+        let batch = library.importOperationQueue.currentCancellation
         copy.start { [weak self] outcome in
-            self?.copied(request, outcome: outcome)
+            // Detection can hash a large file. Keep the run and its
+            // scratch copies until it finishes, even across Cancel.
+            Task { @MainActor in
+                var protected: [ImportPasswordRequest.File] = []
+                if case .copied(let copies) = outcome, !batch.isCancelled {
+                    protected = await Task.detached(priority: .userInitiated) {
+                        LibraryViewModel.protectedFiles(in: copies)
+                    }.value
+                }
+                self?.copied(request, outcome: batch.isCancelled ? .cancelled : outcome, protected: protected)
+            }
         }
     }
 
     /// Takes how `request`'s copy ended: hands the copies to the library, or
     /// says why nothing was imported, in the library's alert, titled as the
     /// spec asks: "Nothing Imported"; then the next copy starts.
-    private func copied(_ request: Request, outcome: PhoneImportCopyRun.Outcome) {
+    private func copied(_ request: Request, outcome: PhoneImportCopyRun.Outcome, protected: [ImportPasswordRequest.File]) {
         run = nil
         switch outcome {
         case .copied(let copies):
             removeInboxOriginals(of: request.urls)
             record(copies: copies)
-            holding.noteHandOff(at: Date())
-            handOver(copies, to: request.destination)
+            Self.handOver(copies, protected: protected, to: request.destination, into: library) { [weak self] in
+                // A long answer can outlast the sweep grace. Start it
+                // only now, before the import queue publishes activity.
+                self?.holding.noteHandOff(at: Date())
+            }
         case .noRoom:
             let names = request.urls.map(\.lastPathComponent)
             let reason = names.count == 1
@@ -302,15 +332,25 @@ final class PhoneImportCopier: ObservableObject {
     /// Hands `copies` to the shared import, as `destination` says. A
     /// TextMouth package is opened only when the destination opens books:
     /// the Mac's Open Book opens one, which would stop a playing book here.
-    private func handOver(_ copies: [URL], to destination: Destination) {
-        switch destination {
-        case .opened(.importAndOpen):
-            library.importAndOpenFiles(urls: copies, from: nil)
-        case .opened(.importOnly):
-            Self.importWithoutOpening(copies, into: library, for: nil)
-        case .library(let request):
-            Self.importWithoutOpening(copies, into: library, for: request)
+    static func handOver(
+        _ copies: [URL], protected: [ImportPasswordRequest.File], to destination: Destination,
+        into library: LibraryViewModel, starting: @escaping @MainActor () -> Void
+    ) {
+        let proceed: @MainActor () -> Void = { [weak library] in
+            guard let library else { return }
+            starting()
+            switch destination {
+            // A question can wait for hours. A book started meanwhile,
+            // as from the headphones, plays on like one that was playing.
+            case .opened(.importAndOpen) where !library.importProgress.isBookPlaying():
+                library.importAndOpenFiles(urls: copies, from: nil, askingForPasswords: false)
+            case .opened:
+                importWithoutOpening(copies, into: library, for: nil)
+            case .library(let request):
+                importWithoutOpening(copies, into: library, for: request)
+            }
         }
+        if !library.askForPasswords(of: protected, proceed: proceed) { proceed() }
     }
 
     /// Import the picker's copies without opening a reader. Keep the sheet's
@@ -318,7 +358,7 @@ final class PhoneImportCopier: ObservableObject {
     /// sent by another app has no request and goes to Library Root alone.
     /// `copies` are scratch copies this copier made itself, swept once the
     /// import is over, so they skip "After Importing a Book" (B43).
-    static func importWithoutOpening(_ copies: [URL], into library: LibraryViewModel, for request: PhoneAddToLibraryRequest?) {
+    private static func importWithoutOpening(_ copies: [URL], into library: LibraryViewModel, for request: PhoneAddToLibraryRequest?) {
         let folderPath = request?.folderPath ?? ""
         let addingToReadingList = request?.addsToReadingList ?? false
         let packages = copies.filter(FileImportService.isBookPackage)
@@ -333,6 +373,7 @@ final class PhoneImportCopier: ObservableObject {
                 urls: others,
                 toFolder: folderPath,
                 addingToReadingList: addingToReadingList,
+                askingForPasswords: false,
                 applyingAfterImportingBehavior: false
             )
         }
@@ -421,13 +462,20 @@ final class PhoneImportCopier: ObservableObject {
         }
     }
 
+    /// A password can wait longer than the grace period, including
+    /// while another app is in front. Keep both the copy and its record.
+    static func needsCopies(in library: LibraryViewModel) -> Bool {
+        library.importDecisions.current != nil || library.importPasswordRequest != nil
+            || library.collectionQuestion != nil || !library.waitingProtectedImports.isEmpty
+    }
+
     /// Sweeps now, later, or not, as `PhoneImportHolding` decides.
     private func considerSweeping() {
         sweepCheck?.cancel()
         sweepCheck = nil
         let decision = holding.sweepDecision(
             isImporting: library.isImporting,
-            hasQuestion: library.importDecisions.current != nil,
+            hasQuestion: Self.needsCopies(in: library),
             isCopying: run != nil || !waiting.isEmpty,
             at: Date()
         )
@@ -500,10 +548,14 @@ final class PhoneImportCopier: ObservableObject {
         return PhoneImportRecord.file(in: support.appendingPathComponent(PhoneImportCopyPlan.scratchFolderName, isDirectory: true))
     }
 
-    /// Adds the items of `urls` to the record as their copy starts.
+    /// Adds the items of `urls` to the record as their copy starts. One the
+    /// last close stopped, sent again before its report was told, needs no
+    /// report.
     private func record(starting urls: [URL]) {
+        let names = urls.map(PhoneImportWording.displayName(of:))
+        lastRun?.leaveOut(addedAgain: names)
         var record = PhoneImportRecord.load(from: Self.recordFile) ?? PhoneImportRecord()
-        record.entries += urls.map { PhoneImportRecord.Entry(name: PhoneImportWording.displayName(of: $0), copyPath: nil) }
+        record.entries += names.map { PhoneImportRecord.Entry(name: $0, copyPath: nil) }
         try? record.save(to: Self.recordFile)
     }
 
@@ -518,16 +570,6 @@ final class PhoneImportCopier: ObservableObject {
             }
         }
         try? record.save(to: Self.recordFile)
-    }
-
-    /// What to say of the imports a close stopped, from the record an
-    /// earlier run left in `library`'s process; nil when there is none. A
-    /// book whose copy the library holds was imported before the close, and
-    /// isn't named. The record itself goes with the first sweep.
-    private static func stoppedImports(in library: LibraryViewModel) -> String? {
-        guard let record = PhoneImportRecord.load(from: recordFile) else { return nil }
-        let imported = Set(library.library.books.compactMap(\.sourceFilePath))
-        return PhoneImportWording.stoppedWhenClosed(record.stoppedNames(importedPaths: imported))
     }
 }
 

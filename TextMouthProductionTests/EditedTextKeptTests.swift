@@ -159,6 +159,7 @@ final class EditedTextKeptTests: CloudMaintenanceTestCase {
         let finished = expectation(description: "Redo Text Extraction finished")
         // The pass reports once; a second report must not abort the host.
         finished.assertForOverFulfill = false
+        XCTAssertEqual(model.editedBooksRedoReplaces, 1, "the question would not name the edit")
 
         XCTAssertTrue(model.redoAllTextExtraction(access: .live) { _ in finished.fulfill() })
         await fulfillment(of: [finished], timeout: 20)
@@ -166,6 +167,7 @@ final class EditedTextKeptTests: CloudMaintenanceTestCase {
         let cache = MarkdownCacheService.cacheURL(for: fixture.book)
         XCTAssertEqual(try Data(contentsOf: cache), fixture.extracted, "the book's file was not read again")
         XCTAssertNil(model.bookByID(fixture.book.id)?.editedText)
+        XCTAssertEqual(model.editedBooksRedoReplaces, 0, "the question would name an edit that is gone")
         let record = try BookInfo.load(from: fixture.book.tmbDirectory)
         XCTAssertNil(record.state.editedText)
         XCTAssertEqual(record.state.textCacheFingerprint?.cache.digest, try FileImportService.md5Hash(of: cache))
@@ -179,6 +181,26 @@ final class EditedTextKeptTests: CloudMaintenanceTestCase {
         // The rebuilt book is current, so the next automatic pass picks nothing.
         let row = try XCTUnwrap(model.bookByID(fixture.book.id))
         XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [])
+    }
+
+    /// The question before Redo Text Extraction counts the edits the pass
+    /// replaces: not an audiobook's, whose transcript it leaves alone, nor a
+    /// text book's that nobody edited.
+    @MainActor
+    func testTheRedoQuestionCountsOnlyTheEditsItReplaces() {
+        let edit = EditedText(cacheDigest: "edit-digest", takenAt: Date(timeIntervalSince1970: 1_700_000_000))
+        func book(_ title: String, _ format: BookFormat, edited: Bool) -> Book {
+            var book = Book(title: title, format: format, filePath: "/\(title)", md5Hash: title, tmbDirectoryName: "\(title).tmb")
+            book.editedText = edited ? edit : nil
+            return book
+        }
+
+        let model = makeModel(with: [
+            book("Harbour", .txt, edited: true), book("Channel", .epub, edited: true),
+            book("Untouched", .txt, edited: false), book("Spoken", .audio, edited: true),
+        ])
+
+        XCTAssertEqual(model.editedBooksRedoReplaces, 2)
     }
 
     // MARK: - The Record Holds Only While It Matches

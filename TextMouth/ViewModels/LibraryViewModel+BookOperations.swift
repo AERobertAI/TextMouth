@@ -164,6 +164,9 @@ extension LibraryViewModel {
         }
         var removed: [Book] = []
         var failures: [String] = []
+        // Closed before the rows are read: a reader saves its place into its
+        // book's row as it closes.
+        books.forEach { readerCloser($0.id) }
         for book in books.compactMap({ bookByID($0.id) }) {
             // A feed item's Remove is its Delete Download (FR11, branch A2):
             // its file goes, and its package stays while it holds the
@@ -375,10 +378,13 @@ extension LibraryViewModel {
         affectedBookIDs: Set<UUID>,
         equivalence: FolderPathEquivalence = .library,
         disk: LibraryTransitionDisk = .system,
+        sortPaths: FolderSortPaths? = nil,
         announceCompletion: Bool = true,
         beforeMovingPackages: () throws -> Void = {}
     ) async throws {
-        let plan = try planLibraryTransition(proposedLibrary, affectedBookIDs: affectedBookIDs, equivalence: equivalence)
+        var transition = try planLibraryTransition(proposedLibrary, affectedBookIDs: affectedBookIDs, equivalence: equivalence)
+        transition.sortPaths = sortPaths
+        let plan = transition
         guard !plan.moves.isEmpty else {
             // No package moves and no record is rewritten, as for an empty
             // folder: only folders are made, at once, which no storage work
@@ -558,7 +564,8 @@ extension LibraryViewModel {
             into: current.folders,
             key: \.id
         )
-        merged.folderSortSettings = mergedChanges(
+        // A sort chosen while a sync moved packages belongs at the new path too.
+        merged.folderSortSettings = plan.sortPaths?.applying(to: current.folderSortSettings) ?? mergedChanges(
             from: original.folderSortSettings,
             to: plan.proposed.folderSortSettings,
             into: current.folderSortSettings
@@ -1091,6 +1098,8 @@ struct LibraryTransitionPlan: Sendable {
     let moves: [LibraryTransitionMove]
     /// The folders the proposed library holds that the original did not.
     let changedFolders: [BookFolder]
+    /// A sync knows how a fold changes paths even when folder IDs change.
+    var sortPaths: FolderSortPaths? = nil
 
     /// The books whose packages move on disk, which open readers are told
     /// about before and after.

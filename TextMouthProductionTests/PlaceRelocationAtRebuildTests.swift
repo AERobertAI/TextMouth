@@ -445,6 +445,22 @@ final class PlaceRelocationAtRebuildTests: CloudMaintenanceTestCase {
         XCTAssertFalse(snapshotsHoldACopy(of: fixture.book))
     }
 
+    /// Closing Settings discards the view, not the queue. When the result
+    /// arrives both copies of the places must already agree.
+    @MainActor
+    func testStorageResultFollowsTheCommitOfTheMovedPlaces() async throws {
+        let fixture = try makeBookInAnOlderText(title: "Storage \(UUID().uuidString)")
+        let model = makeModel(with: [fixture.book])
+        var spoken: [String] = []
+        await model.textExtraction.redo(in: model) { spoken.append($0) }
+        XCTAssertEqual(spoken, ["Done."])
+        XCTAssertEqual(model.textExtraction.lastRedo?.message, spoken.first)
+
+        assertPlaces(of: try XCTUnwrap(model.bookByID(fixture.book.id)), areThoseOf: fixture)
+        assertPlaces(of: try recordedBook(like: fixture.book), areThoseOf: fixture)
+        XCTAssertFalse(snapshotsHoldACopy(of: fixture.book))
+    }
+
     /// A position saved while the batch rebuilds the text is the listener's
     /// newest: it wins over the moved one, in the row and in the record,
     /// while the bookmark and the skip still move.

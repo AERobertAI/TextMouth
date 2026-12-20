@@ -137,6 +137,15 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             "Reading Statistics",
             "Version", "Share Logs…",
         ], in: elements)
+        // Storage's counts are individual facts. Its original audio day
+        // control must expose its unit on the same element as its label.
+        assertOrder([
+            "Confirm before removing a book", "Library Statistics", "Books", "Folders", "TMB Packages",
+            "Find duplicate books", "Redo text extraction", "Original audio", "Days to keep an original",
+            "Preview filters before applying", "Play half a second after each move", "Filter Presets…",
+            "Reading Statistics",
+        ], in: elements)
+        XCTAssertEqual(elements.first { $0.label == "Days to keep an original" }?.value, "1 day", Self.describe(elements))
         // The Feeds section (FR53, phases F2 and F3), the Mac's Feeds tab and the iPhone's own Download on cellular,
         // after the braille rows and before the removal setting: its switches, its choice row, and its three steppers,
         // each in its place. Checked in a list of its own: a section added between the braille rows and Feeds goes in

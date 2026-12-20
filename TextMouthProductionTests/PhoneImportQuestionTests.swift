@@ -148,6 +148,24 @@ final class PhoneImportQuestionTests: XCTestCase {
         XCTAssertEqual(asked.choices.last?.words, .notNow)
     }
 
+    /// What an import asks still sends VoiceOver to its words. The launch's
+    /// question about unsaved text doesn't, since the user names each new
+    /// place VoiceOver is sent to (B104): its sheet announces it.
+    func testOnlyTheQuestionAboutUnsavedTextSendsVoiceOverNowhere() throws {
+        let draft = TextDraft(title: "Minutes", author: "", text: "Paid in full.", folderPath: "", addsToReadingList: false)
+        let kinds: [(ImportDecision.Kind, Bool)] = [
+            (.duplicate(.init(book: book("Dune"), existing: book("Dune"), originalURL: nil, warning: nil)), true),
+            (.zipFolder(.init(archiveURL: URL(fileURLWithPath: "/tmp/x.zip"), books: [], folderPath: "")), true),
+            (.transcriptionOffer(.init(bookID: UUID(), bookTitle: "Dune", audioSeconds: 60)), true),
+            (.textDrafts([draft]), false),
+        ]
+        for (kind, isSent) in kinds {
+            let decision = ImportDecision(kind: kind, request: ImportRequest())
+            let question = try XCTUnwrap(PhoneImportQuestion(decision: decision, wording: wording(decision)))
+            XCTAssertEqual(question.sendsVoiceOver, isSent, question.title)
+        }
+    }
+
     /// The questions the sheet asks are never answered by the phone.
     func testShownQuestionsHaveNoAutomaticAnswer() {
         let duplicate = ImportDecision.DuplicateBook(book: book("Dune"), existing: book("Dune"), originalURL: nil, warning: nil)

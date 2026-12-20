@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - The Device's Own Sync Files (FR43)
 
@@ -43,6 +44,11 @@ struct SyncLocalFiles: Sendable {
     /// The files of the store `storeID` under `syncFolder` (`TextMouthPaths.syncDir`).
     init(syncFolder: URL, storeID: UUID) {
         root = syncFolder.appendingPathComponent(SyncNames.id(storeID), isDirectory: true)
+    }
+
+    /// The files of the store `storeID` in the data directory `dataDirectory`.
+    init(dataDirectory: URL, storeID: UUID) {
+        self.init(syncFolder: dataDirectory.appendingPathComponent(TextMouthPaths.syncFolderName, isDirectory: true), storeID: storeID)
     }
 
     /// The files kept in `root`, for tests that make their own folder.
@@ -106,12 +112,48 @@ struct SyncLocalFiles: Sendable {
     func saveCursors(_ cursors: SyncCursors) throws { try write(cursors, to: cursorsURL) }
 
     /// The registers, empty before the first merge.
-    func loadRegisters() -> SyncRegisters { read(SyncRegisters.self, at: registersURL) ?? SyncRegisters() }
+    func loadRegisters() -> SyncRegisters {
+        let registers = read(SyncRegisters.self, at: registersURL) ?? SyncRegisters()
+        log(laterItems: registers.laterEntries, in: registersURL)
+        return registers
+    }
     /// Saves the registers.
     func saveRegisters(_ registers: SyncRegisters) throws { try write(registers, to: registersURL) }
 
     /// The baseline, empty before the first record.
-    func loadBaseline() -> SyncProjection { read(SyncProjection.self, at: baselineURL) ?? SyncProjection() }
+    func loadBaseline() -> SyncProjection {
+        let baseline = read(SyncProjection.self, at: baselineURL) ?? SyncProjection()
+        log(laterItems: baseline.laterItems, in: baselineURL)
+        return baseline
+    }
+
+    /// Says in the debug log that `file` holds `items` of a later TextMouth, if it does.
+    private func log(laterItems items: [JSONValue], in file: URL) {
+        if let line = Self.line(aboutLaterItems: items, in: file) { DiagnosticLog.event(.storage, line) }
+    }
+
+    /// The debug log's line about `items`, which a later TextMouth left in `file` (`SyncOwnList`): how many keys, and
+    /// of which kinds. Nil when there are none.
+    static func line(aboutLaterItems items: [JSONValue], in file: URL) -> String? {
+        items.isEmpty ? nil : "SYNC_RUN: \(file.lastPathComponent) holds keys of a later TextMouth, passed by and kept: \(SyncKey.kinds(of: items))" // l10n: no (debug log text)
+    }
+
+    /// The library of `dataDirectory` as the sync last recorded it on this device: the baseline of the store this
+    /// device joined. Nil while sync is off, when nothing is read (R1), and before the first record.
+    static func lastRecordedLibrary(in dataDirectory: URL, preferences: UserDefaults) -> SyncProjection? {
+        guard SyncPreferences.bookmark.read(from: preferences) != nil,
+              let storeID = SyncPreferences.storeID.read(from: preferences) else { return nil }
+        let files = SyncLocalFiles(dataDirectory: dataDirectory, storeID: storeID)
+        return files.recordedArrangement()
+    }
+
+    /// The recovery source for an already selected store. A missing
+    /// baseline can still leave the local registers intact.
+    func recordedArrangement() -> SyncProjection? {
+        let baseline = loadBaseline()
+        if baseline.hasLibraryRecord { return baseline }
+        return SyncProjection.arrangement(from: loadRegisters())
+    }
     /// Saves the baseline.
     func saveBaseline(_ baseline: SyncProjection) throws { try write(baseline, to: baselineURL) }
 }

@@ -8893,6 +8893,162 @@
         }
       }
     },
+    "audioEditingSettings.changesApply" : {
+      "comment" : "Under Storage settings' Original audio choice: which books a change of it reaches. Originals are the audio from before any edit.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يسري التغيير على التسجيلات والتعديلات التي تحفظها من الآن فصاعدًا. وتبقى الأصول المحتفَظ بها بالفعل مدة لا تقل عن السابق."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "পরিবর্তনটি এখন থেকে আপনি যেসব রেকর্ডিং ও সম্পাদনা সংরক্ষণ করেন, সেগুলোতে প্রযোজ্য হয়। ইতিমধ্যে রাখা মূল অডিও অন্তত আগের সমান সময় থাকে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eine Änderung gilt für Aufnahmen und Bearbeitungen, die du ab jetzt sicherst. Bereits aufbewahrte Originale bleiben mindestens so lange wie bisher."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A change applies to recordings and edits you save from now on. Originals already kept stay at least as long as before."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un cambio se aplica a las grabaciones y ediciones que guardes a partir de ahora. Los originales ya conservados se quedan al menos tanto tiempo como antes."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تغییر روی ضبط‌ها و ویرایش‌هایی اعمال می‌شود که از این پس ذخیره می‌کنید. نسخه‌های اصلی که از قبل نگه داشته شده‌اند، دست‌کم به همان مدت قبلی می‌مانند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un changement s’applique aux enregistrements et aux modifications que vous enregistrez à partir de maintenant. Les originaux déjà conservés restent au moins aussi longtemps qu’avant."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "שינוי חל על הקלטות ועריכות שתשמור מעכשיו. מקורות שכבר נשמרו יישארו לפחות אותו משך זמן כמו קודם."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "बदलाव उन रिकॉर्डिंग और संपादनों पर लागू होता है जिन्हें आप अब से सहेजते हैं। पहले से रखे गए मूल ऑडियो कम से कम उतने ही समय तक रहते हैं जितने पहले रहते।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Perubahan berlaku untuk rekaman dan edit yang Anda simpan mulai sekarang. Audio asli yang sudah dipertahankan tetap disimpan setidaknya selama sebelumnya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il cambiamento vale per le registrazioni e le modifiche che salvi da ora in poi. Gli originali già conservati restano almeno quanto prima."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "変更は、これから保存する録音と編集に適用されます。すでに保持されている元のオーディオは、少なくともこれまでと同じ期間残ります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "변경은 지금부터 저장하는 녹음과 편집에 적용됩니다. 이미 보관된 원본은 적어도 이전과 같은 기간 동안 유지됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Een wijziging geldt voor opnamen en bewerkingen die je vanaf nu bewaart. Originelen die al worden bewaard, blijven minstens even lang als voorheen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zmiana dotyczy nagrań i edycji, które zachowasz od teraz. Oryginały już zachowane pozostają co najmniej tak długo jak dotąd."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Uma alteração vale para as gravações e edições que você salvar a partir de agora. Os originais já mantidos ficam pelo menos pelo mesmo tempo de antes."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Изменение относится к записям и правкам, которые вы сохраните с этого момента. Уже сохранённые оригиналы хранятся не меньше, чем прежде."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "En ändring gäller inspelningar och redigeringar som du sparar från och med nu. Original som redan behållits finns kvar minst lika länge som förut."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "การเปลี่ยนแปลงมีผลกับการบันทึกเสียงและการแก้ไขที่คุณบันทึกนับจากนี้ ต้นฉบับที่เก็บไว้แล้วจะยังอยู่อย่างน้อยนานเท่าเดิม"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Değişiklik, bundan sonra kaydettiğiniz kayıtlara ve düzenlemelere uygulanır. Zaten saklanan orijinaller en az önceki kadar uzun süre kalır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Зміна застосовується до записів і правок, які ви збережете відтепер. Уже збережені оригінали зберігаються щонайменше стільки ж, як раніше."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تبدیلی ان ریکارڈنگز اور ترامیم پر لاگو ہوتی ہے جو آپ اب سے محفوظ کرتے ہیں۔ پہلے سے رکھے گئے اصل کم از کم پہلے جتنی مدت تک رہتے ہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Thay đổi áp dụng cho các bản ghi âm và chỉnh sửa bạn lưu từ bây giờ. Các bản gốc đã được giữ vẫn ở lại ít nhất lâu như trước."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "更改适用于你从现在起存储的录音和编辑。已保留的原始音频保留的时间不会比之前短。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "更改會套用到你從現在起儲存的錄音和編輯。已保留的原始檔保留的時間不會比之前短。"
+          }
+        }
+      }
+    },
     "audioEditingSettings.choiceTitle.delete" : {
       "comment" : "Choice of the Original audio picker: keep no original audio.",
       "extractionState" : "manual",
@@ -10958,157 +11114,157 @@
       }
     },
     "audioEditingSettings.policyHint" : {
-      "comment" : "Hint of the Original audio picker in Storage settings (Audio Editing): what an original is, what keeping it costs (345 MB is for an hour of a recording), and that a change reaches originals already kept.",
+      "comment" : "Hint of the Original audio picker in Storage settings (Audio Editing) and in the audio editor's Audio Info: what an original is, what keeping it costs (345 MB is for an hour of a recording), and that a library in the cloud holds it too.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "الأصل هو النسخة بلا فقدان التي يُحفظ منها التسجيل، أو نسخة من ملف الكتاب الصوتي قبل أول تعديل له. يتيح الاحتفاظ به التراجع عن كل تعديل دون فقدان؛ ويكلّف أصل التسجيل نحو 345 ميغابايت في الساعة. ويسري أي تغيير أيضًا على الأصول المحتفَظ بها بالفعل، وفي مكتبة سحابية يُزامَن الأصل مع كتابه."
+            "value" : "الأصل هو النسخة بلا فقدان التي يُحفظ منها التسجيل، أو نسخة من ملف الكتاب الصوتي قبل أول تعديل له. يتيح الاحتفاظ به التراجع عن كل تعديل دون فقدان؛ ويكلّف أصل التسجيل نحو 345 ميغابايت في الساعة. وفي مكتبة سحابية يُزامَن الأصل مع كتابه."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "মূল অডিও হলো সেই ক্ষতিহীন টেক, যা থেকে রেকর্ডিং সংরক্ষিত হয়, অথবা অডিওবুকের ফাইলের প্রথম সম্পাদনার আগের একটি কপি। এটি রাখলে প্রতিটি সম্পাদনা কোনো ক্ষতি ছাড়াই পূর্বাবস্থায় ফেরানো যায়; রেকর্ডিংয়ের মূল অডিওতে প্রতি ঘণ্টায় প্রায় 345 MB লাগে। কোনো পরিবর্তন ইতিমধ্যে রাখা মূল অডিওতেও প্রযোজ্য হয়, এবং ক্লাউড লাইব্রেরিতে মূল অডিও তার বইয়ের সঙ্গে সিঙ্ক হয়।"
+            "value" : "মূল অডিও হলো সেই ক্ষতিহীন টেক, যা থেকে রেকর্ডিং সংরক্ষিত হয়, অথবা অডিওবুকের ফাইলের প্রথম সম্পাদনার আগের একটি কপি। এটি রাখলে প্রতিটি সম্পাদনা কোনো ক্ষতি ছাড়াই পূর্বাবস্থায় ফেরানো যায়; রেকর্ডিংয়ের মূল অডিওতে প্রতি ঘণ্টায় প্রায় 345 MB লাগে। ক্লাউড লাইব্রেরিতে মূল অডিও তার বইয়ের সঙ্গে সিঙ্ক হয়।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Das Original ist die verlustfreie Aufnahme, aus der eine Aufnahme gesichert wird, oder eine Kopie der Datei eines Hörbuchs von vor seiner ersten Bearbeitung. Wird es aufbewahrt, lässt sich jede Bearbeitung verlustfrei widerrufen; bei einer Aufnahme kostet das etwa 345 MB pro Stunde. Eine Änderung gilt auch für bereits aufbewahrte Originale, und in einer Cloud-Bibliothek wird ein Original mit seinem Buch synchronisiert."
+            "value" : "Das Original ist die verlustfreie Aufnahme, aus der eine Aufnahme gesichert wird, oder eine Kopie der Datei eines Hörbuchs von vor seiner ersten Bearbeitung. Wird es aufbewahrt, lässt sich jede Bearbeitung verlustfrei widerrufen; bei einer Aufnahme kostet das etwa 345 MB pro Stunde. In einer Cloud-Bibliothek wird ein Original mit seinem Buch synchronisiert."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The original is the lossless take a recording is saved from, or a copy of an audiobook's file from before its first edit. Keeping it lets every edit be undone without loss; a recording's costs about 345 MB an hour. A change also applies to originals already kept, and in a cloud library an original syncs with its book."
+            "value" : "The original is the lossless take a recording is saved from, or a copy of an audiobook's file from before its first edit. Keeping it lets every edit be undone without loss; a recording's costs about 345 MB an hour. In a cloud library an original syncs with its book."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "El original es la toma sin pérdida desde la que se guarda una grabación, o una copia del archivo de un audiolibro de antes de su primera edición. Conservarlo permite deshacer cada edición sin pérdida; el de una grabación ocupa unos 345 MB por hora. Un cambio también se aplica a los originales ya conservados, y en una biblioteca en la nube un original se sincroniza con su libro."
+            "value" : "El original es la toma sin pérdida desde la que se guarda una grabación, o una copia del archivo de un audiolibro de antes de su primera edición. Conservarlo permite deshacer cada edición sin pérdida; el de una grabación ocupa unos 345 MB por hora. En una biblioteca en la nube, un original se sincroniza con su libro."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "نسخه‌ی اصلی همان ضبط بدون اتلاف است که ضبط از آن ذخیره می‌شود، یا نسخه‌ای از فایل یک کتاب صوتی پیش از اولین ویرایش. نگه داشتن آن باعث می‌شود هر ویرایش بدون اتلاف قابل واگرد باشد؛ نسخه‌ی اصلی یک ضبط حدود 345 مگابایت در ساعت جا می‌گیرد. تغییر روی نسخه‌های اصلی که از قبل نگه داشته شده‌اند هم اعمال می‌شود، و در کتابخانه ابری، نسخه‌ی اصلی با کتاب خود همگام می‌شود."
+            "value" : "نسخه‌ی اصلی همان ضبط بدون اتلاف است که ضبط از آن ذخیره می‌شود، یا نسخه‌ای از فایل یک کتاب صوتی پیش از اولین ویرایش. نگه داشتن آن باعث می‌شود هر ویرایش بدون اتلاف قابل واگرد باشد؛ نسخه‌ی اصلی یک ضبط حدود 345 مگابایت در ساعت جا می‌گیرد. در کتابخانه ابری، نسخه‌ی اصلی با کتاب خود همگام می‌شود."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "L’original est la prise sans perte dont un enregistrement est issu, ou une copie du fichier d’un livre audio d’avant sa première modification. Le conserver permet d’annuler chaque modification sans perte ; celui d’un enregistrement occupe environ 345 Mo par heure. Un changement s’applique aussi aux originaux déjà conservés, et dans une bibliothèque dans le cloud, un original se synchronise avec son livre."
+            "value" : "L’original est la prise sans perte dont un enregistrement est issu, ou une copie du fichier d’un livre audio d’avant sa première modification. Le conserver permet d’annuler chaque modification sans perte ; celui d’un enregistrement occupe environ 345 Mo par heure. Dans une bibliothèque dans le cloud, un original se synchronise avec son livre."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "המקור הוא הגרסה ללא אובדן שממנה נשמרת הקלטה, או עותק של קובץ של ספר שמע מלפני העריכה הראשונה שלו. שמירתו מאפשרת לבטל כל עריכה ללא אובדן; מקור של הקלטה תופס כ-345 MB לשעה. שינוי חל גם על מקורות שכבר נשמרו, וכשהספרייה בענן, המקור מסתנכרן עם הספר שלו."
+            "value" : "המקור הוא הגרסה ללא אובדן שממנה נשמרת הקלטה, או עותק של קובץ של ספר שמע מלפני העריכה הראשונה שלו. שמירתו מאפשרת לבטל כל עריכה ללא אובדן; מקור של הקלטה תופס כ-345 MB לשעה. כשהספרייה בענן, המקור מסתנכרן עם הספר שלו."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "मूल ऑडियो वह लॉसलेस टेक है जिससे रिकॉर्डिंग सहेजी जाती है, या किसी ऑडियोबुक की फ़ाइल की वह प्रति जो उसके पहले संपादन से पहले की है। इसे रखने से हर संपादन बिना नुकसान के पूर्ववत किया जा सकता है; रिकॉर्डिंग का मूल ऑडियो प्रति घंटे लगभग 345 MB लेता है। बदलाव पहले से रखे गए मूल ऑडियो पर भी लागू होता है, और क्लाउड लाइब्रेरी में मूल ऑडियो अपनी पुस्तक के साथ सिंक होता है।"
+            "value" : "मूल ऑडियो वह लॉसलेस टेक है जिससे रिकॉर्डिंग सहेजी जाती है, या किसी ऑडियोबुक की फ़ाइल की वह प्रति जो उसके पहले संपादन से पहले की है। इसे रखने से हर संपादन बिना नुकसान के पूर्ववत किया जा सकता है; रिकॉर्डिंग का मूल ऑडियो प्रति घंटे लगभग 345 MB लेता है। क्लाउड लाइब्रेरी में मूल ऑडियो अपनी पुस्तक के साथ सिंक होता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Audio asli adalah rekaman mentah tanpa kehilangan kualitas yang menjadi sumber rekaman saat disimpan, atau salinan file buku audio dari sebelum edit pertamanya. Dengan mempertahankannya, setiap edit dapat diurungkan tanpa kehilangan kualitas; audio asli rekaman memakan sekitar 345 MB per jam. Perubahan juga berlaku untuk audio asli yang sudah dipertahankan, dan di pustaka cloud, audio asli ikut tersinkron dengan bukunya."
+            "value" : "Audio asli adalah rekaman mentah tanpa kehilangan kualitas yang menjadi sumber rekaman saat disimpan, atau salinan file buku audio dari sebelum edit pertamanya. Dengan mempertahankannya, setiap edit dapat diurungkan tanpa kehilangan kualitas; audio asli rekaman memakan sekitar 345 MB per jam. Di pustaka cloud, audio asli ikut tersinkron dengan bukunya."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "L’originale è la ripresa lossless da cui viene salvata una registrazione, oppure una copia del file di un audiolibro precedente alla sua prima modifica. Conservarlo permette di annullare ogni modifica senza perdite; quello di una registrazione occupa circa 345 MB all’ora. Una modifica vale anche per gli originali già conservati e, in una libreria nel cloud, un originale si sincronizza con il suo libro."
+            "value" : "L’originale è la ripresa lossless da cui viene salvata una registrazione, oppure una copia del file di un audiolibro precedente alla sua prima modifica. Conservarlo permette di annullare ogni modifica senza perdite; quello di una registrazione occupa circa 345 MB all’ora. In una libreria nel cloud, un originale si sincronizza con il suo libro."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "元のオーディオとは、録音の保存元になる劣化のないテイク、またはオーディオブックのファイルの最初の編集前のコピーです。保持しておくと、すべての編集を劣化なしで取り消せます。録音の場合は1時間あたり約345 MBです。変更はすでに保持されている元のオーディオにも適用され、クラウドライブラリでは元のオーディオがブックと同期されます。"
+            "value" : "元のオーディオとは、録音の保存元になる劣化のないテイク、またはオーディオブックのファイルの最初の編集前のコピーです。保持しておくと、すべての編集を劣化なしで取り消せます。録音の場合は1時間あたり約345 MBです。クラウドライブラリでは、元のオーディオがブックと同期されます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "원본은 녹음을 저장할 때 바탕이 되는 무손실 녹음분이거나, 오디오북 파일을 처음 편집하기 전의 사본입니다. 원본을 보관하면 모든 편집을 손실 없이 취소할 수 있으며, 녹음 원본은 1시간에 약 345 MB를 차지합니다. 변경은 이미 보관된 원본에도 적용되고, 클라우드 보관함에서는 원본이 책과 함께 동기화됩니다."
+            "value" : "원본은 녹음을 저장할 때 바탕이 되는 무손실 녹음분이거나, 오디오북 파일을 처음 편집하기 전의 사본입니다. 원본을 보관하면 모든 편집을 손실 없이 취소할 수 있으며, 녹음 원본은 1시간에 약 345 MB를 차지합니다. 클라우드 보관함에서는 원본이 책과 함께 동기화됩니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Het origineel is de lossless opname waaruit een opname wordt bewaard, of een kopie van het bestand van een luisterboek van vóór de eerste bewerking. Door het te bewaren kan elke bewerking zonder verlies ongedaan worden gemaakt; bij een opname kost dat ongeveer 345 MB per uur. Een wijziging geldt ook voor originelen die al worden bewaard, en in een cloudbibliotheek wordt een origineel gesynchroniseerd met het boek."
+            "value" : "Het origineel is de lossless opname waaruit een opname wordt bewaard, of een kopie van het bestand van een luisterboek van vóór de eerste bewerking. Door het te bewaren kan elke bewerking zonder verlies ongedaan worden gemaakt; bij een opname kost dat ongeveer 345 MB per uur. In een cloudbibliotheek wordt een origineel gesynchroniseerd met het boek."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Oryginał to bezstratny zapis, z którego powstaje zachowane nagranie, albo kopia pliku audiobooka sprzed jego pierwszej edycji. Jego zachowanie pozwala cofnąć każdą edycję bez straty jakości; oryginał nagrania zajmuje około 345 MB na godzinę. Zmiana dotyczy też oryginałów już zachowanych, a w bibliotece w chmurze oryginał synchronizuje się z książką."
+            "value" : "Oryginał to bezstratny zapis, z którego powstaje zachowane nagranie, albo kopia pliku audiobooka sprzed jego pierwszej edycji. Jego zachowanie pozwala cofnąć każdą edycję bez straty jakości; oryginał nagrania zajmuje około 345 MB na godzinę. W bibliotece w chmurze oryginał synchronizuje się z książką."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "O original é a captura sem perdas da qual uma gravação é salva, ou uma cópia do arquivo de um audiolivro de antes da primeira edição. Mantê-lo permite desfazer todas as edições sem perda; o de uma gravação ocupa cerca de 345 MB por hora. Uma alteração também vale para os originais já mantidos, e em uma biblioteca na nuvem o original é sincronizado com o livro."
+            "value" : "O original é a captura sem perdas da qual uma gravação é salva, ou uma cópia do arquivo de um audiolivro de antes da primeira edição. Mantê-lo permite desfazer todas as edições sem perda; o de uma gravação ocupa cerca de 345 MB por hora. Em uma biblioteca na nuvem, o original é sincronizado com o livro."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Оригинал — это версия без потерь, из которой сохранена запись, или копия файла аудиокниги до первой правки. Пока он хранится, любую правку можно отменить без потерь; оригинал записи занимает около 345 МБ в час. Изменение относится и к уже сохранённым оригиналам, а в облачной библиотеке оригинал синхронизируется вместе с книгой."
+            "value" : "Оригинал — это версия без потерь, из которой сохранена запись, или копия файла аудиокниги до первой правки. Пока он хранится, любую правку можно отменить без потерь; оригинал записи занимает около 345 МБ в час. В облачной библиотеке оригинал синхронизируется вместе с книгой."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Originalet är den förlustfria upptagning som en inspelning sparas från, eller en kopia av en ljudboks fil från före dess första redigering. Genom att behålla det kan varje redigering ångras utan förlust. För en inspelning kostar det cirka 345 MB i timmen. En ändring gäller också original som redan behållits, och i ett molnbibliotek synkroniseras ett original med sin bok."
+            "value" : "Originalet är den förlustfria upptagning som en inspelning sparas från, eller en kopia av en ljudboks fil från före dess första redigering. Genom att behålla det kan varje redigering ångras utan förlust. För en inspelning kostar det cirka 345 MB i timmen. I ett molnbibliotek synkroniseras ett original med sin bok."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ต้นฉบับคือเทกแบบไม่สูญเสียคุณภาพที่ใช้บันทึกการบันทึกเสียง หรือสำเนาไฟล์ของหนังสือเสียงก่อนการแก้ไขครั้งแรก การเก็บไว้ทำให้เลิกทำทุกการแก้ไขได้โดยไม่สูญเสียคุณภาพ ต้นฉบับของการบันทึกเสียงใช้พื้นที่ประมาณ 345 MB ต่อชั่วโมง การเปลี่ยนแปลงมีผลกับต้นฉบับที่เก็บไว้แล้วด้วย และในไลบรารีบนคลาวด์ ต้นฉบับจะซิงค์ไปพร้อมกับหนังสือ"
+            "value" : "ต้นฉบับคือเทกแบบไม่สูญเสียคุณภาพที่ใช้บันทึกการบันทึกเสียง หรือสำเนาไฟล์ของหนังสือเสียงก่อนการแก้ไขครั้งแรก การเก็บไว้ทำให้เลิกทำทุกการแก้ไขได้โดยไม่สูญเสียคุณภาพ ต้นฉบับของการบันทึกเสียงใช้พื้นที่ประมาณ 345 MB ต่อชั่วโมง ในไลบรารีบนคลาวด์ ต้นฉบับจะซิงค์ไปพร้อมกับหนังสือ"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Orijinal, bir kaydın kaydedildiği kayıpsız alım veya bir sesli kitabın ilk düzenlemesinden önceki dosyasının kopyasıdır. Saklamak, her düzenlemenin kayıpsız geri alınmasını sağlar; bir kaydın orijinali saatte yaklaşık 345 MB tutar. Bir değişiklik, zaten saklanan orijinallere de uygulanır ve bulut kitaplığında bir orijinal kitabıyla birlikte eşzamanlanır."
+            "value" : "Orijinal, bir kaydın kaydedildiği kayıpsız alım veya bir sesli kitabın ilk düzenlemesinden önceki dosyasının kopyasıdır. Saklamak, her düzenlemenin kayıpsız geri alınmasını sağlar; bir kaydın orijinali saatte yaklaşık 345 MB tutar. Bulut kitaplığında bir orijinal kitabıyla birlikte eşzamanlanır."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Оригінал — це версія без втрат, із якої зберігається запис, або копія файлу аудіокниги до її першої правки. Якщо його зберігати, кожну правку можна скасувати без втрат; оригінал запису займає близько 345 МБ на годину. Зміна застосовується й до вже збережених оригіналів, а в хмарній бібліотеці оригінал синхронізується з книгою."
+            "value" : "Оригінал — це версія без втрат, із якої зберігається запис, або копія файлу аудіокниги до її першої правки. Якщо його зберігати, кожну правку можна скасувати без втрат; оригінал запису займає близько 345 МБ на годину. У хмарній бібліотеці оригінал синхронізується з книгою."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "اصل وہ بلا نقصان ٹیک ہے جس سے ریکارڈنگ محفوظ ہوتی ہے، یا آڈیو بک کی فائل کی وہ کاپی جو اس کی پہلی ترمیم سے پہلے کی ہو۔ اسے رکھنے سے ہر ترمیم بغیر نقصان کے کالعدم ہو سکتی ہے؛ ریکارڈنگ کا اصل تقریباً 345 MB فی گھنٹہ لیتا ہے۔ تبدیلی پہلے سے رکھے گئے اصل پر بھی لاگو ہوتی ہے، اور کلاؤڈ لائبریری میں اصل اپنی کتاب کے ساتھ سنک ہوتا ہے۔"
+            "value" : "اصل وہ بلا نقصان ٹیک ہے جس سے ریکارڈنگ محفوظ ہوتی ہے، یا آڈیو بک کی فائل کی وہ کاپی جو اس کی پہلی ترمیم سے پہلے کی ہو۔ اسے رکھنے سے ہر ترمیم بغیر نقصان کے کالعدم ہو سکتی ہے؛ ریکارڈنگ کا اصل تقریباً 345 MB فی گھنٹہ لیتا ہے۔ کلاؤڈ لائبریری میں اصل اپنی کتاب کے ساتھ سنک ہوتا ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bản gốc là bản không mất dữ liệu mà từ đó một bản ghi âm được lưu, hoặc một bản sao tệp của sách nói từ trước lần sửa đầu tiên. Giữ nó cho phép hoàn tác mọi chỉnh sửa mà không mất dữ liệu; bản gốc của một bản ghi âm tốn khoảng 345 MB mỗi giờ. Thay đổi cũng áp dụng cho các bản gốc đã được giữ, và trong thư viện đám mây, bản gốc đồng bộ cùng với sách."
+            "value" : "Bản gốc là bản không mất dữ liệu mà từ đó một bản ghi âm được lưu, hoặc một bản sao tệp của sách nói từ trước lần sửa đầu tiên. Giữ nó cho phép hoàn tác mọi chỉnh sửa mà không mất dữ liệu; bản gốc của một bản ghi âm tốn khoảng 345 MB mỗi giờ. Trong thư viện đám mây, bản gốc đồng bộ cùng với sách."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "原始音频是录音所依据的无损版本，或是有声书文件在首次编辑之前的副本。保留它可让每项编辑都能无损撤销；一段录音的原始音频每小时约占 345 MB。更改会同时作用于已保留的原始音频；在云端资料库中，原始音频会随其图书同步。"
+            "value" : "原始音频是录音所依据的无损版本，或是有声书文件在首次编辑之前的副本。保留它可让每项编辑都能无损撤销；一段录音的原始音频每小时约占 345 MB。在云端资料库中，原始音频会随其图书同步。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "原始檔是錄音儲存時所依據的無損錄製內容，或有聲書檔案在第一次編輯之前的副本。保留它可以讓每項編輯都無損還原；錄音的原始檔每小時約佔 345 MB。更改也會套用到已保留的原始檔，在雲端書庫中，原始檔會隨書籍一起同步。"
+            "value" : "原始檔是錄音儲存時所依據的無損錄製內容，或有聲書檔案在第一次編輯之前的副本。保留它可以讓每項編輯都無損還原；錄音的原始檔每小時約佔 345 MB。在雲端書庫中，原始檔會隨書籍一起同步。"
           }
         }
       }
@@ -54493,6 +54649,162 @@
         }
       }
     },
+    "audioFilterPresets.chainCheck.onAMac" : {
+      "comment" : "Ends a line under a filter preset's chain field on the iPhone that says why TextMouth's own filters can't run it: only the ffmpeg program can, which an iPhone can't have. ffmpeg is the program's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يعمل فقط عبر ffmpeg على جهاز Mac."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এটি শুধু Mac-এ ffmpeg দিয়েই চলে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sie läuft nur über ffmpeg auf einem Mac."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It runs only through ffmpeg, on a Mac."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Solo se ejecuta con ffmpeg, en un Mac."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فقط از طریق ffmpeg روی Mac اجرا می‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Elle ne s’exécute qu’avec ffmpeg, sur un Mac."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הוא פועל רק דרך ffmpeg, ב-Mac."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "यह केवल Mac पर ffmpeg से चलता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hanya dapat dijalankan melalui ffmpeg di Mac."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Funziona solo con ffmpeg, su un Mac."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mac の ffmpeg でのみ実行できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mac에서 ffmpeg으로만 실행할 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het draait alleen via ffmpeg, op een Mac."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Działa tylko przez ffmpeg, na Macu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ele só é executado pelo ffmpeg, em um Mac."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Выполняется только через ffmpeg, на Mac."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Det körs bara via ffmpeg, på en Mac."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ทำงานได้ผ่าน ffmpeg บน Mac เท่านั้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Yalnızca bir Mac'te ffmpeg üzerinden çalışır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Працює лише через ffmpeg, на Mac."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "یہ صرف Mac پر ffmpeg کے ذریعے چلتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chuỗi này chỉ chạy qua ffmpeg trên máy Mac."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "它只能在 Mac 上通过 ffmpeg 运行。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "只有 Mac 上的 ffmpeg 能執行它。"
+          }
+        }
+      }
+    },
     "audioFilterPresets.chainCheck.ownRun" : {
       "comment" : "Shown under a filter preset's chain field: every filter in it is one TextMouth runs itself.",
       "extractionState" : "manual",
@@ -55893,6 +56205,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "沒有濾波器預設組合。請加入一個，或重置為預設值。"
+          }
+        }
+      }
+    },
+    "audioFilterPresets.phoneExplanation" : {
+      "comment" : "Explains the iPhone's filter presets screen. Apply Filter is the audio editor's command. \"highpass=f=80,volume=3dB\" is filter syntax and stays as it is. ffmpeg is the name of a program.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يعرض “تطبيق مرشح” هذه الإعدادات بهذا الترتيب. كل إعداد سلسلة من مرشحات TextMouth الخاصة بصيغة ffmpeg، مثل highpass=f=80,volume=3dB."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“ফিল্টার প্রয়োগ” এগুলো এই ক্রমে তালিকাভুক্ত করে। প্রতিটি ffmpeg-এর সিনট্যাক্সে TextMouth-এর নিজের ফিল্টারের একটি চেইন, যেমন highpass=f=80,volume=3dB।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„Filter anwenden“ listet diese in dieser Reihenfolge auf. Jede ist eine Kette aus den eigenen Filtern von TextMouth in der Syntax von ffmpeg, etwa highpass=f=80,volume=3dB."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apply Filter lists these in this order. Each is a chain of TextMouth's own filters, in ffmpeg's syntax, such as highpass=f=80,volume=3dB."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aplicar filtro los muestra en este orden. Cada uno es una cadena de filtros propios de TextMouth con la sintaxis de ffmpeg, como highpass=f=80,volume=3dB."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«اعمال فیلتر» این موارد را به همین ترتیب فهرست می‌کند. هر کدام زنجیره‌ای از فیلترهای خود TextMouth با نحو ffmpeg است، مانند highpass=f=80,volume=3dB."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Appliquer le filtre les propose dans cet ordre. Chacun est une chaîne de filtres propres à TextMouth, en syntaxe ffmpeg, par exemple highpass=f=80,volume=3dB."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“החל מסנן” מציג אותן בסדר הזה. כל אחת היא שרשרת של מסננים של TextMouth בתחביר של ffmpeg, כגון highpass=f=80,volume=3dB."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“फ़िल्टर लागू करें” इन्हें इसी क्रम में सूचीबद्ध करता है। हर एक ffmpeg के सिंटैक्स में TextMouth के अपने फ़िल्टरों की एक शृंखला है, जैसे highpass=f=80,volume=3dB।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Terapkan Filter menampilkan semuanya dalam urutan ini. Masing-masing adalah rangkaian filter TextMouth sendiri dalam sintaks ffmpeg, seperti highpass=f=80,volume=3dB."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il comando Applica filtro li elenca in quest’ordine. Ognuno è una catena di filtri propri di TextMouth, nella sintassi di ffmpeg, come highpass=f=80,volume=3dB."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「フィルタを適用」には、これらがこの順に表示されます。各プリセットは TextMouth 独自のフィルタを ffmpeg の構文で連ねたもので、たとえば highpass=f=80,volume=3dB のようになります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "필터 적용에는 이 목록이 이 순서대로 나타납니다. 각 항목은 ffmpeg 구문으로 쓴 TextMouth 자체 필터의 체인이며, 예를 들면 highpass=f=80,volume=3dB입니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pas filter toe toont deze in deze volgorde. Elk is een keten van TextMouths eigen filters in de syntaxis van ffmpeg, zoals highpass=f=80,volume=3dB."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zastosuj filtr wymienia je w tej kolejności. Każde to łańcuch własnych filtrów TextMouth w składni ffmpeg, na przykład highpass=f=80,volume=3dB."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aplicar filtro lista estas predefinições nesta ordem. Cada uma é uma cadeia de filtros do próprio TextMouth na sintaxe do ffmpeg, como highpass=f=80,volume=3dB."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "В списке «Применить фильтр» они идут в этом порядке. Каждый пресет — цепочка собственных фильтров TextMouth в синтаксисе ffmpeg, например highpass=f=80,volume=3dB."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tillämpa filter listar dessa i den här ordningen. Varje förinställning är en kedja av TextMouths egna filter i ffmpegs syntax, till exempel highpass=f=80,volume=3dB."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "คำสั่ง ใช้ตัวกรอง จะแสดงรายการเหล่านี้ตามลำดับนี้ แต่ละรายการคือลูกโซ่ของตัวกรองของ TextMouth เองในไวยากรณ์ของ ffmpeg เช่น highpass=f=80,volume=3dB"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Filtreyi Uygula bunları bu sırayla listeler. Her biri, TextMouth'un kendi filtrelerinden oluşan ve ffmpeg söz dizimiyle yazılmış bir zincirdir, örneğin highpass=f=80,volume=3dB."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«Застосувати фільтр» показує їх у цьому порядку. Кожен є ланцюжком власних фільтрів TextMouth у синтаксисі ffmpeg, наприклад highpass=f=80,volume=3dB."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“فلٹر لاگو کریں” انہیں اسی ترتیب سے دکھاتا ہے۔ ہر ایک ffmpeg کی نحو میں TextMouth کے اپنے فلٹرز کی ایک زنجیر ہے، جیسے highpass=f=80,volume=3dB۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lệnh Áp dụng bộ lọc liệt kê các mục này theo thứ tự này. Mỗi mục là một chuỗi bộ lọc riêng của TextMouth theo cú pháp của ffmpeg, chẳng hạn highpass=f=80,volume=3dB."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“应用滤波器”按此顺序列出这些预设。每一项都是由 TextMouth 自己的滤波器组成、以 ffmpeg 语法写成的滤波器链，例如 highpass=f=80,volume=3dB。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「套用濾波器」會依此順序列出這些項目。每一項都是由 TextMouth 本身的濾波器組成、以 ffmpeg 語法寫成的濾波器鏈，例如 highpass=f=80,volume=3dB。"
           }
         }
       }
@@ -197005,6 +197473,666 @@
         }
       }
     },
+    "duplicateFinder.emptiedGroup" : {
+      "comment" : "First sentence of Find Duplicate Books' question before it removes the selected books, when the listener selected every book of one group, so that no copy is left. %@ is the group's heading, such as a title, \"ISBN: 9780000000000\", or an author.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "حددت كل الكتب في المجموعة “%@”، لذا لن يبقى أي منها في مكتبتك."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আপনি “%@” গ্রুপের সব বই বেছে নিয়েছেন, তাই এগুলোর একটিও আপনার লাইব্রেরিতে থাকবে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Du hast alle Bücher der Gruppe „%@“ ausgewählt, deshalb bleibt keins davon in deiner Bibliothek."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You selected every book in the group “%@”, so none of them stays in your library."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Has seleccionado todos los libros del grupo “%@”, así que ninguno de ellos se queda en tu biblioteca."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "همه کتاب‌های گروه «%@» را انتخاب کرده‌اید، بنابراین هیچ‌کدام از آن‌ها در کتابخانه شما نمی‌ماند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vous avez sélectionné tous les livres du groupe « %@ » : aucun d’eux ne reste donc dans votre bibliothèque."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "בחרת את כל הספרים בקבוצה “%@”, ולכן אף אחד מהם לא יישאר בספרייה שלך."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "आपने “%@” समूह की सभी पुस्तकें चुनी हैं, इसलिए उनमें से कोई भी आपकी लाइब्रेरी में नहीं रहेगी।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Anda memilih semua buku dalam grup “%@”, jadi tidak satu pun dari buku itu tersisa di pustaka Anda."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hai selezionato tutti i libri del gruppo “%@”, quindi nessuno di essi resta nella tua libreria."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "グループ「%@」のブックをすべて選択したため、そのどれもライブラリに残りません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "그룹 “%@”의 책을 모두 선택했으므로 그중 어느 것도 보관함에 남지 않습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Je hebt alle boeken in de groep “%@” geselecteerd, dus geen ervan blijft in je bibliotheek."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zaznaczono wszystkie książki z grupy „%@”, więc żadna z nich nie pozostanie w Twojej bibliotece."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Você selecionou todos os livros do grupo “%@”, então nenhum deles fica na sua biblioteca."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Вы выбрали все книги группы «%@», поэтому ни одна из них не останется в вашей библиотеке."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Du har markerat alla böcker i gruppen ”%@”, så ingen av dem blir kvar i ditt bibliotek."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "คุณเลือกหนังสือทุกเล่มในกลุ่ม “%@” จึงไม่มีเล่มใดในนั้นเหลืออยู่ในไลบรารีของคุณ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” grubundaki tüm kitapları seçtiniz, bu yüzden hiçbiri kitaplığınızda kalmayacak."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ви вибрали всі книги групи «%@», тому жодна з них не залишиться у вашій бібліотеці."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آپ نے گروپ “%@” کی تمام کتابیں منتخب کی ہیں، اس لیے ان میں سے کوئی بھی آپ کی لائبریری میں نہیں رہے گی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bạn đã chọn mọi cuốn sách trong nhóm “%@”, nên không cuốn nào trong số đó còn lại trong thư viện của bạn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "你选择了“%@”组中的所有图书，因此它们都不会留在你的资料库中。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "你選取了「%@」這一組的所有書籍，因此它們都不會留在你的書庫中。"
+          }
+        }
+      }
+    },
+    "duplicateFinder.emptiedGroups" : {
+      "comment" : "First sentence of Find Duplicate Books' question before it removes the selected books, when the listener selected every book of two or more groups, so that no copy is left. %lld is how many groups.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "حددت كل الكتب في %lld مجموعات، لذا لن يبقى أي منها في مكتبتك."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "حددت كل الكتب في %lld مجموعة، لذا لن يبقى أي منها في مكتبتك."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "حددت كل الكتب في %lld مجموعة، لذا لن يبقى أي منها في مكتبتك."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "حددت كل الكتب في %lld مجموعة، لذا لن يبقى أي منها في مكتبتك."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "حددت كل الكتب في %lld مجموعتين، لذا لن يبقى أي منها في مكتبتك."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "حددت كل الكتب في %lld مجموعات، لذا لن يبقى أي منها في مكتبتك."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "আপনি %lldটি গ্রুপের সব বই বেছে নিয়েছেন, তাই এগুলোর একটিও আপনার লাইব্রেরিতে থাকবে না।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "আপনি %lldটি গ্রুপের সব বই বেছে নিয়েছেন, তাই এগুলোর একটিও আপনার লাইব্রেরিতে থাকবে না।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Du hast alle Bücher in %lld Gruppe ausgewählt, deshalb bleibt keins davon in deiner Bibliothek."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Du hast alle Bücher in %lld Gruppen ausgewählt, deshalb bleibt keins davon in deiner Bibliothek."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You selected every book in %lld group, so none of them stays in your library."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "You selected every book in %lld groups, so none of them stays in your library."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Has seleccionado todos los libros de %lld de grupos, así que ninguno de ellos se queda en tu biblioteca."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Has seleccionado todos los libros de %lld grupo, así que ninguno de ellos se queda en tu biblioteca."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Has seleccionado todos los libros de %lld grupos, así que ninguno de ellos se queda en tu biblioteca."
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "همه کتاب‌های %lld گروه را انتخاب کرده‌اید، بنابراین هیچ‌کدام از آن‌ها در کتابخانه شما نمی‌ماند."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "همه کتاب‌های %lld گروه را انتخاب کرده‌اید، بنابراین هیچ‌کدام از آن‌ها در کتابخانه شما نمی‌ماند."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Vous avez sélectionné tous les livres de %lld de groupes : aucun d’eux ne reste donc dans votre bibliothèque."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Vous avez sélectionné tous les livres de %lld groupe : aucun d’eux ne reste donc dans votre bibliothèque."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Vous avez sélectionné tous les livres de %lld groupes : aucun d’eux ne reste donc dans votre bibliothèque."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "בחרת את כל הספרים ב-%lld קבוצה, ולכן אף אחד מהם לא יישאר בספרייה שלך."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "בחרת את כל הספרים ב-%lld קבוצות, ולכן אף אחד מהם לא יישאר בספרייה שלך."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "בחרת את כל הספרים ב-%lld קבוצות, ולכן אף אחד מהם לא יישאר בספרייה שלך."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "आपने %lld समूह की सभी पुस्तकें चुनी हैं, इसलिए उनमें से कोई भी आपकी लाइब्रेरी में नहीं रहेगी।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "आपने %lld समूहों की सभी पुस्तकें चुनी हैं, इसलिए उनमें से कोई भी आपकी लाइब्रेरी में नहीं रहेगी।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Anda memilih semua buku dalam %lld grup, jadi tidak satu pun dari buku itu tersisa di pustaka Anda."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Hai selezionato tutti i libri di %lld di gruppi, quindi nessuno di essi resta nella tua libreria."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Hai selezionato tutti i libri di %lld gruppo, quindi nessuno di essi resta nella tua libreria."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Hai selezionato tutti i libri di %lld gruppi, quindi nessuno di essi resta nella tua libreria."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld件のグループのブックをすべて選択したため、そのどれもライブラリに残りません。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "그룹 %lld개의 책을 모두 선택했으므로 그중 어느 것도 보관함에 남지 않습니다."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Je hebt alle boeken in %lld groep geselecteerd, dus geen ervan blijft in je bibliotheek."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Je hebt alle boeken in %lld groepen geselecteerd, dus geen ervan blijft in je bibliotheek."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Zaznaczono wszystkie książki z %lld grup, więc żadna z nich nie pozostanie w Twojej bibliotece."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Zaznaczono wszystkie książki z %lld grup, więc żadna z nich nie pozostanie w Twojej bibliotece."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Zaznaczono wszystkie książki z %lld grupy, więc żadna z nich nie pozostanie w Twojej bibliotece."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Zaznaczono wszystkie książki z %lld grupy, więc żadna z nich nie pozostanie w Twojej bibliotece."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Você selecionou todos os livros de %lld de grupos, então nenhum deles fica na sua biblioteca."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Você selecionou todos os livros de %lld grupo, então nenhum deles fica na sua biblioteca."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Você selecionou todos os livros de %lld grupos, então nenhum deles fica na sua biblioteca."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Вы выбрали все книги из %lld групп, поэтому ни одна из них не останется в вашей библиотеке."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Вы выбрали все книги из %lld групп, поэтому ни одна из них не останется в вашей библиотеке."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Вы выбрали все книги из %lld группы, поэтому ни одна из них не останется в вашей библиотеке."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Вы выбрали все книги из %lld группы, поэтому ни одна из них не останется в вашей библиотеке."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Du har markerat alla böcker i %lld grupp, så ingen av dem blir kvar i ditt bibliotek."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Du har markerat alla böcker i %lld grupper, så ingen av dem blir kvar i ditt bibliotek."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "คุณเลือกหนังสือทุกเล่มใน %lld กลุ่ม จึงไม่มีเล่มใดในนั้นเหลืออยู่ในไลบรารีของคุณ"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld gruptaki tüm kitapları seçtiniz, bu yüzden hiçbiri kitaplığınızda kalmayacak."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld gruptaki tüm kitapları seçtiniz, bu yüzden hiçbiri kitaplığınızda kalmayacak."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Ви вибрали всі книги з %lld груп, тому жодна з них не залишиться у вашій бібліотеці."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Ви вибрали всі книги з %lld груп, тому жодна з них не залишиться у вашій бібліотеці."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Ви вибрали всі книги з %lld групи, тому жодна з них не залишиться у вашій бібліотеці."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Ви вибрали всі книги з %lld групи, тому жодна з них не залишиться у вашій бібліотеці."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "آپ نے %lld گروپ کی تمام کتابیں منتخب کی ہیں، اس لیے ان میں سے کوئی بھی آپ کی لائبریری میں نہیں رہے گی۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "آپ نے %lld گروپوں کی تمام کتابیں منتخب کی ہیں، اس لیے ان میں سے کوئی بھی آپ کی لائبریری میں نہیں رہے گی۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Bạn đã chọn mọi cuốn sách trong %lld nhóm, nên không cuốn nào trong số đó còn lại trong thư viện của bạn."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "你选择了 %lld 组中的所有图书，因此它们都不会留在你的资料库中。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "你選取了 %lld 組中的所有書籍，因此它們都不會留在你的書庫中。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "duplicateFinder.loadingISBNsTitle" : {
       "comment" : "Title of the scan button in Find Duplicate Books while the books' ISBNs are being read first. ISBN stays as written.",
       "extractionState" : "manual",
@@ -198249,6 +199377,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "顯示第 %1$@ 至 %2$@ 組，共 %3$@ 組"
+          }
+        }
+      }
+    },
+    "duplicateFinder.phoneSelectionHint" : {
+      "comment" : "VoiceOver hint of a duplicate book's switch in the iPhone's Find Duplicate Books. The switch only selects the book: a button deletes the selected books, and asks first.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يحدد هذا الكتاب للحذف. لا يُحذف شيء حتى تؤكد."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই বইটি মুছে ফেলার জন্য নির্বাচন করে। আপনি নিশ্চিত না করা পর্যন্ত কিছুই মুছে ফেলা হয় না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wählt dieses Buch zum Löschen aus. Gelöscht wird erst, wenn du es bestätigst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Selects this book for deletion. Nothing is deleted until you confirm."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Selecciona este libro para eliminarlo. No se elimina nada hasta que lo confirmes."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "این کتاب را برای حذف انتخاب می‌کند. تا تأیید نکنید چیزی حذف نمی‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sélectionne ce livre pour le supprimer. Rien n’est supprimé avant votre confirmation."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "בוחר את הספר הזה למחיקה. דבר לא נמחק עד שתאשר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस पुस्तक को मिटाने के लिए चुनता है। आपके पुष्टि करने तक कुछ भी नहीं मिटाया जाता।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Memilih buku ini untuk dihapus. Tidak ada yang dihapus sebelum Anda mengonfirmasi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Seleziona questo libro da eliminare. Non viene eliminato nulla finché non confermi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このブックを削除の対象として選択します。確認するまでは何も削除されません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 책을 삭제 대상으로 선택합니다. 확인하기 전에는 아무것도 삭제되지 않습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Selecteert dit boek om te verwijderen. Er wordt niets verwijderd tot je bevestigt."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zaznacza tę książkę do usunięcia. Nic nie zostanie usunięte, dopóki nie potwierdzisz."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Seleciona este livro para excluir. Nada é excluído até você confirmar."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Выбирает эту книгу для удаления. Ничего не удаляется, пока вы не подтвердите."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Markerar boken för radering. Ingenting raderas förrän du bekräftar."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เลือกหนังสือเล่มนี้เพื่อลบ จะไม่มีอะไรถูกลบจนกว่าคุณจะยืนยัน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu kitabı silinmek üzere seçer. Siz onaylayana kadar hiçbir şey silinmez."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Вибирає цю книгу для видалення. Нічого не видаляється, доки ви не підтвердите."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس کتاب کو حذف کرنے کے لیے منتخب کرتا ہے۔ جب تک آپ تصدیق نہ کریں کچھ حذف نہیں ہوتا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chọn sách này để xóa. Không có gì bị xóa cho đến khi bạn xác nhận."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "选择这本图书以供删除。在你确认之前，不会删除任何内容。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "選取這本書以供刪除。在你確認之前，不會刪除任何內容。"
           }
         }
       }
@@ -425845,6 +427129,162 @@
         }
       }
     },
+    "libraryIndexArrangement.restoredFromSync" : {
+      "comment" : "Part of the library index recovery sheet, and of the outcome of saving a rebuilt library index: where the reading list came from, and what may be missing from it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "استعاد TextMouth كتب قائمة القراءة من آخر مزامنة، ولكن دون أي حلقات أو مقالات."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth শেষ সিঙ্ক থেকে পড়ার তালিকার বইগুলো পুনরুদ্ধার করেছে, কিন্তু কোনো পর্ব বা নিবন্ধ নয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth hat die Bücher der Leseliste aus der letzten Synchronisierung wiederhergestellt, aber keine Folgen oder Artikel."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth restored the books on the reading list from the last sync, but not any episodes or articles."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth restauró los libros de la lista de lectura a partir de la última sincronización, pero ningún episodio ni artículo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth کتاب‌های فهرست مطالعه را از آخرین همگام‌سازی بازگرداند، اما هیچ قسمت یا مقاله‌ای را بازنگرداند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth a restauré les livres de la liste de lecture à partir de la dernière synchronisation, mais aucun épisode ni article."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth שחזר מהסנכרון האחרון את הספרים שברשימת הקריאה, אך לא אפיזודות או כתבות."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ने आख़िरी सिंक से रीडिंग लिस्ट की पुस्तकें पुनर्स्थापित कीं, लेकिन कोई एपिसोड या लेख नहीं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth memulihkan buku di daftar bacaan dari sinkronisasi terakhir, tetapi tidak memulihkan episode atau artikel apa pun."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ha ripristinato i libri dell’elenco di lettura dall’ultima sincronizzazione, ma nessun episodio o articolo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth は最後の同期からリーディングリストのブックを復元しましたが、エピソードや記事は復元していません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 마지막 동기화에서 읽기 목록의 책은 복원했지만 에피소드나 기사는 복원하지 않았습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth heeft de boeken op de leeslijst uit de laatste synchronisatie hersteld, maar geen afleveringen of artikelen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth przywrócił z ostatniej synchronizacji książki na liście czytelniczej, ale nie odcinki ani artykuły."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth restaurou os livros da lista de leitura a partir da última sincronização, mas nenhum episódio ou artigo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth восстановил по последней синхронизации книги из списка для чтения, но не выпуски и не статьи."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth återställde böckerna på läslistan från den senaste synkroniseringen, men inga avsnitt eller artiklar."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth คืนค่าหนังสือในรายการอ่านจากการซิงค์ล่าสุดแล้ว แต่ไม่ได้คืนค่าตอนหรือบทความใดๆ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth, okuma listesindeki kitapları son eşzamanlamadan geri yükledi, ancak podcast bölümlerini veya makaleleri geri yüklemedi."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth відновив з останньої синхронізації книги зі списку читання, але не епізоди й не статті."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth نے آخری سنک سے مطالعے کی فہرست کی کتابیں بحال کیں، لیکن کوئی ایپی سوڈ یا مضمون بحال نہیں کیا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth đã khôi phục các sách trong danh sách đọc từ lần đồng bộ cuối, nhưng không khôi phục tập hay bài viết nào."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 已从上次同步恢复阅读列表中的图书，但未恢复任何单集或文章。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 已從上次同步還原閱讀列表中的書籍，但未還原任何單集或文章。"
+          }
+        }
+      }
+    },
     "libraryIndexArrangement.sortSettingsUnreadable" : {
       "comment" : "Part of the library index recovery sheet: the sort settings could not be read from the unreadable index.",
       "extractionState" : "manual",
@@ -428654,7 +430094,7 @@
       }
     },
     "libraryIndexRecovery.rebuild.saved" : {
-      "comment" : "Last sentence of what Rebuild Library Index does: where the old data stays. %@ is the saved copy's path.",
+      "comment" : "Last sentence of what Rebuild Library Index does: where the old data stays. %@ is the saved copy's path on a Mac, and its name on an iPhone.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -429434,7 +430874,7 @@
       }
     },
     "libraryIndexRecovery.savedCopyLabel" : {
-      "comment" : "Label of the path of the saved copy of the unreadable library index file, on the library index recovery sheet.",
+      "comment" : "Label of the saved copy of the unreadable library index file, on the library index recovery sheet. Its path follows on a Mac, and its name on an iPhone.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -431305,8 +432745,164 @@
         }
       }
     },
+    "libraryIndexRecovery.tryAgain.updatingPhone" : {
+      "comment" : "Last sentence of what Try Again does on the iPhone's library index recovery sheet: when to use it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "استخدم هذا بعد تحديث TextMouth إلى الإصدار الذي حفظ الملف."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "যে সংস্করণ ফাইলটি সংরক্ষণ করেছে সেই সংস্করণে TextMouth হালনাগাদ করার পর এটি ব্যবহার করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Verwende dies, nachdem du TextMouth auf die Version aktualisiert hast, die die Datei gesichert hat."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use this after updating TextMouth to the version that saved the file."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Úsalo después de actualizar TextMouth a la versión que guardó el archivo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "پس از به‌روزرسانی TextMouth به نسخه‌ای که فایل را ذخیره کرده، از این استفاده کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "À utiliser après avoir mis à jour TextMouth vers la version qui a enregistré le fichier."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "השתמש בזה אחרי עדכון TextMouth לגרסה ששמרה את הקובץ."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth को उस वर्ज़न पर अपडेट करने के बाद इसका उपयोग करें जिसने फ़ाइल सहेजी थी।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gunakan ini setelah memperbarui TextMouth ke versi yang menyimpan file tersebut."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Usalo dopo aver aggiornato TextMouth alla versione che ha salvato il file."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "そのファイルを保存したバージョンに TextMouth を更新したあとにお使いください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "파일을 저장한 버전으로 TextMouth를 업데이트한 후에 사용하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gebruik dit nadat je TextMouth hebt bijgewerkt naar de versie die het bestand heeft bewaard."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Użyj tego po zaktualizowaniu TextMouth do wersji, która zapisała plik."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Use isto depois de atualizar o TextMouth para a versão que salvou o arquivo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Используйте после обновления TextMouth до версии, которая сохранила файл."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Använd den här efter att du har uppdaterat TextMouth till den version som sparade filen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ใช้หลังอัปเดต TextMouth เป็นเวอร์ชันที่บันทึกไฟล์นั้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bunu, TextMouth'u dosyayı kaydeden sürüme güncelledikten sonra kullanın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Використовуйте це після оновлення TextMouth до версії, яка зберегла файл."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اسے TextMouth کو اس ورژن پر اپ ڈیٹ کرنے کے بعد استعمال کریں جس نے فائل محفوظ کی تھی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hãy dùng tùy chọn này sau khi cập nhật TextMouth lên phiên bản đã lưu tệp."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "将 TextMouth 更新到存储该文件的版本之后使用此项。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "將 TextMouth 更新到儲存該檔案的版本之後，請使用此項。"
+          }
+        }
+      }
+    },
     "libraryIndexRecovery.unreadableFileLabel" : {
-      "comment" : "Label of the path of the unreadable library index file, on the library index recovery sheet.",
+      "comment" : "Label of the unreadable library index file, on the library index recovery sheet. Its path follows on a Mac, and its name on an iPhone.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -431462,7 +433058,7 @@
       }
     },
     "libraryIndexRecoveryError.couldNotPreserve" : {
-      "comment" : "First sentence of why Rebuild Library Index replaced nothing. %@ is the file's path.",
+      "comment" : "First sentence of why Rebuild Library Index replaced nothing. %@ is the file's path on a Mac, and its name on an iPhone.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -431769,6 +433365,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "請確認可以寫入其檔案夾，然後再試一次。"
+          }
+        }
+      }
+    },
+    "libraryIndexRecoveryError.freeSpacePhone" : {
+      "comment" : "Last sentence of why Rebuild Library Index replaced nothing on an iPhone: what to do.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "حرّر بعض المساحة على هذا الـ iPhone، ثم حاول مرة أخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই iPhone-এ কিছু জায়গা খালি করে আবার চেষ্টা করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gib auf diesem iPhone etwas Speicher frei und versuche es dann erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Free some space on this iPhone, then try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Libera espacio en este iPhone e inténtalo de nuevo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کمی فضا در این iPhone آزاد کنید، سپس دوباره تلاش کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Libérez de l’espace sur cet iPhone, puis réessayez."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "פנה מקום ב-iPhone הזה, ואז נסה שוב."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस iPhone पर कुछ जगह खाली करें, फिर दोबारा प्रयास करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kosongkan sebagian ruang di iPhone ini, lalu coba lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Libera dello spazio su questo iPhone, poi riprova."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "この iPhone の空き容量を増やしてから、もう一度お試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 iPhone에서 공간을 확보한 다음 다시 시도하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Maak ruimte vrij op deze iPhone en probeer het opnieuw."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zwolnij miejsce na tym urządzeniu iPhone i spróbuj ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Libere espaço neste iPhone e tente novamente."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Освободите место на этом iPhone, затем повторите попытку."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Frigör utrymme på den här iPhone och försök igen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เพิ่มพื้นที่ว่างบน iPhone เครื่องนี้ แล้วลองอีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu iPhone'da biraz yer açın, sonra tekrar deneyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Звільніть місце на цьому iPhone і повторіть спробу."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس iPhone پر کچھ جگہ خالی کریں، پھر دوبارہ کوشش کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hãy giải phóng bớt dung lượng trên iPhone này, rồi thử lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "请在这部 iPhone 上腾出一些空间，然后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "請在這部 iPhone 上釋出一些空間，然後再試一次。"
           }
         }
       }
@@ -432086,7 +433838,7 @@
       }
     },
     "libraryIndexRecoveryOutcome.keptCopySentence" : {
-      "comment" : "Part of the outcome of saving a rebuilt library index: where the old index's copy is kept. %@ is the copy's path.",
+      "comment" : "Part of the outcome of saving a rebuilt library index: where the old index's copy is kept. %@ is the copy's path on a Mac, and its name on an iPhone.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -579597,6 +581349,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "同步需要儲存在這部 iPhone 上的資料庫，而這個資料庫不是。"
+          }
+        }
+      }
+    },
+    "phoneSync.status.indexUnreadable" : {
+      "comment" : "The iPhone's Sync status and spoken response to Sync Now while the library index is unreadable. Sync resumes after recovery.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "المزامنة غير متاحة لتعذّر قراءة فهرس المكتبة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "লাইব্রেরি সূচক পড়া যায়নি বলে সিঙ্ক করা যাচ্ছে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Synchronisierung ist nicht verfügbar, weil der Bibliotheksindex nicht gelesen werden konnte."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync is unavailable because the library index could not be read."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La sincronización no está disponible porque no se pudo leer el índice de la biblioteca."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "همگام‌سازی در دسترس نیست چون نمایه‌ی کتابخانه خوانده نشد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La synchronisation est indisponible car l’index de la bibliothèque n’a pas pu être lu."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הסנכרון אינו זמין כי לא ניתן היה לקרוא את אינדקס הספרייה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "लाइब्रेरी इंडेक्स पढ़ा नहीं जा सका, इसलिए सिंक उपलब्ध नहीं है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sinkronisasi tidak tersedia karena indeks pustaka tidak dapat dibaca."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La sincronizzazione non è disponibile perché non è stato possibile leggere l’indice della libreria."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ライブラリインデックスを読み取れなかったため、同期できません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "보관함 색인을 읽을 수 없어 동기화할 수 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Synchronisatie is niet beschikbaar omdat de bibliotheekindex niet kon worden gelezen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Synchronizacja jest niedostępna, ponieważ nie udało się odczytać indeksu biblioteki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A sincronização não está disponível porque não foi possível ler o índice da biblioteca."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Синхронизация недоступна, так как не удалось прочитать индекс библиотеки."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Synkronisering är inte tillgänglig eftersom biblioteksindexet inte kunde läsas."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ซิงค์ไม่ได้เนื่องจากอ่านดัชนีไลบรารีไม่ได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitaplık dizini okunamadığı için eşzamanlama kullanılamıyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Синхронізація недоступна, оскільки не вдалося прочитати індекс бібліотеки."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لائبریری انڈیکس پڑھا نہیں جا سکا، اس لیے سنک دستیاب نہیں ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Không thể đồng bộ vì không đọc được chỉ mục thư viện."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "无法读取资料库索引，因此无法同步。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "無法讀取書庫索引，因此無法同步。"
           }
         }
       }
@@ -752653,6 +754561,318 @@
         }
       }
     },
+    "storageSettings.packagesLabel" : {
+      "comment" : "Library Statistics row counting books kept in TextMouth packages. Keep TMB unchanged.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "حزم TMB"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TMB প্যাকেজ"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TMB-Pakete"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TMB Packages"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Paquetes TMB"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بسته‌های TMB"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Paquets TMB"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "חבילות TMB"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TMB पैकेज"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Paket TMB"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pacchetti TMB"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TMBパッケージ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TMB 패키지"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TMB-pakketten"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pakiety TMB"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pacotes TMB"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Пакеты TMB"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TMB-paket"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "แพ็กเกจ TMB"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TMB paketleri"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Пакунки TMB"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TMB پیکیجز"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gói TMB"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TMB 包"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TMB 套件"
+          }
+        }
+      }
+    },
+    "storageSettings.phoneInterruption" : {
+      "comment" : "Redo Text Extraction on iPhone. Work may pause in the background. If iOS ends the app, run the command again.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "قد يؤدي قفل iPhone أو تبديل التطبيقات إلى إيقاف العمل مؤقتًا حتى تعود. إذا أُغلق TextMouth، فشغّل العملية مرة أخرى. تُحفظ الكتب التي اكتملت معالجتها."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone লক করলে বা অন্য অ্যাপে গেলে ফিরে আসা পর্যন্ত কাজ থামতে পারে। TextMouth বন্ধ হয়ে গেলে আবার কাজটি চালান। যে বইগুলোর কাজ শেষ হয়েছে সেগুলো সংরক্ষিত থাকে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wenn du dein iPhone sperrst oder die App wechselst, kann der Vorgang bis zu deiner Rückkehr pausieren. Falls TextMouth beendet wird, starte den Vorgang erneut. Bereits verarbeitete Bücher sind gespeichert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Locking your iPhone or switching apps may pause the work until you return. If TextMouth quits, run it again. Completed books are saved."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Si bloqueas el iPhone o cambias de app, el proceso puede pausarse hasta que vuelvas. Si se cierra TextMouth, repite la operación. Los libros ya procesados se guardan."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اگر iPhone را قفل کنید یا به برنامه‌ای دیگر بروید، ممکن است کار تا بازگشت شما متوقف شود. اگر TextMouth بسته شد، کار را دوباره اجرا کنید. کتاب‌های پردازش‌شده ذخیره می‌شوند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Si vous verrouillez votre iPhone ou changez d’app, le traitement peut être suspendu jusqu’à votre retour. Si TextMouth se ferme, relancez le traitement. Les livres déjà traités sont enregistrés."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "נעילת ה-iPhone או מעבר ליישום אחר עשויים להשהות את הפעולה עד לחזרה. אם TextMouth נסגר, יש להפעיל את הפעולה שוב. ספרים שעיבודם הושלם נשמרים."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone लॉक करने या दूसरा ऐप खोलने पर आपके लौटने तक काम रुक सकता है। अगर TextMouth बंद हो जाए तो प्रक्रिया फिर चलाएँ। जिन किताबों का काम पूरा हो गया है वे सहेजी जाती हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mengunci iPhone atau beralih app dapat menjeda proses hingga Anda kembali. Jika TextMouth ditutup, jalankan proses lagi. Buku yang selesai diproses telah disimpan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se blocchi iPhone o passi a un’altra app, il lavoro può restare in pausa fino al tuo ritorno. Se TextMouth si chiude, ripeti l’operazione. I libri già elaborati vengono salvati."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhoneをロックするか別のアプリに切り替えると、戻るまで処理が一時停止することがあります。TextMouthが終了した場合は、もう一度実行してください。処理が完了したブックは保存されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone을 잠그거나 다른 앱으로 전환하면 돌아올 때까지 작업이 일시 정지될 수 있습니다. TextMouth가 종료되면 작업을 다시 실행하세요. 처리가 끝난 책은 저장됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Als je je iPhone vergrendelt of naar een andere app gaat, kan het werk pauzeren tot je terugkomt. Als TextMouth wordt afgesloten, voer je de opdracht opnieuw uit. Verwerkte boeken worden bewaard."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Po zablokowaniu iPhone’a lub zmianie aplikacji praca może zostać wstrzymana do czasu powrotu. Jeśli TextMouth się zamknie, ponów operację. Przetworzone książki są zapisywane."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bloquear o iPhone ou trocar de app pode pausar o processo até você voltar. Se o TextMouth fechar, repita a operação. Os livros já processados são salvos."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Если заблокировать iPhone или перейти в другое приложение, обработка может приостановиться до вашего возвращения. Если TextMouth закроется, повторите операцию. Обработанные книги сохраняются."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Om du låser iPhone eller byter app kan arbetet pausas tills du kommer tillbaka. Om TextMouth avslutas kör du kommandot igen. Färdigbehandlade böcker sparas."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "การล็อค iPhone หรือสลับแอปอาจหยุดงานชั่วคราวจนกว่าคุณจะกลับมา หาก TextMouth ปิดลง ให้เรียกใช้คำสั่งอีกครั้ง หนังสือที่ประมวลผลเสร็จแล้วจะถูกบันทึกไว้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone’u kilitlerseniz veya başka bir uygulamaya geçerseniz işlem siz dönene kadar duraklayabilir. TextMouth kapanırsa işlemi yeniden başlatın. İşlenen kitaplar kaydedilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Якщо заблокувати iPhone або перейти в іншу програму, робота може призупинитися до вашого повернення. Якщо TextMouth закриється, повторіть дію. Оброблені книги зберігаються."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone کو لاک کرنے یا دوسری ایپ پر جانے سے آپ کی واپسی تک کام رک سکتا ہے۔ اگر TextMouth بند ہو جائے تو عمل دوبارہ چلائیں۔ جن کتابوں پر کام مکمل ہو گیا ہے وہ محفوظ رہتی ہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Khi bạn khóa iPhone hoặc chuyển ứng dụng, quá trình có thể tạm dừng cho đến khi bạn quay lại. Nếu TextMouth thoát, hãy chạy lại lệnh. Các sách đã xử lý xong được lưu lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "锁定 iPhone 或切换 App 可能会暂停处理，直到你返回。如果 TextMouth 退出，请再次运行此命令。已处理完的书会保存下来。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "鎖定 iPhone 或切換 App 可能會暫停處理，直到你返回。若 TextMouth 結束執行，請再次執行此指令。已處理完的書會儲存下來。"
+          }
+        }
+      }
+    },
     "storageSettings.reExtractAllTitle" : {
       "comment" : "Button of the Redo Text Extraction question that starts the extraction.",
       "extractionState" : "manual",
@@ -754681,6 +756901,666 @@
         }
       }
     },
+    "storageSettings.redoMessage.copies" : {
+      "comment" : "Sentence of the Mac's Redo Text Extraction question, after the one saying that the user's own changes to books' text are replaced. A book's package is the folder in which TextMouth keeps the book.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تُحفظ نسخة من كل نص غيّرته في حزمة كتابه."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আপনার বদলানো প্রতিটি টেক্সটের একটি কপি তার বইয়ের প্যাকেজে রাখা হয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eine Kopie jedes geänderten Texts bleibt im Paket seines Buchs erhalten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A copy of each changed text is kept in its book's package."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se conserva una copia de cada texto que cambiaste en el paquete de su libro."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "از هر متنی که تغییر داده‌اید یک نسخه در بسته‌ی همان کتاب نگه داشته می‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Une copie de chaque texte modifié est conservée dans le paquet de son livre."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "עותק של כל טקסט ששינית נשמר בחבילת הספר שלו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "आपके बदले हुए हर टेक्स्ट की एक कॉपी उसकी पुस्तक के पैकेज में रखी जाती है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Salinan setiap teks yang Anda ubah disimpan di paket bukunya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Una copia di ogni testo modificato viene conservata nel pacchetto del suo libro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "変更した各テキストのコピーは、そのブックのパッケージ内に残されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "변경한 각 텍스트의 사본은 해당 책의 패키지에 보관됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Van elke tekst die je hebt gewijzigd, blijft een kopie bewaard in het pakket van het boek."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kopia każdego zmienionego tekstu zostaje zachowana w pakiecie jego książki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Uma cópia de cada texto alterado é mantida no pacote do respectivo livro."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Копия каждого изменённого текста сохраняется в пакете его книги."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "En kopia av varje ändrad text behålls i dess boks paket."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "สำเนาของข้อความที่คุณเปลี่ยนแต่ละรายการจะถูกเก็บไว้ในแพ็กเกจของหนังสือเล่มนั้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Değiştirdiğiniz her metnin bir kopyası, kendi kitabının paketinde saklanır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Копія кожного зміненого тексту зберігається в пакеті його книги."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آپ کے تبدیل کیے ہوئے ہر متن کی ایک کاپی اس کی کتاب کے پیکیج میں رکھی جاتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Một bản sao của mỗi văn bản bạn đã đổi được giữ lại trong gói của sách đó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "每份更改过的文本都会在其图书包中保留一个副本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "每份更改過的文字都會在其書籍的套件中保留一份副本。"
+          }
+        }
+      }
+    },
+    "storageSettings.redoMessage.edited" : {
+      "comment" : "Sentence of the Redo Text Extraction question, said when the user changed the text of some books. Edit Text is the name of the command they used; write it as that command is written in your language. %lld is how many books. A sentence follows that says whether the changes can be had back.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "التغييرات التي أجريتها باستخدام “تحرير النص” في %lld كتب يحل محلها النص الموجود في ملفات الكتب."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "التغييرات التي أجريتها باستخدام “تحرير النص” في %lld كتابًا يحل محلها النص الموجود في ملفات الكتب."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "التغييرات التي أجريتها باستخدام “تحرير النص” في %lld كتاب يحل محلها النص الموجود في ملف الكتاب."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "التغييرات التي أجريتها باستخدام “تحرير النص” في %lld كتاب يحل محلها النص الموجود في ملفات الكتب."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "التغييرات التي أجريتها باستخدام “تحرير النص” في %lld كتابين يحل محلها النص الموجود في ملفي الكتابين."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "التغييرات التي أجريتها باستخدام “تحرير النص” في %lld كتب يحل محلها النص الموجود في ملفات الكتب."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "“টেক্সট সম্পাদনা করুন” দিয়ে %lldটি বইয়ে আপনার করা পরিবর্তনগুলি বইটির ফাইলের টেক্সট দিয়ে প্রতিস্থাপিত হয়।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "“টেক্সট সম্পাদনা করুন” দিয়ে %lldটি বইয়ে আপনার করা পরিবর্তনগুলি বইগুলির ফাইলের টেক্সট দিয়ে প্রতিস্থাপিত হয়।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Die Änderungen, die du mit „Text bearbeiten“ in %lld Buch gemacht hast, werden durch den Text aus der Datei des Buchs ersetzt."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Die Änderungen, die du mit „Text bearbeiten“ in %lld Büchern gemacht hast, werden durch den Text aus den Dateien der Bücher ersetzt."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The changes you made with Edit Text in %lld book are replaced by the text of the book's file."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "The changes you made with Edit Text in %lld books are replaced by the text of the books' files."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Los cambios que hiciste con Editar texto en %lld de libros se reemplazan por el texto de los archivos de los libros."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Los cambios que hiciste con Editar texto en %lld libro se reemplazan por el texto del archivo del libro."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Los cambios que hiciste con Editar texto en %lld libros se reemplazan por el texto de los archivos de los libros."
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تغییراتی که با «ویرایش متن» در %lld کتاب داده‌اید با متن فایل آن کتاب جایگزین می‌شوند."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "تغییراتی که با «ویرایش متن» در %lld کتاب داده‌اید با متن فایل‌های آن کتاب‌ها جایگزین می‌شوند."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Les modifications que vous avez faites avec Modifier le texte dans %lld de livres sont remplacées par le texte des fichiers des livres."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Les modifications que vous avez faites avec Modifier le texte dans %lld livre sont remplacées par le texte du fichier du livre."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Les modifications que vous avez faites avec Modifier le texte dans %lld livres sont remplacées par le texte des fichiers des livres."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "השינויים שעשית בעריכת הטקסט של %lld ספר מוחלפים בטקסט שבקובץ הספר."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "השינויים שעשית בעריכת הטקסט של %lld ספרים מוחלפים בטקסט שבקובצי הספרים."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "השינויים שעשית בעריכת הטקסט של %lld ספרים מוחלפים בטקסט שבקובצי הספרים."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "“टेक्स्ट संपादित करें” से %lld पुस्तक में किए गए आपके बदलावों की जगह पुस्तक की फ़ाइल का टेक्स्ट आ जाता है।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "“टेक्स्ट संपादित करें” से %lld पुस्तकों में किए गए आपके बदलावों की जगह पुस्तकों की फ़ाइलों का टेक्स्ट आ जाता है।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Perubahan yang Anda buat dengan Edit Teks di %lld buku diganti dengan teks dari file buku itu sendiri."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Le modifiche che hai fatto con Modifica testo in %lld di libri vengono sostituite dal testo dei file dei libri."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Le modifiche che hai fatto con Modifica testo in %lld libro vengono sostituite dal testo del file del libro."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Le modifiche che hai fatto con Modifica testo in %lld libri vengono sostituite dal testo dei file dei libri."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "「テキストを編集」で%lld冊のブックに加えた変更は、ブックのファイルのテキストに置き換えられます。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "텍스트 편집으로 책 %lld권에서 변경한 내용은 책 파일의 텍스트로 대체됩니다."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Je eigen wijzigingen in de tekst van %lld boek worden vervangen door de tekst uit het bestand van het boek."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Je eigen wijzigingen in de tekst van %lld boeken worden vervangen door de tekst uit de bestanden van de boeken."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Zmiany wprowadzone poleceniem Edytuj tekst w %lld książkach zostaną zastąpione tekstem z plików książek."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Zmiany wprowadzone poleceniem Edytuj tekst w %lld książkach zostaną zastąpione tekstem z plików książek."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Zmiany wprowadzone poleceniem Edytuj tekst w %lld książce zostaną zastąpione tekstem z pliku książki."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Zmiany wprowadzone poleceniem Edytuj tekst w %lld książki zostaną zastąpione tekstem z plików książek."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "As alterações que você fez com Editar texto em %lld de livros são substituídas pelo texto dos arquivos dos livros."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "As alterações que você fez com Editar texto em %lld livro são substituídas pelo texto do arquivo do livro."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "As alterações que você fez com Editar texto em %lld livros são substituídas pelo texto dos arquivos dos livros."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Изменения, внесённые вами командой «Изменить текст» в %lld книги, будут заменены текстом из файлов книг."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Изменения, внесённые вами командой «Изменить текст» в %lld книг, будут заменены текстом из файлов книг."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Изменения, внесённые вами командой «Изменить текст» в %lld книгу, будут заменены текстом из файла книги."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Изменения, внесённые вами командой «Изменить текст» в %lld книги, будут заменены текстом из файлов книг."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Ändringarna du gjorde med ”Redigera text” i %lld bok ersätts av texten i bokens fil."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Ändringarna du gjorde med ”Redigera text” i %lld böcker ersätts av texten i böckernas filer."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "การเปลี่ยนแปลงที่คุณทำด้วยแก้ไขข้อความในหนังสือ %lld เล่มจะถูกแทนที่ด้วยข้อความจากไฟล์ของหนังสือ"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "“Metni Düzenle” ile %lld kitapta yaptığınız değişikliklerin yerini kitabın dosyasındaki metin alır."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "“Metni Düzenle” ile %lld kitapta yaptığınız değişikliklerin yerini kitapların dosyalarındaki metin alır."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Зміни, які ви внесли командою «Редагувати текст» у %lld книги, буде замінено текстом із файлів книг."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Зміни, які ви внесли командою «Редагувати текст» у %lld книг, буде замінено текстом із файлів книг."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Зміни, які ви внесли командою «Редагувати текст» у %lld книгу, буде замінено текстом із файлу книги."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Зміни, які ви внесли командою «Редагувати текст» у %lld книги, буде замінено текстом із файлів книг."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "“متن میں ترمیم کریں” سے %lld کتاب میں کی گئی آپ کی تبدیلیوں کی جگہ کتاب کی فائل کا متن لے لیتا ہے۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "“متن میں ترمیم کریں” سے %lld کتابوں میں کی گئی آپ کی تبدیلیوں کی جگہ کتابوں کی فائلوں کا متن لے لیتا ہے۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Những thay đổi bạn thực hiện bằng Sửa văn bản trong %lld sách sẽ được thay bằng văn bản trong tệp của sách."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "你使用“编辑文本”对 %lld 本图书所做的更改会被图书文件中的文本替换。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "你使用「編輯文字」對 %lld 本書所做的更改會被書籍檔案中的文字取代。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "storageSettings.redoMessage.extracts" : {
       "comment" : "First sentence of the Redo Text Extraction question.",
       "extractionState" : "manual",
@@ -754833,6 +757713,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "這會重新擷取每本書的快取文字，書庫很大時可能需要一些時間。"
+          }
+        }
+      }
+    },
+    "storageSettings.redoMessage.noUndo" : {
+      "comment" : "Sentence of the iPhone's Redo Text Extraction question, after the one saying that the user's own changes to books' text are replaced.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لا يمكنك التراجع عن هذا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আপনি এটি পূর্বাবস্থায় ফেরাতে পারবেন না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Das kannst du nicht widerrufen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can't undo this."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No puedes deshacer esto."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نمی‌توانید این کار را واگرد کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vous ne pouvez pas annuler cette opération."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "אי אפשר לבטל את הפעולה הזו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "आप इसे पूर्ववत नहीं कर सकते।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Anda tidak dapat mengurungkan tindakan ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non puoi annullare questa operazione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "この操作は取り消せません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 작업은 실행 취소할 수 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Je kunt dit niet ongedaan maken."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie można tego cofnąć."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Não é possível desfazer esta ação."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Это действие нельзя отменить."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Du kan inte ångra det här."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "คุณเลิกทำการดำเนินการนี้ไม่ได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu işlemi geri alamazsınız."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Цю дію не можна скасувати."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آپ اسے کالعدم نہیں کر سکتے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bạn không thể hoàn tác việc này."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此操作无法撤销。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此操作無法還原。"
           }
         }
       }
@@ -794037,6 +797073,630 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "關閉此工作表，不建立書籍。"
+          }
+        }
+      }
+    },
+    "textInput.continueHint" : {
+      "comment" : "VoiceOver hint of Continue after TextMouth finds unsaved books typed or pasted in New from Text.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يفتح مسوداتك بدءًا من الأحدث."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "নতুন থেকে পুরোনো ক্রমে আপনার খসড়াগুলো খোলে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Öffnet deine Entwürfe, den neuesten zuerst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens your drafts, newest first."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Abre tus borradores, empezando por el más reciente."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "پیش‌نویس‌ها را از جدیدترین به قدیمی‌ترین باز می‌کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ouvre vos brouillons en commençant par le plus récent."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "פתיחת הטיוטות שלך מהחדשה לישנה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "आपके ड्राफ़्ट खोलता है, सबसे नया पहले।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Membuka draf Anda mulai dari yang terbaru."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Apre le bozze a partire dalla più recente."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "新しい順に下書きを開きます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "최신 초안부터 차례로 엽니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opent je concepten, het nieuwste eerst."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Otwiera wersje robocze, zaczynając od najnowszej."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Abre seus rascunhos, começando pelo mais recente."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Открывает черновики, начиная с самого нового."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Öppnar dina utkast med det senaste först."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เปิดฉบับร่างของคุณโดยเริ่มจากฉบับล่าสุด"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Taslaklarınızı en yeniden başlayarak açar."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Відкриває чернетки, починаючи з найновішої."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آپ کے مسودے کھولتا ہے، سب سے نیا پہلے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mở các bản nháp của bạn, bắt đầu từ bản mới nhất."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "从最新的草稿开始依次打开。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "從最新的草稿開始依序打開。"
+          }
+        }
+      }
+    },
+    "textInput.continueQuestion" : {
+      "comment" : "Question at launch after finding one or more unfinished books from New from Text.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "هل تريد متابعة تحرير النص غير المحفوظ؟"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আপনার অসংরক্ষিত লেখা সম্পাদনা চালিয়ে যাবেন?"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Möchtest du deinen ungesicherten Text weiter bearbeiten?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue editing your unsaved text?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "¿Quieres seguir editando el texto sin guardar?"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ویرایش متن ذخیره‌نشده را ادامه می‌دهید؟"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Voulez-vous continuer à modifier votre texte non enregistré ?"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "להמשיך לערוך את הטקסט שלא נשמר?"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "क्या आप बिना सहेजे गए टेक्स्ट में बदलाव जारी रखना चाहते हैं?"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lanjutkan mengedit teks yang belum disimpan?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vuoi continuare a modificare il testo non salvato?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "保存していないテキストの編集を続けますか？"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "저장하지 않은 텍스트를 계속 편집하시겠습니까?"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wil je doorgaan met het bewerken van je niet-bewaarde tekst?"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Czy chcesz kontynuować edycję niezapisanego tekstu?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deseja continuar editando o texto não salvo?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Продолжить редактирование несохранённого текста?"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vill du fortsätta redigera din osparade text?"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "แก้ไขข้อความที่ยังไม่ได้บันทึกต่อหรือไม่"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kaydedilmemiş metninizi düzenlemeye devam etmek istiyor musunuz?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Продовжити редагування незбереженого тексту?"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کیا آپ غیر محفوظ شدہ متن میں ترمیم جاری رکھنا چاہتے ہیں؟"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tiếp tục chỉnh sửa văn bản chưa lưu của bạn?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "要继续编辑尚未保存的文本吗？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "要繼續編輯尚未儲存的文字嗎？"
+          }
+        }
+      }
+    },
+    "textInput.draftFailed" : {
+      "comment" : "New Book from Text could not write a local draft. The text is still in the editor.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تعذر حفظ المسودة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "খসড়াটি সংরক্ষণ করা যায়নি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Der Entwurf konnte nicht gesichert werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not save the draft."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se pudo guardar el borrador."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ذخیرهٔ پیش‌نویس ممکن نشد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Impossible d’enregistrer le brouillon."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא ניתן היה לשמור את הטיוטה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ड्राफ़्ट सहेजा नहीं जा सका।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Draf tidak dapat disimpan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Impossibile salvare la bozza."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "下書きを保存できませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "초안을 저장할 수 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het concept kon niet worden bewaard."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie udało się zachować wersji roboczej."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Não foi possível salvar o rascunho."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не удалось сохранить черновик."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Det gick inte att spara utkastet."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "บันทึกฉบับร่างไม่ได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Taslak kaydedilemedi."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не вдалося зберегти чернетку."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "مسودہ محفوظ نہیں ہو سکا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Không thể lưu bản nháp."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "无法保存草稿。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "無法儲存草稿。"
+          }
+        }
+      }
+    },
+    "textInput.laterHint" : {
+      "comment" : "VoiceOver hint of Not Now when offered unsaved text at launch.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يسألك مرة أخرى عند فتح TextMouth في المرة القادمة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "পরের বার TextMouth খুললে আবার জিজ্ঞাসা করবে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Fragt beim nächsten Öffnen von TextMouth erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Asks again next time TextMouth opens."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vuelve a preguntar la próxima vez que abras TextMouth."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "دفعهٔ بعد که TextMouth باز شود دوباره می‌پرسد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Repose la question à la prochaine ouverture de TextMouth."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "השאלה תוצג שוב בפתיחה הבאה של TextMouth."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "अगली बार TextMouth खोलने पर फिर पूछता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Menanyakan lagi saat TextMouth dibuka berikutnya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ripropone la domanda alla prossima apertura di TextMouth."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "次にTextMouthを開いたときにもう一度確認します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "다음에 TextMouth를 열 때 다시 묻습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vraagt het opnieuw wanneer je TextMouth de volgende keer opent."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pyta ponownie przy następnym otwarciu TextMouth."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pergunta novamente na próxima vez que você abrir o TextMouth."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Задаст вопрос снова при следующем открытии TextMouth."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Frågar igen nästa gång du öppnar TextMouth."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ถามอีกครั้งเมื่อเปิด TextMouth ครั้งถัดไป"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth bir sonraki açılışında yeniden sorar."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Запитає знову під час наступного відкриття TextMouth."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اگلی بار TextMouth کھلنے پر دوبارہ پوچھتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hỏi lại vào lần mở TextMouth tiếp theo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "下次打开 TextMouth 时再次询问。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "下次打開 TextMouth 時再次詢問。"
           }
         }
       }

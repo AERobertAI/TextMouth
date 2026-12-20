@@ -110,6 +110,36 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         assertAlert(says: "“Copy” is already in your library, as “Rosters”.")
     }
 
+    /// Only the question withdrawn by Cancel loses its ability to tell
+    /// the count. Declining the other folder normally still tells it.
+    func testWithdrawnFolderRestoresOnlyItsOwnArchiveCounts() {
+        let library = modelWhoseImportsTakeNoTime()
+        library.listenerPlace = { .away }
+        for name in ["First", "Second"] {
+            let request = name == "First"
+                ? ImportRequest(batch: library.importOperationQueue.currentCancellation)
+                : ImportRequest()
+            let books = [Self.bareBook(name + " A"), Self.bareBook(name + " B")]
+            let url = URL(fileURLWithPath: "/Users/reader/\(name).zip")
+            library.importProgress.showArchive(url.lastPathComponent)
+            library.completeZIPImport(ZipImportResult(books: books, failures: [], skippedDuplicates: 3),
+                                      originalURL: url, folderPath: "", request: request)
+        }
+        library.cancelImports()
+        XCTAssertEqual(library.library.books.count, 4)
+        XCTAssertTrue(library.answerCurrentImportDecision(.cancel).succeeded)
+        library.listenerPlace = { .library }
+        library.bringWhatWaitsOnceClosed()
+        // Cancel speaks its immediate feedback independently of the
+        // deferred outcome, even with a simulated listener away.
+        XCTAssertTrue(eventually(within: 10) { self.heard.count >= 2 })
+        let end = ImportProgressWording.finished(batch: "First.zip", imported: 2, skippedDuplicates: 3, failed: 0)
+        XCTAssertEqual(heard.map(\.words), [
+            ImportProgressWording.cancelling(.atNextStep),
+            SentenceWording.joined([end, ImportCancelled().localizedDescription])
+        ])
+    }
+
     /// A ZIP can finish after a matching book joins the library. Only
     /// additions count in its announcement. With none, the alert suffices.
     func testABatchCountsOnlyBooksTheLibraryAccepted() {
@@ -1244,6 +1274,82 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     }
 
     #if os(iOS)
+    /// A Delete alert owns its turn even before UIKit puts it on
+    /// screen. Neither the question nor a playback error can displace
+    /// it. A screen leaving the stack gives up its waiting alert.
+    func testOtherPhoneAlertsAndQuestionsShareOneTurn() {
+        let deletion = UUID(), playback = UUID(), gone = UUID()
+        model.requestPhoneAlert(deletion, showing: true)
+        model.askCollectionPassword(id: UUID(), name: "Locked.zip", failure: nil, answer: CollectionAnswer())
+        model.requestPhoneAlert(gone, showing: true)
+        model.presentAlert("First")
+        model.requestPhoneAlert(playback, showing: true)
+        model.presentAlert("Second")
+        XCTAssertEqual(model.phoneAlertPresenter, deletion)
+        XCTAssertNil(model.phoneImportSheet)
+        XCTAssertTrue(heard.isEmpty)
+        model.requestPhoneAlert(gone, showing: false)
+        model.requestPhoneAlert(deletion, showing: false)
+        XCTAssertTrue(eventually(within: 10) { self.model.phoneImportSheet == .password })
+        XCTAssertNil(model.phoneAlertPresenter)
+        model.cancelCollectionQuestion()
+        XCTAssertTrue(eventually(within: 10) { self.model.showError })
+        XCTAssertEqual(model.errorMessage, "First")
+        model.showError = false
+        XCTAssertTrue(eventually(within: 10) { self.model.phoneAlertPresenter == playback })
+        model.tellOfImport("Done")
+        XCTAssertFalse(heard.contains { $0.words == "Done" })
+        model.requestPhoneAlert(playback, showing: false)
+        XCTAssertTrue(eventually(within: 10) { self.model.showError })
+        XCTAssertEqual(model.errorMessage, "Second")
+        model.showError = false
+        XCTAssertTrue(eventually(within: 10) { self.heard.last?.words == "Done" })
+    }
+
+    /// The index recovery's sheet opens with TextMouth, before iOS shows it
+    /// as a cover. A question and an alert of that moment wait until the
+    /// recovery is closed, and an editor doesn't come back over it.
+    func testQuestionsAndAlertsWaitForTheIndexRecovery() {
+        model.isScreenCovered = { false }
+        model.showIndexRecoveryOptions = true
+        model.presentAlert("Later")
+        model.ask(ImportDecision(kind: .textDrafts([]), request: ImportRequest()))
+        waitForWordsAfterAnswers()
+        XCTAssertNil(model.phoneImportSheet, "asked as the recovery opened")
+        XCTAssertFalse(model.showError, "shown as the recovery opened")
+
+        model.showIndexRecoveryOptions = false
+        XCTAssertTrue(eventually(within: 10) { self.model.phoneImportSheet == .decision }, "the question went with the recovery")
+        XCTAssertTrue(model.answerCurrentImportDecision(.cancel).succeeded)
+        XCTAssertTrue(eventually(within: 10) { self.model.showError }, "the alert went with the recovery")
+
+        model.showError = false
+        XCTAssertTrue(eventually(within: 10) { self.model.canReturnToText })
+        model.showIndexRecoveryOptions = true
+        XCTAssertFalse(model.canReturnToText)
+    }
+
+    /// Simulate a presented sheet replaced by another cover. A missing
+    /// sheet must receive a fresh turn with the very same decision.
+    func testDisplacedQuestionReturnsAndReleasesTheNextAlert() throws {
+        model.watchesPhoneImportSheet = true
+        model.isScreenCovered = { false }
+        try importFile("Rosters")
+        try importFile("Rosters")
+        let first = try XCTUnwrap(PhoneImportQuestion.toShow(in: model))
+        model.isScreenCovered = { true }
+        model.presentAlert("After")
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(PhoneImportQuestion.toShow(in: model), first)
+        model.isScreenCovered = { false }
+        XCTAssertTrue(eventually(within: 10) { self.model.phoneImportSheet == nil })
+        XCTAssertFalse(model.showError)
+        XCTAssertTrue(eventually(within: 10) { PhoneImportQuestion.toShow(in: self.model) == first })
+        XCTAssertTrue(model.answerCurrentImportDecision(.keepBoth).succeeded)
+        XCTAssertTrue(eventually(within: 10) { self.model.showError })
+        XCTAssertEqual(model.errorMessage, "After")
+    }
+
     /// Music or a book can keep the process alive for hours. An alert
     /// with no announcement must sleep until the next activation too.
     func testBackgroundAlertSleepsUntilActivationWithoutSpeech() {

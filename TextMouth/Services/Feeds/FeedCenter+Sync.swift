@@ -14,7 +14,7 @@ extension FeedCenter {
     /// have loaded: before then the store holds none, which must never read
     /// as every feed removed (`SyncLibraryHost.syncFeeds`).
     var syncFeeds: [Feed]? {
-        store.hasLoaded ? store.feeds : nil
+        store.canSyncRecords ? store.feeds : nil
     }
 
     /// Carries out what a merge does to the feeds: adds a record for each feed
