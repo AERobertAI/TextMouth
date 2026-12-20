@@ -111,12 +111,14 @@ final class ProtectedImportUITests: TextMouthUITestCase {
         )
         let atTheRefusal = listen(service, record: record, after: "the refusal", for: 8)
         try type(Self.password + "\n", into: app.secureTextFields[Self.refusedField], named: "password field", in: app)
-        // What is heard as the sheet closes and the book opens is only written, for B104.
-        _ = listen(service, record: record, after: "the right password", for: 12)
+        // What is heard as the sheet closes and the book opens is only written, for B104, but for one thing: the first
+        // launch was closed at the question, and the book that came in again must not be asked for again.
+        let afterIt = listen(service, record: record, after: "the right password", for: 12)
 
         let lines = record.lines.joined(separator: "\n")
         XCTAssertTrue(atTheQuestion.contains { $0.contains(Self.heading) }, "The question was not heard:\n\(lines)")
         XCTAssertTrue(atTheRefusal.contains { $0.contains("Wrong password") }, "The refusal was not heard:\n\(lines)")
+        XCTAssertFalse(afterIt.contains { $0.contains("was stopped") }, "The book that is in is asked for again:\n\(lines)")
     }
 
     /// Moving through a locked book's question in the reader, VoiceOver meets its controls and never the reader's behind it.

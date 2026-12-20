@@ -164,6 +164,14 @@ struct PhoneImportRecord: Codable, Equatable {
         try? record.save(to: file)
     }
 
+    /// Leaves out what a close stopped once the listener has added it again
+    /// themselves: "Add it again" would ask for what they just did. Known by
+    /// its name, since the copy is another. What an archive brought in is
+    /// still told.
+    mutating func leaveOut(addedAgain names: [String]) {
+        entries.removeAll { $0.finished == nil && names.contains($0.name) }
+    }
+
     /// Tell completed archives first. "Add it again" applies only to
     /// the items that still had work to do when TextMouth closed.
     func launchReport(importedPaths: Set<String>) -> String? {

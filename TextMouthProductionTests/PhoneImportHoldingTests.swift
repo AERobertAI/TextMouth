@@ -178,4 +178,22 @@ final class PhoneImportHoldingTests: XCTestCase {
         XCTAssertEqual(record.stoppedNames(importedPaths: ["/tmp/PhoneImport/A/Dune.epub"]), ["Emma", "Radio Drama"])
         XCTAssertEqual(record.stoppedNames(importedPaths: []), ["Dune", "Emma", "Radio Drama"])
     }
+
+    /// A book sent again before its report is told isn't asked for once more:
+    /// in run 50559522959 VoiceOver said "Add it again" over the reader the
+    /// book had just opened in. What an archive brought in is still told.
+    func testWhatIsAddedAgainIsNotAskedForAgain() throws {
+        var record = PhoneImportRecord(entries: [
+            .init(name: "Dune", copyPath: "/tmp/PhoneImport/A/Dune.pdf"),
+            .init(name: "Emma", copyPath: nil),
+            .init(name: "Shelf", copyPath: "/tmp/PhoneImport/B/Shelf.zip", finished: .init(imported: 2, skipped: 0, failed: 0)),
+        ])
+
+        record.leaveOut(addedAgain: ["Dune", "Shelf"])
+        XCTAssertEqual(record.entries.map(\.name), ["Emma", "Shelf"])
+
+        // The copier asks as the copy starts, which no test on the Mac can have it do.
+        let copier = AppSourceFile.folder.appendingPathComponent("Platform/iOS/Services/PhoneImportCopier.swift")
+        XCTAssertTrue(try String(contentsOf: copier, encoding: .utf8).contains("lastRun?.leaveOut(addedAgain: names)"))
+    }
 }

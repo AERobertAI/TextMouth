@@ -149,16 +149,17 @@ final class PhoneImportCopier: ObservableObject {
             PhoneImportRecord.recordArchive(archive, finishedWith: result, in: Self.recordFile)
         }
         // Read, then removed, before this run's first import writes its own.
-        stoppedAtLastClose = Self.stoppedImports(in: library)
+        lastRun = PhoneImportRecord.load(from: Self.recordFile)
         try? FileManager.default.removeItem(at: Self.recordFile)
         questionsChanged()
         updateUnderWay()
     }
 
-    /// Completed archives and interrupted imports, read as the copier is
-    /// installed, before anything sweeps the record; said once the first
-    /// screen has settled.
-    private var stoppedAtLastClose: String?
+    /// The earlier run's completed archives and interrupted imports, read as
+    /// the copier is installed, before anything sweeps the record; told once
+    /// the first screen has settled, less what is added again by then
+    /// (`record(starting:)`).
+    private var lastRun: PhoneImportRecord?
 
     /// Whether `rootAppeared()` has run.
     private var hasRootAppeared = false
@@ -170,11 +171,19 @@ final class PhoneImportCopier: ObservableObject {
         install()
         guard !hasRootAppeared else { return }
         hasRootAppeared = true
-        guard let sentence = stoppedAtLastClose else { return }
-        stoppedAtLastClose = nil
+        guard lastRun != nil else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.launchSentenceDelay) {
-            self.library.tellOfImport(sentence)
+            self.tellOfLastRun()
         }
+    }
+
+    /// Tells the earlier run's report, once. An unfinished import asks for a
+    /// retry, and an archive whose books came in gives only its counts.
+    private func tellOfLastRun() {
+        let imported = Set(library.library.books.compactMap(\.sourceFilePath))
+        let report = lastRun?.launchReport(importedPaths: imported)
+        lastRun = nil
+        if let report { library.tellOfImport(report) }
     }
 
     /// How long after the first screen appears what a close stopped is said:
@@ -539,10 +548,14 @@ final class PhoneImportCopier: ObservableObject {
         return PhoneImportRecord.file(in: support.appendingPathComponent(PhoneImportCopyPlan.scratchFolderName, isDirectory: true))
     }
 
-    /// Adds the items of `urls` to the record as their copy starts.
+    /// Adds the items of `urls` to the record as their copy starts. One the
+    /// last close stopped, sent again before its report was told, needs no
+    /// report.
     private func record(starting urls: [URL]) {
+        let names = urls.map(PhoneImportWording.displayName(of:))
+        lastRun?.leaveOut(addedAgain: names)
         var record = PhoneImportRecord.load(from: Self.recordFile) ?? PhoneImportRecord()
-        record.entries += urls.map { PhoneImportRecord.Entry(name: PhoneImportWording.displayName(of: $0), copyPath: nil) }
+        record.entries += names.map { PhoneImportRecord.Entry(name: $0, copyPath: nil) }
         try? record.save(to: Self.recordFile)
     }
 
@@ -557,15 +570,6 @@ final class PhoneImportCopier: ObservableObject {
             }
         }
         try? record.save(to: Self.recordFile)
-    }
-
-    /// The earlier run's report. An unfinished import asks for a retry,
-    /// and an archive whose books came in gives only its counts. The record
-    /// itself goes with the first sweep.
-    private static func stoppedImports(in library: LibraryViewModel) -> String? {
-        guard let record = PhoneImportRecord.load(from: recordFile) else { return nil }
-        let imported = Set(library.library.books.compactMap(\.sourceFilePath))
-        return record.launchReport(importedPaths: imported)
     }
 }
 
