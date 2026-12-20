@@ -4,6 +4,72 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
+## 0.6.10 (date to come)
+
+### Caption files as books
+- A WebVTT (.vtt) or SubRip (.srt) file that you add on its own is now a book, on the Mac and the iPhone.
+  It reads the words of the captions, in paragraphs, without the times; a caption that shows each line twice adds only its new words.
+  A file you add together with the audio it belongs to is still that audio's transcript.
+- Update TextMouth on every device before you use one.
+  An older TextMouth hides such a book, and after you go back to an older version, sync can drop it from the Reading List.
+- See [Caption files as books](reads-text-files.md#caption-files-as-books).
+
+### Search Library in a folder, a view, or the feeds
+- Search Library has a pop-up button "Search in" on the Mac and a row "Search in" on the iPhone.
+  Choose the whole library, as before, or the folder with its subfolders, or the view, that the Library shows.
+  With several Library windows open, the place is the window that moved last.
+  At the top of Folders, or in the Feeds view, the Library shows nothing to keep a search to, so the whole library is searched, and Search Library says so.
+- "Include feeds", a checkbox on the Mac and a switch on the iPhone, adds the downloaded articles and episodes of feeds.
+  A view's feed items are searched only with it on.
+- A match in a transcribed audiobook now names the audio chapter and its time, as Search in Book does.
+  Audio whose date alone changed shows no time until you open the book once.
+- See [Where to search](search-library.md#where-to-search) and [What Search Library does not do](search-library.md#what-search-library-does-not-do).
+
+### Books and feeds that could be lost
+- If TextMouth ends in the middle of moving a folder, no book is left without its files, and its reading place comes back.
+  Deleting a book while its files are moving is refused until the move ends.
+- A book you delete while its files download from the sync folder stays deleted.
+  An edit you made while a book was downloading is kept.
+- Another device's Unsubscribe is no longer undone when the app ended before it had saved the change.
+- Find Duplicate Books never deletes the last copy of a book that its question didn't name.
+  If a sync took the other copy while the question was open, nothing is deleted and you are told the library changed.
+- If TextMouth stops while it reads a book again in another encoding or braille code, and you saved an edit before the next launch, the edit stays and the earlier text is kept beside it.
+  A failed transcript edit, a refused synced edit, and an undone duplicate replacement likewise no longer overwrite a change you saved meanwhile.
+- The iPhone checks feeds at launch even when sync is slow.
+- See [When a move fails](library-window.md#when-a-move-fails), [Syncing your library](syncing-your-library.md#books-on-each-device) and [Find Duplicate Books](settings-storage.md#find-duplicate-books).
+
+### Your own views, and Edit Mode, on the iPhone
+- In Settings, Library has the button Views.
+  It opens a list where you make a view with "New View…", and edit, move, hide, duplicate, delete or restore each one from its row's menu or VoiceOver actions.
+  Views you make on the iPhone stay on the iPhone.
+- In Settings, Titles has the Mac's "Leading articles" choice.
+  The Library sorts, shows and finds titles by it.
+- At the top right of a Library screen, Edit, which VoiceOver calls "Enter edit mode", lets you check several books to move them, put them on the Reading List or take them off, or remove them.
+  A book row's Select action starts it with that book checked.
+  Remove says how many books and downloads it removes.
+- Go Forward, next to Edit, returns to a folder you went Back from.
+- See [The Library window on the iPhone](library-window.md#on-the-iphone) and [Settings: the Library tab](settings-library.md#on-the-iphone).
+
+### What plays next in a feed, and alerts for new episodes, on the iPhone
+- Feed Info has "When an episode ends", with four choices, "Skip finished episodes", and "Download the next episode before this one ends".
+- In Settings under Feeds, "Show an alert when a refresh brings new episodes" and "Allow notifications about new episodes while TextMouth is in the background" are off at first.
+  iOS asks permission only when you turn the second on; if you refuse, "Open Notification Settings" follows it.
+- With sync on, the question of Delete Feed says that the feed is also deleted on your other devices.
+- TextMouth's announcements on the iPhone now wait for VoiceOver to finish, stay out of playback and recordings, and are said again if VoiceOver landing on a screen cut them off.
+- See [New episodes and articles](feeds-on-iphone.md#new-episodes-and-articles), [Feed Info](feeds-on-iphone.md#feed-info-and-show-description) and [Delete Feed](feed-commands.md#delete-feed).
+
+### Skip steps, a hardware keyboard, and recording levels on the iPhone
+- Skip Forward and Skip Backward have their own units for text books and audiobooks, and a "Second skip" pair, in Settings under Navigation.
+  The lock screen and AirPods use them too.
+- With a hardware keyboard, the Mac's shortcuts work in the reader, the Library, a recording and the audio editor.
+  Command-Slash lists the ones the screen has, and in Settings under Navigation, Shortcuts changes them.
+  In the Library, typing the first letters of a title goes to it.
+- Recording has the switch "Announce level every 10 seconds", off at first.
+  It speaks only while the sound goes to headphones, so that it stays out of the recording.
+- Settings, Storage has "Keep originals of converted audio" and the space they use.
+- While an import or a feed download runs, Speak Import Progress and Speak Download Progress are in the reader's Book Actions and, as "Progress", in Settings.
+- See [The iPhone's reader](reader-on-iphone.md#what-voiceover-passes-in-order), [Settings: the Shortcuts tab](settings-shortcuts.md#on-the-iphone), [Level, time, and markers](recording.md#level-time-and-markers) and [Import Behavior](settings-storage.md#import-behavior).
+
 ## 0.6.9 (December 20, 2026)
 
 ### Transcribing an audiobook on the iPhone
