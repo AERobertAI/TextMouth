@@ -7,9 +7,21 @@ import XCTest
 /// plain logic: what is asked of the system's scheduler and when, and one run
 /// of the task with a stand-in for the system's own, to its end or to the
 /// moment the system says its time is up. Nothing here reaches the system's
-/// scheduler, the network, or a clock: each wait is a gate the test opens.
+/// scheduler or network. Only the receipt deadline uses a real clock.
 @MainActor
 final class PhoneFeedRefreshTests: XCTestCase {
+    /// A cloud exchange that outlasts the budget leaves the feed alone.
+    /// No real network or background scheduler is involved.
+    @MainActor
+    func testSlowReceiptsDeferTheCheck() async {
+        let slow = await PhoneFeedRefresh.receiptsReady(within: .milliseconds(10)) {
+            try? await Task.sleep(for: .seconds(10))
+        }
+        XCTAssertFalse(slow)
+        let ready = await PhoneFeedRefresh.receiptsReady {}
+        XCTAssertTrue(ready)
+    }
+
     /// A listener's check can be joined by a scheduled one. A second
     /// automatic caller must not announce the first caller's report again.
     func testOnlyNewAutomaticReportsAreTakenOnce() throws {

@@ -129,6 +129,32 @@ enum PhoneFeedRefresh {
         lifeCycle.onDidEnterBackground(scheduleNow)
     }
 
+    /// Reserve most of a background refresh for feeds and saving their
+    /// records. If receipts are late, defer the check until the next run.
+    /// Cancelling our waiter must never cancel a shared library exchange.
+    static func receiptsReady(
+        within budget: Duration = .seconds(5),
+        exchange: @escaping @MainActor () async -> Void
+    ) async -> Bool {
+        let (answers, reply) = AsyncStream<Bool>.makeStream()
+        let waiter = Task {
+            guard !Task.isCancelled else { return }
+            await exchange()
+            reply.yield(true)
+        }
+        let deadline = Task {
+            do { try await Task.sleep(for: budget) } catch { return }
+            reply.yield(false)
+        }
+        defer {
+            reply.finish()
+            deadline.cancel()
+            waiter.cancel()
+        }
+        var iterator = answers.makeAsyncIterator()
+        return await iterator.next() == true
+    }
+
     // MARK: One Run
 
     /// Runs the task once: asks for the run after this one, refreshes, and

@@ -362,6 +362,7 @@ final class FeedRefresherTests: XCTestCase {
             XCTAssertEqual(origin, .launch)
             waits += 1
             center?.store.update(feed.id) { $0.feed.rememberItems([WebFetcher.digest(ofText: "guid:fresh")]) }
+            return true
         }
         let summary = await world.center.refreshAll(origin: .launch)
         XCTAssertEqual(summary.newItemCount, 0)
@@ -376,7 +377,13 @@ final class FeedRefresherTests: XCTestCase {
         let old = FeedXML.Item(guid: "old", title: "Old")
         world.server.serve("/feed.xml", .feed(FeedXML.rss(items: [old])))
         _ = try await world.subscribe("/feed.xml")
-        world.center.beforeAutomaticRefresh = { [weak center = world.center] _ in center?.cutRefreshShort() }
+        world.center.beforeAutomaticRefresh = { _ in false }
+        let deferred = await world.center.refreshAll(origin: .scheduled)
+        XCTAssertTrue(deferred.reports.isEmpty)
+        world.center.beforeAutomaticRefresh = { [weak center = world.center] _ in
+            center?.cutRefreshShort()
+            return true
+        }
         let end = await world.center.refreshAll(origin: .scheduled)
         XCTAssertTrue(end.reports.isEmpty)
         XCTAssertEqual(world.server.requests(to: "/feed.xml").count, 1)
