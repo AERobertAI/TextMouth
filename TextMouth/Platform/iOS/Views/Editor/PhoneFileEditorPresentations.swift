@@ -74,7 +74,7 @@ enum PhoneFileEditorWiring {
         closings = hub.closed
             .filter { $0.origin == .reader }
             .sink { _ in
-                PhoneFocusRegistry.shared.requestFocus(on: .bookActions, after: PhoneFocusPolicy.screenChangedDelay)
+                PhoneFocusRegistry.shared.returnVoiceOver(to: .bookActions)
             }
         lookForTrackFolders(in: model.library)
     }

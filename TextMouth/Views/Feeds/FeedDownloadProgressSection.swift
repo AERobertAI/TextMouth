@@ -112,10 +112,9 @@ extension LibraryWindowView {
 
     /// Moves VoiceOver's focus to the list of the Library window given, a
     /// moment after Cancel, once the section has gone, to the element the
-    /// window first focuses (`StandardVoiceOverFocusTriggerView`), then runs
-    /// `then` once the focus attempts have been posted: they come 0.3
-    /// seconds apart (`StandardVoiceOverFocusTriggerView.focusAttemptCount`),
-    /// within the moment waited again. With no window, `then` runs at once.
+    /// window first focuses (`VoiceOverLanding.moveToMarkedElement(in:)`),
+    /// then runs `then` a moment later again, so that what it says comes
+    /// after the element. With no window, `then` runs at once.
     /// A test listens in its place.
     @MainActor
     static var focusListAfterCancel: @MainActor (PlatformWindow?, @escaping @MainActor () -> Void) -> Void = { window, then in
@@ -124,7 +123,7 @@ extension LibraryWindowView {
             return
         }
         VoiceOverAnnouncer.afterSheetCloses {
-            StandardVoiceOverFocusTriggerView.staticFindAndFocus(in: window)
+            VoiceOverLanding.shared.moveToMarkedElement(in: window)
             VoiceOverAnnouncer.afterSheetCloses(then)
         }
     }

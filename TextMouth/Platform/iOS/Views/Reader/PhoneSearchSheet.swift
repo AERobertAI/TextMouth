@@ -77,16 +77,12 @@ struct PhoneSearchSheet: View {
                     dismiss()
                 }
             }
-            .task {
-                // A sheet with one field: focus lands in it, a moment after
-                // the sheet appears, unless the listener has moved first
-                // (the request holds a ticket, as the reader's returns do).
-                let ticket = PhoneFocusRegistry.shared.beginRequest()
-                try? await Task.sleep(for: .seconds(PhoneFocusPolicy.screenChangedDelay))
-                guard PhoneFocusRegistry.shared.claimRequest(ticket) else { return }
+            // A sheet with one field: once the sheet has appeared, the field takes the keyboard and VoiceOver, as it
+            // did a fixed moment after the sheet's first drawing.
+            .background(VoiceOverArrivalRunner {
                 fieldHasKeyboard = true
                 fieldHasVoiceOver = true
-            }
+            }.accessibilityHidden(true))
             // Closing the sheet stops its search, so nothing is said after
             // it is gone.
             .onDisappear { model.cancelSearch() }

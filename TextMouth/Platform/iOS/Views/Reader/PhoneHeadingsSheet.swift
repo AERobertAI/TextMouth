@@ -21,7 +21,12 @@ struct PhoneHeadingsSheet: View {
     /// What the sheet offers, at the place it opened at.
     @State private var model: PhoneHeadingsModel
     /// The rows, built when the sheet opens and after each change.
-    @State private var rows: [PhoneHeadingsRow] = []
+    @State private var rows: [PhoneHeadingsRow]
+    /// The row VoiceOver lands on as the sheet opens: the current heading's, else the first. Fixed at the opening, so
+    /// that the book playing on into another heading moves nothing.
+    private let openingFocus: Focus?
+    /// Whether the list shows that row, so that VoiceOver is asked for it only then.
+    @State private var openingRow = VoiceOverLandingRow()
     /// The list of choices open over the sheet, if any.
     @State private var choosing: Choosing?
     /// Where VoiceOver's focus is asked to go.
@@ -34,7 +39,14 @@ struct PhoneHeadingsSheet: View {
         self.reader = reader
         self.farewell = farewell
         self.noteJumped = noteJumped
-        _model = State(initialValue: PhoneHeadingsModel(reader: reader))
+        // The rows are there from the first drawing, so that the list can scroll to the current one and the system can
+        // land VoiceOver on it as the sheet appears: rows made later, in a task, came after both (B104: VoiceOver stood
+        // on the title 12 times of 12).
+        let model = PhoneHeadingsModel(reader: reader)
+        let rows = model.rows(for: reader)
+        _model = State(initialValue: model)
+        _rows = State(initialValue: rows)
+        openingFocus = model.initialFocusID(in: rows).map(Focus.heading)
     }
 
     /// What VoiceOver's focus can be asked to land on.
@@ -66,12 +78,10 @@ struct PhoneHeadingsSheet: View {
                     headingRows
                 }
                 .modifier(ListRotor.headings(rows, heading: \.heading, target: Focus.heading, proxy: proxy))
-                .task {
-                    rows = model.rows(for: reader)
-                    if let target = model.initialFocusID(in: rows) {
-                        PhoneListFocus.focus(Focus.heading(target), proxy: proxy, state: $focus)
-                    }
-                }
+                // The list makes only the rows on screen, so the opening row is scrolled into being before VoiceOver
+                // is to land on it.
+                .onAppear { reveal(openingFocus, with: proxy) }
+                .voiceOverLands(on: openingFocus, $focus, row: openingRow) { reveal(openingFocus, with: proxy) }
             }
             .navigationTitle(PhoneHeadingsVocabulary.title)
             .navigationBarTitleDisplayMode(.inline)
@@ -84,6 +94,11 @@ struct PhoneHeadingsSheet: View {
                 choices(for: choosing)
             }
         }
+    }
+
+    /// Scrolls the list to `row`, if there is one, so that the list makes it.
+    private func reveal(_ row: Focus?, with proxy: ScrollViewProxy) {
+        if let row { proxy.scrollTo(row, anchor: .center) }
     }
 
     // MARK: The filters
@@ -197,6 +212,7 @@ struct PhoneHeadingsSheet: View {
             Button(row.toggleSkipActionName) { toggleSkip(row.heading) }
         }
         .accessibilityFocused($focus, equals: .heading(row.id))
+        .voiceOverLandingRow(openingRow, isTarget: Focus.heading(row.id) == openingFocus)
     }
 
     // MARK: What the rows do

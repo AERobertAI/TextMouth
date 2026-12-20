@@ -205,7 +205,7 @@ struct SleepTimerView: View {
                         minutes: minutes,
                         shouldRequest: shouldRequestInitialFocus
                     ),
-                    delay: 0.2
+                    returnsVoiceOverOnClose: true
                 ))
             }
 

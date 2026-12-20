@@ -35,6 +35,12 @@ enum PhoneLibraryFocus: Hashable, Sendable {
     case transcriptionCard
     /// The Cancel button of the transcription card, which goes when its transcription ends.
     case transcriptionCardStop
+
+    /// The accessibility identifier of the bottom bar's button for this case, by which UIKit's view of it is found
+    /// when VoiceOver returns to it (`VoiceOverLanding.Target.barButton`).
+    var barIdentifier: String {
+        "library-bar-\(self)" // l10n: no (an identifier no person reads)
+    }
 }
 
 /// One iPhone Library screen (the iPhone interface spec, "The Library"): the
@@ -571,6 +577,7 @@ struct PhoneLibraryView: View {
             .accessibilityLabel(PhoneRowWording.settingsTitle)
             .accessibilityHint(PhoneRowWording.settingsHint)
             .accessibilityFocused($focus, equals: .settings)
+            .accessibilityIdentifier(PhoneLibraryFocus.settings.barIdentifier)
         } else if let target = rows.settingsTarget() {
             // A folder replaces the app's Settings button, keeping all four
             // icons in reach even at the largest text size.
@@ -582,6 +589,7 @@ struct PhoneLibraryView: View {
             .accessibilityLabel(target.accessibilityLabel)
             .accessibilityHint(target.accessibilityHint(for: rows.feedNoun))
             .accessibilityFocused($focus, equals: .settings)
+            .accessibilityIdentifier(PhoneLibraryFocus.settings.barIdentifier)
         }
         if rows.location.view.kind == .folders {
             Button {
@@ -591,6 +599,7 @@ struct PhoneLibraryView: View {
             }
             .accessibilityLabel(PhoneLibraryVocabulary.newFolderLabel)
             .accessibilityFocused($focus, equals: .newFolder)
+            .accessibilityIdentifier(PhoneLibraryFocus.newFolder.barIdentifier)
         }
         sortButton
         Button {
@@ -615,6 +624,7 @@ struct PhoneLibraryView: View {
         .accessibilityLabel(PhoneLibraryChoices.sortLabel(at: rows.location, sort: library.sortState(at: rows.location)))
         .accessibilityHint(PhoneRowWording.sortHint)
         .accessibilityFocused($focus, equals: .sort)
+        .accessibilityIdentifier(PhoneLibraryFocus.sort.barIdentifier)
     }
 
     /// A selection always asks, even with single-row confirmation off.
@@ -763,7 +773,7 @@ struct PhoneLibraryView: View {
             DispatchQueue.main.async {
                 if opener == .recentlyDeleted, library.recentlyDeleted?.entries.isEmpty == true { return }
                 guard case .row(let row) = opener else {
-                    requestFocus(opener)
+                    returnVoiceOver(to: opener)
                     return
                 }
                 let now = rows.rowIDs
@@ -943,6 +953,21 @@ struct PhoneLibraryView: View {
             if let first = rows.rowIDs.first { requestFocus(.row(first)) }
         case nil:
             break
+        }
+    }
+
+    /// A sheet opened from `opener`, which is no row, has closed: VoiceOver's arrival back on it begins
+    /// (`VoiceOverLanding`). Where VoiceOver is back by itself nothing is asked; otherwise it is asked once.
+    private func returnVoiceOver(to opener: PhoneLibraryFocus) {
+        switch opener {
+        case .settings, .newFolder, .sort:
+            // At once, with no wait for VoiceOver's own landing: that comes on the screen's title about 0.6 seconds
+            // after this, and a request made when it had begun to say the title cut it off (round 2 of B104's focus
+            // bench, 30 of 30). A request for the bar's button before that landing was followed 29 times of 29.
+            VoiceOverLanding.shared.arrive(at: .barButton(marked: opener.barIdentifier, $focus, opener), patience: 0)
+        default:
+            scroller?.scrollTo(opener)
+            VoiceOverLanding.shared.arrive(at: .state($focus, opener))
         }
     }
 

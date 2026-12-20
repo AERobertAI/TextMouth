@@ -752,13 +752,9 @@ private struct HeadingNavigatorRow: View, Equatable {
         // status.
         .accessibilityAddTraits(isCurrent ? [.isSelected] : [])
         .voiceOverActions(commands)
-        // This is the sole initial VoiceOver focus mechanism. It targets the
-        // current heading when possible, while remaining fixed if playback
-        // later advances into another heading.
-        .modifier(InitialVoiceOverFocusModifier(
-            isTarget: isInitialFocusTarget,
-            delay: 0.2
-        ))
+        // The sheet's one VoiceOver target: the current heading when there
+        // is one, and still that row if playback moves on to another.
+        .modifier(InitialVoiceOverFocusModifier(isTarget: isInitialFocusTarget, returnsVoiceOverOnClose: true))
         .contextMenu {
             ForEach(Array(commands.enumerated()), id: \.offset) { _, command in
                 Button(command.name, action: command.perform)

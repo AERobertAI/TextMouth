@@ -3,9 +3,9 @@ import SwiftUI
 import Accessibility
 import TextMouthBase
 
-/// The accessibility identifier placed on the SwiftUI element that should
-/// receive VoiceOver focus. VoiceOverFocus searches the accessibility tree
-/// for an element with this identifier.
+/// The accessibility identifier placed on the one element of a window or sheet
+/// that VoiceOver should land on first. `VoiceOverLanding` finds the element by
+/// it, and knows by it that VoiceOver has landed there.
 let voiceOverFocusID = "vo-focus-target"
 
 /// The informal NSAccessibility getters VoiceOver focus asks of elements
@@ -19,42 +19,18 @@ private enum AccessibilityGetter {
     static let label = #selector(NSAccessibilityProtocol.accessibilityLabel)
     static let role = #selector(NSAccessibilityProtocol.accessibilityRole)
     static let children = #selector(NSAccessibilityProtocol.accessibilityChildren)
+    static let parent = #selector(NSAccessibilityProtocol.accessibilityParent)
 }
 
 extension NSWindow {
-    /// Whether this window still shows content a waiting VoiceOver focus
-    /// request can search: a content view with subviews. A focus request
-    /// waits up to 1.2 seconds before it searches, and a window closed or
-    /// emptied meanwhile may have no content view at all, so the request
-    /// asks here instead of unwrapping it (PERF33).
+    /// Whether this window still shows content that can be searched for its
+    /// marked element: a content view with subviews. A window closed or
+    /// emptied since its marked control came may have no content view at all,
+    /// so a search asks here instead of unwrapping it (PERF33).
     var hasContentForVoiceOverFocus: Bool {
         guard let contentView else { return false }
         return !contentView.subviews.isEmpty
     }
-}
-
-struct StandardVoiceOverFocus: NSViewRepresentable {
-    var delay: TimeInterval = 0.8
-
-    func makeNSView(context: Context) -> StandardVoiceOverFocusTriggerView {
-        let view = StandardVoiceOverFocusTriggerView()
-        view.focusDelay = delay
-        return view
-    }
-
-    func updateNSView(_ nsView: StandardVoiceOverFocusTriggerView, context: Context) {}
-}
-
-struct VoiceOverFocus: NSViewRepresentable {
-    var delay: TimeInterval = 1.2
-
-    func makeNSView(context: Context) -> VoiceOverFocusTriggerView {
-        let view = VoiceOverFocusTriggerView()
-        view.focusDelay = delay
-        return view
-    }
-
-    func updateNSView(_ nsView: VoiceOverFocusTriggerView, context: Context) {}
 }
 
 /// Record a VoiceOver focus diagnostic in the debug log, as a `focus` trace
@@ -127,626 +103,470 @@ enum VoiceOverFocusDiagnostics {
     }
 }
 
-/// Marks exactly one element as the target for a sheet's one-time VoiceOver
-/// focus request. The caller decides whether that target is the first item, a
-/// current item, or another contextually useful control.
+/// Marks the one element of a window or sheet that VoiceOver should land on first, and begins VoiceOver's arrival there
+/// when the element reaches its window (`VoiceOverLanding`). The caller decides whether that is the first item, the
+/// current one, or another. `returnsVoiceOverOnClose`, on a sheet's control, has VoiceOver go back to where it stood
+/// in the window beneath when the sheet closes.
+///
+/// `windowRemembers` is for the control of a window that sheets open over, the reader's Play. VoiceOver is then asked
+/// through SwiftUI's own focus state, and not by a notification of the app's. Measured in round 2 of B104's focus
+/// bench: SwiftUI then also names the control as the window's focused element, so that after a sheet VoiceOver goes
+/// straight back to it and says "Closing dialog Play button" whole (50 of 50), where after the app's own notification
+/// it lands on the toolbar first. It is kept to that one control: the one version that asked this way everywhere
+/// froze once in 26 launches, right after such a request in the Library, for a reason nobody knows yet.
 struct InitialVoiceOverFocusModifier: ViewModifier {
+    /// Whether the modified element is the one.
     let isTarget: Bool
-    var delay: TimeInterval = 1.2
+    /// Whether VoiceOver is seen back to where it stood once this control's sheet has closed.
+    var returnsVoiceOverOnClose = false
+    /// Whether VoiceOver is asked through SwiftUI's focus state, so that the window remembers the control.
+    var windowRemembers = false
 
+    /// Whether VoiceOver is on the control: set to ask for it, when `windowRemembers`.
+    @AccessibilityFocusState private var isFocused: Bool
+
+    @ViewBuilder
     func body(content: Content) -> some View {
-        if isTarget {
+        if isTarget, windowRemembers {
+            content
+                .accessibilityFocused($isFocused)
+                .accessibilityIdentifier(voiceOverFocusID)
+                .background(VoiceOverFocus(returnsVoiceOverOnClose: returnsVoiceOverOnClose, ask: askThroughFocusState))
+        } else if isTarget {
+            // The mark `VoiceOverLanding` finds the element by, and the hidden view that tells it the element has come.
             content
                 .accessibilityIdentifier(voiceOverFocusID)
-                .background(VoiceOverFocus(delay: delay))
+                .background(VoiceOverFocus(returnsVoiceOverOnClose: returnsVoiceOverOnClose))
         } else {
             content
         }
     }
+
+    /// Asks for the control by its focus state: cleared first and set a turn later, since setting a value the state
+    /// already holds asks for nothing (`VoiceOverFocusStateRule`).
+    private func askThroughFocusState() {
+        VoiceOverFocusStateRule.request(
+            true, write: { isFocused = $0 ?? false }, afterATurn: { work in DispatchQueue.main.async { work() } }
+        )
+    }
 }
 
-class StandardVoiceOverFocusTriggerView: NSView {
-    var focusDelay: TimeInterval = 0.8
+/// The hidden view behind the one control of a window or sheet that VoiceOver should land on first: its arrival in a
+/// window starts that window's arrival (`VoiceOverLanding`). `InitialVoiceOverFocusModifier` places it.
+struct VoiceOverFocus: NSViewRepresentable {
+    /// Whether VoiceOver is seen back to where it stood once the control's sheet has closed.
+    var returnsVoiceOverOnClose = false
+    /// How VoiceOver is asked for the control, when not by the app's own notification.
+    var ask: (@MainActor () -> Void)?
+
+    func makeNSView(context: Context) -> VoiceOverFocusTriggerView {
+        let view = VoiceOverFocusTriggerView()
+        view.returnsVoiceOverOnClose = returnsVoiceOverOnClose
+        view.ask = ask
+        return view
+    }
+
+    func updateNSView(_ nsView: VoiceOverFocusTriggerView, context: Context) {}
+}
+
+/// `VoiceOverFocus`'s view. It draws nothing and only tells `VoiceOverLanding` once that the marked control is in a window.
+final class VoiceOverFocusTriggerView: NSView {
+    /// Whether VoiceOver is seen back to where it stood once this view's sheet has closed.
+    var returnsVoiceOverOnClose = false
+    /// How VoiceOver is asked for the control, when not by the app's own notification.
+    var ask: (@MainActor () -> Void)?
+    /// Whether this view has started an arrival: SwiftUI can move a view between windows, and VoiceOver is sent once.
     private var hasFired = false
 
-    /// Cancel-and-replace: when multiple VoiceOverFocus instances exist for the
-    /// same window (SwiftUI @ViewBuilder re-evaluation), cancel the previous
-    /// pending work and let the latest instance win.
-    private static var pendingWork: [ObjectIdentifier: DispatchWorkItem] = [:]
-
-    // The three focus policies below are pure, reading only their
-    // arguments, so they are nonisolated: tests and any other context call
-    // them directly, though the view itself is main-actor isolated.
-
-    /// Pure focus-stealing guard used before posting accessibility events.
-    nonisolated static func shouldPostFocus(
-        isSheet: Bool,
-        targetWindowIsKey: Bool,
-        anotherWindowIsKey: Bool
-    ) -> Bool {
-        isSheet || targetWindowIsKey || !anotherWindowIsKey
-    }
-
-    /// Sheets receive extra retries because their accessibility hierarchy is
-    /// commonly published later than a standard window's hierarchy.
-    nonisolated static func focusAttemptCount(isSheet: Bool) -> Int {
-        isSheet ? 4 : 2
-    }
-
-    /// Defines which accessibility nodes are safe generic fallback targets.
-    nonisolated static func acceptsFallback(role: String, label: String?, isScrollerPart: Bool) -> Bool {
-        if role == "AXRow" || role == "AXCell" || role == "AXTextField" { return true } // l10n: no (accessibility role names the system defines)
-        return role == "AXButton" && !isScrollerPart && label?.isEmpty == false // l10n: no (accessibility role names the system defines)
-    }
-
-    /// How many times a trigger has posted focus in each window
-    /// (`postFocusNotifications(target:window:)`), by the window's identity.
-    /// It only goes up, so a caller notes it and asks later whether a trigger
-    /// posted since: a switched reader window does, to post only when the
-    /// play button's own trigger did not (`SwitchedWindowFocus`).
-    private static var focusPosts: [ObjectIdentifier: Int] = [:]
-
-    /// How many times a trigger has posted focus in `window`.
-    static func focusPostCount(of window: NSWindow) -> Int {
-        focusPosts[ObjectIdentifier(window), default: 0]
-    }
-
-    /// Counts one post of a trigger in `window`: what `postFocusNotifications`
-    /// does as it posts, and what a test does to give a window the count an
-    /// earlier book's trigger left in it.
-    static func noteFocusPost(in window: NSWindow) {
-        focusPosts[ObjectIdentifier(window), default: 0] += 1
-    }
-
-    /// The element of `window` marked `voiceOverFocusID`, which a trigger puts
-    /// focus on, or nil when the window has none yet (a window showing
-    /// "Loading book..." has none) or no content.
-    func findMarkedElement(in window: NSWindow) -> Any? {
-        guard let contentView = window.contentView else {
-            voiceOverFocusLog("ERROR: window has no contentView")
-            return nil
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard let window, !hasFired else { return }
+        hasFired = true
+        // A turn later: SwiftUI publishes the marked element after its views have reached the window. The window is held
+        // weakly, so one that closes meanwhile is neither kept alive nor searched (PERF33).
+        DispatchQueue.main.async { [weak window, returnsVoiceOverOnClose, ask] in
+            guard let window, window.hasContentForVoiceOverFocus else { return }
+            VoiceOverLanding.shared.markedElementAppeared(
+                in: window, returnsVoiceOverOnClose: returnsVoiceOverOnClose, ask: ask
+            )
         }
-        return findElementByIdentifier(voiceOverFocusID, root: contentView, depth: 0)
+    }
+}
+
+/// Where VoiceOver lands in the Mac app's windows and sheets (B104): the one place that asks VoiceOver to move.
+///
+/// AppKit tells the app each time VoiceOver's cursor lands on one of its elements. SwiftUI builds
+/// `AccessibilityFocusState` on that notification, which no header declares, so it is looked up by name and, where a
+/// system lacks it, every arrival falls back on `VoiceOverArrival.patience`. From the landings this class knows which
+/// window VoiceOver is in, and runs one `VoiceOverArrival` for each window that waits for it:
+/// - **A window or sheet opens.** Its marked control (`voiceOverFocusID`) reaches the window, and the arrival waits for
+///   VoiceOver's own landing there. On the control, nothing is asked. Elsewhere, VoiceOver is asked once to move.
+/// - **A marked control comes into a window VoiceOver is already in** (a book that has loaded, the row after a deleted
+///   one): VoiceOver is asked at once, since no landing of its own will follow.
+/// - **A sheet closes** whose control asked for it (`returnsVoiceOverOnClose`: Headings and the Sleep Timer). The
+///   element VoiceOver stood on when the sheet began is remembered, and if VoiceOver comes back elsewhere it is asked
+///   once to go there; if that element has gone, to the window's marked control. After any other sheet nothing is
+///   asked, as before.
+///
+/// A key or mouse press in the window ends its arrival: VoiceOver is then the listener's.
+@MainActor
+final class VoiceOverLanding: NSObject {
+    /// The app's one instance.
+    static let shared = VoiceOverLanding()
+
+    /// Moves VoiceOver, and the keyboard where the target is a view, to `target` in `window`.
+    typealias Mover = @MainActor (_ target: Any, _ window: NSWindow) -> Void
+
+    /// What moves VoiceOver. A process that hosts tests moves nothing, so a test never takes the VoiceOver of whoever
+    /// runs the suite; a test may put a recorder here, and puts the previous value back.
+    static var mover: Mover = { target, window in
+        if !TextMouthRuntime.current.hostsTestBundle { placeFocus(on: target, in: window) }
     }
 
-    /// One attempt to put focus on `target` in `window`: the keyboard's, when
-    /// the target is a view, and VoiceOver's, by telling it the screen changed
-    /// with the target in focus. The attempts of `postFocusNotifications` and
-    /// of a switched window's check are each this.
+    /// Whether VoiceOver runs. A test answers in its place.
+    static var voiceOverRuns: @MainActor () -> Bool = { NSWorkspace.shared.isVoiceOverEnabled }
+
+    /// One window's arrival: its rules, what VoiceOver should land on, and its one wait.
+    private final class Course {
+        /// The rules, fed by this class.
+        var arrival = VoiceOverArrival()
+        /// The window, never kept alive by its arrival.
+        weak var window: NSWindow?
+        /// The element VoiceOver should land on, looked for each time it is needed; nil once it has gone.
+        let target: @MainActor (NSWindow) -> Any?
+        /// The wait of `VoiceOverArrival.patience`, cancelled when the arrival ends first.
+        var patience: DispatchWorkItem?
+
+        /// An arrival in `window` at what `target` finds.
+        init(window: NSWindow, target: @escaping @MainActor (NSWindow) -> Any?) {
+            self.window = window
+            self.target = target
+        }
+    }
+
+    /// An element held without keeping it.
+    private struct WeakElement {
+        weak var element: AnyObject?
+    }
+
+    /// The arrivals under way, by window.
+    private var courses: [ObjectIdentifier: Course] = [:]
+    /// The element VoiceOver landed on last, while it lives, and its window.
+    private var lastLanding: (element: WeakElement, window: WeakElement)?
+    /// The element VoiceOver stood on when each window's sheet began.
+    private var returnPoints: [ObjectIdentifier: WeakElement] = [:]
+    /// The sheets whose closing sees VoiceOver back to where it stood, held without keeping them.
+    private let returningSheets = NSHashTable<NSWindow>.weakObjects()
+    /// The windows over which such a sheet was open when it last began or was marked.
+    private let windowsToReturnTo = NSHashTable<NSWindow>.weakObjects()
+    /// How VoiceOver is asked for a window's marked control, where its control said how (`windowRemembers`); for any
+    /// other window `mover` asks.
+    private var askers: [ObjectIdentifier: @MainActor () -> Void] = [:]
+    /// How many arrivals each window has had; it only goes up (`arrivalCount(of:)`).
+    private var arrivalCounts: [ObjectIdentifier: Int] = [:]
+    /// The monitor of the listener's keys and clicks, while an arrival is under way.
+    private var listenerMonitor: Any?
+    /// Whether the notifications below are watched.
+    private var isWatching = false
+
+    private override init() {}
+
+    // MARK: Watching
+
+    /// Begins to watch VoiceOver's landings and the windows' sheets. The app calls it as it launches, so that a window
+    /// VoiceOver entered before its marked control came is known; calling it again does nothing.
+    func start() {
+        guard !isWatching else { return }
+        isWatching = true
+        let center = NotificationCenter.default
+        if let landing = SystemLanding.name {
+            center.addObserver(self, selector: #selector(heardLanding(_:)), name: landing, object: nil)
+        }
+        center.addObserver(self, selector: #selector(heardSheetBegin(_:)), name: NSWindow.willBeginSheetNotification, object: nil)
+        center.addObserver(self, selector: #selector(heardSheetEnd(_:)), name: NSWindow.didEndSheetNotification, object: nil)
+        center.addObserver(self, selector: #selector(heardClose(_:)), name: NSWindow.willCloseNotification, object: nil)
+    }
+
+    /// AppKit says where VoiceOver landed. It hands the dictionary over as the notification's object, with no user info
+    /// (measured by B104's focus bench); both are read. AppKit posts it, and the three below, on the main thread, as it
+    /// answers VoiceOver there; one that came on another thread is left unread, since nothing here may run off the main.
+    @objc private func heardLanding(_ notification: Notification) {
+        guard Thread.isMainThread else { return }
+        let carried = (notification.userInfo ?? notification.object as? [AnyHashable: Any]) ?? [:]
+        guard let key = SystemLanding.elementKey, let element = carried[key] as? NSObject else { return }
+        voiceOverLanded(on: element)
+    }
+
+    /// AppKit says that a sheet begins over a window.
+    @objc private func heardSheetBegin(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow else { return }
+        sheetBegins(over: window)
+        // The sheet is attached once this notification has been dealt with: a turn later it says whether it is one
+        // that sees VoiceOver back.
+        DispatchQueue.main.async { [weak window] in
+            guard let window, let sheet = window.attachedSheet else { return }
+            VoiceOverLanding.shared.noteSheet(sheet, over: window)
+        }
+    }
+
+    /// AppKit says that the sheet over a window has closed.
+    @objc private func heardSheetEnd(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow else { return }
+        sheetEnded(over: window)
+    }
+
+    /// A window closes: nothing is kept of it, and VoiceOver is no longer known to be in it.
+    @objc private func heardClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow else { return }
+        end(window)
+        returnPoints[ObjectIdentifier(window)] = nil
+        arrivalCounts[ObjectIdentifier(window)] = nil
+        askers[ObjectIdentifier(window)] = nil
+        if lastLanding?.window.element === window { lastLanding = nil }
+    }
+
+    /// Watches the listener's keys and clicks while any arrival is under way, and stops when none is.
+    private func watchListener() {
+        if courses.isEmpty, let monitor = listenerMonitor {
+            NSEvent.removeMonitor(monitor)
+            listenerMonitor = nil
+        } else if !courses.isEmpty, listenerMonitor == nil {
+            let presses: NSEvent.EventTypeMask = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]
+            listenerMonitor = NSEvent.addLocalMonitorForEvents(matching: presses) { [weak self] event in
+                if let window = event.window { self?.listenerActed(in: window) }
+                return event
+            }
+        }
+    }
+
+    // MARK: What Happens
+
+    /// The marked control of `window` has come into it: the window's arrival begins, in place of any before. With
+    /// VoiceOver off only the keyboard is seen to: a marked control that is a view, such as a text field, takes it, as
+    /// it always did.
+    func markedElementAppeared(
+        in window: NSWindow, returnsVoiceOverOnClose: Bool = false, ask: (@MainActor () -> Void)? = nil
+    ) {
+        arrivalCounts[ObjectIdentifier(window), default: 0] += 1
+        askers[ObjectIdentifier(window)] = ask
+        if returnsVoiceOverOnClose { voiceOverReturns(afterSheet: window) }
+        if let field = Self.markedElement(in: window) as? NSView {
+            window.makeFirstResponder(field)
+        }
+        begin(in: window) { Self.markedElement(in: $0) }
+    }
+
+    /// Begins the arrival of VoiceOver in `window` at what `target` finds there, ready from the start.
+    private func begin(in window: NSWindow, target: @escaping @MainActor (NSWindow) -> Any?) {
+        start()
+        end(window)
+        guard Self.voiceOverRuns(), let found = target(window) else { return }
+        let course = Course(window: window, target: target)
+        // VoiceOver is in the window already when its last landing was there: no landing of its own will follow.
+        if let last = lastLanding, last.window.element === window {
+            _ = course.arrival.voiceOverLanded(onTarget: last.element.element.map { Self.isSame($0, found) } ?? false)
+        }
+        if course.arrival.placeIsReady() {
+            move(to: found, in: window)
+        }
+        guard !course.arrival.isOver else { return }
+        let patience = DispatchWorkItem { [weak self, weak window] in
+            guard let self, let window else { return }
+            self.patienceRanOut(in: window)
+        }
+        course.patience = patience
+        courses[ObjectIdentifier(window)] = course
+        DispatchQueue.main.asyncAfter(deadline: .now() + VoiceOverArrival.patience, execute: patience)
+        watchListener()
+    }
+
+    /// VoiceOver landed on `element`: its window's arrival hears of it. A control's cell, which is what VoiceOver lands
+    /// on in an AppKit control, stands for its control here, since the control is what carries a mark and takes the
+    /// keyboard.
+    func voiceOverLanded(on element: NSObject) {
+        let element = (element as? NSCell)?.controlView ?? element
+        let window = Self.window(of: element)
+        lastLanding = (WeakElement(element: element), WeakElement(element: window))
+        guard let window, let course = courses[ObjectIdentifier(window)] else { return }
+        guard let target = course.target(window) else { return end(window) }
+        if course.arrival.voiceOverLanded(onTarget: Self.isSame(element, target)) {
+            move(to: target, in: window)
+        }
+        if course.arrival.isOver { end(window) }
+    }
+
+    /// `sheet` is one whose closing sees VoiceOver back to where it stood in the window beneath. Its marked control says
+    /// so as it comes, before or after the sheet is attached, so the window beneath is noted here if it is known already
+    /// and in `sheetEnded(over:)`'s check if not.
+    func voiceOverReturns(afterSheet sheet: NSWindow) {
+        returningSheets.add(sheet)
+        if let beneath = sheet.sheetParent { windowsToReturnTo.add(beneath) }
+    }
+
+    /// A sheet begins over `window`: the element VoiceOver stands on there is where it should return.
+    func sheetBegins(over window: NSWindow) {
+        let stoodHere = lastLanding.flatMap { $0.window.element === window ? $0.element : nil }
+        returnPoints[ObjectIdentifier(window)] = stoodHere
+    }
+
+    /// The sheet over `window` has closed: VoiceOver's arrival back in the window begins. It should land where it stood
+    /// when the sheet began, or, if that element has left the window, on the window's marked control. Until it lands,
+    /// VoiceOver is in no window that is known: its last landing was in the sheet, which has gone.
+    func sheetEnded(over window: NSWindow) {
+        if lastLanding?.window.element !== window { lastLanding = nil }
+        let remembered = returnPoints.removeValue(forKey: ObjectIdentifier(window))
+        // Only after a sheet that asked for it; the sheet is detached by now, so the window was noted while it was on.
+        guard windowsToReturnTo.contains(window) else { return }
+        windowsToReturnTo.remove(window)
+        begin(in: window) { window in
+            if let element = remembered?.element, Self.window(of: element) === window { return element }
+            return Self.markedElement(in: window)
+        }
+    }
+
+    /// `sheet` is attached over `window`: if it is one that sees VoiceOver back, the window is noted for its closing.
+    func noteSheet(_ sheet: NSWindow, over window: NSWindow) {
+        if returningSheets.contains(sheet) { windowsToReturnTo.add(window) }
+    }
+
+    /// The listener pressed a key or the mouse in `window`: its arrival is over.
+    func listenerActed(in window: NSWindow) {
+        courses[ObjectIdentifier(window)]?.arrival.listenerActed()
+        end(window)
+    }
+
+    /// VoiceOver reported no landing in `window` in `VoiceOverArrival.patience`: it is asked unprompted, but only in the
+    /// key window or its sheet, since any other would be brought forward under the listener.
+    private func patienceRanOut(in window: NSWindow) {
+        guard let course = courses[ObjectIdentifier(window)] else { return }
+        if course.arrival.patienceRanOut(), window.isVisible, window.isKeyWindow, let target = course.target(window) {
+            move(to: target, in: window)
+        }
+        end(window)
+    }
+
+    /// Ends the arrival in `window`, if one is under way.
+    private func end(_ window: NSWindow) {
+        guard let course = courses.removeValue(forKey: ObjectIdentifier(window)) else { return }
+        course.patience?.cancel()
+        watchListener()
+    }
+
+    // MARK: Moving VoiceOver
+
+    /// Asks VoiceOver to move to `target` in `window`: the window's marked control in the way that control named, if
+    /// it named one, and anything else through `mover`.
+    private func move(to target: Any, in window: NSWindow) {
+        voiceOverFocusLog("moving to \(VoiceOverFocusDiagnostics.describe(target)) in \(VoiceOverFocusDiagnostics.describe(window: window))")
+        if let ask = askers[ObjectIdentifier(window)], (target as? NSObject).flatMap(Self.identifier(of:)) == voiceOverFocusID {
+            ask()
+        } else {
+            Self.mover(target, window)
+        }
+    }
+
+    /// How many times a marked control has come into `window`, each seen to by an arrival, with or without VoiceOver.
+    /// It only goes up, so a caller notes it and asks later whether VoiceOver's landing was seen to since, as a switched
+    /// reader window does (`SwitchedWindowFocus`).
+    func arrivalCount(of window: NSWindow) -> Int {
+        arrivalCounts[ObjectIdentifier(window), default: 0]
+    }
+
+    /// Moves VoiceOver to the marked control of `window` now, because the listener asked for something that ends there
+    /// (Control-Tab from the book's text, Cancel on the feed downloads). Returns whether the window has one.
+    @discardableResult
+    func moveToMarkedElement(in window: NSWindow) -> Bool {
+        end(window)
+        guard let target = Self.markedElement(in: window) else { return false }
+        move(to: target, in: window)
+        return true
+    }
+
+    /// The app's own mover: the keyboard's focus, when the target is a view, and VoiceOver's, by telling it that the
+    /// screen changed with the target in focus. Measured on macOS 27 by B104's focus bench: VoiceOver goes there.
     static func placeFocus(on target: Any, in window: NSWindow) {
-        if let targetView = target as? NSView {
-            window.makeFirstResponder(targetView)
+        if let view = target as? NSView {
+            window.makeFirstResponder(view)
         }
         AccessibilityNotification.ScreenChanged(target).post()
     }
 
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        guard let window = window, !hasFired else { return }
-        hasFired = true
+    // MARK: Elements
 
-        let windowID = ObjectIdentifier(window)
-
-        if let existing = Self.pendingWork[windowID] {
-            existing.cancel()
-            voiceOverFocusLog("cancelled previous pending focus for \(VoiceOverFocusDiagnostics.describe(window: window))")
-        }
-
-        voiceOverFocusLog("scheduled: delay=\(focusDelay)s \(VoiceOverFocusDiagnostics.describe(window: window))")
-
-        // The window is held weakly: a request waiting for a window that
-        // closes meanwhile neither keeps it alive nor searches it (PERF33).
-        let work = DispatchWorkItem { [weak self, weak window] in
-            Self.pendingWork.removeValue(forKey: windowID)
-
-            guard let window, window.hasContentForVoiceOverFocus else {
-                voiceOverFocusLog("ABORTED: window content gone")
-                return
-            }
-            self?.findAndFocus(in: window)
-            if self == nil {
-                StandardVoiceOverFocusTriggerView.staticFindAndFocus(in: window)
-            }
-        }
-        Self.pendingWork[windowID] = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + focusDelay, execute: work)
+    /// The element of `window` marked `voiceOverFocusID`, or nil when it has none (a window showing "Loading book..."
+    /// has none) or no content.
+    static func markedElement(in window: NSWindow) -> Any? {
+        guard let contentView = window.contentView else { return nil }
+        return element(marked: voiceOverFocusID, under: contentView, depth: 0)
     }
 
-    /// Static version for when the trigger view has been deallocated by SwiftUI
-    /// but the window is still valid (common with @ViewBuilder re-evaluation).
-    static func staticFindAndFocus(in window: NSWindow) {
-        voiceOverFocusLog("searching (static) for identifier '\(voiceOverFocusID)' in \(VoiceOverFocusDiagnostics.describe(window: window))...")
-
-        let helper = StandardVoiceOverFocusTriggerView()
-        if let target = helper.findMarkedElement(in: window) {
-            voiceOverFocusLog("FOUND target: \(VoiceOverFocusDiagnostics.describe(target))")
-            helper.postFocusNotifications(target: target, window: window)
-        } else {
-            voiceOverFocusLog("NOT FOUND in static search")
-        }
-    }
-
-    private func findAndFocus(in window: NSWindow) {
-        guard let contentView = window.contentView else {
-            voiceOverFocusLog("ERROR: window has no contentView")
-            return
-        }
-
-        voiceOverFocusLog("searching for identifier '\(voiceOverFocusID)' in \(VoiceOverFocusDiagnostics.describe(window: window))...")
-
-        if let target = findMarkedElement(in: window) {
-            voiceOverFocusLog("FOUND target: \(VoiceOverFocusDiagnostics.describe(target))")
-            postFocusNotifications(target: target, window: window)
-        } else {
-            voiceOverFocusLog("identifier not found, trying fallback...")
-            if let fallback = findFirstInteractiveElement(root: contentView, depth: 0) {
-                voiceOverFocusLog("FALLBACK target: \(VoiceOverFocusDiagnostics.describe(fallback))")
-                postFocusNotifications(target: fallback, window: window)
-            } else {
-                voiceOverFocusLog("NO FALLBACK found either")
-            }
-        }
-    }
-
-    func postFocusNotifications(target: Any, window: NSWindow) {
-        let isSheet = window.title.isEmpty
-
-        let anotherWindowIsKey = NSApp.keyWindow.map { $0 !== window } ?? false
-        guard Self.shouldPostFocus(
-            isSheet: isSheet,
-            targetWindowIsKey: window.isKeyWindow,
-            anotherWindowIsKey: anotherWindowIsKey
-        ) else {
-            voiceOverFocusLog("SKIPPED: another window is key, won't steal focus")
-            return
-        }
-        // Counted from here: the trigger posts, whether or not the attempts
-        // below read the element again.
-        Self.noteFocusPost(in: window)
-
-        if !window.isKeyWindow {
-            window.makeKeyAndOrderFront(nil)
-            voiceOverFocusLog("activated sheet window")
-        }
-        NSAccessibility.post(element: window, notification: .focusedWindowChanged)
-
-        let attempts = Self.focusAttemptCount(isSheet: isSheet)
-
-        for attempt in 0..<attempts {
-            DispatchQueue.main.asyncAfter(deadline: .now() + Double(attempt) * 0.3) { [weak window] in
-                // A window closed since the attempts began has nothing left
-                // to focus, and is not kept alive for them.
-                guard let window else { return }
-                Self.placeFocus(on: target, in: window)
-                if attempt == 0 {
-                    voiceOverFocusLog("posting focus (\(attempts) attempts)")
-                }
-            }
-        }
-    }
-
-    func isVoiceOverOnTarget(_ target: Any, window: NSWindow) -> Bool {
-        guard let focused = NSApp.accessibilityFocusedUIElement else { return false }
-
-        if let focusedObj = focused as? NSObject, let targetObj = target as? NSObject,
-           focusedObj === targetObj {
-            return true
-        }
-
-        if let focusedObj = focused as? NSObject,
-           focusedObj.responds(to: AccessibilityGetter.identifier) {
-            if let focusedID = focusedObj.perform(AccessibilityGetter.identifier)?.takeUnretainedValue() as? String,
-               focusedID == voiceOverFocusID {
-                return true
-            }
-        }
-
-        if let focusedObj = focused as? NSObject, let targetObj = target as? NSObject {
-            let focusedLabel: String? = {
-                if let v = focusedObj as? NSView { return v.accessibilityLabel() }
-                guard focusedObj.responds(to: AccessibilityGetter.label) else { return nil }
-                return focusedObj.perform(AccessibilityGetter.label)?.takeUnretainedValue() as? String
-            }()
-            let targetLabel: String? = {
-                if let v = targetObj as? NSView { return v.accessibilityLabel() }
-                guard targetObj.responds(to: AccessibilityGetter.label) else { return nil }
-                return targetObj.perform(AccessibilityGetter.label)?.takeUnretainedValue() as? String
-            }()
-            if let fl = focusedLabel, let tl = targetLabel, !fl.isEmpty, fl == tl {
-                return true
-            }
-        }
-
-        return false
-    }
-
-    func findFirstInteractiveElement(root: Any, depth: Int) -> Any? {
-        guard depth < 15 else { return nil }
-
-        if let obj = root as? NSObject {
-            let role: String? = {
-                if let view = obj as? NSView { return view.accessibilityRole()?.rawValue }
-                guard obj.responds(to: AccessibilityGetter.role) else { return nil }
-                return obj.perform(AccessibilityGetter.role)?.takeUnretainedValue() as? String
-            }()
-            if let role = role {
-                let label = accessibilityLabel(for: root)?.trimmingCharacters(in: .whitespacesAndNewlines)
-                let className = NSStringFromClass(type(of: obj))
-                let isScrollerPart = className.contains("Scroller")
-
-                if Self.acceptsFallback(role: role, label: label, isScrollerPart: isScrollerPart) {
-                    return root
-                }
-            }
-        }
-
+    /// The first element at or under `root` whose accessibility identifier is `identifier`, at most 15 levels down the
+    /// accessibility tree, each element looked at once. An AppKit control's cell stands in the tree for its control and
+    /// doesn't carry the control's identifier (measured in a scratch program, December 19, 2026), so a cell is taken
+    /// for its control.
+    private static func element(marked identifier: String, under root: Any, depth: Int) -> Any? {
+        guard depth < 15, let object = ((root as? NSCell)?.controlView ?? root) as? NSObject else { return nil }
+        if Self.identifier(of: object) == identifier { return object }
+        // A control's only child is its cell again: nothing more is under it.
+        guard !(root is NSCell) else { return nil }
         let children: [Any]
-        if let view = root as? NSView {
+        if let view = object as? NSView {
             children = view.accessibilityChildren() ?? []
-        } else if let obj = root as? NSObject, obj.responds(to: AccessibilityGetter.children) {
-            children = (obj.perform(AccessibilityGetter.children)?.takeUnretainedValue() as? [Any]) ?? []
+        } else if object.responds(to: AccessibilityGetter.children) {
+            children = (object.perform(AccessibilityGetter.children)?.takeUnretainedValue() as? [Any]) ?? []
         } else {
             children = []
         }
-
         for child in children {
-            if let found = findFirstInteractiveElement(root: child, depth: depth + 1) {
-                return found
-            }
+            if let found = element(marked: identifier, under: child, depth: depth + 1) { return found }
         }
         return nil
     }
 
-    private func accessibilityLabel(for value: Any) -> String? {
-        if let view = value as? NSView {
-            return view.accessibilityLabel()
+    /// The accessibility identifier of `object`, a view or one of SwiftUI's elements; nil when it has none.
+    private static func identifier(of object: NSObject) -> String? {
+        if let view = object as? NSView {
+            return view.accessibilityIdentifier().isEmpty ? nil : view.accessibilityIdentifier()
         }
-        guard let obj = value as? NSObject,
-              obj.responds(to: AccessibilityGetter.label) else {
-            return nil
-        }
-        return obj.perform(AccessibilityGetter.label)?.takeUnretainedValue() as? String
+        guard object.responds(to: AccessibilityGetter.identifier) else { return nil }
+        return object.perform(AccessibilityGetter.identifier)?.takeUnretainedValue() as? String
     }
 
-    func findElementByIdentifier(_ identifier: String, root: Any, depth: Int) -> Any? {
-        guard depth < 15 else { return nil }
-
-        if let obj = root as? NSObject {
-            if obj.responds(to: #selector(NSView.accessibilityIdentifier)) {
-                if let view = obj as? NSView {
-                    let axID = view.accessibilityIdentifier()
-                    if !axID.isEmpty && axID == identifier {
-                        return view
-                    }
-                }
-            }
-            if obj.responds(to: AccessibilityGetter.identifier) {
-                if let axID = obj.perform(AccessibilityGetter.identifier)?.takeUnretainedValue() as? String,
-                   axID == identifier {
-                    return root
-                }
-            }
+    /// The window `element` is in: its own, for a view, else that of the first view or window among its accessibility
+    /// parents. Nil for an element that has left its window.
+    static func window(of element: Any) -> NSWindow? {
+        var current: Any? = element
+        for _ in 0..<64 {
+            if let window = current as? NSWindow { return window }
+            if let view = current as? NSView { return view.window }
+            guard let object = current as? NSObject, object.responds(to: AccessibilityGetter.parent) else { return nil }
+            current = object.perform(AccessibilityGetter.parent)?.takeUnretainedValue()
         }
-
-        let children: [Any]
-        if let view = root as? NSView {
-            children = view.accessibilityChildren() ?? []
-        } else if let obj = root as? NSObject,
-                  obj.responds(to: AccessibilityGetter.children) {
-            children = (obj.value(forKey: "accessibilityChildren") as? [Any]) ?? []
-        } else {
-            children = []
-        }
-
-        for child in children {
-            if let found = findElementByIdentifier(identifier, root: child, depth: depth + 1) {
-                return found
-            }
-        }
-
         return nil
     }
 
-    func logAccessibilityTree(root: Any, maxDepth: Int) {
-        voiceOverFocusLog("--- Accessibility tree (first \(maxDepth) levels) ---")
-        logTreeNode(root, depth: 0, maxDepth: maxDepth)
-    }
-
-    private func logTreeNode(_ node: Any, depth: Int, maxDepth: Int) {
-        guard depth < maxDepth else { return }
-        let indent = String(repeating: "  ", count: depth)
-        voiceOverFocusLog("\(indent)\(VoiceOverFocusDiagnostics.describe(node))")
-
-        let children: [Any]
-        if let view = node as? NSView {
-            children = view.accessibilityChildren() ?? []
-        } else if let obj = node as? NSObject,
-                  obj.responds(to: AccessibilityGetter.children) {
-            children = (obj.value(forKey: "accessibilityChildren") as? [Any]) ?? []
-        } else {
-            children = []
-        }
-
-        for child in children {
-            logTreeNode(child, depth: depth + 1, maxDepth: maxDepth)
-        }
+    /// Whether VoiceOver, on `landed`, is on `target`: the same element, or, since SwiftUI may hand out another object
+    /// for one element, both carrying the mark.
+    static func isSame(_ landed: Any, _ target: Any) -> Bool {
+        guard let landed = landed as? NSObject, let target = target as? NSObject else { return false }
+        if landed.isEqual(target) { return true }
+        return identifier(of: landed) == voiceOverFocusID && identifier(of: target) == voiceOverFocusID
     }
 }
 
-final class VoiceOverFocusTriggerView: NSView {
-    var focusDelay: TimeInterval = 1.2
-    private var hasFired = false
-    private static let focusCheckDelays: [TimeInterval] = [0.05, 0.15, 0.3, 0.6, 1.0, 1.5]
-    private var pendingAttemptWork: [DispatchWorkItem] = []
-    private var pendingCheckWork: [DispatchWorkItem] = []
-    private var didReachTarget = false
+/// AppKit's notification of where VoiceOver's cursor landed, and the key of the element in what it carries. AppKit
+/// exports both and SwiftUI links them, but no header declares them, so each is looked up by its symbol's name and is
+/// nil on a system without it.
+private enum SystemLanding {
+    /// The notification's name.
+    static let name = text("NSWorkspaceAccessibilityFocusedElementDidChangeNotification").map { Notification.Name($0) }
+    /// The key of the element VoiceOver landed on.
+    static let elementKey = text("NSAccessibilityFocusedElementKey")
 
-    private static var pendingWork: [ObjectIdentifier: DispatchWorkItem] = [:]
-
-    override func viewDidMoveToWindow() {
-        super.viewDidMoveToWindow()
-        guard let window = window, !hasFired else { return }
-        hasFired = true
-
-        let windowID = ObjectIdentifier(window)
-
-        if let existing = Self.pendingWork[windowID] {
-            existing.cancel()
-            voiceOverFocusLog("cancelled previous pending focus for \(VoiceOverFocusDiagnostics.describe(window: window))")
-        }
-
-        voiceOverFocusLog("scheduled: delay=\(focusDelay)s \(VoiceOverFocusDiagnostics.describe(window: window))")
-
-        // The window is held weakly: a request waiting for a window that
-        // closes meanwhile neither keeps it alive nor searches it (PERF33).
-        let work = DispatchWorkItem { [weak self, weak window] in
-            Self.pendingWork.removeValue(forKey: windowID)
-
-            guard let window, window.hasContentForVoiceOverFocus else {
-                voiceOverFocusLog("ABORTED: window content gone")
-                return
-            }
-            self?.findAndFocus(in: window)
-            if self == nil {
-                VoiceOverFocusTriggerView.staticFindAndFocus(in: window)
-            }
-        }
-        Self.pendingWork[windowID] = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + focusDelay, execute: work)
-    }
-
-    static func staticFindAndFocus(in window: NSWindow) {
-        guard let contentView = window.contentView else {
-            voiceOverFocusLog("ERROR: window has no contentView")
-            return
-        }
-
-        voiceOverFocusLog("searching (static) for identifier '\(voiceOverFocusID)' in \(VoiceOverFocusDiagnostics.describe(window: window))...")
-
-        let helper = VoiceOverFocusTriggerView()
-        if let target = helper.findElementByIdentifier(voiceOverFocusID, root: contentView, depth: 0) {
-            voiceOverFocusLog("FOUND target: \(VoiceOverFocusDiagnostics.describe(target))")
-            helper.postFocusNotifications(target: target, window: window)
-        } else {
-            voiceOverFocusLog("NOT FOUND in static search")
-        }
-    }
-
-    private func findAndFocus(in window: NSWindow) {
-        guard let contentView = window.contentView else {
-            voiceOverFocusLog("ERROR: window has no contentView")
-            return
-        }
-
-        voiceOverFocusLog("searching for identifier '\(voiceOverFocusID)' in \(VoiceOverFocusDiagnostics.describe(window: window))...")
-
-        if let target = findElementByIdentifier(voiceOverFocusID, root: contentView, depth: 0) {
-            voiceOverFocusLog("FOUND target: \(VoiceOverFocusDiagnostics.describe(target))")
-            postFocusNotifications(target: target, window: window)
-        } else {
-            voiceOverFocusLog("identifier not found, trying fallback...")
-            if let fallback = findFirstInteractiveElement(root: contentView, depth: 0) {
-                voiceOverFocusLog("FALLBACK target: \(VoiceOverFocusDiagnostics.describe(fallback))")
-                postFocusNotifications(target: fallback, window: window)
-            } else {
-                voiceOverFocusLog("NO FALLBACK found either")
-            }
-        }
-    }
-
-    func postFocusNotifications(target: Any, window: NSWindow) {
-        let isSheet = window.title.isEmpty
-
-        if !isSheet && !window.isKeyWindow {
-            voiceOverFocusLog("SKIPPED: \(VoiceOverFocusDiagnostics.describe(window: window)) is not key, won't steal focus")
-            return
-        }
-
-        if !window.isKeyWindow {
-            window.makeKeyAndOrderFront(nil)
-            voiceOverFocusLog("activated sheet window")
-        }
-        NSAccessibility.post(element: window, notification: .focusedWindowChanged)
-
-        cancelPendingFocusWork()
-        didReachTarget = false
-
-        for attempt in 0..<4 {
-            let delay = Double(attempt) * 0.3
-            let work = DispatchWorkItem { [weak self, weak window] in
-                // A window closed since the attempts began has nothing left
-                // to focus, and is not kept alive for them.
-                guard let self, let window else { return }
-                guard !self.didReachTarget else {
-                    voiceOverFocusLog("attempt \(attempt + 1): skipped because target was already reached")
-                    return
-                }
-                if let targetView = target as? NSView {
-                    window.makeFirstResponder(targetView)
-                    voiceOverFocusLog("attempt \(attempt + 1): made first responder \(VoiceOverFocusDiagnostics.describe(targetView))")
-                }
-                AccessibilityNotification.ScreenChanged(target).post()
-                if attempt == 0 {
-                    voiceOverFocusLog("posting focus attempts (4x at 300ms intervals)")
-                }
-                voiceOverFocusLog(
-                    "attempt \(attempt + 1): posted ScreenChanged to \(VoiceOverFocusDiagnostics.describe(target)); keyWindow=\(window.isKeyWindow); firstResponder=\(VoiceOverFocusDiagnostics.describe(responder: window.firstResponder))"
-                )
-                self.scheduleFocusChecks(
-                    target: target,
-                    window: window,
-                    attempt: attempt + 1,
-                    baseDelay: delay
-                )
-            }
-            pendingAttemptWork.append(work)
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
-        }
-    }
-
-    private func scheduleFocusChecks(target: Any, window: NSWindow, attempt: Int, baseDelay: TimeInterval) {
-        for checkDelay in Self.focusCheckDelays {
-            let work = DispatchWorkItem { [weak self, weak window] in
-                guard let self, let window else { return }
-                let matched = self.focusedElementMatches(target)
-                voiceOverFocusLog(
-                    "attempt \(attempt) check +\(String(format: "%.2f", checkDelay))s: matchedTarget=\(matched); focused=\(self.describeFocusedElement()); firstResponder=\(VoiceOverFocusDiagnostics.describe(responder: window.firstResponder)); keyWindow=\(window.isKeyWindow)"
-                )
-                if matched && !self.didReachTarget {
-                    self.didReachTarget = true
-                    self.cancelPendingFocusWork()
-                    voiceOverFocusLog("confirmed target reached after attempt \(attempt); cancelled remaining sheet retries")
-                }
-            }
-            pendingCheckWork.append(work)
-            DispatchQueue.main.asyncAfter(deadline: .now() + baseDelay + checkDelay, execute: work)
-        }
-    }
-
-    private func cancelPendingFocusWork() {
-        pendingAttemptWork.forEach { $0.cancel() }
-        pendingCheckWork.forEach { $0.cancel() }
-        pendingAttemptWork.removeAll()
-        pendingCheckWork.removeAll()
-    }
-
-    private func focusedElementMatches(_ target: Any) -> Bool {
-        guard let focused = NSApp.accessibilityFocusedUIElement else { return false }
-
-        if let focusedObj = focused as? NSObject, let targetObj = target as? NSObject,
-           focusedObj === targetObj {
-            return true
-        }
-
-        if let focusedDescription = focused as? NSObject,
-           let targetDescription = target as? NSObject,
-           accessibilityIdentifier(for: focusedDescription) == accessibilityIdentifier(for: targetDescription),
-           accessibilityIdentifier(for: focusedDescription) != nil {
-            return true
-        }
-
-        let focusedLabel = accessibilityLabel(for: focused as Any)
-        let targetLabel = accessibilityLabel(for: target)
-        return focusedLabel != nil && focusedLabel == targetLabel
-    }
-
-    private func describeFocusedElement() -> String {
-        guard let focused = NSApp.accessibilityFocusedUIElement else { return "nil" }
-        return VoiceOverFocusDiagnostics.describe(focused)
-    }
-
-    private func accessibilityIdentifier(for value: Any) -> String? {
-        if let view = value as? NSView {
-            let identifier = view.accessibilityIdentifier()
-            return identifier.isEmpty ? nil : identifier
-        }
-        guard let obj = value as? NSObject,
-              obj.responds(to: AccessibilityGetter.identifier) else {
-            return nil
-        }
-        return obj.perform(AccessibilityGetter.identifier)?.takeUnretainedValue() as? String
-    }
-
-    private func accessibilityLabel(for value: Any) -> String? {
-        if let view = value as? NSView {
-            return view.accessibilityLabel()
-        }
-        guard let obj = value as? NSObject,
-              obj.responds(to: AccessibilityGetter.label) else {
-            return nil
-        }
-        return obj.perform(AccessibilityGetter.label)?.takeUnretainedValue() as? String
-    }
-
-    func findFirstInteractiveElement(root: Any, depth: Int) -> Any? {
-        guard depth < 15 else { return nil }
-
-        if let obj = root as? NSObject {
-            let role: String? = {
-                if let view = obj as? NSView { return view.accessibilityRole()?.rawValue }
-                guard obj.responds(to: AccessibilityGetter.role) else { return nil }
-                return obj.perform(AccessibilityGetter.role)?.takeUnretainedValue() as? String
-            }()
-            if let role = role {
-                if role == "AXRow" || role == "AXCell" { return root } // l10n: no (accessibility role names the system defines)
-                if role == "AXButton" { return root } // l10n: no (accessibility role names the system defines)
-                if role == "AXTextField" { return root }
-            }
-        }
-
-        let children: [Any]
-        if let view = root as? NSView {
-            children = view.accessibilityChildren() ?? []
-        } else if let obj = root as? NSObject, obj.responds(to: AccessibilityGetter.children) {
-            children = (obj.perform(AccessibilityGetter.children)?.takeUnretainedValue() as? [Any]) ?? []
-        } else {
-            children = []
-        }
-
-        for child in children {
-            if let found = findFirstInteractiveElement(root: child, depth: depth + 1) {
-                return found
-            }
-        }
-        return nil
-    }
-
-    func findElementByIdentifier(_ identifier: String, root: Any, depth: Int) -> Any? {
-        guard depth < 15 else { return nil }
-
-        if let obj = root as? NSObject {
-            if obj.responds(to: #selector(NSView.accessibilityIdentifier)) {
-                if let view = obj as? NSView {
-                    let axID = view.accessibilityIdentifier()
-                    if !axID.isEmpty && axID == identifier {
-                        return view
-                    }
-                }
-            }
-            if obj.responds(to: AccessibilityGetter.identifier) {
-                if let axID = obj.perform(AccessibilityGetter.identifier)?.takeUnretainedValue() as? String,
-                   axID == identifier {
-                    return root
-                }
-            }
-        }
-
-        let children: [Any]
-        if let view = root as? NSView {
-            children = view.accessibilityChildren() ?? []
-        } else if let obj = root as? NSObject,
-                  obj.responds(to: AccessibilityGetter.children) {
-            children = (obj.value(forKey: "accessibilityChildren") as? [Any]) ?? []
-        } else {
-            children = []
-        }
-
-        for child in children {
-            if let found = findElementByIdentifier(identifier, root: child, depth: depth + 1) {
-                return found
-            }
-        }
-
-        return nil
+    /// The text constant AppKit exports as `symbol`, or nil when this system has none of that name.
+    private static func text(_ symbol: String) -> String? {
+        // RTLD_DEFAULT, which Swift's Darwin module does not import: every image the process has loaded.
+        guard let address = dlsym(UnsafeMutableRawPointer(bitPattern: -2), symbol) else { return nil }
+        return address.load(as: NSString?.self) as String?
     }
 }
