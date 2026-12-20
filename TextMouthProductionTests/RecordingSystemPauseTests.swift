@@ -684,8 +684,8 @@ final class RecordingSystemPauseTests: XCTestCase {
         XCTAssertEqual(calls, ["start \(TestMicrophones.builtIn.id)", "pause", "resume"])
     }
 
-    /// Only actual recording ticks advance the interval. The first drawing,
-    /// a pause and a stopped take contribute no ticks. Both automatic and
+    /// Only recorded seconds advance the interval. Redraws during a pause
+    /// and delayed redraws have no effect on the cadence. Both automatic and
     /// requested levels must go through the same output check during capture.
     func testRecordingLevelsUseThePrivateOutputAndCountOnlyRecordingTime() async throws {
         let store = makeSandboxedPreferences("recording-phone-level")
@@ -695,27 +695,43 @@ final class RecordingSystemPauseTests: XCTestCase {
         XCTAssertTrue(phone.model.announcesLevel)
         XCTAssertEqual(phone.model.levelAnnouncementInterval, 10)
         await phone.model.record()
-        await phone.backend.record(seconds: 1, levels: RecordingLevels(average: -24, peak: -12))
+        await phone.backend.record(seconds: 9.25, levels: RecordingLevels(average: -24, peak: -12))
         await phone.model.service.refresh()
-        for _ in 0..<9 { phone.model.tick() }
+        for _ in 0..<10 { phone.model.tick() }
         XCTAssertTrue(levels.isEmpty)
         await phone.model.togglePause()
         for _ in 0..<10 { phone.model.tick() }
         XCTAssertTrue(levels.isEmpty)
         await phone.model.togglePause()
-        await phone.backend.record(seconds: 1, levels: RecordingLevels(average: -24, peak: -15))
+        await phone.backend.record(seconds: 0.5)
+        await phone.model.service.refresh()
+        phone.model.tick()
+        XCTAssertTrue(levels.isEmpty, "Only 9.75 seconds reached the file")
+        await phone.backend.record(seconds: 0.25, levels: RecordingLevels(average: -24, peak: -15))
         await phone.model.service.refresh()
         phone.model.tick()
         XCTAssertEqual(levels, ["Level minus 15 decibels, good"])
+        // Two intervals missed. Say only the latest reading, then resume at 40.
+        await phone.backend.record(seconds: 21)
+        await phone.model.service.refresh()
+        phone.model.tick()
+        phone.model.tick()
+        XCTAssertEqual(levels.count, 2)
+        await phone.backend.record(seconds: 9)
+        await phone.model.service.refresh()
+        phone.model.tick()
+        XCTAssertEqual(levels.count, 3)
         phone.model.speakCurrentLevel()
-        XCTAssertEqual(levels.count, 2)
+        XCTAssertEqual(levels.count, 4)
         phone.model.announcesLevel = false
+        await phone.backend.record(seconds: 10)
+        await phone.model.service.refresh()
         for _ in 0..<10 { phone.model.tick() }
-        XCTAssertEqual(levels.count, 2)
+        XCTAssertEqual(levels.count, 4)
         phone.model.announcesLevel = true
         await phone.model.stop()
         for _ in 0..<10 { phone.model.tick() }
-        XCTAssertEqual(levels.count, 2)
+        XCTAssertEqual(levels.count, 4)
         XCTAssertFalse(phone.announcements.sentences.contains { $0.hasPrefix("Level") })
     }
 

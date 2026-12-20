@@ -77,7 +77,7 @@ final class RecordingWindowModel: ObservableObject {
     /// window to the next (`RecordingLevelAnnouncements`).
     @Published var announcesLevel: Bool {
         didSet {
-            secondsSinceLevelAnnouncement = 0
+            levelIntervalStart = service.elapsed
             RecordingLevelAnnouncements.enabled.write(announcesLevel, to: store)
         }
     }
@@ -130,8 +130,8 @@ final class RecordingWindowModel: ObservableObject {
 
     /// Reads the time and level once a second while a take is under way.
     private var ticker: Task<Void, Never>?
-    /// Seconds since the level was last announced.
-    private var secondsSinceLevelAnnouncement = 0
+    /// Position in the take where the current announcement interval began.
+    private var levelIntervalStart: TimeInterval = 0
     /// Whether Resume was pressed and capture resumes after its
     /// announcement, so a second press does nothing.
     private var isResuming = false
@@ -983,7 +983,7 @@ final class RecordingWindowModel: ObservableObject {
     /// and announces the level when asked to.
     private func startTicking() {
         ticker?.cancel()
-        secondsSinceLevelAnnouncement = 0
+        levelIntervalStart = 0
         silentSeconds = 0
         warnedOfSilence = false
         // Draw immediately, but the first second has not elapsed yet.
@@ -1022,12 +1022,14 @@ final class RecordingWindowModel: ObservableObject {
             tell(RecordingWording.noSound(device: selectedMicrophoneName))
         }
         guard announcesLevel else { return }
-        secondsSinceLevelAnnouncement += 1
-        if secondsSinceLevelAnnouncement >= levelAnnouncementInterval {
-            secondsSinceLevelAnnouncement = 0
-            // A missing sample during capture is not "Level not recording".
-            if let levels { announceLevel(RecordingWording.levelAnnouncement(levels)) }
-        }
+        // Count captured audio. A delayed redraw, or a pause and resume
+        // between two redraws, makes the number of ticks unreliable.
+        let interval = TimeInterval(levelAnnouncementInterval)
+        let recorded = elapsed - levelIntervalStart
+        guard interval > 0, recorded >= interval, let levels else { return }
+        // Keep the cadence without replaying missed announcements in a burst.
+        levelIntervalStart = elapsed - recorded.truncatingRemainder(dividingBy: interval)
+        announceLevel(RecordingWording.levelAnnouncement(levels))
     }
 
     /// A manual press during capture takes the same route as a timed level.
