@@ -299,3 +299,26 @@ final class PhoneImportCopyTests: XCTestCase {
         return outcome
     }
 }
+
+extension PhoneImportCopyTests {
+    /// Language suffixes do not select a transcript. Only the exact stem
+    /// from this track's folder may be copied as its matching companion.
+    func testCaptionSelectionKeepsItsOriginalNeighbors() {
+        let names = ["01.vtt", "01.mp3", "01.en.srt", "01.fr.srt", "01.SRT"]
+        let places = PhoneImportCopyPlan.copyPlaces(forItemsNamed: names) { index in
+            URL(fileURLWithPath: index == 0 ? "/Other/01.vtt" : "/Lesson/item", isDirectory: false)
+        }
+        XCTAssertEqual(places.map(\.folder), [0, 1, 1, 1, 1])
+        XCTAssertEqual(places.map(\.name), ["01.vtt", "01.mp3", "01.en.srt", "01.fr.srt", "01.srt"])
+    }
+
+    /// Put both caption types beside their track on a case-sensitive disk.
+    /// A duplicate never overwrites the first, and a Kindle book of the same
+    /// name still gets only its own page file.
+    func testPickedCaptionsShareTheirAudioFolderAndKeepStandaloneNames() {
+        let names = ["roll.SRT", "Roll.mobi", "Roll.M4A", "ROLL.Vtt", "roll.vtt", "roll.apnx", "Solo.SRT"]
+        let places = PhoneImportCopyPlan.copyPlaces(forItemsNamed: names)
+        XCTAssertEqual(places.map(\.folder), [2, 1, 2, 2, 4, 1, 6])
+        XCTAssertEqual(places.map(\.name), ["Roll.srt", "Roll.mobi", "Roll.M4A", "Roll.vtt", "roll.vtt", "Roll.apnx", "Solo.SRT"])
+    }
+}

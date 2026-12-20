@@ -18,29 +18,14 @@ import TextMouthParsers
 /// chapter's start as playback counts it (`AudioClipChain`). A sentence that
 /// no chapter plays, as in audio a book's navigation skips, is left out.
 enum TranscriptTextBuilder {
-    /// One sentence laid over a chapter: its text and the stretch of the
-    /// chapter's audio it was heard in, in milliseconds from the chapter's
-    /// start.
-    struct ChapterSentence: Equatable, Sendable {
-        var text: String
-        var startMilliseconds: Int
-        var endMilliseconds: Int
-    }
+    /// The same sentence and paragraph layout as a standalone caption book.
+    typealias ChapterSentence = TranscriptParagraphs.Sentence
 
     /// One chapter's transcript: its title and its sentences in order.
     struct ChapterTranscript: Equatable, Sendable {
         var title: String
         var sentences: [ChapterSentence]
     }
-
-    /// The most sentences a paragraph of the text holds.
-    static let sentencesPerParagraph = 4
-    /// The UTF-16 length a paragraph is not let to pass by another sentence.
-    static let paragraphLength = 600
-    /// The silence, in milliseconds, that starts a new paragraph: a gap the
-    /// recognizer left between two sentences, as around music or a long
-    /// pause, that is at least this long.
-    static let paragraphPause = 2_000
 
     // MARK: - Laying a Transcript over Chapters
 
@@ -212,30 +197,9 @@ enum TranscriptTextBuilder {
         return title.isEmpty ? "Heading \(number + 1)" : title  // l10n: no (stored in the book's content.md, which keeps its words as saved (question 9))
     }
 
-    /// The paragraphs of `sentences`, in order: a new paragraph starts after
-    /// `sentencesPerParagraph` sentences, before a sentence that would take
-    /// one past `paragraphLength`, and after a silence of `paragraphPause`.
+    /// Group the chapter's sentences by length, count and gaps in speech.
     static func paragraphs(of sentences: [ChapterSentence]) -> [[ChapterSentence]] {
-        var paragraphs: [[ChapterSentence]] = []
-        var current: [ChapterSentence] = []
-        var length = 0
-        for sentence in sentences {
-            let sentenceLength = sentence.text.utf16.count
-            if let previous = current.last,
-               current.count >= sentencesPerParagraph
-                || length + 1 + sentenceLength > paragraphLength
-                || sentence.startMilliseconds.clampedMinus(previous.endMilliseconds) >= paragraphPause {
-                paragraphs.append(current)
-                current = []
-                length = 0
-            }
-            length += (current.isEmpty ? 0 : 1) + sentenceLength
-            current.append(sentence)
-        }
-        if !current.isEmpty {
-            paragraphs.append(current)
-        }
-        return paragraphs
+        TranscriptParagraphs.paragraphs(of: sentences)
     }
 
     /// content.md for `chapters`: each chapter begins with its chapter

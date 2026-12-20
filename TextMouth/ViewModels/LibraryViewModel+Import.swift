@@ -150,8 +150,7 @@ extension LibraryViewModel {
         // The volumes of a RAR archive opened together are one archive (FMT58).
         // A tar archive, plain or compressed, is one too (FMT61); a single
         // compressed file is imported as the book it holds.
-        for url in RARVolumeNames.droppingLaterVolumes(
-            KindlePageFile.droppingPageFilesChosenWithTheirBooks(TranscriptPairing.droppingTranscriptsChosenWithTheirAudio(urls))) {
+        for url in chosenBookSources(urls) {
             if FileImportService.isBookPackage(url) {
                 openTMBPackage(from: url)
             } else if ArchiveInspection.isArchive(named: url.lastPathComponent) {
@@ -160,6 +159,16 @@ extension LibraryViewModel {
                 importBooks(in: url, toFolder: "", origin: origin, openAfterImport: true)
             }
         }
+    }
+
+    /// Open, drop and Add all use the same companion rules. A caption
+    /// beside selected audio that cannot use it keeps the attachment advice.
+    private func chosenBookSources(_ urls: [URL]) -> [URL] {
+        let sources = TranscriptPairing.bookSources(urls)
+        if let notice = TranscriptPairing.unmatchedNotice(sources.unmatched.map(\.lastPathComponent)) {
+            presentAlert(notice, title: TranscriptionWording.attachCommandTitle)
+        }
+        return RARVolumeNames.droppingLaterVolumes(KindlePageFile.droppingPageFilesChosenWithTheirBooks(sources.books))
     }
 
     /// What the item `url`, chosen with Import Folder… or in the Open
@@ -884,21 +893,28 @@ extension LibraryViewModel {
             guard let self, self.mayStart(url.lastPathComponent) else { return }
             let didAccess = url.startAccessingSecurityScopedResource()
             defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
-            do {
-                // The overlay names the file and each step it begins (FR10).
-                // A book's index file imports its folder (FR79, F2).
-                let observer = progress.observeBook(url.lastPathComponent, then: queue.stepObserver)
-                let imported: ImportedBook
-                if asksIfIndexFile {
-                    imported = try FileImportService.importChosenFile(from: url, toFolder: folderPath, observer: observer)
-                } else {
-                    imported = try FileImportService.importFileWithReport(from: url, toFolder: folderPath, observer: observer)
+            // Expand a caption folder here, off the main thread. Finish
+            // every child before releasing access or sweeping phone copies.
+            let captions = TranscriptPairing.standaloneBooks(in: url)
+            for source in captions.isEmpty ? [url] : captions {
+                guard self.mayStart(source.lastPathComponent) else { return }
+                do {
+                    let observer = progress.observeBook(source.lastPathComponent, then: queue.stepObserver)
+                    let imported: ImportedBook
+                    if asksIfIndexFile && captions.isEmpty {
+                        imported = try FileImportService.importChosenFile(from: source, toFolder: folderPath, observer: observer)
+                    } else {
+                        var result = try FileImportService.importFileWithReport(from: source, toFolder: folderPath, observer: observer)
+                        // A folder import never offers to remove any of its files.
+                        if !captions.isEmpty { result.isFromFolder = true }
+                        imported = result
+                    }
+                    DispatchQueue.main.sync {
+                        self.completeSingleImportedBook(imported, originalURL: source, request: request)
+                    }
+                } catch {
+                    DispatchQueue.main.async { self.presentImportError(error) }
                 }
-                DispatchQueue.main.sync {
-                    self.completeSingleImportedBook(imported, originalURL: url, request: request)
-                }
-            } catch {
-                DispatchQueue.main.async { self.presentImportError(error) }
             }
         }
     }
@@ -1314,8 +1330,7 @@ extension LibraryViewModel {
         // audio's book as it is imported, not refused as a book, and a page
         // file chosen with its Kindle book is kept in the book's package (DR13).
         // The volumes of a RAR archive chosen together are one archive (FMT58).
-        for url in RARVolumeNames.droppingLaterVolumes(
-            KindlePageFile.droppingPageFilesChosenWithTheirBooks(TranscriptPairing.droppingTranscriptsChosenWithTheirAudio(urls))) {
+        for url in chosenBookSources(urls) {
             if FileImportService.isBookPackage(url) {
                 openTMBPackage(
                     from: url,

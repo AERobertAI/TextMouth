@@ -74,6 +74,7 @@ final class OnDiskContractTests: XCTestCase {
                 "slides",
                 "spreadsheet", "csv",
                 "iworkPages", "iworkKeynote", "iworkNumbers",
+                "webVTT", "subRip",
             ],
             Self.because("a BookFormat's raw value, or the cases", Self.formatForces)
         )
@@ -713,7 +714,7 @@ final class OnDiskContractTests: XCTestCase {
         XCTAssertEqual(
             withoutPages,
             // Pages keeps no pages in its file, and a Numbers sheet is a heading.
-            ["markdown", "webarchive", "ssml", "audio", "spreadsheet", "csv", "iworkPages", "iworkNumbers"],
+            ["markdown", "webarchive", "ssml", "audio", "spreadsheet", "csv", "iworkPages", "iworkNumbers", "webVTT", "subRip"],
             Self.because("the formats without pages", forces)
         )
     }

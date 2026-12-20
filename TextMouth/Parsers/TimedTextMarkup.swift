@@ -276,13 +276,13 @@ package enum TimedTextMarkup {
     /// (`OutsideTranscript.split(_:across:)`).
     /// `removingOverrides` removes SubRip's `{\...}` overrides as well.
     package static func cue(
-        timingLine: Line, textLines: some Collection<Line>, removingOverrides: Bool
+        timingLine: Line, textLines: some Collection<Line>, removingOverrides: Bool, keepingLines: Bool = false
     ) -> TimedTextCue? {
         // The times come first: a cue they refuse needs no text read.
         guard let timing = timing(of: timingLine),
               let start = timing.start, let end = timing.end,
               start <= end, end <= TimedTextLimits.maximumCueMilliseconds else { return nil }
-        let (text, voice, lastVoice, wasCut) = cueText(of: textLines, removingOverrides: removingOverrides)
+        let (text, voice, lastVoice, wasCut) = cueText(of: textLines, removingOverrides: removingOverrides, keepingLines: keepingLines)
         guard !text.isEmpty else { return nil }
         return TimedTextCue(
             startMilliseconds: start, endMilliseconds: end, text: text, voice: voice, lastVoice: lastVoice,
@@ -311,7 +311,7 @@ package enum TimedTextMarkup {
     ///   `TimedTextLimits.maximumCueCharacters`: `wasCut` says whether it
     ///   was longer.
     private static func cueText(
-        of lines: some Collection<Line>, removingOverrides: Bool
+        of lines: some Collection<Line>, removingOverrides: Bool, keepingLines: Bool
     ) -> (text: String, voice: String?, lastVoice: String?, wasCut: Bool) {
         var raw: [UInt8] = []
         for (number, line) in lines.enumerated() {
@@ -341,7 +341,7 @@ package enum TimedTextMarkup {
                 index += 1
             }
         }
-        return text.finished()
+        return text.finished(keepingLines: keepingLines)
     }
 
     /// The annotation of a voice tag, given what lies between the tag's "<"
@@ -489,17 +489,15 @@ private struct CueTextBuilder {
         namedLast = name
     }
 
-    /// The cue's text, finished with `TimedTextCue.plainText` and kept to
-    /// `TimedTextLimits.maximumCueCharacters` (`wasCut` says whether it was
-    /// longer), its voice, and the voice speaking at its end when that is
-    /// another.
-    mutating func finished() -> (text: String, voice: String?, lastVoice: String?, wasCut: Bool) {
+    /// Cap each attached cue as before. A standalone book keeps its lines
+    /// and splits the full text into paragraphs under the file's byte limit.
+    mutating func finished(keepingLines: Bool) -> (text: String, voice: String?, lastVoice: String?, wasCut: Bool) {
         decodeUndecoded()
         // The voice speaking last is told apart only when it is not the
         // cue's own (`TimedTextCue.lastVoice`).
         let (text, wasCut) = TimedTextCue.finishedText(
             of: String(decoding: decoded, as: UTF8.self),
-            characterLimit: TimedTextLimits.maximumCueCharacters
+            characterLimit: keepingLines ? .max : TimedTextLimits.maximumCueCharacters, keepingLines: keepingLines
         )
         return (text, voice, namedLast == voice ? nil : namedLast, wasCut)
     }
@@ -521,13 +519,16 @@ package struct TimedTextCueList {
     package let format: TimedTextFormat
     /// The most cues the file may hold.
     package let maximumCues: Int
+    /// Only a caption book needs to recognize lines repeated across cues.
+    private let keepingLines: Bool
     /// The cues kept, in the file's order.
     private var cues: [TimedTextCue] = []
     /// How many cues were passed over as unusable.
     private var skippedCueCount = 0
 
     /// An empty list for a file of `format` that may hold `maximumCues`.
-    package init(format: TimedTextFormat, maximumCues: Int) {
+    package init(format: TimedTextFormat, maximumCues: Int, keepingLines: Bool = false) {
+        self.keepingLines = keepingLines
         self.format = format
         self.maximumCues = maximumCues
     }
@@ -541,7 +542,7 @@ package struct TimedTextCueList {
     ///   its end.
     package mutating func read(timingLine: TimedTextMarkup.Line, textLines: some Collection<TimedTextMarkup.Line>) throws {
         guard let cue = TimedTextMarkup.cue(
-            timingLine: timingLine, textLines: textLines, removingOverrides: format == .subRip
+            timingLine: timingLine, textLines: textLines, removingOverrides: format == .subRip, keepingLines: keepingLines
         ) else {
             skippedCueCount += 1
             return

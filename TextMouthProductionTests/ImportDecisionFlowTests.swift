@@ -180,8 +180,7 @@ final class ImportDecisionFlowTests: XCTestCase {
 
     /// A WebVTT file opened from Finder (or the Dock) together with the audio
     /// it sits beside is not refused as a book: the audio's import attaches it,
-    /// and the import shows no error. Opened without the audio, it is refused
-    /// as before.
+    /// and the import shows no error. Opening it alone makes a text book.
     func testATranscriptOpenedFromFinderWithItsAudioIsAttachedNotRefused() throws {
         let scene = try makeScene()
         useAfterImportingBehavior(.keepOriginal)
@@ -199,11 +198,14 @@ final class ImportDecisionFlowTests: XCTestCase {
         let book = try XCTUnwrap(books.first)
         XCTAssertTrue(TranscriptStore.hasTranscript(of: book), "the audio's import did not attach the transcript")
 
-        // Alone, the same file is still refused, with the way to attach it.
+        // Explicitly opened alone, even beside audio, the captions are a book.
         scene.model.importAndOpenFiles(urls: [captions])
         drainImports(of: scene.model)
-        XCTAssertTrue(scene.model.showError)
-        XCTAssertEqual(scene.model.library.books.count, 1)
+        XCTAssertFalse(scene.model.showError)
+        XCTAssertEqual(scene.model.library.books.count, 2)
+        let text = try XCTUnwrap(scene.model.library.books.first { $0.format == .webVTT })
+        XCTAssertEqual(scene.opened.ids.last, text.id)
+        XCTAssertEqual(try openedContent(of: text).allText, "The slip is clear.")
     }
 
     // MARK: - Questions of Every Kind

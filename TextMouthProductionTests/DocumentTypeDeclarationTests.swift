@@ -34,6 +34,8 @@ final class DocumentTypeDeclarationTests: XCTestCase {
         Declaration(name: "XML Document (DTBook, Word 2003 XML, or PEF)", extensions: ["xml"],
                     contentTypes: ["public.xml"]),
         Declaration(name: "Web Archive", extensions: ["webarchive"], contentTypes: ["com.apple.webarchive"]),
+        Declaration(name: "WebVTT Transcript", extensions: ["vtt"], contentTypes: ["org.w3.webvtt"]),
+        Declaration(name: "SubRip Transcript", extensions: ["srt"], contentTypes: ["com.textmouth.subrip"]),
         Declaration(name: "SSML Document", extensions: ["ssml"], contentTypes: ["org.w3.ssml"]),
         Declaration(name: "BRF Braille File", extensions: ["brf"], contentTypes: ["com.textmouth.brf"]),
         Declaration(name: "BRL Braille File", extensions: ["brl"], contentTypes: ["com.textmouth.brl"]),
