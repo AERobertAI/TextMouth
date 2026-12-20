@@ -75,7 +75,7 @@ struct PhoneRecentlyDeleted: View {
         ) { copies in
             Button(PhoneAppWording.cancel, role: .cancel) {}
             Button(copies.count == 1 ? Words.erase : Words.eraseAll, role: .destructive) {
-                report(bin.eraseConfirmed(copies))
+                report(library.eraseConfirmed(copies))
             }
         } message: { copies in
             Text(Words.eraseWarning(copies))

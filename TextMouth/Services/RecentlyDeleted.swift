@@ -56,6 +56,8 @@ struct RecentlyDeleted: Sendable {
         let id: UUID
         let record: Record?
         var bytes: Int64 = 0
+        /// A removed package still awaiting a durable index change.
+        var pending = false
     }
 
     /// One small file, named for the step that reached disk. A pending
@@ -193,6 +195,13 @@ struct RecentlyDeleted: Sendable {
         let entry = folder(id)
         guard try isDirectory(directory), try isDirectory(entry) else { throw CocoaError(.fileNoSuchFile) }
         let names = try files.contentsOfDirectory(atPath: entry.path)
+        // Never discard the only evidence of a move across a failed save.
+        if names.contains(Self.pending), (try? read(id, name: Self.pending)) != nil {
+            throw MoveToLibraryError.libraryUnavailable
+        }
+        if names == [Self.saved], let record = try? read(id, name: Self.saved), record.returningTo != nil {
+            throw MoveToLibraryError.libraryUnavailable
+        }
         if let date {
             let record = try read(id, name: Self.saved)
             guard let limit = record.deadline, limit <= date,
@@ -271,16 +280,25 @@ struct RecentlyDeleted: Sendable {
 
     /// Never silently skip unreadable records or interrupted erases.
     func entries() throws -> [Entry] {
-        try ids().map { id in
+        try ids().compactMap { id -> Entry? in
             let entry = folder(id)
-            var record: Record?
-            if let candidate = try? read(id, name: Self.saved),
-               (try? isDirectory(entry.appendingPathComponent(candidate.book.tmbDirectoryName))) == true,
-               let names = try? files.contentsOfDirectory(atPath: entry.path),
-               Set(names) == [Self.saved, candidate.book.tmbDirectoryName] {
-                record = candidate
+            guard (try? isDirectory(entry)) == true,
+                  let names = try? files.contentsOfDirectory(atPath: entry.path) else {
+                return Entry(id: id, record: nil)
             }
-            return Entry(id: id, record: record, bytes: size(entry))
+            let pending = names.contains(Self.pending)
+            let name = pending ? Self.pending : Self.saved
+            let candidate = try? read(id, name: name)
+            // The returned package is already in the Library. Its receipt
+            // must survive until launch can finish saving the index.
+            if names == [Self.saved], let candidate, let path = candidate.returningTo,
+               let book = try? restored(candidate, to: path),
+               (try? isDirectory(book.packageDirectory(inDataDirectory: root))) == true { return nil }
+            let bytes = size(entry)
+            guard let candidate, Set(names) == [name, candidate.book.tmbDirectoryName],
+                  (try? isDirectory(entry.appendingPathComponent(candidate.book.tmbDirectoryName))) == true
+            else { return Entry(id: id, record: nil, bytes: bytes) }
+            return Entry(id: id, record: candidate, bytes: bytes, pending: pending)
         }.sorted { ($0.record?.removed ?? .distantFuture) > ($1.record?.removed ?? .distantFuture) }
     }
 }

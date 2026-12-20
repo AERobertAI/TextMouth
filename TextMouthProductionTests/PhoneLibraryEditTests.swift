@@ -875,7 +875,7 @@ extension PhoneLibraryEditTests {
         host.library.books.append(another)
         host.removeBooksAndDelete([another])
         XCTAssertEqual(try store.entries().count, 2)
-        XCTAssertEqual(bin.eraseConfirmed(asked), ["Deleted “Venice” permanently."])
+        XCTAssertEqual(host.eraseConfirmed(asked), ["Deleted “Venice” permanently."])
         let left = try store.entries()
         XCTAssertEqual(left.map(\.record?.book.id), [another.id])
         XCTAssertEqual(host.recoverBooks(left), ["Recovered “Maps” in Library."])
@@ -939,5 +939,33 @@ extension PhoneLibraryEditTests {
         let recovered = try XCTUnwrap(store.recover(entry.id, into: &index))
         XCTAssertEqual(recovered.folderPath, "Trips")
         XCTAssertTrue(FileManager.default.fileExists(atPath: recovered.filePath))
+    }
+}
+
+extension PhoneLibraryEditTests {
+    /// Neither failed index write turns the move receipt into a damaged
+    /// book that Delete All could destroy. Retry without relaunching.
+    func testPendingRemovalAndReturnSurviveFailedIndexSaves() throws {
+        let (store, book, folder) = try removalFixture(current: true)
+        let host = PhoneLibraryFixture.model(books: [book], folders: [folder])
+        let bin = RecentlyDeletedBooks()
+        host.recentlyDeleted = bin
+        bin.saveIndex = { _ in false }
+        host.removeBooksAndDelete([book])
+        let entry = try XCTUnwrap(store.entries().first)
+        XCTAssertEqual(entry.record?.book, book)
+        XCTAssertTrue(entry.pending)
+        XCTAssertThrowsError(try store.erase(entry.id))
+        XCTAssertEqual(host.eraseConfirmed([entry]), [MoveToLibraryError.libraryUnavailable.localizedDescription])
+        XCTAssertEqual(try store.entries().first?.record?.book, book)
+        // The removal now saves, but the return does not.
+        bin.saveIndex = { $0.books.isEmpty }
+        XCTAssertEqual(host.recoverBooks([entry]), ["Recovered “Venice” in Travel."])
+        XCTAssertTrue(try store.entries().isEmpty)
+        XCTAssertThrowsError(try store.erase(entry.id))
+        var relaunched = Library(folders: [folder])
+        try store.reconcile(&relaunched)?()
+        XCTAssertEqual(relaunched.books, [book])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.folder(entry.id).path))
     }
 }

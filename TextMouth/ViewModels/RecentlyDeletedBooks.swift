@@ -9,6 +9,8 @@ import TextMouthBase
 final class RecentlyDeletedBooks: ObservableObject {
     @Published private(set) var entries: [RecentlyDeleted.Entry] = []
     @Published private(set) var problem: String?
+    /// Synchronous save at the rename boundary. Tests can model a full disk.
+    var saveIndex: (Library) -> Bool = LibraryPersistenceService.saveAndWait
     var isOpen = false
     private var generation = 0
     private var lastSweep: Date?
@@ -56,11 +58,11 @@ final class RecentlyDeletedBooks: ObservableObject {
                 let checkDates = sweepRequested
                 sweepRequested = false
                 if checkDates, maySweep(at: now) {
-                    for row in rows where row.record?.daysLeft(at: now) == 0 {
+                    for row in rows where !row.pending && row.record?.daysLeft(at: now) == 0 {
                         do { try disk.erase(row.id, expiredAt: now) }
                         catch { problem = error.localizedDescription }
                     }
-                    if rows.contains(where: { $0.record?.daysLeft(at: now) == 0 }) {
+                    if rows.contains(where: { !$0.pending && $0.record?.daysLeft(at: now) == 0 }) {
                         rows = try await OffMainWork.runThrowing { try disk.entries() }
                     }
                 }
@@ -99,11 +101,20 @@ extension LibraryViewModel {
     func saveRemoval(_ pending: [UUID]) {
         guard let bin = recentlyDeleted, !pending.isEmpty else { save(); return }
         defer { bin.refresh() }
-        guard LibraryPersistenceService.saveAndWait(library) else { return }
+        guard bin.saveIndex(library) else { return }
         for id in pending {
             do { try bin.store.commit(id) }
             catch { presentAlert(error.localizedDescription) }
         }
+    }
+
+    /// Retry the index write before allowing either action to consume a
+    /// pending receipt. A failed retry leaves the package available.
+    private func settleRemovals(_ entries: [RecentlyDeleted.Entry], in bin: RecentlyDeletedBooks) throws {
+        let pending = entries.filter(\.pending)
+        guard !pending.isEmpty else { return }
+        guard bin.saveIndex(library) else { throw MoveToLibraryError.libraryUnavailable }
+        for entry in pending { try bin.store.commit(entry.id) }
     }
 
     /// Restores just the copies named at activation. A conflict leaves the
@@ -113,6 +124,8 @@ extension LibraryViewModel {
         guard let bin = recentlyDeleted else { return [] }
         if let busy = StorageBoundary.shared.heldFor { return [StorageBusyError(reason: busy).localizedDescription] }
         guard !LibraryPersistenceService.areIndexWritesSuspended else { return [CocoaError(.fileWriteNoPermission).localizedDescription] }
+        do { try settleRemovals(entries, in: bin) }
+        catch { bin.refresh(); return [error.localizedDescription] }
         var reports: [String] = []
         var restored: [UUID] = []
         var proposed = library
@@ -134,7 +147,7 @@ extension LibraryViewModel {
         }
         if !restored.isEmpty {
             library = proposed
-            if LibraryPersistenceService.saveAndWait(library) {
+            if bin.saveIndex(library) {
                 for id in restored {
                     do { try bin.store.finish(id) }
                     catch { reports.append(error.localizedDescription) }
@@ -146,20 +159,23 @@ extension LibraryViewModel {
     }
 }
 
-extension RecentlyDeletedBooks {
+extension LibraryViewModel {
     /// The UI has one way to erase by hand, after explicit confirmation.
     /// A damaged receipt is not required to release its occupied space.
     func eraseConfirmed(_ copies: [RecentlyDeleted.Entry]) -> [String] {
+        guard let bin = recentlyDeleted else { return [] }
+        do { try settleRemovals(copies, in: bin) }
+        catch { bin.refresh(); return [error.localizedDescription] }
         var removed: [String] = []
         var failures: [String] = []
         for copy in copies {
             let title = copy.record?.book.title ?? RecentlyDeletedWording.damaged
             do {
-                try store.erase(copy.id)
+                try bin.store.erase(copy.id)
                 removed.append(title)
             } catch { failures.append("\(title): \(error.localizedDescription)") }
         }
-        refresh()
+        bin.refresh()
         guard !removed.isEmpty else { return failures }
         let wording = RemovalWording(.deletePermanently, count: removed.count, title: removed.first)
         return [wording.completionMessage] + failures
