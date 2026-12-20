@@ -179,7 +179,8 @@ enum EditedTextTravel {
             case .nothing, .dropped:
                 return .nothing
             case .publish:
-                guard let local, let bytes, let text = String(data: bytes, encoding: .utf8) else { return .nothing }
+                // The other devices write this text as it is, so it must give the bytes of the digest it travels with.
+                guard let local, let bytes, let text = ContentMarkdown.exactText(of: bytes) else { return .nothing }
                 let envelope = EditedTextEnvelope(takenAt: local.takenAt, digest: local.cacheDigest, text: text)
                 guard envelope != traveling else { return .nothing }
                 return (try? write(envelope, in: package)) == nil ? .nothing : .published

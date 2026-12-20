@@ -105,6 +105,24 @@ final class EditedTextTravelTests: XCTestCase {
         guard case .nothing = await reconcile(committed) else { return XCTFail("the edit taken was not settled") }
     }
 
+    /// A text saved with a byte order mark in front, as some editors write one, arrives with it: without it the other
+    /// device would hold other bytes than the digest says, and take the same edit again at every look.
+    @MainActor
+    func testAnEditKeepsItsByteOrderMarkOnTheWay() async throws {
+        let world = try makeIntegrationWorld("Edited Text Keeps Its Mark")
+        let marked = "\u{FEFF}" + Self.edited
+        let first = try await takeEditSavedWhileClosed(of: try importMarkdown(Self.original, named: "Pilot Notes One.md", into: world), to: marked)
+        guard case .published = await reconcile(first) else { return XCTFail("the edit was not written to travel") }
+        let envelope = try XCTUnwrap(EditedTextTravel.read(in: first.tmbDirectory))
+
+        let second = try importMarkdown(Self.original + "\n\nA line only this copy has.", named: "Pilot Notes Two.md", into: world)
+        try EditedTextTravel.write(envelope, in: second.tmbDirectory)
+        guard case .taken(let committed, _, _) = await reconcile(second) else { return XCTFail("the traveling edit was not taken") }
+
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: second)), Data(marked.utf8))
+        XCTAssertEqual(committed.editedText?.cacheDigest, envelope.digest, "the same bytes on both devices")
+    }
+
     /// Both devices edited the book. The later edit wins: the device that holds the earlier one
     /// takes it, keeping its own text as a copy beside the new one; the device that holds the
     /// later one writes its own over the file.
