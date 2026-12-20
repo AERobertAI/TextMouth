@@ -117,6 +117,11 @@ Show Sleep Timer and Restart Sleep Timer from the menu or the keyboard act in th
 Restart Sleep Timer from the AirPods or the media gesture acts on the book you are hearing: the window of the book that is playing or, while none plays, of the book whose window you used last.
 A restart in a window with no timer running starts a timer there, with the duration last started in any window, and VoiceOver says "Timer restarted: 10 minutes."; with a timer running it says "Timer reset." as before.
 
+The gesture is one to eight presses, off until you turn it on: on the Mac in Miscellaneous, on the iPhone under Sleep Timer.
+Sync doesn't carry it.
+Presses before the last do what they always do; the last only restarts the timer, saying "Timer reset." if it runs, or "No previous sleep timer to restart."
+On AirPods three presses are Previous Track, so the starting pattern is nine.
+
 ### The custom timer's minutes
 <!-- id: reader-custom-timer-minutes; keys: custom timer, Adjust minutes, stepper, singular minute, accessibility label; src: TextMouth/Views/Reader/SleepTimerView.swift -->
 

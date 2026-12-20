@@ -49,7 +49,6 @@ A book new to a device is read there as you chose, and a book that device has re
 A guess TextMouth made on import changes no book a device has read already.
 A choice a device can't use, such as a braille table it doesn't have, leaves that device's book as it was.
 The days after which an edited recording's original audio is deleted travel with the book, as they were set where it was last edited, so every device deletes on the same day.
-A book whose audio was last saved by version 0.6.4 or older carries no such number, and its original is kept (see [The original audio](editing-audio.md#the-original-audio)).
 
 A book from the web that reloads by itself is the one book whose files stay out of the sync folder.
 Another device makes its row from the address and fetches the page itself; until it has, the row says "Not loaded on this Mac yet" or "Not loaded on this iPhone yet".

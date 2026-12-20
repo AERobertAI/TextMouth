@@ -92,9 +92,13 @@ The duplicate question, Replace Existing, and the questions that wait their turn
     - If it was read as Windows-1252 only for want of a better guess and holds characters beyond ASCII: "The text was reloaded, but the editor's file does not say what encoding it is in, so some characters may be wrong.
       Check the text, or save the file in the editor as UTF-8 and choose Reload from Editor again."
     - That note stays only while the text is as it was reloaded.
+- TextMouth keeps what you type or paste on this device as you go.
+  If TextMouth closed first, its next start asks "Continue editing your unsaved text?"
+  Continue opens each text; Not Now waits.
 - On the iPhone, New from Text… is a row of the Add to Library sheet, and opens the New Book from Text screen.
-  - VoiceOver reads its title, Cancel, the Title field, where its focus starts, the Author field, Paste from Clipboard, the text area, and Add to Library.
+  - VoiceOver reads its title, Cancel, the Title field, where its focus starts, the Author field, Save in, Paste from Clipboard, the text area, and Add to Library.
   - The text area takes typing, dictation, and the system's own Paste, and VoiceOver and braille read its text as its value.
+  A swipe down doesn't close it while it holds text, and a scrub asks "Discard your changes?"
   - The first Paste from Clipboard may bring iOS's question whether TextMouth may paste.
     No text on the clipboard brings the Mac's sentence above; a refusal (Don't Allow Paste, or Paste from Other Apps set to Deny) brings its own, which says what lets the paste through.
   - Add to Library is dimmed, with the hint "Enter some text first.", until there is text.
@@ -184,8 +188,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 - The file must be the one the audio finds as its transcript: named as the track is, with its extension changed (01.vtt beside 01.mp3), and, when both are beside the audio, the .vtt (see [Transcribing an audiobook](transcribing.md)).
   A .srt chosen beside an audio file that has a .vtt of its own is not that audio's transcript.
 - A .vtt or .srt file chosen without its audio is a book of its own, a caption book (see [Caption files as books](reads-text-files.md#caption-files-as-books)).
-  So is one that sits in a folder of tracks under a name no track has; the import then says once that it was not attached, and where to attach it.
-  A caption chosen with an audio file that finds it is always attached, never a book.
+  So is one in a folder of tracks under a name no track has; the import says once that it was not attached.
 - If the audio's own import is skipped, as a duplicate or a refused file is, a transcript chosen with it is dropped too, silently.
 
 ## A Kindle book chosen with its .apnx file

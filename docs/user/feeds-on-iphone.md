@@ -47,6 +47,8 @@ Move to Library…, on a downloaded episode's or article's row, makes it a book 
 - Move closes the sheet.
   Once it has closed, focus goes to the episode's row in the feed's folder, which now says In Library, and VoiceOver then says where the episode went and that its feed lists it In Library.
 - Cancel closes the sheet and leaves focus where VoiceOver puts it.
+- The reader's Book Actions offer it too.
+  From there VoiceOver returns to Book Actions, and Back takes you to the episode's row.
 - A move that fails keeps the sheet open and says why.
 
 ## Feed Info and Show Description

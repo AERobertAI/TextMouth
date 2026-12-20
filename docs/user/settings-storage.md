@@ -3,7 +3,9 @@
 
 Part of [TextMouth's documentation](../../README.md).
 
-Of this tab, the iPhone's Settings has Sync, Removal Behavior with only "Confirm before removing a book", and a Storage section, after Removal Behavior, with Library Statistics, Library Maintenance, and Audio Editing; Share Logs…, in its About section, stands for the Logs group (see [Library logs](library-logs.md#choosing-where-the-logs-go)).
+Of this tab, the iPhone's Settings has Sync, Removal Behavior with only "Confirm before removing a book", and a Storage section, after Removal Behavior.
+That section has Library Statistics, Library Maintenance, and Audio Editing.
+Share Logs…, in its About section, stands for the Logs group (see [Library logs](library-logs.md#choosing-where-the-logs-go)).
 Its library stays in the app's own folder, which the Files app doesn't show, and a book it deletes is deleted for good, with no "Move to Trash instead of deleting".
 Storage Directory and Import Behavior are not built for it yet, except the switch for originals of converted audio (see Import Behavior, below).
 

@@ -49,6 +49,13 @@ A punch-in's take, recorded in the audio editor, leaves once its edit holds it, 
 Editor Drafts (on the iPhone): the changes you made in the editor and have not saved, one file for each text, manifest, or interface text, with a small file beside it that says which text the changes were made to.
 A save, or Discard, removes them, and they never sync, so nothing unsaved reaches another device (see [The editor on the iPhone](reader-on-iphone.md#the-editor)).
 
+### Text Drafts
+<!-- id: this-mac-text-drafts; keys: Text Drafts, New from Text, unsaved text, draft, ID.draft; src: TextMouth/Models/TextDraft.swift, TextMouth/Base/MachineLocalPaths.swift -->
+
+Text Drafts: what you typed or pasted in New from Text… and have not added, one file for each text, named by an ID.
+A draft leaves once its book is in the library, or when Cancel throws it away.
+It never syncs, and stays on this device when the library moves.
+
 ### Feed Downloads
 <!-- id: feed-downloads; keys: interrupted download, episodes, podcast download; src: TextMouth/Services/Feeds/FeedDownloadManager.swift -->
 

@@ -50,6 +50,8 @@ How books are added is in [Adding books](adding-books.md).
 - On the iPhone, if VoiceOver is interrupted during the result, TextMouth can repeat it up to twice.
 - On the iPhone, TextMouth's other announcements, such as a feed download's progress, a transcription's, or the sleep timer's time left, are said after VoiceOver finishes what it is saying, and stay silent over playback or a recording.
   One that VoiceOver landing on a new screen cut off is said again.
+- On the iPhone, questions and alerts take turns, so none is lost behind another.
+  If TextMouth closed while it asked about an archive's folder, the next launch says what came in and asks you to add again only what is missing.
   If TextMouth closed while importing a picked file, listen at the next launch for its name and "Add it again."
 - For a talking book, the announcement can include "Named 15 of 17 chapters from the audio."
   If Cancel stopped the naming, VoiceOver says so and the book keeps its own chapter names.
@@ -235,7 +237,10 @@ How books are added is in [Adding books](adding-books.md).
 - A Word 97-2003 document (a Word 6 or Word 95 one too) or an OpenDocument document protected by a password is refused with "This document is protected by a password.
   Save a copy without the password, then import that copy."
 - A PDF, a Word (.docx) document, or a ZIP-based book (EPUB, DAISY, comic archive, KFX) that a password protects is added locked.
-  On the Mac one panel first asks for the password of every protected book in the list, with Unlock and Import Locked; the iPhone adds them locked.
+  One question first asks for the password of every protected book in the list, with Show password, Remember this password, Cancel, Import Locked and Unlock; on the iPhone a wrong password keeps it open and VoiceOver says "Wrong password.
+  Try again."
+  A second list added while it waits gets its own question on the iPhone, and is added locked on the Mac.
+  On the iPhone, a shown password turns to dots when another app comes to the front.
   A locked book's row says "Locked".
   Opening it asks for the password, unless a remembered one fits; Remember this password keeps it in this device's Keychain, and Remove the password from this book rewrites the book's own file without it.
   While it is open nothing of its text is written to disk: no text cache, headings, search text, or saved words, and its sections cannot be skipped.

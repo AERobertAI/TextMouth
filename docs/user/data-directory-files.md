@@ -68,7 +68,8 @@ It names those books, so that a launch after a crash takes their newer positions
 <!-- id: library-json-unreadable-copies-rebuild; keys: Recovery Options, damaged index, corrupt library.json, quarantine; src: TextMouth/Services/LibraryIndexQuarantine.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/Views/Library/LibraryIndexRecoveryViews.swift, TextMouth/Services/LibraryLoadResult.swift -->
 
 library.json.unreadable- followed by a date and time: a preserved copy of an index that could not be read.
-When library.json cannot be read, TextMouth never overwrites it, and both apps offer Try Again and Rebuild Library Index, which rebuilds the index from the books on disk: the Mac under Recovery Options… in the Library window, the iPhone as it opens and under Recovery Options… at the top of the Library.
+When library.json cannot be read, TextMouth never overwrites it, and both apps offer Try Again and Rebuild Library Index, which rebuilds the index from the books on disk.
+The Mac offers them under Recovery Options… in the Library window, the iPhone as it opens and under Recovery Options… at the top of the Library.
 Rebuild Library Index keeps your reading list and the sort settings of your folders and views: those TextMouth held when the index became unreadable, or else those it can still read in the unreadable file itself, each on its own.
 When nothing gives one, as when the file was cut short, the Rebuild choice says so, and so does its result, as in "TextMouth could not read the reading list or the sort settings in the previous index.", as does Try Again when the unreadable file has gone and it saves the rebuilt library instead.
 The preserved copy keeps them.

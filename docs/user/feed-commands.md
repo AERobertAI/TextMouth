@@ -108,7 +108,7 @@ New episodes a check found are not lost when TextMouth quits, or the library can
 ### Move to Library
 <!-- id: feeds-move-to-library; keys: Move to Folder, In Library, folder picker, book of the library, Book menu, episode becomes a book; src: TextMouth/Views/Feeds/MoveToLibrarySheet.swift, TextMouth/ViewModels/LibraryViewModel+FeedItemMove.swift, TextMouth/ViewModels/LibraryViewModel+MoveToLibrary.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Views/Feeds/FeedWording.swift -->
 
-Move to Library…, on a downloaded episode's or article's book row, among its VoiceOver actions, and in its reader's Book menu, makes it a book of the library's own.
+Move to Library…, on a downloaded episode's or article's book row, among its VoiceOver actions, and in its reader's Book menu or, on the iPhone, Book Actions, makes it a book of the library's own.
 It has no key until you give it one in the Shortcuts tab of Settings, under Library, and then acts on the episodes and articles selected in a Library window, or on a reader's book.
 It opens the folder picker Move to Folder… uses, under a heading such as "Move “Ep.
 368” to Library" and the line "Moves this episode into a library folder as a book you can edit; it leaves the feed", which VoiceOver reads once, as text; the Move button gives no hint that says it again.

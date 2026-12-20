@@ -96,6 +96,7 @@ When recording stops on its own, because the microphone was disconnected, the di
 <!-- id: new-recording-save-fails; keys: Save Again, Discard Recording, encoding failure, kept take; src: TextMouth/Services/RecordingEncoder.swift, TextMouth/ViewModels/RecordingWindowModel.swift, TextMouth/Views/Recording/RecordingWording.swift -->
 
 A save that fails keeps the recording, with Save Again and Discard Recording.
+A recording your library already has counts as saved only after Keep Both or Replace Existing; until then, and after Cancel, it is kept, with Save Again, and later under Recovered recordings.
 
 ### Closing the window
 <!-- id: new-recording-closing-window; keys: close window, unsaved recording, Stop and Save, Discard, Cancel; src: TextMouth/Platform/macOS/Views/Recording/RecordingWindowController.swift, TextMouth/Views/Recording/RecordingWording.swift, TextMouth/ViewModels/RecordingWindowModel.swift -->

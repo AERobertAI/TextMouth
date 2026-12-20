@@ -71,6 +71,9 @@ It is the main area of the screen, about twelve lines by default (see Settings f
 - Search in Book has two switches after its status line, Match Case and Use regular expression, both off until you turn them on; each change searches again.
   To search every book at once, use Search Library on the Library screen (see [Search Library](search-library.md#on-the-iphone)).
 - In a text book, Go to Spoken Passage follows Export this book and opens no sheet: it takes VoiceOver to the paragraph being spoken (see Show text as, below).
+- Move to Library… follows Describe Pictures…, for an episode or article downloaded in its feed.
+  The book stays open, and one that plays goes on after a short pause at most.
+  When the sheet closes, VoiceOver returns to Book Actions; after a move it says where the episode went.
 - Edit Audio… follows Export this book, for the audiobooks whose Library row offers it and by the same rule; Describe Pictures…, for a book with pictures to describe, comes after them.
   Neither opens a sheet of the reader's.
   Edit Audio… closes the reader and opens the editor, and when the editor closes you are in the Library with VoiceOver's focus on the book's row; a book that was playing stays paused.
@@ -283,6 +286,9 @@ Settings has these rows for the reader, the first seven under Reading:
 - Book content height, Short, Medium, or Tall: about 6, 12, or 18 lines of text, Medium until you choose, and never more than 55% of the screen.
 - Hide skip buttons from VoiceOver.
 - Shake to restart the timer, under Sleep Timer.
+- Enable restart-timer gesture, under Sleep Timer, off at first: a pattern of headphone presses starts the last sleep timer again.
+  Its steps, Add gesture step, the pattern in words and Gesture time window follow it.
+  After Add or Remove, VoiceOver stays on the button and says the pattern; removing the last step takes it to the step before.
 - Text, in its own section after Punctuation Pauses: the rules that change what the voice says, and Repeated Symbols (see [Text rules on the iPhone](settings.md#text-rules-on-the-iphone)).
 
 This iPhone keeps Move VoiceOver to the spoken paragraph for itself; Highlight each word, Play from VoiceOver's place, Ask before opening web links, and Use the book's style travel in config.json (see [Settings](settings.md#formatted-text-following-the-speech)).
