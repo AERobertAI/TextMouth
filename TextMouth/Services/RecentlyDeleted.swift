@@ -3,7 +3,8 @@ import Foundation
 import TextMouthBase
 
 /// A deadline belongs to a removal. Changing the preference, clock zone or
-/// daylight saving time can't shorten the interval on disk.
+/// daylight saving time can't shorten the interval on disk. A longer choice
+/// in the preference does lengthen it, as the caption under it promises.
 enum BookRetention: Int, CaseIterable, Codable {
     case week = 7, month = 30, quarter = 90, indefinitely = 0
 
@@ -25,10 +26,14 @@ enum BookRetention: Int, CaseIterable, Codable {
 /// Only the iPhone installs this store. Tests can give it a sandbox root.
 struct RecentlyDeleted: Sendable {
     let root: URL
+    /// What the person now wants removed books kept for, or nil to go by
+    /// the receipts alone.
+    let keeping: BookRetention?
 
     /// Use the same root for validation, the rename and any replay.
-    init(root: URL) {
+    init(root: URL, keeping: BookRetention? = nil) {
         self.root = root
+        self.keeping = keeping
     }
 
     private var library: URL { root.appendingPathComponent(TextMouthPaths.libraryFolderName, isDirectory: true) }
@@ -42,7 +47,7 @@ struct RecentlyDeleted: Sendable {
         let folderID: UUID?
         let relativePath: String
         let removed: Date
-        let deadline: Date?
+        var deadline: Date?
         var returningTo: String?
         /// When a sweep first found the deadline past.
         var dueSince: Date?
@@ -216,13 +221,16 @@ struct RecentlyDeleted: Sendable {
         let json = entry.appendingPathComponent(name)
         guard try isDirectory(directory), try isDirectory(entry), !FileImportService.isSymbolicLink(json)
         else { throw CocoaError(.fileReadCorruptFile) }
-        let record = try JSONDecoder().decode(Record.self, from: Data(contentsOf: json))
+        var record = try JSONDecoder().decode(Record.self, from: Data(contentsOf: json))
         guard !record.book.isFeedItem, FileImportService.namesManagedPackage(record.book),
               !record.relativePath.isEmpty, !record.relativePath.hasPrefix("/"),
               !record.relativePath.split(separator: "/").contains(".."),
               record.deadline.map({ deadline in
                   BookRetention.allCases.contains { $0.deadline(from: record.removed) == deadline }
               }) ?? true else { throw CocoaError(.fileReadCorruptFile) }
+        if let own = record.deadline, let keeping {
+            record.deadline = keeping.deadline(from: record.removed).map { max(own, $0) }
+        }
         return record
     }
 

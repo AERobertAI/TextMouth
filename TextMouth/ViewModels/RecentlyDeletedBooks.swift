@@ -58,9 +58,10 @@ final class RecentlyDeletedBooks: ObservableObject {
     var applyingSync = false
 
     /// The production root follows the phone's current data directory.
-    var store: RecentlyDeleted { RecentlyDeleted(root: TextMouthPaths.root) }
+    var store: RecentlyDeleted { RecentlyDeleted(root: TextMouthPaths.root, keeping: Self.retention) }
 
-    /// Read once for a removal. Older entries keep their own deadlines.
+    /// Read once for a removal, and at each look at the list: the copies in
+    /// it keep their own deadlines unless this is longer.
     nonisolated static var retention: BookRetention { BookRetention.read(TextMouthRuntime.current.preferences) }
 
     /// The count and total include damaged entries.

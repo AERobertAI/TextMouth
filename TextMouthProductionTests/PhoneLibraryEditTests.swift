@@ -858,7 +858,7 @@ extension PhoneLibraryEditTests {
 }
 
 extension PhoneLibraryEditTests {
-    /// Changing the preference affects later removals only. Check the
+    /// A receipt alone goes by the choice at its removal. Check the
     /// spoken order and count, including the indefinite choice and damage.
     func testRecentlyDeletedRowsAndPreference() throws {
         let defaults = makeSandboxedPreferences("removed-books")
@@ -1218,5 +1218,26 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(try store.entries().map(\.record?.book), [book])
         try store.erase(id, expiredAt: due.addingTimeInterval(week))
         XCTAssertTrue(try store.entries().isEmpty)
+    }
+
+    /// Choosing Until I Delete Them says that books stay in Recently Deleted
+    /// until they are recovered or deleted. That holds for those already
+    /// there. A shorter choice takes no time from them.
+    func testLongerChoiceHoldsForBooksAlreadyRemoved() throws {
+        let (store, book, folder) = try removalFixture()
+        let now = Date()
+        let id = try store.put(book, folderID: folder.id, retention: .month, now: now)
+        try store.commit(id)
+        func daysLeft(_ choice: BookRetention) throws -> Int? {
+            try RecentlyDeleted(root: store.root, keeping: choice).entries().first?.record?.daysLeft(at: now)
+        }
+        XCTAssertEqual(try daysLeft(.week), 30)
+        XCTAssertEqual(try daysLeft(.quarter), 90)
+        XCTAssertNil(try daysLeft(.indefinitely))
+        for day in [40.0, 400, 4_000] {
+            try RecentlyDeleted(root: store.root, keeping: .indefinitely)
+                .erase(id, expiredAt: now.addingTimeInterval(day * 86_400))
+        }
+        XCTAssertEqual(try store.entries().map(\.record?.book), [book])
     }
 }
