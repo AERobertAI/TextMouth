@@ -300,3 +300,20 @@ extension PhoneLibraryEditTests {
         XCTAssertTrue(request.message.contains("Census"))
     }
 }
+
+extension PhoneLibraryEditTests {
+    /// Let the menu say the result after dismissal. Exercise refusals so
+    /// neither command writes an index or starts a cloud download.
+    func testBothListCommandsHandTheMenuTheirOwnReport() {
+        let listed = PhoneLibraryFixture.book("Atlas")
+        let other = PhoneLibraryFixture.book("Venice")
+        let library = PhoneLibraryFixture.model(books: [listed, other], readingList: [listed.id])
+        var reports: [String] = []
+        library.addToReadingList([listed], announcingFrom: nil) { words, _ in reports.append(words) }
+        library.removeFromReadingList([other], announcingFrom: nil) { words, _ in reports.append(words) }
+        XCTAssertEqual(reports, [
+            ReadingListWording.addRefusal(selected: [listed.title]),
+            ReadingListWording.removeRefusal(selected: [other.title]),
+        ])
+    }
+}

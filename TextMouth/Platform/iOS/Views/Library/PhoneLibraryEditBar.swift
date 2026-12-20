@@ -74,7 +74,7 @@ extension PhoneLibraryView {
     private func withCheckedFiles(_ bar: PhoneLibraryEdit, moving: Bool, perform: ([Book]) -> Void) {
         switch rows.checkedFiles(bar.selected, moving: moving) {
         case .failure(let refusal):
-            PhoneAnnouncer.say(refusal.message, after: VoiceOverAnnouncer.afterSheetDelay)
+            VoiceOverAnnouncer.announceAfterSheetCloses(refusal.message, from: nil)
         case .success(let books):
             perform(books)
         }
@@ -85,11 +85,13 @@ extension PhoneLibraryView {
     private func changeReadingList(_ command: ReadingListCommand) {
         let performed = rows.changeReadingList(command) { current in
             switch current.kind {
-            case .add: library.addToReadingList(current.books, announcingFrom: nil)
-            case .remove: library.removeFromReadingList(current.books, announcingFrom: nil)
+            case .add:
+                library.addToReadingList(current.books, announcingFrom: nil, announce: VoiceOverAnnouncer.announceAfterSheetCloses)
+            case .remove:
+                library.removeFromReadingList(current.books, announcingFrom: nil, announce: VoiceOverAnnouncer.announceAfterSheetCloses)
             }
         }
-        if !performed { PhoneAnnouncer.say(PhoneLibraryEditWording.changed) }
+        if !performed { VoiceOverAnnouncer.announceAfterSheetCloses(PhoneLibraryEditWording.changed, from: nil) }
     }
 
     /// One report per answer. The library's error alert reads the whole
@@ -103,7 +105,7 @@ extension PhoneLibraryView {
         switch outcome {
         case .failure: library.presentFailure(of: outcome)
         case .success(let report):
-            if let report { PhoneAnnouncer.say(report, after: VoiceOverAnnouncer.afterSheetDelay) }
+            if let report { VoiceOverAnnouncer.announceAfterSheetCloses(report, from: nil) }
         }
     }
 }
