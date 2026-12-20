@@ -309,13 +309,6 @@ final class VoiceOverLanding: NSObject {
         whenOver?()
     }
 
-    /// The Mac moves VoiceOver to its window's marked control here, for shared code that asks after a command; the
-    /// iPhone's screens send VoiceOver themselves, so this does nothing and says so.
-    @discardableResult
-    func moveToMarkedElement(in window: PlatformWindow) -> Bool {
-        false
-    }
-
     // MARK: The Place
 
     /// What is on top of the key window when an arrival begins, by which a landing is known to be in the place.

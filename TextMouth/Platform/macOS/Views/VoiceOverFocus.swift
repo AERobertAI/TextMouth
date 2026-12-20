@@ -266,6 +266,8 @@ final class VoiceOverLanding: NSObject {
     private var askers: [ObjectIdentifier: @MainActor () -> Void] = [:]
     /// How many arrivals each window has had; it only goes up (`arrivalCount(of:)`).
     private var arrivalCounts: [ObjectIdentifier: Int] = [:]
+    /// Delayed moves after a book switch or cancelling downloads also yield to the listener.
+    private var delayed: [ObjectIdentifier: UUID] = [:]
     /// The monitor of the listener's keys and clicks, while an arrival is under way.
     private var listenerMonitor: Any?
     /// Whether the notifications below are watched.
@@ -335,10 +337,11 @@ final class VoiceOverLanding: NSObject {
 
     /// Watches the listener's keys and clicks while any arrival is under way, and stops when none is.
     private func watchListener() {
-        if courses.isEmpty, let monitor = listenerMonitor {
+        let needed = !courses.isEmpty || !delayed.isEmpty
+        if !needed, let monitor = listenerMonitor {
             NSEvent.removeMonitor(monitor)
             listenerMonitor = nil
-        } else if !courses.isEmpty, listenerMonitor == nil {
+        } else if needed, listenerMonitor == nil {
             let presses: NSEvent.EventTypeMask = [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown]
             listenerMonitor = NSEvent.addLocalMonitorForEvents(matching: presses) { [weak self] event in
                 if let window = event.window { self?.listenerActed(in: window) }
@@ -422,7 +425,10 @@ final class VoiceOverLanding: NSObject {
         let element = (element as? NSCell)?.controlView ?? element
         let window = Self.window(of: element)
         lastLanding = (WeakElement(element: element), WeakElement(element: window))
-        guard let window, let course = courses[ObjectIdentifier(window)] else { return }
+        guard let window else { return }
+        // The fallback has no target yet. Any intervening landing takes precedence.
+        if delayed.removeValue(forKey: ObjectIdentifier(window)) != nil { watchListener() }
+        guard let course = courses[ObjectIdentifier(window)] else { return }
         guard let target = course.target(window) else { return end(window) }
         course.wait.landed(Self.position(element, target: target, in: window))
     }
@@ -469,9 +475,28 @@ final class VoiceOverLanding: NSObject {
 
     /// Ends the arrival in `window`, if one is under way.
     private func end(_ window: NSWindow) {
-        guard let course = courses.removeValue(forKey: ObjectIdentifier(window)) else { return }
-        course.wait.cancel()
+        let key = ObjectIdentifier(window)
+        delayed[key] = nil
+        courses.removeValue(forKey: key)?.wait.cancel()
         watchListener()
+    }
+
+    /// A one-use check for a command that must wait for the window to redraw. A new command,
+    /// focus notice, sheet, loss of key, key press or click retires it before its deadline.
+    func delayedMove(in window: NSWindow) -> @MainActor () -> Bool {
+        guard Self.isFront(window) else { return { false } }
+        start()
+        let key = ObjectIdentifier(window)
+        let token = UUID()
+        delayed[key] = token
+        watchListener()
+        return { [weak self, weak window] in
+            guard let self, self.delayed[key] == token else { return false }
+            self.delayed[key] = nil
+            self.watchListener()
+            guard let window, Self.isFront(window), window.hasContentForVoiceOverFocus else { return false }
+            return true
+        }
     }
 
     // MARK: Moving VoiceOver

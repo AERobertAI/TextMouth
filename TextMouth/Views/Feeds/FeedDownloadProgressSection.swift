@@ -122,8 +122,13 @@ extension LibraryWindowView {
             then()
             return
         }
+        #if os(macOS)
+        let mayMove = VoiceOverLanding.shared.delayedMove(in: window)
+        #endif
         VoiceOverAnnouncer.afterSheetCloses {
-            VoiceOverLanding.shared.moveToMarkedElement(in: window)
+            #if os(macOS)
+            if mayMove() { VoiceOverLanding.shared.moveToMarkedElement(in: window) }
+            #endif
             VoiceOverAnnouncer.afterSheetCloses(then)
         }
     }

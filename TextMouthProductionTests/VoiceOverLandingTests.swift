@@ -131,6 +131,27 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertEqual(moves, [], "VoiceOver was moved after the listener pressed something")
     }
 
+    /// Neither a switched book nor a disappearing downloads section may reclaim the cursor.
+    func testDelayedMovesYieldToInputAndToNewArrivals() {
+        let place = Place()
+        defer { place.window.close() }
+        let landing = VoiceOverLanding.shared
+        let interrupted = landing.delayedMove(in: place.window)
+        landing.listenerActed(in: place.window)
+        XCTAssertFalse(interrupted())
+        let overtaken = landing.delayedMove(in: place.window)
+        landing.voiceOverLanded(on: place.other)
+        XCTAssertFalse(overtaken())
+        let replaced = landing.delayedMove(in: place.window)
+        let latest = landing.delayedMove(in: place.window)
+        XCTAssertFalse(replaced())
+        XCTAssertTrue(latest())
+        XCTAssertFalse(latest())
+        let covered = landing.delayedMove(in: place.window)
+        landing.sheetBegins(over: place.window)
+        XCTAssertFalse(covered())
+    }
+
     /// With VoiceOver off nothing is asked, and a marked control that is a view still takes the keyboard.
     func testWithoutVoiceOverOnlyTheKeyboardMoves() {
         VoiceOverLanding.voiceOverRuns = { false }

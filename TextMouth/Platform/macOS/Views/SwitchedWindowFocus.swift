@@ -35,9 +35,10 @@ enum SwitchedWindowFocus {
     /// Sees to the focus of `window`, which now shows a book that has loaded,
     /// once, `checkDelay` from now.
     static func place(in window: NSWindow) {
+        let mayMove = VoiceOverLanding.shared.delayedMove(in: window)
         let postsAtTheLoad = VoiceOverLanding.shared.arrivalCount(of: window)
         DispatchQueue.main.asyncAfter(deadline: .now() + checkDelay) { [weak window] in
-            guard let window, window.hasContentForVoiceOverFocus else { return }
+            guard mayMove(), let window else { return }
             guard shouldPlace(
                 postsAtTheLoad: postsAtTheLoad,
                 postsNow: VoiceOverLanding.shared.arrivalCount(of: window),
