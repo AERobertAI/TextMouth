@@ -155,6 +155,27 @@ final class PreferenceStoreTests: XCTestCase {
         XCTAssertEqual(mainThread, [true])
     }
 
+    /// The platform notification catches a change and a removal made past
+    /// StoredPreference while KVO is silent. Returning again reports nothing.
+    func testActivationRecoversMissedChangesOnce() throws {
+        let store = try silentStore().silent
+        let center = NotificationCenter()
+        let token = LaunchSeams.followActivation(in: center)
+        defer { center.removeObserver(token) }
+        store.set(true, forKey: "removed")
+        var heard: [String] = []
+        let observer = PreferenceObserver(keys: ["removed", "added", "absent"], in: store) { heard.append($0) }
+        defer { withExtendedLifetime(observer) {} }
+
+        store.removeObject(forKey: "removed")
+        store.set(true, forKey: "added")
+        XCTAssertEqual(heard, [])
+        center.post(name: PlatformApplication.didBecomeActiveNotification, object: nil)
+        XCTAssertEqual(heard, ["removed", "added"])
+        center.post(name: PlatformApplication.didBecomeActiveNotification, object: nil)
+        XCTAssertEqual(heard, ["removed", "added"])
+    }
+
     /// A change made on the main thread reaches the handler before the write
     /// returns, naming its key. Writing the same value again, and changing a
     /// key nobody observes, report nothing; removing a value is a change.
