@@ -464,6 +464,50 @@ final class StoreUpdateTests: XCTestCase {
         }
     }
 
+    /// A local save can come after the plan, while another device's
+    /// replacement is downloading. Neither replacement nor removal may
+    /// use the old plan. The next update keeps the save.
+    func testAnUpdateRechecksBothReplacementsAndRemovalsAfterDownloading() async throws {
+        for dropped in [false, true] {
+            let world = try await makeWorld()
+            if dropped {
+                // A stopped Remove Download left this file marked away.
+                var pointer = try XCTUnwrap(StoreFetch.pointer(in: world.second))
+                let index = try XCTUnwrap(pointer.files.firstIndex { $0.path == Name.book })
+                pointer.files[index].onThisDevice = false
+                try StoreFetch.write(pointer, in: world.second)
+            }
+            let next = try nextVersion(world) { package in
+                if dropped {
+                    try FileManager.default.removeItem(at: package.appendingPathComponent(Name.book))
+                } else {
+                    try self.write("Their edition", as: Name.book, in: package)
+                }
+                try self.write("New descriptions", as: Name.descriptions, in: package)
+            }
+            let local = world.second.appendingPathComponent(Name.book)
+            let saved = "Corrected on this Mac while waiting"
+            do {
+                _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false, mayReplace: {
+                    do {
+                        try Data(saved.utf8).write(to: local)
+                        return true
+                    } catch {
+                        XCTFail("Could not save the test edit: \(error)")
+                        return false
+                    }
+                })
+                XCTFail("A stale plan was applied")
+            } catch is StoreFetch.UpdateDeferred {}
+            XCTAssertEqual(text(of: Name.book, in: world.second), saved)
+            XCTAssertEqual(StoreFetch.pointer(in: world.second)?.manifest, world.manifest)
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: world.fetch.staging.path), [])
+            let retry = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+            XCTAssertTrue(retry.keptLocalChanges)
+            XCTAssertEqual(text(of: Name.book, in: world.second), saved)
+        }
+    }
+
     /// The ways a package can hold a version of the book's file that its pointer does not name: an earlier
     /// TextMouth gave a file it was removing the new version's digest, a placeholder's pointer lists no files,
     /// and a file came in just before the app stopped, so the pointer names the version before it.
