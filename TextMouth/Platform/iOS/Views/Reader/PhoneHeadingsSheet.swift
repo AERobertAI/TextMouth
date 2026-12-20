@@ -65,6 +65,7 @@ struct PhoneHeadingsSheet: View {
                     filters
                     headingRows
                 }
+                .modifier(ListRotor.headings(rows, heading: \.heading, target: Focus.heading, proxy: proxy))
                 .task {
                     rows = model.rows(for: reader)
                     if let target = model.initialFocusID(in: rows) {

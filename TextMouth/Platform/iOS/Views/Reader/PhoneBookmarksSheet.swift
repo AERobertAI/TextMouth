@@ -90,6 +90,7 @@ struct PhoneBookmarksSheet: View {
                         }
                     }
                 }
+                .modifier(ListRotor.bookmarks(model.rows, id: { Focus.bookmark($0.id) }, label: \.label, proxy: proxy))
                 .task {
                     // The bookmark nearest before the place, or, in an empty
                     // list, Add Bookmark, as on the Mac.

@@ -262,8 +262,7 @@ enum PhoneFeedRows {
 
     /// What the feeds on the Library screen at `location` hold, for a screen
     /// whose own subfolders are `subfolders` and whose books are `books`
-    /// (FR53). `bookCount` counts the books in a folder's tree, as a plain
-    /// folder's row says them.
+    /// (FR53). Folder counts and rotor labels are not needed here.
     static func gather(
         at location: LibraryLocation,
         subfolders: [BookFolder],
@@ -272,8 +271,7 @@ enum PhoneFeedRows {
         in library: LibraryViewModel,
         feedFolders: LibraryFeedFolders,
         wordsPerMinute: Double,
-        defaultAudioSpeed: Double,
-        bookCount: (BookFolder) -> Int
+        defaultAudioSpeed: Double
     ) -> Gathered {
         let center = feedFolders.center
         var gathered = Gathered()
@@ -281,7 +279,7 @@ enum PhoneFeedRows {
         // Only the Folders view shows folders: a feed's folder whose feed the
         // Feeds section lists is left out, its row standing for it.
         gathered.folders = location.view.kind == .folders
-            ? feedFolders.folderRows(subfolders, at: location, articles: articles, bookCount: bookCount).shown
+            ? feedFolders.folderRows(subfolders, at: location).shown
             : []
         for folder in gathered.folders {
             if let feedID = feedFolders.feedID(inFolder: folder.id) {

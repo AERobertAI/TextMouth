@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthParsers
 import TextMouthSearch
 
 /// The words of the phone's Search in Book sheet and of the button that opens
@@ -50,6 +51,8 @@ struct PhoneBookSearchSource: Sendable {
     let totalWordCount: Int
     /// The speed a text book's estimated times count at.
     let wordsPerMinute: Double
+    /// Snapshot of the reader's page markers, in the corpus's coordinates.
+    var pages: BookPages = .none
 
     /// Whether the book searched is a transcript, whose results have the
     /// exact time they are heard and move the audio to it.
@@ -74,8 +77,8 @@ struct PhoneBookSearchSource: Sendable {
     /// The row of `result`: the words VoiceOver and the screen give it. On the
     /// main actor, as the Mac's row view that says them is.
     @MainActor
-    func row(for result: BookSearchResult) -> PhoneBookSearchRow {
-        PhoneBookSearchRow(result: result, source: self)
+    func row(for result: BookSearchResult, displayMode: BookSearchView.DisplayMode = .percentage) -> PhoneBookSearchRow {
+        PhoneBookSearchRow(result: result, source: self, displayMode: displayMode)
     }
 }
 
@@ -92,7 +95,8 @@ extension PhoneBookSearchSource {
             corpus: corpus,
             totalCharacterCount: content.totalCharacterCount,
             totalWordCount: content.totalWordCount,
-            wordsPerMinute: reader.speechService.wordsPerMinute
+            wordsPerMinute: reader.speechService.wordsPerMinute,
+            pages: content.pages
         )
     }
 }
@@ -100,11 +104,8 @@ extension PhoneBookSearchSource {
 /// One result's row: what it shows and what VoiceOver and braille read, in
 /// the Mac's words and order (`SearchResultRow`).
 ///
-/// A text book's result says where its match is as a percent of the book, as
-/// the Mac's sheet does at its default; a transcript's says the exact time it
-/// is heard. The phone has no Display picker: the percent is the Mac's
-/// default, and a second control for a number most listeners read once is
-/// not worth a stop in the order.
+/// A text result gives its place in the selected mode. A transcript's
+/// result always gives the exact time it is heard.
 struct PhoneBookSearchRow: Identifiable, Equatable, Sendable {
     /// The result's own ID, stable across searches and refreshes, so
     /// VoiceOver's cursor stays on a row while results update.
@@ -124,14 +125,15 @@ struct PhoneBookSearchRow: Identifiable, Equatable, Sendable {
     /// The row of `result` in the book `source` describes. On the main actor,
     /// as the Mac's row view that says it is.
     @MainActor
-    init(result: BookSearchResult, source: PhoneBookSearchSource) {
-        // The Mac's own row says it, at its default display.
+    init(result: BookSearchResult, source: PhoneBookSearchSource, displayMode: BookSearchView.DisplayMode) {
+        // Both apps use the same position calculation and spoken words.
         let mac = SearchResultRow(
             result: result,
-            displayMode: .percentage,
+            displayMode: displayMode,
             totalCharacterCount: source.totalCharacterCount,
             totalWordCount: source.totalWordCount,
-            currentWPM: source.wordsPerMinute
+            currentWPM: source.wordsPerMinute,
+            pages: source.pages
         )
         id = result.id
         context = result.contextSnippet

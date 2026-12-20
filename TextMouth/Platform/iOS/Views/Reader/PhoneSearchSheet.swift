@@ -7,7 +7,7 @@ import TextMouthSearch
 /// search (`BookSearchModel`, `BookSearchEngine`).
 ///
 /// VoiceOver's order is the title, Back to Book, the field, the status line,
-/// Match Case, Use regular expression, the "Search results" heading, and the
+/// Match Case, Use regular expression, Display for text, "Search results", then the
 /// results in the order they lie in the book, the Mac's order. Each switch is
 /// one element that reads its name and whether it is on (DR01). Focus lands in the field a moment after the sheet opens,
 /// as it does in every sheet with one field. Each completed search says its
@@ -58,11 +58,14 @@ struct PhoneSearchSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                searchControls
-                if !model.results.isEmpty {
-                    resultRows
+            ScrollViewReader { proxy in
+                List {
+                    searchControls
+                    if !model.results.isEmpty {
+                        resultRows
+                    }
                 }
+                .modifier(ListRotor.searchResults(model.results, proxy: proxy))
             }
             // Scrolling the results puts the keyboard away, so it never
             // covers the rows being read or touched.
@@ -121,6 +124,8 @@ struct PhoneSearchSheet: View {
             Toggle(BookSearchWording.regexLabel, isOn: $model.useRegex)
                 .accessibilityHint(BookSearchWording.regexHint)
                 .phonePrimaryText()
+            // The choice sheet returns to this row with its new value.
+            BookSearchDisplayPicker(isTimed: source.isTranscript, pages: source.pages, selection: $model.displayMode)
         }
     }
 
@@ -131,7 +136,7 @@ struct PhoneSearchSheet: View {
     private var resultRows: some View {
         Section {
             ForEach(model.results) { result in
-                resultRow(source.row(for: result), result: result)
+                resultRow(source.row(for: result, displayMode: model.displayMode), result: result)
             }
         } header: {
             Text(BookSearchWording.resultsLabel)

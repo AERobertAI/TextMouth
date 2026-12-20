@@ -27,7 +27,7 @@ final class SearchUITests: TextMouthUITestCase {
         let elements = try waitForResults(in: app)
 
         assertOrder([
-            "Search in Book", "Back to Book", "Search text", "Match Case", "Use regular expression", "Search results",
+            "Search in Book", "Back to Book", "Search text", "Match Case", "Use regular expression", "Display", "Search results",
         ], in: elements)
         // Match Case is a switch, off until it is turned on (DR01).
         let matchCase = try XCTUnwrap(elements.first { $0.label == "Match Case" }, "No Match Case switch")
@@ -48,6 +48,35 @@ final class SearchUITests: TextMouthUITestCase {
         XCTAssertTrue(first.label.hasSuffix(" percent of book"), "The first result doesn't end with its place: \(first.label)")
         XCTAssertEqual(first.type, .button, "A result isn't a button")
         keepScreenshot(of: app, named: "Search in Book with results")
+    }
+
+    /// Reformat the same match in place. The chosen value and the result
+    /// both change only after the choice sheet has closed.
+    func testDisplayChangesThePlaceSpokenForTheSameResult() throws {
+        try requireSound("Typing a search")
+        // One form feed gives this text two pages and just one match.
+        let words = "Departure times are posted here.\u{000C}The Cheshire service calls at noon."
+        let path = try writeFileToSend(named: "Departures.txt", data: Data(words.utf8))
+        let app = try launchIntoTheReader(sendingBookAt: path)
+        _ = try openReaderSheet("Search in Book", titled: "Search in Book", waitingFor: "Back to Book", in: app)
+        try type(Self.word, intoFieldLabeled: Self.searchFieldLabel, in: app)
+        _ = try waitForResults(in: app)
+        let searchKey = app.keyboards.buttons["Search"]
+        if searchKey.exists { searchKey.tap() }
+        let display = app.buttons["Display"].firstMatch
+        XCTAssertEqual(display.value as? String, "Percentage")
+        for (mode, ending) in [("Time", " into book"), ("Page", "Page 2 of 2"), ("Percentage", " percent of book")] {
+            tap(display, until: app.navigationBars["Display"], in: app, what: "Display")
+            let choice = app.buttons[mode].firstMatch
+            guard choice.waitForExistence(timeout: Self.patience) else { return XCTFail("Missing \(mode)") }
+            choice.tap()
+            XCTAssertTrue(app.navigationBars["Display"].waitForNonExistence(timeout: Self.patience))
+            let result = app.buttons.matching(
+                NSPredicate(format: "label CONTAINS[c] %@ AND label ENDSWITH %@", Self.word, ending)
+            ).firstMatch
+            XCTAssertTrue(result.waitForExistence(timeout: Self.patience), "No result in \(mode)")
+            XCTAssertEqual(display.value as? String, mode)
+        }
     }
 
     /// With nothing searched for, the status line says to enter a term, and

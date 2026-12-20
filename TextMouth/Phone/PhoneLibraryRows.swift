@@ -132,6 +132,30 @@ final class PhoneLibraryRows: ObservableObject {
         )
     }
 
+    /// A search shows real folder buttons across the Library. Otherwise
+    /// use the Mac's rule for direct children, including feeds standing
+    /// for their folders. This runs only inside the Folders rotor.
+    func folderRotorEntries() -> [ListRotorEntry<PhoneRowID>] {
+        guard isSearching || location.view.kind == .folders else { return [] }
+        let folders = sections.first { $0.id == "folders" }?.rows ?? []
+        let feeds = sections.first { $0.id == "feeds" }?.rows ?? []
+        guard !feeds.isEmpty else {
+            return folders.map { ListRotorEntry(label: $0.label, id: $0.id) }
+        }
+
+        // A feed section can also list descendants. Intersect the direct
+        // children with the buttons in the list, even during a refresh.
+        let visible = Set(folders.map(\.id) + feeds.map(\.id))
+        let children = feedFolders.folderRows(
+            library.subfoldersOf(location.folderPath), at: location, articles: library.leadingArticles
+        ) { [library] in library.bookCount(inFolderTree: $0.fullPath) }
+        return children.rotorEntries.compactMap { entry in
+            let id: PhoneRowID = visible.contains(.folder(entry.id)) ? .folder(entry.id) : .feed(entry.id)
+            guard visible.contains(id) else { return nil }
+            return ListRotorEntry(label: entry.label, id: id)
+        }
+    }
+
     /// How many books and folders the search found, for what is said once
     /// typing stops.
     private(set) var searchCounts = (books: 0, folders: 0)
@@ -573,8 +597,7 @@ final class PhoneLibraryRows: ObservableObject {
             in: library,
             feedFolders: feedFolders,
             wordsPerMinute: wordsPerMinute(),
-            defaultAudioSpeed: defaultAudioSpeed(),
-            bookCount: { [library] in library.bookCount(inFolderTree: $0.fullPath) }
+            defaultAudioSpeed: defaultAudioSpeed()
         )
         contents.folders = contents.feeds.folders
         // A view that lists feeds alone has no books to list, nor a heading for them.
@@ -810,5 +833,24 @@ final class PhoneLibraryRows: ObservableObject {
             livePositions: library.livePositions,
             feedCount: contents.feeds.feeds.count
         ).summaryAccessibilityLabel
+    }
+}
+
+extension LibraryRotors {
+    /// Use the phone's displayed title and order, including downloaded
+    /// books inside a feed. An undownloaded episode has no book button.
+    static func phone(
+        _ rows: PhoneLibraryRows, target: @escaping (PhoneRowID) -> ID, prepare: @escaping (ID) -> Void = { _ in }
+    ) -> Self {
+        Self(prepare: prepare, books: {
+            rows.sections.flatMap { section in
+                section.rows.compactMap { row -> ListRotorEntry<ID>? in
+                    guard row.kind == .book else { return nil }
+                    return ListRotorEntry(label: row.title, id: target(row.id))
+                }
+            }
+        }, folders: {
+            rows.folderRotorEntries().map { ListRotorEntry(label: $0.label, id: target($0.id)) }
+        })
     }
 }
