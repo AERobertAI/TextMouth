@@ -296,14 +296,18 @@ final class VoiceOverLandingTests: XCTestCase {
         for landsOnTheField in [false, true] {
             let place = Place(marksControl: false)
             defer { place.window.close() }
-            let field = NSTextField(string: "")
+            let field = NSTextField(string: "quorum")
             let cell = try XCTUnwrap(field.cell)
             cell.setAccessibilityIdentifier(voiceOverFocusID)
             place.window.contentView?.addSubview(field)
             XCTAssertEqual(field.accessibilityIdentifier(), "", "The field answers for its cell now, so this test shows nothing")
 
             VoiceOverLanding.shared.markedElementAppeared(in: place.window)
-            XCTAssertNotNil(field.currentEditor(), "The field did not take the keyboard")
+            let editor = try XCTUnwrap(field.currentEditor(), "The field did not take the keyboard")
+            let caret = NSRange(location: 2, length: 0)
+            editor.selectedRange = caret
+            VoiceOverLanding.shared.markedElementAppeared(in: place.window)
+            XCTAssertEqual(field.currentEditor()?.selectedRange, caret, "The field took the keyboard again, and selected its text")
             if landsOnTheField { VoiceOverLanding.shared.voiceOverLanded(on: cell) }
             VoiceOverLanding.shared.voiceOverLanded(on: place.other)
             XCTAssertEqual(moves, landsOnTheField ? [] : [field], "The landing on the field: \(landsOnTheField)")

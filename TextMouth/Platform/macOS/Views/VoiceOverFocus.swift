@@ -353,7 +353,7 @@ final class VoiceOverLanding: NSObject {
         // Play changes only accessibility focus. In particular, leave the first responder of a
         // restored reader alone even when AppKit exposes the marked control as a view.
         if ask == nil, let field = Self.markedElement(in: window) as? NSView {
-            window.makeFirstResponder(field)
+            Self.giveKeyboard(to: field, in: window)
         }
         // Play too waits for VoiceOver's own landing. In B104's focus bench 305 of 305 requests made after it were
         // followed, and none of the 17 made before it. Asking through the focus state adds “1 updated item” to
@@ -538,10 +538,15 @@ final class VoiceOverLanding: NSObject {
     /// The app's own mover: the keyboard's focus, when the target is a view, and VoiceOver's, by telling it that the
     /// screen changed with the target in focus. Measured on macOS 27 by B104's focus bench: VoiceOver goes there.
     static func placeFocus(on target: Any, in window: NSWindow) {
-        if let view = target as? NSView {
-            window.makeFirstResponder(view)
-        }
-        AccessibilityNotification.ScreenChanged(NSAccessibility.unignoredDescendant(of: target) ?? target).post()
+        guard let view = target as? NSView else { return AccessibilityNotification.ScreenChanged(target).post() }
+        giveKeyboard(to: view, in: window)
+        // VoiceOver knows an AppKit control by its cell.
+        AccessibilityNotification.ScreenChanged(NSAccessibility.unignoredDescendant(of: view) ?? view).post()
+    }
+
+    /// Gives `view` the keyboard, except a field that has it: taking it again would select what was typed meanwhile.
+    private static func giveKeyboard(to view: NSView, in window: NSWindow) {
+        if (view as? NSControl)?.currentEditor() == nil { window.makeFirstResponder(view) }
     }
 
     // MARK: Elements
