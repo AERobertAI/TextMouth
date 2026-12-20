@@ -64,14 +64,15 @@ final class LibraryFeedItemEditTests: XCTestCase {
         XCTAssertTrue(FileImportService.isPackageContentName("Post 1.html"))
     }
 
-    /// The copies Edit Text kept and content.md, which may hold an edit,
+    /// The copies kept beside a save and content.md, which may hold an edit,
     /// stay in a kept package whatever the book's format, with the record,
     /// the content index, and the transcript, while the speech prepared from
     /// the file and the file itself go.
     func testTheTextAndTheCopiesEditTextKeptStayForEveryFormat() {
-        let copy = "content.md\(TextMouthPaths.keptTextCopyMarker)20261010T020000Z"
+        let files = ["content.md", "bookInfo.json", TextMouthPaths.contentIndexFileName, TextMouthPaths.transcriptFileName]
+        let copies = files.map { $0 + TextMouthPaths.keptTextCopyMarker + "20261010T020000Z" }
 
-        for name in [copy, "content.md", "bookInfo.json", TextMouthPaths.contentIndexFileName, TextMouthPaths.transcriptFileName] {
+        for name in files + copies {
             XCTAssertTrue(FeedItemPackage.staysWithoutTheFile(name), name)
         }
         for name in ["cachedAudio", "Corkboard 712 Released.html", "Episode One.m4a"] {

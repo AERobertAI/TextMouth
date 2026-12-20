@@ -49,6 +49,14 @@ package enum PackageFileNames {
             || name.hasPrefix(contentIndexFileName + keptTextCopyMarker)
     }
 
+    /// Whether `name`, an entry at the top of a package, is a copy kept
+    /// beside a later save of any of the book's files: its text, its
+    /// transcript, its record, or its index. The listener was told its name,
+    /// so it goes along when another package takes the place of this one.
+    package static func isKeptCopy(_ name: String) -> Bool {
+        isKeptTextCopy(name) || isKeptMetadataCopy(name) || name.hasPrefix(transcriptFileName + keptTextCopyMarker)
+    }
+
     /// Name of the transcript a cleanup replaced, kept beside it so Undo
     /// Cleanup can put it back (FR05, `TranscriptStore.cleanUp`).
     package static let transcriptBeforeCleanupFileName = transcriptFileName + ".before-cleanup"
@@ -150,8 +158,7 @@ package enum PackageFileNames {
             && name != cachedAudioFolderName
             && name != removedFromLibraryMarkerName
             && name != podcastChaptersFileName
-            && !isKeptTextCopy(name)
-            && !isKeptMetadataCopy(name)
+            && !isKeptCopy(name)
             && !isTranscriptFile(name)
             && !isPictureDescriptionsFile(name)
             && !isKindlePageFile(name)

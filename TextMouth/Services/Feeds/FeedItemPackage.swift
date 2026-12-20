@@ -68,8 +68,9 @@ enum FeedItemPackage {
     }
 
     /// Whether the package at `package` holds files of the listener's: a
-    /// transcript, a copy of one kept beside it, or a copy Edit Text kept of
-    /// an edited text, which may be the only copy of the edit. A podcast's
+    /// transcript, or a copy kept beside a later save
+    /// (`PackageFileNames.isKeptCopy(_:)`), which may be the only copy of an
+    /// edit. A podcast's
     /// own transcript the listener has not touched is not the listener's
     /// (FMT25): it came with the download and comes again with the next, so
     /// an automatic download that ages out unopened still leaves nothing
@@ -84,14 +85,14 @@ enum FeedItemPackage {
             if name == TextMouthPaths.transcriptFileName {
                 return !TranscriptStore.holdsUntouchedPodcastTranscript(in: package)
             }
-            return TextMouthPaths.isTranscriptFile(name) || TextMouthPaths.isKeptTextCopy(name)
+            return TextMouthPaths.isTranscriptFile(name) || PackageFileNames.isKeptCopy(name)
         }
     }
 
     /// Whether the entry named `name` at the top of a package stays there
     /// once the book's file goes, whatever the book's format: the record,
-    /// the content index, the transcript's files, the copies Edit Text kept
-    /// of an edited text, and content.md, which is an audiobook's transcript
+    /// the content index, the transcript's files, the copies kept beside a
+    /// later save, and content.md, which is an audiobook's transcript
     /// text and may hold an edit of an article's text made with Edit Text.
     /// Each may hold the only copy of something the listener made, so no
     /// rule of the engine removes it; only the listener's own Delete
@@ -100,7 +101,7 @@ enum FeedItemPackage {
     static func staysWithoutTheFile(_ name: String) -> Bool {
         name == TextMouthPaths.bookInfoFileName || name == TextMouthPaths.contentIndexFileName
             || name == TextMouthPaths.contentMarkdownFileName
-            || TextMouthPaths.isTranscriptFile(name) || TextMouthPaths.isKeptTextCopy(name)
+            || TextMouthPaths.isTranscriptFile(name) || PackageFileNames.isKeptCopy(name)
     }
 
     /// The names at the top of the package at `package`, listed without
@@ -436,7 +437,7 @@ extension FeedItemPackage {
     ///   everything it held.
     static func copyWhatANewDownloadKeeps(from kept: URL, to staged: URL) throws {
         for name in try listedEntryNames(of: kept)
-        where TextMouthPaths.isTranscriptFile(name) || TextMouthPaths.isKeptTextCopy(name) {
+        where TextMouthPaths.isTranscriptFile(name) || PackageFileNames.isKeptCopy(name) {
             try FileManager.default.copyItem(at: kept.appendingPathComponent(name), to: staged.appendingPathComponent(name))
         }
     }

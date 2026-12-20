@@ -334,8 +334,8 @@ final class DuplicateReplacementTests: XCTestCase {
 
     // MARK: - Preparing the New Copy's Package
 
-    /// The new copy's package moves into the old copy's folder, with the
-    /// copies Edit Text kept, and the old copy's edited text kept beside
+    /// The new copy's package moves into the old copy's folder, with every
+    /// copy kept beside a save, and the old copy's edited text kept beside
     /// the new text as one more copy, never laid over it. Undo puts the
     /// package back as its import published it.
     func testTheNewPackageMovesInWithTheEditKeptBesideTheNewText() throws {
@@ -346,6 +346,11 @@ final class DuplicateReplacementTests: XCTestCase {
         existing.editedText = EditedText(cacheDigest: FingerprintHasher.md5.digestOfData(edited), takenAt: Self.date)
         let earlierCopy = existing.tmbDirectory.appendingPathComponent("content.md.edited-20261001T000000Z")
         try Data("An older edit.".utf8).write(to: earlierCopy)
+        // A stopped operation keeps a copy of the transcript or the record too, beside a later save (B124).
+        let otherCopies = ["transcript.json.edited-20261001T000001Z", "bookInfo.json.edited-20261001T000002Z"]
+        for name in otherCopies {
+            try Data(name.utf8).write(to: existing.tmbDirectory.appendingPathComponent(name))
+        }
         let copy = try scene.importText(Self.oldWords, named: "Atlas of Tides", into: scene.imports)
         let published = try scene.imports.entries()
         let packageEntries = try entries(of: copy.tmbDirectory)
@@ -364,6 +369,11 @@ final class DuplicateReplacementTests: XCTestCase {
         XCTAssertFalse(preparation.keptTranscript)
         XCTAssertEqual(try Data(contentsOf: moved.appendingPathComponent("content.md")), newText, "the new text changed")
         XCTAssertEqual(try Data(contentsOf: moved.appendingPathComponent(earlierCopy.lastPathComponent)), Data("An older edit.".utf8))
+        for name in otherCopies {
+            XCTAssertEqual(
+                try? Data(contentsOf: moved.appendingPathComponent(name)), Data(name.utf8), "\(name) went with the old package"
+            )
+        }
         let kept = try XCTUnwrap(preparation.keptText)
         XCTAssertTrue(TextMouthPaths.isKeptTextCopy(kept.lastPathComponent), kept.lastPathComponent)
         XCTAssertEqual(try Data(contentsOf: kept), edited)
