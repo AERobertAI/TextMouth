@@ -20,6 +20,10 @@ struct ListRotor<ID: Hashable>: ViewModifier {
         content.accessibilityRotor(name) {
             ForEach(entries()) { entry in
                 AccessibilityRotorEntry(entry.label, id: entry.id) {
+                    #if os(iOS)
+                    // Scrolling to a rotor entry belongs to the listener, even before its landing.
+                    VoiceOverLanding.shared.listenerActed()
+                    #endif
                     prepare(entry.id)
                 }
             }

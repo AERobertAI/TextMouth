@@ -59,7 +59,7 @@ struct PhoneNewFromTextSheet: View {
                     captioned(TextInputWording.titleCaption) {
                         // On the field itself, not the caption's stack around it, which is no element of VoiceOver's.
                         field(named: MetadataEditorWording.titleField, text: $model.title)
-                            .accessibilityFocused($isTitleFocused)
+                            .openingControl($isTitleFocused)
                     }
                     captioned(TextInputWording.authorCaption) {
                         field(named: MetadataEditorWording.authorField, text: $model.author)
@@ -88,6 +88,7 @@ struct PhoneNewFromTextSheet: View {
             }
             // A drag of the form puts the keyboard away, so the rows under it can be reached by sight too.
             .scrollDismissesKeyboard(.interactively)
+            .voiceOverLands(on: $isTitleFocused)
             .navigationTitle(TextInputWording.windowTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -95,12 +96,7 @@ struct PhoneNewFromTextSheet: View {
             }
             // A reason that no longer applies is never read beside new input.
             .clearingFailure($model.failureMessage, whenChanged: model.text)
-            .task {
-                // A moment for the screen to finish sliding in, then VoiceOver goes to the Title field, the first.
-                try? await Task.sleep(for: .milliseconds(600))
-                guard !Task.isCancelled else { return }
-                isTitleFocused = true
-            }
+
             .alert(PhoneFileEditorWording.discardTitle, isPresented: $isAskingToDiscard) {
                 Button(AudioEditorWording.discardButton, role: .destructive, action: onCancel)
                 Button(PhoneAppWording.cancel, role: .cancel) {}

@@ -385,6 +385,8 @@ final class PhoneFileEditorHub: ObservableObject {
     /// Each editor that closes, for the screen under it to take VoiceOver's
     /// focus back: sheets and covers don't return it by themselves.
     let closed = PassthroughSubject<PhoneFileEditorClosing, Never>()
+    /// A nil model begins dismissal. The editor still covers the destination until onDismiss.
+    private var pendingClose: (closing: PhoneFileEditorClosing, words: String?)?
 
     /// Pauses the book that plays, and leaves it paused: nobody types while
     /// a book speaks, and an edit taken would start its speech again. Set
@@ -476,11 +478,16 @@ final class PhoneFileEditorHub: ObservableObject {
     /// hears of it, and `announcement` is said once the screen has gone.
     private func finished(_ model: PhoneFileEditorModel, origin: PhoneFileEditorOrigin, saying announcement: String?) {
         guard screen === model else { return }
+        pendingClose = (PhoneFileEditorClosing(kind: model.document.kind, origin: origin), announcement)
         screen = nil
-        closed.send(PhoneFileEditorClosing(kind: model.document.kind, origin: origin))
-        if let announcement {
-            announceAfterClosing(announcement)
-        }
+    }
+
+    /// The cover has gone. Only now can the opener identify its own window and start listening.
+    func screenDismissed() {
+        guard let pendingClose else { return }
+        self.pendingClose = nil
+        if screen == nil { closed.send(pendingClose.closing) }
+        if let words = pendingClose.words { announceAfterClosing(words) }
     }
 }
 

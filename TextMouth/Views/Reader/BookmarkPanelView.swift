@@ -119,7 +119,7 @@ struct BookmarkPanelView: View {
             .navigationTitle(viewModel.book.title)
             .onAppear {
                 rebuildRows()
-                requestFocus(Self.openingFocusTarget(for: viewModel), voiceOverDelay: Self.openingVoiceOverDelay)
+                requestFocus(Self.openingFocusTarget(for: viewModel))
             }
             .onChange(of: shown.value.bookmarks) { _, _ in
                 rebuildRows()
@@ -339,17 +339,8 @@ struct BookmarkPanelView: View {
     }
 
     /// Ask for keyboard focus and the VoiceOver cursor to move to `target`.
-    /// VoiceOver moves after `voiceOverDelay`: by default the short delay
-    /// for a panel already on screen; opening the panel passes a longer one.
-    private func requestFocus(
-        _ target: BookmarkPanelFocusTarget,
-        voiceOverDelay: TimeInterval = Self.restoringVoiceOverDelay
-    ) {
-        focusRequest = BookmarkPanelFocusRequest(
-            target: target,
-            voiceOverDelay: voiceOverDelay,
-            serial: focusRequest.serial + 1
-        )
+    private func requestFocus(_ target: BookmarkPanelFocusTarget) {
+        focusRequest = BookmarkPanelFocusRequest(target: target, serial: focusRequest.serial + 1)
     }
 
     // MARK: - Add Bookmark (Inline)
@@ -558,16 +549,6 @@ extension BookmarkPanelView {
 // MARK: - Operations
 
 extension BookmarkPanelView {
-    /// How long VoiceOver waits before moving into the panel when it opens:
-    /// the sheet must finish presenting first.
-    static let openingVoiceOverDelay: TimeInterval = 1.2
-
-    /// How long VoiceOver waits before moving after an add, edit, or delete.
-    /// The panel is already on screen, so this waits only for the redrawn
-    /// rows, and is short so that VoiceOver moves before the user is likely
-    /// to have moved on, rather than pulling them back afterwards.
-    static let restoringVoiceOverDelay: TimeInterval = 0.3
-
     /// How long keyboard focus waits before moving to a requested control:
     /// time for SwiftUI to draw it, and on opening for the sheet to present.
     static let keyboardFocusDelay: Duration = .milliseconds(150)
@@ -864,8 +845,6 @@ struct BookmarkRow: View {
 private struct BookmarkPanelFocusRequest: Equatable {
     /// The control to focus; nil until the panel makes its first request.
     var target: BookmarkPanelFocusTarget?
-    /// How long VoiceOver waits before moving to `target`.
-    var voiceOverDelay: TimeInterval = 0
     /// Numbers the requests, so that asking again for the control already
     /// asked for is still a new request.
     var serial = 0
@@ -887,7 +866,7 @@ private struct RequestedVoiceOverFocus: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .modifier(InitialVoiceOverFocusModifier(isTarget: isTarget, delay: request.voiceOverDelay))
+            .modifier(InitialVoiceOverFocusModifier(isTarget: isTarget))
             .id(isTarget ? request.serial : 0)
     }
 }

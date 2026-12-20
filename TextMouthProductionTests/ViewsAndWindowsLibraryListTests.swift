@@ -99,9 +99,10 @@ final class ViewsAndWindowsLibraryListTests: XCTestCase {
 
     // MARK: - Drawing Again
 
-    /// How long the Library list's own opening work waits: it asks VoiceOver to move to its first element
-    /// 1.2 seconds after it appears (`StandardVoiceOverFocus(delay: 1.2)` on the element
-    /// `LibraryFocusTarget.preferred` picks: here the time summary, as no book is the one last opened).
+    /// How long the Library list's own opening work is given. It was the 1.2 seconds after which the list asked
+    /// VoiceOver to move to its first element; since B104 that element's arrival begins a turn after it appears
+    /// (`InitialVoiceOverFocusModifier` on the element `LibraryFocusTarget.preferred` picks: here the time summary,
+    /// as no book is the one last opened), so the wait is longer than it needs to be.
     private static let listOwnDelay: TimeInterval = 1.2
 
     /// A change to one book in a 134-book folder in manual order draws the

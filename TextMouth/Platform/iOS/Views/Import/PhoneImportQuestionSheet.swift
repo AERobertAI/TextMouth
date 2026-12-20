@@ -61,7 +61,7 @@ struct PhoneImportQuestionSheet: View {
                 Section {
                     Text(question.message)
                         .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityFocused($isMessageFocused)
+                        .openingControl($isMessageFocused)
                 }
                 if question.suggestedFolderName != nil {
                     Section {
@@ -84,6 +84,7 @@ struct PhoneImportQuestionSheet: View {
                     }
                 }
             }
+            .voiceOverLands(on: $isMessageFocused, enabled: question.sendsVoiceOver, identity: question.decisionID)
             .navigationTitle(question.title)
             .navigationBarTitleDisplayMode(.inline)
         }
@@ -91,17 +92,11 @@ struct PhoneImportQuestionSheet: View {
         // A failure is for the name it was given: a new name clears it.
         .onChange(of: folderName) { failureMessage = nil }
         .task(id: question.decisionID) {
-            // A moment for the sheet to slide in, then VoiceOver reads the
-            // question itself rather than the sheet's first element, or,
-            // sent nowhere, has landed and hears the question announced
-            // after the element's own words.
-            try? await Task.sleep(for: .seconds(question.sendsVoiceOver ? 0.6 : VoiceOverAnnouncer.sheetOpeningDelay))
+            // A question that leaves focus to iOS still queues its own words.
+            guard !question.sendsVoiceOver else { return }
+            try? await Task.sleep(for: .seconds(VoiceOverAnnouncer.sheetOpeningDelay))
             guard !Task.isCancelled else { return }
-            if question.sendsVoiceOver {
-                isMessageFocused = true
-            } else {
-                VoiceOverAnnouncer.announce(question.message, priority: .low)
-            }
+            VoiceOverAnnouncer.announce(question.message, priority: .low)
         }
     }
 }

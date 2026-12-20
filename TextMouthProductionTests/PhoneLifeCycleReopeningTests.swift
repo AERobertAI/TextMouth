@@ -145,11 +145,9 @@ final class PhoneLifeCycleReopeningTests: XCTestCase {
         XCTAssertEqual(model.path, [])
     }
 
-    /// The words wait past the reader screen's first focus post, so they
-    /// follow Play rather than go first.
-    func testTheWordsWaitPastTheFirstFocusPost() {
-        XCTAssertGreaterThan(PhoneLifeCycle.wordsDelay, PhoneFocusPolicy.screenChangedDelay)
-        XCTAssertLessThan(PhoneLifeCycle.wordsDelay, PhoneFocusPolicy.layoutChangedDelay)
+    /// The reader no longer posts on a pair of fixed deadlines. The crash guard keeps its own wait.
+    func testCrashGuardKeepsItsSpeechDelay() {
+        XCTAssertEqual(PhoneLifeCycle.wordsDelay, 0.6)
     }
 
     // MARK: - Helpers

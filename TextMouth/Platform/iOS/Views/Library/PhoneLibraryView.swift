@@ -35,6 +35,20 @@ enum PhoneLibraryFocus: Hashable, Sendable {
     case transcriptionCard
     /// The Cancel button of the transcription card, which goes when its transcription ends.
     case transcriptionCardStop
+
+    /// Only UIKit's bar buttons need a direct request at dismissal. The other openers are list rows.
+    var isBarButton: Bool {
+        switch self {
+        case .settings, .newFolder, .sort, .moveSelection, .bookActions: return true
+        default: return false
+        }
+    }
+
+    /// The accessibility identifier of the bottom bar's button for this case, by which UIKit's view of it is found
+    /// when VoiceOver returns to it (`VoiceOverLanding.Target.barButton`).
+    var barIdentifier: String {
+        "library-bar-\(self)" // l10n: no (an identifier no person reads)
+    }
 }
 
 /// One iPhone Library screen (the iPhone interface spec, "The Library"): the
@@ -75,7 +89,7 @@ struct PhoneLibraryView: View {
     @State private var searchText = ""
     @State private var typing = PhoneTitleNavigation()
     @State private var typedRow: PhoneRowID?
-    @State private var pendingFocus: Task<Void, Never>?
+    @State private var pendingFocus: UUID?
     /// The sheet shown, if any.
     @State private var sheet: PhoneLibrarySheet?
     /// The control a sheet returns focus to when it closes.
@@ -350,7 +364,7 @@ struct PhoneLibraryView: View {
             } else if let first = rows.rowIDs.first {
                 requestFocus(.row(first))
             } else {
-                requestFocus(.settings)
+                returnToBar(.settings)
             }
         }
         .sheet(item: $sheet, onDismiss: { sheetClosed() }) { shown in
@@ -571,6 +585,7 @@ struct PhoneLibraryView: View {
             .accessibilityLabel(PhoneRowWording.settingsTitle)
             .accessibilityHint(PhoneRowWording.settingsHint)
             .accessibilityFocused($focus, equals: .settings)
+            .accessibilityIdentifier(PhoneLibraryFocus.settings.barIdentifier)
         } else if let target = rows.settingsTarget() {
             // A folder replaces the app's Settings button, keeping all four
             // icons in reach even at the largest text size.
@@ -582,6 +597,7 @@ struct PhoneLibraryView: View {
             .accessibilityLabel(target.accessibilityLabel)
             .accessibilityHint(target.accessibilityHint(for: rows.feedNoun))
             .accessibilityFocused($focus, equals: .settings)
+            .accessibilityIdentifier(PhoneLibraryFocus.settings.barIdentifier)
         }
         if rows.location.view.kind == .folders {
             Button {
@@ -591,6 +607,7 @@ struct PhoneLibraryView: View {
             }
             .accessibilityLabel(PhoneLibraryVocabulary.newFolderLabel)
             .accessibilityFocused($focus, equals: .newFolder)
+            .accessibilityIdentifier(PhoneLibraryFocus.newFolder.barIdentifier)
         }
         sortButton
         Button {
@@ -615,6 +632,7 @@ struct PhoneLibraryView: View {
         .accessibilityLabel(PhoneLibraryChoices.sortLabel(at: rows.location, sort: library.sortState(at: rows.location)))
         .accessibilityHint(PhoneRowWording.sortHint)
         .accessibilityFocused($focus, equals: .sort)
+        .accessibilityIdentifier(PhoneLibraryFocus.sort.barIdentifier)
     }
 
     /// A selection always asks, even with single-row confirmation off.
@@ -751,13 +769,15 @@ struct PhoneLibraryView: View {
     /// later, once the list has heard of the change; then what the sheet's
     /// choice says, after VoiceOver has settled (the Mac's `afterSheetDelay`).
     private func sheetClosed() {
-        // An export sheet that closed on a card gives focus to the card, and nothing else asks: one owner, one request.
+        // An export sheet that closed on a card gives focus to the card, and nothing else asks: one owner, one arrival.
         let landing = PhoneExportCardFocus.afterSheetClosed(cardAppeared: exportCardAppeared)
         exportCardAppeared = false
         // Edit Mode always returns to Book Actions, even for one book
         // whose spoken export carries on after Close.
         if landing == .card && sheetOpener != .bookActions {
             DispatchQueue.main.async { requestFocus(.exportCard) }
+        } else if let opener = sheetOpener, opener.isBarButton {
+            returnToBar(opener)
         } else if let opener = sheetOpener {
             let before = rowsWhenSheetOpened
             DispatchQueue.main.async {
@@ -946,10 +966,15 @@ struct PhoneLibraryView: View {
         }
     }
 
+    /// The direct onDismiss request brought VoiceOver to Sort 0.85 seconds sooner than waiting
+    /// for another turn (rounds 3–4). Using it for the other bar buttons is an extrapolation.
+    private func returnToBar(_ opener: PhoneLibraryFocus) {
+        VoiceOverLanding.shared.arrive(at: .barButton(marked: opener.barIdentifier, $focus, opener), immediately: true)
+    }
+
     /// Sends VoiceOver's focus to `target` by the list's one helper
-    /// (`PhoneListFocus`): scrolled into being, then asked for a moment later.
+    /// (`PhoneListFocus`): scrolled into being, then watched for a landing.
     private func requestFocus(_ target: PhoneLibraryFocus) {
-        guard let scroller else { return }
         PhoneListFocus.focus(target, proxy: scroller, state: $focus)
     }
 
@@ -1089,7 +1114,6 @@ struct PhoneLibraryView: View {
 
     /// Cancel any delayed focus before another screen, field or list takes over.
     private func endTyping() {
-        pendingFocus?.cancel()
         pendingFocus = nil
         typing = PhoneTitleNavigation()
         typedRow = nil
@@ -1104,7 +1128,6 @@ struct PhoneLibraryView: View {
                           selection: selection, articles: articles, rows: {
             PhoneTitleNavigation.rows(in: rows.sections, library: library, articles: articles)
         }) else { return false }
-        pendingFocus?.cancel()
         guard let id = typing.reached else {
             pendingFocus = nil
             typedRow = nil
@@ -1114,13 +1137,15 @@ struct PhoneLibraryView: View {
         typedRow = id
         let revision = rows.buildCount
         scroller?.scrollTo(PhoneLibraryFocus.row(id))
-        pendingFocus = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(PhoneListFocus.settleDelay))
-            guard !Task.isCancelled else { return }
-            pendingFocus = nil
-            guard libraryShortcuts.available(), revision == rows.buildCount, rows.contains(id), typedRow == id else { return }
-            focus = .row(id)
-        }
+        let request = UUID()
+        pendingFocus = request
+        PhoneListFocus.focus(choosing: {
+            guard pendingFocus == request, libraryShortcuts.available(), revision == rows.buildCount,
+                  rows.contains(id), typedRow == id else { return nil }
+            return PhoneLibraryFocus.row(id)
+        }, state: $focus, whenOver: {
+            if pendingFocus == request { pendingFocus = nil }
+        })
         return true
     }
 

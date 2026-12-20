@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Which element of the New Recording screen VoiceOver's focus is asked onto.
-private enum PhoneRecordElement: Hashable, Sendable {
+enum PhoneRecordElement: Hashable, Sendable {
     /// The Microphone row, where the screen opens, and where its list of
     /// microphones returns.
     case microphone
@@ -10,6 +10,11 @@ private enum PhoneRecordElement: Hashable, Sendable {
     /// One of the recordings left behind, by its file: the first is where a
     /// screen launch opened on them starts.
     case recovered(URL)
+
+    /// Only a launch recovering a take starts anywhere other than Microphone.
+    static func opening(_ recovered: URL?) -> Self {
+        recovered.map(Self.recovered) ?? .microphone
+    }
 }
 
 /// The iPhone's New Recording screen (FR53, phases R1 and R2), a sheet over
@@ -54,6 +59,8 @@ struct PhoneRecordSheet: View {
 
     /// Where VoiceOver's focus is asked to go.
     @AccessibilityFocusState private var focus: PhoneRecordElement?
+    @State private var openingRow = VoiceOverLandingRow()
+    private var openingFocus: PhoneRecordElement { .opening(model.recoveredTakeFocusedAtOpen) }
     /// Whether the list of microphones is showing.
     @State private var isChoosingMicrophone = false
     /// Whether the list of folders is showing.
@@ -125,14 +132,8 @@ struct PhoneRecordSheet: View {
                 } message: { question in
                     Text(question.explanation)
                 }
-                .task {
-                    // A moment for the sheet to finish sliding in, then
-                    // VoiceOver goes to the Microphone row, or, in a screen
-                    // launch opened on recordings left behind, to the first.
-                    try? await Task.sleep(for: .milliseconds(600))
-                    guard !Task.isCancelled else { return }
-                    focus = model.recoveredTakeFocusedAtOpen.map(PhoneRecordElement.recovered) ?? .microphone
-                }
+                .onAppear { proxy.scrollTo(openingFocus) }
+                .voiceOverLands(on: openingFocus, $focus, row: openingRow) { proxy.scrollTo(openingFocus) }
             }
         }
     }
@@ -147,6 +148,8 @@ struct PhoneRecordSheet: View {
             ForEach(model.recoveredTakes) { recovered in
                 recoveredRow(recovered)
                     .accessibilityFocused($focus, equals: .recovered(recovered.id))
+                    .voiceOverLandingRow(openingRow, isTarget: openingFocus == .recovered(recovered.id))
+                    .id(PhoneRecordElement.recovered(recovered.id))
             }
         } header: {
             Text(RecordingWording.recoveredHeading)
@@ -208,6 +211,7 @@ struct PhoneRecordSheet: View {
             .accessibilityValue(microphoneName)
             .accessibilityHint(RecordingWording.microphoneHint())
             .accessibilityFocused($focus, equals: .microphone)
+            .voiceOverLandingRow(openingRow, isTarget: openingFocus == .microphone)
             .id(PhoneRecordElement.microphone)
 
             TextField(RecordingWording.titleLabel, text: $model.title)

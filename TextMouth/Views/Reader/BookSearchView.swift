@@ -408,8 +408,7 @@ struct BookSearchView: View {
                     .focused($isSearchFieldFocused)
                     .accessibilityLabel(BookSearchWording.fieldLabel)
                     .accessibilityHint(isTimed ? BookSearchWording.transcriptFieldHint : BookSearchWording.fieldHint)
-                    .accessibilityIdentifier(voiceOverFocusID)
-                    .background(VoiceOverFocus(delay: 1.2))
+                    .modifier(InitialVoiceOverFocusModifier(isTarget: true))
 
                 // Plain text right after the field, which VoiceOver reads in
                 // place. Each completed search also announces it, so the

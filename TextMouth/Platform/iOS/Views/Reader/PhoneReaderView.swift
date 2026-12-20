@@ -96,8 +96,9 @@ struct PhoneReaderView: View {
             }
             // Once per arrival, never per book: the next book keeps the
             // screen, and focus stays where the listener put it.
+            .background(VoiceOverArrivalRunner(appeared: arrive).accessibilityHidden(true))
             .task {
-                await arrive()
+                await sayLoadingIfSlow()
             }
             // A transcription sheet, question, or file picker closing returns focus to Book Actions, which opened it (DR27),
             // whichever book the reader shows by then: sheets and alerts don't return focus by themselves.
@@ -119,7 +120,7 @@ struct PhoneReaderView: View {
             // One overlay for every book and none, so its identity never
             // changes; it watches the reader's prompt alone.
             .overlay {
-                PhoneUnlockOverlay(reader: session.reader)
+                PhoneUnlockOverlay(reader: session.reader, unlocked: { landOnPlay() })
             }
     }
 
@@ -131,8 +132,8 @@ struct PhoneReaderView: View {
         // While the book is got from the cloud its download view takes the place of all of it (FR43).
         PhoneReaderCloudGate(
             reader: session.reader,
-            // The download ended and the controls are there: focus goes to Play, once, as it does when a book opens.
-            contentArrived: { Task { await PhoneReaderArrival().run() } }
+            // The download ended and the controls are there: focus goes to Play, as it does when a book opens.
+            contentArrived: { landOnPlay() }
         ) { readerContent }
     }
 
@@ -142,10 +143,7 @@ struct PhoneReaderView: View {
         if let failure = loadFailure {
             ReaderLoadFailureView(message: failure)
                 .accessibilityFocused($failureFocused)
-                .task {
-                    try? await Task.sleep(for: .milliseconds(350))
-                    failureFocused = true
-                }
+                .task { PhoneListFocus.focus($failureFocused) }
         } else {
             ScrollView {
                 column
@@ -398,7 +396,7 @@ struct PhoneReaderView: View {
         let book = library.bookByID(reader.book.id) ?? reader.book
         switch command {
         case .goToSpokenPassage:
-            model.goToSpokenPassage()
+            model.goToSpokenPassage(afterMenu: VoiceOverLanding.shared.afterMenu)
         case .editAudio:
             AudioEditorLauncher.edit(book, in: library, from: nil)
         case .transcribe, .retranscribe, .deleteTranscript:
@@ -517,6 +515,11 @@ struct PhoneReaderView: View {
                 Task { @MainActor in
                     guard readerShortcuts.available(), session.reader === reader,
                           choice.isOffered(for: reader.book) else { return }
+                    // A shortcut has no menu to wait for.
+                    if choice == .goToSpokenPassage {
+                        model.goToSpokenPassage()
+                        return
+                    }
                     if choice == .moveToLibrary { keyboardOpener = PhoneShortcutReturn() }
                     await Self.perform(choice, in: reader, model: model)
                     // The download may have disappeared before presentation.
@@ -536,9 +539,10 @@ struct PhoneReaderView: View {
         switch shownText.move(focusIsInContent: inContent) {
         case .toControls:
             reader.formattedText?.focusWentElsewhere()
-            registry.requestFocus(on: .play, after: 0)
+            VoiceOverLanding.shared.arrive(at: .view { registry.view(for: .play) }, immediately: true)
         case .intoFormattedText: reader.formattedText?.focusLastOrSpokenBlock()
-        case .intoPlainText: registry.requestFocus(on: .bookContent, after: 0)
+        case .intoPlainText:
+            VoiceOverLanding.shared.arrive(at: .view { registry.view(for: .bookContent) }, immediately: true)
         case .sayHidden: VoiceOverAnnouncer.announce(BookContentWording.contentIsHidden)
         }
     }
@@ -643,7 +647,6 @@ struct PhoneReaderView: View {
                 selected: selected,
                 onChoose: { model.choose($0, direction: unitDirection) }
             )
-            .environment(\.systemFocusOnArrival, true)
         } else if let reader = session.reader {
             PhoneReaderSheetContent(
                 sheet: shown,
@@ -671,13 +674,12 @@ struct PhoneReaderView: View {
         returnFocus(to: PhoneReaderControl.focusTarget(returningTo: opener, timerRuns: timerRuns).focusKind)
     }
 
-    /// Returns focus to the control of `kind` after 0.35 seconds, by a layout
-    /// change with that control as its argument. Sheets and alerts don't
-    /// return focus by themselves. `unless` is asked then, and a true answer
-    /// leaves focus where it is, as does the listener's landing on any of the
-    /// reader's controls meanwhile (`PhoneFocusRequests`).
+    /// Returns VoiceOver to the control of `kind` once what was over the
+    /// reader has closed: asked only if VoiceOver comes back
+    /// elsewhere (`PhoneFocusRegistry.returnVoiceOver`). While `unless`
+    /// answers true, focus is left where it is.
     private func returnFocus(to kind: PhoneControlKind, unless skip: @escaping @MainActor () -> Bool = { false }) {
-        PhoneFocusRegistry.shared.requestFocus(on: kind, after: PhoneFocusPolicy.screenChangedDelay, unless: skip)
+        PhoneFocusRegistry.shared.returnVoiceOver(to: kind, unless: skip)
     }
 
     /// The Speech Stopped sheet went away: focus returns to Play (the spec,
@@ -722,24 +724,43 @@ struct PhoneReaderView: View {
 
     // MARK: - Arrival
 
-    /// A book opened: focus lands on Play by `PhoneFocusPolicy`, and the
-    /// title is said after it with low priority. A load that takes more than
-    /// 5 seconds says "Loading Moby-Dick" once, with low priority.
-    private func arrive() async {
+    /// The reader's screen has appeared: VoiceOver lands on Play
+    /// (`landOnPlay`), and the title is said after it with low priority.
+    private func arrive() {
         guard let snapshot = session.snapshot else { return }
-        // A book that is being downloaded has no Play to give focus to; the cloud view takes it, and the arrival runs when the
-        // controls come (`contentArrived`). A locked book's password panel, which can come at any moment of the arrival, holds
-        // it back too, and the arrival runs again once the book is unlocked (`PhoneUnlockOverlay`).
-        if session.reader?.cloudPhase == nil {
-            await PhoneReaderArrival().run(heldBack: { session.reader?.unlockPrompt != nil })
+        // Don't repeat a previous book's name over a new reader or the Library.
+        let sayTitle: @MainActor () -> Void = { [weak session] in
+            PhoneAnnouncer.sayResult(snapshot.title) {
+                session?.snapshot?.bookID == snapshot.bookID && session?.snapshot?.title == snapshot.title
+                    && PhoneAnnouncer.canHearReader(session?.reader)
+            }
         }
-        // Reopening announces its title only here. Don't repeat the
-        // previous book's name over a new reader or the Library.
-        guard !Task.isCancelled else { return }
-        PhoneAnnouncer.sayResult(snapshot.title) { [weak session] in
-            session?.snapshot?.bookID == snapshot.bookID && session?.snapshot?.title == snapshot.title
-                && PhoneAnnouncer.canHearReader(session?.reader)
+        // A book that is being downloaded has no Play to land on; the cloud view takes VoiceOver, and it lands on Play when the
+        // controls come (`contentArrived`). A locked book's password panel covers Play, with VoiceOver in its password field,
+        // and VoiceOver lands on Play once the book is unlocked (`PhoneUnlockOverlay`).
+        if let reader = session.reader, model.canLandOnPlay(for: reader) {
+            landOnPlay(onLanding: sayTitle)
+        } else {
+            sayTitle()
         }
+    }
+
+    /// Begins VoiceOver's arrival on Play (`VoiceOverLanding`): where the system lands it elsewhere, on Back or on Book
+    /// content, it is asked to move to Play. `onLanding` runs on confirmation or when VoiceOver is off.
+    private func landOnPlay(onLanding: (@MainActor () -> Void)? = nil) {
+        let model = model
+        guard let reader = model.reader, model.canLandOnPlay(for: reader) else { return }
+        // Resolve again for both requests. The same screen can now hold a different book.
+        VoiceOverLanding.shared.arrive(at: .view { [weak reader] in
+            guard let reader, model.canLandOnPlay(for: reader) else { return nil }
+            return PhoneFocusRegistry.shared.view(for: .play)
+        }, onLanding: onLanding)
+    }
+
+    /// A load that takes more than 5 seconds says "Loading Moby-Dick" once,
+    /// with low priority.
+    private func sayLoadingIfSlow() async {
+        guard let snapshot = session.snapshot else { return }
         guard session.snapshot?.isLoading == true, session.reader?.cloudPhase == nil else { return }
         try? await Task.sleep(for: .seconds(5))
         // Leaving the screen cancels this task, and `try?` swallows the
@@ -819,69 +840,13 @@ private extension View {
     }
 }
 
-/// Runs `PhoneFocusPolicy`'s arrival on the reader: `.screenChanged` with
-/// Play at 0.35 seconds, `.layoutChanged` with Play once at 1.2 seconds if
-/// focus has reached none of the reader's controls, and nothing after 3
-/// seconds or after focus has landed on one of them, which is the listener's.
-@MainActor
-private final class PhoneReaderArrival {
-    /// The rules, with the arrival's time.
-    private var policy = PhoneFocusPolicy(arrivedAt: ProcessInfo.processInfo.systemUptime)
-    /// The focus observer, while the arrival runs.
-    private var observer: NSObjectProtocol?
-
-    /// Runs the arrival to its end: at most 3 seconds. While `heldBack` says
-    /// a panel covers the reader (a locked book's password panel), nothing is
-    /// posted and the arrival ends: focus is the panel's.
-    func run(heldBack: @escaping @MainActor () -> Bool = { false }) async {
-        // Told on the main queue, then claims the main actor. Only the
-        // element's identity crosses, which is Sendable. The observer holds
-        // the arrival until the defer below removes it, as the run ends.
-        observer = NotificationCenter.default.addObserver(
-            forName: UIAccessibility.elementFocusedNotification, object: nil, queue: .main
-        ) { notification in
-            let landed = (notification.userInfo?[UIAccessibility.focusedElementUserInfoKey] as? NSObject)
-                .map(ObjectIdentifier.init)
-            MainActor.assumeIsolated {
-                self.landed(onElementWithID: landed)
-            }
-        }
-        defer {
-            if let observer { NotificationCenter.default.removeObserver(observer) }
-        }
-        while let next = policy.nextCheck {
-            let wait = max(0, next - ProcessInfo.processInfo.systemUptime)
-            try? await Task.sleep(for: .seconds(wait))
-            if Task.isCancelled { return }
-            if heldBack() {
-                policy.panelCoversReader()
-                continue
-            }
-            switch policy.action(at: ProcessInfo.processInfo.systemUptime) {
-            case .postScreenChanged?:
-                UIAccessibility.post(notification: .screenChanged, argument: PhoneFocusRegistry.shared.view(for: .play))
-            case .postLayoutChanged?:
-                UIAccessibility.post(notification: .layoutChanged, argument: PhoneFocusRegistry.shared.view(for: .play))
-            case nil:
-                break
-            }
-        }
-    }
-
-    /// VoiceOver's focus landed on the element with identity `id`: once on
-    /// any reader control, the arrival is over.
-    private func landed(onElementWithID id: ObjectIdentifier?) {
-        policy.focusLanded(on: PhoneFocusRegistry.shared.kind(ofElementWithID: id))
-    }
-}
-
 // MARK: - Protected Books
 
 /// The password panel over the phone's reader while its book is locked
 /// (FR41), and while it shows nothing beneath it is reachable by VoiceOver
 /// (a modal element). The reader's arrival holds back while it shows
-/// (`PhoneReaderArrival.run(heldBack:)`), and once the book is unlocked
-/// focus goes to Play, as when any book opens.
+/// (`PhoneReaderView.arrive`), and once the book is unlocked focus goes to
+/// Play, as when any book opens.
 ///
 /// It watches the reader's prompt alone (`PhoneUnlockPromptWatcher`), never
 /// the reader itself, as the cloud gate watches its phase
@@ -892,6 +857,8 @@ private final class PhoneReaderArrival {
 private struct PhoneUnlockOverlay: View {
     /// The open reader, or none.
     let reader: ReaderViewModel?
+    /// Restore the reader only after the password panel goes away.
+    let unlocked: @MainActor () -> Void
     /// Goes back to the library, as Back does.
     @Environment(\.dismiss) private var dismiss
     /// The reader's prompt, changing only when the prompt does.
@@ -917,7 +884,8 @@ private struct PhoneUnlockOverlay: View {
         // From a prompt to none: unlocked, and focus goes to Play. (Cancel
         // leaves the screen with the panel still up, so nothing runs then.)
         .onChange(of: watcher.hasPrompt) { was, has in
-            if was && !has { Task { await PhoneReaderArrival().run() } }
+            if has { VoiceOverLanding.shared.listenerActed() }
+            if was && !has { unlocked() }
         }
     }
 }
@@ -961,15 +929,14 @@ private final class PhoneUnlockPromptWatcher: ObservableObject {
 
 extension PhoneSleepTimerWatcher {
     /// The reader's watcher: VoiceOver's focus read and moved through the
-    /// focus registry, the move to Play coming after the moment a screen
-    /// change waits for.
+    /// focus registry, which asks for Play only if VoiceOver lands elsewhere.
     static func onTheReader() -> PhoneSleepTimerWatcher {
         PhoneSleepTimerWatcher(
             isFocusedOnTimer: {
                 PhoneFocusRegistry.shared.view(for: .sleepTimer)?.accessibilityElementIsFocused() == true
             },
             requestFocus: { kind, unless in
-                PhoneFocusRegistry.shared.requestFocus(on: kind, after: PhoneFocusPolicy.screenChangedDelay, unless: unless)
+                PhoneFocusRegistry.shared.returnVoiceOver(to: kind, unless: unless)
             }
         )
     }

@@ -14,7 +14,7 @@ import UniformTypeIdentifiers
 /// Convert to row and its options; the folder row; while an export runs, its
 /// progress; and what the last export did. Edit Mode leaves arrival to iOS.
 /// Otherwise focus lands on the first kind
-/// 0.35 seconds after the books are listed, as the Mac's dialog starts on its
+/// once the books are listed, as the Mac's dialog starts on its
 /// first checkbox, and returns to the row that opened a choice sheet or the
 /// folder picker when it closes. Focus on a row of the progress that goes as
 /// the export moves, the Stop row above all, goes to what takes its place.
@@ -123,6 +123,8 @@ struct PhoneExportSheet: View {
     @Environment(\.dismiss) private var dismiss
     /// Where VoiceOver's focus is asked to go.
     @AccessibilityFocusState private var focus: Focus?
+    /// A slow listing can finish after the sheet has appeared. Mount the arrival once its row exists.
+    @State private var openingFocus: Focus?
     /// Edit Mode leaves arrival to iOS, including in the choice sheets.
     @Environment(\.systemFocusOnArrival) private var systemFocus
     /// Whether the system's folder picker shows.
@@ -143,7 +145,7 @@ struct PhoneExportSheet: View {
     @State private var brailleChanges = 0
     /// The options row whose choices were last opened, which focus returns to when they close.
     @State private var choiceOpener: Focus?
-    /// Whether a move of focus off a row of the progress that went is waiting its 0.35 seconds: a change of the progress
+    /// Whether a move of focus off a row of the progress that went is waiting for a landing: a change of the progress
     /// meanwhile asks for no second move, since the one waiting picks its row as it fires.
     @State private var isMovingOffAGoneRow = false
 
@@ -297,7 +299,16 @@ struct PhoneExportSheet: View {
             if !session.letsGo(on: model) { model.screenClosed() }
             session.sheetClosed(model)
         }
-        .task { await arrive() }
+        .task {
+            await model.load()
+            guard !Task.isCancelled, !systemFocus, let first = model.choices.first?.kind else { return }
+            openingFocus = .kind(first)
+        }
+        .background {
+            if let openingFocus {
+                Color.clear.voiceOverLands(on: openingFocus, $focus)
+            }
+        }
     }
 
     // MARK: - The Bar
@@ -356,11 +367,13 @@ struct PhoneExportSheet: View {
     /// Otherwise focus on a row of the progress that has just gone, the Stop row above all, which the sheet itself sent
     /// focus to, moves to what took its place (`PhoneExportOffer.focusAfterProgressMoves`). `focus` still names the row
     /// here: the row goes from VoiceOver's view only once this update is drawn. The row it moves to is picked as the focus
-    /// moves, 0.35 seconds on (`PhoneExportOffer.progressRow(at:)`): a short file after the spoken audio can end the
+    /// moves, at most 0.35 seconds later (`PhoneExportOffer.progressRow(at:)`): a short file after the spoken audio can end the
     /// export within that wait, and the progress row with it.
     private func progressMoved(from old: ProgressShape, to new: ProgressShape) {
         if new.isMakingSpeech, !old.isMakingSpeech {
-            returnFocus(to: .stopRow) { PhoneAnnouncer.say(PhoneExportWording.canCloseNow) }
+            PhoneListFocus.focus(Focus.stopRow, state: $focus, onLanding: {
+                if model.goesOnWithoutItsSheet { PhoneAnnouncer.say(PhoneExportWording.canCloseNow) }
+            })
             return
         }
         guard !isMovingOffAGoneRow,
@@ -369,10 +382,10 @@ struct PhoneExportSheet: View {
               ) != nil
         else { return }
         isMovingOffAGoneRow = true
-        returnFocus(toWhicheverIs: {
-            isMovingOffAGoneRow = false
-            return PhoneExportOffer.progressRow(at: stage).map(Focus.init)
-        })
+        PhoneListFocus.focus(
+            choosing: { PhoneExportOffer.progressRow(at: stage).map(Focus.init) },
+            state: $focus, whenOver: { isMovingOffAGoneRow = false }
+        )
     }
 
     // MARK: - Share or Save
@@ -419,6 +432,7 @@ struct PhoneExportSheet: View {
                     .disabled(!choice.isAvailable || model.isExporting)
                     .accessibilityHint(model.hint(for: choice.kind))
                     .accessibilityFocused($focus, equals: .kind(choice.kind))
+                    .modifier(InitialVoiceOverFocusModifier(isTarget: openingFocus == .kind(choice.kind)))
                 if model.isChecked(choice.kind), !model.conversionChoices(for: choice.kind).isEmpty {
                     formatRow(for: choice.kind)
                 }
@@ -631,35 +645,9 @@ struct PhoneExportSheet: View {
 
     // MARK: - Focus
 
-    /// List the books. Outside Edit Mode, follow the Mac's first checkbox.
-    private func arrive() async {
-        await model.load()
-        guard !systemFocus, let first = model.choices.first?.kind else { return }
-        try? await Task.sleep(for: .seconds(PhoneFocusPolicy.screenChangedDelay))
-        guard !Task.isCancelled else { return }
-        focus = .kind(first)
-    }
-
-    /// Returns VoiceOver's focus to `target` once a sheet, a picker, or an
-    /// alert has closed, or the row it was on has gone, after 0.35 seconds, by
-    /// setting the focus state to nothing and then to the target, since setting
-    /// the value it holds does nothing; then runs `afterwards`, as an
-    /// announcement that is to follow what VoiceOver reads of the target.
-    private func returnFocus(to target: Focus, then afterwards: (@MainActor () -> Void)? = nil) {
-        returnFocus(toWhicheverIs: { target }, then: afterwards)
-    }
-
-    /// `returnFocus(to:then:)` for a target picked as the focus moves, when the wait is over: `target` gives it then, or
-    /// nil for none, and nothing moves.
-    private func returnFocus(toWhicheverIs target: @escaping @MainActor () -> Focus?, then afterwards: (@MainActor () -> Void)? = nil) {
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(PhoneFocusPolicy.screenChangedDelay))
-            guard let row = target() else { return }
-            focus = nil
-            await Task.yield()
-            focus = row
-            afterwards?()
-        }
+    /// A choice, share or folder picker closed.
+    private func returnFocus(to target: Focus) {
+        PhoneListFocus.focus(target, state: $focus)
     }
 }
 

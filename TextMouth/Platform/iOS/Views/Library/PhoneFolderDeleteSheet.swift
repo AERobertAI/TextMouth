@@ -34,7 +34,7 @@ struct PhoneFolderDeleteQuestion: View {
         Form {
             Section {
                 Text(wording?.choiceMessage ?? "")
-                    .accessibilityFocused($isQuestionFocused)
+                    .openingControl($isQuestionFocused)
             }
             Section {
                 Button(PhoneFolderVocabulary.moveContentsOut) {
@@ -45,6 +45,7 @@ struct PhoneFolderDeleteQuestion: View {
                 }
             }
         }
+        .voiceOverLands(on: $isQuestionFocused)
         .navigationTitle(model.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -73,18 +74,5 @@ struct PhoneFolderDeleteQuestion: View {
         } message: {
             Text(wording?.confirmationMessage(syncIsOn: SyncCenter.shared.status.isOn) ?? "")
         }
-        .task {
-            await focusQuestion()
-        }
-    }
-
-    /// Lands VoiceOver's focus on the question's text once the sheet has
-    /// settled (`PhoneListFocus.settleDelay`), so the question is heard
-    /// before its choices. It's the form's first row, always made.
-    private func focusQuestion() async {
-        try? await Task.sleep(for: .seconds(PhoneListFocus.settleDelay))
-        isQuestionFocused = false
-        await Task.yield()
-        isQuestionFocused = true
     }
 }

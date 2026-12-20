@@ -21,7 +21,8 @@ struct PhoneBookmarksSheet: View {
     /// The rows, in book order.
     @State private var model: PhoneBookmarksModel
     /// The place being read as the sheet opened, for its first focus.
-    @State private var openedAt: PhoneBookmarkPlace
+    @State private var openingFocus: Focus
+    @State private var openingRow = VoiceOverLandingRow()
     /// The Add or Edit sheet open over this one, if any.
     @State private var noteSheet: NoteSheet?
     /// The bookmark whose removal is being asked about, if any.
@@ -40,8 +41,9 @@ struct PhoneBookmarksSheet: View {
         self.reader = reader
         self.farewell = farewell
         self.noteJumped = noteJumped
-        _model = State(initialValue: PhoneBookmarksModel(reader: reader))
-        _openedAt = State(initialValue: PhoneBookmarkPlace(readingIn: reader))
+        let model = PhoneBookmarksModel(reader: reader)
+        _model = State(initialValue: model)
+        _openingFocus = State(initialValue: Focus(model.openingFocus(at: PhoneBookmarkPlace(readingIn: reader))))
     }
 
     /// What VoiceOver's focus can be asked to land on.
@@ -51,6 +53,11 @@ struct PhoneBookmarksSheet: View {
         /// A bookmark's row.
         case bookmark(UUID)
 
+        /// Only Add lives in UIKit's bar. Its identifier must survive the first bookmark's deletion.
+        var barIdentifier: String? {
+            self == .addButton ? PhoneBookmarksSheet.addIdentifier : nil
+        }
+
         /// The focus the Mac's rule names.
         init(_ target: BookmarkPanelFocusTarget) {
             switch target {
@@ -59,6 +66,8 @@ struct PhoneBookmarksSheet: View {
             }
         }
     }
+
+    nonisolated static let addIdentifier = "bookmarks-add" // l10n: no (accessibility identifier)
 
     /// The sheet open over this one: Add Bookmark, at the place taken as it
     /// opened, or Edit Note for a bookmark.
@@ -91,15 +100,9 @@ struct PhoneBookmarksSheet: View {
                     }
                 }
                 .modifier(ListRotor.bookmarks(model.rows, id: { Focus.bookmark($0.id) }, label: \.label, proxy: proxy))
-                .task {
-                    // The bookmark nearest before the place, or, in an empty
-                    // list, Add Bookmark, as on the Mac.
-                    switch Focus(model.openingFocus(at: openedAt)) {
-                    case .bookmark(let id):
-                        PhoneListFocus.focus(Focus.bookmark(id), proxy: proxy, state: $focus)
-                    case .addButton:
-                        moveFocus(to: .addButton)
-                    }
+                .onAppear { revealBookmark(with: proxy) }
+                .voiceOverLands(on: openingFocus, $focus, row: openingRow, barButton: openingFocus.barIdentifier) {
+                    revealBookmark(with: proxy)
                 }
                 .sheet(item: $noteSheet, onDismiss: { afterNoteSheet(proxy: proxy) }) { sheet in
                     noteSheetView(sheet)
@@ -120,6 +123,7 @@ struct PhoneBookmarksSheet: View {
                     }
                     .accessibilityHint(PhoneBookmarksVocabulary.addBookmarkHint)
                     .accessibilityFocused($focus, equals: .addButton)
+                    .accessibilityIdentifier(Self.addIdentifier)
                 }
             }
             .alert(
@@ -133,6 +137,11 @@ struct PhoneBookmarksSheet: View {
                 Text(bookmark.label)
             }
         }
+    }
+
+    /// The nearest preceding bookmark can be outside the initial viewport.
+    private func revealBookmark(with proxy: ScrollViewProxy) {
+        if case .bookmark = openingFocus { proxy.scrollTo(openingFocus, anchor: .center) }
     }
 
     // MARK: The removal question
@@ -189,6 +198,7 @@ struct PhoneBookmarksSheet: View {
             Button(BookmarkCommand.delete.title, role: .destructive) { askToDelete(row.bookmark) }
         }
         .accessibilityFocused($focus, equals: .bookmark(row.id))
+        .voiceOverLandingRow(openingRow, isTarget: openingFocus == .bookmark(row.id))
     }
 
     // MARK: What the rows do
@@ -221,17 +231,15 @@ struct PhoneBookmarksSheet: View {
         let target = Focus(model.focus(after: .delete(bookmark.id)))
         reader.removeBookmark(bookmark)
         model = PhoneBookmarksModel(reader: reader)
-        moveFocus(to: target)
+        returnFocus(to: target)
     }
 
-    /// Asks VoiceOver's focus to land on `target` a moment from now, once
-    /// the list has redrawn.
-    private func moveFocus(to target: Focus) {
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(PhoneFocusPolicy.screenChangedDelay))
-            focus = nil
-            await Task.yield()
-            focus = target
+    /// Cancellation and deletion can both leave only the Add button.
+    private func returnFocus(to target: Focus, proxy: ScrollViewProxy? = nil) {
+        if let identifier = target.barIdentifier {
+            PhoneListFocus.focusInBar(target, marked: identifier, state: $focus)
+        } else {
+            PhoneListFocus.focus(target, proxy: proxy, state: $focus)
         }
     }
 
@@ -289,13 +297,7 @@ struct PhoneBookmarksSheet: View {
     private func afterNoteSheet(proxy: ScrollViewProxy) {
         let target = focusAfterNoteSheet
         focusAfterNoteSheet = nil
-        if let target {
-            if case .bookmark = target {
-                PhoneListFocus.focus(target, proxy: proxy, state: $focus)
-            } else {
-                moveFocus(to: target)
-            }
-        }
+        if let target { returnFocus(to: target, proxy: proxy) }
         // A removed bookmark can no longer be announced as newly added.
         noteFarewell.sheetDidClose { [weak reader] in
             guard let reader, !reader.hasClosed, case .bookmark(let id) = target else { return false }
@@ -339,7 +341,7 @@ private struct PhoneBookmarkNoteSheet: View {
                     .submitLabel(.done)
                     .onSubmit(finish)
                     .focused($fieldHasKeyboard)
-                    .accessibilityFocused($fieldHasVoiceOver)
+                    .openingControl($fieldHasVoiceOver)
                     .accessibilityLabel(PhoneBookmarksVocabulary.noteLabel)
                     .accessibilityHint(hint ?? "")
                 Button(PhoneBookmarksVocabulary.cancel) {
@@ -348,16 +350,11 @@ private struct PhoneBookmarkNoteSheet: View {
                 }
                 Button(doneTitle, action: finish)
             }
+            .voiceOverLands(on: $fieldHasVoiceOver)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
-            .task {
-                note = startingNote
-                // A sheet with one field: focus lands in it, a moment after
-                // the sheet appears.
-                try? await Task.sleep(for: .seconds(PhoneFocusPolicy.screenChangedDelay))
-                fieldHasKeyboard = true
-                fieldHasVoiceOver = true
-            }
+            .onAppear { note = startingNote }
+            .background(VoiceOverArrivalRunner { fieldHasKeyboard = true }.accessibilityHidden(true))
         }
     }
 

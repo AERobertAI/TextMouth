@@ -38,6 +38,7 @@ extension PhoneLibraryView {
         .accessibilityLabel(bar.moveLabel)
         .accessibilityHint(bar.moveHint)
         .accessibilityFocused($focus, equals: .moveSelection)
+        .accessibilityIdentifier(PhoneLibraryFocus.moveSelection.barIdentifier)
         .disabled(bar.selected.isEmpty)
 
         Menu {
@@ -80,6 +81,7 @@ extension PhoneLibraryView {
         .accessibilityLabel(PhoneReaderWording.bookActions)
         .accessibilityValue(bar.count)
         .accessibilityFocused($focus, equals: .bookActions)
+        .accessibilityIdentifier(PhoneLibraryFocus.bookActions.barIdentifier)
     }
 
     /// Refuse a stale or unavailable selection before showing a sheet.

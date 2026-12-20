@@ -1779,7 +1779,6 @@ targets:
       - TextMouthProductionTests/PhoneExportOfferTests.swift
       - TextMouthProductionTests/PhoneExportQuestionTests.swift
       - TextMouthProductionTests/PhoneExportSpeechTests.swift
-      - TextMouthProductionTests/PhoneFocusRequestsTests.swift
       - TextMouthProductionTests/PhoneFolderSettingsTests.swift
       - TextMouthProductionTests/PhoneFolderVocabularyTests.swift
       - TextMouthProductionTests/PhoneGoToModelTests.swift
@@ -1908,6 +1907,7 @@ targets:
       - TextMouthProductionTests/TranscriptTestSupport.swift
       - TextMouthProductionTests/UnicodeCoordinateTests.swift
       - TextMouthProductionTests/ViewsAndWindowsCloudStatesTests.swift
+      - TextMouthProductionTests/VoiceOverArrivalTests.swift
       - TextMouthProductionTests/WordDocumentComparisonTests.swift
       - TextMouthModuleTests/WordDocumentLegacyComparisonTests.swift
       - TextMouthProductionTests/WordStartTests.swift

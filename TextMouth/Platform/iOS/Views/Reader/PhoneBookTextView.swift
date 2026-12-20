@@ -431,6 +431,8 @@ final class PhoneBookTextView: UITextView {
     /// the Mac's page or percent words. Returns false at either end, which
     /// is VoiceOver's boundary sound.
     override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
+        // VoiceOver can page without delivering any touches to the app.
+        VoiceOverLanding.shared.listenerActed()
         let forward: Bool
         switch direction {
         case .down, .next: forward = true
@@ -495,6 +497,8 @@ final class PhoneBookTextView: UITextView {
               let start = position(from: beginningOfDocument, offset: found.lowerBound),
               let end = position(from: beginningOfDocument, offset: found.upperBound),
               let range = textRange(from: start, to: end) else { return nil }
+        // Moving inside the same text element need not generate a focus notification.
+        VoiceOverLanding.shared.listenerActed()
         rotorSentence = found.lowerBound
         return UIAccessibilityCustomRotorItemResult(targetElement: self, targetRange: range)
     }

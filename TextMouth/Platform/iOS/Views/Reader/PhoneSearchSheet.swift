@@ -70,6 +70,7 @@ struct PhoneSearchSheet: View {
             // Scrolling the results puts the keyboard away, so it never
             // covers the rows being read or touched.
             .scrollDismissesKeyboard(.immediately)
+            .voiceOverLands(on: $fieldHasVoiceOver)
             .navigationTitle(PhoneBookSearchVocabulary.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -77,16 +78,8 @@ struct PhoneSearchSheet: View {
                     dismiss()
                 }
             }
-            .task {
-                // A sheet with one field: focus lands in it, a moment after
-                // the sheet appears, unless the listener has moved first
-                // (the request holds a ticket, as the reader's returns do).
-                let ticket = PhoneFocusRegistry.shared.beginRequest()
-                try? await Task.sleep(for: .seconds(PhoneFocusPolicy.screenChangedDelay))
-                guard PhoneFocusRegistry.shared.claimRequest(ticket) else { return }
-                fieldHasKeyboard = true
-                fieldHasVoiceOver = true
-            }
+            // Keyboard focus still follows presentation even when VoiceOver is off.
+            .background(VoiceOverArrivalRunner { fieldHasKeyboard = true }.accessibilityHidden(true))
             // Closing the sheet stops its search, so nothing is said after
             // it is gone.
             .onDisappear { model.cancelSearch() }
@@ -103,7 +96,7 @@ struct PhoneSearchSheet: View {
         Section {
             TextField(BookSearchWording.fieldLabel, text: $model.query)
                 .focused($fieldHasKeyboard)
-                .accessibilityFocused($fieldHasVoiceOver)
+                .openingControl($fieldHasVoiceOver)
                 .accessibilityLabel(BookSearchWording.fieldLabel)
                 .accessibilityHint(source.isTranscript ? BookSearchWording.transcriptFieldHint : BookSearchWording.fieldHint)
                 .submitLabel(.search)

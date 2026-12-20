@@ -51,7 +51,7 @@ struct PhoneSpeechRefusalSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
-            .accessibilityFocused($headingFocused)
+            .openingControl($headingFocused)
 
             // Every line of the report, as Copy Details copies it.
             ReadOnlyTextArea(text: report.text, label: SpeechRefusalWording.detailsLabel)
@@ -62,6 +62,7 @@ struct PhoneSpeechRefusalSheet: View {
             }
             .accessibilityHint(SpeechRefusalWording.copyHint)
         }
+        .voiceOverLands(on: $headingFocused)
         .padding()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -69,11 +70,6 @@ struct PhoneSpeechRefusalSheet: View {
                 reader.closeSpeechRefusalReport()
             }
         }
-        // VoiceOver moves to the heading once the sheet has come up, so the
-        // sheet says at once why it is there.
-        .task {
-            try? await Task.sleep(for: .seconds(PhoneFocusPolicy.screenChangedDelay))
-            headingFocused = true
-        }
+
     }
 }

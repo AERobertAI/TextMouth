@@ -76,6 +76,12 @@ struct PhoneLibrarySearchView: View {
             // covers the rows being read or touched.
             .scrollDismissesKeyboard(.immediately)
             .modifier(LibrarySearchRotors(sections: sections))
+            .voiceOverLands(on: model.query.isEmpty ? PhoneLibrarySearchElement.field : nil, $focus)
+            .background(VoiceOverArrivalRunner {
+                if model.query.isEmpty, focus == nil || focus == PhoneLibrarySearchElement.field {
+                    fieldHasKeyboard = true
+                }
+            }.accessibilityHidden(true))
             .onAppear {
                 scroller = proxy
                 arrive()
@@ -145,6 +151,7 @@ struct PhoneLibrarySearchView: View {
             TextField(model.fieldPrompt, text: $model.query)
                 .focused($fieldHasKeyboard)
                 .accessibilityFocused($focus, equals: PhoneLibrarySearchElement.field)
+                .accessibilityIdentifier(voiceOverFocusID)
                 .accessibilityLabel(LibrarySearchWording.fieldLabel)
                 .accessibilityHint(model.fieldHint)
                 .submitLabel(.search)
@@ -276,28 +283,12 @@ struct PhoneLibrarySearchView: View {
         model.screenOpened()
         guard hasAppeared else {
             hasAppeared = true
-            if model.query.isEmpty {
-                focusField()
-            }
             return
         }
         guard let left = rowLeft else { return }
         rowLeft = nil
         if let row = PhoneListFocus.row(left, in: PhoneLibrarySearchRows.ids(in: model.sections), fallback: nil) {
             requestFocus(row)
-        }
-    }
-
-    /// Puts the keyboard and VoiceOver's focus in the field a moment after
-    /// the screen appears (`PhoneFocusPolicy.screenChangedDelay`, since a
-    /// request made at once is lost to the screen's arrival), unless the
-    /// listener has already moved to one of the screen's elements.
-    private func focusField() {
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(PhoneFocusPolicy.screenChangedDelay))
-            guard focus == nil else { return }
-            fieldHasKeyboard = true
-            focus = PhoneLibrarySearchElement.field
         }
     }
 

@@ -167,6 +167,13 @@ final class PhoneReaderModel {
         currentReader()
     }
 
+    /// A late unlock prompt covers the controls without presenting another window.
+    /// A failed load replaces Play, and its error must keep its own arrival.
+    func canLandOnPlay(for book: ReaderViewModel) -> Bool {
+        reader === book && !book.hasClosed && book.cloudPhase == nil && book.unlockPrompt == nil
+            && (book.isLoading || book.loadErrorMessage == nil)
+    }
+
     /// Everything the controls say now, or nil with no book open. Built once
     /// per turn of the main queue.
     var state: PhoneReaderState? {
@@ -671,15 +678,11 @@ final class PhoneReaderModel {
     /// command (`ReaderViewModel.goToSpokenPassage()`), and whatever it says
     /// said a moment later.
     ///
-    /// The command asks VoiceOver to come to the text, by a layout change,
-    /// and a request made while the menu closes is lost to the system's own
-    /// return of focus to the menu's button, as one made while a sheet
-    /// closes is (`PhoneFocusRequests`); so it runs after the same 0.35
-    /// seconds (`PhoneFocusPolicy.screenChangedDelay`), and only if the
-    /// screen still shows the book it was chosen for.
-    func goToSpokenPassage() {
+    /// A menu closing can undo a request for the text. Wait for its landing, and check the book
+    /// again before changing the page. The page owns the request and its retry.
+    func goToSpokenPassage(afterMenu: (@escaping @MainActor @Sendable () -> Void) -> Void = { $0() }) {
         guard let chosenFor = reader else { return }
-        schedule(PhoneFocusPolicy.screenChangedDelay) { [weak self] in
+        afterMenu { [weak self] in
             guard let self, self.reader === chosenFor else { return }
             self.answer { $0.goToSpokenPassage() }
         }

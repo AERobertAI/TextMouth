@@ -31,14 +31,10 @@ struct ReadOnlyTextArea: UIViewRepresentable {
         textView.isAccessibilityElement = true
         textView.accessibilityLabel = label
         if takesFocus {
-            // The Mac makes the text view the first responder once it is in
-            // its window, after the sheet's own animation. iOS has no
-            // first-responder focus for VoiceOver, so the equivalent is a
-            // screen-changed notification naming the text view, posted with
-            // the same 0.2 second delay and a weak reference.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak textView] in
+            // Once attached, let the system try its own landing first.
+            DispatchQueue.main.async { [weak textView] in
                 guard let textView, textView.window != nil else { return }
-                UIAccessibility.post(notification: .screenChanged, argument: textView)
+                VoiceOverLanding.shared.arrive(at: .view { [weak textView] in textView }, waitForLanding: true)
             }
         }
         return textView

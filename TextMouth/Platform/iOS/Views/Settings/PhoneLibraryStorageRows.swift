@@ -29,7 +29,7 @@ struct PhoneLibraryStatistics: View {
         if let bin = library.recentlyDeleted {
             PhoneRecentlyDeletedButton(bin: bin, alwaysShown: true) { showsDeleted = true }
                 .accessibilityFocused($onDeleted)
-                .sheet(isPresented: $showsDeleted, onDismiss: { onDeleted = true }) {
+                .sheet(isPresented: $showsDeleted, onDismiss: { PhoneListFocus.focus($onDeleted) }) {
                     PhoneRecentlyDeleted(library: library, bin: bin)
                 }
         }
@@ -122,7 +122,9 @@ struct PhoneLibraryMaintenance: View {
         }
         // The progress goes as the work ends, and focus left on it would go nowhere.
         .onChange(of: extraction.isExtracting) { _, isExtracting in
-            if !isExtracting, focus == .progress { returnFocus(to: .redoExtraction) }
+            if !isExtracting, focus == .progress {
+                PhoneListFocus.focus(Target.redoExtraction, state: $focus)
+            }
         }
     }
 

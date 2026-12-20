@@ -254,9 +254,6 @@ extension View {
         _ focus: FocusState<Target?>.Binding
     ) -> some View {
         focused(focus, equals: target)
-            .modifier(InitialVoiceOverFocusModifier(
-                isTarget: first == target,
-                delay: TranscriptionSheet.voiceOverFocusDelay
-            ))
+            .modifier(InitialVoiceOverFocusModifier(isTarget: first == target))
     }
 }

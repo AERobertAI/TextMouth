@@ -24,6 +24,20 @@ final class PhoneReaderModelTests: XCTestCase {
     /// What the model's Speak Info said, oldest first (FR86).
     private var infoSaid: [String] = []
 
+    /// Play must never take a late retry away from a password, a failure, or another book.
+    func testPlayArrivalBelongsToTheUncoveredReaderOnly() {
+        let (model, reader) = makeModel()
+        XCTAssertTrue(model.canLandOnPlay(for: reader))
+        XCTAssertFalse(model.canLandOnPlay(for: makeReader()))
+        reader.unlockPrompt = UnlockPromptState()
+        XCTAssertFalse(model.canLandOnPlay(for: reader))
+        reader.unlockPrompt = nil
+        XCTAssertTrue(model.canLandOnPlay(for: reader))
+        reader.content = nil
+        reader.errorMessage = "Could not open book."
+        XCTAssertFalse(model.canLandOnPlay(for: reader))
+    }
+
     // MARK: - Moving While Paused
 
     /// Adjusting Play by sentence while paused moves to the next sentence,
@@ -540,8 +554,8 @@ final class PhoneReaderModelTests: XCTestCase {
                 model.goToSpokenPassage()
 
                 XCTAssertEqual(posted.map(\.message), ["Go to Spoken Passage works in formatted text."], "\(format) \(mode)")
-                // The menu's closing first, then the answer's own moment.
-                XCTAssertEqual(delays, [PhoneFocusPolicy.screenChangedDelay, PhoneAnnouncer.delay])
+                // A keyboard shortcut has no menu. Only the answer has a timed delay.
+                XCTAssertEqual(delays, [PhoneAnnouncer.delay])
                 XCTAssertEqual(reader.currentChapterIndex, 0)
                 XCTAssertEqual(reader.currentCharacterOffset, 0)
             }
@@ -549,7 +563,7 @@ final class PhoneReaderModelTests: XCTestCase {
     }
 
     /// Go to Spoken Passage waits for the Book Actions menu to close
-    /// (`PhoneFocusPolicy.screenChangedDelay`), since its request for
+    /// (a landing, not a timed command), since its request for
     /// VoiceOver's focus would be lost to the menu's own return of focus;
     /// meanwhile nothing happens, and a book left in that moment is not
     /// answered for. (Run at once, as built, the request went while the menu
@@ -585,24 +599,24 @@ final class PhoneReaderModelTests: XCTestCase {
             }
         )
 
-        model.goToSpokenPassage()
-        XCTAssertEqual(delays, [PhoneFocusPolicy.screenChangedDelay])
+        model.goToSpokenPassage { stage.waiting.append($0) }
+        XCTAssertEqual(delays, [])
         XCTAssertEqual(posted, [], "the command ran while the menu closed")
 
         // The menu closed, the book still on the screen: the command runs,
         // and says, a moment later, where it works.
         stage.runNext()
-        XCTAssertEqual(delays, [PhoneFocusPolicy.screenChangedDelay, PhoneAnnouncer.delay])
+        XCTAssertEqual(delays, [PhoneAnnouncer.delay])
         stage.runNext()
         XCTAssertEqual(posted.map(\.message), ["Go to Spoken Passage works in formatted text."])
 
         // Chosen, then the book left before the menu had closed.
         posted = []
         delays = []
-        model.goToSpokenPassage()
+        model.goToSpokenPassage { stage.waiting.append($0) }
         stage.onScreen = makeReader()
         stage.runNext()
-        XCTAssertEqual(delays, [PhoneFocusPolicy.screenChangedDelay], "the next book was answered for")
+        XCTAssertEqual(delays, [], "the next book was answered for")
         XCTAssertEqual(posted, [])
         XCTAssertTrue(stage.waiting.isEmpty)
     }

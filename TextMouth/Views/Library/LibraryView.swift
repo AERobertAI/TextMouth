@@ -477,8 +477,7 @@ struct LibraryView: View {
                     defaultAudioSpeed: settingsViewModel.defaultAudioSpeed,
                     booksInCloud: cloudStates.countInTheCloud(allBooks),
                     booksKept: cloudStates.countKept(allBooks, in: keptBooks),
-                    focusIdentifier: focusTarget == .timeSummary ? voiceOverFocusID : nil,
-                    shouldTriggerFocus: focusTarget == .timeSummary,
+                    takesFirstVoiceOverFocus: focusTarget == .timeSummary,
                     livePositions: libraryViewModel.livePositions,
                     feedSummary: summary,
                     feedCount: summary == nil ? LibraryFeedsSectionRows.feeds(at: location, center: feedFolders.center).count : 0
@@ -1092,8 +1091,7 @@ struct LibraryView: View {
                 for: lastBook, wpm: settingsViewModel.wordsPerMinute, defaultAudioSpeed: settingsViewModel.defaultAudioSpeed
             ))
             .accessibilityHint(LibraryListWording.continueHint)
-            .accessibilityIdentifier(voiceOverFocusID)
-            .background(StandardVoiceOverFocus(delay: 1.2))
+            .modifier(InitialVoiceOverFocusModifier(isTarget: true))
         }
     }
 
@@ -2154,23 +2152,7 @@ struct LibraryView: View {
         }
         .accessibilityLabel(AddToLibraryWording.buttonLabel)
         .accessibilityHint(AddToLibraryWording.buttonHint)
-        .modifier(LibraryFocusTargetModifier(
-            isEnabled: focusTarget == .importButton
-        ))
-    }
-
-    private struct LibraryFocusTargetModifier: ViewModifier {
-        let isEnabled: Bool
-
-        func body(content: Content) -> some View {
-            if isEnabled {
-                content
-                    .accessibilityIdentifier(voiceOverFocusID)
-                    .background(StandardVoiceOverFocus(delay: 1.2))
-            } else {
-                content
-            }
-        }
+        .modifier(InitialVoiceOverFocusModifier(isTarget: focusTarget == .importButton))
     }
 
     /// Move the currently selected book up or down in the order the list

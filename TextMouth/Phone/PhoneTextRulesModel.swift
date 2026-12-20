@@ -88,8 +88,7 @@ enum PhoneTextRulesModel {
     /// (`VoiceOverAnnouncer.afterSheetCloses`), and queued behind VoiceOver's
     /// own speech (`PhoneAnnouncer.say`, iOS's low priority).
     ///
-    /// Focus is asked back to a control a moment after the close
-    /// (`PhoneListFocus.settleDelay`), and VoiceOver then reads that
+    /// On return, VoiceOver may land by itself or be asked back to the
     /// control. Words posted at the ordinary priority are "interruptible if
     /// a new speech utterance is started" (Apple's
     /// `UIAccessibilityConstants.h`), so that reading would cut them off;
