@@ -53,17 +53,9 @@ What iOS adds:
   windows. The scene's delegate is named in code, by TextMouthAppDelegate, so
   the manifest names no configuration. project.yml leaves out Xcode's
   generated manifest, which would allow several scenes.
-- The declarations of the two kinds of transcript Attach Transcript… asks the
-  Files app's picker for (`IOS_ONLY_DECLARATIONS`, DR27): WebVTT's
-  `org.w3.webvtt`, which macOS declares itself (measured on macOS 27.2), and
-  SubRip's, which no system declares, so the app declares it as
-  `com.textmouth.subrip`. The Mac's open panel takes the type it makes up from
-  the extension alone (a `dyn.` type), and the Mac is left so; the iPhone's
-  picker runs in another process and offers a file by its declared type, so the
-  iPhone declares both rather than trust a made-up one. Each conforms to
-  `public.text`, as macOS's WebVTT type does, so neither is offered by Open
-  Book…, which asks for plain text, and no document type names them, so "Open
-  in TextMouth" offers no transcript: a transcript is attached to its book.
+- The Files picker needs a declaration of WebVTT (DR27), which macOS
+  provides itself. Both apps declare SubRip and name both caption types
+  in their document types for Open In (DR24, DR25).
 
 Everything else is the Mac's, including the Kindle MOBI type (whose list names
 .azw3 since 0.4.2, as the Mac's own does) and the KFX type, the network
@@ -118,12 +110,6 @@ IOS_ONLY_DECLARATIONS = [
         "UTTypeDescription": "WebVTT Transcript",
         "UTTypeConformsTo": ["public.text"],
         "UTTypeTagSpecification": {"public.filename-extension": ["vtt"], "public.mime-type": ["text/vtt"]},
-    },
-    {
-        "UTTypeIdentifier": "com.textmouth.subrip",
-        "UTTypeDescription": "SubRip Transcript",
-        "UTTypeConformsTo": ["public.text"],
-        "UTTypeTagSpecification": {"public.filename-extension": ["srt"], "public.mime-type": ["application/x-subrip"]},
     },
 ]
 

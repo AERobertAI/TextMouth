@@ -3443,7 +3443,7 @@ enum FileImportService {
 
     /// Supported UTTypes for file import dialogs
     static var supportedTypes: [UTType] {
-        var types: [UTType] = [.plainText, .html]
+        var types: [UTType] = [.plainText, .html] + TranscriptAttachments.fileTypes
         if let epub = UTType("org.idpf.epub-container") {
             types.append(epub)
         }
