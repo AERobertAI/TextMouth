@@ -19,34 +19,16 @@ import XCTest
 @MainActor
 final class FileEditorUITests: TextMouthUITestCase {
     /// The command's name in Book Actions, in English.
-    private static let editText = "Edit Text…"
+    fileprivate static let editText = "Edit Text…"
     /// The beginning of the editor's title over a book's text.
     private static let textTitlePrefix = "Text of "
     /// The text view's label.
-    private static let textLabel = "Text"
+    fileprivate static let textLabel = "Text"
 
     /// The text view's identifier (`PhoneFileEditorView.textIdentifier`).
-    private static let textIdentifier = "fileEditor.text"
+    fileprivate static let textIdentifier = "fileEditor.text"
     /// Letters no book's text holds in this order, typed to make a change.
     private static let typed = "zqxj"
-
-    /// The editor's text view, found by its identifier or, where the system
-    /// reports none for it, by its label.
-    private func textView(in app: XCUIApplication) -> XCUIElement {
-        app.textViews.matching(
-            NSPredicate(format: "identifier == %@ OR label == %@", Self.textIdentifier, Self.textLabel)
-        ).firstMatch
-    }
-
-    /// Opens the reader's Book Actions menu and chooses Edit Text…, waiting
-    /// for the editor's text view.
-    private func openTheTextEditor(in app: XCUIApplication) {
-        let command = app.buttons[Self.editText]
-        if !command.exists {
-            tap(app.buttons["Book Actions"], until: command, in: app, what: "the Book Actions menu")
-        }
-        tap(command, until: textView(in: app), in: app, what: "the Edit Text command")
-    }
 
     /// Opens Settings and brings its Edit Interface Text… button onto the
     /// screen, and returns the button.
@@ -143,15 +125,7 @@ final class FileEditorUITests: TextMouthUITestCase {
     func testSaveTakesATypedChangeAndTheEditorOpensOnItAgain() throws {
         try requireSound("Typing")
         let app = try launchIntoTheReader()
-        openTheTextEditor(in: app)
-        let area = textView(in: app)
-        try type(Self.typed, into: area, named: "editor's text view", in: app)
-
-        app.buttons["Save"].tap()
-
-        XCTAssertTrue(area.waitForNonExistence(timeout: Self.patience), "Save left the editor open:\n\(app.debugDescription)")
-        XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "The reader is not under the editor:\n\(app.debugDescription)")
-
+        try saveTextEdit(Self.typed, in: app)
         openTheTextEditor(in: app)
         XCTAssertTrue((textView(in: app).value as? String)?.contains(Self.typed) == true, "The saved text does not hold what was typed")
         app.buttons["Cancel"].tap()
@@ -218,5 +192,38 @@ final class FileEditorUITests: TextMouthUITestCase {
         XCTAssertTrue(app.navigationBars["Interface Text"].waitForNonExistence(timeout: Self.patience), "Cancel left the editor open")
         XCTAssertTrue(app.navigationBars["Settings"].exists, "Settings is not under the editor")
         XCTAssertTrue(edit.exists, "The button is gone after the editor closed")
+    }
+}
+
+// The kept-copy probe edits its own sandbox book before it turns VoiceOver on.
+extension TextMouthUITestCase {
+    /// The editor's text view, found by its identifier or, where the system
+    /// reports none for it, by its label.
+    func textView(in app: XCUIApplication) -> XCUIElement {
+        app.textViews.matching(
+            NSPredicate(format: "identifier == %@ OR label == %@", FileEditorUITests.textIdentifier, FileEditorUITests.textLabel)
+        ).firstMatch
+    }
+
+    /// Opens the reader's Book Actions menu and chooses Edit Text…, waiting
+    /// for the editor's text view.
+    func openTheTextEditor(in app: XCUIApplication) {
+        let command = app.buttons[FileEditorUITests.editText]
+        if !command.exists {
+            tap(app.buttons["Book Actions"], until: command, in: app, what: "the Book Actions menu")
+        }
+        tap(command, until: textView(in: app), in: app, what: "the Edit Text command")
+    }
+
+    /// Save an edit and wait for the reader underneath it.
+    func saveTextEdit(_ text: String, in app: XCUIApplication) throws {
+        openTheTextEditor(in: app)
+        let area = textView(in: app)
+        try type(text, into: area, named: "editor's text view", in: app)
+
+        app.buttons["Save"].tap()
+
+        XCTAssertTrue(area.waitForNonExistence(timeout: Self.patience), "Save left the editor open:\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "The reader is not under the editor:\n\(app.debugDescription)")
     }
 }
