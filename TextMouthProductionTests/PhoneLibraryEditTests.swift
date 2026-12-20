@@ -1273,4 +1273,51 @@ extension PhoneLibraryEditTests {
             XCTAssertEqual(library.books.first?.bookmarks.map(\.label), ["The longer note"])
         }
     }
+
+    /// A later change on another device keeps a book that the iPhone removed.
+    /// It must come back with its note and the text edited here. Put back as
+    /// a placeholder, it would have left them in a copy that Recover refuses
+    /// while its ID is in the library, and that then expires.
+    func testBookPutBackBySyncComesWithItsOwnFiles() async throws {
+        let (store, book, folder) = try removalFixture(current: true)
+        let host = PhoneLibraryFixture.model(books: [book], folders: [folder])
+        host.recentlyDeleted = RecentlyDeletedBooks()
+        host.removeBooksAndDelete([book])
+        XCTAssertEqual(try store.entries().count, 1)
+        let content = SyncValueCoding.json(SyncTestFixtures.content(of: book))
+        let winners = SyncTestFixtures.registers([
+            SyncTestFixtures.entry(.book(book.id, .content), content, wall: 1, device: "b"),
+            SyncTestFixtures.entry(.book(book.id, .presence), .null, wall: 8),
+            SyncTestFixtures.entry(.book(book.id, .title), .string("Venice, Revised"), wall: 9, device: "b"),
+        ])
+        let first = SyncMerge.apply(winners, to: host.library, voices: nil)
+        XCTAssertEqual(first.addedBookIDs, [book.id])
+        let came = await host.returnRemovedBooks(first.addedBookIDs)
+        XCTAssertTrue(came)
+        XCTAssertTrue(try store.entries().isEmpty)
+
+        let merge = SyncMerge.apply(winners, to: host.library, voices: nil)
+        XCTAssertTrue(merge.addedBookIDs.isEmpty)
+        _ = await host.applySync(merge, from: host.library)
+        let row = try XCTUnwrap(host.bookByID(book.id))
+        XCTAssertEqual(row.title, "Venice, Revised")
+        XCTAssertEqual(row.folderPath, folder.name)
+        XCTAssertEqual(row.bookmarks.map(\.label), ["Note"])
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: row.filePath)), Data("Edited text".utf8))
+        let unknown = await host.returnRemovedBooks([UUID()])
+        XCTAssertFalse(unknown)
+    }
+
+    /// A book put back without its files and removed again leaves two
+    /// copies. The one with the text comes back, though it is the older.
+    func testMergeTakesTheCopyThatHoldsTheFiles() throws {
+        let (store, book, folder) = try removalFixture()
+        let now = Date()
+        let whole = try store.put(book, folderID: folder.id, retention: .month, now: now)
+        try store.commit(whole)
+        let row = try store.put(book, folderID: folder.id, retention: .month, now: now.addingTimeInterval(60))
+        try store.commit(row)
+        XCTAssertEqual(try store.copies(of: [book.id, UUID()]).map(\.id), [whole])
+        XCTAssertTrue(try store.copies(of: [UUID()]).isEmpty)
+    }
 }

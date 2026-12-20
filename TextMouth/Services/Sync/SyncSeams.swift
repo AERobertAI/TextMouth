@@ -181,6 +181,10 @@ enum SyncActivity {
     /// returns the keys that landed. A key it left alone (a row it didn't touch, an open book's removal) is
     /// applied again at the next sync.
     func applySync(_ application: SyncApplication, from start: Library) async -> Set<SyncKey>
+    /// Puts back those of the books `ids`, which a merge adds, that this device removed and still has the files of
+    /// (the iPhone's Recently Deleted, FR103). Returns whether any is in the library now: the merge is then made
+    /// again, from its row.
+    func returnRemovedBooks(_ ids: Set<UUID>) async -> Bool
     /// Called after each run with the books kept on all devices; `mayDownload` is true on a satisfied
     /// path that is neither expensive nor constrained (section 16).
     func syncDidApply(keptBookIDs: Set<UUID>, mayDownload: Bool)
@@ -223,6 +227,9 @@ extension SyncLibraryHost {
 
     /// A host that keeps no feeds leaves them alone.
     var syncFeeds: [Feed]? { nil }
+
+    /// A host that keeps no removed books has none to put back.
+    func returnRemovedBooks(_ ids: Set<UUID>) async -> Bool { false }
 
     /// A host that keeps the row's file name as it made it has nothing to do.
     func syncDidFetch(bookID: UUID, contentPath: String?) {}

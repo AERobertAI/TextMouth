@@ -26,9 +26,19 @@ import XCTest
         voiceReads += 1
         return ["voice-1"]
     }
+    /// The rows of books removed here whose files the host still has, and the books the last merge added.
+    var removedRows: [Book] = []
+    var lastAdded: Set<UUID> = []
+    func returnRemovedBooks(_ ids: Set<UUID>) async -> Bool {
+        let back = removedRows.filter { ids.contains($0.id) }
+        removedRows.removeAll { ids.contains($0.id) }
+        library.books += back
+        return !back.isEmpty
+    }
     func applySync(_ application: SyncApplication, from start: Library) async -> Set<SyncKey> {
         appliedCount += 1
         lastStart = start
+        lastAdded = application.addedBookIDs
         if let pauseApply { await pauseApply() }
         return defersEverything ? [] : application.appliedKeys
     }
@@ -621,13 +631,39 @@ final class SyncCenterTests: XCTestCase {
         withExtendedLifetime(host) {}
     }
 
+    /// Two books arrive from another device. The one removed here, whose files the host still has, is put back by the
+    /// host, and the merge is made again from its row: only the other is added as new.
+    func testABookRemovedHereIsPutBackBeforeTheMergeIsMade() async throws {
+        let world = try makeWorld()
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        let removed = SyncTestFixtures.book(title: "Removed here"), new = SyncTestFixtures.book(title: "New")
+        world.host.removedRows = [removed]
+        let (other, folder) = try anotherDevice(in: world)
+        try await other.record(library: library([removed, new]))
+        for book in [removed, new] { try await other.recordContent(SyncTestFixtures.content(of: book), for: book.id) }
+        _ = try await other.exchange(in: folder)
+
+        world.center.moment(.active)
+        await world.center.waitUntilIdle()
+        XCTAssertEqual(world.host.lastStart?.books.map(\.id), [removed.id])
+        XCTAssertEqual(world.host.lastAdded, [new.id])
+    }
+
+    /// Another device's engine and the sync folder it writes to.
+    private func anotherDevice(in world: World) throws -> (engine: SyncEngine, folder: SyncFolder) {
+        let folder = SyncFolder(root: world.parent.appendingPathComponent("TextMouth Sync"), access: PlainSyncFolderAccess(bookmark: try XCTUnwrap(SyncPreferences.bookmark.read(from: world.preferences))))
+        let otherFiles = SyncLocalFiles(root: world.dataDirectory.deletingLastPathComponent().appendingPathComponent("other-device", isDirectory: true))
+        let other = try SyncEngine(local: otherFiles, identity: SyncDeviceIdentity(name: "Phone Name", platform: "ios", appVersion: "0.6.0", installID: "other-install"))
+        return (other, folder)
+    }
+
     /// A second device writes to the test's local sync folder without
     /// asking the first device to read it yet.
     private func writeKeepFromAnotherDevice(in world: World) async throws -> UUID {
         let storeID = try XCTUnwrap(SyncPreferences.storeID.read(from: world.preferences))
-        let folder = SyncFolder(root: world.parent.appendingPathComponent("TextMouth Sync"), access: PlainSyncFolderAccess(bookmark: try XCTUnwrap(SyncPreferences.bookmark.read(from: world.preferences))))
-        let otherFiles = SyncLocalFiles(root: world.dataDirectory.deletingLastPathComponent().appendingPathComponent("other-device", isDirectory: true))
-        let other = try SyncEngine(local: otherFiles, identity: SyncDeviceIdentity(name: "Phone Name", platform: "ios", appVersion: "0.6.0", installID: "other-install"))
+        let (other, folder) = try anotherDevice(in: world)
         let book = UUID()
         try await other.recordKeep(true, for: [book])
         _ = try await other.exchange(in: folder)

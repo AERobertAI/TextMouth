@@ -431,6 +431,8 @@ struct SyncApplication: Sendable {
     /// book's own here (FU25), in the library's order. None of their keys is in `appliedKeys`: the host
     /// carries each out, by reading the book again where it must (`SyncLibraryHost.syncApplySharedValue`).
     var sharedValueUpdates: [SyncSharedValueUpdate] = []
+    /// The books this device lacks and the merge adds, however their files come.
+    var addedBookIDs: Set<UUID> { Set(booksToAdd.map(\.book.id)).union(webBooksToAdd.map(\.id)) }
     /// The path changes for this device's sort choices (B111).
     var sortPaths = FolderSortPaths()
     /// What this device holds once the merge is in it, under each key where that is not the winner's value: the

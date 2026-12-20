@@ -85,6 +85,8 @@ struct RecentlyDeleted: Sendable {
         var missingFile = false
         /// A pointer to a retained manifest can still fetch the book.
         var inCloud = false
+        /// The book's own file is here.
+        var hasFiles: Bool { record != nil && !missingFile && !inCloud }
     }
 
     /// One small file, named for the step that reached disk. A pending
@@ -410,29 +412,45 @@ struct RecentlyDeleted: Sendable {
 
     /// Never silently skip unreadable records or interrupted erases.
     func entries() throws -> [Entry] {
-        try ids().compactMap { id -> Entry? in
-            let entry = folder(id)
-            guard (try? isDirectory(entry)) == true,
-                  let names = try? files.contentsOfDirectory(atPath: entry.path) else {
-                return Entry(id: id, record: nil)
-            }
-            let pending = names.contains(Self.pending)
-            let name = pending ? Self.pending : Self.saved
-            let candidate = try? read(id, name: name)
-            // The returned package is already in the Library. Its receipt
-            // must survive until launch can finish saving the index.
-            if names == [Self.saved], let candidate, let path = candidate.returningTo,
-               let book = try? restored(candidate, to: path),
-               (try? isDirectory(book.packageDirectory(inDataDirectory: root))) == true { return nil }
-            let bytes = size(entry)
-            guard let candidate, Set(names) == [name, candidate.book.tmbDirectoryName],
-                  (try? isDirectory(entry.appendingPathComponent(candidate.book.tmbDirectoryName))) == true
-            else { return Entry(id: id, record: nil, bytes: bytes) }
-            let package = entry.appendingPathComponent(candidate.book.tmbDirectoryName)
-            let inCloud = StoreFetch.isMissingFiles(package)
-            let missing = !inCloud && !SyncPlaceholder.awaitsWebLoad(package)
-                && !files.fileExists(atPath: package.appendingPathComponent(candidate.relativePath).path)
-            return Entry(id: id, record: candidate, bytes: bytes, pending: pending, missingFile: missing, inCloud: inCloud)
-        }.sorted { ($0.record?.removed ?? .distantFuture) > ($1.record?.removed ?? .distantFuture) }
+        try ids().compactMap { entry($0, sized: true) }
+            .sorted { ($0.record?.removed ?? .distantFuture) > ($1.record?.removed ?? .distantFuture) }
+    }
+
+    /// One copy of each of `books` that has a whole one, for a merge that
+    /// is to put them back: the latest that holds the book's files, which a
+    /// placeholder removed after it must not hide. No sizes are read.
+    func copies(of books: Set<UUID>) throws -> [Entry] {
+        let found = try ids().compactMap { entry($0, sized: false) }
+            .filter { $0.record.map { books.contains($0.book.id) } ?? false }
+        return Dictionary(grouping: found) { $0.record?.book.id }.values.compactMap { copies in
+            copies.max { ($0.hasFiles ? 1 : 0, $0.record?.removed ?? .distantPast) < ($1.hasFiles ? 1 : 0, $1.record?.removed ?? .distantPast) }
+        }
+    }
+
+    /// What the directory of one removal holds, or nil once its package is
+    /// back in the Library.
+    private func entry(_ id: UUID, sized: Bool) -> Entry? {
+        let entry = folder(id)
+        guard (try? isDirectory(entry)) == true,
+              let names = try? files.contentsOfDirectory(atPath: entry.path) else {
+            return Entry(id: id, record: nil)
+        }
+        let pending = names.contains(Self.pending)
+        let name = pending ? Self.pending : Self.saved
+        let candidate = try? read(id, name: name)
+        // The returned package is already in the Library. Its receipt
+        // must survive until launch can finish saving the index.
+        if names == [Self.saved], let candidate, let path = candidate.returningTo,
+           let book = try? restored(candidate, to: path),
+           (try? isDirectory(book.packageDirectory(inDataDirectory: root))) == true { return nil }
+        let bytes = sized ? size(entry) : 0
+        guard let candidate, Set(names) == [name, candidate.book.tmbDirectoryName],
+              (try? isDirectory(entry.appendingPathComponent(candidate.book.tmbDirectoryName))) == true
+        else { return Entry(id: id, record: nil, bytes: bytes) }
+        let package = entry.appendingPathComponent(candidate.book.tmbDirectoryName)
+        let inCloud = StoreFetch.isMissingFiles(package)
+        let missing = !inCloud && !SyncPlaceholder.awaitsWebLoad(package)
+            && !files.fileExists(atPath: package.appendingPathComponent(candidate.relativePath).path)
+        return Entry(id: id, record: candidate, bytes: bytes, pending: pending, missingFile: missing, inCloud: inCloud)
     }
 }

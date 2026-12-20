@@ -261,6 +261,24 @@ extension LibraryViewModel {
 }
 
 extension LibraryViewModel {
+    /// Gives back the books `ids`, which a merge is about to add to the
+    /// library, from Recently Deleted, as Recover does. They were removed
+    /// here, and something keeps them: a later change on another device, a
+    /// large removal held back, or a stop before the removal was recorded.
+    /// A placeholder would take their IDs, so Recover would refuse, and an
+    /// edit not yet uploaded would expire with the only copy of it.
+    /// Returns whether any is in the library now, for the merge to be made
+    /// again from its row.
+    func returnRemovedBooks(_ ids: Set<UUID>) async -> Bool {
+        guard let bin = recentlyDeleted, !ids.isEmpty else { return false }
+        let disk = bin.store
+        let copies = (try? await OffMainWork.runThrowing { try disk.copies(of: ids) }) ?? []
+        guard maySyncNow else { return false }
+        let free = copies.filter { !bin.erasing.contains($0.id) }
+        if !free.isEmpty { _ = recoverBooks(free) }
+        return library.books.contains { ids.contains($0.id) }
+    }
+
     /// The UI has one way to erase by hand, after explicit confirmation.
     /// A damaged receipt is not required to release its occupied space.
     func eraseConfirmed(_ copies: [RecentlyDeleted.Entry]) async -> [String] {
