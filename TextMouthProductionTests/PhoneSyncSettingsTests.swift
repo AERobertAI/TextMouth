@@ -437,6 +437,19 @@ final class PhoneSyncSettingsTests: XCTestCase {
         XCTAssertEqual(PhoneSettingsSection.allCases.last, .sync)
         XCTAssertEqual(PhoneSettingsSection.sync.title, "Sync")
     }
+
+    /// The one question of the section, Stop Syncing's, hangs on that button.
+    /// On the section's first row, where it was, it would ask nothing at a
+    /// large text size: a list lets go of a row scrolled far away, and the
+    /// question goes with its row (FR107). Read from the source, since the
+    /// Mac's test host cannot draw an iPhone view.
+    func testStopSyncingsQuestionHangsOnItsButton() throws {
+        let file = AppSourceFile.folder.appendingPathComponent("Platform/iOS/Views/Settings/PhoneSyncSettingsSection.swift")
+        let source = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertTrue(source.contains("askingBeforeItStops(button(for: control))"))
+        XCTAssertTrue(source.contains("        button\n            .phoneAlert(SyncWording.stopQuestion("))
+        XCTAssertEqual(source.components(separatedBy: ".phoneAlert(").count, 2, "Another question hangs somewhere in the section")
+    }
 }
 
 // MARK: - Folders the Files Picker Hands

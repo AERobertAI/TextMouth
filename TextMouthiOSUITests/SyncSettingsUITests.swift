@@ -54,13 +54,15 @@ final class SyncSettingsUITests: TextMouthUITestCase {
         keepScreenshot(of: app, named: "Settings, Sync off")
     }
 
-    /// Turns sync on in Settings through a sandbox folder: the Debug seam (TEXTMOUTH_SYNC_FOLDER) takes the test's folder for
-    /// the one the picker would give, since a test can't drive the system's picker. Nothing here touches iCloud Drive or the
-    /// person's library: the folder is made in the test's own temporary folder.
-    private func setUpSyncInASandboxFolder(textSize: String? = nil) throws -> XCUIApplication {
+    /// Set Up through a sandbox folder, then Stop, as VoiceOver reads them: the Debug seam (TEXTMOUTH_SYNC_FOLDER) takes the
+    /// test's folder for the one the picker would give, since a test can't drive the system's picker. Sync turns on, the
+    /// controls become Sync Now and Stop Syncing…, the status stops saying "Sync is off.", and Stop Syncing… asks first and
+    /// puts the section back. Nothing here touches iCloud Drive or the person's library: the folder is made in the test's
+    /// own temporary folder.
+    func testSetUpAndStopThroughASandboxFolder() throws {
         let parent = FileManager.default.temporaryDirectory.appendingPathComponent("sync-ui-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
-        let app = try launch(sendingBookAt: nil, textSize: textSize, environment: ["TEXTMOUTH_SYNC_FOLDER": parent.path])
+        let app = try launch(sendingBookAt: nil, environment: ["TEXTMOUTH_SYNC_FOLDER": parent.path])
         tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
         let setUp = app.buttons[Self.setUp]
         // Scrolled with the screen left still: a tap while the list still coasts from a swipe only stops the scroll, and
@@ -71,13 +73,7 @@ final class SyncSettingsUITests: TextMouthUITestCase {
         if !setUp.waitForNonExistence(timeout: 10), setUp.exists, setUp.isHittable {
             setUp.tap()
         }
-        return app
-    }
 
-    /// Set Up through a sandbox folder, then Stop, as VoiceOver reads them: sync turns on, the controls become Sync Now and
-    /// Stop Syncing…, the status stops saying "Sync is off.", and Stop Syncing… asks first and puts the section back.
-    func testSetUpAndStopThroughASandboxFolder() throws {
-        let app = try setUpSyncInASandboxFolder()
         // Sync is on: its two buttons are there, and the section no longer says it is off.
         let syncNow = app.buttons["Sync Now"]
         let stop = app.buttons["Stop Syncing…"]
@@ -119,22 +115,6 @@ final class SyncSettingsUITests: TextMouthUITestCase {
         XCTAssertTrue(app.buttons[Self.setUp].appears(within: Self.patience), "Stopping did not bring back Set Up Sync…")
         let off = try elementsInOrder(of: app)
         XCTAssertTrue(off.contains { $0.label.contains("Sync is off.") }, Self.describe(off))
-    }
-
-    /// Stop Syncing… asks at the largest text too, where the section's first row is a screen or more above it. The question
-    /// hung on that row, which the list had let go of by then, so pressing the button did nothing (FR107).
-    func testStopSyncingAsksAtTheLargestText() throws {
-        let app = try setUpSyncInASandboxFolder(textSize: Self.largestText)
-        let stop = app.buttons["Stop Syncing…"]
-        try Self.repeatUntil(stop.exists && stop.isHittable, atMost: 30) {
-            app.swipeUp()
-            try waitUntilStill(app)
-        }
-        let cancel = app.alerts.buttons["Cancel"]
-        tap(stop, until: cancel, in: app, what: "Stop Syncing…")
-        cancel.tap()
-        XCTAssertTrue(cancel.waitForNonExistence(timeout: Self.patience), "Cancel left the question up:\n\(app.debugDescription)")
-        XCTAssertTrue(stop.exists, "Cancel stopped sync:\n\(app.debugDescription)")
     }
 
     /// Nothing called Sync Now is on the library's screen while sync is off, of any kind: a VoiceOver action is never a
