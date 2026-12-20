@@ -115,10 +115,30 @@ final class RecentlyDeletedBooks: ObservableObject {
 }
 
 extension LibraryViewModel {
+    /// A legacy package can still have two owners if launch could not
+    /// separate it. Moving either row would strand the other. Check once
+    /// per batch, including packages belonging to an unreadable row.
+    func sharedPhonePackages() -> Set<String> {
+        guard recentlyDeleted != nil else { return [] }
+        let kept = library.keptRowPackages
+        var seen = Set<String>()
+        var shared = Set<String>()
+        for book in library.books where !book.isFeedItem {
+            let key = RecentlyDeleted.Recovery.key(book)
+            if !seen.insert(key).inserted || kept.owns(folderPath: book.folderPath, tmbDirectoryName: book.tmbDirectoryName) {
+                shared.insert(key)
+            }
+        }
+        return shared
+    }
+
     /// Recheck every entry point before closing a reader. In particular
     /// a refused export must not stop a book playing behind Settings.
-    func phoneRemovalRefusal(_ book: Book) -> String? {
+    func phoneRemovalRefusal(_ book: Book, shared: Set<String>) -> String? {
         guard recentlyDeleted != nil, !book.isFeedItem else { return nil }
+        if shared.contains(RecentlyDeleted.Recovery.key(book)) {
+            return "\(book.title): \(PhoneLibraryEditWording.changed)"
+        }
         if let reason = PhoneLibraryEdit.fileRefusal(
             for: [book], moving: false, transcribing: TranscribedBooks.shared.transcribingBookID,
             exporting: BookExportModel.booksBeingExported, cloud: { BookCloudStates.shared.state(of: $0) }

@@ -163,8 +163,9 @@ extension LibraryViewModel {
         let booksToRemove = library.booksInFolderTree(path)
         var pending: [UUID] = []
         var failures: [String] = []
+        let shared = sharedPhonePackages()
         for original in booksToRemove {
-            if let refusal = phoneRemovalRefusal(original) {
+            if let refusal = phoneRemovalRefusal(original, shared: shared) {
                 failures.append(refusal)
                 continue
             }

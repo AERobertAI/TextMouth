@@ -1132,3 +1132,20 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(try store.entries().count, 2)
     }
 }
+
+extension PhoneLibraryEditTests {
+    /// Launch can leave both rows when it cannot separate a legacy package.
+    func testNeitherOwnerCanTakeASharedPackage() throws {
+        let (store, book, folder) = try removalFixture(current: true)
+        var other = PhoneLibraryFixture.book("Another edition", in: folder.name)
+        other.tmbDirectoryName = book.tmbDirectoryName
+        other.filePath = book.filePath
+        let host = PhoneLibraryFixture.model(books: [book, other], folders: [folder])
+        host.recentlyDeleted = RecentlyDeletedBooks()
+        XCTAssertFalse(host.removeBooksAndDeleteReturningOutcome([book]).succeeded)
+        host.removeFolderAndEverything(folder)
+        XCTAssertEqual(host.library.books, [book, other])
+        XCTAssertTrue(try store.entries().isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath))
+    }
+}
