@@ -274,6 +274,30 @@ extension TimedTextModelTests {
         ])
     }
 
+    /// Real replies can repeat, even in overlapping displays. An automatic
+    /// caption's ten-millisecond redisplay, in contrast, adds no words.
+    func testCaptionBookKeepsRepeatedDialogueAndDropsAFlash() throws {
+        let film = """
+        00:01 --> 00:03
+        - YES.
+        - WHY?
+
+        00:03 --> 00:05
+        - WHY?
+        - ♪ GO ♪
+
+        00:00 --> 00:01
+        <i>NO!</i>
+
+        00:00.8 --> 00:01
+        NO!
+        """
+        XCTAssertEqual(try TimedTextReader.bookParagraphs(film, as: .subRip),
+                       ["NO! NO! - YES. - WHY? - WHY? - ♪ GO ♪"])
+        let flash = "WEBVTT\\n\\n00:00 --> 00:01\\nthis\\n\\n00:01 --> 00:01.010\\nthis\\n\\n00:01.010 --> 00:02\\nthis\\nworks"
+        XCTAssertEqual(try TimedTextReader.bookParagraphs(flash, as: .webVTT), ["this works"])
+    }
+
     /// Read a rolling display once, keeping real repetition after a gap or
     /// a speaker change. Attachment still needs each original timed cue.
     func testCaptionBookRollsLinesWithoutChangingAttachedCues() throws {

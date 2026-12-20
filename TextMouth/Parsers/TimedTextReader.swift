@@ -117,9 +117,15 @@ extension TimedTextReader {
             return lines.joined(separator: " ")
         }
         let earlier = previous.text.split(separator: "\n", maxSplits: 3)
-        if earlier.count > 1 || lines.count > 1 || cue.startMilliseconds < previous.endMilliseconds {
+        // A brief redisplay between two rolling cues can be a single
+        // repeated line. Overlapping times alone do not prove a repeat.
+        let isFlash = cue.endMilliseconds - cue.startMilliseconds <= 100
+        if earlier.count > 1 || lines.count > 1 || isFlash {
             for count in stride(from: min(3, earlier.count, lines.count), through: 1, by: -1)
             where earlier.suffix(count).elementsEqual(lines.prefix(count)) {
+                // A leading dash marks a turn in dialogue. Two people can
+                // say the same thing even across a change of display.
+                if lines.prefix(count).contains(where: { $0.unicodeScalars.first?.properties.isDash == true }) { break }
                 return lines.dropFirst(count).joined(separator: " ")
             }
         }
