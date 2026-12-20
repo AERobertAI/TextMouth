@@ -395,6 +395,48 @@ final class LibraryTransitionOffMainTests: XCTestCase {
         XCTAssertTrue(relaunched.library.folders.contains { $0.fullPath == destination }, "the books' folder isn't listed")
     }
 
+    /// The same two folders are walked twice, with opposite record times.
+    /// The newer record wins each time, and the other copy is left alone.
+    @MainActor
+    func testAMissingPackageFollowsTheMostRecentlySavedCopy() throws {
+        let (model, _) = try makeShelf(bookCount: 1)
+        let original = try XCTUnwrap(model.library.books.first)
+        let first = uniqueFolder("First")
+        let second = uniqueFolder("Second")
+        for folder in [first, second] {
+            try TextMouthPaths.ensureLibrarySubfolder(folder)
+            var copy = original
+            copy.folderPath = folder
+            try FileManager.default.copyItem(at: original.tmbDirectory, to: copy.tmbDirectory)
+        }
+        try FileManager.default.removeItem(at: original.tmbDirectory)
+        for newest in [first, second] {
+            for folder in [first, second] {
+                var copy = original
+                copy.folderPath = folder
+                let record = TextMouthPaths.bookInfoPath(in: copy.tmbDirectory)
+                let time = Date(timeIntervalSince1970: folder == newest ? 200 : 100)
+                try FileManager.default.setAttributes([.modificationDate: time], ofItemAtPath: record.path)
+            }
+            var library = model.library
+            FileImportService.adoptOrphanedTMBPackages(library: &library)
+            XCTAssertEqual(library.books.first?.folderPath, newest)
+        }
+    }
+
+    /// An inaccessible old folder cannot prove the original package gone.
+    /// A file blocking lookup gives ENOTDIR even to a privileged runner.
+    @MainActor
+    func testAFailedLookupDoesNotHandABookToAFinderCopy() throws {
+        let (model, _) = try makeShelf(bookCount: 1)
+        var blocked = try XCTUnwrap(model.library.books.first)
+        blocked.folderPath = uniqueFolder("Blocked")
+        try Data().write(to: TextMouthPaths.libraryDir.appendingPathComponent(blocked.folderPath))
+        var library = Library(books: [blocked])
+        FileImportService.adoptOrphanedTMBPackages(library: &library)
+        XCTAssertEqual(library.books.first?.folderPath, blocked.folderPath)
+    }
+
     /// Only a transition that moves many packages, and so can take a while,
     /// says when it is done; a small one finishes before anyone could wonder.
     @MainActor
