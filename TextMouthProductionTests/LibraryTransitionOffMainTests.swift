@@ -337,6 +337,39 @@ final class LibraryTransitionOffMainTests: XCTestCase {
         XCTAssertEqual(afterShelving.books, proposed.books, "the edit's move was not made")
     }
 
+    // MARK: - A Move Cut Off
+
+    /// A folder edit cut off once its packages had moved and before the index
+    /// was saved, by a crash or by iOS ending the app, loses no book: the
+    /// next launch finds each one in the folder its package is in now, lists
+    /// that folder, and gives it to a record the edit had yet to rewrite.
+    @MainActor
+    func testALaunchFindsTheBooksOfAMoveThatWasCutOff() throws {
+        let (model, _) = try makeShelf(bookCount: 2)
+        let saved = model.library
+        let destination = uniqueFolder("Cut Off")
+        try TextMouthPaths.ensureLibrarySubfolder(destination)
+        for (number, book) in saved.books.enumerated() {
+            var moved = book
+            moved.folderPath = destination
+            try FileManager.default.moveItem(at: book.tmbDirectory, to: moved.tmbDirectory)
+            // The app ended between the first record and the second.
+            if number == 0 { try moved.saveBookInfoThrowing() }
+        }
+
+        let relaunched = LibraryViewModel(initializeServices: false)
+        relaunched.library = saved
+        relaunched.migrateOldBooksIfNeeded()
+
+        for book in saved.books {
+            let row = try XCTUnwrap(relaunched.bookByID(book.id))
+            XCTAssertEqual(row.folderPath, destination, book.title)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: row.filePath), book.title)
+            XCTAssertEqual(try BookInfo.load(from: row.tmbDirectory).metadata.folderPath, destination, book.title)
+        }
+        XCTAssertTrue(relaunched.library.folders.contains { $0.fullPath == destination }, "the books' folder isn't listed")
+    }
+
     /// Only a transition that moves many packages, and so can take a while,
     /// says when it is done; a small one finishes before anyone could wonder.
     @MainActor
