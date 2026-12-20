@@ -20,9 +20,11 @@ final class PhoneNewFromTextTests: XCTestCase {
     }
 
     /// A hub whose screen is open, its book going in the folder at `folderPath`.
-    private func hubShowingScreen(folderPath: String = "Notes") throws -> (hub: PhoneNewFromTextHub, screen: PhoneNewFromTextModel) {
+    private func hubShowingScreen(
+        folderPath: String = "Notes", addsToReadingList: Bool = false
+    ) throws -> (hub: PhoneNewFromTextHub, screen: PhoneNewFromTextModel) {
         let hub = PhoneNewFromTextHub()
-        hub.request(folderPath: folderPath, addsToReadingList: false)
+        hub.request(folderPath: folderPath, addsToReadingList: addsToReadingList)
         hub.showRequested()
         waitForMainQueueTurn()
         return (hub, try XCTUnwrap(hub.model, "The screen never opened"))
@@ -45,6 +47,17 @@ final class PhoneNewFromTextTests: XCTestCase {
         XCTAssertEqual(screen.text, "")
         XCTAssertEqual(screen.folderPath, "Notes")
         XCTAssertNil(screen.failureMessage)
+    }
+
+    /// The screen keeps the folder and the reading list choice of the place
+    /// it was asked for at (FU64).
+    func testTheScreenKeepsThePlaceItWasAskedForAt() throws {
+        for addsToReadingList in [false, true] {
+            let screen = try hubShowingScreen(folderPath: "Notes/Drafts", addsToReadingList: addsToReadingList).screen
+
+            XCTAssertEqual(screen.folderPath, "Notes/Drafts")
+            XCTAssertEqual(screen.addsToReadingList, addsToReadingList)
+        }
     }
 
     // MARK: - The Refusals
