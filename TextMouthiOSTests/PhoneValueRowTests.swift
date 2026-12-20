@@ -26,7 +26,7 @@ final class PhoneValueRowTests: XCTestCase {
         var writes = 0
         let picker = ChoicePicker(
             "Folder", selection: Binding(get: { selected }, set: { selected = $0; writes += 1 }),
-            choices: LibraryFolderChoice.options([LibraryFolderChoice(id: folder, path: "Talks")], selected: folder)
+            choices: LibraryFolderChoices([LibraryFolderChoice(id: folder, path: "Talks")]).options(selected: folder)
         )
         let list = picker.phoneRow.list
         XCTAssertEqual(list.selected, .some(folder))
@@ -41,6 +41,23 @@ final class PhoneValueRowTests: XCTestCase {
         picker.phoneRow.list.onChoose(nil)
         XCTAssertNil(selected)
         XCTAssertEqual(writes, 2)
+    }
+
+    /// Five closed Folder controls need only their five names. Making the
+    /// sheet should build one list with all choices, including Library Root.
+    func testClosedFolderRowsNeverBuildTheList() {
+        let folders = LibraryFolderChoices([LibraryFolderChoice(id: UUID(), path: "Talks")])
+        var lists = 0
+        let picker = ChoicePicker("Folder", selection: .constant(nil), name: folders.name(of:)) { id in
+            lists += 1
+            return folders.options(selected: id)
+        }
+        for _ in 0..<5 {
+            XCTAssertEqual(picker.phoneRow.value, "Library Root")
+        }
+        XCTAssertEqual(lists, 0)
+        XCTAssertEqual(picker.phoneRow.list.groups.first?.choices.map(\.label), ["Library Root", "Talks"])
+        XCTAssertEqual(lists, 1)
     }
 
     // MARK: - Fixtures

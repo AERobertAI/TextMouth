@@ -58,7 +58,12 @@ struct LabeledChoice<ID: Hashable>: Identifiable {
 struct ChoicePicker<Value: Hashable>: View {
     let label: String
     let selection: Binding<Value>
-    let choices: [LabeledChoice<Value>]
+    private let name: (Value) -> String
+    private let options: (Value) -> [LabeledChoice<Value>]
+
+    /// The Mac's picker needs every item. On iPhone only an open sheet does.
+    var choices: [LabeledChoice<Value>] { options(selection.wrappedValue) }
+
     /// A condition speaks its whole test while showing just the kind.
     let spokenValue: String?
 
@@ -69,8 +74,21 @@ struct ChoicePicker<Value: Hashable>: View {
     init(_ label: String, selection: Binding<Value>, choices: [LabeledChoice<Value>], spokenValue: String? = nil) {
         self.label = label
         self.selection = selection
-        self.choices = choices
+        name = { id in choices.first { $0.id == id }?.label ?? "" }
+        options = { _ in choices }
         self.spokenValue = spokenValue
+    }
+
+    /// Large lists can look up a single name without making all the rows.
+    init(
+        _ label: String, selection: Binding<Value>, name: @escaping (Value) -> String,
+        options: @escaping (Value) -> [LabeledChoice<Value>]
+    ) {
+        self.label = label
+        self.selection = selection
+        self.name = name
+        self.options = options
+        spokenValue = nil
     }
 
     /// Most menus list an enum's cases in their declared order.
@@ -85,8 +103,10 @@ struct ChoicePicker<Value: Hashable>: View {
     #if os(iOS)
     /// An optional value of nil can be a real selection, unlike no selection.
     var phoneRow: PhoneChoiceRow<Value> {
-        PhoneChoiceRow(
-            title: label, choices: choices, selected: .some(selection.wrappedValue), spokenValue: spokenValue,
+        let selected = selection.wrappedValue
+        return PhoneChoiceRow(
+            title: label, value: name(selected), choices: { options(selected) },
+            selected: .some(selected), spokenValue: spokenValue,
             waitsForDismissal: asksForConfirmation
         ) { selection.wrappedValue = $0 }
     }

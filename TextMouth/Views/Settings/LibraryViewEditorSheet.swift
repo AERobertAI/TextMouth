@@ -10,34 +10,49 @@ struct LibraryFolderChoice: Identifiable, Equatable {
     let id: UUID
     /// Its path, such as "Fiction/Short".
     let path: String
+}
 
-    /// The folders of `library`, in tree order.
-    static func choices(in library: Library) -> [LibraryFolderChoice] {
-        library.folders.sortedTreeOrder().map { LibraryFolderChoice(id: $0.id, path: $0.fullPath) }
+/// Share the folder order and name index across every condition. Typing a
+/// letter in Name redraws the draft, but never changes this snapshot.
+final class LibraryFolderChoices {
+    private let load: () -> [LibraryFolderChoice]
+    // A library without folder conditions need never sort its folders.
+    // Preserve the first match for a repeated ID, as the old lookup did.
+    private lazy var folders = load()
+    private lazy var paths = Dictionary(folders.map { ($0.id, $0.path) }, uniquingKeysWith: { first, _ in first })
+
+    /// Keep the source array as it stood when the list of views was drawn.
+    init(in library: Library) {
+        load = { [folders = library.folders] in
+            folders.sortedTreeOrder().map { LibraryFolderChoice(id: $0.id, path: $0.fullPath) }
+        }
     }
 
-    /// Keep the root and a missing selection distinct. Read each path
-    /// directly from its folder so even a long list takes one pass.
-    static func options(_ folders: [Self], selected: UUID?) -> [LabeledChoice<UUID?>] {
+    /// A snapshot already in tree order.
+    init(_ folders: [LibraryFolderChoice]) {
+        load = { folders }
+    }
+
+    /// Share one list across the Mac pickers or the phone's open sheets.
+    private lazy var ordered: [LabeledChoice<UUID?>] = {
         var choices = [LabeledChoice<UUID?>(id: nil, label: LibraryFolderOption.rootLabel)]
-        choices.reserveCapacity(folders.count + 2)
-        var found = false
+        choices.reserveCapacity(folders.count + 1)
         for folder in folders {
-            if folder.id == selected { found = true }
             choices.append(LabeledChoice(id: folder.id, label: folder.path))
         }
-        if let selected, !found {
-            choices.append(LabeledChoice(id: selected, label: LibraryViewEditorWording.missingFolder))
-        }
         return choices
+    }()
+
+    /// Only a missing selection needs an extra item, distinct from Root.
+    func options(selected: UUID?) -> [LabeledChoice<UUID?>] {
+        guard let selected, paths[selected] == nil else { return ordered }
+        return ordered + [LabeledChoice(id: selected, label: LibraryViewEditorWording.missingFolder)]
     }
 
-    /// The name a description or the pop-up gives the folder `id` among
-    /// `choices`: Library Root for nil, its path, or that it is no longer in
-    /// the library.
-    static func name(of id: UUID?, among choices: [LibraryFolderChoice]) -> String {
+    /// The name in a description or on a closed row.
+    func name(of id: UUID?) -> String {
         guard let id else { return LibraryFolderOption.rootLabel }
-        return choices.first { $0.id == id }?.path ?? LibraryViewEditorWording.missingFolder
+        return paths[id] ?? LibraryViewEditorWording.missingFolder
     }
 }
 
@@ -51,7 +66,7 @@ struct LibraryViewEditorSheet: View {
     /// The draft.
     @ObservedObject var model: LibraryViewEditorModel
     /// The folders a Folder condition can name.
-    let folders: [LibraryFolderChoice]
+    let folders: LibraryFolderChoices
     /// What the draft lists now, as the count says it, worked out by the
     /// tab with the draft's own sort (review of October 31, 2026, finding 8).
     let count: () -> String
@@ -228,7 +243,9 @@ struct LibraryViewEditorSheet: View {
     @ViewBuilder
     private var addCondition: some View {
         #if os(iOS)
-        PhoneChoiceRow(title: Wording.addCondition, choices: conditionChoices, selected: nil, waitsForDismissal: true) { kind in
+        PhoneChoiceRow(
+            title: Wording.addCondition, value: "", choices: { conditionChoices }, selected: nil, waitsForDismissal: true
+        ) { kind in
             guard let added = model.addCondition(kind) else { return }
             let words = Self.conditionValue(added, folders: folders)
             let number = model.conditions.count
@@ -316,8 +333,8 @@ struct LibraryViewEditorSheet: View {
 
     /// The first control reads the complete condition on the phone. Its
     /// individual values remain independently editable on following rows.
-    static func conditionValue(_ draft: LibraryViewConditionDraft, folders: [LibraryFolderChoice]) -> String {
-        Wording.phrase(of: draft.condition) { LibraryFolderChoice.name(of: $0, among: folders) }
+    static func conditionValue(_ draft: LibraryViewConditionDraft, folders: LibraryFolderChoices) -> String {
+        Wording.phrase(of: draft.condition, folderName: folders.name(of:))
     }
 
     /// The row of the condition `id`, numbered `number` in every spoken
@@ -359,7 +376,7 @@ struct LibraryViewEditorSheet: View {
             fields {
                 ChoicePicker(
                     Wording.folderLabel(number), selection: draft.folderID,
-                    choices: LibraryFolderChoice.options(folders, selected: draft.wrappedValue.folderID)
+                    name: folders.name(of:), options: folders.options(selected:)
                 )
                 .conditionPicker()
                 .accessibilityLabel(Wording.folderLabel(number))

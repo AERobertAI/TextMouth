@@ -105,7 +105,7 @@ final class LibraryViewsSettingsTests: XCTestCase {
     /// The tab's row hints and Restore Default's hint, by view.
     @MainActor
     func testTheHintsEachViewGets() {
-        let noFolders: (UUID?) -> String = { LibraryFolderChoice.name(of: $0, among: []) }
+        let noFolders: (UUID?) -> String = LibraryFolderChoices([]).name(of:)
         XCTAssertEqual(LibraryViewsSettingsView.rowHint(of: .shipped(.folders), folderName: noFolders), "Shows one folder at a time")
         XCTAssertEqual(
             LibraryViewsSettingsView.rowHint(of: .shipped(.readingList), folderName: noFolders),

@@ -12,7 +12,8 @@ extension EnvironmentValues {
 /// when a preset has been renamed or two presets share a name.
 struct PhoneChoiceRow<ID: Hashable>: View {
     let title: String
-    let choices: [PhoneChoice<ID>]
+    let value: String
+    let choices: () -> [PhoneChoice<ID>]
     let selected: ID?
     var spokenValue: String? = nil
     var waitsForDismissal = false
@@ -28,7 +29,7 @@ struct PhoneChoiceRow<ID: Hashable>: View {
     /// A tap starts dismissal and delivers the ID in the same action. An
     /// ordinary edit survives even if the presenter closes immediately too.
     var list: PhoneChoiceSheet<ID> {
-        PhoneChoiceSheet(title: title, choices: choices, selected: selected) { id in
+        PhoneChoiceSheet(title: title, choices: choices(), selected: selected) { id in
             if waitsForDismissal { pending = .some(id) }
             else { onChoose(id) }
         }
@@ -37,7 +38,6 @@ struct PhoneChoiceRow<ID: Hashable>: View {
     /// Let iOS choose where to start. Choosing, cancelling and swiping the
     /// sheet away all return to this button after its value has updated.
     var body: some View {
-        let value = choices.first { $0.id == selected }?.label ?? ""
         Button {
             isChoosing = true
         } label: {
