@@ -4,7 +4,7 @@ import SwiftUI
 /// choice immediately, leaving its window preference untouched.
 struct PhoneFolderSettingsSheet: View {
     /// The folder's facts and choices, read and set by its ID.
-    private let model: FolderSettingsModel
+    @ObservedObject private var model: FolderSettingsModel
     // The model reads both sources live, including a rename or deletion
     // while the sheet is up and changes to the number of feeds below it.
     /// The library that holds the folder.
@@ -16,7 +16,7 @@ struct PhoneFolderSettingsSheet: View {
 
     /// Follow the library and feeds that supply the model's facts and choices.
     init(model: FolderSettingsModel) {
-        self.model = model
+        _model = ObservedObject(wrappedValue: model)
         _library = ObservedObject(wrappedValue: model.library)
         _feedFolders = ObservedObject(wrappedValue: model.feedFolders)
     }

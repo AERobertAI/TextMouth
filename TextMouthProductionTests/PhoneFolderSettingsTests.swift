@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
@@ -81,6 +82,36 @@ final class PhoneFolderSettingsTests: XCTestCase {
         reader.handleEndOfBook()
         XCTAssertEqual(reader.nextBookHandOver?.nextBookTitle, expected)
         XCTAssertEqual(reader.hasFinishedBook, expected == nil)
+    }
+
+    /// The stored value alone cannot refresh a sheet. Both open models
+    /// must publish without any change to a folder or a feed record.
+    func testGlobalChangeRefreshesBothOpenSheets() async {
+        let defaults = makeSandboxedPreferences("PhoneListeningGlobal")
+        let rule = SettingsPolicy.endOfBookBehavior
+        defaults.set(EndOfBookBehavior.stop.rawValue, forKey: rule.key)
+        let folder = BookFolder(name: "Lectures")
+        let library = PhoneLibraryFixture.model(books: [], folders: [folder])
+        let settings = FolderSettingsModel(
+            folderID: folder.id, library: library, feedFolders: .following(library.feeds),
+            wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal, defaults: defaults
+        )
+        let info = FeedInfoModel(feedID: UUID(), center: library.feeds, library: library, defaults: defaults)
+        XCTAssertFalse(info.continuesToAnotherEpisode)
+        let feedChanged = expectation(description: "Feed Info refreshes")
+        let folderChanged = expectation(description: "Folder Settings refreshes")
+        let feedSubscription = info.objectWillChange.prefix(1).sink { feedChanged.fulfill() }
+        let folderSubscription = settings.objectWillChange.prefix(1).sink { folderChanged.fulfill() }
+        defer {
+            feedSubscription.cancel()
+            folderSubscription.cancel()
+        }
+        defaults.set(EndOfBookBehavior.continueNext.rawValue, forKey: rule.key)
+        await fulfillment(of: [feedChanged, folderChanged], timeout: 5)
+        XCTAssertTrue(info.continuesToAnotherEpisode)
+        XCTAssertTrue(settings.continuesToAnotherBook)
+        XCTAssertEqual(info.globalEndOfBookBehavior, .continueNext)
+        XCTAssertEqual(settings.globalEndOfBookBehavior, .continueNext)
     }
 
     /// Feed Info still applies after Unsubscribe. Its global choice bypasses

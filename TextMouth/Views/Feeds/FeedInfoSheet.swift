@@ -3,6 +3,7 @@ import AppKit
 #else
 import UIKit
 #endif
+import Combine
 import SwiftUI
 import TextMouthBase
 import TextMouthParsers
@@ -23,6 +24,9 @@ final class FeedInfoModel: ObservableObject, Identifiable {
     let library: LibraryViewModel
     /// The preferences the global "When book ends" is read from.
     private let defaults: UserDefaults
+    /// Redraw the global choice and everything enabled by that choice together.
+    let objectWillChange = ObservableObjectPublisher()
+    private let globalChanges: AnyCancellable
 
     /// Feed Info for the feed `feedID` of `center`, in `library`; `defaults`
     /// is where the global "When book ends" setting is read from (FR19).
@@ -31,6 +35,7 @@ final class FeedInfoModel: ObservableObject, Identifiable {
         self.center = center
         self.library = library
         self.defaults = defaults
+        globalChanges = EndOfBookBehavior.observeGlobal(in: defaults, notifying: objectWillChange)
     }
 
     /// The feed as its record holds it now, subscribed or not (FR11, branch
