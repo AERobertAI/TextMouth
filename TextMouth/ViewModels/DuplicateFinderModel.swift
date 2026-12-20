@@ -188,9 +188,7 @@ final class DuplicateFinderModel: ObservableObject {
         let bookIDs = Set(books.map(\.id))
         switch DuplicateRemoval.firstStep(removing: books, preferences: preferences) {
         case .confirm(let wording):
-            let present = Set(library.library.books.map(\.id))
-            let emptied = DuplicateRemoval.emptiedGroups(by: bookIDs, among: scanResults, present: present)
-            pendingRemoval = PendingRemoval(bookIDs: bookIDs, emptied: emptied, wording: wording)
+            pendingRemoval = PendingRemoval(bookIDs: bookIDs, emptied: emptiedGroups(by: bookIDs), wording: wording)
         case .removeNow:
             finishRemoval(of: bookIDs)
         }
@@ -201,11 +199,33 @@ final class DuplicateFinderModel: ObservableObject {
         pendingRemoval = nil
     }
 
-    /// Removes the books, keeps what happened to be shown and has VoiceOver
-    /// announce it, and scans again. A book that stayed in the library keeps
-    /// its check, to be tried again, while the new scan still lists it.
+    /// The groups of the last scan that keep no book once `bookIDs` go, as
+    /// the library is now.
+    private func emptiedGroups(by bookIDs: Set<UUID>) -> [DuplicateGroup] {
+        DuplicateRemoval.emptiedGroups(by: bookIDs, among: scanResults, present: Set(library.library.books.map(\.id)))
+    }
+
+    /// Removes the books the question asked about, once the answer is yes.
+    /// When a sync took the copy that was to stay while the question was
+    /// open, the question didn't say that the last copy goes: nothing is
+    /// removed then, and the new scan shows what is left.
+    func confirm(_ removal: PendingRemoval) {
+        guard emptiedGroups(by: removal.bookIDs).map(\.id) == removal.emptied.map(\.id) else {
+            finish(with: .failure(PhoneLibraryEditWording.changed))
+            return
+        }
+        finishRemoval(of: removal.bookIDs)
+    }
+
+    /// Removes the books, and shows and says what happened.
     func finishRemoval(of bookIDs: Set<UUID>) {
-        let outcome = DuplicateRemoval.remove(bookIDs, from: library)
+        finish(with: DuplicateRemoval.remove(bookIDs, from: library))
+    }
+
+    /// Keeps `outcome` to be shown and has VoiceOver announce it, and scans
+    /// again. A book that stayed in the library keeps its check, to be tried
+    /// again, while the new scan still lists it.
+    private func finish(with outcome: OperationOutcome) {
         removalOutcome = outcome
         if let message = outcome.message {
             sayOutcome(message)

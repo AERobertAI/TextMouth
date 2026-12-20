@@ -266,7 +266,7 @@ final class RemovalOutcomeTests: XCTestCase {
             XCTAssertEqual(library.library.books.count, 2, "nothing goes before the answer")
             XCTAssertEqual(finder.selectedForRemoval, Set(copies.map(\.id)), "a Cancel keeps the selection")
 
-            finder.finishRemoval(of: pending.bookIDs)
+            finder.confirm(pending)
             XCTAssertEqual(said, ["Deleted 2 books permanently."])
             XCTAssertEqual(finder.removalOutcome, .success("Deleted 2 books permanently."))
             XCTAssertTrue(library.library.books.isEmpty)
@@ -298,6 +298,33 @@ final class RemovalOutcomeTests: XCTestCase {
         finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
         XCTAssertNil(finder.pendingRemoval, "nothing is left to ask about")
         XCTAssertEqual(library.library.books.count, 2)
+    }
+
+    /// A sync can also take the copy that was to stay while the question is
+    /// open, and the answer was given for another list then: the last copy
+    /// stays, with its files, and the listener hears why.
+    func testTheLastCopyStaysWhenTheOtherGoesDuringTheQuestion() throws {
+        let copies = try identicalBooks(2, titled: "Edition")
+        let gone = try XCTUnwrap(copies.first)
+        let last = try XCTUnwrap(copies.last)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: copies)
+        var said: [String] = []
+        let finder = DuplicateFinderModel(library: library) { said.append($0) }
+        recordingAnnouncements { finder.performScan() }
+        finder.selectedForRemoval = [last.id]
+        finder.requestRemoval(preferences: DuplicateRemoval.phonePreferences)
+        let pending = try XCTUnwrap(finder.pendingRemoval)
+        XCTAssertTrue(pending.emptied.isEmpty, "the question names no group left empty")
+
+        library.library.removeBook(id: gone.id)
+        finder.confirm(pending)
+
+        XCTAssertEqual(library.library.books.map(\.id), [last.id])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: last.tmbDirectory.path), "its files stay")
+        XCTAssertEqual(said, ["The library changed. Check your selection and try again."])
+        XCTAssertEqual(finder.removalOutcome?.succeeded, false)
+        XCTAssertTrue(finder.selectedForRemoval.isEmpty, "no row lists it any more")
     }
 
     /// A book that couldn't be deleted keeps its check, to be tried again,

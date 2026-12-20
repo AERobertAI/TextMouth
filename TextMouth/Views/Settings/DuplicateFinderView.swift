@@ -733,7 +733,7 @@ struct DuplicateFinderView: View {
             presenting: finder.pendingRemoval
         ) { removal in
             Button(removal.wording.buttonTitle, role: .destructive) {
-                finder.finishRemoval(of: removal.bookIDs)
+                finder.confirm(removal)
             }
             Button(DuplicateFinderWording.cancelTitle, role: .cancel) {}
         } message: { removal in
