@@ -40,7 +40,10 @@ By part, in `TextMouthProductionTests`:
 `SyncTwoDevices` makes a Mac and a phone, each a real `SyncEngine` with its own files over one drive, and `restart` starts one again from its own files, as after a quit or a crash.
 `SyncTestFixtures` makes books, libraries, and entries.
 
-- `SyncTwoDeviceTests`: files arriving out of order are never skipped and the cursor waits, and a restart between exchanges changes nothing.
+- `SyncTwoDeviceTests` covers out-of-order arrivals and restarts between exchanges.
+  `testABookKeepsItsVoiceWhenAnotherDeviceLacksIt` checks that an unavailable voice doesn't clear the choice on the device that has it.
+  `testAMergeIsNotSentBackAfterAStopBeforeTheBaselineHasIt` stops between the library and baseline saves.
+  Other cases cover a missing baseline, clock skew and folded folders.
 - `SyncInterruptionTests`: a copy stopped after its first file is finished by the next exchange, and `testAStopAfterEveryStepLosesNothing` stops the engine after each `SyncStep` (`outboxWrite`, `record`, `copy`, `upload`, `read`, `merge`, `registers`, `clock`, `cursors`, `apply`) and restarts it.
   After each stop every change is in the folder or the outbox, never lost or doubled, and the second device ends with the same state.
 - `SyncNetworkCaseTests`: offline reads are refused at once and every wait is at most 30 seconds, and a lost folder keeps the changes for later.
