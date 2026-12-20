@@ -14,15 +14,6 @@ func voiceOverFocusLog(_ message: @autoclosure () -> String) {
     DiagnosticLog.trace(.focus, message())
 }
 
-extension PlatformWindow {
-    /// Whether this window still shows content: a root view controller whose view has subviews. (The Mac asks the same
-    /// of its content view.)
-    var hasContentForVoiceOverFocus: Bool {
-        guard let rootView = rootViewController?.view else { return false }
-        return !rootView.subviews.isEmpty
-    }
-}
-
 /// Where VoiceOver lands on the iPhone's screens and sheets (B104): the one place that asks VoiceOver to move as a screen
 /// or sheet opens, or as a sheet closes.
 ///

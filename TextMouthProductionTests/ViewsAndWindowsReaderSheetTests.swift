@@ -93,18 +93,14 @@ final class ViewsAndWindowsReaderSheetTests: XCTestCase {
         // which happens once for the app: list them before it opens.
         VoiceCatalog.shared.loadIfNeeded()
         XCTAssertTrue(waitUntil(timeout: 15) { VoiceCatalog.shared.isLoaded }, "The installed voices were never listed")
-        // Each sheet, with the longest delay of its own opening work: the
-        // current heading's row moves VoiceOver to it after 0.2 seconds;
-        // the voice sheet waits for nothing more; the bookmark panel moves
-        // VoiceOver into itself after 1.2 seconds, and keyboard focus after
-        // 0.15; the sleep timer sheet drops its first focus request after
-        // 2 seconds.
+        // Keep the previous settling allowances for the redraw test. Bookmarks still
+        // schedules keyboard focus, but VoiceOver follows landings in every sheet.
         let sheets: [(name: String, ownDelay: TimeInterval, view: AnyView)] = [
             ("HeadingNavigatorView", Self.headingsSheetOwnDelay,
              AnyView(ReaderSheetHost(reader: reader) { HeadingNavigatorView(viewModel: $0) })),
             ("BookVoicePickerView", 0,
              AnyView(ReaderSheetHost(reader: reader) { BookVoicePickerView(viewModel: $0) })),
-            ("BookmarkPanelView", BookmarkPanelView.openingVoiceOverDelay,
+            ("BookmarkPanelView", 1.2,
              AnyView(ReaderSheetHost(reader: reader) { BookmarkPanelView(viewModel: $0) })),
             ("SleepTimerView", Self.sleepTimerSheetOwnDelay, AnyView(ReaderSheetHost(reader: reader) {
                 SleepTimerView(
@@ -254,14 +250,8 @@ final class ViewsAndWindowsReaderSheetTests: XCTestCase {
 
     // MARK: - Readying a Sheet for Counting
 
-    /// How long the headings sheet's own opening work waits: the current
-    /// heading's row asks VoiceOver to move to it 0.2 seconds after it
-    /// draws (`HeadingNavigatorRow`).
+    /// The redraw test's settling intervals, independent of VoiceOver's deadlines.
     private static let headingsSheetOwnDelay: TimeInterval = 0.2
-
-    /// How long the sleep timer sheet's own opening work waits: it drops
-    /// its first focus request two seconds after it opens
-    /// (`SleepTimerView`).
     private static let sleepTimerSheetOwnDelay: TimeInterval = 2
 
     /// Readies a hosted sheet for counting what the test does to it. First
