@@ -66,8 +66,8 @@ private struct PendingChange {
     var staysHere = false
     /// For a mark the merge itself makes, the stamp of what it answers: it comes right after that.
     var answers: SyncStamp?
-    /// The backup saw these bytes before the drive finished copying them.
-    var scanned: SyncStamp?
+    /// Time of an earlier action, such as a backup scan or removal request.
+    var reserved: SyncStamp?
 }
 
 /// The sync engine for one store on one device: the device's own files, the
@@ -220,8 +220,9 @@ actor SyncEngine {
         let outgoing = pairs.compactMap { pair -> SyncEntry? in
             let time = now()
             let stamp: SyncStamp
-            if let scanned = pair.scanned {
-                stamp = scanned
+            if let reserved = pair.reserved {
+                stamp = reserved
+                clock.observe(reserved, at: time)
             } else if let answered = pair.answers {
                 stamp = answered.next(by: deviceID)
             } else if joining || pair.recovering || pair.staysHere || (joinsSharedValues && pair.key.isSharedValue) {
@@ -273,7 +274,9 @@ actor SyncEngine {
     ///   - readAgain: whether the library was read from the disk again since the last record, as by an
     ///     index recovery: what it lacks is then held as at launch, until the next `settleLaunch`.
     @discardableResult
-    func record(library: Library, feeds: [Feed]? = nil, readAgain: Bool = false) throws -> SyncRecordResult {
+    func record(
+        library: Library, feeds: [Feed]? = nil, readAgain: Bool = false, removalIDs: Set<UUID>? = nil
+    ) throws -> SyncRecordResult {
         // A book's content is what this device holds of it, never the registers' winner: another device's
         // version is no change of this device's, and stays out of the baseline until its files are here (B37).
         let projection = SyncProjection.of(library, contents: heldContents(), feeds: feeds)
@@ -311,6 +314,28 @@ actor SyncEngine {
             if opening, measured != baseline {
                 baseline = measured
                 try local.saveBaseline(baseline)
+            }
+        }
+
+        // A device with receipts sends only explicit book removals. The
+        // engine's standalone histories model edits directly, without a host.
+        // Keep the launch hold intact for everything else, even another book
+        // missing from the very same index. A failed or undone action leaves
+        // a live row, and an unreadable row cannot vouch for a deletion.
+        let requests = (removalIDs ?? []).compactMap { local.removal($0, device: outbox.device) }
+        var requested: [SyncKey: SyncStamp] = [:]
+        if removalIDs != nil {
+            changes = changes.filter { key, value in
+                if case .book(_, .presence) = key { return value != .null }
+                return true
+            }
+            let unreadable = library.unreadableBookIDs
+            for request in requests {
+                let key = SyncKey.book(request.book, .presence)
+                guard !joining, baseline.values[key] == .bool(true), projection.values[key] == nil,
+                      !unreadable.contains(request.book) else { continue }
+                requested[key] = max(requested[key] ?? request.stamp, request.stamp)
+                changes[key] = .null
             }
         }
 
@@ -358,7 +383,7 @@ actor SyncEngine {
             PendingChange(
                 key: key, value: value, byHand: projection.byHand.contains(key),
                 recovering: joining || (joiningFeeds && key.feedID != nil) || (opening && isNewRow(key)) || isOfReturned(key),
-                staysHere: staying.contains(key)
+                staysHere: staying.contains(key), reserved: requested[key]
             )
         }, updatingBaseline: true)
         if outbox.device.hasRecordedLibrary != true {
@@ -367,6 +392,11 @@ actor SyncEngine {
         // Every book's shared values were looked at: from now on one that changes is a person's choice.
         if outbox.device.hasRecordedSharedValues != true {
             try outbox.updateDevice { $0.hasRecordedSharedValues = true }
+        }
+        // Leave a held request on disk. An interrupted append also keeps
+        // its receipt until the outbox and baseline have landed together.
+        for request in requests where !heldBooks.contains(.book(request.book, .presence)) {
+            local.finishRemoval(request.id)
         }
         try stopAfter?(.record)
         return SyncRecordResult(
@@ -488,7 +518,7 @@ actor SyncEngine {
             return false
         }
         try append(
-            [PendingChange(key: key, value: SyncValueCoding.json(content), byHand: false, scanned: joining ? nil : scanned)],
+            [PendingChange(key: key, value: SyncValueCoding.json(content), byHand: false, reserved: joining ? nil : scanned)],
             updatingBaseline: true, joining: joining
         )
         return true

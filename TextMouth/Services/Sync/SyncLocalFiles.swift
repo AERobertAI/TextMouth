@@ -75,6 +75,61 @@ struct SyncLocalFiles: Sendable {
     /// `Staging/`: files being made, moved in when whole.
     var stagingFolder: URL { root.appendingPathComponent("Staging", isDirectory: true) }
 
+    // MARK: Book removals pending the recorder (B136)
+
+    /// Private to this installation. Older versions ignore this directory.
+    /// Each request has its own name so completing an older snapshot cannot
+    /// discard a second removal of a book recovered in the meantime.
+    struct Removal: Codable, Sendable {
+        let id: UUID
+        let book: UUID
+        let incarnation: UUID
+        let stamp: SyncStamp
+    }
+
+    private var removals: URL { root.appendingPathComponent("Removals", isDirectory: true) }
+
+    /// Snapshot the names together with the library on the main actor.
+    /// Reading the records themselves is the engine's work.
+    func removalIDs() throws -> Set<UUID> {
+        do {
+            let names = try FileManager.default.contentsOfDirectory(atPath: removals.path)
+            return Set(names.compactMap(UUID.init(uuidString:)))
+        } catch CocoaError.fileReadNoSuchFile {
+            return []
+        }
+    }
+
+    /// Require the identity and file name to match before accepting a receipt.
+    func removal(_ id: UUID, device: SyncDeviceState) -> Removal? {
+        guard let request = read(Removal.self, at: removals.appendingPathComponent(id.uuidString)),
+              request.id == id, request.incarnation == device.incarnation,
+              request.stamp.device == device.deviceID else { return nil }
+        return request
+    }
+
+    /// Only a file this device wrote is retired. A leftover keeps its original
+    /// stamp, so replay cannot override a later recovery.
+    func finishRemoval(_ id: UUID) {
+        try? FileManager.default.removeItem(at: removals.appendingPathComponent(id.uuidString))
+    }
+
+    /// Put the person's request on disk before touching the package. The
+    /// local clock dates it now even if the app next opens several days later.
+    func removing<T>(_ book: UUID, at date: Date, perform: () throws -> T) throws -> T {
+        guard let device = loadDevice() else { throw CocoaError(.fileReadCorruptFile) }
+        var clock = loadClock(device: device.deviceID)
+        let request = Removal(id: UUID(), book: book, incarnation: device.incarnation, stamp: clock.next(at: date))
+        try FileManager.default.createDirectory(at: removals, withIntermediateDirectories: true)
+        try SyncFormats.encode(request).write(to: removals.appendingPathComponent(request.id.uuidString), options: .atomic)
+        do {
+            return try perform()
+        } catch {
+            finishRemoval(request.id)
+            throw error
+        }
+    }
+
     // MARK: Reading and writing
 
     /// Makes `root` and its folders if they are missing.

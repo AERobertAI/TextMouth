@@ -395,12 +395,12 @@ extension LibraryViewModel: SyncLibraryHost {
             }
             // The way a person's removal goes, for each kind of book: a feed
             // item's is its Delete Download, and the feed's own state agrees.
-            if !removeBooksAndDeleteReturningOutcome([book]).succeeded {
+            if !removeBooksAndDeleteReturningOutcome([book], fromSync: true).succeeded {
                 failed.insert(id)
                 DiagnosticLog.event(.storage, "SYNC_MERGE: book \(id.uuidString.prefix(8)) could not be removed") // l10n: no (debug log, English)
             }
         }
-        if !phoneBooks.isEmpty, !removeBooksAndDeleteReturningOutcome(phoneBooks).succeeded {
+        if !phoneBooks.isEmpty, !removeBooksAndDeleteReturningOutcome(phoneBooks, fromSync: true).succeeded {
             // A partial result still acknowledges every row that left.
             failed.formUnion(phoneBooks.lazy.map(\.id).filter { self.bookByID($0) != nil })
         }

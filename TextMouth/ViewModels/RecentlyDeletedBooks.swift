@@ -168,7 +168,13 @@ extension LibraryViewModel {
     /// One index write for the batch. If it fails, the files and the
     /// pending receipts stay together for reconciliation.
     func saveRemoval(_ pending: [UUID]) {
-        guard let bin = recentlyDeleted, !pending.isEmpty else { save(); return }
+        guard let bin = recentlyDeleted, !pending.isEmpty else {
+            // On a syncing Mac, finish the index before returning from the
+            // command. A launch with the old row must treat it as a survivor.
+            if SyncCenter.shared.status.isOn { _ = LibraryPersistenceService.saveAndWait(library) }
+            else { save() }
+            return
+        }
         defer { bin.refresh() }
         guard bin.saveIndex(library) else { return }
         for id in pending {

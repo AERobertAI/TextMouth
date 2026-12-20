@@ -237,6 +237,13 @@ struct SyncCenterEnvironment {
         }
     }
 
+    /// Only a local command writes a removal receipt. The sync applier uses
+    /// the same package operations but already has the other device's mark.
+    func removing<T>(_ book: UUID, from source: any SyncLibraryHost, perform: () throws -> T) throws -> T {
+        guard host === source, let local else { return try perform() }
+        return try local.removing(book, at: environment.now(), perform: perform)
+    }
+
     /// Stops what runs for this library, keeping the preferences: the library is changing, not sync.
     private func deactivate() {
         wakeTask?.cancel()
@@ -667,8 +674,9 @@ struct SyncCenterEnvironment {
     private func record(_ library: Library, feeds: [Feed]?, with engine: SyncEngine) async throws {
         try requireCurrent(engine)
         let readAgain = wasReadAgain
+        let requests = try local?.removalIDs() ?? []
         wasReadAgain = false
-        let result = try await engine.record(library: library, feeds: feeds, readAgain: readAgain)
+        let result = try await engine.record(library: library, feeds: feeds, readAgain: readAgain, removalIDs: requests)
         try requireCurrent(engine)
         status.heldRemovals = result.heldRemovals
         status.heldFeedRemovals = result.heldFeedRemovals
