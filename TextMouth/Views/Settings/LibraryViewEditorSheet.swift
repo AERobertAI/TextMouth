@@ -46,7 +46,7 @@ final class LibraryFolderChoices {
     /// Only a missing selection needs an extra item, distinct from Root.
     func options(selected: UUID?) -> [LabeledChoice<UUID?>] {
         guard let selected, paths[selected] == nil else { return ordered }
-        return ordered + [LabeledChoice(id: selected, label: LibraryViewEditorWording.missingFolder)]
+        return ordered + [LabeledChoice<UUID?>(id: selected, label: LibraryViewEditorWording.missingFolder)]
     }
 
     /// The name in a description or on a closed row.
