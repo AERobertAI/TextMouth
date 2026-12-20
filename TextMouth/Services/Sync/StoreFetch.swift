@@ -31,6 +31,20 @@ extension StorePointer.File {
     var role: String { reservedContent == true ? "content" : StoreBackup.role(of: path) }
 }
 
+extension StorePointer {
+    /// The entries that stay when this pointer is written anew with the files `named`, which leave them out: a file
+    /// here with a reserved name, as 0.6.9 downloads a book's own without any row or record naming it. Its digest
+    /// stays known, so a later version finds older bytes here, never a change made here that would go out over the
+    /// newer ones. Without the mark, the next backup finds the file unlisted where the record does name it.
+    func entriesToKeep(besides named: Set<String>) -> [File] {
+        files.filter { $0.onThisDevice && !named.contains($0.path) && PackageFileNames.isKeptCopy($0.path) }.map { file in
+            var entry = file
+            entry.reservedContent = nil
+            return entry
+        }
+    }
+}
+
 extension StoreManifest {
     /// The file to open after a fetch or an update. Older backups marked a
     /// Kindle page file as content too, and Harbour.apnx sorts before
@@ -226,17 +240,21 @@ struct StoreFetch: Sendable {
         let hereAlready = Set(pointer.files.filter { entry in
             entry.onThisDevice && manifest.files.contains { $0.path == entry.path && $0.sha256 == entry.sha256 }
         }.map(\.path))
+        let unlisted = pointer.entriesToKeep(besides: Set(manifest.files.map(\.path)))
         pointer.files = manifest.files.map { file in
             let here = hereAlready.contains(file.path)
             let known = pointer.files.first { $0.path == file.path }
             // Keep the previous digest until the file lands, even across a failed fetch.
             return file.pointerEntry(here: here, modified: known?.modified ?? 0, digest: known?.sha256)
         }
+        // Counted before the entries join that no progress tells of.
+        let here = pointer.files.filter(\.onThisDevice)
+        pointer.files += unlisted
         try Self.write(pointer, in: package)
 
         let totalBytes = manifest.files.reduce(Int64(0)) { $0 + $1.size }
-        var completedFiles = pointer.files.filter(\.onThisDevice).count
-        var completedBytes = pointer.files.filter(\.onThisDevice).reduce(Int64(0)) { $0 + $1.size }
+        var completedFiles = here.count
+        var completedBytes = here.reduce(Int64(0)) { $0 + $1.size }
         var listed: Set<String>?
         for file in manifest.files {
             try Task.checkCancellation()
