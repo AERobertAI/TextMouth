@@ -136,6 +136,8 @@ struct PhoneLibraryView: View {
 
     var body: some View {
         let bar = rows.editBar
+        // Format the count once, even with thousands of book rows.
+        let selectionCount = bar?.count
         ScrollViewReader { proxy in
             List {
                 // The import's progress, Slice 3's, at the top of the list
@@ -178,15 +180,15 @@ struct PhoneLibraryView: View {
                         readingListOptionsRow
                     }
                 }
-                if let bar {
+                if let selectionCount {
                     // A wrapping count for sight. Both fixed bars say it too.
-                    Text(bar.count)
+                    Text(selectionCount)
                         .accessibilityAddTraits(.isHeader)
                 }
                 ForEach(rows.sections) { section in
                     Section {
                         ForEach(section.rows) { row in
-                            rowView(row)
+                            rowView(row, selectionCount: selectionCount)
                                 .accessibilityFocused($focus, equals: .row(row.id))
                                 .id(PhoneLibraryFocus.row(row.id))
                         }
@@ -388,11 +390,11 @@ struct PhoneLibraryView: View {
 
     /// The view of `row`, by its kind.
     @ViewBuilder
-    private func rowView(_ row: PhoneRowValue) -> some View {
+    private func rowView(_ row: PhoneRowValue, selectionCount: String?) -> some View {
         switch row.id {
         case .book(let bookID):
             PhoneBookRow(
-                value: row, selected: rows.editSelection?.contains(bookID),
+                value: row, selected: rows.editSelection?.contains(bookID), selectionCount: selectionCount,
                 open: { if !rows.toggleCheck(bookID) { openBook(bookID) } },
                 perform: performing(on: row) { perform($0, onBook: bookID, titled: row) }
             )
@@ -932,6 +934,10 @@ struct PhoneLibraryView: View {
     private func perform(_ action: PhoneLibraryOffer.Action, onBook bookID: UUID, titled row: PhoneRowValue) {
         guard let book = library.bookByID(bookID) else { return }
         switch action {
+        case .selectionCount:
+            if let count = rows.editBar?.count {
+                PhoneAnnouncer.say(count, after: VoiceOverAnnouncer.afterSheetDelay)
+            }
         case .select:
             searchFieldFocused = false
             rows.toggleEditing(selecting: bookID)

@@ -16,6 +16,8 @@ enum PhoneLibraryOffer {
         case bookInfo
         /// Enter Edit Mode checking this book alone.
         case select
+        /// Say the count without moving from the book being checked.
+        case selectionCount
         /// Puts the book at the end of the reading list.
         case addToReadingList
         /// Takes the book off the reading list; it stays in the library.
@@ -77,7 +79,7 @@ enum PhoneLibraryOffer {
         /// Delete Folder and Delete Feed could erase unchecked books.
         var availableWhileEditing: Bool {
             switch self {
-            case .bookInfo, .spokenInfo, .spokenInfoFromMenu, .feedItem(.showDescription): true
+            case .bookInfo, .selectionCount, .spokenInfo, .spokenInfoFromMenu, .feedItem(.showDescription): true
             default: false
             }
         }
@@ -147,9 +149,13 @@ enum PhoneLibraryOffer {
 
     /// Both the rotor and the context menu follow the current mode.
     @MainActor
-    static func actions(on row: PhoneRowValue, editing: Bool) -> [Command] {
+    static func actions(on row: PhoneRowValue, editing: Bool, selectionCount: String? = nil) -> [Command] {
         let commands = row.offeredCommands
-        if editing { return commands.filter { $0.action.availableWhileEditing } }
+        if editing {
+            let info = commands.filter { $0.action.availableWhileEditing }
+            guard let selectionCount, row.kind == .book else { return info }
+            return [Command(action: .selectionCount, title: selectionCount)] + info
+        }
         guard row.kind == .book else { return commands }
         var ordinary = commands
         // After Book Info, as on the Mac. Speak Info stays last.

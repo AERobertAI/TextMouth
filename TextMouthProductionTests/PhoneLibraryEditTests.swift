@@ -382,9 +382,10 @@ extension PhoneLibraryEditTests {
             .moveUp, .moveDown, .remove, .spokenInfo(.brief), .spokenInfo(.full),
         ])
         XCTAssertEqual(ordinary.first { $0.action == .select }?.title, "Select")
-        let editing = PhoneLibraryOffer.actions(on: row, editing: true)
-        XCTAssertEqual(editing.map(\.action), [.bookInfo, .spokenInfo(.brief), .spokenInfo(.full)])
         let bar = PhoneLibraryEdit(books: [book], checked: [book.id], inList: [], atReadingList: false)
+        let editing = PhoneLibraryOffer.actions(on: row, editing: true, selectionCount: bar.count)
+        XCTAssertEqual(editing.map(\.action), [.selectionCount, .bookInfo, .spokenInfo(.brief), .spokenInfo(.full)])
+        XCTAssertEqual(editing.first?.title, "Edit mode, 1 of 1 book selected")
         XCTAssertTrue(bar.removal.preferences.confirmsFirst)
         XCTAssertEqual(bar.removal.preferences.deletionMode, .deletePermanently)
         let request = PhoneLibraryRemoval(books: bar.selected, syncIsOn: true)

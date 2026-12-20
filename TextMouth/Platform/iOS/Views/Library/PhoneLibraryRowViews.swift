@@ -16,6 +16,8 @@ struct PhoneBookRow: View, Equatable {
     let value: PhoneRowValue
     /// Nil outside Edit Mode. An unchecked book is distinct from an ordinary row.
     let selected: Bool?
+    /// The first rotor action reports this count on request.
+    let selectionCount: String?
     /// Opens the book or toggles its check.
     let open: () -> Void
     /// Runs one of the row's commands.
@@ -35,12 +37,13 @@ struct PhoneBookRow: View, Equatable {
         .accessibilityLabel(value.label)
         .accessibilityAddTraits(selected == true ? .isSelected : [])
         .accessibilityHint(BookRow.accessibilityHint(isEditMode: selected != nil, isEditSelected: selected == true))
-        .phoneRowCommands(PhoneLibraryOffer.actions(on: value, editing: selected != nil), perform: perform)
+        .phoneRowCommands(PhoneLibraryOffer.actions(on: value, editing: selected != nil, selectionCount: selectionCount),
+                          perform: perform)
     }
 
     /// A change of mode or check must redraw the actions, trait and hint.
     nonisolated static func == (lhs: PhoneBookRow, rhs: PhoneBookRow) -> Bool {
-        lhs.value == rhs.value && lhs.selected == rhs.selected
+        lhs.value == rhs.value && lhs.selected == rhs.selected && lhs.selectionCount == rhs.selectionCount
     }
 }
 
