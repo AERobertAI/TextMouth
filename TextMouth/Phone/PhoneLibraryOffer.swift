@@ -297,7 +297,7 @@ enum PhoneLibraryAlert: Equatable {
     /// The alert's title.
     var title: String {
         switch self {
-        case .selection(let request): return request.question.title
+        case .selection(let request): return request.title
         case .removal(let book): return PhoneRowWording.removalTitle(for: book)
         case .removeDownloadRefused(let refusal): return refusal.title
         }

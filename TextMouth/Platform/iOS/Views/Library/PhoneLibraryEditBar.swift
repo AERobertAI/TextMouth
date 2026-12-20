@@ -56,12 +56,13 @@ extension PhoneLibraryView {
                 .disabled(command.books.isEmpty)
             }
             Divider()
-            Button(bar.removal.menuTitle, role: .destructive) {
+            let mixed = PhoneLibraryRemoval.mixedTitle(for: bar.selected)
+            Button(mixed ?? bar.removal.menuTitle, role: .destructive) {
                 withCheckedFiles(bar, moving: false) { books in
                     askToRemove(books)
                 }
             }
-            .accessibilityLabel(bar.removal.accessibilityLabel)
+            .accessibilityLabel(mixed ?? bar.removal.accessibilityLabel)
             .disabled(bar.selected.isEmpty)
         } label: {
             Label(PhoneReaderWording.bookActions, systemImage: "ellipsis.circle")

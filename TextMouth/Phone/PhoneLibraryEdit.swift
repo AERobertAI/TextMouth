@@ -169,6 +169,21 @@ struct PhoneLibraryRemoval: Equatable {
         RemovalChoiceWording(books: books, movesToTrash: false)
     }
 
+    /// Name both operations up front. Counting an episode as another
+    /// permanent book removal would misstate what happens on other devices.
+    static func mixedTitle(for books: [Book]) -> String? {
+        let downloads = books.filter(\.isFeedItem)
+        guard !downloads.isEmpty, downloads.count < books.count else { return nil }
+        let own = books.filter { !$0.isFeedItem }
+        return SentenceWording.joined([
+            RemovalChoiceWording(books: own, movesToTrash: false).title,
+            FeedDownloadRemovalWording(.deletePermanently, items: downloads).confirmationTitle,
+        ])
+    }
+
+    /// One confirmation covers both groups, each with its own count.
+    var title: String { Self.mixedTitle(for: books) ?? question.title }
+
     /// In a mixed selection count the books and downloads separately.
     /// Only the library's own books disappear from other synced libraries.
     var message: String {
