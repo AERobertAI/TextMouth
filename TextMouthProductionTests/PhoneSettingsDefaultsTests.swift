@@ -187,3 +187,26 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
         XCTAssertEqual(written.brailleTable, "en-us-g1.ctb")
     }
 }
+
+extension PhoneSettingsDefaultsTests {
+    /// The phone's section and the local file share the Mac's three choices.
+    func testTitlesSectionFollowsTheDevicesOwnArticleChoice() throws {
+        XCTAssertTrue(PhoneSettingsSection.allCases.contains(.titles))
+        XCTAssertEqual(PhoneSettingsSection.titles.title, "Titles")
+        let folder = try makeSandboxDirectory("PhoneTitles")
+        let service = ConfigService(fileURL: folder.appendingPathComponent("config.json"))
+        addTeardownBlock { service._dropScheduledSaveForTesting() }
+        let settings = SettingsViewModel(
+            notificationCenter: NotificationCenter(), initializeServices: false,
+            userDefaults: makeSandboxedPreferences("PhoneTitles"), configService: service
+        )
+        XCTAssertEqual(settings.leadingArticles, .partOfTitle)
+        settings.leadingArticles = .ignoredWhenTypingAndSorting
+        var local = ConfigService.AppConfig()
+        settings.writePreferences(into: &local)
+        XCTAssertEqual(local.leadingArticles, "ignoredWhenTypingAndSorting")
+        local.leadingArticles = "ignoredWhenTyping"
+        settings.applyConfigChanges(local)
+        XCTAssertEqual(settings.leadingArticles, .ignoredWhenTyping)
+    }
+}

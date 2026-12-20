@@ -23,19 +23,30 @@ struct LeadingArticlesSettingsSection: View {
             Text(Wording.sectionHeader)
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
-            Picker(Wording.pickerLabel, selection: $settingsViewModel.leadingArticles) {
-                ForEach(LeadingArticles.allCases, id: \.self) { choice in
-                    Text(Wording.name(choice)).tag(choice)
-                }
-            }
-            .pickerStyle(.menu)
-            .frame(maxWidth: 420)
-            .accessibilityHint(Wording.pickerHint)
-            .help(Wording.pickerHint)
+            LeadingArticlesPicker(selection: $settingsViewModel.leadingArticles)
+                .pickerStyle(.menu)
+                .frame(maxWidth: 420)
+                .help(Wording.pickerHint)
             Text(Wording.caption(for: settingsViewModel.leadingArticles))
                 .font(.caption)
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+}
+
+/// The same choices on both platforms. Each screen supplies the layout
+/// and the binding that records the change in its own settings model.
+struct LeadingArticlesPicker: View {
+    @Binding var selection: LeadingArticles
+    private typealias Wording = LeadingArticleWording
+
+    var body: some View {
+        Picker(Wording.pickerLabel, selection: $selection) {
+            ForEach(LeadingArticles.allCases, id: \.self) { choice in
+                Text(Wording.name(choice)).tag(choice)
+            }
+        }
+        .accessibilityHint(Wording.pickerHint)
     }
 }
