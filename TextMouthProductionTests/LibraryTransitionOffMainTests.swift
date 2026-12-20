@@ -488,7 +488,8 @@ final class LibraryTransitionOffMainTests: XCTestCase {
         model.migrateOldBooksIfNeeded()
 
         XCTAssertEqual(model.bookByID(original.id)?.folderPath, moved.folderPath)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: root.path))
+        XCTAssertEqual(try BookInfo.load(from: root).metadata.folderPath, original.folderPath, "The older copy was rewritten")
+        XCTAssertEqual(try BookInfo.load(from: moved.tmbDirectory).metadata.folderPath, moved.folderPath)
         XCTAssertFalse(FileManager.default.fileExists(atPath: original.tmbDirectory.path))
     }
 

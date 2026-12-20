@@ -4424,7 +4424,7 @@ enum FileImportService {
                       record.metadata.bookID == book.id, record.metadata.folderPath != book.folderPath else { continue }
                 record.metadata.folderPath = book.folderPath
                 record.state.revision = BookState.revision(after: record.state.revision ?? 0)
-                try? record.saveRecord(to: package)
+                _ = try? record.saveRecord(to: package)
             }
 
             if adopted > 0 {
