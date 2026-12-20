@@ -35,6 +35,18 @@ final class MagicTapWindow: UIWindow {
         shortcutHost?.press(key)
     }
 
+    /// Unmatched printable presses bubble up from the responder chain.
+    /// Leave editing and navigation with UIKit and let a held key type once.
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let remaining = presses.filter { press in
+            guard let key = press.key, key.modifierFlags.intersection([.command, .control]).isEmpty,
+                  LibraryTitleTyping.isTyping(key.characters, modifiers: []),
+                  let type = shortcutHost?.shortcuts?.typeTitle else { return true }
+            return !type(key.characters)
+        }
+        if !remaining.isEmpty { super.pressesBegan(remaining, with: event) }
+    }
+
     /// Observe Command alone. Another key, release, cancellation or departure
     /// before the hold ends leaves the hardware keyboard entirely to UIKit.
     private func observeCommand(_ event: UIPressesEvent) {

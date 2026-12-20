@@ -19,6 +19,7 @@ struct PhoneShortcuts {
     let kind: ShortcutWindowKind
     let actions: Set<ShortcutAction>
     let available: () -> Bool
+    var typeTitle: ((String) -> Bool)? = nil
     var secondarySkip: ((Bool) -> Void)? = nil
     let handler: (ShortcutAction) -> Handler?
 
@@ -50,7 +51,7 @@ struct PhoneShortcuts {
             actions.contains($0) && (scopes[$0] ?? $0.defaultScope).windowKinds(of: $0).contains(kind)
         }.flatMap { action in
             (bindings[action] ?? []).compactMap { key -> (ShortcutAction, KeyBinding)? in
-                guard kind != .library || key.command || key.control || key.option,
+                guard kind != .library || !key.isLetterAlone,
                       Self.admits(key) else { return nil }
                 return (action, key)
             }
@@ -284,7 +285,66 @@ extension PhoneShortcuts {
         .folderOrFeedSettings: .folderSettings
     ]
     static let imports: Set<ShortcutAction> = [.openBook, .importDAISYFolder, .newRecording, .newFromText, .addFeed, .addFromURL]
-    static let library = Set(rowActions.keys).union(imports).union([
+    static let library = Set(rowActions.keys).union(imports).union(ShortcutAction.goToViewActions).union([
+        .openSelectedBook,
         .toggleEditMode, .goBack, .goForward, .navigateUpLevel, .newFolder, .selectAll, .syncNow, .searchLibrary
     ])
+}
+
+/// A list's search cursor is independent of the checks in Edit Mode.
+/// Cache the folded titles only after typing and only for one list revision.
+struct PhoneTitleNavigation {
+    private var search = TitleTypingSearch()
+    private var revision: Int?
+    private var list: [TypedRow<PhoneRowID>] = []
+    private(set) var reached: PhoneRowID?
+
+    /// Take printable keys after UIKit has declined them. A space belongs to
+    /// a title only while some title continues with that space.
+    @MainActor
+    mutating func type(_ characters: String, at time: TimeInterval, revision: Int, selection: PhoneRowID?,
+                       articles: LeadingArticles, rows: () -> [TypedRow<PhoneRowID>]) -> Bool {
+        if self.revision != revision {
+            self.revision = revision
+            list = rows()
+            search = TitleTypingSearch()
+            reached = nil
+        }
+        let interval = LibraryTitleTyping.interval
+        let inverted = articles.sortsWithoutArticles
+        if characters == " " {
+            guard search.isUnderWay(at: time, interval: interval),
+                  TitleTyping.spaceGoesOn(after: search.typed, in: list, showingInverted: inverted) else { return false }
+        }
+        let fresh = search.add(characters, at: time, interval: interval)
+        let current = fresh ? selection : reached ?? selection
+        reached = TitleTyping.firstRow(reachedBy: search.typed, in: list,
+                                       selection: current.map { [$0] } ?? [], isNewSearch: fresh, showingInverted: inverted)
+        return true
+    }
+
+    /// Reconstruct the original spelling of inverted titles. Folder names
+    /// and titles filed literally never lose their first word.
+    @MainActor
+    static func rows(in sections: [PhoneLibrarySection], library: LibraryViewModel, articles: LeadingArticles) -> [TypedRow<PhoneRowID>] {
+        sections.flatMap { section in
+            section.rows.compactMap { row -> TypedRow<PhoneRowID>? in
+                let title: String
+                var language: String?
+                switch row.id {
+                case .note: return nil
+                case .folder: return TypedRow(id: row.id, name: row.title)
+                case .feed(let id): title = library.feeds.store.record(of: id)?.feed.title ?? row.title
+                case .feedItem: title = row.title
+                case .book(let id):
+                    guard let book = library.bookByID(id) else { return nil }
+                    title = book.title
+                    language = book.epubLanguage
+                }
+                return articles.typesWithoutArticles
+                    ? TypedRow(id: row.id, title: title, language: language)
+                    : TypedRow(id: row.id, name: title)
+            }
+        }
+    }
 }

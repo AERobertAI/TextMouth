@@ -69,6 +69,9 @@ struct PhoneLibraryView: View {
     @StateObject var rows: PhoneLibraryRows
     /// What the search field holds.
     @State private var searchText = ""
+    @State private var typing = PhoneTitleNavigation()
+    @State private var typedRow: PhoneRowID?
+    @State private var pendingFocus: Task<Void, Never>?
     /// The sheet shown, if any.
     @State private var sheet: PhoneLibrarySheet?
     /// The control a sheet returns focus to when it closes.
@@ -198,6 +201,8 @@ struct PhoneLibraryView: View {
                             rowView(row, selectionCount: selectionCount)
                                 .accessibilityFocused($focus, equals: .row(row.id))
                                 .id(PhoneLibraryFocus.row(row.id))
+                                .accessibilityAddTraits(typedRow == row.id ? .isSelected : [])
+                                .listRowBackground(typedRow == row.id ? Color.accentColor.opacity(0.18) : nil)
                         }
                     } header: {
                         if let header = section.header {
@@ -257,6 +262,11 @@ struct PhoneLibraryView: View {
         // VoiceOver's escape leaves Edit Mode before clearing search or going Back.
         .accessibilityAction(.escape) { scrubbed() }
         .phoneShortcuts(libraryShortcuts)
+        .onDisappear { endTyping() }
+        .onChange(of: searchFieldFocused) { _, typingSearch in if typingSearch { endTyping() } }
+        .onChange(of: focus) { _, target in
+            if let typedRow, let target, target != .row(typedRow) { endTyping() }
+        }
         .onChange(of: searchText) { _, text in
             searched(text)
         }
@@ -844,6 +854,12 @@ struct PhoneLibraryView: View {
             }
             return
         }
+        if !isFolderScreen, let number = model.pendingViewNumber {
+            model.pendingViewNumber = nil
+            rowLeft = nil
+            showNumberedView(number)
+            return
+        }
         guard let left = rowLeft else { return }
         rowLeft = nil
         let now = rows.rowIDs
@@ -1005,13 +1021,68 @@ struct PhoneLibraryView: View {
         PhoneShortcuts(kind: .library, actions: PhoneShortcuts.library, available: {
             PhoneRoute.showsLibrary(at: rows.location.folderPath, on: model.path)
                 && !searchFieldFocused && sheet == nil && alert == nil && !library.showError
-        }, handler: libraryHandler)
+        }, typeTitle: typeTitle, handler: libraryHandler)
+    }
+
+    /// Prefer a just-typed row while VoiceOver catches up to the scroll.
+    private var keyboardRow: PhoneRowID? {
+        if let typedRow { return typedRow }
+        if case .row(let id) = focus { return id }
+        return nil
+    }
+
+    /// Cancel any delayed focus before another screen, field or list takes over.
+    private func endTyping() {
+        pendingFocus?.cancel()
+        typing = PhoneTitleNavigation()
+        typedRow = nil
+    }
+
+    /// Move only at the listener's request. A newer match supersedes any
+    /// pending scroll. Typing never checks a book or opens it.
+    private func typeTitle(_ characters: String) -> Bool {
+        let articles = library.leadingArticles
+        let selection = keyboardRow
+        guard typing.type(characters, at: ProcessInfo.processInfo.systemUptime, revision: rows.buildCount,
+                          selection: selection, articles: articles, rows: {
+            PhoneTitleNavigation.rows(in: rows.sections, library: library, articles: articles)
+        }) else { return false }
+        guard let id = typing.reached else { return true }
+        pendingFocus?.cancel()
+        typedRow = id
+        scroller?.scrollTo(PhoneLibraryFocus.row(id))
+        pendingFocus = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(PhoneListFocus.settleDelay))
+            guard !Task.isCancelled, libraryShortcuts.available(), rows.contains(id), typedRow == id else { return }
+            focus = .row(id)
+        }
+        return true
+    }
+
+    /// Use the Mac's offered order, empty-view sentence and out-of-range
+    /// answer. From a folder, the root consumes the request on return.
+    private func showNumberedView(_ number: Int) {
+        let result = library.goToView(numbered: number, in: LibraryViewDefinitionStore.shared.list,
+                                      folderPath: "", center: library.feeds)
+        if let view = result.view {
+            endTyping()
+            if isFolderScreen {
+                model.pendingViewNumber = number
+                model.path = []
+                return
+            }
+            searchText = ""
+            rows.search(for: "")
+            rows.show(LibraryLocation(view: view, folderPath: ""))
+        }
+        PhoneAnnouncer.say(result.announcement)
     }
 
     /// Resolve navigation against today's history. Edit Mode's selection
     /// takes precedence over the row VoiceOver is reading.
     private func libraryHandler(_ action: ShortcutAction) -> PhoneShortcuts.Handler? {
         let bar = rows.editBar
+        if let number = action.goToViewNumber { return { showNumberedView(number) } }
         switch action {
         case .toggleEditMode: return { rows.toggleEditing() }
         case .goBack, .navigateUpLevel:
@@ -1051,7 +1122,17 @@ struct PhoneLibraryView: View {
             default: break
             }
         }
-        guard case .row(let id) = focus,
+        guard let id = keyboardRow else { return nil }
+        if action == .openSelectedBook, rows.contains(id) {
+            switch id {
+            case .book(let book): return { if !rows.toggleCheck(book) { openBook(book) } }
+            case .folder(let folder): return { openFolder(folder) }
+            case .feed(let feed): return { openFeed(feed) }
+            case .feedItem(let feed, let item): return { perform(.feedItem(.open), onItem: item, of: feed, from: id) }
+            case .note: return nil
+            }
+        }
+        guard
               let row = rows.sections.lazy.flatMap({ $0.rows }).first(where: { $0.id == id }),
               let choice = PhoneShortcuts.rowActions[action],
               PhoneLibraryOffer.actions(on: row, editing: bar != nil).contains(where: { $0.action == choice }) else { return nil }

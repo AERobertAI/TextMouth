@@ -79,4 +79,49 @@ final class PhoneShortcutTests: XCTestCase {
         press(KeyBinding(key: "k"), 5)
         XCTAssertEqual(heard.last, .togglePlayback)
     }
+
+    /// A continuing search stays on its row, a fresh one starts after it,
+    /// a space must continue some title, and rebuilding invalidates the cache.
+    func testArticleSpaceTimeoutAndWrap() {
+        let first = PhoneRowID.book(UUID())
+        let second = PhoneRowID.book(UUID())
+        let books = [TypedRow(id: first, title: "The Grand Hotel", language: nil),
+                     TypedRow(id: second, title: "Grand Tour", language: nil)]
+        var navigation = PhoneTitleNavigation()
+        var builds = 0
+        // All presses share the same folded rows until the list changes.
+        func type(_ text: String, _ time: Double, after selected: PhoneRowID? = nil) -> Bool {
+            navigation.type(text, at: time, revision: 1, selection: selected, articles: .ignoredWhenTyping) {
+                builds += 1
+                return books
+            }
+        }
+        XCTAssertFalse(type(" ", 0))
+        XCTAssertTrue(type("grand", 1))
+        XCTAssertEqual(navigation.reached, first)
+        XCTAssertTrue(type(" ", 1.2))
+        XCTAssertTrue(type("t", 1.4))
+        XCTAssertEqual(navigation.reached, second)
+        XCTAssertFalse(type(" ", 1.5))
+        XCTAssertTrue(type("g", 4, after: second))
+        XCTAssertEqual(navigation.reached, first)
+        XCTAssertEqual(builds, 1)
+        XCTAssertTrue(navigation.type("g", at: 4.2, revision: 2, selection: nil, articles: .partOfTitle) {
+            [TypedRow(id: first, name: "The Grand Hotel"), TypedRow(id: second, name: "Grand Tour")]
+        })
+        XCTAssertEqual(navigation.reached, second)
+    }
+
+    /// A Library key remains typeable even after importing reader edits.
+    /// The nine view keys share the Mac's numbering, independent of locale.
+    func testLibraryKeys() {
+        let screen = PhoneShortcuts(kind: .library, actions: PhoneShortcuts.library, available: { true }, handler: { _ in nil })
+        var keys = ShortcutAction.defaultBindings
+        keys[.showBookInfo] = [KeyBinding(key: "h")]
+        let entries = screen.entries(bindings: keys)
+        XCTAssertFalse(entries.contains { $0.1.isLetterAlone })
+        XCTAssertEqual(entries.compactMap { $0.0.goToViewNumber }, Array(1...9))
+        XCTAssertTrue(entries.contains { $0.0 == .toggleEditMode && $0.1 == KeyBinding(key: "e", command: true) })
+        XCTAssertTrue(entries.contains { $0.0 == .goForward && $0.1 == KeyBinding(key: "]", command: true) })
+    }
 }
