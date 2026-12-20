@@ -10,7 +10,7 @@ final class KeptCopiesUITests: TextMouthUITestCase {
         try requireSound("Typing the edit")
         let (app, copy) = try openKeptCopies()
         let list = app.navigationBars["Kept Copies"]
-        XCTAssertFalse(list.waitForNonExistence(timeout: 3), "The list closed by itself:\n\(app.debugDescription)")
+        assertStaysOpen(list, in: app)
         keepScreenshot(of: app, named: "Kept Copies")
 
         try choose("Put Back…", of: copy, answering: "Put Back", in: app)
