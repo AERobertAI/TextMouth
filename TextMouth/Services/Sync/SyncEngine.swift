@@ -329,6 +329,9 @@ actor SyncEngine {
         // A rebuilt row can lack the saved place and its bookmarks.
         // Keep these differences local until the register values land.
         var staying = opening ? baseline.olderReadingKeys(in: changes, winners: registers) : []
+        // Deleting a folder already moves its children on every device. Remember
+        // the landing here so a later record cannot send it as a fresh edit (B133).
+        staying.formUnion(automaticLandings(in: changes))
         if joining {
             // The options every new library starts with are no choice of a person's. Sent, they would tie with the ones
             // chosen on the first device before it synced, and the device ID would decide.
@@ -365,6 +368,28 @@ actor SyncEngine {
         return SyncRecordResult(
             recorded: recorded, heldRemovals: heldBooks.count, heldFeedRemovals: heldFeeds.count, returnsBooks: !returned.isEmpty
         )
+    }
+
+    /// Match SyncFolderPlan's nearest surviving ancestor against the old hierarchy,
+    /// before the baseline forgets deleted folders. A different destination is an
+    /// explicit move. Stop on incomplete or cyclic paths, even in a damaged baseline.
+    private func automaticLandings(in changes: [SyncKey: JSONValue]) -> Set<SyncKey> {
+        var landings = Set<SyncKey>()
+        for (key, destination) in changes {
+            switch key {
+            case .book(_, .folder), .folder(_, .parent): break
+            default: continue
+            }
+            guard var parent = baseline.values[key] else { continue }
+            var seen = Set<UUID>()
+            while let id = SyncValueCoding.uuid(from: parent),
+                  changes[.folder(id, .presence)] == .null,
+                  seen.insert(id).inserted, let next = baseline.values[.folder(id, .parent)] {
+                parent = next
+            }
+            if !seen.isEmpty, parent == destination { landings.insert(key) }
+        }
+        return landings
     }
 
     /// Whether the row that `presence` is about lives in the store, though perhaps only because a change made later
