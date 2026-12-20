@@ -1,7 +1,6 @@
 # What every agent of December 17-19, 2026 follows
 
-Local main is **5c915262c** (this wave's briefs and issue assignments on 70462b1f4): version 0.6.8 is tagged and pushed (29af2c1b3), and gates B1c and B2 merged after it (FR84 to FR90, FR53 F2 to F4, DR27, B67, B70, Q63, Q64, TL66).
-They wait for 0.6.9, which FU62 holds (the iPhone half of a feed episode's Book Information).
+Version 0.6.9 is tagged and pushed (9ac5b07ac, December 20); your brief names the commit you start from, since the next version is gathered on `integration/iphone-2` before it reaches main.
 The user is blind and reads with VoiceOver and a braille display, so what VoiceOver and braille read is the design.
 This Mac and GitHub's runners both build with **Xcode 27.2** (GitHub's image `xcode-27`; the iPhone simulator is iOS 27.2).
 
@@ -76,7 +75,7 @@ Writing synthesized or decoded audio to memory or a file without playing it is o
 - **Never run `gh run watch`.** `github_run.py` already polls GitHub. Reading a run with `gh run view` or `gh api` is fine.
 - **Read a train's iPhone line too.** A train's "Verdict" counts the iPhone tests ("FAILED (iPhone tests)"); the iPhone tests' own result is the line "iPhone tests on GitHub" in its `summary.md`. A failure outside the classes you asked for is another branch's: say so, and don't chase it.
 - **Tool changes.** A change under `Scripts/agents/` comes with its tests in `Scripts/agents/tests`. When your branch changes `Scripts/check.sh`, the Makefile, or a script `make check-selftest` covers, run `Scripts/check-selftest.sh` before your report and give its last line.
-- **The tools tests, on every branch.** Run `python3 -I -B -m unittest discover -s Scripts/agents/tests` before your report and give its counts (about 7 minutes). Kill no process you didn't start.
+- **The tools tests, on every branch.** Run `make tools-tests` before your report and give its counts (about two minutes; one run at a time on this Mac, and it waits for its turn). Kill no process you didn't start.
 - **Before your report:**
   1. merge main into your branch with `--no-ff` (never rebase), keeping both sides of adjacent-line conflicts; a conflict in `project.pbxproj` is settled by taking main's copy and running `make generate`;
   2. run the type-checks and `make lint-tests`;
