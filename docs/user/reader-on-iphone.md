@@ -20,7 +20,12 @@ After Back and the title, VoiceOver passes these, one swipe each:
 - Show text as, last.
 
 Play is adjustable: swipe up or down on it to move forward or back by the navigation unit, which can be a heading, so the reader has no Previous Heading or Next Heading buttons.
-Skip backward and Skip forward make the same moves.
+Skip backward and Skip forward make the same moves, each by its own unit: Skip Forward can go 30 seconds and Skip Backward 10.
+The lock screen, Control Center, and AirPods use the same two units.
+In Settings, under Navigation, "Navigation unit for text books" and "Navigation unit for audiobooks" each open a sheet with Skip Forward and Skip Backward, then a heading "Second skip" with a second Skip Forward and Skip Backward, 30 seconds each until you choose, and Done.
+The second pair applies to every book of that kind, and has no choice per book.
+A skip button's VoiceOver actions include the second step, and touching and holding the button opens a menu with it.
+When you change a step while VoiceOver is on its button, it says the new step, and for the second pair it begins "Second skip".
 Settings has a switch, Hide skip buttons from VoiceOver, which is off; turn it on and VoiceOver passes over the skips, which stay for touch, Voice Control, and Switch Control.
 
 ## Moving to another book
