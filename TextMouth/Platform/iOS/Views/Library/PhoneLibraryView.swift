@@ -1372,7 +1372,12 @@ struct PhoneLibraryView: View {
 
     /// Move the book to Recently Deleted after the reader saves its place.
     /// A book that stays is named by the library's own alert.
-    private func remove(_ book: Book) {
+    private func remove(_ requested: Book) {
+        guard let book = library.confirmedPhoneBook(requested) else {
+            rows.rebuild()
+            PhoneLibraryEdit.announceResult(PhoneLibraryEditWording.changed)
+            return
+        }
         let neighbor = rows.neighbor(of: .book(book.id))
         if let downloadReport = library.removeBooksAndDelete([book]) {
             PhoneLibraryEdit.announceResult(downloadReport)

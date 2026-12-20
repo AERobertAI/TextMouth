@@ -115,6 +115,14 @@ final class RecentlyDeletedBooks: ObservableObject {
 }
 
 extension LibraryViewModel {
+    /// A single-row question can outlive the book or its download.
+    /// Accept a newer reading position, but never a replacement or a
+    /// feed item that became a library book under the same ID.
+    func confirmedPhoneBook(_ requested: Book) -> Book? {
+        guard let current = bookByID(requested.id), PhoneLibraryEdit.sameBook(current, requested) else { return nil }
+        return current
+    }
+
     /// A legacy package can still have two owners if launch could not
     /// separate it. Moving either row would strand the other. Check once
     /// per batch, including packages belonging to an unreadable row.

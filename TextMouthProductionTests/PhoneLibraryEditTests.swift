@@ -1149,3 +1149,20 @@ extension PhoneLibraryEditTests {
         XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath))
     }
 }
+
+extension PhoneLibraryEditTests {
+    /// A sync removal or a reimport can land with the question open.
+    func testSingleRemovalOnlyAcceptsTheBookThatWasNamed() {
+        let book = PhoneLibraryFixture.book("Guide")
+        let host = PhoneLibraryFixture.model(books: [book])
+        var current = book
+        current.readingPosition = ReadingPosition(characterOffset: 12)
+        host.library.books = [current]
+        XCTAssertEqual(host.confirmedPhoneBook(book), current)
+        current.md5Hash = "replacement"
+        host.library.books = [current]
+        XCTAssertNil(host.confirmedPhoneBook(book))
+        host.library.books = []
+        XCTAssertNil(host.confirmedPhoneBook(book))
+    }
+}
