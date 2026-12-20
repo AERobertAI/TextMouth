@@ -2114,6 +2114,7 @@
 		7902FE18A24F8CFD4C49DE88 /* LibraryViewDefinitionListTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89FA538A7F9B85E131D169AB /* LibraryViewDefinitionListTests.swift */; };
 		7925E7AAA9D8C845FEE2A390 /* PhoneWholeWordsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D0361D82D5A3F56996D049C /* PhoneWholeWordsTests.swift */; };
 		792E93E61D1EA4B715FCE7F5 /* InterfaceTextEditingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACECA7CBF0178EDF9C55F392 /* InterfaceTextEditingTests.swift */; };
+		79495DB60BF6C9C27D7654F2 /* LibraryViewsSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F39A791DFC511704ADCD9E0 /* LibraryViewsSettingsTests.swift */; };
 		794D65E1835F023A405A1937 /* FFmpegMetadataTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DF7A0BB5950C52F5B7B5DF4 /* FFmpegMetadataTests.swift */; };
 		7950ACF19D03A578B22F1D95 /* RARWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C5C5D6FBA924986B9EC606B /* RARWindow.swift */; };
 		795AED55A5E81D112A7B9404 /* libTextMouthArchives_iOS.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 8D9A4E77ED39EF684CBC96D5 /* libTextMouthArchives_iOS.a */; };
@@ -13420,6 +13421,7 @@
 				7902FE18A24F8CFD4C49DE88 /* LibraryViewDefinitionListTests.swift in Sources */,
 				B0767B57DA5BEBC38D9F9CEB /* LibraryViewDefinitionTests.swift in Sources */,
 				56686F919F8EA4779E2855C9 /* LibraryViewFilterEvaluatorTests.swift in Sources */,
+				79495DB60BF6C9C27D7654F2 /* LibraryViewsSettingsTests.swift in Sources */,
 				1A784575EED90C566727583B /* ListNeighborsTests.swift in Sources */,
 				3A18A844C980B9137E785382 /* ListeningDayKeyMigrationTests.swift in Sources */,
 				E20951DD9556655BDAEEB10F /* LogLocationTests.swift in Sources */,

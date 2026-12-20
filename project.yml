@@ -1720,6 +1720,7 @@ targets:
       - TextMouthProductionTests/LibraryViewDefinitionListTests.swift
       - TextMouthProductionTests/LibraryViewDefinitionTests.swift
       - TextMouthProductionTests/LibraryViewFilterEvaluatorTests.swift
+      - TextMouthProductionTests/LibraryViewsSettingsTests.swift
       - TextMouthProductionTests/ListNeighborsTests.swift
       - TextMouthProductionTests/ListeningDayKeyMigrationTests.swift
       - TextMouthProductionTests/LogLocationTests.swift

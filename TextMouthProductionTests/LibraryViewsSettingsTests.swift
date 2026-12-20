@@ -369,3 +369,39 @@ final class LibraryViewsSettingsTests: XCTestCase {
         )
     }
 }
+
+extension LibraryViewsSettingsTests {
+    /// Rotor moves return the new place, a copy is selected, and neither
+    /// destructive command writes anything before the question is answered.
+    @MainActor
+    func testRowCommandsAndQuestions() throws {
+        let actions = makeActions("ViewRowCommands")
+        let id = LibraryViewID.category(.unopened)
+        guard case .report(let moved, let target) = actions.perform(.moveUp, on: id) else {
+            return XCTFail("Move Up did not report the new place")
+        }
+        XCTAssertEqual(target, id)
+        XCTAssertEqual(moved, "Unopened, 2 of 6")
+        guard case .report(let hidden, _) = actions.perform(.show(.hidden), on: id) else {
+            return XCTFail("No visibility change")
+        }
+        XCTAssertEqual(hidden, "Unopened, hidden")
+        guard case .report(_, let copy) = actions.perform(.duplicate, on: id),
+              case .askToDelete(let view) = actions.perform(.delete, on: copy) else {
+            return XCTFail("A copy must ask before deletion")
+        }
+        XCTAssertEqual(view.id, copy)
+        XCTAssertEqual(actions.store.list.view(copy), view)
+        XCTAssertNil(actions.perform(.delete, on: id))
+        XCTAssertNotNil(actions.delete(view))
+        XCTAssertNil(actions.perform(.edit, on: copy), "A stale menu cannot edit a deleted view")
+        guard case .edit(let draft) = actions.perform(.edit, on: id) else { return XCTFail("No editor") }
+        draft.name = "Still to read"
+        _ = actions.save(draft)
+        guard case .askToRestore(let changed) = actions.perform(.restoreDefault, on: id) else {
+            return XCTFail("Restore did not ask")
+        }
+        XCTAssertEqual(changed.name, "Still to read")
+        XCTAssertEqual(actions.store.list.view(id), changed)
+    }
+}

@@ -145,7 +145,7 @@ struct LibraryViewsSettingsView: View {
 
     /// The kind and visibility a row shows beside a view's name: "built in,
     /// always". Each part is the library wording's own word for it.
-    private static func kindAndVisibility(_ view: LibraryViewDefinition) -> String {
+    static func kindAndVisibility(_ view: LibraryViewDefinition) -> String {
         // Translators: The right side of a row in the Library views settings: whether the view is built in or custom, then when it shows. %1$@ is built in or custom and %2$@ is its visibility, such as "always".
         InterfaceText.line("sentence.commaJoined", "\(view.isBuiltIn ? Wording.builtIn : Wording.custom), \(Wording.visibilityWord(view.visibility))")
     }
@@ -359,34 +359,14 @@ struct LibraryViewsSettingsView: View {
     /// through their questions or their own steps.
     private func perform(_ command: LibraryViewsSettingsCommand, on view: LibraryViewDefinition) {
         selection = view.id
-        switch command {
-        case .edit:
-            editor = LibraryViewEditorModel(editing: view, sort: actions.shownSortSetting(of: view))
-        case .moveUp, .moveDown:
-            if let announcement = actions.move(view, by: command == .moveUp ? -1 : 1) {
-                VoiceOverAnnouncer.announce(announcement)
-            }
-        case .show(let visibility):
-            // A row's action and the context menu say nothing themselves
-            // (review of October 31, 2026, finding 12).
-            if let announcement = actions.setVisibilitySaying(visibility, of: view) {
-                VoiceOverAnnouncer.announce(announcement)
-            }
-        case .duplicate:
-            if let made = actions.duplicate(view) {
-                selection = made.id
-                VoiceOverAnnouncer.announce(made.announcement)
-            }
-        case .delete:
-            pendingDelete = view
-        case .restoreDefault:
-            // When another view has the shipped name, say so at once and
-            // ask nothing (review of October 31, 2026, finding 5).
-            if let shipped = LibraryViewDefinition.shipped(view.id), store.list.isNameTaken(shipped.name, except: view.id) {
-                VoiceOverAnnouncer.announce(Wording.restoreNameTaken(name: shipped.name))
-            } else {
-                pendingRestore = view
-            }
+        switch actions.perform(command, on: view.id) {
+        case .edit(let draft): editor = draft
+        case .askToDelete(let target): pendingDelete = target
+        case .askToRestore(let target): pendingRestore = target
+        case .report(let words, let id):
+            selection = id
+            VoiceOverAnnouncer.announce(words)
+        case nil: break
         }
     }
 
