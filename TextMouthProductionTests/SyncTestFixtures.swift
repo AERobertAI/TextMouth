@@ -62,3 +62,11 @@ enum SyncTestFixtures {
         return library
     }
 }
+
+extension Library {
+    /// Changes the book `id` where the library holds it. In a library a sync made, a subscript would end the whole test
+    /// host when the sync is wrong; this way the test fails at its own check.
+    mutating func edit(_ id: UUID, _ change: (inout Book) -> Void) {
+        for index in books.indices where books[index].id == id { change(&books[index]) }
+    }
+}

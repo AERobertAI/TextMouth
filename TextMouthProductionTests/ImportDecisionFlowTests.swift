@@ -1618,6 +1618,7 @@ final class ImportDecisionFlowTests: XCTestCase {
                 return "original: \(original.url.lastPathComponent)"
             case .zipFolder(let batch):
                 return "folder: \(batch.archiveURL.lastPathComponent)"
+            case .textDrafts: return "text drafts"
             case .transcriptionOffer(let offer):
                 return "transcribe: \(offer.bookTitle)"
             }

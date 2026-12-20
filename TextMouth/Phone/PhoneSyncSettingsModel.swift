@@ -16,6 +16,12 @@ import TextMouthBase
 /// The lines of the Sync section that differ on the iPhone from the Mac's: a sentence that names the other device, or this
 /// one. They are `SyncWording`'s, with the Mac's lines beside them; each chooses by the platform flag.
 extension SyncWording {
+    /// Replaces the previous sync's result while the library is provisional.
+    static var indexUnreadable: String {
+        // Translators: The iPhone's Sync status and spoken response to Sync Now while the library index is unreadable. Sync resumes after recovery.
+        InterfaceText.line("phoneSync.status.indexUnreadable", "Sync is unavailable because the library index could not be read.")
+    }
+
     /// The status when another device's changes haven't downloaded: the Mac's line names the iPhone, so the iPhone's names the Mac.
     static func statusNotDownloaded(isPhone: Bool) -> String {
         guard isPhone else { return statusNotDownloaded }
@@ -85,6 +91,13 @@ enum PhoneSyncControl: Hashable, Identifiable {
 
 /// What the Sync section holds.
 enum PhoneSyncSettingsModel {
+    /// The Mac's Storage note, including any feed rows the app has
+    /// kept. It is independent of whether this device syncs.
+    @MainActor
+    static func newerBooksNotice(in library: LibraryViewModel) -> String? {
+        StorageLocationWording.booksNeedingNewerTextMouth(library.booksNeedingNewerTextMouth)
+    }
+
     /// The controls to show, in order: with sync off, Set Up Sync and Join Sync
     /// Folder; with it on, Sync Now and Stop Syncing.
     static func controls(isOn: Bool) -> [PhoneSyncControl] {
@@ -99,8 +112,33 @@ enum PhoneSyncSettingsModel {
 
     /// The status line for the iPhone, and the lines after it, as the section reads them: the shared function, in the
     /// iPhone's words.
-    static func lines(for status: SyncStatus, isPhone: Bool = ThisDevice.isPhone, time: (Date) -> String = timeOfDay) -> [String] {
-        [SyncStatusLine.text(for: status, isPhone: isPhone, time: time)] + SyncStatusLine.detailLines(for: status, time: time, isPhone: isPhone)
+    static func lines(
+        for status: SyncStatus,
+        recovering: Bool = false,
+        isPhone: Bool = ThisDevice.isPhone,
+        time: (Date) -> String = timeOfDay
+    ) -> [String] {
+        // Even the details can give unsafe advice here, such as asking
+        // the listener to confirm removals against a temporary library.
+        if recovering {
+            return status.isOn ? [SyncWording.indexUnreadable] : [SyncWording.statusOff, SyncWording.indexUnreadable]
+        }
+        return [SyncStatusLine.text(for: status, isPhone: isPhone, time: time)] + SyncStatusLine.detailLines(for: status, time: time, isPhone: isPhone)
+    }
+
+    /// Both Settings and the summary action check at the instant of the
+    /// press, before Sync Now could confirm any held removals.
+    @MainActor
+    static func syncNow(
+        in library: LibraryViewModel,
+        announce: (String) -> Void = { VoiceOverAnnouncer.announce($0) },
+        run: () -> Void
+    ) {
+        guard library.indexRecovery == nil else {
+            announce(SyncWording.indexUnreadable)
+            return
+        }
+        run()
     }
 
     /// A date as a time of day, as the system writes one: "9:41 AM".

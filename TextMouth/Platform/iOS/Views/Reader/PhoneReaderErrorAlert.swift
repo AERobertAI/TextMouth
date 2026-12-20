@@ -19,7 +19,7 @@ struct PhoneReaderErrorAlert: ViewModifier {
 
     func body(content: Content) -> some View {
         let plan = alert.map(PhoneErrorAlertPlan.init)
-        return content.alert(
+        return content.phoneAlert(
             plan?.title ?? "",
             isPresented: Binding(
                 get: { alert != nil },

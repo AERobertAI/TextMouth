@@ -67,6 +67,46 @@ final class PhoneSyncSettingsTests: XCTestCase {
         )
     }
 
+    /// Recovery hides both a stale success and any suggestion to send
+    /// held removals. Both Sync Now entry points refuse before confirming.
+    func testRecoveryExplainsThePauseAndDoesNotRunSyncNow() {
+        let line = "Sync is unavailable because the library index could not be read."
+        let status = SyncStatus(isOn: true, lastSynced: Date(), heldRemovals: 10)
+        XCTAssertEqual(PhoneSyncSettingsModel.lines(for: status, recovering: true), [line])
+        XCTAssertEqual(PhoneSyncSettingsModel.lines(for: SyncStatus(), recovering: true), ["Sync is off.", line])
+        XCTAssertNotEqual(PhoneSyncSettingsModel.lines(for: status), [line])
+
+        let library = LibraryViewModel(initializeServices: false)
+        library.indexRecovery = LibraryIndexRecovery(failure: LibraryIndexReadFailure(
+            indexURL: TextMouthPaths.libraryIndexFile, quarantineURL: nil,
+            error: CocoaError(.fileReadCorruptFile), byteCount: 0
+        ))
+        var heard: [String] = []
+        var runs = 0
+        PhoneSyncSettingsModel.syncNow(in: library, announce: { heard.append($0) }) { runs += 1 }
+        XCTAssertEqual(heard, [line])
+        XCTAssertEqual(runs, 0)
+        library.indexRecovery = nil
+        PhoneSyncSettingsModel.syncNow(in: library, announce: { heard.append($0) }) { runs += 1 }
+        XCTAssertEqual(heard, [line])
+        XCTAssertEqual(runs, 1)
+    }
+
+    /// A future-format row alone never puts the whole index into recovery.
+    /// Include the feed shelf in the count, even with sync off.
+    func testNewerBooksNoticeIncludesFeedRows() {
+        let library = LibraryViewModel(initializeServices: false)
+        XCTAssertNil(PhoneSyncSettingsModel.newerBooksNotice(in: library))
+        let row = UnreadableLibraryRow(json: .object(["format": .string("future")]))
+        library.library = Library(unreadableRows: [row])
+        XCTAssertEqual(PhoneSyncSettingsModel.newerBooksNotice(in: library),
+                       "1 book in this library needs a newer version of TextMouth. It is kept as it is, but not shown.")
+        library.library.feedShelf.keepUnreadableRows([row], of: UUID())
+        XCTAssertEqual(PhoneSyncSettingsModel.newerBooksNotice(in: library),
+                       "2 books in this library need a newer version of TextMouth. They are kept as they are, but not shown.")
+        XCTAssertNil(library.indexRecovery)
+    }
+
     // MARK: - Wording
 
     /// The iPhone's own sentences, and the cloud sentences that name this device, in both forms.
@@ -396,6 +436,19 @@ final class PhoneSyncSettingsTests: XCTestCase {
     func testTheSectionComesLast() {
         XCTAssertEqual(PhoneSettingsSection.allCases.last, .sync)
         XCTAssertEqual(PhoneSettingsSection.sync.title, "Sync")
+    }
+
+    /// The one question of the section, Stop Syncing's, hangs on that button.
+    /// On the section's first row, where it was, it would ask nothing at a
+    /// large text size: a list lets go of a row scrolled far away, and the
+    /// question goes with its row (FR107). Read from the source, since the
+    /// Mac's test host cannot draw an iPhone view.
+    func testStopSyncingsQuestionHangsOnItsButton() throws {
+        let file = AppSourceFile.folder.appendingPathComponent("Platform/iOS/Views/Settings/PhoneSyncSettingsSection.swift")
+        let source = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertTrue(source.contains("askingBeforeItStops(button(for: control))"))
+        XCTAssertTrue(source.contains("        button\n            .phoneAlert(SyncWording.stopQuestion("))
+        XCTAssertEqual(source.components(separatedBy: ".phoneAlert(").count, 2, "Another question hangs somewhere in the section")
     }
 }
 

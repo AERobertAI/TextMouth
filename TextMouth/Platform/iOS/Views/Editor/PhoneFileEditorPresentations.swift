@@ -63,6 +63,7 @@ enum PhoneFileEditorWiring {
         // it without a word: the scene delegate holds a background task around these handlers.
         hub.drafts = .shared
         model.lifeCycle.onDidEnterBackground { PhoneFileEditorHub.shared.keepDraftNow() }
+        NewFromTextModel.install(on: model.lifeCycle)
         // What a look at a manifest edited elsewhere found is said while TextMouth is active, and kept until then
         // otherwise, as the Mac keeps it (`PackageFileEditing.announce`).
         let manifests = PhoneBookManifestEditing.shared

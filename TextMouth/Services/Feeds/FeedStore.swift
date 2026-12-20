@@ -165,6 +165,14 @@ final class FeedStore: ObservableObject {
     /// The record files found only in the cloud, by feed ID, which
     /// `loadRecordsInCloud()` reads once they are on this Mac.
     private(set) var recordsInCloud: Set<UUID> = []
+    /// Whether the folder, or a record in it, could not be read this time.
+    /// The sync must not take such a feed for missing, and write a new record
+    /// over its own. One that reads and can't be decoded is another case: it
+    /// never will, a copy of it is kept, and the sync brings the feed back.
+    private var incompleteRead = false
+
+    /// A missing Feeds folder on first use is a complete empty set.
+    var canSyncRecords: Bool { hasLoaded && !incompleteRead && recordsInCloud.isEmpty }
     /// The feeds whose latest change is not on disk yet: their write failed
     /// or waited while the data directory was unavailable.
     private(set) var unsavedFeedIDs: Set<UUID> = []
@@ -246,6 +254,7 @@ final class FeedStore: ObservableObject {
         }
         records = read.records.merging(records) { _, kept in kept }
         recordsInCloud = read.inCloud
+        incompleteRead = read.incomplete
         hasLoaded = true
         requestDownloads(of: read.inCloud, in: folder)
     }
@@ -262,6 +271,7 @@ final class FeedStore: ObservableObject {
             Self.readRecords(in: folder, only: waiting)
         }
         records = read.records.merging(records) { _, kept in kept }
+        incompleteRead = incompleteRead || read.incomplete
         recordsInCloud = read.inCloud
         requestDownloads(of: read.inCloud, in: folder)
     }
@@ -271,6 +281,7 @@ final class FeedStore: ObservableObject {
     struct ReadResult: Sendable {
         var records: [UUID: FeedRecord] = [:]
         var inCloud: Set<UUID> = []
+        var incomplete = false
     }
 
     /// Reads the record files in `folder`, or only those of the feeds in
@@ -279,16 +290,30 @@ final class FeedStore: ObservableObject {
     /// FEED_RECORD_UNREADABLE line.
     nonisolated static func readRecords(in folder: URL, only: Set<UUID>? = nil) -> ReadResult {
         var result = ReadResult()
-        let names = DatalessFiles.withoutDownloading {
-            (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        let names: [String]
+        do {
+            names = try DatalessFiles.withoutDownloading {
+                try FileManager.default.contentsOfDirectory(atPath: folder.path)
+            }
+        } catch {
+            // An absent directory is normal before the first subscription.
+            result.incomplete = (error as? CocoaError)?.code != .fileReadNoSuchFile || only != nil
+            return result
         }
         let decoder = FeedRecordCoding.decoder()
+        if let only {
+            // A waiting file can disappear before the directory is read again.
+            let present = Set(names.compactMap { FeedPaths.feedID(ofRecordNamed: $0) })
+            if !only.isSubset(of: present) { result.incomplete = true }
+        }
         for name in names.sortedStably() {
             guard let feedID = FeedPaths.feedID(ofRecordNamed: name), only?.contains(feedID) ?? true else { continue }
             let file = FeedPaths.recordFile(of: feedID, in: folder)
             let unusable: (bytes: Data?, reason: String)
             switch SavedFile.read(file, using: SavedFile.readWithoutDownloading) {
             case .missing:
+                // The file disappeared between enumeration and opening.
+                result.incomplete = true
                 continue
             case .inCloud:
                 result.inCloud.insert(feedID)
@@ -307,6 +332,7 @@ final class FeedStore: ObservableObject {
                 }
             case .unreadable(let reason):
                 unusable = (nil, reason)
+                result.incomplete = true
             }
             SavedFile.preserveUnusable(
                 file,

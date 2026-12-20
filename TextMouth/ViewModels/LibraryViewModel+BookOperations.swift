@@ -164,6 +164,9 @@ extension LibraryViewModel {
         }
         var removed: [Book] = []
         var failures: [String] = []
+        // Closed before the rows are read: a reader saves its place into its
+        // book's row as it closes.
+        books.forEach { readerCloser($0.id) }
         for book in books.compactMap({ bookByID($0.id) }) {
             // A feed item's Remove is its Delete Download (FR11, branch A2):
             // its file goes, and its package stays while it holds the
@@ -281,7 +284,11 @@ extension LibraryViewModel {
     /// to say: the Move sheet's owner once the sheet has closed, so its
     /// closing never cuts the words off (REV11 F6), and so a mixed
     /// selection's move never closes as if every item had moved.
-    func moveBooksReturningOutcome(_ books: [Book], toFolder path: String) async -> OperationOutcome {
+    /// The phone's edit bar reports even small moves after dismissal. Let
+    /// it suppress the immediate announcement of a large move too.
+    func moveBooksReturningOutcome(
+        _ books: [Book], toFolder path: String, announceCompletion: Bool = true
+    ) async -> OperationOutcome {
         let left = books.filter(\.isFeedItem)
         var proposed = library
         let ids = Set(books.filter { !$0.isFeedItem }.map(\.id))
@@ -290,7 +297,7 @@ extension LibraryViewModel {
         }
         do {
             if !ids.isEmpty {
-                try await performLibraryTransition(proposed, affectedBookIDs: ids)
+                try await performLibraryTransition(proposed, affectedBookIDs: ids, announceCompletion: announceCompletion)
                 lastMovedFolderPath = path
             }
             return .success(LibraryTransitionWording.feedItemsLeft(titles: left.map(\.title)))
@@ -371,9 +378,13 @@ extension LibraryViewModel {
         affectedBookIDs: Set<UUID>,
         equivalence: FolderPathEquivalence = .library,
         disk: LibraryTransitionDisk = .system,
+        sortPaths: FolderSortPaths? = nil,
+        announceCompletion: Bool = true,
         beforeMovingPackages: () throws -> Void = {}
     ) async throws {
-        let plan = try planLibraryTransition(proposedLibrary, affectedBookIDs: affectedBookIDs, equivalence: equivalence)
+        var transition = try planLibraryTransition(proposedLibrary, affectedBookIDs: affectedBookIDs, equivalence: equivalence)
+        transition.sortPaths = sortPaths
+        let plan = transition
         guard !plan.moves.isEmpty else {
             // No package moves and no record is rewritten, as for an empty
             // folder: only folders are made, at once, which no storage work
@@ -401,7 +412,7 @@ extension LibraryViewModel {
             saveRowsChanged(during: plan)
             throw error
         }
-        if let announcement = LibraryTransitionWording.completion(movingPackagesOf: plan.movingBookIDs.count) {
+        if announceCompletion, let announcement = LibraryTransitionWording.completion(movingPackagesOf: plan.movingBookIDs.count) {
             VoiceOverAnnouncer.announce(announcement)
         }
         publish(plan)
@@ -553,7 +564,8 @@ extension LibraryViewModel {
             into: current.folders,
             key: \.id
         )
-        merged.folderSortSettings = mergedChanges(
+        // A sort chosen while a sync moved packages belongs at the new path too.
+        merged.folderSortSettings = plan.sortPaths?.applying(to: current.folderSortSettings) ?? mergedChanges(
             from: original.folderSortSettings,
             to: plan.proposed.folderSortSettings,
             into: current.folderSortSettings
@@ -1086,6 +1098,8 @@ struct LibraryTransitionPlan: Sendable {
     let moves: [LibraryTransitionMove]
     /// The folders the proposed library holds that the original did not.
     let changedFolders: [BookFolder]
+    /// A sync knows how a fold changes paths even when folder IDs change.
+    var sortPaths: FolderSortPaths? = nil
 
     /// The books whose packages move on disk, which open readers are told
     /// about before and after.
@@ -1263,6 +1277,11 @@ enum LibraryTransitionWording {
     /// `announcedPackageCount`.
     static func completion(movingPackagesOf count: Int) -> String? {
         guard count >= announcedPackageCount else { return nil }
+        return movedBooks(count)
+    }
+
+    /// When a sheet reports its own result, even a single move is spoken.
+    static func movedBooks(_ count: Int) -> String {
         // Translators: VoiceOver announcement when a move of many books to a folder finishes. %lld is how many books were moved.
         return InterfaceText.line("libraryTransition.completion", "Done. Moved \(number: count) books.")
     }

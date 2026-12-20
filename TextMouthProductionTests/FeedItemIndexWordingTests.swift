@@ -113,6 +113,17 @@ final class FeedItemIndexWordingTests: FeedItemIndexTestCase {
         XCTAssertEqual(LibraryStatistics(library: library, feedCount: 0).lines.map(\.label), ["Books", "Folders", "TMB Packages"])
     }
 
+    /// A library of more than 999 books has the same number written the same
+    /// way on both of its lines, and twice on the second.
+    func testStorageSettingsWriteALargeCountOneWay() {
+        let books = (1...1_204).map { number in
+            Book(title: "Volume \(number)", format: .txt, filePath: "/\(number).txt", md5Hash: "\(number)", tmbDirectoryName: "\(number).tmb")
+        }
+        XCTAssertEqual(LibraryStatistics(library: Library(books: books), feedCount: 1_000).lines.map { "\($0.label): \($0.value)" }, [
+            "Books: 1,204", "Feeds: 1,000", "Folders: 0", "TMB Packages: 1,204 of 1,204",
+        ])
+    }
+
     /// Use This Library names the library in use by its books and feeds.
     func testUseThisLibraryNamesTheFeeds() {
         let withFeeds = StorageChoice.CurrentLibrary(folder: "/Users/me/.TextMouth", bookCount: 743, feedCount: 2, isAvailable: true)

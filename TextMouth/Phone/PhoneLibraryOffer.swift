@@ -16,6 +16,8 @@ enum PhoneLibraryOffer {
         case bookInfo
         /// Enter Edit Mode checking this book alone.
         case select
+        /// Say the count without moving from the book being checked.
+        case selectionCount
         /// Puts the book at the end of the reading list.
         case addToReadingList
         /// Takes the book off the reading list; it stays in the library.
@@ -72,6 +74,15 @@ enum PhoneLibraryOffer {
         /// picked: with VoiceOver on, the words wait out the return of its
         /// focus. Only the menu's buttons make it (`inMenu`); no row offers it.
         case spokenInfoFromMenu(SummaryDetail)
+
+        /// In Edit Mode only the bar changes the Library. In particular
+        /// Delete Folder and Delete Feed could erase unchecked books.
+        var availableWhileEditing: Bool {
+            switch self {
+            case .bookInfo, .selectionCount, .spokenInfo, .spokenInfoFromMenu, .feedItem(.showDescription): true
+            default: false
+            }
+        }
 
         /// This action as the context menu performs it: Speak Info's and
         /// Speak Full Info's become their menu form, any other is unchanged.
@@ -136,20 +147,16 @@ enum PhoneLibraryOffer {
         }
     }
 
-    /// The commands for one book as shown. Edit Mode keeps information
-    /// available and reserves changes for the bar. In particular a rotor
-    /// action cannot delete or reorder just one of the checked books.
+    /// Both the rotor and the context menu follow the current mode.
     @MainActor
-    static func actions(onBook row: PhoneRowValue, editing: Bool) -> [Command] {
+    static func actions(on row: PhoneRowValue, editing: Bool, selectionCount: String? = nil) -> [Command] {
         let commands = row.offeredCommands
         if editing {
-            return commands.filter {
-                switch $0.action {
-                case .bookInfo, .spokenInfo: true
-                default: false
-                }
-            }
+            let info = commands.filter { $0.action.availableWhileEditing }
+            guard let selectionCount, row.kind == .book else { return info }
+            return [Command(action: .selectionCount, title: selectionCount)] + info
         }
+        guard row.kind == .book else { return commands }
         var ordinary = commands
         // After Book Info, as on the Mac. Speak Info stays last.
         let position = ordinary.first?.action == .bookInfo ? 1 : 0
@@ -290,7 +297,7 @@ enum PhoneLibraryAlert: Equatable {
     /// The alert's title.
     var title: String {
         switch self {
-        case .selection(let request): return request.question.title
+        case .selection(let request): return request.title
         case .removal(let book): return PhoneRowWording.removalTitle(for: book)
         case .removeDownloadRefused(let refusal): return refusal.title
         }

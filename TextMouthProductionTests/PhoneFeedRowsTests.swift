@@ -64,13 +64,13 @@ final class PhoneFeedRowsTests: XCTestCase {
     /// did not). A feed with no download has nothing to keep, and says none.
     func testDeleteFeedsQuestionNamesMoveToLibraryWhichThePhoneOffers() {
         let message = FeedWording.deleteFeedMessage(
-            downloads: 2, kept: 0, keptParts: [], noun: .episode, folderPath: "Podcasts/Atlas", mode: .deletePermanently
+            downloads: 2, kept: 0, keptParts: [], noun: .episode, folderPath: "Podcasts/Atlas", mode: .deletePermanently, syncIsOn: false
         )
         let move = FeedWording.title(of: .moveToLibrary, isArticle: false)
         XCTAssertTrue(PhoneFeedRows.offers(.moveToLibrary), "the question names a command the phone's rows lack")
         XCTAssertTrue(message.hasSuffix("To keep an episode, choose \(move) on its row first."), message)
         let nothingToKeep = FeedWording.deleteFeedMessage(
-            downloads: 0, kept: 0, keptParts: [], noun: .episode, folderPath: "Podcasts/Atlas", mode: .deletePermanently
+            downloads: 0, kept: 0, keptParts: [], noun: .episode, folderPath: "Podcasts/Atlas", mode: .deletePermanently, syncIsOn: false
         )
         XCTAssertFalse(nothingToKeep.contains(move), nothingToKeep)
     }
@@ -199,6 +199,7 @@ final class PhoneFeedRowsTests: XCTestCase {
         let rows = PhoneLibraryFixture.rows(of: world.library, at: LibraryLocation(category: .folders, folderPath: folderPath))
 
         XCTAssertEqual(rows.settingsTarget(), .feed(feedID: feed.id, title: feed.title))
+        XCTAssertEqual(rows.feedNoun, .episode)
         XCTAssertEqual(rows.sections.map(\.header), ["Episodes (2)"])
         XCTAssertEqual(rows.rowIDs, [.feedItem(feedID: feed.id, itemID: "guid:ep-2"), .feedItem(feedID: feed.id, itemID: "guid:ep-1")])
         let row = try XCTUnwrap(rows.sections.first?.rows.first)

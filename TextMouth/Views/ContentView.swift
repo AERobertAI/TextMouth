@@ -67,6 +67,9 @@ struct LibraryWindowView: View {
     /// Presents the New from Text sheet, from the toolbar or through the
     /// router for File > New from Text....
     @State private var showTextInput = false
+    /// Keep this window's editor alive when the list gives way to the
+    /// Library Not Available screen during an edit or a save.
+    @StateObject private var textHub = NewFromTextHub()
     /// The NSWindow hosting this library view, captured via WindowAccessor
     @State private var hostWindow: PlatformWindow?
     /// The app-wide actions that reached this window while the library's
@@ -111,6 +114,7 @@ struct LibraryWindowView: View {
                     shownViewID: shownViewID,
                     showFileImporter: $showFileImporter,
                     showTextInput: $showTextInput,
+                    textHub: textHub,
                     onOpenBook: { book in
                         // No book opens while the library moves (FR02).
                         guard !refuseWhileTheLibraryMoves(.openBookWindow(book.id)) else { return }
@@ -277,6 +281,7 @@ struct LibraryWindowView: View {
         // in (TODO I01).
         .importDecisionSheet(for: libraryViewModel, in: hostWindow, router: libraryWindowRouter)
         .importPasswordSheet(for: libraryViewModel)
+        .modifier(TextDraftPresentation(library: libraryViewModel, hub: textHub, window: hostWindow))
         // While the library moves, its progress and Cancel, in a sheet that
         // keeps this window's library from changing until the move ends
         // (FR02). It closes by itself when the move does.

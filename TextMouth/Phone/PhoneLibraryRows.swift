@@ -59,6 +59,8 @@ final class PhoneLibraryRows: ObservableObject {
     /// total remaining at current speed", or nil while searching or with no
     /// books. It is built with the rows, so it never changes as a book plays.
     @Published private(set) var summary: String?
+    /// The noun of the feed heading on screen, for the Feed Settings hint.
+    private(set) var feedNoun: FeedWording.ItemNoun?
     /// The Continue row, or nil while no book is in reach. Its words change
     /// only when the book starts or stops playing, when the book in reach
     /// changes, and when the rows are built afresh.
@@ -73,7 +75,13 @@ final class PhoneLibraryRows: ObservableObject {
 
     /// Nil outside Edit Mode. The checks belong to this screen, never to
     /// the library or to the folder another screen pushes over this one.
-    @Published var editSelection: Set<UUID>?
+    @Published var editSelection: Set<UUID>? {
+        didSet { pendingRemovalID = nil }
+    }
+
+    /// Only the current, unanswered question authorizes removal. No view
+    /// redraw is needed when the alert consumes its own authorization.
+    var pendingRemovalID: UUID?
 
     /// The actual book rows, including a feed folder's downloads in its
     /// own order. Continue and undownloaded items never count as books.
@@ -84,12 +92,32 @@ final class PhoneLibraryRows: ObservableObject {
         }
     }
 
+    /// The same copy-on-write books that supplied the rows. A redraw
+    /// between an import and its publication must not silently adopt a
+    /// replacement as a checked book.
+    private var listedBooks: [Book] = []
+
+    /// Only visible, unchanged books can inherit a check from an older list.
+    func unchangedIDs(from earlier: [Book]) -> Set<UUID> {
+        let visible = Set(listedBookIDs)
+        return Set(earlier.compactMap { book in
+            guard visible.contains(book.id), let now = library.bookByID(book.id),
+                  PhoneLibraryEdit.sameBook(now, book) else { return nil }
+            return book.id
+        })
+    }
+
+    /// A folder offered on opening Move may have gone away during sync.
+    /// Library Root has no folder record.
+    func hasDestination(_ path: String) -> Bool {
+        path.isEmpty || library.library.folders.contains { $0.fullPath == path }
+    }
+
     /// Compute the bar once per render, outside the row loop.
     var editBar: PhoneLibraryEdit? {
         guard let editSelection else { return nil }
-        let books = listedBookIDs.compactMap { library.bookByID($0) }
         return PhoneLibraryEdit(
-            books: books, checked: editSelection, inList: Set(library.readingList.bookIDs),
+            books: listedBooks, checked: editSelection, inList: Set(library.readingList.bookIDs),
             atReadingList: !isSearching && location.keepsItsOwnOrder
         )
     }
@@ -559,15 +587,18 @@ final class PhoneLibraryRows: ObservableObject {
         buildCount += 1
         publishedSignature = gathered.signature
         let contents = gathered.contents
+        feedNoun = contents.feeds.folder?.listing.noun
         let built = sections(of: contents)
         if built != sections {
             sections = built
-            // A filtered-out or moved book must never come back checked.
-            if let editSelection {
-                let remaining = editSelection.intersection(listedBookIDs)
-                if remaining != editSelection { self.editSelection = remaining }
-            }
         }
+        // Even an identical label can hide a replacement. Reconcile the
+        // checks before discarding the books the listener actually checked.
+        if let editSelection, !editSelection.isEmpty {
+            let remaining = unchangedIDs(from: listedBooks.filter { editSelection.contains($0.id) })
+            if remaining != editSelection { self.editSelection = remaining }
+        }
+        listedBooks = listedBookIDs.compactMap { library.bookByID($0) }
         let newSummary = summary(of: contents)
         if newSummary != summary {
             summary = newSummary

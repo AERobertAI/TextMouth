@@ -102,12 +102,12 @@ struct PhoneFolderOperations {
 
     /// The Mac's own calls on `library`.
     @MainActor
-    static func calling(_ library: LibraryViewModel) -> PhoneFolderOperations {
+    static func calling(_ library: LibraryViewModel, announceMove: Bool = true) -> PhoneFolderOperations {
         PhoneFolderOperations(
             createFolder: { library.createFolderReturningOutcome(name: $0, parentPath: $1) },
             renameFolder: { await library.renameFolderReturningOutcome($0, to: $1) },
             moveFolder: { await library.moveFolderReturningOutcome($0, toParent: $1) },
-            moveBooks: { await library.moveBooksReturningOutcome($0, toFolder: $1) },
+            moveBooks: { await library.moveBooksReturningOutcome($0, toFolder: $1, announceCompletion: announceMove) },
             moveToLibrary: { await $0.move(toFolder: $1, in: library) },
             removeFolderMovingContents: { await library.removeFolderMovingContentsReturningOutcome($0, toPath: $1) },
             removeFolderAndEverything: { library.removeFolderAndEverything($0) }

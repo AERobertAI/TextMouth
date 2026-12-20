@@ -1786,6 +1786,7 @@ targets:
       - TextMouthProductionTests/PhoneImportHoldingTests.swift
       - TextMouthProductionTests/PhoneImportQuestionTests.swift
       - TextMouthProductionTests/PhoneImportWordingTests.swift
+      - TextMouthProductionTests/PhoneIndexRecoveryTests.swift
       - TextMouthProductionTests/PhoneLaunchRequestTests.swift
       - TextMouthProductionTests/PhoneLibraryChoicesTests.swift
       - TextMouthProductionTests/PhoneLibraryEditTests.swift
@@ -1797,6 +1798,7 @@ targets:
       - TextMouthProductionTests/PhoneMemoryPolicyTests.swift
       - TextMouthProductionTests/PhoneMoveFeedbackTests.swift
       - TextMouthProductionTests/PhoneNavigationUnitsTests.swift
+      - TextMouthProductionTests/PhoneNewFromTextImportTests.swift
       - TextMouthProductionTests/PhoneNewFromTextTests.swift
       - TextMouthProductionTests/PhoneReaderControlsTests.swift
       - TextMouthProductionTests/PhoneRouteTests.swift

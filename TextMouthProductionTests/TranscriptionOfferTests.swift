@@ -194,6 +194,7 @@ final class TranscriptionOfferTests: XCTestCase {
             case .duplicate(let duplicate): return "duplicate: \(duplicate.book.title)"
             case .originalFile(let original): return "original: \(original.url.lastPathComponent)"
             case .zipFolder(let batch): return "folder: \(batch.archiveURL.lastPathComponent)"
+            case .textDrafts: return "text drafts"
             case .transcriptionOffer(let offer): return "transcribe: \(offer.bookTitle)"
             }
         }

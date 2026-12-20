@@ -12,6 +12,8 @@ struct SyncTiming: Equatable, Sendable {
     var networkHold: TimeInterval = 30
     /// At most one sync for the network's return in this time.
     var networkGap: TimeInterval = 300
+    /// Before a sync that could not begin is tried again.
+    var afterRefusal: TimeInterval = 60
 }
 
 /// Decides when the automatic moments are due: three minutes after a change,
@@ -38,6 +40,8 @@ struct SyncScheduler: Equatable, Sendable {
     private var lastNetworkRun: Date?
     /// Whether the last path report was satisfied; nil before the first.
     private var pathSatisfied: Bool?
+    /// Until when nothing is due, after a sync that could not begin; nil once a run has started.
+    private var refusedUntil: Date?
     /// Whether sync is on: nothing is due while it is off (R1).
     var isOn = false
 
@@ -74,12 +78,21 @@ struct SyncScheduler: Equatable, Sendable {
     mutating func runStarted(for reason: SyncReason, at now: Date) {
         guard isOn else { return }
         isRunning = true
+        refusedUntil = nil
         // Every run sends what is waiting, so a change made so far is no longer unsent.
         firstUnsentChange = nil
         if reason == .networkBack {
             lastNetworkRun = now
             networkBackSince = nil
         }
+    }
+
+    /// A sync could not begin at `now`, as while the library may not sync. The moment it was for stays due,
+    /// and is looked at again only a minute later, so that a caller who sleeps until `nextWake` really sleeps
+    /// for as long as the refusal lasts (B102).
+    mutating func runRefused(at now: Date) {
+        guard isOn else { return }
+        refusedUntil = now.addingTimeInterval(timing.afterRefusal)
     }
 
     /// The run ended at `now`.
@@ -89,9 +102,11 @@ struct SyncScheduler: Equatable, Sendable {
     }
 
     /// The moment due at `now`, or nil. While a run is going nothing is
-    /// due: the moments wait, and then make one run.
+    /// due: the moments wait, and then make one run. Nor is anything for
+    /// a minute after a sync that could not begin.
     func nextDue(at now: Date) -> SyncReason? {
         guard isOn, !isRunning else { return nil }
+        if let refusedUntil, now < refusedUntil { return nil }
         if let wake = changeDue, now >= wake { return .afterChange }
         if let wake = networkDue, now >= wake { return .networkBack }
         if let wake = hourlyDue, now >= wake { return .hourly }
@@ -101,7 +116,8 @@ struct SyncScheduler: Equatable, Sendable {
     /// When the caller should look again: the earliest time any moment becomes due.
     func nextWake(after now: Date) -> Date? {
         guard isOn, !isRunning else { return nil }
-        return [changeDue, networkDue, hourlyDue].compactMap { $0 }.min()
+        guard let earliest = [changeDue, networkDue, hourlyDue].compactMap({ $0 }).min() else { return nil }
+        return max(earliest, refusedUntil ?? earliest)
     }
 
     // MARK: Each moment's time

@@ -195,18 +195,31 @@ enum ListeningOptionsWording {
     /// for word the sentence of the Open the next book in pop-up button
     /// beside it (`NextBookWindowWording.unavailableHint`), so the two read
     /// alike and share one translation.
-    static func predownloadHint(_ noun: Noun, enabled: Bool) -> String {
+    /// Only the enabled hint names the device. A folder offers no download.
+    static func predownloadHint(_ noun: Noun, enabled: Bool, isPhone: Bool = ThisDevice.isPhone) -> String {
         guard enabled else { return NextBookWindowWording.unavailableHint(noun) }
         // The lead time in whole minutes: a count inside the sentence.
         let lead = Int(ListeningOptions.predownloadLeadTime / 60)
         switch noun {
         case .episode:
+            if isPhone {
+                // Translators: VoiceOver hint of the Download the next episode switch in Feed Info on iPhone. %lld is the number of minutes left that start the download.
+                return InterfaceText.line("listeningOptions.predownloadHint.episodePhone", "When \(number: lead) minutes or less are left, downloads the next episode if it is not on this iPhone yet")
+            }
             // Translators: VoiceOver hint of the Download the next episode switch in a podcast feed's Feed Info. %lld is the number of minutes left that start the download.
             return InterfaceText.line("listeningOptions.predownloadHint.episode", "When \(number: lead) minutes or less are left, downloads the next episode if it is not on this Mac yet")
         case .article:
+            if isPhone {
+                // Translators: VoiceOver hint of the Download the next article switch in Feed Info on iPhone. %lld is the number of minutes left that start the download.
+                return InterfaceText.line("listeningOptions.predownloadHint.articlePhone", "When \(number: lead) minutes or less are left, downloads the next article if it is not on this iPhone yet")
+            }
             // Translators: VoiceOver hint of the Download the next article switch in a news feed's Feed Info. %lld is the number of minutes left that start the download.
             return InterfaceText.line("listeningOptions.predownloadHint.article", "When \(number: lead) minutes or less are left, downloads the next article if it is not on this Mac yet")
         case .item:
+            if isPhone {
+                // Translators: VoiceOver hint of the Download the next item switch in Feed Info on iPhone. %lld is the number of minutes left that start the download.
+                return InterfaceText.line("listeningOptions.predownloadHint.itemPhone", "When \(number: lead) minutes or less are left, downloads the next item if it is not on this iPhone yet")
+            }
             // Translators: VoiceOver hint of the Download the next item switch in a feed's Feed Info. %lld is the number of minutes left that start the download.
             return InterfaceText.line("listeningOptions.predownloadHint.item", "When \(number: lead) minutes or less are left, downloads the next item if it is not on this Mac yet")
         case .book:

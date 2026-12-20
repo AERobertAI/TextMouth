@@ -7,6 +7,8 @@ import TextMouthBase
 enum PhoneLibraryFocus: Hashable, Sendable {
     /// A book's or a folder's row.
     case row(PhoneRowID)
+    /// Recovery Options, still present after Continue Reading.
+    case recoveryOptions
     /// The Continue row.
     case continueRow
     /// The Library view row.
@@ -57,7 +59,7 @@ enum PhoneLibraryFocus: Hashable, Sendable {
 /// button; and how quickly 700 rows flick by.
 struct PhoneLibraryView: View {
     /// The app's model: the library, the settings, the session, the path.
-    let model: PhoneAppModel
+    private let model: PhoneAppModel
     @ObservedObject private var folderHistory: FolderNavigationHistory
     /// Whether this is a folder's screen, which has Back, no Library view, and
     /// its own settings in place of the app's.
@@ -104,8 +106,6 @@ struct PhoneLibraryView: View {
     @FocusState var searchFieldFocused: Bool
     /// VoiceOver's focus on this screen, set only on arrival and return.
     @AccessibilityFocusState var focus: PhoneLibraryFocus?
-    /// A backgrounded screen keeps no selection for a later session.
-    @Environment(\.scenePhase) private var scenePhase
     /// Pops this screen when it is a folder's, for the escape gesture.
     @Environment(\.dismiss) private var dismiss
 
@@ -140,8 +140,13 @@ struct PhoneLibraryView: View {
 
     var body: some View {
         let bar = rows.editBar
+        // Format the count once, even with thousands of book rows.
+        let selectionCount = bar?.count
         ScrollViewReader { proxy in
             List {
+                if !isFolderScreen {
+                    PhoneIndexNotices(library: library, focus: $focus)
+                }
                 // The import's progress, Slice 3's, at the top of the list
                 // after the title (the spec's "Progress"): it shows nothing
                 // while nothing imports, and observes only the import.
@@ -182,15 +187,15 @@ struct PhoneLibraryView: View {
                         readingListOptionsRow
                     }
                 }
-                if let bar {
+                if let selectionCount {
                     // A wrapping count for sight. Both fixed bars say it too.
-                    Text(bar.count)
+                    Text(selectionCount)
                         .accessibilityAddTraits(.isHeader)
                 }
                 ForEach(rows.sections) { section in
                     Section {
                         ForEach(section.rows) { row in
-                            rowView(row)
+                            rowView(row, selectionCount: selectionCount)
                                 .accessibilityFocused($focus, equals: .row(row.id))
                                 .id(PhoneLibraryFocus.row(row.id))
                         }
@@ -216,7 +221,7 @@ struct PhoneLibraryView: View {
                     // unsupported", so it's the subheadline style, free to
                     // grow.
                     // With a Sync Now action for VoiceOver once sync is on (FR43).
-                    PhoneLibrarySummaryText(summary: summary)
+                    PhoneLibrarySummaryText(summary: summary, library: library)
                 }
             }
             .onAppear {
@@ -236,13 +241,18 @@ struct PhoneLibraryView: View {
             guard model.path.isEmpty, !isFolderScreen else { return }
             if let words = rows.followViews(in: list, opening: false) { PhoneAnnouncer.say(words) }
         }
-        // A push leaves no checks behind on the covered Library screen.
-        // Sheets such as Sort stay on the same path and preserve checks.
-        .onReceive(model.$path.removeDuplicates().dropFirst()) { _ in rows.endEditing() }
-        .onChange(of: scenePhase) { _, phase in
-            guard phase == .background, rows.endEditing() else { return }
+        // Published delivers the new path before model.path changes.
+        .onReceive(model.$path.removeDuplicates().dropFirst()) { path in
+            rows.interruptEditing(from: model.path, to: path)
             if case .selection = alert { alert = nil }
-            if case .moveSelection(let move) = sheet, !move.isWorking { sheet = nil }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: PlatformApplication.didResignActiveNotification)) { _ in
+            rows.interruptEditing()
+            if case .selection = alert { alert = nil }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: PlatformApplication.didBecomeActiveNotification)) { _ in
+            // Reconcile imports and sync before showing the surviving checks.
+            if rows.editSelection != nil { rows.rebuild() }
         }
         // VoiceOver's escape leaves Edit Mode before clearing search or going Back.
         .accessibilityAction(.escape) { scrubbed() }
@@ -313,12 +323,22 @@ struct PhoneLibraryView: View {
             guard let bookID = closing.libraryRowBookID, rows.rowIDs.contains(.book(bookID)) else { return }
             requestFocus(.row(.book(bookID)))
         }
+        .onReceive(model.indexRecoveryClosed) {
+            guard !isFolderScreen else { return }
+            if library.indexRecovery != nil {
+                requestFocus(.recoveryOptions)
+            } else if let first = rows.rowIDs.first {
+                requestFocus(.row(first))
+            } else {
+                requestFocus(.settings)
+            }
+        }
         .sheet(item: $sheet, onDismiss: { sheetClosed() }) { shown in
             sheetView(shown)
         }
         // The removal question, or why Remove Download kept a book's download (FR46), as the Mac shows it: one alert
         // modifier for both, since this screen stays under every screen pushed over it, the reader and its sheets.
-        .alert(
+        .phoneAlert(
             alert?.title ?? "",
             isPresented: Binding(
                 get: { alert != nil },
@@ -336,7 +356,7 @@ struct PhoneLibraryView: View {
                 Button(request.question.deleteButtonTitle, role: .destructive) {
                     removeSelection(request)
                 }
-                Button(PhoneAppWording.cancel, role: .cancel) {}
+                Button(PhoneAppWording.cancel, role: .cancel) { rows.pendingRemovalID = nil }
             case .removeDownloadRefused:
                 Button(PhoneAppWording.close, role: .cancel) {}
             }
@@ -407,28 +427,28 @@ struct PhoneLibraryView: View {
 
     /// The view of `row`, by its kind.
     @ViewBuilder
-    private func rowView(_ row: PhoneRowValue) -> some View {
+    private func rowView(_ row: PhoneRowValue, selectionCount: String?) -> some View {
         switch row.id {
         case .book(let bookID):
             PhoneBookRow(
-                value: row, selected: rows.editSelection?.contains(bookID),
+                value: row, selected: rows.editSelection?.contains(bookID), selectionCount: selectionCount,
                 open: { if !rows.toggleCheck(bookID) { openBook(bookID) } },
                 perform: performing(on: row) { perform($0, onBook: bookID, titled: row) }
             )
             .equatable()
         case .folder(let folderID):
             PhoneFolderRow(
-                value: row, open: { openFolder(folderID) }, perform: performing(on: row) { perform($0, onFolder: folderID, titled: row) }
+                value: row, editing: rows.editSelection != nil, open: { openFolder(folderID) }, perform: performing(on: row) { perform($0, onFolder: folderID, titled: row) }
             )
                 .equatable()
         case .note:
             PhoneNoteRow(value: row)
         case .feed(let feedID):
-            PhoneFeedRow(value: row, open: { openFeed(feedID) }, perform: performing(on: row) { perform($0, onFeed: feedID) })
+            PhoneFeedRow(value: row, editing: rows.editSelection != nil, open: { openFeed(feedID) }, perform: performing(on: row) { perform($0, onFeed: feedID) })
                 .equatable()
         case .feedItem(let feedID, let itemID):
             PhoneFeedItemRow(
-                value: row,
+                value: row, editing: rows.editSelection != nil,
                 // The item's default action opens it, downloading it first when it is not here (FR53).
                 open: { perform(.feedItem(.open), onItem: itemID, of: feedID, from: row.id) },
                 perform: performing(on: row) { perform($0, onItem: itemID, of: feedID, from: row.id) }
@@ -447,6 +467,8 @@ struct PhoneLibraryView: View {
         _ own: @escaping (PhoneLibraryOffer.Action) -> Void
     ) -> (PhoneLibraryOffer.Action) -> Void {
         { action in
+            // A menu or rotor action can outlive the mode that offered it.
+            guard rows.editSelection == nil || action.availableWhileEditing else { return }
             switch action {
             case .spokenInfo(let detail):
                 PhoneSpeakInfo.shared.press(detail, onRow: row, in: library, settings: model.settings)
@@ -536,7 +558,7 @@ struct PhoneLibraryView: View {
                 Label(target.buttonTitle, systemImage: target.systemImage)
             }
             .accessibilityLabel(target.accessibilityLabel)
-            .accessibilityHint(target.accessibilityHint)
+            .accessibilityHint(target.accessibilityHint(for: rows.feedNoun))
             .accessibilityFocused($focus, equals: .settings)
         }
         if rows.location.view.kind == .folders {
@@ -575,7 +597,7 @@ struct PhoneLibraryView: View {
 
     /// A selection always asks, even with single-row confirmation off.
     func askToRemove(_ books: [Book]) {
-        alert = .selection(PhoneLibraryRemoval(books: books, syncIsOn: SyncCenter.shared.status.isOn))
+        alert = .selection(rows.removalQuestion(for: books, syncIsOn: SyncCenter.shared.status.isOn))
     }
 
     // MARK: - Sheets
@@ -971,6 +993,10 @@ struct PhoneLibraryView: View {
     private func perform(_ action: PhoneLibraryOffer.Action, onBook bookID: UUID, titled row: PhoneRowValue) {
         guard let book = library.bookByID(bookID) else { return }
         switch action {
+        case .selectionCount:
+            if let count = rows.editBar?.count {
+                PhoneLibraryEdit.announceResult(count)
+            }
         case .select:
             searchFieldFocused = false
             rows.toggleEditing(selecting: bookID)
@@ -1117,16 +1143,13 @@ struct PhoneLibraryView: View {
         PhoneAnnouncer.say(said)
     }
 
-    /// Deletes `book` for good, its reader closed first if it is open; then
-    /// focus goes to the row after it, or before it, and VoiceOver says the
-    /// Mac's "Deleted “Dune” permanently.". A book that stays is named by the
-    /// library's own alert, at the root.
+    /// Deletes `book` for good, its reader closed first if it is open
+    /// (`LibraryViewModel.readerCloser`); then focus goes to the row after it,
+    /// or before it, and VoiceOver says the Mac's "Deleted “Dune”
+    /// permanently.". A book that stays is named by the library's own alert,
+    /// at the root.
     private func remove(_ book: Book) {
         let neighbor = rows.neighbor(of: .book(book.id))
-        let session = model.session
-        // Only this book's reader closes; a different book that plays on
-        // behind the screen is left alone (nothing happens if it isn't open).
-        session.closeBook(id: book.id)
         library.removeBooksAndDelete([book])
         guard library.bookByID(book.id) == nil else { return }
         rows.rebuild()
@@ -1138,6 +1161,31 @@ struct PhoneLibraryView: View {
         let said = PhoneRowWording.removalDone(title: book.title)
         DispatchQueue.main.asyncAfter(deadline: .now() + VoiceOverAnnouncer.afterSheetDelay) {
             PhoneAnnouncer.say(said)
+        }
+    }
+}
+
+/// Only these rows hear the library's recovery state. Keep the notice
+/// above even an empty or filtered list. Each control has its own row.
+private struct PhoneIndexNotices: View {
+    @ObservedObject var library: LibraryViewModel
+    let focus: AccessibilityFocusState<PhoneLibraryFocus?>.Binding
+
+    /// Read the warning, how to return, and any books kept but unshown.
+    var body: some View {
+        if library.indexRecovery != nil {
+            Text(LibraryIndexRecoveryText.banner)
+                .phoneWholeWords()
+            PhoneActionButton(title: LibraryIndexRecoveryText.recoveryOptionsTitle) {
+                library.showIndexRecoveryOptions = true
+            }
+            .phoneWholeWords()
+            .accessibilityHint(LibraryIndexRecoveryText.bannerHint)
+            .accessibilityFocused(focus, equals: .recoveryOptions)
+            .id(PhoneLibraryFocus.recoveryOptions)
+        }
+        if let newer = PhoneSyncSettingsModel.newerBooksNotice(in: library) {
+            Text(newer).phoneWholeWords()
         }
     }
 }

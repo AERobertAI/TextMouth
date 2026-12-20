@@ -1,6 +1,26 @@
 import Foundation
 import TextMouthBase
 
+/// The local sort choices follow paths through a sync, including a fold
+/// into a folder with a different ID. Apply the same moves to the choices
+/// in force when the disk work finishes, even if they changed meanwhile.
+struct FolderSortPaths: Sendable {
+    var renamed: [String: String] = [:]
+    /// The paths of the folders that are gone, each with the path its books go to: that of the folder it was folded
+    /// into, or of the nearest one above it that stays.
+    var removed: [String: String] = [:]
+
+    /// Move all paths together so a swap never overwrites either choice.
+    func applying(to settings: [String: FolderSortSetting]) -> [String: FolderSortSetting] {
+        var result = settings.filter { removed[$0.key] == nil && renamed[$0.key] == nil }
+        for (old, new) in renamed { result[new] = settings[old] }
+        return result
+    }
+
+    /// Where a book in the folder at `path` goes.
+    func path(of path: String) -> String { renamed[path] ?? removed[path] ?? path }
+}
+
 /// The folders of a library once the merged state is applied (FR43, section 5
 /// of the plan): which folders live, where each sits, and what becomes of
 /// the books and folders of one that does not. Pure, and the same on every
@@ -46,10 +66,8 @@ struct SyncFolderPlan {
     private(set) var appliedKeys: Set<SyncKey> = []
     /// Whether the folders differ from the library's (a folder added, removed, renamed, or moved).
     private(set) var changesFolders = false
-    /// Old full paths that are now other paths, for the folders' sort settings.
-    private(set) var renamedPaths: [String: String] = [:]
-    /// Full paths of folders that are gone.
-    private(set) var removedPaths: Set<String> = []
+    /// Where each local sort choice goes.
+    private(set) var sortPaths = FolderSortPaths()
 
     private var nodes: [UUID: Node] = [:]
     /// The live folders' parents after rules 2 to 5.
@@ -59,6 +77,7 @@ struct SyncFolderPlan {
     init(library: Library, entries: [SyncKey: SyncEntry]) {
         let index = SyncFolderIndex(library.folders)
         collectNodes(library: library, index: index, entries: entries)
+        waitForMissingDestinations(index: index)
         for id in sortedLiveIDs() { parentOf[id] = nearestLiveAncestor(of: id) }
         cutCycles()
         raiseDeepFolders()
@@ -99,8 +118,9 @@ struct SyncFolderPlan {
         return nil
     }
 
-    /// Whether `id` is a folder the plan knows, live or not.
-    func knows(_ id: UUID) -> Bool { nodes[id] != nil }
+    /// A book can follow a live folder or a known removal, but must
+    /// wait for an incomplete folder or an unresolved fold (B117).
+    func knows(_ id: UUID) -> Bool { feedFolder(id) != nil }
 
     /// The full path of the folder `id` lands in, "" for the top level.
     func path(landingOf id: UUID?) -> String {
@@ -148,7 +168,44 @@ struct SyncFolderPlan {
             // A folder that no entry names and the library lacks has no name to show: it is not made.
             if node.existing == nil, node.name.isEmpty { node.isLive = false }
             nodes[id] = node
+            // A presence without a usable name cannot land. Absorbing it
+            // would make the next record report that missing row as deleted.
+            guard node.isLive || node.isRemoved else { continue }
             appliedKeys.formUnion([.folder(id, .presence), .folder(id, .name), .folder(id, .parent)].filter { entries[$0] != nil })
+        }
+    }
+
+    /// A fold or a move can arrive before its destination. Putting a
+    /// child at the top level meanwhile could fold it into an unrelated
+    /// folder there and publish that removal. Wait for the entire path.
+    private mutating func waitForMissingDestinations(index: SyncFolderIndex) {
+        // Follow dependencies backwards so each descendant waits once.
+        // Complete cycles still go through the normal cycle rule below.
+        var dependents: [UUID: [UUID]] = [:]
+        var waiting: [UUID] = []
+        for node in nodes.values where node.isLive || node.foldedInto != nil {
+            guard let destination = node.foldedInto ?? node.parent else { continue }
+            if let target = nodes[destination], target.isLive || target.isRemoved {
+                dependents[destination, default: []].append(node.id)
+            } else {
+                waiting.append(node.id)
+            }
+        }
+        while let id = waiting.popLast() {
+            waiting.append(contentsOf: dependents.removeValue(forKey: id) ?? [])
+            guard var node = nodes[id] else { continue }
+            // Keep the local path and settings if we have them. A new
+            // folder and the books in it all wait for the next apply.
+            if let old = node.existing {
+                node.name = old.name
+                node.parent = index.id(atPath: old.parentPath)
+                node.parentStamp = nil
+            }
+            node.isLive = node.existing != nil
+            node.isRemoved = false
+            node.foldedInto = nil
+            nodes[id] = node
+            appliedKeys.subtract([.folder(id, .presence), .folder(id, .name), .folder(id, .parent)])
         }
     }
 
@@ -262,27 +319,34 @@ struct SyncFolderPlan {
     // MARK: - The result
 
     /// Works out the paths and the folders of the library from the rules' result.
+    ///
+    /// A folder of the library that folded into one new to it becomes that one, and its row goes on under the new
+    /// ID: it holds what no entry does, the folder's listening options and when it was made here, and the folder's
+    /// sort setting is named by its path.
     private mutating func build(library: Library) {
         for id in sortedLiveIDs() { pathByID[id] = fullPath(of: id) }
 
         var result: [BookFolder] = []
+        // The folders the library has, or has had one of its own become.
+        var known = Set(library.folders.map(\.id))
         for old in library.folders {
-            guard let path = pathByID[old.id], let node = nodes[old.id] else {
-                removedPaths.insert(old.fullPath)
+            var folder = old
+            // `feedFolder` follows the folds alone, where `landing` would also climb to a parent.
+            if let survivor = feedFolder(old.id), known.insert(survivor).inserted { folder = old.withID(survivor) }
+            guard let path = pathByID[folder.id], let node = nodes[folder.id] else {
+                sortPaths.removed[old.fullPath] = self.path(landingOf: old.id)
                 changesFolders = true
                 continue
             }
-            var folder = old
             folder.name = node.name
             folder.parentPath = Self.parentPath(of: path)
             if folder != old {
                 changesFolders = true
-                if folder.fullPath != old.fullPath { renamedPaths[old.fullPath] = folder.fullPath }
+                if folder.fullPath != old.fullPath { sortPaths.renamed[old.fullPath] = folder.fullPath }
             }
             result.append(folder)
         }
         // Folders another device made, oldest first.
-        let known = Set(library.folders.map(\.id))
         let added = sortedLiveIDs().filter { !known.contains($0) }.sorted { left, right in
             let a = nodes[left]!.created, b = nodes[right]!.created
             return (a, left.uuidString) < (b, right.uuidString)

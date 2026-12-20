@@ -69,6 +69,16 @@ final class SyncOrderKeyTests: XCTestCase {
         XCTAssertTrue(SyncOrderKey.assign(order: ids, existing: existing).isEmpty)
     }
 
+    /// A sync or rebuild that preserved the merged order makes no edits
+    /// to tied entries, even when the listener adds a book after them.
+    func testTiedBooksInMergeOrderAreNeverReportedAsMoved() {
+        let first = SyncTestFixtures.id(1), second = SyncTestFixtures.id(2), added = SyncTestFixtures.id(3)
+        let tied = [first: "M", second: "M"]
+        XCTAssertTrue(SyncOrderKey.assign(order: [first, second], existing: tied).isEmpty)
+        let changes = SyncOrderKey.assign(order: [first, second, added], existing: tied)
+        XCTAssertEqual(Set(changes.keys), [added])
+    }
+
     /// One book moved to the front is the only one given a key.
     func testAssignGivesAKeyOnlyToTheMovedBook() {
         let ids = (0..<6).map { _ in UUID() }

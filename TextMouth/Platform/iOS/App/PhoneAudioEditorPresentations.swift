@@ -30,7 +30,7 @@ struct PhoneAudioEditorPresentations: ViewModifier {
             })
             // Why the editor couldn't open, or whether to start a history
             // that can't be read over, in the Mac's words.
-            .alert(hub.alert?.title ?? "", isPresented: isShowingAlert, presenting: hub.alert) { shown in
+            .phoneAlert(hub.alert?.title ?? "", isPresented: isShowingAlert, presenting: hub.alert) { shown in
                 switch shown {
                 case .failure:
                     Button(AudioEditorWording.okButton, role: .cancel) {}

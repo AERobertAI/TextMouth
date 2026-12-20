@@ -95,13 +95,13 @@ struct PhoneFeedPresentations: ViewModifier {
     /// The notice after a command, and the question before one that can't be undone.
     private func withAlerts(_ view: some View) -> some View {
         view
-            .alert(presenter.notice?.title ?? "", isPresented: isShowingNotice, presenting: presenter.notice) { _ in
+            .phoneAlert(presenter.notice?.title ?? "", isPresented: isShowingNotice, presenting: presenter.notice) { _ in
                 Button(FeedWording.okTitle, role: .cancel) {}
             } message: { notice in
                 Text(notice.message)
             }
             // The question before Delete Episode, Unsubscribe, and Delete Feed… (FR14).
-            .alert(presenter.confirmation?.title ?? "", isPresented: isConfirming, presenting: presenter.confirmation) { asked in
+            .phoneAlert(presenter.confirmation?.title ?? "", isPresented: isConfirming, presenting: presenter.confirmation) { asked in
                 Button(asked.confirmTitle, role: .destructive) {
                     presenter.confirm(asked, in: context)
                 }

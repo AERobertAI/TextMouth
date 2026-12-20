@@ -17,7 +17,8 @@ extension PhoneLifeCycle {
     /// What reopening at launch did, for the screen to finish: whether the
     /// reader's screen was pushed, and what VoiceOver says, with low priority.
     struct LaunchReopened: Equatable, Sendable {
-        /// Whether the reader's screen was pushed over the Library.
+        /// Whether the reader's screen was pushed over the Library, or will
+        /// be once the index recovery sheet closes (`PhoneAppModel.showReader()`).
         let showsReader: Bool
         /// What VoiceOver says with low priority, `wordsDelay` seconds later:
         /// the crash guard's sentence; nil for nothing. (A reopened reader's

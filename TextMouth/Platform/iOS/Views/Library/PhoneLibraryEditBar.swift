@@ -29,12 +29,12 @@ extension PhoneLibraryView {
                   systemImage: bar.deselects ? "square" : "checkmark.square")
         }
         .accessibilityLabel(bar.selectAllLabel)
-        .disabled(bar.listed.isEmpty)
+        .disabled(bar.listedBooks.isEmpty)
         sortButton
         Button {
             withCheckedFiles(bar, moving: true) { books in
                 let move = PhoneFolderSheetModel(
-                    task: .moveBooks(books), library: library, operations: rows.checkingMoves(.calling(library)),
+                    task: .moveBooks(books), library: library, operations: rows.checkingMoves(.calling(library, announceMove: false)),
                     ownerSaysAfterClosing: { sayAfterSheet = $0 }
                 )
                 open(.moveSelection(move), from: .moveSelection)
@@ -42,7 +42,8 @@ extension PhoneLibraryView {
         } label: {
             Label(PhoneFolderVocabulary.move, systemImage: "folder")
         }
-        .accessibilityLabel(LibrarySubviewWording.moveToFolderLabel(count: bar.selected.count))
+        .accessibilityLabel(bar.moveLabel)
+        .accessibilityHint(bar.moveHint)
         .accessibilityFocused($focus, equals: .moveSelection)
         .disabled(bar.selected.isEmpty)
 
@@ -55,12 +56,13 @@ extension PhoneLibraryView {
                 .disabled(command.books.isEmpty)
             }
             Divider()
-            Button(bar.removal.menuTitle, role: .destructive) {
+            let mixed = PhoneLibraryRemoval.mixedTitle(for: bar.selected)
+            Button(mixed ?? bar.removal.menuTitle, role: .destructive) {
                 withCheckedFiles(bar, moving: false) { books in
                     askToRemove(books)
                 }
             }
-            .accessibilityLabel(bar.removal.accessibilityLabel)
+            .accessibilityLabel(mixed ?? bar.removal.accessibilityLabel)
             .disabled(bar.selected.isEmpty)
         } label: {
             Label(PhoneReaderWording.bookActions, systemImage: "ellipsis.circle")
@@ -74,7 +76,7 @@ extension PhoneLibraryView {
     private func withCheckedFiles(_ bar: PhoneLibraryEdit, moving: Bool, perform: ([Book]) -> Void) {
         switch rows.checkedFiles(bar.selected, moving: moving) {
         case .failure(let refusal):
-            VoiceOverAnnouncer.announceAfterSheetCloses(refusal.message, from: nil)
+            PhoneLibraryEdit.announceResult(refusal.message, from: nil)
         case .success(let books):
             perform(books)
         }
@@ -86,12 +88,12 @@ extension PhoneLibraryView {
         let performed = rows.changeReadingList(command) { current in
             switch current.kind {
             case .add:
-                library.addToReadingList(current.books, announcingFrom: nil, announce: VoiceOverAnnouncer.announceAfterSheetCloses)
+                library.addToReadingList(current.books, announcingFrom: nil, announce: PhoneLibraryEdit.announceResult)
             case .remove:
-                library.removeFromReadingList(current.books, announcingFrom: nil, announce: VoiceOverAnnouncer.announceAfterSheetCloses)
+                library.removeFromReadingList(current.books, announcingFrom: nil, announce: PhoneLibraryEdit.announceResult)
             }
         }
-        if !performed { VoiceOverAnnouncer.announceAfterSheetCloses(PhoneLibraryEditWording.changed, from: nil) }
+        if !performed { PhoneLibraryEdit.announceResult(PhoneLibraryEditWording.changed, from: nil) }
     }
 
     /// One report per answer. The library's error alert reads the whole
@@ -99,13 +101,12 @@ extension PhoneLibraryView {
     func removeSelection(_ request: PhoneLibraryRemoval) {
         let outcome = rows.removeConfirmed(
             request, syncIsOn: SyncCenter.shared.status.isOn,
-            close: { model.session.closeBook(id: $0) },
             remove: { library.removeBooksAndDeleteReturningOutcome($0) }
         )
         switch outcome {
         case .failure: library.presentFailure(of: outcome)
         case .success(let report):
-            if let report { VoiceOverAnnouncer.announceAfterSheetCloses(report, from: nil) }
+            if let report { PhoneLibraryEdit.announceResult(report, from: nil) }
         }
     }
 }

@@ -16,6 +16,8 @@ struct PhoneBookRow: View, Equatable {
     let value: PhoneRowValue
     /// Nil outside Edit Mode. An unchecked book is distinct from an ordinary row.
     let selected: Bool?
+    /// The first rotor action reports this count on request.
+    let selectionCount: String?
     /// Opens the book or toggles its check.
     let open: () -> Void
     /// Runs one of the row's commands.
@@ -35,12 +37,13 @@ struct PhoneBookRow: View, Equatable {
         .accessibilityLabel(value.label)
         .accessibilityAddTraits(selected == true ? .isSelected : [])
         .accessibilityHint(BookRow.accessibilityHint(isEditMode: selected != nil, isEditSelected: selected == true))
-        .phoneRowCommands(PhoneLibraryOffer.actions(onBook: value, editing: selected != nil), perform: perform)
+        .phoneRowCommands(PhoneLibraryOffer.actions(on: value, editing: selected != nil, selectionCount: selectionCount),
+                          perform: perform)
     }
 
     /// A change of mode or check must redraw the actions, trait and hint.
     nonisolated static func == (lhs: PhoneBookRow, rhs: PhoneBookRow) -> Bool {
-        lhs.value == rhs.value && lhs.selected == rhs.selected
+        lhs.value == rhs.value && lhs.selected == rhs.selected && lhs.selectionCount == rhs.selectionCount
     }
 }
 
@@ -49,6 +52,8 @@ struct PhoneBookRow: View, Equatable {
 struct PhoneFolderRow: View, Equatable {
     /// The row's words and commands.
     let value: PhoneRowValue
+    /// Edit Mode leaves information actions on this row.
+    let editing: Bool
     /// Opens the folder.
     let open: () -> Void
     /// Runs one of the row's commands.
@@ -65,12 +70,12 @@ struct PhoneFolderRow: View, Equatable {
         }
         .accessibilityLabel(value.label)
         .accessibilityHint(FolderRow.accessibilityHint)
-        .phoneRowCommands(value.offeredCommands, perform: perform)
+        .phoneRowCommands(PhoneLibraryOffer.actions(on: value, editing: editing), perform: perform)
     }
 
-    /// Rows compare by their value alone.
+    /// Mode changes must refresh the rotor and menu too.
     nonisolated static func == (lhs: PhoneFolderRow, rhs: PhoneFolderRow) -> Bool {
-        lhs.value == rhs.value
+        lhs.value == rhs.value && lhs.editing == rhs.editing
     }
 }
 
@@ -80,6 +85,8 @@ struct PhoneFolderRow: View, Equatable {
 struct PhoneFeedRow: View, Equatable {
     /// The row's words and commands.
     let value: PhoneRowValue
+    /// Edit Mode leaves information actions on this row.
+    let editing: Bool
     /// Opens the feed's folder.
     let open: () -> Void
     /// Runs one of the row's commands.
@@ -96,12 +103,12 @@ struct PhoneFeedRow: View, Equatable {
         }
         .accessibilityLabel(value.label)
         .accessibilityHint(value.hint ?? FeedWording.feedRowHint)
-        .phoneRowCommands(value.offeredCommands, perform: perform)
+        .phoneRowCommands(PhoneLibraryOffer.actions(on: value, editing: editing), perform: perform)
     }
 
-    /// Rows compare by their value alone.
+    /// Mode changes must refresh the rotor and menu too.
     nonisolated static func == (lhs: PhoneFeedRow, rhs: PhoneFeedRow) -> Bool {
-        lhs.value == rhs.value
+        lhs.value == rhs.value && lhs.editing == rhs.editing
     }
 }
 
@@ -111,6 +118,8 @@ struct PhoneFeedRow: View, Equatable {
 struct PhoneFeedItemRow: View, Equatable {
     /// The row's words and commands.
     let value: PhoneRowValue
+    /// Edit Mode leaves information actions on this row.
+    let editing: Bool
     /// Opens the item, downloading it first.
     let open: () -> Void
     /// Runs one of the row's commands.
@@ -122,12 +131,12 @@ struct PhoneFeedItemRow: View, Equatable {
         }
         .accessibilityLabel(value.label)
         .accessibilityHint(value.hint ?? "")
-        .phoneRowCommands(value.offeredCommands, perform: perform)
+        .phoneRowCommands(PhoneLibraryOffer.actions(on: value, editing: editing), perform: perform)
     }
 
-    /// Rows compare by their value alone.
+    /// Mode changes must refresh the rotor and menu too.
     nonisolated static func == (lhs: PhoneFeedItemRow, rhs: PhoneFeedItemRow) -> Bool {
-        lhs.value == rhs.value
+        lhs.value == rhs.value && lhs.editing == rhs.editing
     }
 }
 

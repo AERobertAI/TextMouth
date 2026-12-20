@@ -1,6 +1,14 @@
 import SwiftUI
 import TextMouthBase
 
+/// Why a typed book or a recording did not join the library: its index, which
+/// has to name the book before the draft or the take may go, could not be
+/// saved. `reason` is the whole sentence.
+private struct LibraryIndexNotSaved: LocalizedError {
+    let reason: String
+    var errorDescription: String? { reason }
+}
+
 /// The questions imports ask the user (TODO I01): whether to replace or keep
 /// a duplicate, whether to delete an original file, and whether to put a ZIP
 /// archive's books in a new folder.
@@ -128,6 +136,84 @@ extension LibraryViewModel {
             return false
         }
         return listImportedBook(book)
+    }
+
+    /// A draft or take can go only after the package and its row are
+    /// durable. A duplicate transfers the completion to the question, which
+    /// may keep a different ID. The import queue never waits for a person.
+    /// When the row can't be saved, the book joins nothing and its package
+    /// goes, since the draft or take comes back and is added again.
+    @discardableResult
+    func addAuthoredBook(
+        _ book: Book,
+        request: ImportRequest,
+        finishedWords: ImportEndWords? = nil,
+        waiting: @MainActor () -> Void = {},
+        completion: @escaping @MainActor @Sendable (Result<Book, Error>) -> Void
+    ) -> Bool {
+        var request = request
+        request.authoredResult = completion
+        if duplicateMatch(for: book) != nil {
+            addBookCheckingDuplicate(book, request: request, finishedWords: finishedWords)
+            waiting()
+            return false
+        }
+        // The launch's repair may have listed the package first, as in
+        // `listImportedBook(_:)`: then it is the library's, saved or not.
+        let wasListed = bookByID(book.id) != nil
+        var changed = library
+        if !wasListed { changed.books.append(book) }
+        do {
+            try commitOnceSaved(changed)
+        } catch {
+            if !wasListed { removePackage(ofUnsaved: book) }
+            completion(.failure(error))
+            return false
+        }
+        completion(.success(book))
+        return true
+    }
+
+    /// Removes the package of `book`, a typed book or a recording the index
+    /// did not take. Not to the Trash: the text or take is still there, and
+    /// each try on a full disk would leave one more copy. A package that
+    /// can't be removed is logged; the next launch lists it, as it does an
+    /// interrupted import's.
+    private func removePackage(ofUnsaved book: Book) {
+        do {
+            try DuplicateReplacement.removeReplacedPackage(of: book, movesToTrash: false)
+        } catch {
+            DiagnosticLog.event(
+                .storage,
+                "AUTHORED_PACKAGE_LEFT: \(DiagnosticLog.loggablePath(book.tmbDirectory)): "
+                    + ErrorLogDescription.logDescription(of: error)
+            )
+        }
+    }
+
+    /// Makes `changed` the library once its index is on disk
+    /// (`LibraryPersistenceService.saveAndWait(_:)`). A failed write leaves
+    /// the library as it was, and a save of it as it is then settles the
+    /// failure, so no retry writes a row the library does not hold.
+    /// - Throws: `LibraryIndexNotSaved`, saying why.
+    private func commitOnceSaved(_ changed: Library) throws {
+        guard LibraryPersistenceService.saveAndWait(changed) else {
+            let refusal = LibraryIndexNotSaved(reason: reasonIndexWasNotSaved)
+            save()
+            throw refusal
+        }
+        library = changed
+    }
+
+    /// Why the index could not be written just now, as a sentence: it can't
+    /// be read, so nothing replaces it; the library is out of reach; or what
+    /// the system said of the write.
+    private var reasonIndexWasNotSaved: String {
+        if LibraryPersistenceService.areIndexWritesSuspended { return LibraryIndexRecoveryText.banner }
+        if let dataDirectoryUnavailability { return dataDirectoryUnavailability.explanation }
+        let failure = failureCenter.outstandingFailures().last { $0.key == .libraryIndex }
+        return failure?.sentence
+            ?? PersistenceFailure.Subject.libraryIndex.sentence(reason: PersistenceFailure.sentence(""))
     }
 
     /// Marks the package of `book`, a duplicate's new copy, as waiting for
@@ -334,6 +420,15 @@ extension LibraryViewModel {
             return settle(original, of: decision, with: answer)
         case .zipFolder(let batch):
             return settle(batch, of: decision, with: answer)
+        case .textDrafts(let drafts):
+            importDecisions.settleCurrent()
+            if answer == .continueDrafts {
+                for draft in drafts {
+                    let editor = NewFromTextModel(draft: draft.restored(in: library.folders))
+                    textDrafts.reopen(editor, from: decision.request.origin, in: self)
+                }
+            }
+            return .success(nil)
         case .transcriptionOffer(let offer):
             return settle(offer, of: decision, with: answer)
         }
@@ -391,8 +486,9 @@ extension LibraryViewModel {
                 return .failure(Self.discardFailureContext, error)
             }
             importDecisions.settleCurrent()
+            decision.request.authoredResult?(.failure(ImportCancelled()))
             return .success(nil)
-        case .deleteOriginal, .createFolder, .transcribe:
+        case .deleteOriginal, .createFolder, .transcribe, .continueDrafts:
             // A duplicate does not take these (`ImportDecisionAnswer.fits`).
             return .success(nil)
         }
@@ -422,8 +518,21 @@ extension LibraryViewModel {
         }
         // `Library.addBook` refuses a second copy of the same content, which
         // Keep Both asks for: the new copy joins directly.
-        library.books.append(duplicate.book)
-        save()
+        if decision.request.authoredResult != nil {
+            // As with Replace, a failed write leaves the question open
+            // and the package marked. A retry cannot append a second row.
+            var both = library
+            both.books.append(duplicate.book)
+            do {
+                try commitOnceSaved(both)
+            } catch {
+                markAwaitingAnswer(duplicate.book)
+                return .failure(DuplicateReplacement.IndexNotSaved().localizedDescription)
+            }
+        } else {
+            library.books.append(duplicate.book)
+            save()
+        }
         finishKeeping(duplicate.book, from: duplicate, of: decision)
         return .success(nil)
     }
@@ -470,6 +579,7 @@ extension LibraryViewModel {
             followingAnswer: true,
             offeringTranscription: offeringTranscription
         )
+        decision.request.authoredResult?(.success(book))
     }
 
     // MARK: - Replacing (ST04)
@@ -838,13 +948,11 @@ extension LibraryViewModel {
         } else {
             replaced.books.append(book)
         }
-        guard LibraryPersistenceService.saveAndWait(replaced) else {
-            // A later save of the library as it is settles the failed write,
-            // so its retry never writes the row the library does not hold.
-            save()
+        do {
+            try commitOnceSaved(replaced)
+        } catch {
             throw DuplicateReplacement.IndexNotSaved()
         }
-        library = replaced
         // The new record holds the book's state now: nothing of the old
         // copy's counts as unsaved.
         LibraryPersistenceService.forgetDeletedBook(existing)
@@ -935,14 +1043,15 @@ extension LibraryViewModel {
             let outcome = moveBooks(of: batch, intoNewFolderNamed: name)
             guard outcome.succeeded else { return outcome }
         }
-        noteReadingListAdditions(batch, for: decision)
+        finishFolderQuestion(batch, for: decision)
         importDecisions.settleCurrent()
         return .success(nil)
     }
 
-    /// Both an answer and withdrawal settle the folder. Wait for the
-    /// sheet to close, and count only books still on the list at that point.
-    private func noteReadingListAdditions(_ batch: ImportDecision.ZipBatch, for decision: ImportDecision) {
+    /// Both an answer and withdrawal retire the phone's launch report.
+    /// Count only books still on the reading list when the folder settles.
+    private func finishFolderQuestion(_ batch: ImportDecision.ZipBatch, for decision: ImportDecision) {
+        archiveReport?(batch.archiveURL, nil)
         guard decision.request.addsToReadingList else { return }
         let listed = Set(readingList.bookIDs)
         let books = batch.books.filter { listed.contains($0.id) }.compactMap { bookByID($0.id) }
@@ -982,7 +1091,9 @@ extension LibraryViewModel {
     /// being asked included, as the import overlay's Cancel does for the
     /// batch it stops; the questions of later imports stay in their order.
     func withdrawCancelledImportDecisions() {
-        for decision in importDecisions.withdrawAll(where: { $0.request.isCancelled }) {
+        let withdrawn = importDecisions.withdrawAll(where: { $0.request.isCancelled })
+        importWordsToTell.restoreEnds(for: withdrawn)
+        for decision in withdrawn {
             withdraw(decision)
         }
     }
@@ -995,9 +1106,10 @@ extension LibraryViewModel {
         switch decision.kind {
         case .duplicate(let duplicate):
             discardCopy(duplicate.book)
+            decision.request.authoredResult?(.failure(ImportCancelled()))
         case .zipFolder(let batch):
-            noteReadingListAdditions(batch, for: decision)
-        case .originalFile, .transcriptionOffer:
+            finishFolderQuestion(batch, for: decision)
+        case .originalFile, .transcriptionOffer, .textDrafts:
             break
         }
     }
