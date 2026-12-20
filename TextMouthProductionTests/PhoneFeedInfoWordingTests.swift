@@ -105,6 +105,20 @@ final class PhoneFeedInfoWordingTests: XCTestCase {
         }
     }
 
+    /// The phone's Feed Settings button can now name the episode choice
+    /// when the heading says Episodes. An article feed has no such row.
+    func testFeedSettingsMentionsEpisodesOnlyForAnEpisodeListing() {
+        let target = LibraryFolderSettingsTarget.feed(feedID: UUID(), title: "Dispatch")
+        XCTAssertEqual(
+            target.accessibilityHint(for: .episode),
+            "Opens the feed's settings: where its downloads go, what it lists and downloads, and what happens when an episode ends"
+        )
+        let short = "Opens the feed's settings: where its downloads go, and what it lists and downloads"
+        XCTAssertEqual(target.accessibilityHint(for: .article), short)
+        XCTAssertEqual(target.accessibilityHint(for: .item), short)
+        XCTAssertEqual(target.accessibilityHint(for: nil), short)
+    }
+
     // MARK: - The Folder
 
     /// A feed whose folder has gone says so in the row, in the Mac's words, until one is chosen.
