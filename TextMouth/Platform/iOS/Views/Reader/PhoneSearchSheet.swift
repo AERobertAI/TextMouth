@@ -70,6 +70,7 @@ struct PhoneSearchSheet: View {
             // Scrolling the results puts the keyboard away, so it never
             // covers the rows being read or touched.
             .scrollDismissesKeyboard(.immediately)
+            .voiceOverLands(on: $fieldHasVoiceOver)
             .navigationTitle(PhoneBookSearchVocabulary.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -95,7 +96,7 @@ struct PhoneSearchSheet: View {
         Section {
             TextField(BookSearchWording.fieldLabel, text: $model.query)
                 .focused($fieldHasKeyboard)
-                .voiceOverLands(on: $fieldHasVoiceOver)
+                .openingControl($fieldHasVoiceOver)
                 .accessibilityLabel(BookSearchWording.fieldLabel)
                 .accessibilityHint(source.isTranscript ? BookSearchWording.transcriptFieldHint : BookSearchWording.fieldHint)
                 .submitLabel(.search)

@@ -61,8 +61,7 @@ struct PhoneImportQuestionSheet: View {
                 Section {
                     Text(question.message)
                         .fixedSize(horizontal: false, vertical: true)
-                        .voiceOverLands(on: $isMessageFocused, enabled: question.sendsVoiceOver)
-                        .id(question.decisionID)
+                        .openingControl($isMessageFocused)
                 }
                 if question.suggestedFolderName != nil {
                     Section {
@@ -85,6 +84,7 @@ struct PhoneImportQuestionSheet: View {
                     }
                 }
             }
+            .voiceOverLands(on: $isMessageFocused, enabled: question.sendsVoiceOver, identity: question.decisionID)
             .navigationTitle(question.title)
             .navigationBarTitleDisplayMode(.inline)
         }

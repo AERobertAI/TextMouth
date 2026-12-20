@@ -51,7 +51,7 @@ struct PhoneSpeechRefusalSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
-            .voiceOverLands(on: $headingFocused)
+            .openingControl($headingFocused)
 
             // Every line of the report, as Copy Details copies it.
             ReadOnlyTextArea(text: report.text, label: SpeechRefusalWording.detailsLabel)
@@ -62,6 +62,7 @@ struct PhoneSpeechRefusalSheet: View {
             }
             .accessibilityHint(SpeechRefusalWording.copyHint)
         }
+        .voiceOverLands(on: $headingFocused)
         .padding()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

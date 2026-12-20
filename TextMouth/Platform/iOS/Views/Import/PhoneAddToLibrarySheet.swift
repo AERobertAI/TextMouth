@@ -66,7 +66,7 @@ struct PhoneAddToLibrarySheet: View {
             List {
                 Section {
                     row(for: .openBook, mode: .books)
-                        .voiceOverLands(on: $isOpenBookFocused, enabled: request.shortcut == nil)
+                        .openingControl($isOpenBookFocused)
                     row(for: .importFolder, mode: .folder)
                     newFromTextRow
                     newRecordingRow
@@ -74,6 +74,7 @@ struct PhoneAddToLibrarySheet: View {
                     addFromURLRow
                 }
             }
+            .voiceOverLands(on: $isOpenBookFocused, enabled: request.shortcut == nil)
             .navigationTitle(AddToLibraryWording.sheetTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

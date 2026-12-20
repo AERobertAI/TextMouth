@@ -88,13 +88,20 @@ final class VoiceOverLanding: NSObject {
         static func state<Value: Hashable>(
             _ focus: AccessibilityFocusState<Value?>.Binding, _ value: Value, marked identifier: String
         ) -> Target {
+            marked(identifier, value: value) { focus.wrappedValue = $0 }
+        }
+
+        /// Optional and Boolean bindings differ only in how they represent an empty value.
+        static func marked<Value>(
+            _ identifier: String, value: Value, write: @escaping @MainActor (Value?) -> Void
+        ) -> Target {
             Target(
                 holds: { element in
                     VoiceOverFocusStateRule.isOnControl(landedIdentifier: VoiceOverLanding.identifier(of: element), mark: identifier)
                 },
                 ask: {
                     VoiceOverFocusStateRule.request(
-                        value, write: { focus.wrappedValue = $0 }, afterATurn: VoiceOverLanding.shared.afterATurn
+                        value, write: write, afterATurn: VoiceOverLanding.shared.afterATurn
                     )
                 }
             )
@@ -494,21 +501,20 @@ extension View {
         }.accessibilityHidden(true))
     }
 
-    /// A single field or heading. Keyboard focus, when needed, is independent of VoiceOver.
-    func voiceOverLands(on focus: AccessibilityFocusState<Bool>.Binding, enabled: Bool = true) -> some View {
-        accessibilityFocused(focus)
-            .modifier(InitialVoiceOverFocusModifier(isTarget: enabled))
-            .background(VoiceOverArrivalRunner(asItBegins: true) {
-                guard enabled else { return }
-                let target = VoiceOverLanding.Target(holds: {
-                    VoiceOverLanding.identifier(of: $0) == voiceOverFocusID
-                }) {
-                    VoiceOverFocusStateRule.request(
-                        true, write: { focus.wrappedValue = $0 ?? false }, afterATurn: VoiceOverLanding.shared.afterATurn
-                    )
-                }
-                VoiceOverLanding.shared.arrive(at: target, waitForLanding: true)
-            }.accessibilityHidden(true))
+    /// Mark the field itself. Making its lazy row again after a scroll must never start an arrival.
+    func openingControl(_ focus: AccessibilityFocusState<Bool>.Binding) -> some View {
+        accessibilityFocused(focus).accessibilityIdentifier(voiceOverFocusID)
+    }
+
+    /// Attach the runner to the enclosing screen. Only a new question restarts it on the same screen.
+    func voiceOverLands(
+        on focus: AccessibilityFocusState<Bool>.Binding, enabled: Bool = true, identity: AnyHashable? = nil
+    ) -> some View {
+        background(VoiceOverArrivalRunner(asItBegins: true) {
+            guard enabled else { return }
+            let target = VoiceOverLanding.Target.marked(voiceOverFocusID, value: true) { focus.wrappedValue = $0 ?? false }
+            VoiceOverLanding.shared.arrive(at: target, waitForLanding: true)
+        }.id(identity).accessibilityHidden(true))
     }
 
     /// Marks the row that VoiceOver lands on as its sheet opens (`voiceOverFocusID`), and tells `row` when the list

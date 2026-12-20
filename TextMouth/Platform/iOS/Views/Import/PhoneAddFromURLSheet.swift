@@ -63,7 +63,7 @@ struct PhoneAddFromURLSheet: View {
                 Section {
                     TextField(AddFromURLWording.addressLabel, text: $model.address)
                         .focused($addressHasKeyboard)
-                        .voiceOverLands(on: $isAddressFocused)
+                        .openingControl($isAddressFocused)
                         .keyboardType(.URL)
                         .textContentType(.URL)
                         .textInputAutocapitalization(.never)
@@ -91,6 +91,7 @@ struct PhoneAddFromURLSheet: View {
                     }
                 }
             }
+            .voiceOverLands(on: $isAddressFocused)
             .navigationTitle(AddFromURLWording.sheetTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

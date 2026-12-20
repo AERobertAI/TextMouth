@@ -60,6 +60,23 @@ final class PhoneValueRowTests: XCTestCase {
         XCTAssertEqual(lists, 1)
     }
 
+    /// A form owns the runner, separate from its lazy rows. A new callback supplied by
+    /// SwiftUI when the field is redrawn must not replay the opening on a return.
+    func testAFormRunnerCannotReplayTheOpening() {
+        var starts = 0
+        let controller = VoiceOverArrivalRunner.Controller { starts += 1 }
+        controller.asItBegins = true
+        controller.beginAppearanceTransition(true, animated: false)
+        controller.endAppearanceTransition()
+        XCTAssertEqual(starts, 1)
+        controller.beginAppearanceTransition(false, animated: false)
+        controller.endAppearanceTransition()
+        controller.appeared = { XCTFail("A returning form repeated the opening") }
+        controller.beginAppearanceTransition(true, animated: false)
+        controller.endAppearanceTransition()
+        XCTAssertEqual(starts, 1)
+    }
+
     /// A key or touch can supersede a waiting row without a new focus notification.
     /// Neither cancellation nor a second input may release speech or repeat cleanup.
     func testListenerInputEndsOnlyThePendingArrival() {

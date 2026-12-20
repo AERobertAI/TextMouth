@@ -34,7 +34,7 @@ struct PhoneFolderDeleteQuestion: View {
         Form {
             Section {
                 Text(wording?.choiceMessage ?? "")
-                    .voiceOverLands(on: $isQuestionFocused)
+                    .openingControl($isQuestionFocused)
             }
             Section {
                 Button(PhoneFolderVocabulary.moveContentsOut) {
@@ -45,6 +45,7 @@ struct PhoneFolderDeleteQuestion: View {
                 }
             }
         }
+        .voiceOverLands(on: $isQuestionFocused)
         .navigationTitle(model.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

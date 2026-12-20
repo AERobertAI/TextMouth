@@ -331,7 +331,7 @@ private struct PhoneBookmarkNoteSheet: View {
                     .submitLabel(.done)
                     .onSubmit(finish)
                     .focused($fieldHasKeyboard)
-                    .voiceOverLands(on: $fieldHasVoiceOver)
+                    .openingControl($fieldHasVoiceOver)
                     .accessibilityLabel(PhoneBookmarksVocabulary.noteLabel)
                     .accessibilityHint(hint ?? "")
                 Button(PhoneBookmarksVocabulary.cancel) {
@@ -340,6 +340,7 @@ private struct PhoneBookmarkNoteSheet: View {
                 }
                 Button(doneTitle, action: finish)
             }
+            .voiceOverLands(on: $fieldHasVoiceOver)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .onAppear { note = startingNote }
