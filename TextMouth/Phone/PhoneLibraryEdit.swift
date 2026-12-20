@@ -67,8 +67,8 @@ extension PhoneLibraryRows {
         editSelection = bar.deselects ? [] : unchangedIDs(from: bar.listedBooks)
     }
 
-    /// Done, a scrub, leaving this screen and backgrounding all discard the
-    /// checks. Return whether a scrub was consumed before search or Back.
+    /// Done and a scrub discard checks. Return whether a scrub was
+    /// consumed before search or Back.
     @discardableResult
     func endEditing() -> Bool {
         guard editSelection != nil else { return false }
@@ -126,6 +126,7 @@ extension PhoneLibraryEdit {
 /// The books named by one question, including the reach of the deletion at
 /// the moment it was asked. Never let a later change to sync widen consent.
 struct PhoneLibraryRemoval: Equatable {
+    let id = UUID()
     let books: [Book]
     let syncIsOn: Bool
 
@@ -216,6 +217,13 @@ extension PhoneLibraryRows {
         return checked
     }
 
+    /// Asking again, even about the same books, supersedes the old alert.
+    func removalQuestion(for books: [Book], syncIsOn: Bool) -> PhoneLibraryRemoval {
+        let question = PhoneLibraryRemoval(books: books, syncIsOn: syncIsOn)
+        pendingRemovalID = question.id
+        return question
+    }
+
     /// Answer a permanent removal question once. Keep the feed service's
     /// protection for an open episode. For ordinary books close only readers
     /// being deleted, just as the single-row command does. Let the shared
@@ -225,6 +233,9 @@ extension PhoneLibraryRows {
         _ request: PhoneLibraryRemoval, syncIsOn: Bool,
         close: (UUID) -> Void, remove: ([Book]) -> OperationOutcome
     ) -> OperationOutcome {
+        // Consume even on total failure, when the checks are unchanged.
+        guard pendingRemovalID == request.id else { return .failure(PhoneLibraryEditWording.changed) }
+        pendingRemovalID = nil
         guard request.syncIsOn == syncIsOn else { return .failure(PhoneLibraryEditWording.changed) }
         switch checkedFiles(request.books, moving: false) {
         case .failure(let reason):

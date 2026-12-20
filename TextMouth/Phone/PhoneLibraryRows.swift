@@ -75,7 +75,13 @@ final class PhoneLibraryRows: ObservableObject {
 
     /// Nil outside Edit Mode. The checks belong to this screen, never to
     /// the library or to the folder another screen pushes over this one.
-    @Published var editSelection: Set<UUID>?
+    @Published var editSelection: Set<UUID>? {
+        didSet { pendingRemovalID = nil }
+    }
+
+    /// Only the current, unanswered question authorizes removal. No view
+    /// redraw is needed when the alert consumes its own authorization.
+    var pendingRemovalID: UUID?
 
     /// The actual book rows, including a feed folder's downloads in its
     /// own order. Continue and undownloaded items never count as books.

@@ -314,7 +314,7 @@ struct PhoneLibraryView: View {
                 Button(request.question.deleteButtonTitle, role: .destructive) {
                     removeSelection(request)
                 }
-                Button(PhoneAppWording.cancel, role: .cancel) {}
+                Button(PhoneAppWording.cancel, role: .cancel) { rows.pendingRemovalID = nil }
             case .removeDownloadRefused:
                 Button(PhoneAppWording.close, role: .cancel) {}
             }
@@ -534,7 +534,7 @@ struct PhoneLibraryView: View {
 
     /// A selection always asks, even with single-row confirmation off.
     func askToRemove(_ books: [Book]) {
-        alert = .selection(PhoneLibraryRemoval(books: books, syncIsOn: SyncCenter.shared.status.isOn))
+        alert = .selection(rows.removalQuestion(for: books, syncIsOn: SyncCenter.shared.status.isOn))
     }
 
     // MARK: - Sheets
