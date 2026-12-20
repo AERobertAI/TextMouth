@@ -73,14 +73,14 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertEqual(skips, [false])
         XCTAssertEqual(heard, [.whereAmI, .whereAmIFull])
         enabled = false
-        press(KeyBinding(key: "k"), 3)
+        press(KeyBinding(key: "l"), 3)
         enabled = true
         visible = false
-        press(KeyBinding(key: "k"), 4)
+        press(KeyBinding(key: "l"), 4)
         XCTAssertEqual(heard.count, 2)
         visible = true
-        press(KeyBinding(key: "k"), 5)
-        XCTAssertEqual(heard.last, .togglePlayback)
+        press(KeyBinding(key: "l"), 5)
+        XCTAssertEqual(heard.last, .skipForward)
     }
 
     /// A continuing search stays on its row, a fresh one starts after it,
@@ -150,8 +150,8 @@ final class PhoneShortcutTests: XCTestCase {
         manager.tryPhoneKey(KeyBinding(key: "escape"), at: 2)
         XCTAssertFalse(manager.isTryingDoublePress)
         manager.tryDoublePress { outcome in XCTAssertEqual(outcome, .doublePress) }
-        manager.tryPhoneKey(KeyBinding(key: "k"), at: 3)
-        manager.tryPhoneKey(KeyBinding(key: "k"), at: 3.1)
+        manager.tryPhoneKey(KeyBinding(key: "l"), at: 3)
+        manager.tryPhoneKey(KeyBinding(key: "l"), at: 3.1)
         XCTAssertEqual(manager.lastDoublePressTrialOutcome, .doublePress)
     }
 
@@ -159,7 +159,7 @@ final class PhoneShortcutTests: XCTestCase {
     /// offered by an absent command. Reset All preserves Mac-only edits.
     func testConflictAndReset() {
         let manager = KeyboardShortcutManager(userDefaults: makeSandboxedPreferences("PhoneShortcutEdits"))
-        let key = KeyBinding(key: "k")
+        let key = KeyBinding(key: "l")
         let actions = PhoneShortcutSettings.actions
         XCTAssertTrue(actions.contains(.releaseMediaControls))
         XCTAssertTrue(actions.contains(.moveBetweenContentAndControls))
@@ -169,16 +169,37 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertNotNil(manager.updateBindings(for: .openBook, to: [key]))
         let before = manager.bindings
         XCTAssertNil(manager.addBinding(key, to: .whereAmI))
-        XCTAssertEqual(manager.actions(thatLostKeysSince: before, besides: .whereAmI), [.togglePlayback])
-        XCTAssertFalse(manager.bindingsFor(.togglePlayback).contains(key))
+        XCTAssertEqual(manager.actions(thatLostKeysSince: before, besides: .whereAmI), [.skipForward])
+        XCTAssertFalse(manager.bindingsFor(.skipForward).contains(key))
         manager.resetToDefault(.whereAmI)
-        XCTAssertTrue(manager.bindingsFor(.togglePlayback).contains(key))
+        XCTAssertTrue(manager.bindingsFor(.skipForward).contains(key))
         manager.addBinding(key, to: .whereAmI)
         manager.addBinding(KeyBinding(key: "z", option: true), to: .releaseMediaControls)
         // Simulate a device with one fewer command.
         manager.resetPhoneShortcuts(actions.filter { $0 != .releaseMediaControls })
         XCTAssertFalse(manager.isEdited(.whereAmI))
         XCTAssertTrue(manager.isEdited(.releaseMediaControls))
-        XCTAssertTrue(manager.bindingsFor(.togglePlayback).contains(key))
+        XCTAssertTrue(manager.bindingsFor(.skipForward).contains(key))
+    }
+
+    /// A nested text field keeps the keyboard even with no software keyboard
+    /// showing. The read-only book view must not silence reader shortcuts.
+    func testEditingGuard() {
+        final class Field: UITextField {
+            override var isFirstResponder: Bool { true }
+        }
+        final class Text: UITextView {
+            override var isFirstResponder: Bool { true }
+        }
+        let host = UIView()
+        let body = Text()
+        body.isEditable = false
+        host.addSubview(body)
+        XCTAssertFalse(host.editingText)
+        body.isEditable = true
+        XCTAssertTrue(host.editingText)
+        body.isEditable = false
+        host.addSubview(Field())
+        XCTAssertTrue(host.editingText)
     }
 }
