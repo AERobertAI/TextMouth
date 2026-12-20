@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import UIKit
 import TextMouthBase
 import TextMouthFeeds
 
@@ -70,11 +71,49 @@ final class PhoneFeedsHub {
     var isBusy: @MainActor () -> Bool = { false }
     var audioIsBusy: @MainActor () -> Bool = { false }
 
+    private var focusChanges: AnyCancellable?
+    private var fingersDown = false
+    private var quietAfter: ContinuousClock.Instant?
+    private var quietWait: Task<Void, Never>?
+
+    /// A finger held on a row is still exploring it. A swipe, key or
+    /// VoiceOver focus change starts a fresh pause for the label and hint.
+    func listenerMoved(fingersDown: Bool? = nil) {
+        if let fingersDown { self.fingersDown = fingersDown }
+        quietAfter = ContinuousClock.now.advanced(by: .seconds(3))
+    }
+
+    /// Keep one wakeup even through a long series of swipes. Only the
+    /// app's clock is checked. No accessibility service is queried.
+    private func waitForListener(in library: LibraryViewModel) -> Bool {
+        if library.importResults.waitForResults({ [weak self, weak library] in
+            guard let self, let library else { return }
+            self.listenerMoved()
+            self.offerAlert(in: library)
+        }) { return true }
+        guard let quietAfter, fingersDown || quietAfter > .now else { return false }
+        if quietWait == nil {
+            quietWait = Task { [weak self, weak library] in
+                let deadline = max(quietAfter, ContinuousClock.now.advanced(by: .seconds(1)))
+                try? await Task.sleep(until: deadline, clock: .continuous)
+                self?.quietWait = nil
+                if let library { self?.offerAlert(in: library) }
+            }
+        }
+        return true
+    }
+
     /// Install before launch returns, even if iOS never connects a scene.
     func install(on model: PhoneAppModel) {
         // The system's delegate is weak. The hub owns the notifier for
         // the whole process. Installing it never asks for permission.
         (notifier as? SystemFeedNotifier)?.installPresenter()
+        // No focus is placed here. Listen only for a change of element.
+        focusChanges = NotificationCenter.default.publisher(for: UIAccessibility.elementFocusedNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.listenerMoved() }
+        model.lifeCycle.onDidBecomeActive { [weak self] in self?.listenerMoved(fingersDown: false) }
+        listenerMoved()
         let audio = PhoneAudioSession.shared
         audioIsBusy = { VoiceOverAnnouncer.audioIsBusy }
         isBusy = { [weak model] in
@@ -228,7 +267,7 @@ final class PhoneFeedsHub {
                 }
                 return
             }
-            guard !self.isBusy(), !self.waiting.isEmpty else { return }
+            guard !self.isBusy(), !self.waiting.isEmpty, !self.waitForListener(in: library) else { return }
             let reports = self.waiting.values.sorted { $0.feedTitle.localizedStandardCompare($1.feedTitle) == .orderedAscending }
             self.waiting.removeAll()
             guard library.feeds.settings.refreshAlert else { return }

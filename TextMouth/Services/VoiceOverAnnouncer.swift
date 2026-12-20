@@ -259,6 +259,15 @@ final class AnnouncementResults {
     private var heard = Set<String>()
     private var active: Result?
     private var advancing = false
+    private var afterResults: Work?
+
+    /// Automatic news shares one place behind all results, including
+    /// the pauses between attempts. The newest offer covers all feeds.
+    func waitForResults(_ work: @escaping Work) -> Bool {
+        guard active != nil else { return false }
+        afterResults = work
+        return true
+    }
 
     /// Tests supply a voice, a playback state and a manual settling delay.
     init(
@@ -322,7 +331,14 @@ final class AnnouncementResults {
     private func advance() {
         guard !advancing else { return }
         advancing = true
-        defer { advancing = false }
+        defer {
+            advancing = false
+            if active == nil {
+                let ready = afterResults
+                afterResults = nil
+                ready?()
+            }
+        }
         while active == nil, let next = pending.popFirst() {
             active = next
             speak()

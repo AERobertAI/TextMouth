@@ -103,7 +103,18 @@ final class PhoneFeedsHubTests: XCTestCase {
         XCTAssertFalse(model.showError)
         center.store.updateItem("Read", of: feed.id) { $0.playedDate = now }
         hub.isBusy = { false }
+        var finish: (@MainActor (Bool) -> Void)?
+        model.importResults = AnnouncementResults(
+            reports: { true }, playing: { false },
+            wait: { _, done in finish = done; return true }
+        )
+        model.importResults.say("Import finished.", post: { _ in })
         hub.offerAlert(in: model)
+        XCTAssertFalse(model.showError, "Feed news interrupted the import")
+        finish?(true)
+        XCTAssertFalse(model.showError, "The alert left no pause for the listener")
+        let appeared = await eventually(timeout: 10) { model.showError }
+        XCTAssertTrue(appeared)
         XCTAssertEqual(model.errorTitle, "New Articles")
         XCTAssertEqual(model.errorMessage, "Notes: 1 new article.")
         XCTAssertEqual(notices.notes.count, 1)
