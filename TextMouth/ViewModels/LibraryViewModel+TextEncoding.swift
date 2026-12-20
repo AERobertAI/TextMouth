@@ -421,8 +421,8 @@ extension LibraryViewModel {
     /// A stop, where nothing more runs (iOS ending the app once it left the
     /// screen, a power cut), is covered by a journal of both files as they
     /// were, on disk from before content.md is replaced until the record is
-    /// written (`RereadJournal`): the next launch puts the book back as it
-    /// was unless its record holds the new reading (FR33's review).
+    /// written (`RereadJournal`). Launch undoes an interrupted write only
+    /// while the book still holds that text, preserving a later save.
     /// - Throws: why the book was not read again; `CommitDropped` when the
     ///   record took nothing (`LibraryPersistenceService.saveContentAnalysis`).
     private nonisolated static func rereadFiles(
