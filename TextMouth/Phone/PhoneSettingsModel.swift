@@ -794,19 +794,9 @@ enum PhoneSettingsModel {
         choices(of: LeadingArticles.allCases, titled: LeadingArticleWording.name)
     }
 
-    /// Pictures read includes the option to skip all descriptions.
-    static var pictureReadingChoices: [PhoneChoice<PictureReading>] {
-        choices(of: PictureReading.allCases, titled: PictureWording.title(of:))
-    }
-
-    /// Both storage policies, including the one that hides the days row.
-    static var booksOnDeviceChoices: [PhoneChoice<BooksOnThisDevice>] {
-        choices(of: BooksOnThisDevice.allCases) { choice in
-            switch choice {
-            case .allBooks: SyncWording.booksOnDeviceAll
-            case .openedOrKept: SyncWording.booksOnDeviceOpenedOrKept
-            }
-        }
+    /// The deadline that will apply to future removals on this phone.
+    static var retentionChoices: [PhoneChoice<BookRetention>] {
+        choices(of: BookRetention.allCases, titled: RecentlyDeletedWording.duration)
     }
 
     /// The Rewind to row's choices, in the Mac's order.

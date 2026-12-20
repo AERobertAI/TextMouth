@@ -324,17 +324,14 @@ struct BookWebRows: View {
         .accessibilityElement(children: .combine)
         // How often the book reloads by itself: one pop-up of the user's six choices (FR69, question 13 of
         // November 29). An interval none of them is shows as the nearest, and stays stored until one is picked.
-        Picker(
+        ChoicePicker(
             WebSourceWording.reloadScheduleLabel,
             selection: Binding(
                 get: { WebReloadChoice.shown(forStoredHours: source.reloadHours) },
                 set: { reload.setReloadChoice($0) }
-            )
-        ) {
-            ForEach(WebReloadChoice.allCases) { choice in
-                Text(WebSourceWording.reloadChoiceName(choice)).tag(choice)
-            }
-        }
+            ),
+            values: WebReloadChoice.allCases, named: WebSourceWording.reloadChoiceName
+        )
         .pickerStyle(.menu)
         // The label is spoken from the control itself: a pop-up button takes no label from the picker's title.
         .accessibilityLabel(WebSourceWording.reloadScheduleLabel)

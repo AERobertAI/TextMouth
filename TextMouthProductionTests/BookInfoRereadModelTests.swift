@@ -117,11 +117,53 @@ final class BookInfoRereadModelTests: XCTestCase {
             tmbDirectoryName: packageName, sourceFilePath: "/Users/reader/Documents/\(title).txt", cacheFormatVersion: "3.0.3"
         )
         book.textEncodingRecord = TextEncodingRecord(identifier: "windows-1251", source: nil)
-        // The text cache, its index, and its fingerprints, as the cache batch commits them.
+        return try cache(book)
+    }
+
+    /// Commit the text, index and fingerprints before testing a re-read.
+    private func cache(_ original: Book) throws -> Book {
+        var book = original
         let index = try XCTUnwrap(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
         return try XCTUnwrap(LibraryPersistenceService.saveContentAnalysis(
             for: book, index: index, cacheFormatVersion: book.cacheFormatVersion
         ))
+    }
+
+    /// A local page with a source record exercises both Book Information
+    /// lists. Only confirmation changes Reading. Scheduling never fetches.
+    func testWebChoicesKeepReadingAndReloadIndependent() async throws {
+        let packageName = "Reports-\(UUID().uuidString).tmb"
+        let package = TextMouthPaths.tmbPath(folderPath: folderPath, tmbName: packageName)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let file = package.appendingPathComponent("Reports.html")
+        try "<html><body><p>Committee reports and minutes.</p></body></html>".write(to: file, atomically: true, encoding: .utf8)
+        let address = try XCTUnwrap(URL(string: "https://example.invalid/reports"))
+        let book = try cache(Book(
+            title: "Reports", format: .html, filePath: file.path, md5Hash: UUID().uuidString, folderPath: folderPath,
+            tmbDirectoryName: packageName, cacheFormatVersion: "3.0.3", webSource: WebSource(address: address)
+        ))
+        let library = makeLibrary(with: [book])
+        let reading = HTMLReadingChoiceModel(book: book, library: library)
+        XCTAssertEqual(reading.items.map(reading.name(of:)), ["Article only", "Whole page"])
+        XCTAssertEqual(reading.selection, .wholePage)
+        await reading.choose(.article)
+        XCTAssertEqual(reading.pending?.option, .article)
+        reading.cancel()
+        XCTAssertEqual(library.bookByID(book.id)?.standingHTMLReading, .wholePage)
+        await reading.choose(.article)
+        let choice = try XCTUnwrap(reading.pending?.option)
+        _ = await heard { await reading.confirm(choice) }
+        XCTAssertEqual(reading.selection, .article)
+        XCTAssertEqual(try BookInfo.load(from: package).metadata.htmlReading, .article)
+
+        let reload = WebReloadModel(book: book, library: library)
+        XCTAssertEqual(WebReloadChoice.allCases.map(\.hours), [nil, 1, 6, 12, 24, 168])
+        for interval in WebReloadChoice.allCases.reversed() {
+            reload.setReloadChoice(interval)
+            let saved = try XCTUnwrap(library.bookByID(book.id))
+            XCTAssertEqual(try XCTUnwrap(saved.webSource).reloadHours, interval.hours)
+            XCTAssertEqual(saved.htmlReading, .article)
+        }
     }
 
     /// The braille file at `url` imported into this test's folder with

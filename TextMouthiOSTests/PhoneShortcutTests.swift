@@ -1,6 +1,7 @@
 import UIKit
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Hardware key translation, dispatch and availability in the iPhone bundle.
 @MainActor
@@ -193,6 +194,18 @@ final class PhoneShortcutTests: XCTestCase {
         dispatcher.handle(.init(stroke: plus, time: 1, window: nil, kind: .reader,
                                 textInputIsFocused: false, isRepeat: false))
         XCTAssertEqual(actions, [.increaseSpeed])
+    }
+
+    /// Every Works in choice survives a read from the shortcut store.
+    func testWorksInChoicesAreSaved() {
+        let store = makeSandboxedPreferences("PhoneWorksIn")
+        let manager = KeyboardShortcutManager(userDefaults: store)
+        let scopes = PhoneShortcuts.scopes(for: .speakInfo)
+        XCTAssertEqual(scopes.map(\.title), ["Every window", "Library windows", "Reader windows"])
+        for scope in scopes.reversed() {
+            manager.setScope(scope, for: .speakInfo)
+            XCTAssertEqual(KeyboardShortcutManager.editsPreference.read(from: store).scope(of: .speakInfo), scope)
+        }
     }
 
     /// A Mac-only choice of screen cannot leave a working-looking key

@@ -16,6 +16,22 @@ struct LibraryFolderChoice: Identifiable, Equatable {
         library.folders.sortedTreeOrder().map { LibraryFolderChoice(id: $0.id, path: $0.fullPath) }
     }
 
+    /// Keep the root and a missing selection distinct. Read each path
+    /// directly from its folder so even a long list takes one pass.
+    static func options(_ folders: [Self], selected: UUID?) -> [LabeledChoice<UUID?>] {
+        var choices = [LabeledChoice<UUID?>(id: nil, label: LibraryFolderOption.rootLabel)]
+        choices.reserveCapacity(folders.count + 2)
+        var found = false
+        for folder in folders {
+            if folder.id == selected { found = true }
+            choices.append(LabeledChoice(id: folder.id, label: folder.path))
+        }
+        if let selected, !found {
+            choices.append(LabeledChoice(id: selected, label: LibraryViewEditorWording.missingFolder))
+        }
+        return choices
+    }
+
     /// The name a description or the pop-up gives the folder `id` among
     /// `choices`: Library Root for nil, its path, or that it is no longer in
     /// the library.
@@ -53,6 +69,7 @@ struct LibraryViewEditorSheet: View {
     private typealias Wording = LibraryViewEditorWording
 
     #if os(iOS)
+    private enum Anchor { case addCondition }
     @State private var asksToDiscard = false
     @State private var initial: LibraryViewEditorModel.Inputs?
 
@@ -66,13 +83,20 @@ struct LibraryViewEditorSheet: View {
     var body: some View {
         #if os(iOS)
         NavigationStack {
-            Form {
-                nameSection
-                // Keep Add Condition near Name. A new view already lists books.
-                conditionsSection
-                listsSection
-                orderSection
-                Section { Text(count()) }
+            ScrollViewReader { proxy in
+                Form {
+                    nameSection
+                    // Keep Add Condition near Name. A new view already lists books.
+                    conditionsSection
+                    listsSection
+                    orderSection
+                    Section { Text(count()) }
+                }
+                // An insertion pushes its own opener down, sometimes
+                // offscreen. Bring it back before the focus request lands.
+                .onChange(of: model.conditions.count) { before, after in
+                    if after > before { proxy.scrollTo(Anchor.addCondition) }
+                }
             }
             .navigationTitle(model.title)
             .navigationBarTitleDisplayMode(.inline)
@@ -176,16 +200,14 @@ struct LibraryViewEditorSheet: View {
     /// Match, the conditions, and Add Condition.
     private var conditionsSection: some View {
         Section(Wording.conditionsHeader) {
-            Picker(Wording.matchLabel, selection: $model.match) {
-                ForEach(LibraryViewMatch.allCases, id: \.self) { match in
-                    Text(Wording.matchName(match)).tag(match)
-                }
-            }
-            .editorWidth(Self.popUpWidth + 120)
+            ChoicePicker(Wording.matchLabel, selection: $model.match, values: LibraryViewMatch.allCases, named: Wording.matchName)
+                .editorWidth(Self.popUpWidth + 120)
             if model.conditions.isEmpty {
                 Text(Wording.noConditions)
                     .editorNote()
             }
+            // A new kind replaces only its value controls. The same
+            // draft ID keeps the sheet presenter and its focus alive.
             ForEach(Array(model.conditions.enumerated()), id: \.element.id) { index, draft in
                 conditionRow(draft.id, number: index + 1)
             }
@@ -196,26 +218,27 @@ struct LibraryViewEditorSheet: View {
         }
     }
 
-    /// Pick the test immediately. Its new controls precede this menu,
-    /// so one swipe back reaches a newly added value even on a long form.
+    /// Adding and changing a test offer exactly the same kinds.
+    private var conditionChoices: [LabeledChoice<LibraryViewCondition.Kind>] {
+        LibraryViewCondition.Kind.allCases.map { LabeledChoice(id: $0, label: Wording.testName($0)) }
+    }
+
+    /// Add Condition has no current selection. The new controls precede
+    /// its button, so one swipe back reaches the new value.
     @ViewBuilder
     private var addCondition: some View {
         #if os(iOS)
-        Menu(Wording.addCondition) {
-            ForEach(LibraryViewCondition.Kind.allCases, id: \.self) { kind in
-                Button(Wording.testName(kind)) {
-                    guard let added = model.addCondition(kind) else { return }
-                    let words = Self.conditionValue(added, folders: folders)
-                    let number = model.conditions.count
-                    let result = SentenceWording.labelled(Wording.conditionLabel(number), words)
-                    PhoneAnnouncer.sayResult(
-                        result, after: VoiceOverAnnouncer.afterSheetDelay,
-                        isCurrent: model.stillShows(added, number: number)
-                    )
-                }
-            }
+        PhoneChoiceRow(title: Wording.addCondition, choices: conditionChoices, selected: nil) { kind in
+            guard let added = model.addCondition(kind) else { return }
+            let words = Self.conditionValue(added, folders: folders)
+            let number = model.conditions.count
+            let result = SentenceWording.labelled(Wording.conditionLabel(number), words)
+            PhoneAnnouncer.sayResult(
+                result, after: VoiceOverAnnouncer.afterSheetDelay,
+                isCurrent: model.stillShows(added, number: number)
+            )
         }
-        .menuOrder(.fixed)
+        .id(Anchor.addCondition)
         #else
         Button(Wording.addCondition) { model.addCondition() }
         #endif
@@ -234,16 +257,12 @@ struct LibraryViewEditorSheet: View {
                 Text(Wording.feedsOnlySortNote)
                     .editorNote()
             } else {
-                Picker(Wording.sortByLabel, selection: $model.sortField) {
-                    ForEach(LibrarySortField.allCases, id: \.self) { field in
-                        Text(field.title).tag(field)
-                    }
-                }
-                .editorWidth(Self.popUpWidth + 120)
-                Picker(Wording.orderLabel, selection: $model.sortAscending) {
-                    Text(Wording.orderName(ascending: true)).tag(true)
-                    Text(Wording.orderName(ascending: false)).tag(false)
-                }
+                ChoicePicker(Wording.sortByLabel, selection: $model.sortField, values: LibrarySortField.allCases, named: \.title)
+                    .editorWidth(Self.popUpWidth + 120)
+                ChoicePicker(
+                    Wording.orderLabel, selection: $model.sortAscending,
+                    values: [true, false], named: Wording.orderName(ascending:)
+                )
                 .editorWidth(Self.popUpWidth + 120)
                 .disabled(model.sortField == .manual)
                 .help(model.sortField == .manual ? LibrarySortState.manualOrderHasNoDirection : "")
@@ -262,11 +281,10 @@ struct LibraryViewEditorSheet: View {
                 Stepper(Wording.limitFieldLabel, value: $model.limitCount, in: LibraryViewLimit.countRange)
                     .editorStepper(model.limitCount)
                     .accessibilityLabel(Wording.limitFieldLabel)
-                Picker(Wording.chosenByLabel, selection: $model.limitChosenBy) {
-                    ForEach(LibraryViewLimit.Order.allCases, id: \.self) { order in
-                        Text(Wording.limitOrderName(order)).tag(order)
-                    }
-                }
+                ChoicePicker(
+                    Wording.chosenByLabel, selection: $model.limitChosenBy,
+                    values: LibraryViewLimit.Order.allCases, named: Wording.limitOrderName
+                )
                 .editorWidth(Self.popUpWidth + 100)
             }
             .disabled(!model.limitIsOn || !model.limitApplies)
@@ -308,19 +326,14 @@ struct LibraryViewEditorSheet: View {
         let draft = binding(for: id)
         return conditionGroup {
             fields {
-                Picker(Wording.conditionLabel(number), selection: draft.kind) {
-                    ForEach(LibraryViewCondition.Kind.allCases, id: \.self) { kind in
-                        Text(Wording.testName(kind)).tag(kind)
-                    }
-                }
+                ChoicePicker(
+                    Wording.conditionLabel(number), selection: draft.kind, choices: conditionChoices,
+                    spokenValue: Self.conditionValue(draft.wrappedValue, folders: folders)
+                )
                 .conditionPicker()
                 .accessibilityLabel(Wording.conditionLabel(number))
-                #if os(iOS)
-                .accessibilityValue(Self.conditionValue(draft.wrappedValue, folders: folders))
-                #endif
-                Picker(Wording.relationLabel(number), selection: draft.isNegated) {
-                    Text(Wording.relationName(draft.wrappedValue.kind, isNegated: false)).tag(false)
-                    Text(Wording.relationName(draft.wrappedValue.kind, isNegated: true)).tag(true)
+                ChoicePicker(Wording.relationLabel(number), selection: draft.isNegated, values: [false, true]) {
+                    Wording.relationName(draft.wrappedValue.kind, isNegated: $0)
                 }
                 .conditionPicker()
                 .accessibilityLabel(Wording.relationLabel(number))
@@ -339,36 +352,25 @@ struct LibraryViewEditorSheet: View {
     private func valueControls(_ draft: Binding<LibraryViewConditionDraft>, number: Int) -> some View {
         switch draft.wrappedValue.kind {
         case .format:
-            Picker(Wording.formatLabel(number), selection: draft.format) {
-                ForEach(BookFormat.allCases, id: \.self) { format in
-                    Text(format.displayName).tag(format)
-                }
-            }
-            .conditionPicker()
-            .accessibilityLabel(Wording.formatLabel(number))
+            ChoicePicker(Wording.formatLabel(number), selection: draft.format, values: BookFormat.allCases, named: \.displayName)
+                .conditionPicker()
+                .accessibilityLabel(Wording.formatLabel(number))
         case .folder:
             fields {
-                Picker(Wording.folderLabel(number), selection: draft.folderID) {
-                    Text(LibraryFolderOption.rootLabel).tag(UUID?.none)
-                    ForEach(folders) { folder in
-                        Text(folder.path).tag(UUID?.some(folder.id))
-                    }
-                    // A folder no longer in the library stays chosen, named so.
-                    if let missing = draft.wrappedValue.folderID, !folders.contains(where: { $0.id == missing }) {
-                        Text(Wording.missingFolder).tag(UUID?.some(missing))
-                    }
-                }
+                ChoicePicker(
+                    Wording.folderLabel(number), selection: draft.folderID,
+                    choices: LibraryFolderChoice.options(folders, selected: draft.wrappedValue.folderID)
+                )
                 .conditionPicker()
                 .accessibilityLabel(Wording.folderLabel(number))
                 Toggle(Wording.subfoldersTitle, isOn: draft.includingSubfolders)
                     .accessibilityLabel(Wording.subfoldersLabel(number))
             }
         case .readingState:
-            Picker(Wording.readingStateLabel(number), selection: draft.readingState) {
-                ForEach(LibraryReadingState.allCases, id: \.self) { state in
-                    Text(Wording.stateName(state)).tag(state)
-                }
-            }
+            ChoicePicker(
+                Wording.readingStateLabel(number), selection: draft.readingState,
+                values: LibraryReadingState.allCases, named: Wording.stateName
+            )
             .conditionPicker()
             .accessibilityLabel(Wording.readingStateLabel(number))
         case .addedWithin, .openedWithin:
@@ -396,7 +398,7 @@ struct LibraryViewEditorSheet: View {
     /// A binding to the condition `id`, found by its identity each time, so
     /// a row removed while SwiftUI still draws it reads its last value
     /// rather than another row's, and never an index out of range.
-    private func binding(for id: UUID) -> Binding<LibraryViewConditionDraft> {
+    func binding(for id: UUID) -> Binding<LibraryViewConditionDraft> {
         let fallback = model.conditions.first { $0.id == id } ?? .newCondition()
         return Binding(
             get: { model.conditions.first { $0.id == id } ?? fallback },

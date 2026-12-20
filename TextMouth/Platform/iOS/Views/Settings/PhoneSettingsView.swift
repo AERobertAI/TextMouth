@@ -278,15 +278,11 @@ struct PhoneSettingsView: View {
         case .library:
             if let library { PhoneLibraryViews(library: library) }
         case .titles:
-            PhoneChoiceRow(
-                title: LeadingArticleWording.pickerLabel,
-                hint: LeadingArticleWording.pickerHint,
-                choices: PhoneSettingsModel.leadingArticleChoices,
-                selected: settings.leadingArticles
-            ) { choice in
-                settings.leadingArticles = choice
-                noteChange()
-            }
+            ChoicePicker(
+                LeadingArticleWording.pickerLabel, selection: noted($settings.leadingArticles),
+                choices: PhoneSettingsModel.leadingArticleChoices
+            )
+            .accessibilityHint(LeadingArticleWording.pickerHint)
             readableCaption(LeadingArticleWording.caption(for: settings.leadingArticles))
         case .reading:
             switchRow(.moveVoiceOverToSpokenParagraph, isOn: noted($settings.movesVoiceOverToSpokenParagraph))
@@ -317,11 +313,7 @@ struct PhoneSettingsView: View {
             switchRow(.offerTranscriptionAfterImport, isOn: noted(offersTranscriptionAfterImport))
         case .removalBehavior:
             switchRow(.confirmBeforeRemoving, isOn: confirmsBeforeRemoving)
-            Picker(RecentlyDeletedWording.keep, selection: $retention) {
-                ForEach(BookRetention.allCases, id: \.self) { value in
-                    Text(RecentlyDeletedWording.duration(value)).tag(value)
-                }
-            }
+            ChoicePicker(RecentlyDeletedWording.keep, selection: $retention, choices: PhoneSettingsModel.retentionChoices)
             .accessibilityHint(RecentlyDeletedWording.warning(retention))
             readableCaption(RecentlyDeletedWording.warning(retention))
         case .storage:

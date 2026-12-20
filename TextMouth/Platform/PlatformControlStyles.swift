@@ -28,3 +28,65 @@ extension View {
         #endif
     }
 }
+
+/// The stored identity and localized words for one selectable item.
+/// Command lists can also give a hint or dim an unavailable item.
+struct LabeledChoice<ID: Hashable>: Identifiable {
+    /// What the choice stands for, handed back when it is chosen.
+    let id: ID
+    /// The words shown and spoken.
+    let label: String
+    /// What choosing it does, when its label doesn't say. Never names a
+    /// gesture.
+    var hint: String?
+    /// False for a choice that can't be made now, as Sort Descending is in
+    /// Manual Order: it stays in the list, dimmed, so nothing moves.
+    var isEnabled: Bool
+
+    /// Makes a choice, enabled and with no hint unless it says otherwise.
+    init(id: ID, label: String, hint: String? = nil, isEnabled: Bool = true) {
+        self.id = id
+        self.label = label
+        self.hint = hint
+        self.isEnabled = isEnabled
+    }
+}
+
+/// One list and one binding for both controls. Keep the Mac's style, hint,
+/// keyboard shortcuts and focus modifiers at each call site. On the phone
+/// only the button opens a sheet, even when the list is in another sheet.
+struct ChoicePicker<Value: Hashable>: View {
+    let label: String
+    let selection: Binding<Value>
+    let choices: [LabeledChoice<Value>]
+    /// A condition speaks its whole test while showing just the kind.
+    let spokenValue: String?
+
+    /// A list with explicit identities, including the Library Root's nil ID.
+    init(_ label: String, selection: Binding<Value>, choices: [LabeledChoice<Value>], spokenValue: String? = nil) {
+        self.label = label
+        self.selection = selection
+        self.choices = choices
+        self.spokenValue = spokenValue
+    }
+
+    /// Most menus list an enum's cases in their declared order.
+    init(_ label: String, selection: Binding<Value>, values: [Value], named name: (Value) -> String) {
+        self.init(label, selection: selection, choices: values.map { LabeledChoice(id: $0, label: name($0)) })
+    }
+
+    /// An optional value of nil can be a real selection, unlike no selection.
+    var body: some View {
+        #if os(iOS)
+        PhoneChoiceRow(
+            title: label, choices: choices, selected: .some(selection.wrappedValue), spokenValue: spokenValue
+        ) { selection.wrappedValue = $0 }
+        #else
+        Picker(label, selection: selection) {
+            ForEach(choices) { choice in
+                Text(choice.label).tag(choice.id)
+            }
+        }
+        #endif
+    }
+}

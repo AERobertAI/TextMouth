@@ -47,22 +47,12 @@ struct AudioEditorFilterSheet: View {
                 Text(AudioEditorWording.noPresets)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                #if os(iOS)
-                PhoneChoiceRow(
-                    title: AudioEditorWording.presetLabel,
-                    choices: Self.presetChoices(presets.presets),
-                    selected: presetID
-                ) { presetID = $0 }
-                #else
-                Picker(AudioEditorWording.presetLabel, selection: $presetID) {
-                    ForEach(presets.presets) { preset in
-                        Text(preset.title).tag(Optional(preset.id))
-                    }
-                }
-                .pickerStyle(.menu)
-                .accessibilityLabel(AudioEditorWording.presetLabel)
-                .modifier(InitialVoiceOverFocusModifier(isTarget: true))
-                #endif
+                ChoicePicker(AudioEditorWording.presetLabel, selection: $presetID, choices: Self.presetChoices(presets.presets))
+                    .pickerStyle(.menu)
+                    .accessibilityLabel(AudioEditorWording.presetLabel)
+                    #if os(macOS)
+                    .modifier(InitialVoiceOverFocusModifier(isTarget: true))
+                    #endif
 
                 if let preset {
                     Text(AudioEditorWording.labeled(AudioEditorWording.chainLabel, preset.chain))
@@ -118,8 +108,8 @@ struct AudioEditorFilterSheet: View {
     }
 
     /// Keep the library's order and identity even for identically named filters.
-    static func presetChoices(_ presets: [AudioFilterPreset]) -> [PhoneChoice<UUID>] {
-        presets.map { PhoneChoice(id: $0.id, label: $0.title) }
+    static func presetChoices(_ presets: [AudioFilterPreset]) -> [LabeledChoice<UUID?>] {
+        presets.map { LabeledChoice(id: $0.id, label: $0.title) }
     }
 
     /// The preset chosen.
