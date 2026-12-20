@@ -45,13 +45,25 @@ final class VoiceOverLanding: NSObject {
         /// Asks VoiceOver to move to the target; it does nothing when VoiceOver is there already or the target has gone.
         let ask: @MainActor () -> Void
 
-        /// A UIKit view, such as one of the reader's controls: asked for by a layout change that names it.
+        /// A UIKit view, such as one of the reader's controls. WebKit may report a paragraph
+        /// inside the view instead of the view itself.
         static func view(_ view: @escaping @MainActor () -> UIView?) -> Target {
+            element(view)
+        }
+
+        /// A keyboard shortcut can return to a SwiftUI element as well as a UIKit view.
+        static func element(_ resolve: @escaping @MainActor () -> NSObject?) -> Target {
             Target(
-                holds: { element in view().map { $0 === element || $0.accessibilityElementIsFocused() } ?? false },
+                holds: { element in
+                    guard let target = resolve() else { return false }
+                    if target === element || target.accessibilityElementIsFocused() { return true }
+                    guard let view = target as? UIView else { return false }
+                    return VoiceOverLanding.containingView(of: element)?.isDescendant(of: view) == true
+                },
                 ask: {
-                    guard let view = view(), !view.accessibilityElementIsFocused() else { return }
-                    UIAccessibility.post(notification: .layoutChanged, argument: view)
+                    guard let target = resolve(), !target.accessibilityElementIsFocused(),
+                          VoiceOverLanding.containingView(of: target)?.window != nil else { return }
+                    UIAccessibility.post(notification: .layoutChanged, argument: target)
                 }
             )
         }
@@ -164,6 +176,18 @@ final class VoiceOverLanding: NSObject {
         )
         course = (timer, target, place, whenOver)
         timer.begin(at: waitForLanding ? nil : place.current(for: target), patience: wait, immediately: immediately)
+    }
+
+    /// Go to Spoken Passage changes the page as well as moving focus. Run the command only
+    /// after the menu returns VoiceOver, or after the normal no-notice limit. End this wait first:
+    /// the command may start a real arrival on a web view, or just explain why it cannot.
+    func afterMenu(_ command: @escaping @MainActor @Sendable () -> Void) {
+        guard Self.voiceOverRuns() else { return command() }
+        let menu = Target(holds: { _ in false }) { [weak self] in
+            self?.end()
+            command()
+        }
+        arrive(at: menu, waitForLanding: true)
     }
 
     /// Runs `work` a turn of the main run loop later: by then a list has laid out the row it was scrolled to, and

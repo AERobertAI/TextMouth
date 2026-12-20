@@ -396,7 +396,7 @@ struct PhoneReaderView: View {
         let book = library.bookByID(reader.book.id) ?? reader.book
         switch command {
         case .goToSpokenPassage:
-            model.goToSpokenPassage()
+            model.goToSpokenPassage(afterMenu: VoiceOverLanding.shared.afterMenu)
         case .editAudio:
             AudioEditorLauncher.edit(book, in: library, from: nil)
         case .transcribe, .retranscribe, .deleteTranscript:

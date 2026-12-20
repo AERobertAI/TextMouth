@@ -84,6 +84,18 @@ final class PhoneValueRowTests: XCTestCase {
         XCTAssertFalse(ordinary.phoneRow.startsOnRow)
     }
 
+    /// WebKit reports a child of the text view. A request for the whole view after that
+    /// landing would take VoiceOver away from the paragraph it reached.
+    func testAParagraphCountsAsALandingInsideTheTextView() {
+        let text = UIView()
+        let child = UIView()
+        text.addSubview(child)
+        let paragraph = UIAccessibilityElement(accessibilityContainer: child)
+        let target = VoiceOverLanding.Target.view { text }
+        XCTAssertTrue(target.holds(paragraph))
+        XCTAssertFalse(target.holds(UIView()))
+    }
+
     // MARK: - Fixtures
 
     /// A narrow phone's row, in points: a Form's rows are inset from the

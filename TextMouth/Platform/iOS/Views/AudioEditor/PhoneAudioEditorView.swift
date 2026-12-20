@@ -65,13 +65,11 @@ struct PhoneAudioEditorView: View {
         // VoiceOver's escape (the two-finger scrub) is Close.
         .accessibilityAction(.escape) { hub.requestClose() }
         .modifier(PhoneAudioEditorSheets(
-            model: model, hub: hub, sheetClosed: { focus.focusTime(screenChanged: false) }
+            model: model, hub: hub, sheetClosed: focus.focusTime
         ))
         // Once, as the screen opens: VoiceOver starts on the time display,
         // as it does in the Mac's window.
-        .task {
-            focus.focusTime(screenChanged: true)
-        }
+        .background(VoiceOverArrivalRunner(asItBegins: true, appeared: focus.focusTime).accessibilityHidden(true))
     }
 
     /// The step the time display moves by: adjustable, and a press chooses
@@ -89,24 +87,14 @@ struct PhoneAudioEditorView: View {
 
 // MARK: - Focus
 
-/// Sends VoiceOver's focus to the editor's time display: as the screen
-/// opens, and as each of its sheets closes, a moment later, since a request
-/// made at once is lost to the system's own work (`PhoneFocusPolicy`'s
-/// figure). The view is held weakly: the screen that goes takes it.
+/// Time is the existing target both on opening the editor and returning from an editor sheet.
 @MainActor
 private final class PhoneAudioEditorFocus {
-    /// The time display's view, once made.
     weak var timeView: UIView?
 
-    /// Asks for focus on the time display after the phone's usual wait: by a
-    /// screen change as the editor opens, and a layout change afterwards.
-    func focusTime(screenChanged: Bool) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + PhoneFocusPolicy.screenChangedDelay) { [weak self] in
-            MainActor.assumeIsolated {
-                guard let view = self?.timeView else { return }
-                UIAccessibility.post(notification: screenChanged ? .screenChanged : .layoutChanged, argument: view)
-            }
-        }
+    /// Wait for a landing in the editor. A screen that goes takes its display with it.
+    func focusTime() {
+        VoiceOverLanding.shared.arrive(at: .view { [weak self] in self?.timeView }, waitForLanding: true)
     }
 }
 
