@@ -639,6 +639,32 @@ final class LibraryCloudCommands {
         self.freedOnPurpose = freedOnPurpose
     }
 
+    /// Edit Mode on a synced phone uses the Mac's subsets and order. Keep
+    /// the full count for a mixed removal so its single report can explain
+    /// what stayed. Omit it if every candidate is already known to be held.
+    func syncedSelectionCommands(for books: [Book], in library: LibraryViewModel) -> [LibraryCloudCommand] {
+        guard states.syncIsOn, !books.isEmpty else { return [] }
+        let offered = LibraryCloudCommand.commands(
+            for: books, isSelection: books.count > 1, states: states,
+            kept: kept.bookIDs, keptOnAllDevices: kept.syncedBookIDs
+        )
+        return offered.filter { command in
+            switch command.kind {
+            case .download, .keepOnAllDevices, .stopKeepingOnAllDevices:
+                return true
+            case .removeDownload:
+                // A long reading list needs one lookup per candidate. The
+                // final check still consults the live list after each proof.
+                let listed = Set(library.readingList.bookIDs)
+                return command.books.contains {
+                    !booksBeingRemoved.contains($0.id) && !isHeldByTheLibrary($0, in: library, listed: listed)
+                }
+            case .keepOnThisMac, .stopKeepingOnThisMac, .showInFinder:
+                return false
+            }
+        }
+    }
+
     /// Runs `command` for the Library window `window` shows, announcing
     /// from it. Download Now, and Keep on This Mac for books in the cloud,
     /// return as soon as their downloads start; the downloads go on in the
@@ -1607,10 +1633,10 @@ final class LibraryCloudCommands {
 
     /// Whether the library holds `book` now, so that its download is not removed: it is kept (by the listener, the
     /// reading list, or on all devices), on the reading list, open, in use, or downloading.
-    private func isHeldByTheLibrary(_ book: Book, in library: LibraryViewModel) -> Bool {
+    private func isHeldByTheLibrary(_ book: Book, in library: LibraryViewModel, listed: Set<UUID>? = nil) -> Bool {
         library.isBookBusyForSync(book.id)
             || kept.isKept(book.id)
-            || library.library.readingList.contains(book.id)
+            || (listed?.contains(book.id) ?? library.library.readingList.contains(book.id))
             || booksDownloading.contains(book.id)
     }
 }

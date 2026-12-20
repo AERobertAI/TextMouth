@@ -42,7 +42,8 @@ Older versions hide caption books and can undo changes you sync, such as deletin
 
 - In Settings under Library, use [Views](settings-library.md#on-the-iphone) to make and arrange your own views on this iPhone.
   Under Titles, choose how to sort, show and find titles that start with words such as "The".
-- In the [Library](library-window.md#on-the-iphone), use Edit or the Select action on a book to check several books to move, remove or put on the Reading List.
+- In the [Library](library-window.md#edit-mode-on-the-iphone), use Edit or the Select action on a book to check several books to move, remove, export or put on the Reading List.
+  With sync on, you can also download them, remove their downloads or keep them on all devices.
   Go Forward returns to a folder you left with Back.
 - In [Feed Info](feeds-on-iphone.md#feed-info-and-show-description), choose what plays next, whether to skip finished episodes and whether to download the next one ahead of time.
   To keep an episode or article, choose [Move to Library…](feeds-on-iphone.md#move-to-library) in the reader's Book Actions.

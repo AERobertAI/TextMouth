@@ -48,6 +48,23 @@ extension PhoneLibraryView {
                 .accessibilityHint(ReadingListWording.editBarHint(command.kind))
                 .disabled(command.books.isEmpty)
             }
+            if let title = bar.exportTitle() {
+                Button(title) {
+                    switch rows.checkedExport(bar.selected) {
+                    case .success(let books): open(.exportSelection(books), from: .bookActions)
+                    case .failure(let refusal): PhoneLibraryEdit.announceResult(refusal.message)
+                    }
+                }
+            }
+            if SyncCenter.shared.status.isOn {
+                let commands = library.cloudCommands.syncedSelectionCommands(for: bar.selected, in: library)
+                if !commands.isEmpty {
+                    Divider()
+                    ForEach(commands) { command in
+                        Button(command.title) { performSelectionCommand(command, for: bar.selected) }
+                    }
+                }
+            }
             Divider()
             let mixed = PhoneLibraryRemoval.mixedTitle(for: bar.selected)
             Button(mixed ?? bar.removal.menuTitle, role: .destructive) {
@@ -62,6 +79,7 @@ extension PhoneLibraryView {
         }
         .accessibilityLabel(PhoneReaderWording.bookActions)
         .accessibilityValue(bar.count)
+        .accessibilityFocused($focus, equals: .bookActions)
     }
 
     /// Refuse a stale or unavailable selection before showing a sheet.

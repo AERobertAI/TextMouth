@@ -18,7 +18,7 @@ Neither command has a key until you give it one in the Shortcuts tab of Settings
 In every other view, a book in the list says "In reading list" right after its title and author in its row's VoiceOver label, as in "Loose Pages, by Ines Okonkwo-Varga, In reading list, New, Plain Text", so it is in the same place on every row.
 On the Mac in edit mode a selected row still begins "Selected", and the row has no VoiceOver value of its own.
 
-On the iPhone, [enter Edit Mode](library-window.md#on-the-iphone), check the books, then open Book Actions.
+On the iPhone, [enter Edit Mode](library-window.md#edit-mode-on-the-iphone), check the books, then open Book Actions.
 Listen for "Add 3 books to the reading list" or "Remove 2 books from the reading list".
 Each count includes only the books the command will change.
 To keep the books in your library, listen for the words "from the reading list" before you double tap.
