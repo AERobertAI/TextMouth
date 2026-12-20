@@ -33,6 +33,22 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertFalse(PhoneShortcuts.admits(KeyBinding(key: "tab"), for: .skipForward, scope: .reader))
     }
 
+    /// Test the editor through the same registration as the window. Its
+    /// button groups define the commands, and edits take effect while open.
+    func testEditorUsesCurrentKeys() {
+        let screen = PhoneShortcuts(kind: .audioEditor, actions: PhoneShortcuts.editor,
+                                    available: { true }, handler: { _ in nil })
+        let manager = KeyboardShortcutManager(userDefaults: makeSandboxedPreferences("EditorKeys"))
+        let offered = Set(PhoneAudioEditorButtons.commandLists.flatMap(\.actions))
+        XCTAssertEqual(screen.actions, offered)
+        let original = screen.entries(manager)
+        XCTAssertTrue(original.contains { $0.0 == .editorPlayPause && $0.1.key == "space" })
+        XCTAssertFalse(original.contains { $0.0 == .editorPunchIn })
+        let twice = KeyBinding(key: "j", isDoublePress: true)
+        XCTAssertNil(manager.addBinding(twice, to: .editorSkipBackLong))
+        XCTAssertTrue(screen.entries(manager).contains { $0.0 == .editorSkipBackLong && $0.1 == twice })
+    }
+
     /// Keep the reader's sheets on their own controls and the Library's
     /// selection commands on the row's rotor. Never dispatch through both.
     func testScreensAndControls() {

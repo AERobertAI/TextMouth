@@ -410,36 +410,6 @@ final class PhoneAudioEditorTests: XCTestCase {
         XCTAssertTrue(watch.isSpoken)
     }
 
-    // MARK: - A Keyboard's Keys (Phase E3)
-
-    /// A hardware keyboard's keys are the Mac's shortcuts for the screen's
-    /// commands, each pressed once: a double press is left out, and a key
-    /// press two commands hold goes to the first.
-    func testAKeyboardsKeysAreTheMacsShortcuts() async throws {
-        let bindings: [ShortcutAction: [KeyBinding]] = [
-            .editorPlayPause: [KeyBinding(key: "space"), KeyBinding(key: "k")],
-            .editorStop: [KeyBinding(key: "s"), KeyBinding(key: "k")],
-            .editorSkipBackLong: [KeyBinding(key: "j", shift: true), KeyBinding(key: "j", isDoublePress: true)],
-            .editorSave: [KeyBinding(key: "s", command: true)],
-        ]
-
-        let keys = PhoneAudioEditorKeys.keys(for: [.editorPlayPause, .editorStop, .editorSkipBackLong, .editorSave, .editorCut], bindings: bindings)
-
-        XCTAssertEqual(keys.map(\.action), [.editorPlayPause, .editorPlayPause, .editorStop, .editorSkipBackLong, .editorSave])
-        XCTAssertEqual(keys.map(\.id), ["space|", "k|", "s|", "j|S", "s|C"])
-        XCTAssertEqual(Set(keys.map(\.id)).count, keys.count, "a key press runs two commands")
-
-        // The screen reads the shortcuts in force as it opens: the Mac's defaults here, Punch In's R among them.
-        let harness = try await openRamp(seconds: 2)
-        let screen = PhoneAudioEditorScreen(model: harness.model)
-        let offered = Set(PhoneAudioEditorButtons.commandLists.flatMap(\.actions))
-        XCTAssertFalse(screen.keys.isEmpty)
-        XCTAssertTrue(screen.keys.allSatisfy { offered.contains($0.action) })
-        XCTAssertEqual(screen.keys.first { $0.id == "space|" }?.action, .editorPlayPause)
-        XCTAssertEqual(screen.keys.first { $0.id == "z|C" }?.action, .editorUndo)
-        XCTAssertEqual(screen.keys.first { $0.id == "r|" }?.action, .editorPunchIn)
-    }
-
     // MARK: - The Library's Row
 
     /// An audiobook kept in a package of its own offers Edit Audio…, the
