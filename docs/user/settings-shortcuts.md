@@ -3,7 +3,7 @@
 
 Part of [TextMouth's documentation](../../README.md).
 
-The iPhone has no Shortcuts settings and no keyboard shortcuts yet, except the audio editor's keys on a hardware keyboard (see [Editing audio](editing-audio.md#on-the-iphone)); the rest are not built for it yet.
+The iPhone has the same shortcuts on a hardware keyboard, in the reader, the Library, recording, and the audio editor; see [On the iPhone](#on-the-iphone), below.
 
 ## Shortcuts tab: changing keys
 <!-- id: shortcuts-tab-changing-keys; keys: keyboardShortcuts, customKeyboardBindings, hotkeys, reserved keys, macOS menu keys, one press; src: TextMouth/Views/Settings/KeyboardShortcutsSettingsView.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Models/ShortcutEdits.swift, TextMouth/Services/KeyboardShortcutManager.swift -->
@@ -173,3 +173,20 @@ Command-A selects the field's text rather than every book.
 Command-Left Arrow and Command-Right Arrow move to the ends of the line rather than skipping.
 Every other shortcut with Command or Control works from a field, such as Command-I for Book Info, and a key with neither types in the field, as it always has.
 Leave the field, with Tab, to use those keys as shortcuts.
+
+## On the iPhone
+<!-- id: shortcuts-iphone; keys: hardware keyboard, Command-Slash, help sheet, Try a Double Press, reserved keys, Quick Nav, Full Keyboard Access, FR92; src: TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouth/Platform/iOS/Views/Settings/PhoneShortcutSettings.swift, TextMouth/Models/KeyboardShortcut.swift -->
+
+- With a hardware keyboard, the shortcuts of the Mac work on the iPhone's screens that have the command: the reader, the Library, a recording, and the audio editor.
+  A key that does what a button on the screen does works only while that button is there and not dimmed.
+  A command pressed twice, for the double-press shortcuts, uses the same wait as the Mac.
+- Command-Slash opens a list of the shortcuts the screen has.
+  Holding Command alone opens nothing.
+- In Settings, under Navigation, "Shortcuts" opens the list, grouped as on the Mac, where each action is a row that opens its own form to record or reset keys.
+  At the top are the notes on keys that are not free, the double-press time, and "Try a Double Press"; "Reset to Defaults" is last.
+- Some keys are never available: Control-Option and Caps Lock, which VoiceOver may use, the arrows and letters of Quick Nav, Space for Full Keyboard Access, Command-Space, and Command-Tab.
+  Recording one of them says so.
+- A key made of a letter or a symbol alone is accepted only for playback, moving through the book, and speaking information.
+  Every other command needs Command or Control, so that Delete, T, M and R in the audio editor can't cut, trim, mark or record by accident.
+  In the Library a letter alone types the beginning of a title (see [Letter keys and Speak Info](library-typing-and-speak-info.md#letter-keys-on-the-iphone)).
+- A choice the Mac made, such as a key kept for a window the iPhone doesn't have, stays saved; the form offers a scope that works here, and keeps your key.

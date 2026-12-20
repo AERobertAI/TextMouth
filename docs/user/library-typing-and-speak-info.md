@@ -1,10 +1,10 @@
 # Letter keys and Speak Info
-<!-- id: library-typing-and-speak-info; keys: type select, type to find, summaries, Shift-Command-I; src: TextMouth/Views/Library/LibraryTitleTyping.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift; status: incomplete; issues: FR92 -->
+<!-- id: library-typing-and-speak-info; keys: type select, type to find, summaries, Shift-Command-I; src: TextMouth/Views/Library/LibraryTitleTyping.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift -->
 
 Part of [TextMouth's documentation](../../README.md).
 
-The iPhone has no letter keys in its Library yet; they are not built for it.
-It has Speak Info and Speak Full Info: see Speak Info on the iPhone, below.
+On the iPhone, a hardware keyboard has letter keys in the Library too: see Letter keys on the iPhone, below.
+It also has Speak Info and Speak Full Info: see Speak Info on the iPhone, below.
 
 ## Letter keys in a Library window
 <!-- id: letter-keys-library-window; keys: type-ahead, first letter, list navigation, single-key shortcuts, Shift-J; src: TextMouth/Views/Library/LibraryTitleTyping.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Models/TitleTyping.swift -->
@@ -55,7 +55,17 @@ It changes nothing in a title: Book Information, a reader window, Now Playing, S
     A folder's name is shown and typed as written.
   - The search field finds a title as it is written or as the row shows it: in Ignored When Typing and Sorting, "hobbit, the" and "The Hobbit" both find it; it finds the author as always.
 - A change of the setting takes effect at once in every open Library window.
-  The iPhone shows titles as written.
+  The iPhone's Library shows and sorts titles by the same setting.
+
+## Letter keys on the iPhone
+<!-- id: letter-keys-iphone; keys: hardware keyboard, title typing, type to find, Command-Slash, Quick Nav, FR92; src: TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Models/TitleTyping.swift -->
+
+- With a hardware keyboard, typing the first letters of a title in the Library moves VoiceOver to the first book or folder that starts with them, as on the Mac, with the same wait between letters.
+  A pause starts a new search, and typing letters that match nothing says so.
+- It follows the Titles setting, so with leading articles ignored, H goes to "The Hobbit".
+- Space goes on with a title being typed.
+  Command-Slash, the list of shortcuts, ends any search under way.
+- Quick Nav and Full Keyboard Access may keep some letters and arrows for themselves (see [Settings: the Shortcuts tab](settings-shortcuts.md#on-the-iphone)).
 
 ## Search Library
 <!-- id: typing-search-library; keys: full-text search, find in all books, Option-Command-F, regular expression; src: TextMouth/Models/LibrarySearchWording.swift, TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/App/MenuCommands.swift -->
@@ -175,7 +185,7 @@ On the iPhone, Speak Info and Speak Full Info are commands, and say the summarie
   A second press stops it, Speak Full Info pressed while the brief summary speaks switches to the full one, and a press on another row speaks that row's summary instead.
   During a phone call, when TextMouth can't play, it says nothing.
 - A book's full summary leaves out two sentences that are about the Mac: "Kept on this Mac" and "Open in a reader window".
-- A hardware keyboard has no key for either command yet.
+- A hardware keyboard has keys for both, the Mac's, on a Library row and in the reader; Settings, Navigation, Shortcuts lists them.
 
 ### Text fields and the Shortcuts tab
 <!-- id: text-fields-shortcuts-tab; keys: Shortcuts tab, Information group, text field, key conflict; src: TextMouth/Models/KeyboardShortcut.swift, TextMouth/Services/KeyboardShortcutManager.swift -->
