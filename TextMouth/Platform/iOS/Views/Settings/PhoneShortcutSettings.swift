@@ -18,6 +18,7 @@ struct PhoneShortcutSettings: View {
     var body: some View {
         List {
             Section {
+                Text(PhoneShortcutWording.helpKey)
                 Text(PhoneShortcutWording.reserved)
                 Text(Words.letterNavigationNote)
                 DoublePressTimeStepper()
@@ -34,7 +35,7 @@ struct PhoneShortcutSettings: View {
                 Section(ShortcutAction.title(ofCategory: category)) {
                     ForEach(Self.actions.filter { $0.category == category }) { action in
                         NavigationLink {
-                            ShortcutBindingRow(action: action)
+                            ShortcutBindingRow(action: action).environmentObject(manager)
                         } label: {
                             Text(Words.rowLabel(
                                 for: action, keys: manager.bindingsFor(action), isEdited: manager.isEdited(action),
@@ -156,7 +157,7 @@ struct PhoneShortcutRecorder: View {
             if key.key != "escape", !PhoneShortcuts.admits(key, for: action, scope: manager.scope(of: action)) {
                 let reason: String
                 if !PhoneShortcuts.admits(key) || key.key == "tab" {
-                    reason = PhoneShortcutWording.reserved
+                    reason = key.stroke == PhoneShortcuts.help ? PhoneShortcutWording.helpKey : PhoneShortcutWording.reserved
                 } else if PhoneShortcuts.needsCommandOrControl(action) {
                     reason = ShortcutsSettingsWording.recordingKeyEquivalentLabel
                 } else {

@@ -188,7 +188,9 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertFalse(PhoneShortcuts.admits(KeyBinding(key: "space", command: true)))
         XCTAssertTrue(PhoneShortcuts.admits(KeyBinding(key: "f", command: true, option: true)))
         XCTAssertTrue(PhoneShortcuts.admits(KeyBinding(key: "f", control: true)))
-        XCTAssertFalse(PhoneShortcutWording.reserved.isEmpty)
+        XCTAssertTrue(PhoneShortcutWording.reserved.contains("Caps Lock"))
+        XCTAssertTrue(PhoneShortcutWording.reserved.contains("Command-Tab"))
+        XCTAssertTrue(PhoneShortcutWording.helpKey.contains(PhoneShortcuts.help.accessibleDisplayString))
     }
 
     /// Feed real W presses through the shared dispatcher. A disabled button

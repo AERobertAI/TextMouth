@@ -4,10 +4,15 @@ import TextMouthBase
 
 /// The system handles these before the app even sees a press.
 enum PhoneShortcutWording {
+    /// Speak punctuation by name, even if the listener silences symbols.
+    @MainActor static var helpKey: String {
+        ShortcutsSettingsWording.labeled(SettingsWording.shortcutsTab, PhoneShortcuts.help.accessibleDisplayString)
+    }
+
     /// Also read before recording, where an intercepted key would leave silence.
     static var reserved: String {
         // Translators: Hardware keyboard help. Keep VoiceOver and the names of Apple's two keyboard navigation features recognizable.
-        InterfaceText.line("phoneShortcut.reserved", "VoiceOver may use Control-Option. Quick Nav may use arrows and letters. Full Keyboard Access may use Space. If a key does nothing, try another shortcut.")
+        InterfaceText.line("phoneShortcut.reserved", "VoiceOver may use Control-Option or Caps Lock. Quick Nav may use arrows and letters. Full Keyboard Access may use Space. Command-Space and Command-Tab are reserved. If a key does nothing, try another shortcut.")
     }
 }
 
