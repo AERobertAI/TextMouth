@@ -140,10 +140,10 @@ final class VoiceOverArrivalTests: XCTestCase {
         }
     }
 
-    /// Returning to an unmarked row: a stale binding must clear, and only a fresh return can
-    /// prevent the request. A failed write must not fool the retry into treating the opener as reached.
+    /// Listening must never dismiss a row that already holds focus. After a request, the
+    /// binding alone cannot prove that VoiceOver moved away from the element it started on.
     @MainActor
-    func testListReturnRecognizesOnlyAFreshBinding() {
+    func testListReturnPreservesAnExistingLandingAndChecksTheElementAfterWriting() {
         let record = RequestRecord()
         record.written = ["row"]
         let row = PhoneListFocus.Row<String>(
@@ -151,6 +151,9 @@ final class VoiceOverArrivalTests: XCTestCase {
         )
         let title = ObjectIdentifier(NSString.self)
         let opener = ObjectIdentifier(NSNumber.self)
+        XCTAssertEqual(record.written, ["row"])
+        XCTAssertTrue(row.holds(opener))
+        record.written.append(nil)
         XCTAssertFalse(row.holds(opener))
         record.written.append("row")
         XCTAssertTrue(row.holds(opener))

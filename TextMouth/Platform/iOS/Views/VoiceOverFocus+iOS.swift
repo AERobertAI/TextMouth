@@ -68,8 +68,8 @@ final class VoiceOverLanding: NSObject {
             )
         }
 
-        /// A returning row or a replacement in a list. SwiftUI has one turn after the notice to
-        /// restore the cleared binding. A navigation title can never be one of these rows.
+        /// Give SwiftUI a turn to update the binding. A navigation title is not a list row,
+        /// even when the binding still names the opener underneath the departing sheet.
         static func row<Value: Equatable>(_ row: PhoneListFocus.Row<Value>) -> Target {
             Target(
                 holds: { element in !VoiceOverLanding.isTitle(element) && row.holds(ObjectIdentifier(element)) },

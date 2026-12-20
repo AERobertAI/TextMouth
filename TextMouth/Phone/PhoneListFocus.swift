@@ -20,9 +20,9 @@ enum PhoneListFocus {
         }
     }
 
-    /// A returning row has no permanent identifier. Clear the old value before listening, then read
-    /// what SwiftUI put back after UIKit reported a landing. After our own write the value alone is
-    /// stale again: the element we asked from cannot prove success by still being there.
+    /// A returning row has no permanent identifier. Leave its binding untouched while listening:
+    /// SwiftUI dismisses accessibility focus when set to nil. After our own write the binding can
+    /// be stale, so the element we asked from cannot prove that VoiceOver moved.
     @MainActor
     final class Row<Value: Equatable> {
         let wanted: @MainActor () -> Value?
@@ -39,7 +39,6 @@ enum PhoneListFocus {
             self.wanted = wanted
             self.read = read
             self.write = write
-            write(nil)
         }
 
         /// UIKit can return to a row unaided, including a different row after a deletion.
