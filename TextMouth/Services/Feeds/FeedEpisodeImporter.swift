@@ -184,7 +184,8 @@ enum FeedEpisodeImporter {
         placeFile: (URL) throws -> Void
     ) throws -> (url: URL, md5Hash: String) {
         try run.begin(.copying, in: staging.directory)
-        let stagedFile = staging.directory.appendingPathComponent(fileName)
+        let proposed = staging.directory.appendingPathComponent(fileName)
+        let stagedFile = staging.directory.appendingPathComponent(FileImportService.stagedFileName(for: proposed))
         try placeFile(stagedFile)
         keep(chapters, of: item, in: staging)
         try run.begin(.readingSource, in: staging.directory)

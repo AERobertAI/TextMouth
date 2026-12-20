@@ -29,6 +29,50 @@ import XCTest
 @MainActor
 final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
+    /// A new import uses an ordinary name in the package and leaves its
+    /// source alone. Near misses, including a non-digest, need no rename.
+    func testReservedSourceIsStagedUnderAnOrdinaryName() throws {
+        let root = try makeSandboxDirectory("reserved-import")
+        let source = root.appendingPathComponent("content.md.edited-notes.txt")
+        let words = Data("Notes from the first meeting.".utf8)
+        try words.write(to: source)
+        model.importFiles(urls: [source], toFolder: folderPath)
+        drainImports()
+        let book = try XCTUnwrap(model.library.books.first)
+        XCTAssertEqual(try Data(contentsOf: source), words)
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), words)
+        XCTAssertEqual(book.bookFileURL.lastPathComponent, "book.txt")
+        XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.originalFileName, "book.txt")
+
+        for name in ["transcript.json.edited-a.MP3", "contentIndex.json.edited-a.txt",
+                     "bookInfo.json.edited-a.txt", "storeCopy.edited-" + String(repeating: "a", count: 64)] {
+            let staged = FileImportService.stagedFileName(for: root.appendingPathComponent(name))
+            XCTAssertTrue(PackageFileNames.isPackageContentName(staged), name)
+        }
+        for name in ["storeCopy.edited-notes.txt", "content.md.edited.txt", "my.edited-notes.txt"] {
+            XCTAssertEqual(FileImportService.stagedFileName(for: root.appendingPathComponent(name)), name)
+        }
+        let braille = root.appendingPathComponent("bookInfo.json.edited-a.epub")
+        XCTAssertEqual(FileImportService.stagedFileName(for: braille, format: .braille), "book.ebrl")
+    }
+
+    /// Loose DAISY imports have their own staging path. The inventory
+    /// must include the selected OPF, even with a reserved spelling.
+    func testLooseBookKeepsItsEntryUnderTheStagedName() throws {
+        let root = try makeSandboxDirectory("reserved-opf")
+        let name = "transcript.json.edited-draft.opf"
+        var files = DAISYPackageFixtures.packageBook
+        let opf = try XCTUnwrap(files.removeValue(forKey: "book.opf"))
+        files[name] = opf.replacingOccurrences(of: "book.opf", with: name)
+        let folder = try DAISYPackageFixtures.writeFolder(files, named: "Source", in: root)
+        let source = folder.appendingPathComponent(name)
+        let inventory = try DAISYPackageInventory.make(for: source)
+        let staged = try inventory.copyFiles(into: root.appendingPathComponent("Copy"),
+                                             namingEntry: FileImportService.stagedFileName(for: source))
+        XCTAssertEqual(staged.lastPathComponent, "book.opf")
+        XCTAssertEqual(try Data(contentsOf: source), try Data(contentsOf: staged))
+    }
+
     /// The hosted test root's library index, put back after each test.
     private var sandbox: LibraryIndexSandbox?
     /// The library folder this test imports into, removed when it ends.
