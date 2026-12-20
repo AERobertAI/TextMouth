@@ -807,9 +807,12 @@ extension PhoneLibraryEditTests {
     func testExpiryTurnAndIndefiniteBooks() async throws {
         let bin = RecentlyDeletedBooks()
         let now = Date()
-        bin.isOpen = true
+        let first = UUID()
+        let second = UUID()
+        bin.openLists = [first, second]
+        bin.openLists.remove(first)
         XCTAssertFalse(bin.maySweep(at: now))
-        bin.isOpen = false
+        bin.openLists.remove(second)
         XCTAssertTrue(bin.maySweep(at: now))
         XCTAssertFalse(bin.maySweep(at: now.addingTimeInterval(-1)))
         XCTAssertFalse(bin.maySweep(at: now.addingTimeInterval(86_399)))
@@ -859,7 +862,7 @@ extension PhoneLibraryEditTests {
 
     /// Delete All confirms the copies in view, not a moving target. Even
     /// with confirmation disabled for Remove, no other command erases them.
-    func testPermanentDeleteAppliesOnlyToConfirmedEntries() throws {
+    func testPermanentDeleteAppliesOnlyToConfirmedEntries() async throws {
         let (store, book, folder) = try removalFixture(current: true)
         let host = PhoneLibraryFixture.model(books: [book], folders: [folder])
         let bin = RecentlyDeletedBooks()
@@ -875,7 +878,12 @@ extension PhoneLibraryEditTests {
         host.library.books.append(another)
         host.removeBooksAndDelete([another])
         XCTAssertEqual(try store.entries().count, 2)
-        XCTAssertEqual(host.eraseConfirmed(asked), ["Deleted “Venice” permanently."])
+        bin.removeCopy = { disk, id, date in
+            XCTAssertFalse(Thread.isMainThread)
+            try disk.erase(id, expiredAt: date)
+        }
+        let answer = await host.eraseConfirmed(asked)
+        XCTAssertEqual(answer, ["Deleted “Venice” permanently."])
         let left = try store.entries()
         XCTAssertEqual(left.map(\.record?.book.id), [another.id])
         XCTAssertEqual(host.recoverBooks(left), ["Recovered “Maps” in Library."])
@@ -945,7 +953,7 @@ extension PhoneLibraryEditTests {
 extension PhoneLibraryEditTests {
     /// Neither failed index write turns the move receipt into a damaged
     /// book that Delete All could destroy. Retry without relaunching.
-    func testPendingRemovalAndReturnSurviveFailedIndexSaves() throws {
+    func testPendingRemovalAndReturnSurviveFailedIndexSaves() async throws {
         let (store, book, folder) = try removalFixture(current: true)
         let host = PhoneLibraryFixture.model(books: [book], folders: [folder])
         let bin = RecentlyDeletedBooks()
@@ -956,7 +964,8 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(entry.record?.book, book)
         XCTAssertTrue(entry.pending)
         XCTAssertThrowsError(try store.erase(entry.id))
-        XCTAssertEqual(host.eraseConfirmed([entry]), [MoveToLibraryError.libraryUnavailable.localizedDescription])
+        let answer = await host.eraseConfirmed([entry])
+        XCTAssertEqual(answer, [MoveToLibraryError.libraryUnavailable.localizedDescription])
         XCTAssertEqual(try store.entries().first?.record?.book, book)
         // The removal now saves, but the return does not.
         bin.saveIndex = { $0.books.isEmpty }

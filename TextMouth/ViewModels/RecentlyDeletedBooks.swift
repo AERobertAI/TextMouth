@@ -11,7 +11,45 @@ final class RecentlyDeletedBooks: ObservableObject {
     @Published private(set) var problem: String?
     /// Synchronous save at the rename boundary. Tests can model a full disk.
     var saveIndex: (Library) -> Bool = LibraryPersistenceService.saveAndWait
-    var isOpen = false
+    /// Library and Settings can each have a sheet on screen.
+    var openLists = Set<UUID>()
+    private(set) var erasing = Set<UUID>()
+
+    /// File work shared by manual deletion and deadline expiry.
+    var removeCopy: @Sendable (RecentlyDeleted, UUID, Date?) throws -> Void = { disk, id, date in
+        try disk.erase(id, expiredAt: date)
+    }
+
+    /// Reserve the copies before yielding to the filesystem. A second
+    /// sheet must never recover a package during its recursive deletion.
+    func erase(_ copies: [RecentlyDeleted.Entry], expiredAt date: Date? = nil) async -> [String] {
+        let ids = Set(copies.map(\.id))
+        guard erasing.isDisjoint(with: ids) else { return [PhoneLibraryEditWording.changed] }
+        erasing.formUnion(ids)
+        entries.removeAll { ids.contains($0.id) }
+        defer { erasing.subtract(ids) }
+
+        let disk = store
+        let remove = removeCopy
+        let results = await OffMainWork.run {
+            copies.map { copy -> Result<Void, Error> in
+                Result { try remove(disk, copy.id, date) }
+            }
+        }
+        var removed: [String] = []
+        var failures: [String] = []
+        for (copy, result) in zip(copies, results) {
+            let title = copy.record?.book.title ?? RecentlyDeletedWording.damaged
+            switch result {
+            case .success: removed.append(title)
+            case .failure(let error): failures.append("\(title): \(error.localizedDescription)")
+            }
+        }
+        guard date == nil, !removed.isEmpty else { return failures }
+        let wording = RemovalWording(.deletePermanently, count: removed.count, title: removed.first)
+        return [wording.completionMessage] + failures
+    }
+
     private var generation = 0
     private var lastSweep: Date?
     private var sweepRequested = false
@@ -34,7 +72,7 @@ final class RecentlyDeletedBooks: ObservableObject {
     /// A launch or foreground turn may sweep, but only outside the list,
     /// and no more than once per elapsed day.
     func maySweep(at now: Date) -> Bool {
-        guard !isOpen, lastSweep.map({ now.timeIntervalSince($0) >= 86_400 }) ?? true else { return false }
+        guard openLists.isEmpty, lastSweep.map({ now.timeIntervalSince($0) >= 86_400 }) ?? true else { return false }
         lastSweep = now
         return true
     }
@@ -58,15 +96,17 @@ final class RecentlyDeletedBooks: ObservableObject {
                 let checkDates = sweepRequested
                 sweepRequested = false
                 if checkDates, maySweep(at: now) {
-                    for row in rows where !row.pending && row.record?.daysLeft(at: now) == 0 {
-                        do { try disk.erase(row.id, expiredAt: now) }
-                        catch { problem = error.localizedDescription }
-                    }
-                    if rows.contains(where: { !$0.pending && $0.record?.daysLeft(at: now) == 0 }) {
+                    // Decide the batch while no sheet is open. A sheet
+                    // arriving during the erase sees only surviving rows.
+                    let due = rows.filter { !$0.pending && $0.record?.daysLeft(at: now) == 0 }
+                    if !due.isEmpty {
+                        let failures = await erase(due, expiredAt: now)
+                        guard generation == token else { refresh(); return }
+                        problem = failures.first
                         rows = try await OffMainWork.runThrowing { try disk.entries() }
                     }
                 }
-                if generation == token { entries = rows }
+                if generation == token { entries = rows.filter { !erasing.contains($0.id) } }
             } catch {
                 if generation == token { problem = error.localizedDescription }
             }
@@ -124,6 +164,7 @@ extension LibraryViewModel {
         guard let bin = recentlyDeleted else { return [] }
         if let busy = StorageBoundary.shared.heldFor { return [StorageBusyError(reason: busy).localizedDescription] }
         guard !LibraryPersistenceService.areIndexWritesSuspended else { return [CocoaError(.fileWriteNoPermission).localizedDescription] }
+        guard !entries.contains(where: { bin.erasing.contains($0.id) }) else { return [PhoneLibraryEditWording.changed] }
         do { try settleRemovals(entries, in: bin) }
         catch { bin.refresh(); return [error.localizedDescription] }
         var reports: [String] = []
@@ -162,22 +203,12 @@ extension LibraryViewModel {
 extension LibraryViewModel {
     /// The UI has one way to erase by hand, after explicit confirmation.
     /// A damaged receipt is not required to release its occupied space.
-    func eraseConfirmed(_ copies: [RecentlyDeleted.Entry]) -> [String] {
+    func eraseConfirmed(_ copies: [RecentlyDeleted.Entry]) async -> [String] {
         guard let bin = recentlyDeleted else { return [] }
         do { try settleRemovals(copies, in: bin) }
         catch { bin.refresh(); return [error.localizedDescription] }
-        var removed: [String] = []
-        var failures: [String] = []
-        for copy in copies {
-            let title = copy.record?.book.title ?? RecentlyDeletedWording.damaged
-            do {
-                try bin.store.erase(copy.id)
-                removed.append(title)
-            } catch { failures.append("\(title): \(error.localizedDescription)") }
-        }
+        let messages = await bin.erase(copies)
         bin.refresh()
-        guard !removed.isEmpty else { return failures }
-        let wording = RemovalWording(.deletePermanently, count: removed.count, title: removed.first)
-        return [wording.completionMessage] + failures
+        return messages
     }
 }

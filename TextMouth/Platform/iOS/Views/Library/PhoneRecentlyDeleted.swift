@@ -29,6 +29,7 @@ struct PhoneRecentlyDeleted: View {
     let library: LibraryViewModel
     @ObservedObject var bin: RecentlyDeletedBooks
     @Environment(\.dismiss) private var dismiss
+    @State private var presentation = UUID()
     @State private var question: [Entry]?
     @State private var result: [String] = []
 
@@ -64,8 +65,8 @@ struct PhoneRecentlyDeleted: View {
             }
         }
         .accessibilityAction(.escape) { dismiss() }
-        .onAppear { bin.isOpen = true }
-        .onDisappear { bin.isOpen = false }
+        .onAppear { bin.openLists.insert(presentation) }
+        .onDisappear { bin.openLists.remove(presentation) }
         // Snapshot the exact copies asked about. A later sync removal
         // never joins a Delete All that was already on the screen.
         .alert(
@@ -75,7 +76,7 @@ struct PhoneRecentlyDeleted: View {
         ) { copies in
             Button(PhoneAppWording.cancel, role: .cancel) {}
             Button(copies.count == 1 ? Words.erase : Words.eraseAll, role: .destructive) {
-                report(library.eraseConfirmed(copies))
+                Task { report(await library.eraseConfirmed(copies)) }
             }
         } message: { copies in
             Text(Words.eraseWarning(copies))
