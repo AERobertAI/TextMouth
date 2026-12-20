@@ -166,7 +166,7 @@ final class PhoneSheetFarewellTests: XCTestCase {
     }
 
     /// Moving on invalidates contextual words. Play cancels a pending
-    /// retry, and a result due during playback gets only its original post.
+    /// retry and suppresses a delayed result even before its first post.
     func testResultsRecheckContextAndPlaybackBeforePosting() {
         var playing = false
         var current = true
@@ -191,7 +191,7 @@ final class PhoneSheetFarewellTests: XCTestCase {
             queue.say("One. Two.")
             XCTAssertNil(finish)
         }
-        XCTAssertEqual(posts.map(\.message), ["Here.", "Saved.", "One. Two."])
+        XCTAssertEqual(posts.map(\.message), ["Here.", "Saved."])
     }
 
     /// A jump's closing is consumed once. The result survives an

@@ -84,6 +84,17 @@ enum VoiceOverAnnouncer {
         poster(VoiceOverAnnouncement(message: message, priority: priority), window)
     }
 
+    /// Automatic updates never compete with a book or a recording.
+    /// Direct answers and the sleep timer have their own speech rules.
+    static func announceProgress(
+        _ message: String,
+        from window: PlatformWindow? = nil,
+        priority: NSAccessibilityPriorityLevel = .medium
+    ) {
+        guard !audioIsBusy else { return }
+        announce(message, from: window, priority: priority)
+    }
+
     /// One line for the whole screen, including imports. A test can give
     /// it a private voice that reports interruptions without posting to iOS.
     static var results = AnnouncementResults()
@@ -100,11 +111,11 @@ enum VoiceOverAnnouncer {
 
     /// Check both readers directly, even before the next screen refresh.
     /// A book behind the screen needs the same protection as the one on it.
-    static var bookIsPlaying: Bool {
+    static var audioIsBusy: Bool {
         #if os(iOS)
         guard !TextMouthRuntime.current.hostsTestBundle else { return false }
         let session = TextMouthAppDelegate.model.session
-        return session.isAnyBookPlaying || session.reader?.isPlaybackActivelyAdvancing == true
+        return PhoneAudioSession.shared.isHeldForRecording || session.isAnyBookPlaying || session.reader?.isPlaybackActivelyAdvancing == true
             || session.listeningReader?.isPlaybackActivelyAdvancing == true
         #else
         return false
@@ -261,7 +272,7 @@ final class AnnouncementResults {
     init(
         now: @escaping @MainActor () -> ContinuousClock.Instant = { .now },
         reports: @escaping @MainActor () -> Bool = { VoiceOverAnnouncer.reportsCompletion },
-        playing: @escaping @MainActor () -> Bool = { VoiceOverAnnouncer.bookIsPlaying },
+        playing: @escaping @MainActor () -> Bool = { VoiceOverAnnouncer.audioIsBusy },
         wait: @escaping Wait = VoiceOverAnnouncer.whenDone,
         settle: @escaping @MainActor (@escaping Work) -> Void = VoiceOverAnnouncer.afterSheetCloses
     ) {
@@ -278,8 +289,8 @@ final class AnnouncementResults {
         landingUntil = now().advanced(by: .seconds(3))
     }
 
-    /// In the absence of reports, or during playback, leave the original
-    /// single post alone. Never turn one post over a book into several.
+    /// A delayed result is no longer an immediate answer. Drop it once
+    /// a book or recording starts, even before its first post.
     func say(
         _ words: String,
         retries: Bool = true,
@@ -289,7 +300,8 @@ final class AnnouncementResults {
         post: @escaping @MainActor (String) -> Void = { VoiceOverAnnouncer.announce($0, priority: .low) }
     ) {
         guard !words.isEmpty, !outstanding.contains(words) else { return finished() }
-        guard reports(), !playing() else {
+        guard !playing() else { return finished() }
+        guard reports() else {
             if isCurrent() { post(words) }
             return finished()
         }

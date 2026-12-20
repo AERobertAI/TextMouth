@@ -416,7 +416,7 @@ final class ImportProgress: ObservableObject {
     /// Has VoiceOver say `words`, what an import tells of itself without
     /// being asked: a quarter of its books, how it ended, or what it kept.
     static func announceUnasked(_ words: String) {
-        VoiceOverAnnouncer.announce(words, priority: unaskedPriority)
+        VoiceOverAnnouncer.announceProgress(words, priority: unaskedPriority)
     }
 
     /// Shows `message` alone, under a bar that only spins: an import
