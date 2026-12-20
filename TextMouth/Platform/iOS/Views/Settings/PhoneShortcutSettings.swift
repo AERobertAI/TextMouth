@@ -104,10 +104,12 @@ extension KeyBinding {
 /// First responder for just the time the listener asked to record or try a
 /// shortcut. It is not a text field and makes no accessibility focus request.
 struct PhoneShortcutCapture: UIViewRepresentable {
+    var reject: (@MainActor () -> Void)? = nil
     let take: @MainActor (KeyBinding, TimeInterval) -> Void
 
     /// The nonediting keyboard responder. Modifier presses alone do nothing.
     final class Receiver: UIView {
+        var reject: (@MainActor () -> Void)?
         var take: (@MainActor (KeyBinding, TimeInterval) -> Void)?
         override var canBecomeFirstResponder: Bool { true }
 
@@ -121,9 +123,21 @@ struct PhoneShortcutCapture: UIViewRepresentable {
         /// second press. Pass untouched input back up the chain.
         override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
             let remaining = presses.filter { press in
-                guard let key = press.key, let take, (window as? MagicTapWindow)?.permits(press) == true,
-                      let binding = KeyBinding.phoneKey(key.keyCode, characters: key.charactersIgnoringModifiers,
-                                                       flags: key.modifierFlags) else { return true }
+                guard let key = press.key, let take, let window = window as? MagicTapWindow else { return true }
+                // Leave a modifier by itself to the system. A delivered
+                // VoiceOver chord may explain its refusal once, never on repeat.
+                switch key.keyCode {
+                case .keyboardLeftControl, .keyboardRightControl, .keyboardLeftGUI, .keyboardRightGUI,
+                     .keyboardLeftAlt, .keyboardRightAlt, .keyboardLeftShift, .keyboardRightShift, .keyboardCapsLock:
+                    return true
+                default: break
+                }
+                guard window.permits(press, onProtected: { self.reject?() }) else { return true }
+                guard let binding = KeyBinding.phoneKey(key.keyCode, characters: key.charactersIgnoringModifiers,
+                                                       flags: key.modifierFlags) else {
+                    reject?()
+                    return true
+                }
                 take(binding, press.timestamp)
                 return false
             }
@@ -135,11 +149,15 @@ struct PhoneShortcutCapture: UIViewRepresentable {
     func makeUIView(context: Context) -> Receiver { Receiver() }
 
     /// Keep the current slot's callback as the form redraws.
-    func updateUIView(_ view: Receiver, context: Context) { view.take = take }
+    func updateUIView(_ view: Receiver, context: Context) {
+        view.take = take
+        view.reject = reject
+    }
 
     /// Give the keyboard back before leaving the form.
     static func dismantleUIView(_ view: Receiver, coordinator: ()) {
         view.take = nil
+        view.reject = nil
         view.resignFirstResponder()
     }
 }
@@ -150,31 +168,37 @@ struct PhoneShortcutRecorder: View {
     let button: ShortcutRecorderButton
     @State private var recording: ShortcutRecording?
 
+    /// Begin with no pending single press, including after a refusal.
+    private func begin() {
+        recording = ShortcutRecording(doublePressTime: button.doublePressTime, takesDoublePresses: button.takesDoublePresses) { result in
+            switch result {
+            case .recorded(let key): button.onKeyRecorded(key)
+            case .cancelled: button.onCancel()
+            }
+        }
+    }
+
+    /// Discard a pending first key too. Otherwise its timer can replace
+    /// the shortcut after VoiceOver just said it was refused.
+    private func reject(_ reason: String) {
+        recording?.cancel()
+        begin()
+        VoiceOverAnnouncer.announce(reason)
+    }
+
     var body: some View {
-        PhoneShortcutCapture { key, time in
+        PhoneShortcutCapture(reject: { reject(PhoneShortcutWording.reserved) }) { key, time in
             let action = button.recordedAction
             guard let manager = button.shortcutManager else { return }
-            if key.key != "escape", !PhoneShortcuts.admits(key, for: action, scope: manager.scope(of: action)) {
-                let reason: String
-                if !PhoneShortcuts.admits(key) || key.key == "tab" {
-                    reason = key.stroke == PhoneShortcuts.help ? PhoneShortcutWording.helpKey : PhoneShortcutWording.reserved
-                } else if PhoneShortcuts.needsCommandOrControl(action) {
-                    reason = ShortcutsSettingsWording.recordingKeyEquivalentLabel
-                } else {
-                    reason = ShortcutsSettingsWording.letterNavigationNote
-                }
-                VoiceOverAnnouncer.announce(reason)
+            if key.key != "escape",
+               let reason = PhoneShortcuts.recordingRefusal(key, for: action, scope: manager.scope(of: action)) {
+                reject(reason)
                 return
             }
             recording?.take(key, at: time, isRepeat: false, isEscape: key.key == "escape")
         }
         .onAppear {
-            recording = ShortcutRecording(doublePressTime: button.doublePressTime, takesDoublePresses: button.takesDoublePresses) { result in
-                switch result {
-                case .recorded(let key): button.onKeyRecorded(key)
-                case .cancelled: button.onCancel()
-                }
-            }
+            begin()
             VoiceOverAnnouncer.announce(button.takesDoublePresses && !PhoneShortcuts.needsCommandOrControl(button.recordedAction)
                 ? ShortcutsSettingsWording.recordingLabel : ShortcutsSettingsWording.recordingKeyEquivalentLabel)
         }

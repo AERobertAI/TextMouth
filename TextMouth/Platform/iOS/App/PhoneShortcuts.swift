@@ -85,6 +85,21 @@ struct PhoneShortcuts {
         return key.command || key.control || !needsCommandOrControl(action)
     }
 
+    /// Check the final press count and destination as well as individual
+    /// strokes. A rejected change must never erase the previous binding.
+    static func recordingRefusal(_ key: KeyBinding, for action: ShortcutAction, scope: ShortcutScope) -> String? {
+        guard !admits(key, for: action, scope: scope) else { return nil }
+        if key.stroke == help { return PhoneShortcutWording.helpKey }
+        if key.key == "tab", key.control, !key.command, !key.option {
+            return ShortcutsSettingsWording.labeled(ShortcutAction.moveBetweenContentAndControls.title,
+                                                   key.stroke.accessibleDisplayString)
+        }
+        if !admits(key) || key.key == "tab" || key.key == "escape" { return PhoneShortcutWording.reserved }
+        if key.isLetterAlone && scope == .library { return ShortcutsSettingsWording.letterNavigationNote }
+        return needsCommandOrControl(action) ? ShortcutsSettingsWording.recordingKeyEquivalentLabel
+            : ShortcutsSettingsWording.letterNavigationNote
+    }
+
     /// Only offer a scope choice when the command has a button on both
     /// screens. A Library-only action must not be assigned to the reader.
     static func scopes(for action: ShortcutAction) -> [ShortcutScope] {

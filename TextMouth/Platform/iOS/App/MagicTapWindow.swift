@@ -27,9 +27,9 @@ final class MagicTapWindow: UIWindow {
     private var strokes = PhoneKeyPresses()
 
     /// The same gate protects the recorder even if a sheet opens mid-press.
-    func permits(_ press: UIPress) -> Bool {
+    func permits(_ press: UIPress, onProtected: () -> Void = {}) -> Bool {
         guard let key = press.key, press.phase == .began else { return false }
-        return strokes.take(key.keyCode, flags: key.modifierFlags, at: press.timestamp)
+        return strokes.take(key.keyCode, flags: key.modifierFlags, at: press.timestamp, onProtected: onProtected)
     }
 
     /// No second UIKeyCommand selector can repeat a held key, lose the
@@ -178,8 +178,14 @@ struct PhoneKeyPresses {
 
     /// A blocked down also counts until release, so a repeat cannot escape
     /// a modifier or turn a recording into a double press.
-    mutating func take(_ code: UIKeyboardHIDUsage, flags: UIKeyModifierFlags, at time: TimeInterval) -> Bool {
-        taken.insert(code).inserted && !voiceOverChord && time > protectedUntil
-            && !flags.contains(.alphaShift) && !flags.contains([.control, .alternate])
+    mutating func take(_ code: UIKeyboardHIDUsage, flags: UIKeyModifierFlags, at time: TimeInterval,
+                       onProtected: () -> Void = {}) -> Bool {
+        guard taken.insert(code).inserted else { return false }
+        guard !voiceOverChord && time > protectedUntil && !flags.contains(.alphaShift)
+                && !flags.contains([.control, .alternate]) else {
+            onProtected()
+            return false
+        }
+        return true
     }
 }

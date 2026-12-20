@@ -143,6 +143,20 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertNil(PhoneShortcutReturn(detached).destination(current: nil))
     }
 
+    /// Recording finishes with a press count. Neither a second Tab
+    /// nor a scope change may silently remove the assigned shortcut.
+    func testRefuseUnusableEdits() {
+        let tab = KeyBinding(key: "tab", control: true)
+        let move = ShortcutAction.moveBetweenContentAndControls
+        XCTAssertNil(PhoneShortcuts.recordingRefusal(tab, for: move, scope: .reader))
+        XCTAssertTrue(PhoneShortcuts.recordingRefusal(tab.asDoublePress(true), for: move,
+                                                       scope: .reader)?.contains(move.title) == true)
+        XCTAssertEqual(PhoneShortcuts.recordingRefusal(KeyBinding(key: "j"), for: .speakInfo, scope: .library),
+                       ShortcutsSettingsWording.letterNavigationNote)
+        XCTAssertEqual(PhoneShortcuts.recordingRefusal(PhoneShortcuts.help, for: move, scope: .reader),
+                       PhoneShortcutWording.helpKey)
+    }
+
     /// Keep the reader's sheets on their own controls and the Library's
     /// selection commands on the row's rotor. Never dispatch through both.
     func testScreensAndControls() {
@@ -183,7 +197,10 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertTrue(keys.take(.keyboardW, flags: [], at: 2.2))
         XCTAssertFalse(keys.take(.keyboardL, flags: .alphaShift, at: 3))
         keys.observe(.keyboardCapsLock, phase: .began, flags: [], at: 4)
-        XCTAssertFalse(keys.take(.keyboardK, flags: [], at: 5))
+        var refusals = 0
+        XCTAssertFalse(keys.take(.keyboardK, flags: [], at: 5) { refusals += 1 })
+        XCTAssertFalse(keys.take(.keyboardK, flags: [], at: 5.1) { refusals += 1 })
+        XCTAssertEqual(refusals, 1)
         keys.observe(.keyboardCapsLock, phase: .cancelled, flags: [], at: 6)
         XCTAssertFalse(keys.take(.keyboardJ, flags: [], at: 6.01))
         keys.observe(.keyboardLeftControl, phase: .began, flags: [], at: 7)

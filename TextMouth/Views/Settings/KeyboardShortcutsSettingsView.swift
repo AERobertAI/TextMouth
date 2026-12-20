@@ -180,7 +180,9 @@ struct ShortcutBindingRow: View {
                 Section {
                     recorderButton(for: binding, at: index)
                         .disabled(isRecording && recordingSlot != index)
-                    if !action.isKeyEquivalent {
+                    // Tab and Escape remain single navigation keys.
+                    if !action.isKeyEquivalent && PhoneShortcuts.admits(binding.asDoublePress(!binding.isDoublePress),
+                                                                       for: action, scope: shortcutManager.scope(of: action)) {
                         Button(ShortcutsSettingsWording.pressChange(for: binding)) { togglePresses(at: index) }
                             .disabled(isRecording)
                     }
@@ -379,6 +381,15 @@ struct ShortcutBindingRow: View {
     /// to it where their scopes now overlap its own.
     private func changeScope(to scope: ShortcutScope) {
         guard scope != shortcutManager.scope(of: action) else { return }
+        #if os(iOS)
+        // A move to Library alone could make the only shortcut invisible.
+        for key in currentBindings {
+            if let reason = PhoneShortcuts.recordingRefusal(key, for: action, scope: scope) {
+                VoiceOverAnnouncer.announce(reason)
+                return
+            }
+        }
+        #endif
         let keysBefore = shortcutManager.bindings
         shortcutManager.setScope(scope, for: action)
         VoiceOverAnnouncer.announce(ShortcutsSettingsWording.scopeChanged(
@@ -434,6 +445,12 @@ struct ShortcutBindingRow: View {
     /// the key, which `change` returns, nothing changes, and VoiceOver hears
     /// why (FR12's branch D).
     private func announcing(_ binding: KeyBinding, _ change: () -> ShortcutRefusal?) {
+        #if os(iOS)
+        if let reason = PhoneShortcuts.recordingRefusal(binding, for: action, scope: shortcutManager.scope(of: action)) {
+            VoiceOverAnnouncer.announce(reason)
+            return
+        }
+        #endif
         let keysBefore = shortcutManager.bindings
         let waitedBefore = shortcutManager.waitingAction(for: binding, in: shortcutManager.scope(of: action))
         if let refusal = change() {
