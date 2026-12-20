@@ -54,9 +54,11 @@ A book whose own file has a password opens through the person's password, from m
 ## Adding a protected book
 <!-- id: protected-books-import; keys: Import Locked, import question, publishLockedBook; src: TextMouth/Services/FileImportService+Protected.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift -->
 
-- On the Mac, one panel asks for the password of every protected file in the chosen list, with Unlock and Import Locked.
+- On both apps, one panel asks for the password of every protected file in the chosen list, with Unlock and Import Locked.
   A password is tried against each book still waiting, remembered under the checksum the import will know the book by, and a password that fits only some says so.
-  The iPhone adds the books locked and asks in the reader.
+  The Mac adds a second selection locked while the first waits.
+  The phone queues it and presents the next question after dismissal.
+  A wrong password leaves the form open, and leaving the foreground masks a visible password.
 - Either way the book is added by `publishLockedBook`: nothing is read, its record holds an empty index, and its title is its file's name until it is unlocked and refreshed.
 
 ## Protected and large collections
