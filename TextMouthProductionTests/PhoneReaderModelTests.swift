@@ -467,6 +467,20 @@ final class PhoneReaderModelTests: XCTestCase {
 
     // MARK: - Show Text As and Go to Spoken Passage
 
+    /// Option-Command-R never hides text, including when restoring it.
+    func testKeyboardSwitchKeepsTextVisible() {
+        let (model, reader) = makeModel()
+        let settings = reader.settingsViewModel
+        let before = settings.bookContentMode
+        defer { settings.bookContentMode = before }
+        settings.bookContentMode = .hidden
+        model.showTextTheNextWay(byShortcut: true)
+        XCTAssertEqual(settings.bookContentMode, .formatted)
+        model.showTextTheNextWay(byShortcut: true)
+        XCTAssertEqual(settings.bookContentMode, .plain)
+        XCTAssertEqual(posted.map(\.message), ["Formatted text", "Plain text"])
+    }
+
     /// Show text as shows the text the next of the three ways at each press,
     /// its value following at once, and says the new way a moment later.
     func testShowTextAsGoesRoundTheThreeWaysAndSaysEach() {

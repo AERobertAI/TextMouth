@@ -15,7 +15,6 @@ extension PhoneLibraryView {
         .accessibilityLabel(editing ? LibraryListWording.exitEditMode : LibraryListWording.enterEditMode)
         .accessibilityValue(bar?.count ?? "")
         .accessibilityHint(editing ? "" : LibraryListWording.entersEditMode)
-        .keyboardShortcut("e", modifiers: .command)
     }
 
     /// Replace the ordinary bar with four system icons. No overlay covers
@@ -32,13 +31,7 @@ extension PhoneLibraryView {
         .disabled(bar.listedBooks.isEmpty)
         sortButton
         Button {
-            withCheckedFiles(bar, moving: true) { books in
-                let move = PhoneFolderSheetModel(
-                    task: .moveBooks(books), library: library, operations: rows.checkingMoves(.calling(library, announceMove: false)),
-                    ownerSaysAfterClosing: { sayAfterSheet = $0 }
-                )
-                open(.moveSelection(move), from: .moveSelection)
-            }
+            moveSelection(bar)
         } label: {
             Label(PhoneFolderVocabulary.move, systemImage: "folder")
         }
@@ -73,7 +66,18 @@ extension PhoneLibraryView {
 
     /// Refuse a stale or unavailable selection before showing a sheet.
     /// The same check runs on confirmation, when it matters most.
-    private func withCheckedFiles(_ bar: PhoneLibraryEdit, moving: Bool, perform: ([Book]) -> Void) {
+    func moveSelection(_ bar: PhoneLibraryEdit) {
+        withCheckedFiles(bar, moving: true) { books in
+            let move = PhoneFolderSheetModel(
+                task: .moveBooks(books), library: library, operations: rows.checkingMoves(.calling(library, announceMove: false)),
+                ownerSaysAfterClosing: { sayAfterSheet = $0 }
+            )
+            open(.moveSelection(move), from: .moveSelection)
+        }
+    }
+
+    /// Validate files again immediately before a batch operation.
+    func withCheckedFiles(_ bar: PhoneLibraryEdit, moving: Bool, perform: ([Book]) -> Void) {
         switch rows.checkedFiles(bar.selected, moving: moving) {
         case .failure(let refusal):
             PhoneLibraryEdit.announceResult(refusal.message, from: nil)
@@ -84,7 +88,7 @@ extension PhoneLibraryView {
 
     /// One shared call changes membership, starts any requested downloads
     /// and says what changed. Never replay a menu after membership changed.
-    private func changeReadingList(_ command: ReadingListCommand) {
+    func changeReadingList(_ command: ReadingListCommand) {
         let performed = rows.changeReadingList(command) { current in
             switch current.kind {
             case .add:

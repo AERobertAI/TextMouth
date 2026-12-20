@@ -46,6 +46,11 @@ final class PhoneAppModel: ObservableObject {
         }
     }
 
+    #if os(iOS)
+    /// A folder's numbered view command, consumed by the root on return.
+    var pendingViewNumber: Int?
+    #endif
+
     /// Search Library's searches and results (DR01), made when the screen
     /// first opens and kept for the process, as the Mac keeps its window's:
     /// leaving the screen keeps the query, its options, and its results, and
@@ -65,7 +70,7 @@ final class PhoneAppModel: ObservableObject {
     /// The app's own model, its parts made in the order the Mac's `TextMouthApp`
     /// holds them: the library, the settings, then the sounds. The phone's
     /// settings are applied as the model is made, before any reader can exist.
-    /// The Mac's cloud services, keyboard shortcuts, and window router have no
+    /// The Mac's cloud services and window router have no
     /// part on a phone.
     convenience init() {
         let library = LibraryViewModel()

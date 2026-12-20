@@ -69,6 +69,9 @@ struct PhoneLibraryView: View {
     @StateObject var rows: PhoneLibraryRows
     /// What the search field holds.
     @State private var searchText = ""
+    @State private var typing = PhoneTitleNavigation()
+    @State private var typedRow: PhoneRowID?
+    @State private var pendingFocus: Task<Void, Never>?
     /// The sheet shown, if any.
     @State private var sheet: PhoneLibrarySheet?
     /// The control a sheet returns focus to when it closes.
@@ -197,6 +200,8 @@ struct PhoneLibraryView: View {
                             rowView(row, selectionCount: selectionCount)
                                 .accessibilityFocused($focus, equals: .row(row.id))
                                 .id(PhoneLibraryFocus.row(row.id))
+                                .accessibilityAddTraits(bar == nil && typedRow == row.id ? .isSelected : [])
+                                .listRowBackground(typedRow == row.id ? Color.accentColor.opacity(0.18) : nil)
                         }
                     } header: {
                         if let header = section.header {
@@ -246,6 +251,7 @@ struct PhoneLibraryView: View {
             if case .selection = alert { alert = nil }
         }
         .onReceive(NotificationCenter.default.publisher(for: PlatformApplication.didResignActiveNotification)) { _ in
+            endTyping()
             rows.interruptEditing()
             if case .selection = alert { alert = nil }
         }
@@ -255,20 +261,15 @@ struct PhoneLibraryView: View {
         }
         // VoiceOver's escape leaves Edit Mode before clearing search or going Back.
         .accessibilityAction(.escape) { scrubbed() }
-        .background {
-            // Keep the system Back button and interactive swipe. The Mac's
-            // keyboard command takes the same route as tapping Back.
-            if isFolderScreen {
-                Button(ShortcutAction.goBack.title) {
-                    guard PhoneRoute.showsLibrary(at: rows.location.folderPath, on: model.path) else { return }
-                    dismiss()
-                }
-                .keyboardShortcut("[", modifiers: .command)
-                .frame(width: 0, height: 0)
-                .opacity(0)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true) // lint-ok: keyboard equivalent of the system's accessible Back button
-            }
+        .phoneShortcuts(libraryShortcuts)
+        .onDisappear { endTyping() }
+        .onChange(of: rows.buildCount) { _, _ in endTyping() }
+        .onChange(of: sheet != nil || alert != nil) { _, covered in if covered { endTyping() } }
+        .onChange(of: searchFieldFocused) { _, typingSearch in if typingSearch { endTyping() } }
+        .onChange(of: focus) { _, target in
+            // Scrolling may unmount the old row before the new one exists.
+            if target == nil && pendingFocus != nil { return }
+            if typing.missed || (typedRow != nil && target != typedRow.map(PhoneLibraryFocus.row)) { endTyping() }
         }
         .onChange(of: searchText) { _, text in
             searched(text)
@@ -519,7 +520,6 @@ struct PhoneLibraryView: View {
         } label: {
             Label(ShortcutAction.goForward.title, systemImage: "arrow.forward")
         }
-        .keyboardShortcut("]", modifiers: .command)
         .disabled(!offered)
         .opacity(offered ? 1 : 0)
         .accessibilityHidden(!offered)
@@ -703,7 +703,7 @@ struct PhoneLibraryView: View {
 
     /// Shows `shown`, and remembers `opener` for focus to return to, with the
     /// rows as they were, for a row a sheet moves or deletes.
-    func open(_ shown: PhoneLibrarySheet, from opener: PhoneLibraryFocus) {
+    func open(_ shown: PhoneLibrarySheet, from opener: PhoneLibraryFocus?) {
         rememberOpener(opener)
         sheet = shown
     }
@@ -712,7 +712,7 @@ struct PhoneLibraryView: View {
     /// remembers `opener` for focus to return to once it has closed
     /// (`PhoneFeedsHub.feedInfoClosings`). A feed gone meanwhile opens no
     /// sheet, so there is nothing to remember.
-    private func openFeedInfo(_ feedID: UUID, from opener: PhoneLibraryFocus) {
+    private func openFeedInfo(_ feedID: UUID, from opener: PhoneLibraryFocus?) {
         PhoneFeedsHub.shared.perform(.feedInfo, feedID: feedID, in: library)
         if PhoneFeedsHub.shared.isShowingFeedInfo {
             rememberOpener(opener)
@@ -720,7 +720,7 @@ struct PhoneLibraryView: View {
     }
 
     /// Remembers `opener`, and the rows as they are, for `sheetClosed()`.
-    private func rememberOpener(_ opener: PhoneLibraryFocus) {
+    private func rememberOpener(_ opener: PhoneLibraryFocus?) {
         sheetOpener = opener
         rowsWhenSheetOpened = rows.rowIDs
     }
@@ -884,6 +884,12 @@ struct PhoneLibraryView: View {
             }
             return
         }
+        if !isFolderScreen, let number = model.pendingViewNumber {
+            model.pendingViewNumber = nil
+            rowLeft = nil
+            showNumberedView(number)
+            return
+        }
         guard let left = rowLeft else { return }
         rowLeft = nil
         if let target = left.rowOnReturn(in: rows.rowIDs) {
@@ -1038,6 +1044,166 @@ struct PhoneLibraryView: View {
 
     // MARK: - Commands
 
+    /// Only the current list, with no field, sheet or question in front.
+    private var libraryShortcuts: PhoneShortcuts {
+        PhoneShortcuts(kind: .library, actions: PhoneShortcuts.library, available: {
+            PhoneRoute.showsLibrary(at: rows.location.folderPath, on: model.path)
+                && !searchFieldFocused && sheet == nil && alert == nil && !library.showError
+                && PhoneImportCopier.shared.addToLibraryFolder == nil && PhoneImportCopier.shared.question == nil
+                && !model.indexRecoverySheet.isPresented(in: library)
+        }, target: { .library(keyboardRow, rows.editSelection, rows.buildCount) }, typeTitle: typeTitle,
+           endTyping: endTyping, handler: libraryHandler)
+    }
+
+    /// Prefer a just-typed row while VoiceOver catches up to the scroll.
+    private var keyboardRow: PhoneRowID? {
+        guard !typing.missed else { return nil }
+        if let typedRow { return typedRow }
+        if case .row(let id) = focus { return id }
+        return nil
+    }
+
+    /// Cancel any delayed focus before another screen, field or list takes over.
+    private func endTyping() {
+        pendingFocus?.cancel()
+        pendingFocus = nil
+        typing = PhoneTitleNavigation()
+        typedRow = nil
+    }
+
+    /// Move only at the listener's request. A newer match supersedes any
+    /// pending scroll. Typing never checks a book or opens it.
+    private func typeTitle(_ characters: String) -> Bool {
+        let articles = library.leadingArticles
+        let selection = keyboardRow
+        guard typing.type(characters, at: ProcessInfo.processInfo.systemUptime, revision: rows.buildCount,
+                          selection: selection, articles: articles, rows: {
+            PhoneTitleNavigation.rows(in: rows.sections, library: library, articles: articles)
+        }) else { return false }
+        pendingFocus?.cancel()
+        guard let id = typing.reached else {
+            pendingFocus = nil
+            typedRow = nil
+            if typing.shouldSayNoMatch { PhoneAnnouncer.say(PhoneRowWording.noMatches) }
+            return true
+        }
+        typedRow = id
+        let revision = rows.buildCount
+        scroller?.scrollTo(PhoneLibraryFocus.row(id))
+        pendingFocus = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(PhoneListFocus.settleDelay))
+            guard !Task.isCancelled else { return }
+            pendingFocus = nil
+            guard libraryShortcuts.available(), revision == rows.buildCount, rows.contains(id), typedRow == id else { return }
+            focus = .row(id)
+        }
+        return true
+    }
+
+    /// Use the Mac's offered order, empty-view sentence and out-of-range
+    /// answer. From a folder, the root consumes the request on return.
+    private func showNumberedView(_ number: Int) {
+        let result = library.goToView(numbered: number, in: LibraryViewDefinitionStore.shared.list,
+                                      folderPath: "", center: library.feeds)
+        if let view = result.view {
+            endTyping()
+            if isFolderScreen {
+                model.pendingViewNumber = number
+                model.path = []
+                return
+            }
+            searchText = ""
+            rows.search(for: "")
+            rows.show(LibraryLocation(view: view, folderPath: ""))
+        }
+        PhoneAnnouncer.say(result.announcement)
+    }
+
+    /// Resolve navigation against today's history. Edit Mode's selection
+    /// takes precedence over the row VoiceOver is reading.
+    private func libraryHandler(_ action: ShortcutAction) -> PhoneShortcuts.Handler? {
+        let bar = rows.editBar
+        if let number = action.goToViewNumber { return { showNumberedView(number) } }
+        switch action {
+        case .toggleEditMode:
+            return {
+                rows.toggleEditing()
+                PhoneAnnouncer.say(rows.editBar?.count ?? LibraryListWording.done)
+            }
+        case .goBack, .navigateUpLevel:
+            guard isFolderScreen else { return nil }
+            return { dismiss() }
+        case .goForward:
+            guard let target = folderHistory.forwardID else { return nil }
+            let step = folderHistory.index
+            return {
+                if let route = folderHistory.takeForward(target, from: step) { model.path.append(route) }
+            }
+        case .searchLibrary: return { model.path.append(.librarySearch) }
+        case .newFolder:
+            guard bar == nil, rows.location.view.kind == .folders else { return nil }
+            return { open(.folder(.newFolder(parentPath: rows.location.folderPath)), from: focus) }
+        case .togglePlayback:
+            guard !rows.isSearching, rows.continueRow != nil else { return nil }
+            return { _ = model.session.togglePlayPauseFromAnywhere() }
+        case .syncNow, .speakDownloadProgress, .speakImportProgress:
+            return PhoneShortcuts.commonHandler(action, library: library)
+        case .selectAll:
+            guard let bar, !bar.listedBooks.isEmpty else { return nil }
+            return {
+                rows.selectAll(bar)
+                if let count = rows.editBar?.count { PhoneAnnouncer.say(count) }
+            }
+        default: break
+        }
+        if PhoneShortcuts.imports.contains(action) {
+            guard bar == nil else { return nil }
+            return { PhoneImportCopier.shared.addToLibraryFolder = PhoneAddToLibraryRequest(location: rows.location, shortcut: action) }
+        }
+        if let bar, !bar.selected.isEmpty {
+            switch action {
+            case .moveToFolder: return { moveSelection(bar) }
+            case .removeFromLibrary: return { withCheckedFiles(bar, moving: false) { askToRemove($0) } }
+            case .addToReadingList, .removeFromReadingList:
+                guard let item = bar.readingList.first(where: { $0.kind == (action == .addToReadingList ? .add : .remove) }),
+                      !item.books.isEmpty else { return nil }
+                return { changeReadingList(item) }
+            default: break
+            }
+        }
+        // The Mac command always addresses the folder on screen. A row
+        // under VoiceOver can be an unrelated child folder, even in search.
+        if action == .folderOrFeedSettings {
+            guard bar == nil else { return nil }
+            return { openSettings(rows.settingsTarget(), from: focus) }
+        }
+        guard let id = keyboardRow else { return nil }
+        if action == .openSelectedBook, rows.contains(id) {
+            switch id {
+            case .book(let book): return { if !rows.toggleCheck(book) { openBook(book) } }
+            case .folder(let folder): return { openFolder(folder) }
+            case .feed(let feed): return { openFeed(feed) }
+            case .feedItem(let feed, let item): return { perform(.feedItem(.open), onItem: item, of: feed, from: id) }
+            case .note: return nil
+            }
+        }
+        guard let row = rows.sections.lazy.flatMap({ $0.rows }).first(where: { $0.id == id }),
+              let choice = PhoneShortcuts.rowChoice(action, on: id, feedInFolder: { LibraryFeedFolders.shared.feedID(inFolder: $0) }),
+              PhoneLibraryOffer.actions(on: row, editing: bar != nil).contains(where: { $0.action == choice }) else { return nil }
+        return {
+            performing(on: row) { command in
+                switch id {
+                case .book(let book): perform(command, onBook: book, titled: row)
+                case .folder(let folder): perform(command, onFolder: folder, titled: row)
+                case .feed(let feed): perform(command, onFeed: feed)
+                case .feedItem(let feed, let item): perform(command, onItem: item, of: feed, from: id)
+                case .note: break
+                }
+            }(choice)
+        }
+    }
+
+
     /// Runs a book row's command.
     private func perform(_ action: PhoneLibraryOffer.Action, onBook bookID: UUID, titled row: PhoneRowValue) {
         guard let book = library.bookByID(bookID) else { return }
@@ -1128,7 +1294,7 @@ struct PhoneLibraryView: View {
     /// Opens the settings of `target`, a folder's or a feed's, as the bottom
     /// bar's button and a folder row's command both ask. Focus returns to
     /// `opener` once the sheet has closed, whichever of the two it was.
-    private func openSettings(_ target: LibraryFolderSettingsTarget?, from opener: PhoneLibraryFocus) {
+    private func openSettings(_ target: LibraryFolderSettingsTarget?, from opener: PhoneLibraryFocus?) {
         LibraryFolderSettingsTarget.open(
             target,
             showFeedInfo: { openFeedInfo($0, from: opener) },

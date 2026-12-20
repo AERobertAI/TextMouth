@@ -582289,6 +582289,162 @@
         }
       }
     },
+    "phoneShortcut.reserved" : {
+      "comment" : "Hardware keyboard help. Keep VoiceOver and the names of Apple's two keyboard navigation features recognizable.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "قد يستخدم VoiceOver مفتاحي Control وOption معًا أو مفتاح Caps Lock. وقد يستخدم التنقل السريع الأسهم والحروف، والوصول الكامل باستخدام لوحة مفاتيح مفتاح المسافة. الاختصاران Command-Space وCommand-Tab محجوزان. إذا لم يستجب مفتاح، فجرّب اختصارًا آخر."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver কন্ট্রোল-অপশন বা ক্যাপস লক ব্যবহার করতে পারে। কুইক ন্যাভ তীরচিহ্ন ও অক্ষর এবং সম্পূর্ণ কীবোর্ড অ্যাক্সেস স্পেস ব্যবহার করতে পারে। কমান্ড-স্পেস ও কমান্ড-ট্যাব সংরক্ষিত। কোনো কী কাজ না করলে অন্য শর্টকাট চেষ্টা করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver kann die Tastenkombination Control-Option oder die Feststelltaste verwenden. Die schnelle Navigation kann Pfeiltasten und Buchstaben verwenden, die Tastatursteuerung die Leertaste. Befehl-Leertaste und Befehl-Tabulator sind reserviert. Wenn eine Taste nicht reagiert, versuche einen anderen Kurzbefehl."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VoiceOver may use Control-Option or Caps Lock. Quick Nav may use arrows and letters. Full Keyboard Access may use Space. Command-Space and Command-Tab are reserved. If a key does nothing, try another shortcut."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver puede usar Control-Opción o Bloqueo de mayúsculas. La navegación rápida puede usar las flechas y las letras, y el acceso total mediante teclado, la barra espaciadora. Comando-Espacio y Comando-Tabulador están reservados. Si una tecla no responde, prueba otro atajo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ممکن است VoiceOver از Control و Option با هم یا از Caps Lock استفاده کند. پیمایش سریع ممکن است از کلیدهای جهت و حروف و دسترسی کامل به صفحه‌کلید از کلید فاصله استفاده کند. Command-Space و Command-Tab رزرو شده‌اند. اگر کلیدی کار نکرد، میان‌بر دیگری را امتحان کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver peut utiliser Contrôle-Option ou Verr maj. La navigation rapide peut utiliser les flèches et les lettres, et l’accès complet au clavier la barre d’espace. Commande-Espace et Commande-Tabulation sont réservés. Si une touche ne répond pas, essayez un autre raccourci."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ייתכן ש־VoiceOver משתמש בצירוף Control-Option או במקש Caps Lock, שהניווט המהיר משתמש בחצים ובאותיות ושהגישה המלאה מהמקלדת משתמשת במקש הרווח. הצירופים Command-Space ו־Command-Tab שמורים למערכת. אם מקש לא מגיב, כדאי לנסות קיצור אחר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver कंट्रोल-ऑप्शन या कैप्स लॉक का उपयोग कर सकता है। क्विक नैविगेशन तीर और अक्षर कुंजियों का और फ़ुल कीबोर्ड ऐक्सेस स्पेस का उपयोग कर सकता है। कमांड-स्पेस और कमांड-टैब आरक्षित हैं। अगर कोई कुंजी काम न करे, तो दूसरा शॉर्टकट आज़माएँ।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver dapat menggunakan Control-Option atau Caps Lock. Nav Cepat dapat menggunakan tombol panah dan huruf, dan Akses Papan Ketik Penuh dapat menggunakan Spasi. Command-Spasi dan Command-Tab dicadangkan untuk sistem. Jika tombol tidak merespons, coba pintasan lain."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver può usare Ctrl-Opzione o Blocco maiuscole. La navigazione veloce può usare le frecce e le lettere e l’accesso completo da tastiera può usare la barra spaziatrice. Comando-Spazio e Comando-Tabulazione sono riservati. Se un tasto non risponde, prova un’altra abbreviazione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver が Control＋Option または Caps Lock を、クイックナビゲーションが矢印キーや文字キーを、フルキーボードアクセスがスペースバーを使うことがあります。Command＋スペースと Command＋Tab はシステム用です。キーが反応しない場合は、別のショートカットを試してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver는 Control-Option 또는 Caps Lock을, 빠른 탐색은 화살표 키와 문자 키를, 전체 키보드 접근은 스페이스 바를 사용할 수 있습니다. Command-스페이스 바와 Command-Tab은 시스템용으로 예약되어 있습니다. 키가 반응하지 않으면 다른 단축키를 사용해 보세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver kan Control-Option of Caps Lock gebruiken, Snelnavigatie de pijltoetsen en letters en Uitgebreide toetsenbordfuncties de spatiebalk. Command-spatiebalk en Command-Tab zijn gereserveerd. Probeer een andere toetscombinatie als een toets niet reageert."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver może używać klawiszy Control-Option lub Caps Lock, funkcja Quick Nav strzałek i liter, a pełny dostęp z klawiatury spacji. Skróty Command-Spacja i Command-Tab są zarezerwowane. Jeśli klawisz nie działa, spróbuj innego skrótu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O VoiceOver pode usar Control-Option ou Caps Lock, a Navegação Rápida pode usar as setas e as letras e o Acesso Total com Teclado pode usar a barra de espaço. Command-Espaço e Command-Tab são reservados. Se uma tecla não responder, tente outro atalho."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver может использовать Control-Option или Caps Lock, быстрая навигация — стрелки и буквы, а полный клавиатурный доступ — пробел. Сочетания Command-Пробел и Command-Tab зарезервированы. Если клавиша не работает, попробуйте другое сочетание."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver kan använda kontroll-alternativ eller skiftlås, snabbnavigering kan använda piltangenter och bokstäver och Tangentbordstjänster kan använda mellanslag. Kommando-mellanslag och kommando-tabb är reserverade. Prova ett annat kortkommando om en tangent inte fungerar."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver อาจใช้ Control-Option หรือ Caps Lock การนำทางอย่างเร็วอาจใช้ปุ่มลูกศรและตัวอักษร และการควบคุมทั้งหมดโดยใช้แป้นพิมพ์อาจใช้แป้นเว้นวรรค ระบบสงวน Command-แป้นเว้นวรรค และ Command-Tab ไว้ หากกดปุ่มแล้วไม่มีอะไรเกิดขึ้น ให้ลองใช้ปุ่มลัดอื่น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver Kontrol-Option tuşlarını veya Büyük Harf Kilidi’ni, Hızlı Dolaşma ok ve harf tuşlarını, Tam Klavye Erişimi ise Boşluk tuşunu kullanabilir. Komut-Boşluk ve Komut-Tab sisteme ayrılmıştır. Bir tuş yanıt vermiyorsa başka bir kestirme deneyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver може використовувати Control-Option або Caps Lock, швидка навігація — стрілки й літери, а повний клавіатурний доступ — пробіл. Сполучення Command-Пробіл і Command-Tab зарезервовано. Якщо клавіша не діє, спробуйте інше сполучення."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver کنٹرول اور آپشن ایک ساتھ یا کیپس لاک استعمال کر سکتا ہے۔ فوری نیویگیشن تیر اور حروف کی کلیدیں، اور کی بورڈ تک مکمل رسائی اسپیس استعمال کر سکتی ہے۔ کمانڈ-اسپیس اور کمانڈ-ٹیب سسٹم کے لیے مخصوص ہیں۔ اگر کوئی کلید کام نہ کرے تو دوسرا شارٹ کٹ آزمائیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver có thể dùng Control-Option hoặc Caps Lock, Điều hướng nhanh có thể dùng các phím mũi tên và chữ cái, còn Truy cập bàn phím đầy đủ có thể dùng thanh dấu cách. Command-Dấu cách và Command-Tab được dành riêng cho hệ thống. Nếu một phím không phản hồi, hãy thử phím tắt khác."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver 可能会使用 Control-Option 或大写锁定键，快速导览可能会使用箭头键和字母键，全键盘控制可能会使用空格键。Command-空格键和 Command-Tab 是系统保留的快捷键。如果按键没有反应，请尝试其他快捷键。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver 可能會使用 Control-Option 或大寫鎖定鍵，快速導覽可能會使用方向鍵和字母鍵，全面鍵盤操控可能會使用空白鍵。Command-空白鍵和 Command-Tab 是系統保留的快速鍵。如果按鍵沒有反應，請試試其他快速鍵。"
+          }
+        }
+      }
+    },
     "phoneSync.libraryNotLocal" : {
       "comment" : "Shown on an iPhone when syncing is refused because the library is kept in a cloud folder.",
       "extractionState" : "manual",

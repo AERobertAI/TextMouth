@@ -224,6 +224,7 @@ struct PhoneSettingsView: View {
             sliderRow(.defaultSpeed, value: noted($settings.wordsPerMinute))
             sliderRow(.defaultPitch, value: noted($settings.pitchMultiplier))
         case .navigation:
+            NavigationLink(SettingsWording.shortcutsTab) { PhoneShortcutSettings() }
             choiceRow(.textNavigationUnit, value: skipValue(isAudio: false))
             choiceRow(.audioNavigationUnit, value: skipValue(isAudio: true))
             switchRow(.autoPlayAfterNavigation, isOn: noted($settings.autoPlayOnNavigate))
@@ -274,8 +275,13 @@ struct PhoneSettingsView: View {
         case .library:
             if let library { PhoneLibraryViews(library: library) }
         case .titles:
-            Toggle(PhoneSettingsWording.ignoreArticles, isOn: noted($settings.ignoresArticlesWhenSorting))
-            if settings.ignoresArticlesWhenSorting { readableCaption(LeadingArticleWording.languagesNote) }
+            Picker(LeadingArticleWording.pickerLabel, selection: noted($settings.leadingArticles)) {
+                ForEach(LeadingArticles.allCases, id: \.self) { choice in
+                    Text(LeadingArticleWording.name(choice)).tag(choice)
+                }
+            }
+            .accessibilityHint(LeadingArticleWording.pickerHint)
+            readableCaption(LeadingArticleWording.caption(for: settings.leadingArticles))
         case .reading:
             switchRow(.moveVoiceOverToSpokenParagraph, isOn: noted($settings.movesVoiceOverToSpokenParagraph))
             switchRow(.highlightEachWord, isOn: noted($settings.highlightsEachWord))
