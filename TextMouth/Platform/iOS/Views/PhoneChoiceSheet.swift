@@ -12,22 +12,32 @@ extension EnvironmentValues {
 /// when a preset has been renamed or two presets share a name.
 struct PhoneChoiceRow<ID: Hashable>: View {
     let title: String
-    let choices: [PhoneChoice<ID>]
+    let value: String
+    let choices: () -> [PhoneChoice<ID>]
     let selected: ID?
     var spokenValue: String? = nil
+    var waitsForDismissal = false
     let onChoose: (ID) -> Void
 
     @State private var isChoosing = false
-    /// Hold the choice until the sheet has gone. A change may replace
-    /// adjacent controls or open a confirmation alert. Cancel stores nothing.
+    /// Only commands that need the underlying screen (Add Condition and
+    /// Reading) wait. Never leave a setting in a disappearing view's state.
     @State private var pending: ID?
     private enum Focus { case button }
     @AccessibilityFocusState private var focus: Focus?
 
+    /// A tap starts dismissal and delivers the ID in the same action. An
+    /// ordinary edit survives even if the presenter closes immediately too.
+    var list: PhoneChoiceSheet<ID> {
+        PhoneChoiceSheet(title: title, choices: choices(), selected: selected) { id in
+            if waitsForDismissal { pending = .some(id) }
+            else { onChoose(id) }
+        }
+    }
+
     /// Let iOS choose where to start. Choosing, cancelling and swiping the
     /// sheet away all return to this button after its value has updated.
     var body: some View {
-        let value = choices.first { $0.id == selected }?.label ?? ""
         Button {
             isChoosing = true
         } label: {
@@ -43,7 +53,7 @@ struct PhoneChoiceRow<ID: Hashable>: View {
             }
             PhoneListFocus.focus(.button, state: $focus)
         }) {
-            PhoneChoiceSheet(title: title, choices: choices, selected: selected) { pending = .some($0) }
+            list
                 .environment(\.systemFocusOnArrival, true)
                 .accessibilityAction(.escape) { isChoosing = false }
         }

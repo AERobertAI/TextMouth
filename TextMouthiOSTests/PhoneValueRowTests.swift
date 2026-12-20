@@ -18,6 +18,48 @@ import XCTest
 @MainActor
 final class PhoneValueRowTests: XCTestCase {
 
+    /// Use the actual list action without ever delivering onDismiss. Losing
+    /// the presenter must not lose an edit, even when nil means Library Root.
+    func testChoosingWritesBeforeDismissalAndNeverReplaysAnOldSelection() {
+        let folder = UUID()
+        var selected: UUID? = folder
+        var writes = 0
+        let picker = ChoicePicker(
+            "Folder", selection: Binding(get: { selected }, set: { selected = $0; writes += 1 }),
+            choices: LibraryFolderChoices([LibraryFolderChoice(id: folder, path: "Talks")]).options(selected: folder)
+        )
+        let list = picker.phoneRow.list
+        XCTAssertEqual(list.selected, .some(folder))
+        // Another writer selects Root while the list is up. A redraw marks
+        // that value. Choosing the old folder explicitly must still take.
+        selected = nil
+        XCTAssertEqual(picker.phoneRow.list.selected, .some(nil))
+        XCTAssertEqual(writes, 0)
+        list.onChoose(folder)
+        XCTAssertEqual(selected, folder)
+        XCTAssertEqual(writes, 1)
+        picker.phoneRow.list.onChoose(nil)
+        XCTAssertNil(selected)
+        XCTAssertEqual(writes, 2)
+    }
+
+    /// Five closed Folder controls need only their five names. Making the
+    /// sheet should build one list with all choices, including Library Root.
+    func testClosedFolderRowsNeverBuildTheList() {
+        let folders = LibraryFolderChoices([LibraryFolderChoice(id: UUID(), path: "Talks")])
+        var lists = 0
+        let picker = ChoicePicker("Folder", selection: .constant(nil), name: folders.name(of:)) { id in
+            lists += 1
+            return folders.options(selected: id)
+        }
+        for _ in 0..<5 {
+            XCTAssertEqual(picker.phoneRow.value, "Library Root")
+        }
+        XCTAssertEqual(lists, 0)
+        XCTAssertEqual(picker.phoneRow.list.groups.first?.choices.map(\.label), ["Library Root", "Talks"])
+        XCTAssertEqual(lists, 1)
+    }
+
     // MARK: - Fixtures
 
     /// A narrow phone's row, in points: a Form's rows are inset from the

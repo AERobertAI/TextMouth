@@ -486,8 +486,8 @@ extension PhoneSettingsDefaultsTests {
         XCTAssertEqual(books.map(\.label), ["All books", "Books you open or keep"])
     }
 
-    /// Export keeps the chosen format in the sheet, including the two
-    /// different encodings that both write an M4A file.
+    /// Every list entry names its own format, even for the two encodings
+    /// with an M4A extension. AudioEditorUITests checks the exported file.
     func testExportChoicesWriteTheFormatOfferedByTheSession() {
         let formats = AudioExportFormat.available(ffmpeg: nil, builtInMP3: false)
         var stored = AudioExportFormat.m4a
@@ -496,10 +496,15 @@ extension PhoneSettingsDefaultsTests {
             values: formats, named: \.title
         )
         XCTAssertEqual(picker.choices.map(\.label), ["M4A (AAC)", "M4B Audiobook (AAC)", "Apple Lossless (M4A)", "WAV", "AIFF", "CAF"])
+        XCTAssertEqual(picker.choices.map(\.id), formats)
+        #if os(iOS)
+        // Exercise the same action as a tap, including its write timing.
         for choice in picker.choices {
-            picker.selection.wrappedValue = choice.id
+            picker.phoneRow.list.onChoose(choice.id)
+            XCTAssertEqual(stored, choice.id)
             XCTAssertEqual(stored.title, choice.label)
         }
+        #endif
         XCTAssertEqual(AudioExportFormat.available(ffmpeg: nil, builtInMP3: true), formats + [.mp3])
     }
 

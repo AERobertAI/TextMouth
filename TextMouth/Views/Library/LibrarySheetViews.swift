@@ -502,7 +502,7 @@ struct BookRereadPopUp<Model: BookRereadChoosing>: View {
     }
 
     var body: some View {
-        ChoicePicker(label, selection: selection, values: model.items, named: model.name(of:))
+        ChoicePicker(label, selection: selection, values: model.items, asksForConfirmation: true, named: model.name(of:))
             .pickerStyle(.menu)
             // The label is spoken from the control itself: a pop-up button takes
             // no label from the picker's title.

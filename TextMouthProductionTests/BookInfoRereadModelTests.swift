@@ -129,19 +129,54 @@ final class BookInfoRereadModelTests: XCTestCase {
         ))
     }
 
-    /// A local page with a source record exercises both Book Information
-    /// lists. Only confirmation changes Reading. Scheduling never fetches.
-    func testWebChoicesKeepReadingAndReloadIndependent() async throws {
+    /// A cached page with a source record, requiring no network access.
+    private func webBook() throws -> Book {
         let packageName = "Reports-\(UUID().uuidString).tmb"
         let package = TextMouthPaths.tmbPath(folderPath: folderPath, tmbName: packageName)
         try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
         let file = package.appendingPathComponent("Reports.html")
         try "<html><body><p>Committee reports and minutes.</p></body></html>".write(to: file, atomically: true, encoding: .utf8)
         let address = try XCTUnwrap(URL(string: "https://example.invalid/reports"))
-        let book = try cache(Book(
+        return try cache(Book(
             title: "Reports", format: .html, filePath: file.path, md5Hash: UUID().uuidString, folderPath: folderPath,
             tmbDirectoryName: packageName, cacheFormatVersion: "3.0.3", webSource: WebSource(address: address)
         ))
+    }
+
+    #if os(iOS)
+    /// Simulate a second device changing both values with the lists up.
+    /// Choosing the old value explicitly must still apply (or ask first).
+    func testWebChoicesFollowTheLibraryWhileOpen() async throws {
+        let book = try webBook()
+        let library = makeLibrary(with: [book])
+        let reading = HTMLReadingChoiceModel(book: book, library: library)
+        let reload = WebReloadModel(book: book, library: library)
+        library.updateBook(id: book.id) { changed in
+            changed.htmlReading = .article
+            changed.webSource?.reloadHours = 6
+            changed.webSource?.failedReloads = 2
+        }
+        XCTAssertEqual(reading.selection, .article)
+        XCTAssertEqual(reload.source?.reloadHours, 6)
+        // Leaving the new value alone must keep its failure count.
+        // Returning to the opening value is an edit.
+        let otherList = WebReloadModel(book: book, library: library)
+        otherList.setReloadChoice(.every6Hours)
+        XCTAssertEqual(library.bookByID(book.id)?.webSource?.failedReloads, 2)
+        reload.setReloadChoice(.onlyWhenAsked)
+        let source = try XCTUnwrap(library.bookByID(book.id)?.webSource)
+        XCTAssertNil(source.reloadHours)
+        XCTAssertNil(source.failedReloads)
+        await reading.choose(.wholePage)
+        XCTAssertEqual(reading.pending?.option, .wholePage)
+        reading.cancel()
+        XCTAssertEqual(library.bookByID(book.id)?.standingHTMLReading, .article)
+    }
+    #endif
+
+    /// Only confirmation changes Reading. Scheduling never fetches.
+    func testWebChoicesKeepReadingAndReloadIndependent() async throws {
+        let book = try webBook()
         let library = makeLibrary(with: [book])
         let reading = HTMLReadingChoiceModel(book: book, library: library)
         XCTAssertEqual(reading.items.map(reading.name(of:)), ["Article only", "Whole page"])
@@ -154,7 +189,7 @@ final class BookInfoRereadModelTests: XCTestCase {
         let choice = try XCTUnwrap(reading.pending?.option)
         _ = await heard { await reading.confirm(choice) }
         XCTAssertEqual(reading.selection, .article)
-        XCTAssertEqual(try BookInfo.load(from: package).metadata.htmlReading, .article)
+        XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.htmlReading, .article)
 
         let reload = WebReloadModel(book: book, library: library)
         XCTAssertEqual(WebReloadChoice.allCases.map(\.hours), [nil, 1, 6, 12, 24, 168])
