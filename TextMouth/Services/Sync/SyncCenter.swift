@@ -415,6 +415,12 @@ struct SyncCenterEnvironment {
         requestRun(reason)
     }
 
+    /// Reserve time for the feed fetch itself. The feed waiter has its
+    /// own five-second deadline because file coordination can overrun.
+    nonisolated static func readLimits(for reason: SyncReason) -> SyncReadLimits {
+        reason == .feedRefresh ? SyncReadLimits(perFile: .seconds(1), perMoment: .seconds(2)) : SyncReadLimits()
+    }
+
     /// A suspended phone can wake for a scheduled check without an
     /// activation. Read the other devices' receipts silently. Launch has
     /// its own exchange, unless that exchange ran before the feeds loaded.
@@ -756,8 +762,9 @@ struct SyncCenterEnvironment {
         do {
             let result = try await access.withFolder { root -> SyncExchangeResult in
                 let folder = SyncFolder(root: root, access: access)
-                _ = try await folder.readStore(expecting: storeID, within: .seconds(30))
-                return try await engine.exchange(in: folder, readsOthers: true)
+                let limits = Self.readLimits(for: reason)
+                _ = try await folder.readStore(expecting: storeID, within: limits.perFile)
+                return try await engine.exchange(in: folder, readsOthers: true, limits: limits)
             }
             guard self.engine === engine else { return }
             announcement = try await finish(result, reason: reason, engine: engine, host: host)
@@ -858,7 +865,8 @@ struct SyncCenterEnvironment {
         SyncActivity.setWasAsked(reason == .syncNow)
         host.syncDidApply(keptBookIDs: keptBookIDs, mayDownload: mayDownload(asked: reason == .syncNow))
         if status.problem == nil { status.lastSynced = environment.now() }
-        startBackup()
+        // A feed check is not time granted for a book backup.
+        if reason != .feedRefresh { startBackup() }
 
         let line = SyncStatusLine.text(for: status, isPhone: environment.isPhone, time: Self.timeOfDay)
         guard status.problem == nil, status.pendingChanges == 0 else { return line }
