@@ -4,15 +4,16 @@ import TextMouthExport
 import UniformTypeIdentifiers
 
 /// The iPhone's Export sheet (FR31): the Mac's Export dialog rebuilt for the
-/// phone over the same `BookExportModel`, in the Mac's words, for one book (a
-/// folder's books come in a later phase).
+/// phone over the same `BookExportModel`, in the Mac's words, for a book,
+/// a folder or the checked books.
 ///
 /// VoiceOver's order: the title; Cancel (or Stop while an export runs, or
 /// Close once one has ended) and Export (Share… while the choice is Share), in the bar; the Share or save row (FR72);
 /// "What to export", a
 /// heading, then a switch for each kind, each followed, while it is on, by its
 /// Convert to row and its options; the folder row; while an export runs, its
-/// progress; and what the last export did. Focus lands on the first kind
+/// progress; and what the last export did. Edit Mode leaves arrival to iOS.
+/// Otherwise focus lands on the first kind
 /// 0.35 seconds after the books are listed, as the Mac's dialog starts on its
 /// first checkbox, and returns to the row that opened a choice sheet or the
 /// folder picker when it closes. Focus on a row of the progress that goes as
@@ -122,6 +123,8 @@ struct PhoneExportSheet: View {
     @Environment(\.dismiss) private var dismiss
     /// Where VoiceOver's focus is asked to go.
     @AccessibilityFocusState private var focus: Focus?
+    /// Edit Mode leaves arrival to iOS, including in the choice sheets.
+    @Environment(\.systemFocusOnArrival) private var systemFocus
     /// Whether the system's folder picker shows.
     @State private var isPickingFolder = false
     /// Whether the Share or save choices show (FR72).
@@ -152,13 +155,16 @@ struct PhoneExportSheet: View {
         library: LibraryViewModel,
         beginHold: @escaping @MainActor (_ name: String) -> (@MainActor () -> Void),
         defaults: UserDefaults = TextMouthRuntime.current.preferences,
-        session: PhoneExportSession = .shared
+        session: PhoneExportSession = .shared,
+        checkSelection: BookExportModel.SelectionCheck? = nil
     ) {
         self.defaults = defaults
         self.session = session
         // Made once, when the sheet first appears: the kept folder's bookmark is resolved on the main thread, which
         // every redraw of the screen behind the sheet would otherwise do again.
-        _model = StateObject(wrappedValue: Self.makeModel(books: books, library: library, beginHold: beginHold, defaults: defaults))
+        _model = StateObject(wrappedValue: Self.makeModel(
+            books: books, library: library, beginHold: beginHold, defaults: defaults, checkSelection: checkSelection
+        ))
     }
 
     /// The model exporting `books`, starting with the folder kept, or the one a debug launch names.
@@ -166,7 +172,8 @@ struct PhoneExportSheet: View {
         books: [Book],
         library: LibraryViewModel,
         beginHold: @escaping @MainActor (_ name: String) -> (@MainActor () -> Void),
-        defaults: UserDefaults
+        defaults: UserDefaults,
+        checkSelection: BookExportModel.SelectionCheck?
     ) -> BookExportModel {
         let folder = startingFolder(in: defaults)
         return BookExportModel(
@@ -189,7 +196,8 @@ struct PhoneExportSheet: View {
                     letGoOfFolder()
                 }
             },
-            sharing: BookExportSharing(preferences: defaults, staging: .live)
+            sharing: BookExportSharing(preferences: defaults, staging: .live),
+            checkSelection: checkSelection
         )
     }
 
@@ -623,11 +631,10 @@ struct PhoneExportSheet: View {
 
     // MARK: - Focus
 
-    /// Lists the books, then puts VoiceOver's focus on the first kind 0.35
-    /// seconds later, as the Mac's dialog starts on its first checkbox.
+    /// List the books. Outside Edit Mode, follow the Mac's first checkbox.
     private func arrive() async {
         await model.load()
-        guard let first = model.choices.first?.kind else { return }
+        guard !systemFocus, let first = model.choices.first?.kind else { return }
         try? await Task.sleep(for: .seconds(PhoneFocusPolicy.screenChangedDelay))
         guard !Task.isCancelled else { return }
         focus = .kind(first)
