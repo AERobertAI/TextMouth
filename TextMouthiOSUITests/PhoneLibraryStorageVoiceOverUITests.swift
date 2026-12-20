@@ -121,7 +121,7 @@ final class PhoneLibraryStorageVoiceOverUITests: TextMouthUITestCase {
             question.buttons[StorageScreen.deleteAnswer], called: StorageScreen.deleteAnswer, until: { !question.exists },
             leavesVoiceOverOn: StorageScreen.scan, record: record
         )
-        // The question's own words never say "Deleted" with a capital.
+        // Only the outcome says the book moved to Recently Deleted.
         XCTAssertTrue(heard.contains { $0.contains("to Recently Deleted") }, "What was deleted was not heard: \(heard)")
         let finder = app.navigationBars[StorageScreen.finder]
         try press(

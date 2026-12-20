@@ -103,3 +103,28 @@ enum RecentlyDeletedWording {
         InterfaceText.line("recent.recovered", "Recovered “\(title)” in \(folder).")
     }
 }
+
+extension RecentlyDeletedWording {
+    /// The Mac's destructive button, available only inside the list.
+    static var erase: String { RemovalMode.deletePermanently.buttonTitle() }
+
+    /// One element for touch, braille and speech. A damaged entry has
+    /// neither a trustworthy name nor a deadline.
+    static func row(_ entry: RecentlyDeleted.Entry, at date: Date) -> String {
+        var fields: [String] = []
+        if let record = entry.record {
+            fields += [record.book.title, record.book.author, timeLeft(record.daysLeft(at: date))]
+        } else {
+            fields.append(damaged)
+        }
+        fields.append(StorageWording.size(entry.bytes))
+        return fields.filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    /// Name the exact book or count. A permanent deletion here is local.
+    static func eraseWarning(_ entries: [RecentlyDeleted.Entry]) -> String {
+        let title = entries.count == 1 ? entries.first?.record?.book.title ?? damaged : nil
+        let wording = RemovalWording(.deletePermanently, count: entries.count, title: title)
+        return wording.subject + "\n" + finalWarning
+    }
+}

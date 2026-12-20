@@ -821,3 +821,55 @@ extension PhoneLibraryEditTests {
         XCTAssertTrue(try store.entries().isEmpty)
     }
 }
+
+extension PhoneLibraryEditTests {
+    /// Changing the preference affects later removals only. Check the
+    /// spoken order and count, including the indefinite choice and damage.
+    func testRecentlyDeletedRowsAndPreference() throws {
+        let defaults = makeSandboxedPreferences("removed-books")
+        XCTAssertEqual(BookRetention.read(defaults), .month)
+        XCTAssertEqual(BookRetention.allCases.map(RecentlyDeletedWording.duration),
+                       ["7 days", "30 days", "90 days", "Until I Delete Them"])
+        let (store, book, folder) = try removalFixture()
+        let now = Date()
+        let id = try store.put(book, folderID: folder.id, retention: BookRetention.read(defaults), now: now)
+        try store.commit(id)
+        defaults.set(0, forKey: BookRetention.key)
+        XCTAssertEqual(BookRetention.read(defaults), .indefinitely)
+        let entry = try XCTUnwrap(store.entries().first)
+        let day = now.addingTimeInterval(29 * 86_400)
+        XCTAssertEqual(RecentlyDeletedWording.row(entry, at: day),
+                       "Venice, Odile Halvorsen, 1 day left, \(StorageWording.size(entry.bytes))")
+        XCTAssertEqual(RecentlyDeletedWording.eraseWarning([entry]), "“Venice”\nThis cannot be undone.")
+        XCTAssertTrue(PhoneRowWording.removalMessage(syncIsOn: true, retention: .indefinitely)
+            .contains("until you recover or permanently delete them"))
+        let damaged = RecentlyDeleted.Entry(id: UUID(), record: nil, bytes: 10)
+        XCTAssertTrue(RecentlyDeletedWording.row(damaged, at: now).hasPrefix("Damaged Book, "))
+        XCTAssertEqual(RecentlyDeletedWording.eraseWarning([entry, damaged]), "2 books\nThis cannot be undone.")
+    }
+
+    /// Delete All confirms the copies in view, not a moving target. Even
+    /// with confirmation disabled for Remove, no other command erases them.
+    func testPermanentDeleteAppliesOnlyToConfirmedEntries() throws {
+        let (store, book, folder) = try removalFixture(current: true)
+        let host = PhoneLibraryFixture.model(books: [book], folders: [folder])
+        let bin = RecentlyDeletedBooks()
+        host.recentlyDeleted = bin
+        let removed = DuplicateRemoval.remove([book.id], from: host)
+        XCTAssertTrue(removed.succeeded)
+        XCTAssertEqual(removed.message, "Moved “Venice” to Recently Deleted.")
+        let asked = try store.entries()
+        var another = PhoneLibraryFixture.book("Maps")
+        another.tmbDirectoryName = "Maps.tmb"
+        another.filePath = another.tmbDirectory.appendingPathComponent("text.txt").path
+        try FileManager.default.createDirectory(at: another.tmbDirectory, withIntermediateDirectories: false)
+        host.library.books.append(another)
+        host.removeBooksAndDelete([another])
+        XCTAssertEqual(try store.entries().count, 2)
+        XCTAssertEqual(bin.eraseConfirmed(asked), ["Deleted “Venice” permanently."])
+        let left = try store.entries()
+        XCTAssertEqual(left.map(\.record?.book.id), [another.id])
+        XCTAssertEqual(host.recoverBooks(left), ["Recovered “Maps” in Library."])
+        XCTAssertEqual(host.library.books.first?.id, another.id)
+    }
+}

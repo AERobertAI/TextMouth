@@ -166,6 +166,29 @@ final class PhoneLibraryStorageUITests: TextMouthUITestCase {
         try swipeThroughSettings(of: app) { oneBook.exists }
         XCTAssertTrue(oneBook.exists, "Deleting one copy did not leave the other in the library:\n\(app.debugDescription)")
 
+        // The copy is still recoverable. Even the bulk action must ask,
+        // and cancelling it must leave the book ready to restore.
+        let deleted = app.navigationBars["Recently Deleted"]
+        try pressInSettings("Recently Deleted", until: deleted, in: app)
+        let menu = app.buttons["More"]
+        let eraseAll = app.buttons["Delete All Permanently…"]
+        tap(menu, until: eraseAll, in: app, what: "More")
+        let finalQuestion = app.alerts["Delete Permanently?"]
+        tap(eraseAll, until: finalQuestion, in: app, what: "Delete All Permanently")
+        assertOffersCancel(and: "Delete Permanently", in: finalQuestion)
+        finalQuestion.buttons["Cancel"].tap()
+        XCTAssertTrue(finalQuestion.waitForNonExistence(timeout: Self.patience))
+        let recover = app.buttons["Recover All"]
+        tap(menu, until: recover, in: app, what: "More")
+        tap(recover, until: app.staticTexts["No recently deleted books."], in: app, what: "Recover All")
+        app.buttons["Close"].tap()
+        XCTAssertTrue(deleted.waitForNonExistence(timeout: Self.patience))
+        let restored = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == %@ AND value == %@", "Books", "2")
+        ).firstMatch
+        try swipeThroughSettings(of: app) { restored.exists }
+        XCTAssertTrue(restored.exists, "The copy did not return to the library")
+
         let redo = app.alerts[StorageScreen.redoQuestion]
         try pressInSettings(StorageScreen.redoExtraction, until: redo, in: app)
         assertOffersCancel(and: StorageScreen.redoAnswer, in: redo)

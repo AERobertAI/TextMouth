@@ -15,6 +15,8 @@ enum PhoneLibraryFocus: Hashable, Sendable {
     case libraryView
     /// The Reading List Options row, at the Reading List (FR88).
     case readingListOptions
+    /// The final row, while any removed books remain.
+    case recentlyDeleted
     /// Settings, Folder Settings or Feed Settings in the bottom bar.
     case settings
     /// New Folder, in the bottom bar.
@@ -226,6 +228,13 @@ struct PhoneLibraryView: View {
                     // grow.
                     // With a Sync Now action for VoiceOver once sync is on (FR43).
                     PhoneLibrarySummaryText(summary: summary, library: library)
+                }
+                if !isFolderScreen, !rows.isSearching, bar == nil, let bin = library.recentlyDeleted {
+                    PhoneRecentlyDeletedButton(bin: bin, alwaysShown: false) {
+                        open(.recentlyDeleted, from: .recentlyDeleted)
+                    }
+                    .accessibilityFocused($focus, equals: .recentlyDeleted)
+                    .id(PhoneLibraryFocus.recentlyDeleted)
                 }
             }
             .onAppear {
@@ -636,6 +645,8 @@ struct PhoneLibraryView: View {
                 selected: PhoneLibraryChoices.currentSortChoice(at: offer.location, sort: offer.sort),
                 onChoose: { chooseSort($0, offered: offer) }
             )
+        case .recentlyDeleted:
+            if let bin = library.recentlyDeleted { PhoneRecentlyDeleted(library: library, bin: bin) }
         case .readingListOptions:
             // Each choice is saved as it is made; Done closes the sheet.
             PhoneReadingListOptionsSheet(library: library)
@@ -738,6 +749,7 @@ struct PhoneLibraryView: View {
         } else if let opener = sheetOpener {
             let before = rowsWhenSheetOpened
             DispatchQueue.main.async {
+                if opener == .recentlyDeleted, library.recentlyDeleted?.entries.isEmpty == true { return }
                 guard case .row(let row) = opener else {
                     requestFocus(opener)
                     return

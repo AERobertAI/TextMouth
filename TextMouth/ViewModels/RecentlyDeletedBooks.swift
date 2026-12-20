@@ -131,3 +131,23 @@ extension LibraryViewModel {
         return reports
     }
 }
+
+extension RecentlyDeletedBooks {
+    /// The UI has one way to erase by hand, after explicit confirmation.
+    /// A damaged receipt is not required to release its occupied space.
+    func eraseConfirmed(_ copies: [RecentlyDeleted.Entry]) -> [String] {
+        var removed: [String] = []
+        var failures: [String] = []
+        for copy in copies {
+            let title = copy.record?.book.title ?? RecentlyDeletedWording.damaged
+            do {
+                try store.erase(copy.id)
+                removed.append(title)
+            } catch { failures.append("\(title): \(error.localizedDescription)") }
+        }
+        refresh()
+        guard !removed.isEmpty else { return failures }
+        let wording = RemovalWording(.deletePermanently, count: removed.count, title: removed.first)
+        return [wording.completionMessage] + failures
+    }
+}
