@@ -14,7 +14,7 @@ extension FeedCenter {
     /// have loaded: before then the store holds none, which must never read
     /// as every feed removed (`SyncLibraryHost.syncFeeds`).
     var syncFeeds: [Feed]? {
-        store.canSyncRecords ? store.feeds : nil
+        store.feedsForSync
     }
 
     /// Carries out what a merge does to the feeds: adds a record for each feed
@@ -40,6 +40,10 @@ extension FeedCenter {
             failed.insert(feed.id)
         }
         for feedID in application.feedsToRemove {
+            if store.isRemoving(feedID) {
+                failed.insert(feedID)
+                continue
+            }
             // A feed a person changed since the merge was made waits: their change may bring it back.
             if let start = application.startFeeds[feedID], let current = store.record(of: feedID)?.feed,
                SyncFeedValues.values(of: [current]) != SyncFeedValues.values(of: [start]) {
@@ -67,6 +71,7 @@ extension FeedCenter {
     ///   subscribed here since the merge was made: the next merge leaves the
     ///   copy out, as it leaves out any copy of a feed this device has.
     private func addSyncedFeed(_ feed: Feed) -> Bool {
+        guard !store.isRemoving(feed.id) else { return false }
         guard store.record(of: feed.id) == nil else { return true }
         let address = FeedAddress.comparisonKey(feed.feedURL)
         guard !store.feeds.contains(where: { FeedAddress.comparisonKey($0.feedURL) == address }) else { return false }

@@ -173,7 +173,9 @@ extension LibraryViewModel {
             // Closing the reader can advance the place we are keeping.
             guard let book = bookByID(original.id) else { continue }
             do {
-                try takePackage(book, pending: &pending)
+                try SyncCenter.shared.removing(book.id, from: self) {
+                    try takePackage(book, pending: &pending)
+                }
                 removeDeletedBook(book)
             } catch {
                 failures.append("\(book.title): \(error.localizedDescription)")

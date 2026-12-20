@@ -30,6 +30,50 @@ final class SyncFeedTests: XCTestCase {
         SyncMerge.apply(Fixtures.registers(entries), to: library, feeds: feeds, voices: nil)
     }
 
+    /// A record-shaped directory must never be removed recursively. The
+    /// listener can retry after fixing it. Until then this feed still
+    /// projects as present, with Unsubscribe kept separate (B128).
+    @MainActor
+    func testFeedDeletionReachesSyncOnlyAfterTheRecordGoes() async throws {
+        let root = try makeSandboxDirectory("sync-feed-unlink")
+        let folder = root.appendingPathComponent("Feeds", isDirectory: true)
+        let failures = PersistenceFailureCenter()
+        let store = FeedStore(location: .folder(folder), failureCenter: failures)
+        await store.load()
+        let subscription = feed(folderID: UUID())
+        let id = subscription.id
+        store.add(FeedRecord(feed: subscription))
+        store.update(id) { $0.feed.unsubscribedDate = Date() }
+        await store.flush()
+        let file = FeedPaths.recordFile(of: id, in: folder)
+        let original = try Data(contentsOf: file)
+        XCTAssertEqual(store.feedsForSync?.first?.isSubscribed, false)
+        let before = SyncProjection.of(Library(), contents: [:], feeds: store.feedsForSync)
+
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+        let sentinel = file.appendingPathComponent("keep")
+        try original.write(to: sentinel)
+        store.remove(id)
+        XCTAssertEqual(store.feedsForSync?.map(\.id), [id], "still on the queue")
+        await store.flush()
+        XCTAssertEqual(store.unsavedFeedIDs, [id])
+        XCTAssertNotNil(store.removalProblem(id))
+        let waiting = SyncProjection.of(Library(), contents: [:], feeds: store.feedsForSync)
+        XCTAssertTrue(SyncMerge.changes(from: before, to: waiting, atLaunch: false).isEmpty)
+        XCTAssertEqual(try Data(contentsOf: sentinel), original)
+
+        try FileManager.default.removeItem(at: file)
+        try original.write(to: file)
+        failures.retry(.feedRecords)
+        await store.flush()
+        XCTAssertTrue(store.unsavedFeedIDs.isEmpty)
+        XCTAssertNil(store.removalProblem(id))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        let after = SyncProjection.of(Library(), contents: [:], feeds: store.feedsForSync)
+        XCTAssertEqual(SyncMerge.changes(from: before, to: after, atLaunch: false)[.feed(id, .presence)], .null)
+    }
+
     // MARK: Keys
 
     /// A feed's key reads back from its text, and a field this TextMouth doesn't know names no key.

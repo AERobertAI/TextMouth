@@ -474,6 +474,64 @@ extension SyncMergePropertyTests {
         }
     }
 
+    /// Vary delivery order, a third writer and the cut after the outbox
+    /// write. Only the removed ID may disappear. A later edit of its
+    /// neighbour and a deliberate move must survive on every device.
+    func testRemovalHistories() async throws {
+        for schedule in 0..<8 {
+            let root = try makeSandboxDirectory("sync-removal-\(schedule)")
+            let shelf = BookFolder(name: "May"), other = BookFolder(name: "June")
+            let gone = SyncTestFixtures.book(folderPath: shelf.fullPath)
+            let kept = SyncTestFixtures.book(folderPath: shelf.fullPath)
+            let initial = Library(books: [gone, kept], folders: [shelf, other])
+            var mac = try SyncHistory.Device(1, root: root, library: initial, time: 100)
+            var phone = try SyncHistory.Device(2, root: root, library: Library(), time: 100)
+            var third = schedule & 1 == 0 ? nil : try SyncHistory.Device(3, root: root, library: Library(), time: 100)
+            try await mac.record()
+            for row in initial.books {
+                try await mac.engine.recordContent(SyncTestFixtures.content(of: row), for: row.id)
+            }
+            try await phone.receive(mac.entries, time: 200)
+            try await third?.receive(mac.entries, time: 200)
+            let scan = await phone.engine.beginBackup()
+            try mac.files.removing(gone.id, at: Date(timeIntervalSince1970: 300)) {}
+            mac.library.removeBook(id: gone.id)
+            try mac.reopen(400)
+            if schedule & 2 != 0 {
+                await mac.engine.setStopAfter { if $0 == .outboxWrite { throw SyncHistory.Quit.now } }
+            }
+            do {
+                try await mac.engine.record(library: mac.library, removalIDs: mac.files.removalIDs())
+            } catch SyncHistory.Quit.now {
+                try mac.reopen(401)
+                try await mac.engine.record(library: mac.library, removalIDs: mac.files.removalIDs())
+            }
+            try phone.reopen(500)
+            try await phone.record()
+            try phone.library.removeFolderThrowing(id: shelf.id)
+            phone.library.edit(kept.id) { $0.folderPath = other.fullPath }
+            try await phone.record()
+            let changed = SyncTestFixtures.content(of: gone, manifest: "m2")
+            let sent = try await phone.engine.recordContent(changed, for: gone.id, replacing: "m1", scanned: scan)
+            XCTAssertTrue(sent, "schedule \(schedule)")
+            mac.library.edit(kept.id) { $0.title = "Corrected" }
+            try await mac.record()
+            try await third?.receive(schedule & 4 == 0 ? phone.entries : mac.entries, time: 550)
+            for _ in 0..<2 {
+                let first = schedule & 4 == 0 ? phone.entries + mac.entries : mac.entries + phone.entries
+                let entries = first + (third?.entries ?? [])
+                try await mac.receive(entries, time: 600)
+                try await phone.receive(entries, time: 600)
+                try await third?.receive(entries, time: 600)
+            }
+            for library in [mac.library, phone.library, third?.library].compactMap({ $0 }) {
+                XCTAssertEqual(library.books.map(\.id), [kept.id], "schedule \(schedule)")
+                XCTAssertEqual(library.books.first?.folderPath, other.fullPath, "schedule \(schedule)")
+                XCTAssertEqual(library.books.first?.title, "Corrected", "schedule \(schedule)")
+            }
+        }
+    }
+
     /// Each probe is already a single event, so it needs no shrinking.
     func testPartialDeliveryAndRecoveryHistories() async throws {
         for seed in UInt64(98111)..<98115 {

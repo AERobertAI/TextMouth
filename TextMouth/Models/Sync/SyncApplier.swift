@@ -26,9 +26,11 @@ extension SyncMerge {
     ///   package: its `filePath` and `tmbDirectoryName` are empty, for the
     ///   host to fill when it makes the placeholder.
     static func apply(
-        _ winners: SyncRegisters, to library: Library, feeds: [Feed]? = nil, voices: Set<String>?, held: [UUID: SyncContent] = [:]
+        _ winners: SyncRegisters, to library: Library, feeds: [Feed]? = nil, voices: Set<String>?,
+        held: [UUID: SyncContent] = [:], awaitingConfirmation: Set<UUID> = []
     ) -> SyncApplication {
         var applier = SyncApplier(entries: winners.entries, source: library, feeds: feeds, voices: voices, held: held)
+        applier.awaitingConfirmation = awaitingConfirmation
         return applier.run()
     }
 }
@@ -46,6 +48,9 @@ private struct SyncApplier {
     /// The library as it is being made.
     var library: Library
     var plan: SyncFolderPlan
+    /// Exclude held removals before selecting placeholders and scheduled
+    /// web books, including returns from Recently Deleted. No key lands.
+    var awaitingConfirmation: Set<UUID> = []
     var booksToAdd: [SyncNewBook] = []
     var booksToRemove: [UUID] = []
     var movesPackages = false
@@ -318,7 +323,7 @@ private struct SyncApplier {
         var candidates: [(new: SyncNewBook, keys: Set<SyncKey>, records: [SyncKey: JSONValue])] = []
         // The books reloaded from the web on a schedule, which come without files (FR69).
         var webCandidates: [(book: Book, keys: Set<SyncKey>, records: [SyncKey: JSONValue])] = []
-        for (id, group) in entriesOfBook where !known.contains(id) {
+        for (id, group) in entriesOfBook where !known.contains(id) && !awaitingConfirmation.contains(id) {
             guard let presence = group[.book(id, .presence)], presence.value != .null || !isRemoved(id) else { continue }
             if let source = scheduledSource(in: group, of: id) {
                 // Its files are in no backup, or no longer follow it: this device fetches the address itself.

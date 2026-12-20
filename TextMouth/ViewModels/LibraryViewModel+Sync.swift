@@ -264,6 +264,11 @@ extension LibraryViewModel: SyncLibraryHost {
     /// growing set is needed here. Followed from when the feed engine
     /// starts with this library.
     func followFeedsForSync() {
+        // The row leaves the screen before its record leaves disk.
+        // Only the latter makes a removal available to the recorder.
+        feeds.store.removalSaved
+            .sink { SyncCenter.shared.libraryDidChange() }
+            .store(in: &cancellables)
         feeds.store.$records
             .map { records in
                 (SyncFeedValues.values(of: records.values.map(\.feed)), records.mapValues { $0.feed.seenItemDigests?.count ?? 0 })
@@ -395,12 +400,12 @@ extension LibraryViewModel: SyncLibraryHost {
             }
             // The way a person's removal goes, for each kind of book: a feed
             // item's is its Delete Download, and the feed's own state agrees.
-            if !removeBooksAndDeleteReturningOutcome([book]).succeeded {
+            if !removeBooksAndDeleteReturningOutcome([book], fromSync: true).succeeded {
                 failed.insert(id)
                 DiagnosticLog.event(.storage, "SYNC_MERGE: book \(id.uuidString.prefix(8)) could not be removed") // l10n: no (debug log, English)
             }
         }
-        if !phoneBooks.isEmpty, !removeBooksAndDeleteReturningOutcome(phoneBooks).succeeded {
+        if !phoneBooks.isEmpty, !removeBooksAndDeleteReturningOutcome(phoneBooks, fromSync: true).succeeded {
             // A partial result still acknowledges every row that left.
             failed.formUnion(phoneBooks.lazy.map(\.id).filter { self.bookByID($0) != nil })
         }
