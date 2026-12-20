@@ -70,6 +70,30 @@ final class PhoneLibraryRows: ObservableObject {
     /// What the search field holds; empty when not searching. Published, so
     /// the rows that step aside while searching follow it.
     @Published private(set) var searchText = ""
+
+    /// Nil outside Edit Mode. The checks belong to this screen, never to
+    /// the library or to the folder another screen pushes over this one.
+    @Published var editSelection: Set<UUID>?
+
+    /// The actual book rows, including a feed folder's downloads in its
+    /// own order. Continue and undownloaded items never count as books.
+    var listedBookIDs: [UUID] {
+        rowIDs.compactMap { row -> UUID? in
+            guard case .book(let id) = row else { return nil }
+            return id
+        }
+    }
+
+    /// Compute the bar once per render, outside the row loop.
+    var editBar: PhoneLibraryEdit? {
+        guard let editSelection else { return nil }
+        let books = listedBookIDs.compactMap { library.bookByID($0) }
+        return PhoneLibraryEdit(
+            books: books, checked: editSelection, inList: Set(library.readingList.bookIDs),
+            atReadingList: !isSearching && location.keepsItsOwnOrder
+        )
+    }
+
     /// How many books and folders the search found, for what is said once
     /// typing stops.
     private(set) var searchCounts = (books: 0, folders: 0)
@@ -227,6 +251,8 @@ final class PhoneLibraryRows: ObservableObject {
 
     /// Shows `location`, as when the view or the sort changes.
     func show(_ location: LibraryLocation) {
+        // A different view starts unchecked. A sort keeps the same location.
+        if self.location != location, editSelection != nil { editSelection = [] }
         self.location = location
         rebuild()
     }
@@ -500,6 +526,11 @@ final class PhoneLibraryRows: ObservableObject {
         let built = sections(of: contents)
         if built != sections {
             sections = built
+            // A filtered-out or moved book must never come back checked.
+            if let editSelection {
+                let remaining = editSelection.intersection(listedBookIDs)
+                if remaining != editSelection { self.editSelection = remaining }
+            }
         }
         let newSummary = summary(of: contents)
         if newSummary != summary {

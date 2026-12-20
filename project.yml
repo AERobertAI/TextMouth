@@ -1786,6 +1786,7 @@ targets:
       - TextMouthProductionTests/PhoneImportWordingTests.swift
       - TextMouthProductionTests/PhoneLaunchRequestTests.swift
       - TextMouthProductionTests/PhoneLibraryChoicesTests.swift
+      - TextMouthProductionTests/PhoneLibraryEditTests.swift
       - TextMouthProductionTests/PhoneLibraryOfferTests.swift
       - TextMouthProductionTests/PhoneLibraryRowsTests.swift
       - TextMouthProductionTests/PhoneLibrarySearchTests.swift
