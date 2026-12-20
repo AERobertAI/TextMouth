@@ -237,18 +237,20 @@ def pinned_counts(app, test):
                    "Review what confines each change and update pinnedCounts with the code")
 
 
-def check(root):
-    """Read each Swift file once, sharing the same snapshot among all rules."""
+class MissingFixture(Exception):
+    """An older commit may have no Swift file defining one of the rules."""
+
+
+def check_sources(read_folder):
+    """Run the same rules on a working tree or the sources of a Git commit."""
     cache = {}
 
-    def sources(folder, minimum=1):
+    def sources(folder, minimum=0):
         """Keep fixture paths inside the repository and reject incomplete scans."""
         if not re.fullmatch(r"TextMouth\w*", folder):
             raise ValueError(f"unexpected source folder {folder!r}")
         if folder not in cache:
-            base = root / folder
-            cache[folder] = {path.relative_to(base).as_posix(): path.read_text(encoding="utf-8")
-                             for path in sorted(base.rglob("*.swift"))}
+            cache[folder] = read_folder(folder)
         if len(cache[folder]) < minimum:
             raise ValueError(f"restore {folder}, expected at least {minimum} Swift files")
         return cache[folder]
@@ -271,8 +273,26 @@ def check(root):
         yield from import_answers(app, tests[fixture])
         folder, fixture = CONCURRENCY.split("/")
         yield from pinned_counts(app, sources(folder)[fixture])
-    except (KeyError, OSError, SyntaxError, TypeError, ValueError, re.error) as error:
+    except KeyError as error:
+        # Only the fixture lookups above require a key. Missing app files
+        # are rule breaches, as are malformed fixtures and incomplete scans.
+        raise MissingFixture(f"{folder}/{fixture}") from error
+    except (OSError, SyntaxError, TypeError, ValueError, re.error) as error:
         yield f"{folder}/{fixture}:1: source rules: check the Swift fixture and source_rules.py ({error})"
+
+
+def check(root):
+    """A local lint must report even a missing test file."""
+    def read_folder(folder):
+        """Read each Swift file once in path order."""
+        base = root / folder
+        return {path.relative_to(base).as_posix(): path.read_text(encoding="utf-8")
+                for path in sorted(base.rglob("*.swift"))}
+
+    try:
+        yield from check_sources(read_folder)
+    except MissingFixture as path:
+        yield f"{path}:1: source rules: restore the missing Swift fixture"
 
 
 def main(root=ROOT):
