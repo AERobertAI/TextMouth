@@ -90,8 +90,8 @@ final class VoiceOverLanding: NSObject {
 
         /// A button of a bar, marked `identifier` and bound to `value` of `focus`. UIKit draws a bar's buttons itself,
         /// and a focus state set for one moved nothing (research/BOTTOM-BAR-FOCUS-2026-12-19.md), so VoiceOver is sent
-        /// to UIKit's view where the identifier finds one, and by the state where it doesn't. Unverified until a first
-        /// run: that SwiftUI hands the identifier on to the view.
+        /// to UIKit's view where the identifier finds one, and by the state where it doesn't. Only Sort has
+        /// been measured on the Library bar.
         static func barButton<Value: Hashable>(
             marked identifier: String, _ focus: AccessibilityFocusState<Value?>.Binding, _ value: Value
         ) -> Target {
@@ -141,6 +141,7 @@ final class VoiceOverLanding: NSObject {
     func arrive(
         at target: Target,
         waitForLanding: Bool = false,
+        immediately: Bool = false,
         patience wait: TimeInterval = VoiceOverArrival.patience,
         whenOver: (@MainActor () -> Void)? = nil
     ) {
@@ -162,7 +163,7 @@ final class VoiceOverLanding: NSObject {
             stillHere: { place.isCurrent }
         )
         course = (timer, target, place, whenOver)
-        timer.begin(at: waitForLanding ? nil : place.current(for: target), patience: wait)
+        timer.begin(at: waitForLanding ? nil : place.current(for: target), patience: wait, immediately: immediately)
     }
 
     /// Runs `work` a turn of the main run loop later: by then a list has laid out the row it was scrolled to, and

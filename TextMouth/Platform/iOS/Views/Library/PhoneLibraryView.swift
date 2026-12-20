@@ -36,6 +36,14 @@ enum PhoneLibraryFocus: Hashable, Sendable {
     /// The Cancel button of the transcription card, which goes when its transcription ends.
     case transcriptionCardStop
 
+    /// Only UIKit's bar buttons need a direct request at dismissal. The other openers are list rows.
+    var isBarButton: Bool {
+        switch self {
+        case .settings, .newFolder, .sort, .moveSelection, .bookActions: return true
+        default: return false
+        }
+    }
+
     /// The accessibility identifier of the bottom bar's button for this case, by which UIKit's view of it is found
     /// when VoiceOver returns to it (`VoiceOverLanding.Target.barButton`).
     var barIdentifier: String {
@@ -356,7 +364,7 @@ struct PhoneLibraryView: View {
             } else if let first = rows.rowIDs.first {
                 requestFocus(.row(first))
             } else {
-                returnVoiceOver(to: .settings)
+                returnToBar(.settings)
             }
         }
         .sheet(item: $sheet, onDismiss: { sheetClosed() }) { shown in
@@ -768,12 +776,14 @@ struct PhoneLibraryView: View {
         // whose spoken export carries on after Close.
         if landing == .card && sheetOpener != .bookActions {
             DispatchQueue.main.async { requestFocus(.exportCard) }
+        } else if let opener = sheetOpener, opener.isBarButton {
+            returnToBar(opener)
         } else if let opener = sheetOpener {
             let before = rowsWhenSheetOpened
             DispatchQueue.main.async {
                 if opener == .recentlyDeleted, library.recentlyDeleted?.entries.isEmpty == true { return }
                 guard case .row(let row) = opener else {
-                    returnVoiceOver(to: opener)
+                    requestFocus(opener)
                     return
                 }
                 let now = rows.rowIDs
@@ -956,20 +966,10 @@ struct PhoneLibraryView: View {
         }
     }
 
-    /// A sheet opened from `opener`, which is no row, has closed: VoiceOver's arrival back on it begins
-    /// (`VoiceOverLanding`). Where VoiceOver is back by itself nothing is asked; otherwise it is asked once.
-    private func returnVoiceOver(to opener: PhoneLibraryFocus) {
-        switch opener {
-        case .settings, .newFolder, .sort, .moveSelection, .bookActions:
-            // At once, with no wait for VoiceOver's own landing: that comes on the screen's title about 0.6 seconds
-            // after this, and a request made when it had begun to say the title cut it off (round 2 of B104's focus
-            // bench, 30 of 30). A request for the bar's button before that landing was followed 29 times of 29.
-            // Only Sort was measured. For Edit Mode use the ordinary dismissal wait.
-            let wait = opener == .moveSelection || opener == .bookActions ? VoiceOverArrival.patience : 0
-            VoiceOverLanding.shared.arrive(at: .barButton(marked: opener.barIdentifier, $focus, opener), patience: wait)
-        default:
-            requestFocus(opener)
-        }
+    /// The direct onDismiss request brought VoiceOver to Sort 0.85 seconds sooner than waiting
+    /// for another turn (rounds 3–4). Using it for the other bar buttons is an extrapolation.
+    private func returnToBar(_ opener: PhoneLibraryFocus) {
+        VoiceOverLanding.shared.arrive(at: .barButton(marked: opener.barIdentifier, $focus, opener), immediately: true)
     }
 
     /// Sends VoiceOver's focus to `target` by the list's one helper

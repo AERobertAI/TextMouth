@@ -184,6 +184,29 @@ final class VoiceOverArrivalTests: XCTestCase {
         }
     }
 
+    /// A direct request at dismissal still inspects system focus first. It cannot wait another turn.
+    @MainActor
+    func testImmediateRequestChecksForASystemReturn() {
+        for alreadyThere in [true, false] {
+            let clock = Clock()
+            let wait = clock.wait(retry: 2)
+            wait.begin(at: alreadyThere ? .target : nil, patience: 1.5, immediately: true)
+            XCTAssertEqual(clock.requests, alreadyThere ? 0 : 1)
+            XCTAssertEqual(clock.delays, alreadyThere ? [] : [2])
+        }
+    }
+
+    #if os(iOS)
+    /// Only these five library targets are drawn by UIKit.
+    func testEditModeUsesDistinctBarButtons() {
+        let buttons: [PhoneLibraryFocus] = [.moveSelection, .bookActions, .settings, .newFolder, .sort]
+        XCTAssertTrue(buttons.allSatisfy(\.isBarButton))
+        XCTAssertEqual(Set(buttons.map(\.barIdentifier)).count, buttons.count)
+        XCTAssertFalse(PhoneLibraryFocus.exportCard.isBarButton)
+        XCTAssertFalse(PhoneLibraryFocus.libraryView.isBarButton)
+    }
+    #endif
+
     /// A clock whose obsolete timers deliberately still fire.
     @MainActor
     private final class Clock {
