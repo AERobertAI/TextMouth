@@ -1244,10 +1244,11 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(try store.entries().map(\.record?.book), [book])
     }
 
-    /// Another device changes the title and a note after the iPhone removed
-    /// the book and before either heard of the other. The copy that lay in
-    /// Recently Deleted is the older one. Recovering it brings the book back
-    /// everywhere, and must not undo what was written meanwhile.
+    /// Another device changes the title, a note and the place after the
+    /// iPhone removed the book and before either heard of the other. The
+    /// copy that lay in Recently Deleted is the older one. Recovering it
+    /// brings the book back everywhere, and must not undo what was written
+    /// meanwhile.
     func testRecoveredBookKeepsWhatAnotherDeviceWroteMeanwhile() async throws {
         let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("sync-recovered-later"))
         var book = SyncTestFixtures.book(title: "Harbor Dues")
@@ -1263,6 +1264,7 @@ extension PhoneLibraryEditTests {
         onMac.edit(book.id) { row in
             row.title = "Harbor Dues, Revised"
             for place in row.bookmarks.indices { row.bookmarks[place].label = "The longer note" }
+            row.readingPosition = ReadingPosition(characterOffset: 900)
         }
         try await world.mac.engine.record(library: onMac)
         // Recovered after the Mac wrote, so the old copy is the later record.
@@ -1275,6 +1277,7 @@ extension PhoneLibraryEditTests {
         for library in [phone, mac] {
             XCTAssertEqual(library.books.map(\.title), ["Harbor Dues, Revised"])
             XCTAssertEqual(library.books.first?.bookmarks.map(\.label), ["The longer note"])
+            XCTAssertEqual(library.books.first?.readingPosition?.characterOffset, 900)
         }
     }
 
