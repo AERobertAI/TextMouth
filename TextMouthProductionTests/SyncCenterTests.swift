@@ -545,6 +545,35 @@ final class SyncCenterTests: XCTestCase {
         XCTAssertEqual(world.center.status.heldRemovals, 0)
     }
 
+    /// A batch held back, and never confirmed, is taken back by leaving the store: joined again, it puts the books back.
+    func testJoiningAgainPutsHeldBooksBack() async throws {
+        let world = try makeWorld()
+        let books = (0..<6).map { _ in SyncTestFixtures.book() }
+        world.host.library = library(books)
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        // Their files are backed up by another device, so the store can give them back.
+        let (other, folder) = try anotherDevice(in: world)
+        _ = try await other.exchange(in: folder)
+        for book in books { try await other.recordContent(SyncTestFixtures.content(of: book), for: book.id) }
+        _ = try await other.exchange(in: folder)
+
+        for book in books { try world.center.removing(book.id, from: world.host) {} }
+        world.host.library = library([])
+        world.center.moment(.active)
+        await world.center.waitUntilIdle()
+        XCTAssertEqual(world.center.status.heldRemovals, 6)
+        XCTAssertTrue(world.host.lastAdded.isEmpty, "held, they stay away")
+
+        world.center.stop()
+        try await world.center.join(world.parent.appendingPathComponent("TextMouth Sync", isDirectory: true))
+        await world.center.waitUntilIdle()
+        XCTAssertEqual(world.host.lastAdded, Set(books.map(\.id)))
+        XCTAssertEqual(world.center.status.heldRemovals, 0)
+        XCTAssertEqual(try presence(of: books[0], in: world), .bool(true))
+    }
+
     /// A record that fails during the apply does not leave recording off for good.
     func testARecordThatFailsDoesNotLeaveRecordingOff() async throws {
         let world = try makeWorld()

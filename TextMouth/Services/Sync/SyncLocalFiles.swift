@@ -125,6 +125,13 @@ struct SyncLocalFiles: Sendable {
         try? FileManager.default.removeItem(at: removals.appendingPathComponent(id.uuidString))
     }
 
+    /// Takes back the removals held for a Sync Now that never came. Once this store is joined again, their books are put
+    /// back, as any book is that is missing here.
+    func forgetHeldRemovals() {
+        guard let device = loadDevice(), let requests = try? removalIDs() else { return }
+        for id in requests where removal(id, device: device)?.held == true { finishRemoval(id) }
+    }
+
     /// Put the person's request on disk before touching the package. The
     /// local clock dates it now even if the app next opens several days later.
     ///

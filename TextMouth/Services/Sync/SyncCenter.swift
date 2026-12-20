@@ -395,6 +395,8 @@ struct SyncCenterEnvironment {
     /// Forgets the folder; deletes nothing, on this device or in the cloud.
     func stop() {
         installTask?.cancel()
+        // A batch held back was never confirmed. Joining again is then the way to have its books back here.
+        local?.forgetHeldRemovals()
         deactivate()
         SyncPreferences.bookmark.write(nil, to: environment.preferences)
         SyncPreferences.storeID.write(nil, to: environment.preferences)
