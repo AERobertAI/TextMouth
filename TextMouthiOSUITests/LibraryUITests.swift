@@ -128,10 +128,10 @@ final class LibraryUITests: TextMouthUITestCase {
         XCTAssertTrue(
             element(beginning: "Last attempt", in: app).appears(within: Self.patience), "Nothing says Try Again failed:\n\(app.debugDescription)"
         )
-        XCTAssertFalse(app.buttons["Play"].exists, "The book sent opened under the sheet")
+        XCTAssertFalse(readersOwnButton(in: app).exists, "The book sent opened under the sheet:\n\(app.debugDescription)")
 
         try recoveryButton("Continue Reading", in: app).tap()
-        XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "The book sent never opened:\n\(app.debugDescription)")
+        XCTAssertTrue(readersOwnButton(in: app).appears(within: Self.patience), "The book sent never opened:\n\(app.debugDescription)")
         let options = app.buttons["Recovery Options..."]
         tap(app.navigationBars.buttons.element(boundBy: 0), until: options, in: app, what: "Back to the Library and its notice")
         let rowStart = "\(Self.bookTitle), by \(Self.bookAuthor)"

@@ -104,8 +104,8 @@ final class LibraryRecoveryVoiceOverUITests: TextMouthUITestCase {
         assertVoiceOver(isOn: "Last attempt", after: "a Try Again that failed", service: service, record: record)
 
         // The book another app sent has waited under the sheet.
-        let play = app.buttons["Play"]
-        try moveToAndPress("Continue Reading", in: app, until: { play.exists }, service: service, record: record)
+        let inTheReader = readersOwnButton(in: app)
+        try moveToAndPress("Continue Reading", in: app, until: { inTheReader.exists }, service: service, record: record)
         assertVoiceOver(isOn: "Play Button", after: "Continue Reading with a book open", service: service, record: record)
 
         let options = app.buttons["Recovery Options..."]
