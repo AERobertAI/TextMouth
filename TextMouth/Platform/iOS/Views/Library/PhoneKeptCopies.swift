@@ -40,7 +40,8 @@ struct PhoneInfoDetails<Details: View>: View {
     private func refresh() async {
         guard !book.tmbDirectoryName.isEmpty else { return }
         let package = book.tmbDirectory
-        let copies = await OffMainWork.run { (try? PhoneKeptCopy.list(in: package)) ?? [] }
+        let source = book.bookFileURL
+        let copies = await OffMainWork.run { (try? PhoneKeptCopy.list(in: package, excluding: source)) ?? [] }
         if !Task.isCancelled { summary = KeptCopyWording.summary(copies) }
     }
 }
@@ -146,7 +147,8 @@ private struct PhoneKeptCopies: View {
     /// VoiceOver has had time to land on the new row.
     private func reload(returningTo id: URL? = nil, result: String? = nil) async {
         let package = book.tmbDirectory
-        let files = await OffMainWork.run { (try? PhoneKeptCopy.list(in: package)) ?? [] }
+        let source = book.bookFileURL
+        let files = await OffMainWork.run { (try? PhoneKeptCopy.list(in: package, excluding: source)) ?? [] }
         guard !Task.isCancelled else { return }
         if files.isEmpty && id == nil {
             PhoneTextRulesModel.sayOnceFocusIsBack([Words.unavailable])
@@ -185,7 +187,7 @@ private struct PhoneKeptCopies: View {
             if request.deleting {
                 do {
                     try await OffMainWork.runThrowing {
-                        try StorageBoundary.shared.perform(.contentAnalysis) { _ in try copy.delete(in: current.tmbDirectory) }
+                        try StorageBoundary.shared.perform(.contentAnalysis) { _ in try copy.delete(in: current.tmbDirectory, preserving: current.bookFileURL) }
                     }
                     result = LibraryViewsSettingsWording.deleted(name: copy.label)
                 } catch { message = Words.unavailable }

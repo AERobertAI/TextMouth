@@ -21,11 +21,14 @@ struct PhoneKeptCopy: Identifiable, Sendable {
 
     /// Read just the top level, off the main actor. The timestamp in a
     /// kept name survives copying the package, even for a same-second retry.
-    static func list(in package: URL) throws -> [Self] {
+    static func list(in package: URL, excluding source: URL? = nil) throws -> [Self] {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withYear, .withMonth, .withDay, .withTime, .withTimeZone]
         let names = try FileManager.default.contentsOfDirectory(atPath: package.path)
         var rows = names.filter(PackageFileNames.isKeptCopy).compactMap { name -> Self? in
+            // A source imported under its own name can itself begin with
+            // "content.md.edited-". The book's file is never a safety copy.
+            guard !isSource(name, of: source) else { return nil }
             let url = package.appendingPathComponent(name, isDirectory: false)
             guard let identity = regularFile(url) else { return nil }
             let kind: Kind
@@ -63,6 +66,12 @@ struct PhoneKeptCopy: Identifiable, Sendable {
         return PhoneListFocus.fallback(forGone: id, oldRows: before.map(\.id), newRows: rows, otherwise: rows.first)
     }
 
+    /// Compare as on a case-insensitive volume, including when a package
+    /// moved and its record still gives the source's earlier directory.
+    private static func isSource(_ name: String, of source: URL?) -> Bool {
+        source?.lastPathComponent.caseInsensitiveCompare(name) == .orderedSame
+    }
+
     /// Refuse links and folders, including a link swapped in after listing.
     private static func regularFile(_ url: URL) -> ContentFileIdentity? {
         guard (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false else { return nil }
@@ -87,7 +96,8 @@ struct PhoneKeptCopy: Identifiable, Sendable {
     /// Only a kept Markdown file can go through Edit Text. In particular,
     /// an old transcript record cannot replace the audio's timing data.
     func canPutBack(in book: Book, hasTranscript: Bool) -> Bool {
-        kind == .text && bytes <= PhoneFileEditorLimits.largestTextBytes
+        kind == .text && !Self.isSource(id.lastPathComponent, of: book.bookFileURL)
+            && bytes <= PhoneFileEditorLimits.largestTextBytes
             && BookTextEditSessions.canEditText(of: book, isTranscribed: hasTranscript)
     }
 
@@ -106,7 +116,8 @@ struct PhoneKeptCopy: Identifiable, Sendable {
     }
 
     /// Unlink just this name, never a directory tree or the active file.
-    func delete(in package: URL) throws {
+    func delete(in package: URL, preserving source: URL) throws {
+        guard !Self.isSource(id.lastPathComponent, of: source) else { throw CocoaError(.fileWriteNoPermission) }
         try check(in: package)
         guard unlink(id.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
     }

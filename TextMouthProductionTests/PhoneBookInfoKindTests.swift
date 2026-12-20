@@ -123,6 +123,21 @@ extension PhoneBookInfoKindTests {
         }
     }
 
+    /// A book can arrive with this prefix in its original name. Even a
+    /// stale row must be refused if it now names the book's actual file.
+    func testKeptCopiesCannotDeleteOrRestoreTheBooksSource() throws {
+        let folder = try makeSandboxDirectory("Kept Source")
+        let source = folder.appendingPathComponent("content.md.edited-notes.txt")
+        try Data("source".utf8).write(to: source)
+        var book = episode
+        book.filePath = source.path
+        let stale = try XCTUnwrap(PhoneKeptCopy.list(in: folder).first)
+        XCTAssertTrue(try PhoneKeptCopy.list(in: folder, excluding: source).isEmpty)
+        XCTAssertFalse(stale.canPutBack(in: book, hasTranscript: true))
+        XCTAssertThrowsError(try stale.delete(in: folder, preserving: source))
+        XCTAssertEqual(try Data(contentsOf: source), Data("source".utf8))
+    }
+
     /// Equal sizes within one second must not produce indistinguishable
     /// delete questions, and retry ten is newer than retry two.
     func testSameSecondCopiesHaveDistinctNamesAndQuestions() throws {
@@ -214,12 +229,12 @@ extension PhoneBookInfoKindTests {
         defer { try? FileManager.default.removeItem(at: shared.deletingLastPathComponent()) }
         XCTAssertEqual(shared.lastPathComponent, "Notes-2026.pdf")
         XCTAssertEqual(try Data(contentsOf: url), data)
-        try row.delete(in: folder)
+        try row.delete(in: folder, preserving: episode.bookFileURL)
         XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
         XCTAssertEqual(try Data(contentsOf: shared), data)
         XCTAssertThrowsError(try row.share(in: folder, named: "Missing"))
         try Data("replaced".utf8).write(to: url, options: .atomic)
-        XCTAssertThrowsError(try row.delete(in: folder))
+        XCTAssertThrowsError(try row.delete(in: folder, preserving: episode.bookFileURL))
         XCTAssertEqual(try Data(contentsOf: url), Data("replaced".utf8))
     }
 }
