@@ -78,6 +78,8 @@ final class VoiceOverWait {
     private let finish: @MainActor (Bool) -> Void
     private let stillHere: @MainActor () -> Bool
     private let reveal: Reveal
+    /// Run cleanup after a retry has written the binding, even when that takes another turn.
+    private let afterRetry: Reveal
     private let schedule: Schedule
 
     /// Tests provide a clock and record requests without running VoiceOver.
@@ -88,6 +90,7 @@ final class VoiceOverWait {
         finish: @escaping @MainActor (Bool) -> Void,
         stillHere: @escaping @MainActor () -> Bool = { true },
         reveal: @escaping Reveal = { $0() },
+        afterRetry: @escaping Reveal = { $0() },
         schedule: @escaping Schedule = { delay, work in DispatchQueue.main.asyncAfter(deadline: .now() + delay) { work() } }
     ) {
         self.retryDelay = retryDelay
@@ -96,6 +99,7 @@ final class VoiceOverWait {
         self.finish = finish
         self.stillHere = stillHere
         self.reveal = reveal
+        self.afterRetry = afterRetry
         self.schedule = schedule
     }
 
@@ -157,9 +161,13 @@ final class VoiceOverWait {
             guard self.canContinue() else { return }
             let position = self.current()
             guard !self.arrival.isOver else { return }
-            if self.arrival.retryIfNeeded(current: position) { self.ask() }
-            // A retry is the last request. It is not evidence of a successful landing.
-            self.finish(position == .target)
+            if self.arrival.retryIfNeeded(current: position) {
+                self.ask()
+                // The request is final, but its destination must stay live until the deferred write.
+                self.afterRetry { [weak self] in self?.finish(false) }
+            } else {
+                self.finish(position == .target)
+            }
         }
     }
 }

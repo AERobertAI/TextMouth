@@ -263,6 +263,35 @@ final class VoiceOverArrivalTests: XCTestCase {
         }
     }
 
+    /// An iPhone title match becomes invalid as soon as the arrival clears its pending request.
+    /// Both requests must write before cleanup, unless new input has invalidated the match.
+    @MainActor
+    func testRetryKeepsTheTypedMatchUntilItsFinalWrite() {
+        for interrupted in [false, true] {
+            let clock = Clock()
+            let record = RequestRecord()
+            record.wanted = "match"
+            let row = PhoneListFocus.Row<String>(
+                wanted: { record.wanted }, read: { nil }, write: { record.written.append($0) }
+            )
+            let turn: VoiceOverWait.Reveal = { record.turns.append($0) }
+            let wait = VoiceOverWait(
+                retryDelay: 2, current: { nil }, ask: { row.ask(from: nil, afterATurn: turn) },
+                finish: { _ in record.wanted = nil }, afterRetry: turn,
+                schedule: { _, job in clock.jobs.append(job) }
+            )
+            wait.begin(at: .title, patience: 0.35)
+            for job in record.turns { job() }
+            record.turns.removeAll()
+            clock.fireAll()
+            XCTAssertEqual(record.wanted, "match")
+            if interrupted { record.wanted = nil }
+            for job in record.turns { job() }
+            XCTAssertEqual(record.written, interrupted ? [nil, "match", nil] : [nil, "match", nil, "match"])
+            XCTAssertNil(record.wanted)
+        }
+    }
+
     /// No landing notice does not mean a return failed. Ask UIKit before the fallback too.
     @MainActor
     func testSystemReturnWithoutANotice() {

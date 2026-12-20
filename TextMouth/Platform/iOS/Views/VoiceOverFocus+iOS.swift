@@ -177,12 +177,15 @@ final class VoiceOverLanding: NSObject {
                 guard Self.voiceOverRuns() else { return }
                 target.ask()
             },
-            finish: { [weak self] reached in
-                self?.end()
+            finish: { [weak self, expected = revision] reached in
+                // A command can start another arrival synchronously inside its own request.
+                guard let self, self.revision == expected else { return }
+                self.end()
                 if reached { onLanding?() }
             },
             stillHere: { place.isCurrent },
-            reveal: reveal
+            reveal: reveal,
+            afterRetry: afterATurn
         )
         course = (timer, target, place, whenOver)
         timer.begin(at: waitForLanding ? nil : place.current(for: target), patience: wait, immediately: immediately)
