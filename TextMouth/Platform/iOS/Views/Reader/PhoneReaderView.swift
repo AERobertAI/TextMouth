@@ -29,6 +29,8 @@ struct PhoneReaderView: View {
     @State private var sheet: PhoneReaderSheet?
     /// The control that opened it, which focus returns to when it closes.
     @State private var sheetOpener: PhoneReaderControl?
+    /// The actual control that had focus before a keyboard-opened sheet.
+    @State private var keyboardOpener: PhoneShortcutReturn?
     /// Nil is the original sheet, which sets both directions.
     @State private var unitDirection: PlaybackSkipDirection?
     /// The bookmark with a note that Add bookmark asks about removing.
@@ -103,10 +105,10 @@ struct PhoneReaderView: View {
                 guard closing.origin == .reader else { return }
                 returnFocus(to: PhoneReaderControl.bookActions.focusKind)
             }
-            // Move to Library…'s sheet is the root's (FR101): as it closes, moved or cancelled, focus returns to Book Actions,
-            // as from the reader's own sheets, whichever book the reader shows by then.
+            // The root owns Move to Library. Only a menu invocation
+            // should return to Book Actions when that sheet goes away.
             .onReceive(PhoneFeedsHub.shared.readerMoveClosings) {
-                returnFocus(to: PhoneReaderControl.bookActions.focusKind)
+                if !restoreKeyboardOpener() { returnFocus(to: PhoneReaderControl.bookActions.focusKind) }
             }
             // The same reader keeps the same watch on its timer; the next book's is a new one.
             .task(id: session.reader.map(ObjectIdentifier.init)) {
@@ -437,7 +439,7 @@ struct PhoneReaderView: View {
         }
     }
 
-    /// A menu choice and its key share the search guard and return target.
+    /// Return to Book Actions only when its menu actually opened the sheet.
     private func openBookAction(_ item: PhoneReaderControl) {
         if item == .searchInBook, !model.openSearch() { return }
         sheetOpener = .bookActions
@@ -466,11 +468,11 @@ struct PhoneReaderView: View {
         if let item = PhoneShortcuts.controls[command] {
             guard !PhoneReaderControl.readingListMoves.contains(item) || session.snapshot?.isReadFromReadingList == true else { return nil }
             if item == .showTextAs { return { model.showTextTheNextWay(byShortcut: true) } }
-            // Items that only live in Book Actions must return there when
-            // the sheet closes, even when the menu itself never opened.
-            if PhoneReaderControl.bookActionItems.contains(item) {
+            if let destination = item.sheet {
                 return {
-                    openBookAction(item)
+                    if item == .searchInBook, !model.openSearch() { return }
+                    keyboardOpener = PhoneShortcutReturn()
+                    sheet = destination
                 }
             }
             return action(for: item)
@@ -515,7 +517,10 @@ struct PhoneReaderView: View {
                 Task { @MainActor in
                     guard readerShortcuts.available(), session.reader === reader,
                           choice.isOffered(for: reader.book) else { return }
+                    if choice == .moveToLibrary { keyboardOpener = PhoneShortcutReturn() }
                     await Self.perform(choice, in: reader, model: model)
+                    // The download may have disappeared before presentation.
+                    if choice == .moveToLibrary, !PhoneFeedsHub.shared.isMovingToLibrary { keyboardOpener = nil }
                 }
             }
         }
@@ -536,6 +541,15 @@ struct PhoneReaderView: View {
         case .intoPlainText: registry.requestFocus(on: .bookContent, after: 0)
         case .sayHidden: VoiceOverAnnouncer.announce(BookContentWording.contentIsHidden)
         }
+    }
+
+    /// A keyboard-opened sheet has no fallback menu or toolbar control.
+    /// Consume its opener even if a different screen is now in front.
+    private func restoreKeyboardOpener() -> Bool {
+        guard let keyboardOpener else { return false }
+        self.keyboardOpener = nil
+        if readerShortcuts.available() { keyboardOpener.restore() }
+        return true
     }
 
     /// What activating `item` does.
@@ -650,6 +664,7 @@ struct PhoneReaderView: View {
         unitDirection = nil
         model.invalidate()
         model.placeDidMove?()
+        if restoreKeyboardOpener() { return }
         guard let opener = sheetOpener else { return }
         sheetOpener = nil
         let timerRuns = session.reader?.sleepTimerService.isActive ?? false

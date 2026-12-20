@@ -233,7 +233,7 @@ private struct PhoneShortcutBridge: UIViewRepresentable {
 }
 
 /// The explicit help command leaves playback and accessibility focus to
-/// the system. Closing the sheet makes no new focus request.
+/// the system. On dismissal the modifier can restore a surviving opener.
 private struct PhoneShortcutList: View {
     let shortcuts: PhoneShortcuts
     @Environment(\.dismiss) private var dismiss
@@ -271,18 +271,50 @@ private struct PhoneShortcutList: View {
     }
 }
 
+/// A keyboard command did not activate a toolbar button. Return to the
+/// actual element if it survived the sheet, without retaining its screen.
+@MainActor
+final class PhoneShortcutReturn {
+    private weak var opener: NSObject?
+
+    /// Remember the exact control, including SwiftUI accessibility elements.
+    init(_ opener: NSObject? = UIAccessibility.focusedElement(using: .notificationVoiceOver) as? NSObject) {
+        self.opener = opener
+    }
+
+    /// Never substitute a guessed control, post twice, or request a return
+    /// that VoiceOver already made on its own.
+    func destination(current: NSObject?) -> NSObject? {
+        defer { opener = nil }
+        guard let opener, opener !== current else { return nil }
+        if let view = opener as? UIView, view.window == nil { return nil }
+        return opener
+    }
+
+    /// The dismissal callback runs after the sheet has left the screen.
+    func restore() {
+        guard let element = destination(current: UIAccessibility.focusedElement(using: .notificationVoiceOver) as? NSObject) else { return }
+        UIAccessibility.post(notification: .layoutChanged, argument: element)
+    }
+}
+
 /// Own the list in its screen so a sheet never opens from behind another.
 private struct PhoneShortcutModifier: ViewModifier {
     let shortcuts: PhoneShortcuts
     @State private var showing = false
+    @State private var opener: PhoneShortcutReturn?
 
     /// Background registration leaves the screen's accessibility order alone.
     func body(content: Content) -> some View {
         content.background(PhoneShortcutBridge(shortcuts: shortcuts, showingList: { showing }) {
             guard !showing else { return }
+            opener = PhoneShortcutReturn()
             showing = true
         })
-            .sheet(isPresented: $showing) { PhoneShortcutList(shortcuts: shortcuts) }
+        .sheet(isPresented: $showing, onDismiss: {
+            if shortcuts.available() { opener?.restore() }
+            opener = nil
+        }) { PhoneShortcutList(shortcuts: shortcuts) }
     }
 }
 

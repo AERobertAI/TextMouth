@@ -130,6 +130,19 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertEqual(count, 1)
     }
 
+    /// A keyboard-opened sheet remembers the actual opener once. No
+    /// accessibility service or live window participates in this test.
+    func testKeyboardSheetReturn() {
+        let element = NSObject()
+        let request = PhoneShortcutReturn(element)
+        XCTAssertTrue(request.destination(current: nil) === element)
+        XCTAssertNil(request.destination(current: nil))
+        XCTAssertNil(PhoneShortcutReturn(element).destination(current: element))
+        XCTAssertNil(PhoneShortcutReturn(nil).destination(current: element))
+        let detached = UIView()
+        XCTAssertNil(PhoneShortcutReturn(detached).destination(current: nil))
+    }
+
     /// Keep the reader's sheets on their own controls and the Library's
     /// selection commands on the row's rotor. Never dispatch through both.
     func testScreensAndControls() {
