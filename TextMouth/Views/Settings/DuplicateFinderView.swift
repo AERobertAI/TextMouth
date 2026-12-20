@@ -192,14 +192,6 @@ enum DuplicateRemoval {
     /// ordinary single-book removal would go ahead without asking.
     static let phonePreferences = RemovalPreferences(confirmsFirst: true, movesToTrash: false)
 
-    /// Keep the name or count, deadline, space warning and sync reach together.
-    static func phoneWarning(_ wording: RemovalWording, syncIsOn: Bool) -> String {
-        SentenceWording.joined([
-            wording.removalSentence,
-            PhoneRowWording.removalMessage(syncIsOn: syncIsOn, count: wording.count),
-        ])
-    }
-
     /// The question's message on either platform: what becomes of the books
     /// and, with sync on, of the other devices' copies. When `emptied` holds
     /// groups, that none of their books stays comes first: a finder of copies

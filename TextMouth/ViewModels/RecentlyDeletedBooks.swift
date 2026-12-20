@@ -24,7 +24,7 @@ final class RecentlyDeletedBooks: ObservableObject {
     /// sheet must never recover a package during its recursive deletion.
     func erase(_ copies: [RecentlyDeleted.Entry], expiredAt date: Date? = nil) async -> [String] {
         let ids = Set(copies.map(\.id))
-        guard erasing.isDisjoint(with: ids) else { return [PhoneLibraryEditWording.changed] }
+        guard erasing.isDisjoint(with: ids) else { return [RemovalText.libraryChanged] }
         erasing.formUnion(ids)
         entries.removeAll { ids.contains($0.id) }
         defer { erasing.subtract(ids) }
@@ -115,14 +115,6 @@ final class RecentlyDeletedBooks: ObservableObject {
 }
 
 extension LibraryViewModel {
-    /// A single-row question can outlive the book or its download.
-    /// Accept a newer reading position, but never a replacement or a
-    /// feed item that became a library book under the same ID.
-    func confirmedPhoneBook(_ requested: Book) -> Book? {
-        guard let current = bookByID(requested.id), PhoneLibraryEdit.sameBook(current, requested) else { return nil }
-        return current
-    }
-
     /// A legacy package can still have two owners if launch could not
     /// separate it. Moving either row would strand the other. Check once
     /// per batch, including packages belonging to an unreadable row.
@@ -140,25 +132,6 @@ extension LibraryViewModel {
         return shared
     }
 
-    /// Recheck every entry point before closing a reader. In particular
-    /// a refused export must not stop a book playing behind Settings.
-    func phoneRemovalRefusal(_ book: Book, shared: Set<String>) -> String? {
-        guard recentlyDeleted != nil, !book.isFeedItem else { return nil }
-        if shared.contains(RecentlyDeleted.Recovery.key(book)) {
-            return "\(book.title): \(PhoneLibraryEditWording.changed)"
-        }
-        if let reason = PhoneLibraryEdit.fileRefusal(
-            for: [book], moving: false, transcribing: TranscribedBooks.shared.transcribingBookID,
-            exporting: BookExportModel.booksBeingExported, cloud: { BookCloudStates.shared.state(of: $0) }
-        ) { return reason }
-        if let reason = textEncodingChangeRefusal(of: book) { return reason }
-        if audioEditActivity.isBeingEdited(book.id) || textEditSessions.isEditing(book.id)
-            || BookManifestEditSessions.shared.isEditing(book.id) || booksBeingFreed.contains(book.id) {
-            return "\(book.title): \(RecentlyDeletedWording.busy)"
-        }
-        return nil
-    }
-
     /// Both the folder loop and all single and multiple removals use this
     /// boundary. The phone keeps packages, including cloud placeholders.
     func takePackage(_ book: Book, pending: inout [UUID]) throws {
@@ -174,19 +147,19 @@ extension LibraryViewModel {
         // A reader closes first. A download, render or transcription that
         // still owns the package must finish before we can move it.
         if isBookOpenNow(book.id) { throw FeedDownloadInUseError(title: book.title, use: .openInReader) }
-        guard !isBookBusyForSync(book.id) else { throw PhoneLibraryEditFailure(message: RecentlyDeletedWording.busy) }
+        guard !isBookBusyForSync(book.id) else { throw LibraryEditFailure(message: RecentlyDeletedWording.busy) }
         let folderID = library.folders.first { $0.fullPath == book.folderPath }?.id
         LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
         // Removing the row withdraws its outstanding retry. Leave both
         // the original and the retry in place until the edit is safe.
         if let failure = PersistenceFailureCenter.shared.unsavedFailures().first(where: { $0.key == .book(book.id) }) {
-            throw PhoneLibraryEditFailure(message: failure.sentence)
+            throw LibraryEditFailure(message: failure.sentence)
         }
         do {
             let id = try bin.store.put(book, folderID: folderID, retention: RecentlyDeletedBooks.retention)
             pending.append(id)
         } catch {
-            throw PhoneLibraryEditFailure(message: RecentlyDeletedWording.problem(error))
+            throw LibraryEditFailure(message: RecentlyDeletedWording.problem(error))
         }
     }
 
@@ -219,7 +192,7 @@ extension LibraryViewModel {
         if bin.applyingSync { return [RecentlyDeletedWording.syncing] }
         if let busy = StorageBoundary.shared.heldFor { return [StorageBusyError(reason: busy).localizedDescription] }
         guard !LibraryPersistenceService.areIndexWritesSuspended else { return [MoveToLibraryError.libraryUnavailable.localizedDescription] }
-        guard !entries.contains(where: { bin.erasing.contains($0.id) }) else { return [PhoneLibraryEditWording.changed] }
+        guard !entries.contains(where: { bin.erasing.contains($0.id) }) else { return [RemovalText.libraryChanged] }
         do { try settleRemovals(entries, in: bin) }
         catch { bin.refresh(); return [RecentlyDeletedWording.problem(error)] }
         var reports: [String] = []
@@ -238,7 +211,7 @@ extension LibraryViewModel {
                 // Deliberately allow duplicates by hash under distinct IDs.
                 proposed.books.append(book)
                 restored.append(entry.id)
-                let destination = book.folderPath.isEmpty ? PhoneAppWording.libraryTitle : book.folderPath
+                let destination = book.folderPath.isEmpty ? FolderNavigationWording.libraryName : book.folderPath
                 let result = RecentlyDeletedWording.recovered(title, in: destination)
                 reports.append(SentenceWording.joined([result, RecentlyDeletedWording.availability(entry)].compactMap { $0 }))
                 LibraryPersistenceService.saveBookInfo(for: book, asMerged: true)

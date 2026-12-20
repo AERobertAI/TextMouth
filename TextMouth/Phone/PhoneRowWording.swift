@@ -211,3 +211,13 @@ enum PhoneRowWording {
         RecentlyDeletedWording.moved(RemovalText.quoted(title))
     }
 }
+
+extension DuplicateRemoval {
+    /// Keep the name or count, deadline, space warning and sync reach together.
+    static func phoneWarning(_ wording: RemovalWording, syncIsOn: Bool) -> String {
+        SentenceWording.joined([
+            wording.removalSentence,
+            PhoneRowWording.removalMessage(syncIsOn: syncIsOn, count: wording.count),
+        ])
+    }
+}

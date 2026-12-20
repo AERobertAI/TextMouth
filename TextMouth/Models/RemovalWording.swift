@@ -11,6 +11,13 @@ import TextMouthParsers
 /// title that asks for a choice with an ellipsis, a clause made into a
 /// sentence, and the title-case objects that fill a button's title.
 enum RemovalText {
+    /// Why nothing was removed or changed: the library no longer holds what
+    /// the command or its question named. Both apps say it.
+    static var libraryChanged: String {
+        // Translators: A Library command stopped because the books selected or their status changed before confirmation. Ask the listener to review the selection.
+        InterfaceText.line("phoneLibraryEdit.changed", "The library changed. Check your selection and try again.")
+    }
+
     /// `title` as a question: "Move Book to Trash?".
     static func question(_ title: String) -> String {
         // Translators: Makes a title into a question, such as the title of a removal confirmation: "Move Book to Trash?". %@ is the title without its question mark.
@@ -921,7 +928,7 @@ struct FolderRemovalWording: Equatable {
     /// The second confirmation's title: "Move Everything in “Fiction” to
     /// Trash?" or "Delete Everything in “Fiction” Permanently?"
     var confirmationTitle: String {
-        if retention != nil { return PhoneFolderVocabulary.deleteFolderTitle }
+        if retention != nil { return LibraryListWording.deleteFolderQuestion }
         return RemovalText.question(mode.buttonTitle(RemovalText.everythingInObject(quotedName)))
     }
 

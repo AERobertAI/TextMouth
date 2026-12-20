@@ -211,7 +211,7 @@ final class DuplicateFinderModel: ObservableObject {
     /// removed then, and the new scan shows what is left.
     func confirm(_ removal: PendingRemoval) {
         guard emptiedGroups(by: removal.bookIDs).map(\.id) == removal.emptied.map(\.id) else {
-            finish(with: .failure(PhoneLibraryEditWording.changed))
+            finish(with: .failure(RemovalText.libraryChanged))
             return
         }
         finishRemoval(of: removal.bookIDs)

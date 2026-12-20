@@ -196,7 +196,7 @@ extension LibraryViewModel {
                 )
                 _ = library.removeFolderAndContents(id: folder.id, keepingFolders: stayed)
             } catch {
-                let reason = recentlyDeleted == nil ? error.localizedDescription : PhoneLibraryEditWording.changed
+                let reason = recentlyDeleted == nil ? error.localizedDescription : RemovalText.libraryChanged
                 failures.append("\(folder.name): \(reason)")
             }
         }

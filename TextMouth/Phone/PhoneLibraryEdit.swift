@@ -107,10 +107,7 @@ extension PhoneLibraryRows {
 /// A stale question must never authorize a different set of books.
 enum PhoneLibraryEditWording {
     /// Also used when sync changed the effect of deleting a book.
-    static var changed: String {
-        // Translators: A Library command stopped because the books selected or their status changed before confirmation. Ask the listener to review the selection.
-        InterfaceText.line("phoneLibraryEdit.changed", "The library changed. Check your selection and try again.")
-    }
+    static var changed: String { RemovalText.libraryChanged }
 }
 
 extension PhoneLibraryEdit {
@@ -222,19 +219,43 @@ extension PhoneLibraryRows {
 
     /// Run a file command only on a still-visible selection, checking busy
     /// books at the point of use, even after a long wait in a sheet.
-    func checkedFiles(_ expected: [Book], moving: Bool) -> Result<[Book], PhoneLibraryEditFailure> {
+    func checkedFiles(_ expected: [Book], moving: Bool) -> Result<[Book], LibraryEditFailure> {
         guard let books = currentSelection(matching: expected) else {
-            return .failure(PhoneLibraryEditFailure(message: PhoneLibraryEditWording.changed))
+            return .failure(LibraryEditFailure(message: PhoneLibraryEditWording.changed))
         }
-        if let refusal = fileRefusal(for: books, moving: moving) { return .failure(PhoneLibraryEditFailure(message: refusal)) }
+        if let refusal = fileRefusal(for: books, moving: moving) { return .failure(LibraryEditFailure(message: refusal)) }
         return .success(books)
     }
 }
 
 /// A refusal is spoken directly before a sheet, or shown by the sheet itself.
-struct PhoneLibraryEditFailure: LocalizedError {
-    var errorDescription: String? { message }
-    let message: String
+extension LibraryViewModel {
+    /// A single-row question can outlive the book or its download.
+    /// Accept a newer reading position, but never a replacement or a
+    /// feed item that became a library book under the same ID.
+    func confirmedPhoneBook(_ requested: Book) -> Book? {
+        guard let current = bookByID(requested.id), PhoneLibraryEdit.sameBook(current, requested) else { return nil }
+        return current
+    }
+
+    /// Recheck every entry point before closing a reader. In particular
+    /// a refused export must not stop a book playing behind Settings.
+    func phoneRemovalRefusal(_ book: Book, shared: Set<String>) -> String? {
+        guard recentlyDeleted != nil, !book.isFeedItem else { return nil }
+        if shared.contains(RecentlyDeleted.Recovery.key(book)) {
+            return "\(book.title): \(PhoneLibraryEditWording.changed)"
+        }
+        if let reason = PhoneLibraryEdit.fileRefusal(
+            for: [book], moving: false, transcribing: TranscribedBooks.shared.transcribingBookID,
+            exporting: BookExportModel.booksBeingExported, cloud: { BookCloudStates.shared.state(of: $0) }
+        ) { return reason }
+        if let reason = textEncodingChangeRefusal(of: book) { return reason }
+        if audioEditActivity.isBeingEdited(book.id) || textEditSessions.isEditing(book.id)
+            || BookManifestEditSessions.shared.isEditing(book.id) || booksBeingFreed.contains(book.id) {
+            return "\(book.title): \(RecentlyDeletedWording.busy)"
+        }
+        return nil
+    }
 }
 
 extension PhoneLibraryRows {
