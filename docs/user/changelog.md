@@ -7,124 +7,86 @@ Every version of TextMouth, newest first, and what changed for you in each.
 ## 0.6.10 (date to come)
 
 Update TextMouth on every device together.
-A device that still runs 0.6.9 or an older version goes on undoing what 0.6.10 gets right, such as deleted folders and a book's own voice, and it hides caption books.
+Older versions hide caption books and can undo changes you sync, such as deleting a folder or choosing a book's voice.
 
 ### Recover a book or an earlier text on the iPhone
 
 - Removed a book by mistake?
   Open [Recently Deleted](settings-storage.md#recently-deleted-on-the-iphone) at the end of the Library and choose Recover on the book.
   In Settings, Removal Behavior lets you choose how long to keep removed books.
-- To get an earlier copy of a book's text, open [Kept Copies](book-information.md#kept-copies-on-the-iphone) in Book Information.
-  You can share a copy, delete it or put editable text back.
+- For earlier versions of a book's text, open [Kept Copies](book-information.md#kept-copies-on-the-iphone) in Book Information.
+  You can share a copy, delete it or use Put Back… to restore editable text.
 
-### Sync and a library index that can't be read
-- Sync no longer undoes your choices.
-  Deleted folders and books that came back, a book's own voice that was cleared on the device where you chose it, and a Reading List option that went back are fixed, as are changes lost when TextMouth quit in the middle of a sync.
+### Recovering a library and syncing changes
+
+- If the iPhone can't read the library index, it offers Try Again, [Rebuild Library Index](data-directory-files.md#libraryjsonunreadable--copies-and-rebuild-library-index) and Continue Reading.
+  To come back to the choice, use Recovery Options… at the top of the Library.
+- Both apps now save what they can of your Reading List, folders and Folder Settings when rebuilding.
+  If a feed says "Folder missing", choose its folder again in Feed Info.
+- This update fixes cases where [sync](syncing-your-library.md) brought back a deleted folder or subscription, undid a Reading List choice or cleared a book's voice.
   If a book lost its voice, choose it once more.
-- When the iPhone can't read the library's index, it now says so as it opens, as the Mac does, with Try Again, Rebuild Library Index and Continue Reading.
-  Until it is whole again, a notice and Recovery Options… stay at the top of the Library, and Settings says under Sync why sync is unavailable.
-- A rebuild of the index keeps your Reading List, folders, Folder Settings and each feed's folder, on every device.
-- If iOS starts TextMouth before you first unlock the iPhone after a restart, the library waits until you do.
-- See [Rows this TextMouth cannot read](data-directory-files.md#rows-this-textmouth-cannot-read), [Rebuild Library Index](data-directory-files.md#libraryjsonunreadable--copies-and-rebuild-library-index) and [Syncing your library](syncing-your-library.md).
+- If a book's files are still downloading when you remove the book or edit its text, the download now respects that change.
+- If a reread was interrupted, the next launch checks for an edit you saved in the meantime before putting the old text back.
+- After an [interrupted move](library-window.md#when-a-move-fails), TextMouth looks for the book's files and restores its reading place.
 
-### Caption files as books
-- A WebVTT (.vtt) or SubRip (.srt) file that you add on its own is now a book, on the Mac and the iPhone.
-  It reads the words of the captions, in paragraphs, without the times; a caption that shows each line twice adds only its new words.
-  A file you add together with the audio it belongs to is still that audio's transcript.
-- Update TextMouth on every device before you use one.
-  An older TextMouth hides such a book, and after you go back to an older version, sync can drop it from the Reading List.
-- See [Caption files as books](reads-text-files.md#caption-files-as-books).
+### Caption files and Search Library
 
-### Search Library in a folder, a view, or the feeds
-- Search Library has a pop-up button "Search in" on the Mac and a row "Search in" on the iPhone.
-  Choose the whole library, as before, or the folder with its subfolders, or the view, that the Library shows.
-  With several Library windows open, the place is the window that moved last.
-  At the top of Folders, or in the Feeds view, the Library shows nothing to keep a search to, so the whole library is searched, and Search Library says so.
-- "Include feeds", a checkbox on the Mac and a switch on the iPhone, adds the downloaded articles and episodes of feeds.
-  A view's feed items are searched only with it on.
-- A match in a transcribed audiobook now names the audio chapter and its time, as Search in Book does.
-  Audio whose date alone changed shows no time until you open the book once.
-- See [Where to search](search-library.md#where-to-search) and [What Search Library does not do](search-library.md#what-search-library-does-not-do).
+- Add a [WebVTT or SubRip file](reads-text-files.md#caption-files-as-books) on its own to read the captions as a book, without the times.
+  A matching file added with the audio still becomes its transcript.
+- In [Search Library](search-library.md#where-to-search), use "Search in" to search the current view or a folder and its subfolders.
+  Turn on "Include feeds" to search downloaded episodes and articles too.
+- A match in a transcribed audiobook can now tell you the chapter and time and take you there.
+  If only the audio file's date changed, open the book once to bring back the times.
 
-### Books and feeds that could be lost
-- If TextMouth ends in the middle of moving a folder, no book is left without its files, and its reading place comes back.
-  Deleting a book while its files are moving is refused until the move ends.
-- A book you delete while its files download from the sync folder stays deleted.
-  An edit you made while a book was downloading is kept.
-- Another device's Unsubscribe is no longer undone when the app ended before it had saved the change.
-- Find Duplicate Books never deletes the last copy of a book that its question didn't name.
-  If a sync took the other copy while the question was open, nothing is deleted and you are told the library changed.
-- If TextMouth stops while it reads a book again in another encoding or braille code, and you saved an edit before the next launch, the edit stays and the earlier text is kept beside it.
-  A failed transcript edit, a refused synced edit, and an undone duplicate replacement likewise no longer overwrite a change you saved meanwhile.
-- The iPhone checks feeds at launch even when sync is slow.
-- See [When a move fails](library-window.md#when-a-move-fails), [Syncing your library](syncing-your-library.md#books-on-each-device) and [Find Duplicate Books](settings-storage.md#find-duplicate-books).
+### Your Library and feeds on the iPhone
 
-### Your own views, and Edit Mode, on the iPhone
-- In Settings, Library has the button Views.
-  It opens a list where you make a view with "New View…", and edit, move, hide, duplicate, delete or restore each one from its row's menu or VoiceOver actions.
-  Views you make on the iPhone stay on the iPhone.
-- In Settings, Titles has the Mac's "Leading articles" choice.
-  The Library sorts, shows and finds titles by it.
-- At the top right of a Library screen, Edit, which VoiceOver calls "Enter edit mode", lets you check several books to move them, put them on the Reading List or take them off, or remove them.
-  A book row's Select action starts it with that book checked.
-  If you select both books and feed downloads, the question names each group separately.
-- Go Forward, next to Edit, returns to a folder you went Back from.
-- See [The Library window on the iPhone](library-window.md#on-the-iphone) and [Settings: the Library tab](settings-library.md#on-the-iphone).
+- In Settings under Library, use [Views](settings-library.md#on-the-iphone) to make and arrange your own views on this iPhone.
+  Under Titles, choose how to sort, show and find titles that start with words such as "The".
+- In the [Library](library-window.md#on-the-iphone), use Edit or the Select action on a book to check several books to move, remove or put on the Reading List.
+  Go Forward returns to a folder you left with Back.
+- In [Feed Info](feeds-on-iphone.md#feed-info-and-show-description), choose what plays next, whether to skip finished episodes and whether to download the next one ahead of time.
+  To keep an episode or article, choose [Move to Library…](feeds-on-iphone.md#move-to-library) in the reader's Book Actions.
+- In Settings under Feeds, you can turn on [alerts for new episodes](feeds-on-iphone.md#new-episodes-and-articles), background notifications or both.
+  Both switches are off at first.
+  With sync on, Delete Feed now warns you about the other devices too.
+  A slow sync no longer costs you the check for new episodes when you open TextMouth.
 
-### What plays next in a feed, and alerts for new episodes, on the iPhone
-- Feed Info has "When an episode ends", with four choices, "Skip finished episodes", and "Download the next episode before this one ends".
-- In Settings under Feeds, "Show an alert when a refresh brings new episodes" and "Allow notifications about new episodes while TextMouth is in the background" are off at first.
-  iOS asks permission only when you turn the second on; if you refuse, "Open Notification Settings" follows it.
-- With sync on, the question of Delete Feed says that the feed is also deleted on your other devices.
-- TextMouth's announcements on the iPhone now wait for VoiceOver to finish, stay out of playback and recordings, and are said again if VoiceOver landing on a screen cut them off.
-- See [New episodes and articles](feeds-on-iphone.md#new-episodes-and-articles), [Feed Info](feeds-on-iphone.md#feed-info-and-show-description) and [Delete Feed](feed-commands.md#delete-feed).
+### Adding books and keeping your work
 
-### Storage settings on the iPhone
-- Settings has a new Storage section after Removal Behavior, with Library Statistics, Library Maintenance and Audio Editing.
-- Find Duplicate Books… finds books with the same file, ISBN, title or author.
-  Each group is a heading and each book a switch, whose row says how far you've read that copy.
-  Select the copies you don't want and choose "Remove 2 books from the library", with the count you selected.
-  It asks first, and says when you've selected every copy of a book, or that sync will delete the books on your other devices too.
-- Redo Text Extraction… reads every text book again and moves your places with their words.
-  Its question says how many books you changed with Edit Text, since their text is replaced.
-- Audio Editing sets how long original audio is kept, the editor's two switches, and Filter Presets….
-  Use ffmpeg for filters stays on the Mac, because iOS lets an app start no other program.
-- On the Mac too, Find Duplicate Books warns you before it removes every copy of a book, and Redo Text Extraction says how many books you changed with Edit Text.
-- See [Settings: the Storage tab](settings-storage.md) and [Audio editor settings](editing-audio.md).
+- [New from Text…](adding-books.md#new-from-text) saves a draft on this device.
+  If TextMouth closes before you add the book, you can continue at the next start.
+  If you hear "Could not save the draft.", keep the editor open until you save the text.
+- If you record something the library already has, the take is kept while you decide between Keep Both and Replace Existing.
+- On the iPhone, when you add a [password-protected book](import-progress-and-errors.md#documents-protected-by-a-password), you can choose Unlock or Import Locked.
+  Import questions take turns, and VoiceOver can repeat an import result that was cut off.
+- While files are coming in, ask for Speak Import Progress or Speak Download Progress in the iPhone reader's Book Actions or under Progress in Settings.
 
-### Original audio kept for a number of days
-- On the Mac and the iPhone, changing how long original audio is kept no longer deletes an original sooner than before.
-  Until now, "Keep for a number of days" began at 1 day, and TextMouth could delete the originals of books last saved with version 0.6.4 or older before you chose a larger number.
-  In a library that syncs, those older originals stay until you save the book's audio again or give it a choice of its own in Audio Info.
-- See [The original audio](editing-audio.md#the-original-audio).
+### Storage and original audio
 
-### Restarting the sleep timer from headphones, and Move to Library in the reader
-- In Settings under Sleep Timer, turn on "Enable restart-timer gesture" and choose the presses; the last press starts the sleep timer again.
-  Each device keeps its own pattern.
-- In the reader, Book Actions has Move to Library… for an open episode or article.
-  The book stays open, and Back takes VoiceOver to the episode's row.
-- See [Sleep Timer](reader-media-and-sleep-timer.md#showing-setting-and-restarting-the-timer) and [Move to Library](feeds-on-iphone.md#move-to-library).
+- [Storage](settings-storage.md) on the iPhone now has Library Statistics, Find Duplicate Books…, Redo Text Extraction…, Audio Editing and Keep originals of converted audio.
+  The iPhone uses its own filters because iOS can't start an external copy of ffmpeg.
+- [Find Duplicate Books](settings-storage.md#find-duplicate-books) warns you if you selected every copy in a group.
+  Confirming removes them all.
+  On the Mac, if you turned off confirmation, removal goes ahead without the warning.
+- Redo Text Extraction tells you how many books will lose changes you made with Edit Text.
+- Changing how long to keep [original audio](editing-audio.md#the-original-audio) could erase older originals while you were still choosing the number of days.
+  In a synced library, originals from version 0.6.4 or earlier now stay until you save the audio again or choose how long to keep that book's original.
 
-### Typed text, recordings and protected books
-- New from Text… keeps what you type or paste.
-  If TextMouth closes before the text is a book, or the book can't be saved, the text comes back.
-- On the iPhone, a swipe down no longer throws away the text you typed.
-- A recording your library already has is kept until you choose Keep Both or Replace Existing.
-- On the iPhone, adding books protected by a password asks for it first, with Unlock and Import Locked, as on the Mac.
-  Import questions and alerts take turns, so none is lost behind another, and if TextMouth closes while it asks about an archive's folder, the next start says what came in.
-- See [New from Text](adding-books.md#new-from-text) and [Documents protected by a password](import-progress-and-errors.md#documents-protected-by-a-password).
+### Listening, typing and recording on the iPhone
 
-### Skip steps, a hardware keyboard, and recording levels on the iPhone
-- Skip Forward and Skip Backward have their own units for text books and audiobooks, and a "Second skip" pair, in Settings under Navigation.
-  The lock screen and AirPods use them too.
-- With a hardware keyboard, the Mac's shortcuts work in the reader, the Library, a recording and the audio editor.
-  Command-Slash lists the ones the screen has, and in Settings under Navigation, Shortcuts changes them.
-  In the Library, typing the first letters of a title goes to it.
-- Recording has the switch "Announce level every 10 seconds", off at first.
-  It speaks only while the sound goes to headphones, so that it stays out of the recording.
-- Settings, Storage has "Keep originals of converted audio" and the space they use.
-- While an import or a feed download runs, Speak Import Progress and Speak Download Progress are in the reader's Book Actions and, as "Progress", in Settings.
-- See [The iPhone's reader](reader-on-iphone.md#what-voiceover-passes-in-order), [Settings: the Shortcuts tab](settings-shortcuts.md#on-the-iphone), [Level, time, and markers](recording.md#level-time-and-markers) and [Import Behavior](settings-storage.md#import-behavior).
+- Choose separate forward and backward steps for text and audio under Navigation.
+  The lock screen and AirPods use those steps too.
+  For a [second skip](reader-on-iphone.md#what-voiceover-passes-in-order), use a skip button's VoiceOver actions or touch and hold the button.
+- Under Sleep Timer, turn on [Enable restart-timer gesture](reader-media-and-sleep-timer.md#showing-setting-and-restarting-the-timer) to restart the timer from headphones.
+- On a [hardware keyboard](settings-shortcuts.md#on-the-iphone), type the start of a title in the Library or press Command-Slash to list the shortcuts the screen offers.
+  Change them under Navigation in Settings.
+- To hear the [recording level](recording.md#level-time-and-markers), turn on "Announce level every 10 seconds".
+  Keep headphones connected until speech ends.
+  A Bluetooth or USB speaker can be mistaken for headphones and recorded.
+
+### Sleep Timer on the Mac
+
+- You can now press Remove twice quickly while editing the restart gesture without closing TextMouth unexpectedly.
 
 ## 0.6.9 (December 20, 2026)
 
