@@ -110,7 +110,7 @@ Move to Library…, on a downloaded episode's or article's row, makes it a book 
 ## Settings for feeds
 <!-- id: iphone-feeds-settings; keys: Feeds section, Download on cellular, Refresh feeds every, List and download, How many of the newest, Delete downloads after playing; src: TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Phone/PhoneSettingsWording.swift, TextMouth/Phone/PhoneDefaults.swift -->
 
-Settings has a Feeds section, after Transcription, with the Mac's settings in the Mac's words ([Feed settings](feed-listening-and-settings.md)), in this order:
+In Settings after Transcription, the Feeds section begins with these controls.
 - "Refresh every feed when TextMouth opens", a switch;
 - "Refresh feeds every", a number of hours you swipe up or down to change, whose hint is "iOS refreshes no sooner than this, when it allows.", then the switch "Only at launch and when I ask", which dims the hours;
 - "List and download", a row that says the choice in force and opens the Mac's three choices, then "How many of the newest", dimmed while downloads are by hand;
@@ -118,6 +118,7 @@ Settings has a Feeds section, after Transcription, with the Mac's settings in th
 - a line saying that a feed can have its own List and download choice and its own days, in its Feed Info;
 - "Download on cellular", a switch, off until you turn it on, which is this iPhone's own and is not in config.json.
   Its hint says that it lets an episode you ask for download over cellular data, and that while it is off the episode waits for Wi-Fi, as the episodes TextMouth downloads by itself always do.
+- The two switches for [new episodes and articles](#new-episodes-and-articles).
 
 A change of List and download is announced once it takes effect, ten seconds after the last change, as on the Mac.
 These settings are this iPhone's own: sync does not carry them, so the Mac's stay as they are.
