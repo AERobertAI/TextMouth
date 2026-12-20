@@ -81,6 +81,7 @@ Older versions hide caption books and can undo changes you sync, such as deletin
 - Under Sleep Timer, turn on [Enable restart-timer gesture](reader-media-and-sleep-timer.md#showing-setting-and-restarting-the-timer) to restart the timer from headphones.
 - Choices in Settings, the view editor, Book Information and the audio editor now open as a list.
   When you choose or cancel, VoiceOver returns to the row you opened.
+- At the largest text sizes, the question about adding a very large archive now scrolls to its buttons.
 - In [Search in Book](reader-on-iphone.md#book-actions-and-the-sleep-timer), Display chooses whether each result says its percentage, time or page.
   The Mac's Display has Page now too.
 - VoiceOver's rotor moves through Headings, Search in Book's results and Bookmarks, and by Books or Folders in the Library.
