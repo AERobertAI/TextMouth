@@ -30,10 +30,10 @@ Part of [TextMouth's documentation](../../README.md).
   Folders and feeds can't be checked, and a row offers only its information actions meanwhile.
   The button is then "Exit edit mode", and its value counts: "Edit mode, 2 of 40 books selected".
 - The bottom bar then has Select All (Deselect All once all are checked), the sort button, Move, and Book Actions, whose value is the same count.
-  Book Actions has the Reading List commands and a command to remove the selection, as in "Remove 2 books from the library".
+  Book Actions has the [Reading List commands](library-reading-list.md#adding-and-removing-books) and a command to remove the selection, as in "Remove 2 books from the library".
   With only feed items, you hear a command such as "Delete 2 downloads".
   It always asks first and names books and downloads separately.
-  Move opens the folder sheet if you checked a library book.
+  Move opens the folder sheet and counts only library books, as in "Move 2 books to folder".
   Episodes and articles stay in their feeds, and VoiceOver says which stayed.
   With only downloads checked, Move explains this without opening the sheet.
   If someone removes, replaces, moves or renames the destination folder while you choose, the move stops.
