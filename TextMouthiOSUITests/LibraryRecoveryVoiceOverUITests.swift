@@ -21,6 +21,12 @@ final class LibraryRecoveryVoiceOverUITests: TextMouthUITestCase {
     /// More moves forward than the recovery sheet has elements, its scroll bar included.
     private static let movesThroughTheSheet = 14
 
+    /// What the record's lines are written under.
+    private static let place = "index-recovery"
+
+    /// The button in the Library's notice that brings the sheet back.
+    private static let recoveryOptions = "Recovery Options..."
+
     /// Listens to what VoiceOver says by itself after `step`, then reads where it is, and returns both. The log keeps them.
     ///
     /// The place is read by a move forward and a move back again, since `currentSpeech` gives only the last thing said:
@@ -70,32 +76,55 @@ final class LibraryRecoveryVoiceOverUITests: TextMouthUITestCase {
         try pressUnderVoiceOver(app.buttons[name], called: name, until: isDone, service: service, record: record)
     }
 
-    /// The whole recovery, as a VoiceOver user goes through it. From where iOS puts VoiceOver in the sheet, its choices
-    /// are ahead, at launch too; a failed Try Again leads to what it says; Continue Reading leads to Play in the book that
-    /// waited, and in the Library to the button that brings the sheet back; and a rebuild leads to its result, whose
-    /// Close leads to the first book.
-    func testVoiceOverGoesWhereEachStepOfTheRecoveryLeads() throws {
-        try XCTSkipUnless(
-            ProcessInfo.processInfo.environment[VoiceOverProbeUITests.probeVariable] == "1", VoiceOverProbeUITests.skipReason
-        )
-        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
-        let service = XCUIDevice.shared.voiceOverService
-        try XCTSkipIf(service.isEnabled, VoiceOverProbeUITests.alreadyOnReason)
-        let record = VoiceOverProbeRecord(place: "index-recovery", budget: VoiceOverProbeUITests.budget)
-        turnVoiceOverOffAtTheEnd(service, record: record)
-        // Before the launch, unlike the other tests: where VoiceOver lands as the app first shows is the question.
-        guard record.action("enable", { try service.enable() }) else {
-            throw VoiceOverTestStopped(what: "VoiceOver did not start", lines: record.lines)
-        }
-
+    /// Launches the app with an index that can't be read and a book that another app sent, and waits for the sheet.
+    private func launchOnTheSheet() throws -> XCUIApplication {
         let app = try launch(sendingBookAt: Self.bookPath(), environment: LibraryUITests.damagedIndex)
+        XCTAssertTrue(
+            app.staticTexts[LibraryUITests.recoveryTitle].waitForExistence(timeout: Self.patience),
+            "The recovery sheet never came:\n\(app.debugDescription)"
+        )
         // `launch` has a test end at its first failure. From here on one wrong place hides no other: a whole run on
         // GitHub is the price of each answer.
         continueAfterFailure = true
+        return app
+    }
+
+    /// Continue Reading on the sheet a launch brings leads to Play in the book that waited under it. Then Back, to the
+    /// Library, whose notice has the button that brings the sheet back.
+    @available(iOS 27.0, *)
+    private func continueReadingAndGoBack(
+        in app: XCUIApplication, service: XCUIVoiceOverService, record: VoiceOverProbeRecord
+    ) throws {
+        let inTheReader = readersOwnButton(in: app)
+        try moveToAndPress("Continue Reading", in: app, until: { inTheReader.exists }, service: service, record: record)
+        assertVoiceOver(isOn: "Play Button", after: "Continue Reading with a book open", service: service, record: record)
+        let options = app.buttons[Self.recoveryOptions], back = app.navigationBars.buttons.element(boundBy: 0)
+        try pressUnderVoiceOver(back, called: "Back", until: { options.exists }, service: service, record: record)
+    }
+
+    /// Recovery Options in the Library's notice, pressed until the sheet is there again.
+    @available(iOS 27.0, *)
+    private func reopenTheSheet(in app: XCUIApplication, service: XCUIVoiceOverService, record: VoiceOverProbeRecord) throws {
         let title = app.staticTexts[LibraryUITests.recoveryTitle]
-        guard title.waitForExistence(timeout: Self.patience) else {
-            throw VoiceOverTestStopped(what: "The recovery sheet never came", lines: record.lines)
-        }
+        try pressUnderVoiceOver(
+            app.buttons[Self.recoveryOptions], called: "Recovery Options", until: { title.exists }, service: service, record: record
+        )
+    }
+
+    /// From where iOS puts VoiceOver in the sheet, its choices are ahead, at launch too; a failed Try Again leads to what it
+    /// says; and Continue Reading leads to Play in the book that waited, and in the Library to the button that brings the
+    /// sheet back.
+    func testVoiceOverGoesWhereTryAgainAndContinueReadingLead() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        let (service, record) = try voiceOver(place: Self.place)
+        // The first launch of a job on GitHub is slow, and with VoiceOver just on it outlasted XCUITest's own wait (run
+        // 50580734774). So the app is launched once before VoiceOver is turned on.
+        let library = try launch(sendingTheBook: false).navigationBars["Library"]
+        XCTAssertTrue(library.waitForExistence(timeout: Self.patience), "No Library at the first launch")
+
+        // On before the launch with the sheet: where VoiceOver lands as the app first shows is a question too.
+        try turnOn(service, record: record)
+        let app = try launchOnTheSheet()
         readPlace(after: "the launch", service: service, record: record)
 
         // Moving forward reaches it only from inside the sheet, never from the Library behind it.
@@ -103,23 +132,27 @@ final class LibraryRecoveryVoiceOverUITests: TextMouthUITestCase {
         try moveToAndPress("Try Again", in: app, until: { lastAttempt.exists }, service: service, record: record)
         assertVoiceOver(isOn: "Last attempt", after: "a Try Again that failed", service: service, record: record)
 
-        // The book another app sent has waited under the sheet.
-        let inTheReader = readersOwnButton(in: app)
-        try moveToAndPress("Continue Reading", in: app, until: { inTheReader.exists }, service: service, record: record)
-        assertVoiceOver(isOn: "Play Button", after: "Continue Reading with a book open", service: service, record: record)
-
-        let options = app.buttons["Recovery Options..."]
-        let back = app.navigationBars.buttons.element(boundBy: 0)
-        try pressUnderVoiceOver(back, called: "Back", until: { options.exists }, service: service, record: record)
-        try pressUnderVoiceOver(options, called: "Recovery Options", until: { title.exists }, service: service, record: record)
+        try continueReadingAndGoBack(in: app, service: service, record: record)
+        try reopenTheSheet(in: app, service: service, record: record)
         readPlace(after: "Recovery Options", service: service, record: record)
+        let title = app.staticTexts[LibraryUITests.recoveryTitle]
         try moveToAndPress("Continue Reading", in: app, until: { !title.exists }, service: service, record: record)
         assertVoiceOver(isOn: "Recovery Options", after: "Continue Reading in the Library", service: service, record: record)
+    }
+
+    /// A rebuild leads to its result, whose Close leads to the first book. A test of its own, since one test's time for
+    /// calling VoiceOver isn't enough for both.
+    func testVoiceOverGoesFromARebuildToItsResultAndTheFirstBook() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        let (service, record) = try voiceOver(place: Self.place)
+        let app = try launchOnTheSheet()
+        try turnOn(service, record: record)
+        try continueReadingAndGoBack(in: app, service: service, record: record)
+        try reopenTheSheet(in: app, service: service, record: record)
 
         let rebuild = "Rebuild Library Index"
         let question = app.alerts[rebuild]
         let result = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'The library index was rebuilt'")).firstMatch
-        try pressUnderVoiceOver(options, called: "Recovery Options", until: { title.exists }, service: service, record: record)
         try moveToAndPress(rebuild, in: app, until: { question.exists }, service: service, record: record)
         try pressUnderVoiceOver(
             question.buttons[rebuild], called: "\(rebuild) in its question", until: { result.exists }, service: service, record: record
