@@ -67,6 +67,21 @@ extension PhoneLibraryRows {
         editSelection = bar.deselects ? [] : unchangedIDs(from: bar.listedBooks)
     }
 
+    /// Interruptions cancel consent, never the work of checking books.
+    /// Only a change of Library folders ends the session. A reader or
+    /// Search Library can cover this list and return to the same checks.
+    func interruptEditing(from old: [PhoneRoute] = [], to new: [PhoneRoute] = []) {
+        pendingRemovalID = nil
+        /// Ignore screens that have no Library selection of their own.
+        func folders(_ path: [PhoneRoute]) -> [String] {
+            path.compactMap { route in
+                guard case .folder(let path) = route else { return nil }
+                return path
+            }
+        }
+        if folders(old) != folders(new) { endEditing() }
+    }
+
     /// Done and a scrub discard checks. Return whether a scrub was
     /// consumed before search or Back.
     @discardableResult

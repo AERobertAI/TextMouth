@@ -103,8 +103,6 @@ struct PhoneLibraryView: View {
     @FocusState var searchFieldFocused: Bool
     /// VoiceOver's focus on this screen, set only on arrival and return.
     @AccessibilityFocusState var focus: PhoneLibraryFocus?
-    /// A backgrounded screen keeps no selection for a later session.
-    @Environment(\.scenePhase) private var scenePhase
     /// Pops this screen when it is a folder's, for the escape gesture.
     @Environment(\.dismiss) private var dismiss
 
@@ -228,13 +226,18 @@ struct PhoneLibraryView: View {
             prompt: Text(PhoneLibraryVocabulary.searchPrompt)
         )
         .searchFocused($searchFieldFocused)
-        // A push leaves no checks behind on the covered Library screen.
-        // Sheets such as Sort stay on the same path and preserve checks.
-        .onReceive(model.$path.removeDuplicates().dropFirst()) { _ in rows.endEditing() }
-        .onChange(of: scenePhase) { _, phase in
-            guard phase == .background, rows.endEditing() else { return }
+        // Published delivers the new path before model.path changes.
+        .onReceive(model.$path.removeDuplicates().dropFirst()) { path in
+            rows.interruptEditing(from: model.path, to: path)
             if case .selection = alert { alert = nil }
-            if case .moveSelection(let move) = sheet, !move.isWorking { sheet = nil }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: PlatformApplication.didResignActiveNotification)) { _ in
+            rows.interruptEditing()
+            if case .selection = alert { alert = nil }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: PlatformApplication.didBecomeActiveNotification)) { _ in
+            // Reconcile imports and sync before showing the surviving checks.
+            if rows.editSelection != nil { rows.rebuild() }
         }
         // VoiceOver's escape leaves Edit Mode before clearing search or going Back.
         .accessibilityAction(.escape) { scrubbed() }

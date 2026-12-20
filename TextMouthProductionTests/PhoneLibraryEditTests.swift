@@ -247,6 +247,32 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(rows.editSelection, [b.id])
     }
 
+    /// A call, a search and an imported book's reader all return to the
+    /// same list. Recheck the survivors and refuse the interrupted alert.
+    func testInterruptionKeepsChecksButCancelsConsent() throws {
+        let a = PhoneLibraryFixture.book("Atlas")
+        let b = PhoneLibraryFixture.book("Reports")
+        let library = PhoneLibraryFixture.model(books: [a, b])
+        let rows = PhoneLibraryFixture.rows(of: library)
+        rows.toggleEditing()
+        rows.selectAll(try XCTUnwrap(rows.editBar))
+        let request = rows.removalQuestion(for: [a, b], syncIsOn: false)
+        rows.interruptEditing()
+        XCTAssertEqual(rows.editSelection, [a.id, b.id])
+        let result = rows.removeConfirmed(request, syncIsOn: false, close: { _ in XCTFail("Closed") }) { _ in
+            XCTFail("Accepted a question from before the interruption")
+            return .success(nil)
+        }
+        XCTAssertFalse(result.succeeded)
+        rows.interruptEditing(from: [], to: [.librarySearch, .reader])
+        library.library.books = [b, PhoneLibraryFixture.book("Import")]
+        rows.interruptEditing(from: [.librarySearch, .reader], to: [])
+        rows.rebuild()
+        XCTAssertEqual(rows.editSelection, [b.id])
+        rows.interruptEditing(from: [], to: [.folder(path: "Travel")])
+        XCTAssertNil(rows.editSelection)
+    }
+
     /// Two quick activations must not retry a failed deletion. Even a
     /// newly opened question for the same book has its own authorization.
     func testTotalFailureNeedsAnotherQuestion() {
