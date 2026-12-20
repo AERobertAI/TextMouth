@@ -1,3 +1,4 @@
+import AVFAudio
 import Combine
 import Foundation
 import TextMouthBase
@@ -182,23 +183,23 @@ final class RecordingWindowController: ObservableObject {
 
     /// The model of a new screen saving into `library`: the iPhone's
     /// microphones, the app's preferences, and the phone's announcer, opening
-    /// on `recovered`. The level is spoken on request on the iPhone, so the
-    /// model never announces it by itself; and it reads whether the app is
-    /// active, so an interruption that ends while the listener is away is
+    /// on `recovered`. Only this screen owns the level announcer, never
+    /// the audio editor's punch-in. An interruption that ends away is
     /// said on their return, not unheard (answer 20).
     private func makeModel(library: LibraryViewModel, recovered: [RecoveredTake]) -> RecordingWindowModel {
-        RecordingWindowModel(
+        let levels = PhoneLevelAnnouncer()
+        return RecordingWindowModel(
             service: RecordingService.system(),
             catalog: PhoneRecordingInputCatalog(),
             store: TextMouthRuntime.current.preferences,
-            saver: heldSaver(RecordingWindowModel.librarySaver(library)),
+            saver: heldSaver(in: library),
             folderPaths: { [weak library] in
                 library.map(RecordingWindowModel.libraryFolderPaths) ?? []
             },
             announce: { PhoneAnnouncer.say($0) },
             openBook: { [weak self] bookID in self?.closeAndOpen(bookID) },
             recovered: recovered,
-            offersLevelAnnouncements: false,
+            announceLevel: levels.say,
             appIsActive: { PlatformApplication.isActive }
         )
     }
@@ -208,11 +209,21 @@ final class RecordingWindowController: ObservableObject {
     /// phone or leave the app meanwhile. A save the system still cuts off
     /// leaves the take in the Recordings folder, offered again at the next
     /// launch.
-    private func heldSaver(_ save: @escaping RecordingWindowModel.Saver) -> RecordingWindowModel.Saver {
-        { [weak self] take, title, folderPath, policy in
+    private func heldSaver(in library: LibraryViewModel) -> RecordingWindowModel.Saver {
+        { [weak self] take, title, folderPath, policy, waiting in
             let endHold = self?.beginHold("Saving a recording") ?? {} // l10n: no (a background task's name, in the system's diagnostics only)
-            defer { endHold() }
-            return try await save(take, title, folderPath, policy)
+            // The root can ask only once this sheet is gone. End the
+            // background hold too, since the take is safe on disk.
+            var holding = true
+            defer { if holding { endHold() } }
+            let save = RecordingWindowModel.librarySaver(library) { [weak self] in
+                holding = false
+                endHold()
+                if self?.open?.screen.model.ownedTakes.contains(take.url.standardizedFileURL) == true {
+                    self?.close()
+                }
+            }
+            return try await save(take, title, folderPath, policy, waiting)
         }
     }
 
@@ -395,5 +406,62 @@ final class RecordingWindowController: ObservableObject {
     /// does. An iPhone app is never asked to quit, so nothing is held.
     func holdQuit(then quit: @escaping @MainActor @Sendable () -> Void) -> Bool {
         false
+    }
+}
+
+/// Posts one level at a time. No app delay or capture work: the route is
+/// tested before posting. VoiceOver owns speech once posted, so
+/// the hint asks listeners to keep headphones connected until it finishes.
+@MainActor
+final class PhoneLevelAnnouncer {
+    /// The shared completion observer also refuses when VoiceOver is off.
+    typealias Watch = @MainActor (String, @escaping @MainActor (Bool) -> Void) -> Bool
+
+    private let canSpeak: @MainActor () -> Bool
+    private let watch: Watch
+    private var awaitingSpeech = false
+
+    /// Tests provide a route and a completion notice without calling iOS.
+    init(
+        canSpeak: @escaping @MainActor () -> Bool = PhoneLevelAnnouncer.hasSupportedOutput,
+        watch: @escaping Watch = VoiceOverAnnouncer.whenDone(saying:_:)
+    ) {
+        self.canSpeak = canSpeak
+        self.watch = watch
+    }
+
+    /// Skip a reading if the previous one is still pending. A completion,
+    /// interruption or timeout only releases the gate, never starts speech.
+    /// Return false only for a refused output, never for busy or absent VoiceOver.
+    @discardableResult
+    func say(_ words: String) -> Bool {
+        guard canSpeak() else { return false }
+        guard !awaitingSpeech else { return true }
+        awaitingSpeech = watch(words) { [weak self] _ in self?.awaitingSpeech = false }
+        if awaitingSpeech { VoiceOverAnnouncer.announce(words, priority: .low) }
+        return true
+    }
+
+    /// Read the route at each request. The recording input and its quality
+    /// say nothing about where the listener hears the announcement.
+    private static func hasSupportedOutput() -> Bool {
+        guard PlatformApplication.isActive else { return false }
+        let route = AVAudioSession.sharedInstance().currentRoute
+        return allows(outputs: route.outputs.map(\.portType))
+    }
+
+    /// Only port values enter the decision. Tests need no running audio session.
+    typealias Output = AVAudioSession.Port
+
+    /// Allow every kind of headphone connection, including hearing aids.
+    /// Bluetooth and USB speakers can report the same ports as headphones,
+    /// so the switch warns the listener. Any other output vetoes the route.
+    static func allows(outputs: [Output]) -> Bool {
+        !outputs.isEmpty && outputs.allSatisfy { output in
+            switch output {
+            case .headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .usbAudio: true
+            default: false
+            }
+        }
     }
 }

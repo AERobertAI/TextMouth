@@ -14,6 +14,10 @@ enum PhoneLibraryOffer {
     enum Action: Hashable, Sendable {
         /// Opens the book's Book Info sheet.
         case bookInfo
+        /// Enter Edit Mode checking this book alone.
+        case select
+        /// Say the count without moving from the book being checked.
+        case selectionCount
         /// Puts the book at the end of the reading list.
         case addToReadingList
         /// Takes the book off the reading list; it stays in the library.
@@ -70,6 +74,15 @@ enum PhoneLibraryOffer {
         /// picked: with VoiceOver on, the words wait out the return of its
         /// focus. Only the menu's buttons make it (`inMenu`); no row offers it.
         case spokenInfoFromMenu(SummaryDetail)
+
+        /// In Edit Mode only the bar changes the Library. In particular
+        /// Delete Folder and Delete Feed could erase unchecked books.
+        var availableWhileEditing: Bool {
+            switch self {
+            case .bookInfo, .selectionCount, .spokenInfo, .spokenInfoFromMenu, .feedItem(.showDescription): true
+            default: false
+            }
+        }
 
         /// This action as the context menu performs it: Speak Info's and
         /// Speak Full Info's become their menu form, any other is unchanged.
@@ -132,6 +145,23 @@ enum PhoneLibraryOffer {
         case .deleteTranscript: return .deleteTranscript(book)
         default: return nil
         }
+    }
+
+    /// Both the rotor and the context menu follow the current mode.
+    @MainActor
+    static func actions(on row: PhoneRowValue, editing: Bool, selectionCount: String? = nil) -> [Command] {
+        let commands = row.offeredCommands
+        if editing {
+            let info = commands.filter { $0.action.availableWhileEditing }
+            guard let selectionCount, row.kind == .book else { return info }
+            return [Command(action: .selectionCount, title: selectionCount)] + info
+        }
+        guard row.kind == .book else { return commands }
+        var ordinary = commands
+        // After Book Info, as on the Mac. Speak Info stays last.
+        let position = ordinary.first?.action == .bookInfo ? 1 : 0
+        ordinary.insert(Command(action: .select, title: LibrarySubviewWording.select), at: position)
+        return ordinary
     }
 
     /// The commands of `book`'s row, each only where it applies, in the
@@ -220,7 +250,9 @@ enum PhoneLibraryOffer {
         commands += feedActions.map { Command($0) }
         // One feed item's own Delete Download stands for the removal, so a row never offers both (REV11 F2).
         if LibraryRemoveCommandWording.isOfferedOnRow(for: [book], feedActions: feedActions) {
-            let removeTitle = LibraryRemoveCommandWording(preferences: removal, books: [book]).menuTitle
+            let removeTitle = removal.confirmsFirst || book.isFeedItem
+                ? LibraryRemoveCommandWording(preferences: removal, books: [book]).menuTitle
+                : RecentlyDeletedWording.remove
             commands.append(Command(action: .remove, title: removeTitle))
         }
         return commands
@@ -259,12 +291,15 @@ enum PhoneLibraryOffer {
 enum PhoneLibraryAlert: Equatable {
     /// Asks whether to remove `book` from the library.
     case removal(Book)
+    /// The counted question from Edit Mode, including any feed downloads.
+    case selection(PhoneLibraryRemoval)
     /// Says why Remove Download left a book's download, in the words the command gave.
     case removeDownloadRefused(LibraryCloudRefusal)
 
     /// The alert's title.
     var title: String {
         switch self {
+        case .selection(let request): return request.title
         case .removal(let book): return PhoneRowWording.removalTitle(for: book)
         case .removeDownloadRefused(let refusal): return refusal.title
         }
@@ -274,7 +309,12 @@ enum PhoneLibraryAlert: Equatable {
     /// says of the Mac's library (`PhoneRowWording.removalReach(count:syncIsOn:)`).
     func message(syncIsOn: Bool) -> String {
         switch self {
-        case .removal: return PhoneRowWording.removalMessage(syncIsOn: syncIsOn)
+        case .selection(let request): return request.message
+        case .removal(let book):
+            if book.isFeedItem {
+                return FeedDownloadRemovalWording(.deletePermanently, items: [book]).confirmationMessage
+            }
+            return PhoneRowWording.removalMessage(syncIsOn: syncIsOn)
         case .removeDownloadRefused(let refusal): return refusal.message
         }
     }

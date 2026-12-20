@@ -40,6 +40,77 @@ final class StoreFetchTests: XCTestCase {
         return World(drive: drive, fetch: fetch, backup: backup, placeholder: placeholder, original: original)
     }
 
+    /// Even a full download of an old backup must leave a deleted copy
+    /// deleted. A local copy at the same path must survive unchanged.
+    func testKeptCopiesStayLocalAcrossBackupAndLegacyDownload() async throws {
+        let world = try makeWorld()
+        let names = ["content.md.edited-1", "transcript.json.edited-2", "bookInfo.json.edited-3",
+                     "contentIndex.json.edited-4", "storeCopy.edited-" + String(repeating: "a", count: 64)]
+        var legacy = world.backup.manifest
+        let blob = try XCTUnwrap(legacy.files.first { $0.path == "book.txt" })
+        for name in names {
+            try Data("local".utf8).write(to: world.original.appendingPathComponent(name))
+            XCTAssertFalse(StoreBackup.travels(name), name)
+            var entry = blob
+            entry.path = name
+            entry.role = "other"
+            legacy.files.append(entry)
+        }
+        let paths = try StoreBackup.files(of: world.original).map(\.path)
+        XCTAssertTrue(Set(paths).isDisjoint(with: names), "\(paths)")
+        XCTAssertTrue(paths.contains("book.txt"))
+        let bytes = try SyncFormats.encode(legacy)
+        let key = StoreBackup.manifestName(for: bytes)
+        try world.drive.write(bytes, to: world.fetch.folder.bookFolder(bookID).appendingPathComponent(key), replacing: false)
+        let pointer = StoreFetch.placeholderPointer(storeID: world.fetch.storeID, manifestName: key, manifest: legacy)
+        try StoreFetch.write(pointer, in: world.placeholder)
+        let local = world.placeholder.appendingPathComponent("content.md.edited-1")
+        try Data("my version".utf8).write(to: local)
+        try await world.fetch.fetch(package: world.placeholder)
+        XCTAssertEqual(try Data(contentsOf: local), Data("my version".utf8))
+        try FileManager.default.removeItem(at: local)
+        try await world.fetch.fetch(package: world.placeholder)
+        for name in names {
+            XCTAssertFalse(FileManager.default.fileExists(atPath: world.placeholder.appendingPathComponent(name).path), name)
+        }
+        XCTAssertFalse(StoreFetch.isMissingFiles(world.placeholder))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: world.placeholder.appendingPathComponent("book.txt").path))
+    }
+
+    /// An earlier version recorded this copy in a real manifest. Finishing
+    /// that upload must leave the book whole, even after deleting the copy.
+    func testLegacyKeptTextDoesNotForceADownloadBackupOrRemoval() async throws {
+        let world = try makeWorld()
+        let package = world.original
+        let name = "content.md.edited-20261024T123012Z"
+        let copy = package.appendingPathComponent(name)
+        try FileManager.default.copyItem(at: package.appendingPathComponent("book.txt"), to: copy)
+        var old = world.backup
+        var entry = try XCTUnwrap(old.manifest.files.first { $0.path == "book.txt" })
+        entry.path = name
+        entry.role = "other"
+        old.manifest.files.append(entry)
+        let bytes = try SyncFormats.encode(old.manifest)
+        old.manifestName = StoreBackup.manifestName(for: bytes)
+        try world.drive.write(bytes, to: world.fetch.folder.bookFolder(bookID).appendingPathComponent(old.manifestName), replacing: false)
+        let backup = StoreBackup(folder: world.fetch.folder, storeID: world.fetch.storeID, staging: world.fetch.staging)
+        try backup.markUploaded(package: package, bookID: bookID, result: old)
+        XCTAssertFalse(StoreFetch.isMissingFiles(package))
+        XCTAssertEqual(StoreFetch.bytesToFetch(package), 0)
+        let same = try backup.back(up: package, bookID: bookID)
+        XCTAssertEqual(same.manifestName, old.manifestName)
+        XCTAssertEqual(same.bytesCopied, 0)
+
+        // The new manifest omits an identical local copy. It must survive.
+        let outcome = try await world.fetch.update(package: package, to: world.backup.manifestName, takesDerivedText: true)
+        XCTAssertTrue(outcome.changedPaths.isEmpty)
+        XCTAssertEqual(try Data(contentsOf: copy), Data("the book's text, long enough to matter".utf8))
+        try FileManager.default.removeItem(at: copy)
+        _ = try await world.fetch.update(package: package, to: old.manifestName, takesDerivedText: true)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path))
+        XCTAssertFalse(StoreFetch.isMissingFiles(package))
+    }
+
     /// A placeholder is missing files, and says how many bytes a fetch needs.
     func testAPlaceholderIsMissingFilesAndKnowsItsSize() throws {
         let world = try makeWorld()
@@ -270,6 +341,51 @@ final class StoreFetchTests: XCTestCase {
         for file in StoreFetch.pointer(in: world.placeholder)?.files ?? [] where file.onThisDevice {
             XCTAssertTrue(FileManager.default.fileExists(atPath: world.placeholder.appendingPathComponent(file.path).path), file.path)
         }
+    }
+}
+
+extension StoreFetchTests {
+    /// A second book can occupy the same path by the time the next
+    /// file arrives. Neither its pointer nor its files belong to us.
+    func testAFetchLeavesAReplacementAtTheSamePathAlone() async throws {
+        let world = try makeWorld()
+        let package = world.placeholder
+        let other = UUID()
+        do {
+            try await world.fetch.fetch(package: package) { files, _, _, _ in
+                guard files == 1, var pointer = StoreFetch.pointer(in: package) else { return }
+                pointer.bookID = other
+                do {
+                    try StoreFetch.write(pointer, in: package)
+                } catch {
+                    XCTFail("Could not substitute the second book: \(error)")
+                }
+            }
+            XCTFail("The fetch wrote to a different book")
+        } catch {
+            XCTAssertTrue(error is StoreFetch.UpdateDeferred, "\(error)")
+            XCTAssertEqual(StoreBookStorage.cloudError(for: error) as? BookCloudError, .provider("Try again in a moment."))
+        }
+        XCTAssertEqual(StoreFetch.pointer(in: package)?.bookID, other)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: package.appendingPathComponent("contentIndex.json").path))
+    }
+
+    /// A book deleted while its files arrive stays deleted: the fetch makes no package again, which the next
+    /// launch would take for a book and bring back. A book that only moved can be asked for again.
+    func testABookDeletedWhileItsFilesArriveStaysDeleted() async throws {
+        let world = try makeWorld()
+        let package = world.placeholder
+        do {
+            try await world.fetch.fetch(package: package) { files, _, _, _ in
+                if files == 1 { try? FileManager.default.removeItem(at: package) }
+            }
+            XCTFail("the fetch of a deleted book went on")
+        } catch {
+            XCTAssertTrue(error is StoreFetch.PackageGone, "\(error)")
+            XCTAssertEqual(StoreBookStorage.cloudError(for: error) as? BookCloudError, .provider("Try again in a moment."))
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: package.path))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: world.fetch.staging.path), [], "the file that arrived too late is gone")
     }
 }
 

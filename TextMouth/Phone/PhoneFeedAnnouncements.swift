@@ -29,18 +29,82 @@ import TextMouthParsers
 /// screen locked, say nothing aloud, by the iPhone spec's rule that the book
 /// is the feedback. The row says how the download ended when it is next read.
 ///
-/// The end of a refresh of every feed (`FeedEvent.refreshedAll`) says nothing
-/// here, whoever asked for it (FR53, phase F4). A refresh the listener asked
-/// for, with Refresh All Feeds Now, is said by the Mac's own runner, once as
-/// it starts and once with what came (`PhoneFeedsHub.refreshAll(in:)`), so
-/// saying it here too would say it twice. A refresh TextMouth made by itself,
-/// at launch, on the interval, or in the background, says nothing aloud at
-/// all: the feed's rows say what came when they are next read. The Mac's
-/// alert and notification for such a refresh (`FeedArrivals`) are not on the
-/// iPhone.
+/// Automatic checks use the same event listener, but reach the library's
+/// alert or a single background notification, never a second spoken result.
+/// Refresh All Feeds Now still answers the listener through its own runner.
 ///
 /// A plain type that compiles on both apps, so the Mac's test host tests it.
 enum PhoneFeedAnnouncements {
+    /// A check shared by several callers can finish several summaries.
+    /// Keep only automatic work and take each new identity once per run.
+    /// The record handles later checks and launches.
+    static func take(
+        _ summary: FeedRefreshSummary, handled: inout Set<ItemKey>
+    ) -> FeedRefreshSummary? {
+        guard summary.origin.isDiscretionary else { return nil }
+        var result = summary
+        result.reports = summary.reports.compactMap { report in
+            guard report.origin.isDiscretionary else { return nil }
+            let ids = report.newItemIDs.filter { handled.insert(ItemKey(feedID: report.feedID, itemID: $0)).inserted }
+            guard !ids.isEmpty else { return nil }
+            var kept = report
+            kept.outcome = .updated(newItemIDs: ids)
+            return kept
+        }
+        return result.reports.isEmpty ? nil : result
+    }
+
+    /// The target is the first named feed, or its only new item if there
+    /// was exactly one overall. A GUID can be a private URL, so use its digest.
+    struct Destination: Equatable, Sendable {
+        let feedID: UUID
+        let itemDigest: String?
+
+        /// Make a destination from a nonempty batch.
+        init?(arrivals: [FeedArrival]) {
+            guard let first = arrivals.first else { return nil }
+            feedID = first.feedID
+            itemDigest = arrivals.count == 1 && first.count == 1 ? first.latestID.map(WebFetcher.digest(ofText:)) : nil
+        }
+
+        /// Restore the same target from a local notification.
+        init?(info: [AnyHashable: Any]) {
+            guard let value = info["feed"] as? String, let id = UUID(uuidString: value) else { return nil }
+            feedID = id
+            itemDigest = info["item"] as? String
+        }
+
+        /// The only metadata iOS needs to return.
+        var info: [String: String] {
+            var result = ["feed": feedID.uuidString]
+            result["item"] = itemDigest
+            return result
+        }
+
+        /// A missing or deleted item falls back to its folder.
+        func item(in record: FeedRecord) -> FeedItem.ID? {
+            guard record.feed.id == feedID, let itemDigest else { return nil }
+            return record.items.first { $0.deletedDate == nil && WebFetcher.digest(ofText: $0.id) == itemDigest }?.id
+        }
+    }
+
+    /// Use the Mac's precise single-feed words or its whole alert for
+    /// multiple feeds. The interface language resolves even without a scene.
+    static func notification(for arrivals: [FeedArrival], at date: Date) -> FeedNotification? {
+        guard let target = Destination(arrivals: arrivals), let first = arrivals.first else { return nil }
+        var notification: FeedNotification
+        if arrivals.count == 1 {
+            notification = FeedWording.notification(for: first, refreshedAt: date)
+        } else {
+            let alert = FeedArrivalAlert(arrivals: arrivals)
+            notification = FeedNotification(
+                identifier: alert.id.uuidString, title: alert.title, body: alert.message, threadID: "feeds"
+            )
+        }
+        notification.destination = target.info
+        return notification
+    }
+
     /// An item of a feed, as the engine names it.
     struct ItemKey: Hashable, Sendable {
         /// The feed.

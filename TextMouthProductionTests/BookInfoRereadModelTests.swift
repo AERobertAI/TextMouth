@@ -117,11 +117,88 @@ final class BookInfoRereadModelTests: XCTestCase {
             tmbDirectoryName: packageName, sourceFilePath: "/Users/reader/Documents/\(title).txt", cacheFormatVersion: "3.0.3"
         )
         book.textEncodingRecord = TextEncodingRecord(identifier: "windows-1251", source: nil)
-        // The text cache, its index, and its fingerprints, as the cache batch commits them.
+        return try cache(book)
+    }
+
+    /// Commit the text, index and fingerprints before testing a re-read.
+    private func cache(_ original: Book) throws -> Book {
+        var book = original
         let index = try XCTUnwrap(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
         return try XCTUnwrap(LibraryPersistenceService.saveContentAnalysis(
             for: book, index: index, cacheFormatVersion: book.cacheFormatVersion
         ))
+    }
+
+    /// A cached page with a source record, requiring no network access.
+    private func webBook() throws -> Book {
+        let packageName = "Reports-\(UUID().uuidString).tmb"
+        let package = TextMouthPaths.tmbPath(folderPath: folderPath, tmbName: packageName)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let file = package.appendingPathComponent("Reports.html")
+        try "<html><body><p>Committee reports and minutes.</p></body></html>".write(to: file, atomically: true, encoding: .utf8)
+        let address = try XCTUnwrap(URL(string: "https://example.invalid/reports"))
+        return try cache(Book(
+            title: "Reports", format: .html, filePath: file.path, md5Hash: UUID().uuidString, folderPath: folderPath,
+            tmbDirectoryName: packageName, cacheFormatVersion: "3.0.3", webSource: WebSource(address: address)
+        ))
+    }
+
+    #if os(iOS)
+    /// Simulate a second device changing both values with the lists up.
+    /// Choosing the old value explicitly must still apply (or ask first).
+    func testWebChoicesFollowTheLibraryWhileOpen() async throws {
+        let book = try webBook()
+        let library = makeLibrary(with: [book])
+        let reading = HTMLReadingChoiceModel(book: book, library: library)
+        let reload = WebReloadModel(book: book, library: library)
+        library.updateBook(id: book.id) { changed in
+            changed.htmlReading = .article
+            changed.webSource?.reloadHours = 6
+            changed.webSource?.failedReloads = 2
+        }
+        XCTAssertEqual(reading.selection, .article)
+        XCTAssertEqual(reload.source?.reloadHours, 6)
+        // Leaving the new value alone must keep its failure count.
+        // Returning to the opening value is an edit.
+        let otherList = WebReloadModel(book: book, library: library)
+        otherList.setReloadChoice(.every6Hours)
+        XCTAssertEqual(library.bookByID(book.id)?.webSource?.failedReloads, 2)
+        reload.setReloadChoice(.onlyWhenAsked)
+        let source = try XCTUnwrap(library.bookByID(book.id)?.webSource)
+        XCTAssertNil(source.reloadHours)
+        XCTAssertNil(source.failedReloads)
+        await reading.choose(.wholePage)
+        XCTAssertEqual(reading.pending?.option, .wholePage)
+        reading.cancel()
+        XCTAssertEqual(library.bookByID(book.id)?.standingHTMLReading, .article)
+    }
+    #endif
+
+    /// Only confirmation changes Reading. Scheduling never fetches.
+    func testWebChoicesKeepReadingAndReloadIndependent() async throws {
+        let book = try webBook()
+        let library = makeLibrary(with: [book])
+        let reading = HTMLReadingChoiceModel(book: book, library: library)
+        XCTAssertEqual(reading.items.map(reading.name(of:)), ["Article only", "Whole page"])
+        XCTAssertEqual(reading.selection, .wholePage)
+        await reading.choose(.article)
+        XCTAssertEqual(reading.pending?.option, .article)
+        reading.cancel()
+        XCTAssertEqual(library.bookByID(book.id)?.standingHTMLReading, .wholePage)
+        await reading.choose(.article)
+        let choice = try XCTUnwrap(reading.pending?.option)
+        _ = await heard { await reading.confirm(choice) }
+        XCTAssertEqual(reading.selection, .article)
+        XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.htmlReading, .article)
+
+        let reload = WebReloadModel(book: book, library: library)
+        XCTAssertEqual(WebReloadChoice.allCases.map(\.hours), [nil, 1, 6, 12, 24, 168])
+        for interval in WebReloadChoice.allCases.reversed() {
+            reload.setReloadChoice(interval)
+            let saved = try XCTUnwrap(library.bookByID(book.id))
+            XCTAssertEqual(try XCTUnwrap(saved.webSource).reloadHours, interval.hours)
+            XCTAssertEqual(saved.htmlReading, .article)
+        }
     }
 
     /// The braille file at `url` imported into this test's folder with
@@ -810,6 +887,87 @@ final class BookInfoRereadModelTests: XCTestCase {
         try assertTheRecordDescribesTheText(of: book)
         try assertPlaces(of: book, in: library, positionAt: "timetable", bookmarkAt: "harbour", label: "Harbour")
         XCTAssertEqual(journalCount(of: book), 0, "a re-read that ends leaves no journal")
+    }
+
+    /// Leave the new reading beside the old record, as a quit before the index write does.
+    private func stoppedEncodingChange(_ book: Book, in library: LibraryViewModel) async throws -> RereadJournal {
+        let text = try contentMD(of: book)
+        let record = try recordBytes(of: book)
+        stopRereads(of: book, at: .textWritten)
+        _ = await library.readTextAgain(bookID: book.id, choosing: .textEncoding(.encoding("koi8-r")))
+        XCTAssertNotEqual(try contentMD(of: book), text)
+        XCTAssertEqual(try recordBytes(of: book), record)
+        relaunchAfterAStop()
+        return try XCTUnwrap(RereadJournal.leftovers().first { $0.record.bookID == book.id })
+    }
+
+    /// An editor saved after the stop. Recovery keeps that save in place, names
+    /// the earlier text once and leaves the record for normal edit detection.
+    func testStoppedRereadKeepsALaterSaveAndNamesTheEarlierText() async throws {
+        let book = try makeRussianTextBook()
+        let library = makeLibrary(with: [book])
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let earlier = try contentMD(of: book)
+        let record = try recordBytes(of: book)
+        let journal = try await stoppedEncodingChange(book, in: library)
+        XCTAssertEqual(journal.record.batchDigest, try FingerprintHasher.md5.digestOfFile(cache))
+        let edit = Data("The ferry leaves at half past seven.".utf8)
+        try edit.write(to: cache, options: .atomic)
+
+        let said = await heard {
+            XCTAssertEqual(library.settleStoppedRereads(), [.whole])
+            XCTAssertEqual(library.settleStoppedRereads(), [])
+        }
+        XCTAssertEqual(try contentMD(of: book), edit)
+        XCTAssertEqual(try recordBytes(of: book), record)
+        let copies = LibraryIndexQuarantine.existingCopies(of: cache, marker: TextMouthPaths.keptTextCopyMarker)
+        XCTAssertEqual(copies.count, 1)
+        let copy = try XCTUnwrap(copies.first)
+        XCTAssertEqual(try Data(contentsOf: copy), earlier)
+        XCTAssertEqual(said, [SentenceWording.labelled(book.title, BookTextEditWording.earlierTextKept(copy))])
+    }
+
+    /// With no digest even the interrupted write might be a later save.
+    /// The old journal must decode, and both versions must survive.
+    func testStoppedRereadWithoutADigestKeepsBothTexts() async throws {
+        let book = try makeRussianTextBook()
+        let library = makeLibrary(with: [book])
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let earlier = try contentMD(of: book)
+        let journal = try await stoppedEncodingChange(book, in: library)
+        let unknown = try contentMD(of: book)
+        var legacy = journal.record
+        legacy.batchDigest = nil
+        let file = journal.folder.appendingPathComponent(RereadJournal.recordFileName)
+        try JSONEncoder().encode(legacy).write(to: file, options: .atomic)
+
+        _ = await heard { XCTAssertEqual(library.settleStoppedRereads(), [.whole]) }
+        XCTAssertEqual(try contentMD(of: book), unknown)
+        let copies = LibraryIndexQuarantine.existingCopies(of: cache, marker: TextMouthPaths.keptTextCopyMarker)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(copies.first)), earlier)
+        XCTAssertEqual(journalCount(of: book), 0)
+    }
+
+    /// A failure putting the index back must leave the interrupted text in
+    /// place. Otherwise the next launch sees the old record match and quits.
+    func testStoppedRereadCanRetryAnIndexRestore() async throws {
+        let book = try makeRussianTextBook()
+        let library = makeLibrary(with: [book])
+        let earlier = try contentMD(of: book)
+        let index = try indexBytes(of: book)
+        let journal = try await stoppedEncodingChange(book, in: library)
+        let interrupted = try contentMD(of: book)
+        try Data("{}".utf8).write(to: TextMouthPaths.contentIndexPath(in: book.tmbDirectory))
+        let saved = journal.folder.appendingPathComponent(journal.record.index.name)
+        let unavailable = saved.appendingPathExtension("unavailable")
+        try FileManager.default.moveItem(at: saved, to: unavailable)
+        XCTAssertEqual(library.settleStoppedRereads(), [.left])
+        XCTAssertEqual(try contentMD(of: book), interrupted)
+
+        try FileManager.default.moveItem(at: unavailable, to: saved)
+        XCTAssertEqual(library.settleStoppedRereads(), [.putBack])
+        XCTAssertEqual(try indexBytes(of: book), index)
+        XCTAssertEqual(try contentMD(of: book), earlier)
     }
 
     /// A braille book's re-read with another braille code, stopped half-way,

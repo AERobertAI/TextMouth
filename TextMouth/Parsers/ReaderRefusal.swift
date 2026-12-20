@@ -40,7 +40,7 @@ package enum ReaderRefusal {
         case is ArchiveEntryOverflow, is DAISYPackageError, is DocumentTooLargeError, is EncryptedArchiveError, is IWorkDamage,
              is IWorkUnreadableError, is KFXError, is MOBIError, is MarkupRefusal, is ODTPartDamage, is OLEDamage,
              is PackageGuardRefusal, is PasswordProtectedDocument, is PortableXMLError, is SSMLReader.Failure, is SheetReadError,
-             is SlideDeckError, is WebArchiveReader.Failure:
+             is SlideDeckError, is TimedTextError, is WebArchiveReader.Failure:
             return true
         // The same of the libraries' own: a page SwiftSoup can't parse, and a ZIP archive that doesn't hold together.
         // ZIPFoundation also reports cancellation, an inaccessible archive and failed writes here.

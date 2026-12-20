@@ -32,10 +32,8 @@ is left out by name, with the declaration of any type nothing else names:
   TextMouth's own readers decode them inside the app, so nothing stopped the
   iPhone but its import's refusal of every converted format. Since that refusal
   lets them by, they are offered as on the Mac.)
-- "NLS BARD Braille Package" (`.bopf`, FMT56): the iPhone copies only the
-  file it is handed, and a package file alone would arrive without the BRF
-  volumes it lists. A BARD download is a ZIP, which the iPhone does import,
-  and a folder is chosen with Import Folder.
+- (The iPhone now offers a BARD package too, so the import can explain
+  how to bring its volumes with it.)
 - (Until November 16, 2026, also "BRF Braille File", "BRL Braille File", and
   "PEF Braille File", which the Mac's braille helper program reads. Since DR34
   the iPhone translates braille in the app itself, so they are offered as on
@@ -53,17 +51,9 @@ What iOS adds:
   windows. The scene's delegate is named in code, by TextMouthAppDelegate, so
   the manifest names no configuration. project.yml leaves out Xcode's
   generated manifest, which would allow several scenes.
-- The declarations of the two kinds of transcript Attach Transcript… asks the
-  Files app's picker for (`IOS_ONLY_DECLARATIONS`, DR27): WebVTT's
-  `org.w3.webvtt`, which macOS declares itself (measured on macOS 27.2), and
-  SubRip's, which no system declares, so the app declares it as
-  `com.textmouth.subrip`. The Mac's open panel takes the type it makes up from
-  the extension alone (a `dyn.` type), and the Mac is left so; the iPhone's
-  picker runs in another process and offers a file by its declared type, so the
-  iPhone declares both rather than trust a made-up one. Each conforms to
-  `public.text`, as macOS's WebVTT type does, so neither is offered by Open
-  Book…, which asks for plain text, and no document type names them, so "Open
-  in TextMouth" offers no transcript: a transcript is attached to its book.
+- The Files picker needs a declaration of WebVTT (DR27), which macOS
+  provides itself. Both apps declare SubRip and name both caption types
+  in their document types for Open In (DR24, DR25).
 
 Everything else is the Mac's, including the Kindle MOBI type (whose list names
 .azw3 since 0.4.2, as the Mac's own does) and the KFX type, the network
@@ -83,10 +73,13 @@ sys.dont_write_bytecode = True
 MAC_PLIST = Path("TextMouth/Resources/Info.plist")
 IOS_PLIST = Path("TextMouth/Platform/iOS/Info.plist")
 
-# The document types iOS refuses, by the name the Mac's plist gives them.
-REFUSED = {
-    "NLS BARD Braille Package",
-}
+# Both entry points need declared types for lists with no system type
+# and the correction that travels alongside a hybrid WavPack file.
+IOS_COMPANIONS = [
+    ("PLS Playlist", "com.textmouth.pls-playlist", "pls", "public.plain-text"),
+    ("XSPF Playlist", "com.textmouth.xspf-playlist", "xspf", "public.xml"),
+    ("WavPack Correction", "com.textmouth.wavpack-correction", "wvc", "public.data"),
+]
 
 # The keys of the Mac's plist that mean nothing on iOS.
 MAC_ONLY_KEYS = {
@@ -110,20 +103,14 @@ IOS_ONLY_KEYS = {
     "UIApplicationSceneManifest": {"UIApplicationSupportsMultipleScenes": False},
 }
 
-# The type declarations iOS needs and the Mac's plist leaves out: the transcript files Attach Transcript… asks for (the
-# docstring says why). IOSInfoPlistTests pins them.
+# The type declarations iOS needs and the Mac's plist leaves out: WebVTT and the additional
+# document types above. IOSInfoPlistTests pins them.
 IOS_ONLY_DECLARATIONS = [
     {
         "UTTypeIdentifier": "org.w3.webvtt",
         "UTTypeDescription": "WebVTT Transcript",
         "UTTypeConformsTo": ["public.text"],
         "UTTypeTagSpecification": {"public.filename-extension": ["vtt"], "public.mime-type": ["text/vtt"]},
-    },
-    {
-        "UTTypeIdentifier": "com.textmouth.subrip",
-        "UTTypeDescription": "SubRip Transcript",
-        "UTTypeConformsTo": ["public.text"],
-        "UTTypeTagSpecification": {"public.filename-extension": ["srt"], "public.mime-type": ["application/x-subrip"]},
     },
 ]
 
@@ -132,26 +119,24 @@ def ios_plist(mac):
     """The iOS plist's contents, derived from the Mac's (a dict)."""
     result = {key: value for key, value in mac.items() if key not in MAC_ONLY_KEYS}
 
-    document_types = []
-    for entry in mac["CFBundleDocumentTypes"]:
-        name = entry["CFBundleTypeName"]
-        if name in REFUSED:
-            continue
-        document_types.append(dict(entry))
+    document_types = list(mac["CFBundleDocumentTypes"])
+    imported = list(mac["UTImportedTypeDeclarations"])
+    for name, identifier, extension, parent in IOS_COMPANIONS:
+        document_types.append({
+            "CFBundleTypeName": name, "CFBundleTypeRole": "Viewer", "LSHandlerRank": "Alternate",
+            "CFBundleTypeExtensions": [extension], "LSItemContentTypes": [identifier],
+        })
+        imported.append({
+            "UTTypeIdentifier": identifier, "UTTypeDescription": name, "UTTypeConformsTo": [parent],
+            "UTTypeTagSpecification": {"public.filename-extension": [extension]},
+        })
     result["CFBundleDocumentTypes"] = document_types
 
-    # The declaration of a type that a kept document type names stays; one
-    # that only a refused type named goes with it.
-    named = {uti for entry in document_types for uti in entry["LSItemContentTypes"]}
-    imported = []
-    for declaration in mac["UTImportedTypeDeclarations"]:
-        if declaration["UTTypeIdentifier"] not in named:
-            continue
-        imported.append(dict(declaration))
     # The declarations only iOS has. The Mac's plist declaring one of them
     # would change the Mac's own types, which these leave as they are, and
     # would give the iPhone two declarations of one type, so stop instead.
     own = {declaration["UTTypeIdentifier"] for declaration in IOS_ONLY_DECLARATIONS}
+    own.update(identifier for _, identifier, _, _ in IOS_COMPANIONS)
     clash = sorted(own & {declaration["UTTypeIdentifier"] for declaration in mac["UTImportedTypeDeclarations"]})
     if clash:
         sys.exit(f"{MAC_PLIST} declares types only iOS should declare: {', '.join(clash)}")

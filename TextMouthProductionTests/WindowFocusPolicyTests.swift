@@ -18,23 +18,6 @@ final class WindowFocusPolicyTests: XCTestCase {
         XCTAssertFalse(route(source: false, match: false, host: true, key: false))
     }
 
-    func testStandardFocusAllowsLaunchWithoutAnotherKeyWindow() {
-        XCTAssertTrue(StandardVoiceOverFocusTriggerView.shouldPostFocus(
-            isSheet: false, targetWindowIsKey: false, anotherWindowIsKey: false
-        ))
-    }
-
-    func testStandardFocusDoesNotStealFromAnotherKeyWindow() {
-        XCTAssertFalse(StandardVoiceOverFocusTriggerView.shouldPostFocus(
-            isSheet: false, targetWindowIsKey: false, anotherWindowIsKey: true
-        ))
-    }
-
-    func testStandardFocusUsesFewerRetriesThanSheetFocus() {
-        XCTAssertEqual(StandardVoiceOverFocusTriggerView.focusAttemptCount(isSheet: false), 2)
-        XCTAssertEqual(StandardVoiceOverFocusTriggerView.focusAttemptCount(isSheet: true), 4)
-    }
-
     func testHeadingPresentationStoresOneItemPerHeading() {
         let headings = (0..<6).map {
             Heading(level: 1, text: "Heading \($0)", chapterIndex: 0, characterOffset: $0)
@@ -83,11 +66,8 @@ final class WindowFocusPolicyTests: XCTestCase {
         ))
     }
 
-    func testEmptyBookmarkControlHasInteractiveFocusMetadata() {
+    func testTheMarkOfTheFirstControlIsTheOneTheFocusBenchReads() {
         XCTAssertEqual(voiceOverFocusID, "vo-focus-target")
-        XCTAssertTrue(StandardVoiceOverFocusTriggerView.acceptsFallback(
-            role: "AXButton", label: "Add Bookmark", isScrollerPart: false
-        ))
     }
 
     func testLibraryFallbackPrefersTimeSummaryWhenBooksExist() {
@@ -116,18 +96,6 @@ final class WindowFocusPolicyTests: XCTestCase {
             LibraryFocusTarget.preferred(hasContinueListening: false, hasDisplayedBooks: true),
             .timeSummary
         )
-    }
-
-    func testTimeSummaryIsARealFocusableGroup() {
-        XCTAssertTrue(StandardVoiceOverFocusTriggerView.acceptsFallback(
-            role: "AXRow", label: "2 books, 6 hours remaining", isScrollerPart: false
-        ))
-    }
-
-    func testFallbackRejectsUnlabelledScrollerButtons() {
-        XCTAssertFalse(StandardVoiceOverFocusTriggerView.acceptsFallback(
-            role: "AXButton", label: "", isScrollerPart: true
-        ))
     }
 
     func testSearchMenuCommandOnlyTargetsFocusedReader() {

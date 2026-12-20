@@ -44,3 +44,10 @@ enum OperationOutcome: Equatable {
         return nil
     }
 }
+
+/// A library command that was refused, with the sentence that tells the
+/// listener why.
+struct LibraryEditFailure: LocalizedError {
+    var errorDescription: String? { message }
+    let message: String
+}

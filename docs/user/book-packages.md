@@ -91,7 +91,7 @@ Earlier versions of TextMouth kept the index inside bookInfo.json: TextMouth mov
 content.md: the text cache, the book's text as Markdown, so a text book opens without parsing its source again.
 For the new table reading it begins with `<!-- TextMouth: table commas -->` and a blank line.
 TextMouth rebuilds it when the source file changes or when a newer version of TextMouth reads that format better, but these automatic rebuilds keep text you changed with Edit Text.
-Redo Text Extraction, a button in the Storage tab of Settings, rebuilds it on request for every text book (see [Editing a book's text](editing-book-text.md) for what it does to that text).
+Redo Text Extraction, a button in Storage settings on the Mac and the iPhone, rebuilds it on request for every text book (see [Editing a book's text](editing-book-text.md) for what it does to that text).
 If TextMouth needs to move your places and content.md is only in the cloud, it skips that book until the file is on this Mac and you run the command again.
 A choice in a book's Text Encoding pop-up in Book Information rebuilds it for that book alone, in the encoding chosen (see [The Library window](book-information.md)).
 
@@ -188,7 +188,8 @@ content.md.edited- followed by a date and time: a copy of text in content.md tha
 - and so does the launch that gives books their pages, over text that differs from the book's file but that no record of Edit Text names)
 - or, for a transcribed audiobook, writing it again from the transcript.
 
-TextMouth never reads these copies, and Delete Transcript leaves them; delete them when you no longer need them.
+Delete Transcript leaves these copies.
+On the iPhone, open [Kept Copies](book-information.md#kept-copies-on-the-iphone) to share, put back or delete a copy.
 
 ## transcript.json, an audiobook's transcript
 <!-- id: transcript-json-audiobook-transcript; keys: speech recognition, word timings, confidence, Transcribe Audio; src: TextMouth/Parsers/Transcript.swift, TextMouth/Services/TranscriptStore.swift, TextMouth/Services/TranscriptTextLoader.swift, TextMouth/Services/TranscriptInstallation.swift -->

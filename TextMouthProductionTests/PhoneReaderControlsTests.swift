@@ -30,6 +30,27 @@ final class PhoneReaderControlsTests: XCTestCase {
         XCTAssertEqual(PhoneReaderControl.grid().last, .showTextAs)
     }
 
+    /// Book Actions offers Move to Library… (FR101) once for an episode or
+    /// an article in its feed, under the name its row gives it, after the
+    /// commands for the audio or the text; and no more once the book is the
+    /// library's own.
+    func testBookActionsOffersTheFeedMoveUntilTheBookIsInTheLibrary() {
+        let move = PhoneBookActionCommand.moveToLibrary
+        XCTAssertEqual(move.title, "Move to Library…")
+        for format in [BookFormat.audio, .txt] {
+            var book = Book(
+                title: "Transit", format: format, filePath: "/nowhere/Transit.tmb/item", md5Hash: "transit",
+                tmbDirectoryName: "Transit.tmb", feedLink: FeedBookLink(feedID: UUID(), itemID: "guid:transit")
+            )
+            XCTAssertEqual(move.title, FeedWording.title(of: .moveToLibrary, isArticle: !format.isAudio))
+            let others: [PhoneBookActionCommand] = format.isAudio ? [.transcribe, .attachTranscript] : [.goToSpokenPassage]
+            XCTAssertEqual(PhoneBookActionCommand.commands(for: book), others + [move])
+            XCTAssertNil(move.audioCommand(for: book))
+            book.feedLink = nil
+            XCTAssertFalse(PhoneBookActionCommand.commands(for: book).contains(move))
+        }
+    }
+
     // MARK: - Next and Previous in Folder and in Reading List (FR88)
 
     /// A book read from the Reading List has the list's two moves on its
@@ -408,7 +429,7 @@ final class PhoneReaderControlsTests: XCTestCase {
 
     /// The hint names whatever unit is in force.
     func testPlaysHintNamesTheUnit() {
-        XCTAssertEqual(describe(.play, in: state { $0.unit = .seconds30 }).hint, "Moves back or forward by 30 seconds.")
+        XCTAssertEqual(describe(.play, in: state { $0.steps = PhoneSkipPair(forward: .seconds30, backward: .seconds30) }).hint, "Moves back or forward by 30 seconds.")
     }
 
     // MARK: - Where Am I?
@@ -470,7 +491,7 @@ final class PhoneReaderControlsTests: XCTestCase {
     /// Navigation unit: the Mac's label and the unit's name as its value,
     /// a button that's adjustable.
     func testNavigationUnit() {
-        let control = describe(.navigationUnit, in: state { $0.unit = .bookmark })
+        let control = describe(.navigationUnit, in: state { $0.steps = PhoneSkipPair(forward: .bookmark, backward: .bookmark) })
         XCTAssertEqual(control.label, "Navigation unit")
         XCTAssertEqual(control.value, "Bookmark")
         XCTAssertEqual(control.hint, "Chooses what Play and the skip buttons move by.")
@@ -631,7 +652,7 @@ final class PhoneReaderControlsTests: XCTestCase {
 
     /// The skip buttons name the unit in force, and have no value or hint.
     func testTheSkipButtons() {
-        let backward = describe(.skipBackward, in: state { $0.unit = .heading })
+        let backward = describe(.skipBackward, in: state { $0.steps.backward = .heading })
         XCTAssertEqual(backward.label, "Skip backward: Heading")
         XCTAssertEqual(backward.value, "")
         XCTAssertEqual(backward.hint, "")
@@ -639,13 +660,29 @@ final class PhoneReaderControlsTests: XCTestCase {
         XCTAssertEqual(describe(.skipForward, in: state()).label, "Skip forward: Sentence")
     }
 
-    /// No control but Where Am I?, the Sleep Timer, and Book Actions (Speak
-    /// Info and Speak Full Info, FR86) has actions (Play lost its Sleep Timer
-    /// action, FR55), so VoiceOver never says "Actions available" after one
-    /// that has none to offer; none but Play and Where Am I? start a media
-    /// session.
-    func testOnlyWhereAmITheTimerAndBookActionsHaveActionsAndOnlyPlayAndWhereAmIStartMedia() {
-        let withActions: Set<PhoneReaderControl> = [.whereAmI, .sleepTimer, .bookActions]
+    /// The names of the primary and second steps are independent. Hiding
+    /// both buttons keeps their actions on Play in reading order.
+    func testSecondarySkipsAndDirectionalChoices() {
+        let current = state {
+            $0.steps = PhoneSkipPair(forward: .seconds30, backward: .seconds10)
+            $0.secondSteps = PhoneSkipPair(forward: .heading, backward: .bookmark)
+        }
+        XCTAssertEqual(describe(.skipForward, in: current).label, "Skip forward: 30 seconds")
+        XCTAssertEqual(describe(.skipBackward, in: current).label, "Skip backward: 10 seconds")
+        XCTAssertEqual(describe(.skipForward, in: current).actions.map(\.name), ["Skip forward: Heading"])
+        XCTAssertEqual(describe(.skipBackward, in: current).actions.map(\.name), ["Skip backward: Bookmark"])
+        XCTAssertEqual(describe(.navigationUnit, in: current).actions.map(\.name),
+                       ["Backward navigation unit: 10 seconds", "Forward navigation unit: 30 seconds"])
+        var hidden = current
+        hidden.hidesSkips = true
+        XCTAssertEqual(describe(.play, in: hidden).actions.map(\.name), ["Skip backward: Bookmark", "Skip forward: Heading"])
+    }
+
+    /// Only controls that have actions should cause VoiceOver to offer them.
+    func testControlsWithActionsAndMediaSessionTraits() {
+        let withActions: Set<PhoneReaderControl> = [
+            .whereAmI, .sleepTimer, .bookActions, .navigationUnit, .skipBackward, .skipForward
+        ]
         for control in PhoneReaderControl.allCases {
             let description = describe(control, in: state())
             XCTAssertEqual(description.actions.isEmpty, !withActions.contains(control), "\(control)")
@@ -705,7 +742,9 @@ final class PhoneReaderControlsTests: XCTestCase {
             isPlaying: false,
             isAudioBook: false,
             hasTranscript: false,
-            unit: .sentence,
+            steps: PhoneSkipPair(forward: .sentence, backward: .sentence),
+            secondSteps: PhoneSkipPair(forward: .seconds30, backward: .seconds30),
+            hidesSkips: false,
             moveWords: nil,
             isWhereAmISpeaking: false,
             whereAmI: whereAmIParts(),

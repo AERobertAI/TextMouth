@@ -37,6 +37,14 @@ Its MOVE_SHEET_SHOWN line tells of the Move to Folder or Move to Library sheet a
 Its LIBRARY_ROWS_KEPT line tells, when library.json is read, how many of its rows need a newer TextMouth and are kept as they are, and its ASYNC_TIME_LIMIT line of an audio read that passed its limit and was abandoned, naming no file or title.
 On the iPhone, its EDITOR_DRAFT_NOT_KEPT line tells of unsaved changes in the editor that could not be kept on the device, naming the draft's file by its kind and the book's identifier, with the system's reason, and never the text (see [The editor on the iPhone](reader-on-iphone.md#the-editor)).
 
+### Recovery and sync in the debug log
+<!-- id: user-log-recovery-sync; keys: interrupted move, index rebuild, later version, recording, typed text; src: TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/Services/Sync/SyncLocalFiles.swift -->
+
+- PACKAGE_FOLLOWED names the book's folder when TextMouth found it after a move left the library pointing to its old location.
+- AUTHORED_PACKAGE_LEFT gives the location and reason when TextMouth couldn't clear the files after a failed save of a recording or a book made from text.
+- LIBRARY_INDEX says when a rebuild matched folders using the last sync and counts the books if it also restored the Reading List from sync.
+- A SYNC_RUN line about a later TextMouth counts the entries this version kept without using, by file and kind.
+
 ## Playback events in the debug log
 <!-- id: playback-events-debug-log; keys: stalled player, memory guard, sound effects, pitch; src: TextMouth/Services/StoppableSynthesizer.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/Services/AudioPitchTap.swift, TextMouth/Services/PlaybackMemoryGuard.swift, TextMouth/Services/SoundEffectService.swift -->
 

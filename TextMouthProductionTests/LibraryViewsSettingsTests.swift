@@ -105,7 +105,7 @@ final class LibraryViewsSettingsTests: XCTestCase {
     /// The tab's row hints and Restore Default's hint, by view.
     @MainActor
     func testTheHintsEachViewGets() {
-        let noFolders: (UUID?) -> String = { LibraryFolderChoice.name(of: $0, among: []) }
+        let noFolders: (UUID?) -> String = LibraryFolderChoices([]).name(of:)
         XCTAssertEqual(LibraryViewsSettingsView.rowHint(of: .shipped(.folders), folderName: noFolders), "Shows one folder at a time")
         XCTAssertEqual(
             LibraryViewsSettingsView.rowHint(of: .shipped(.readingList), folderName: noFolders),
@@ -367,5 +367,230 @@ final class LibraryViewsSettingsTests: XCTestCase {
             store: LibraryViewDefinitionStore(preferences: makeSandboxedPreferences("library-views-settings-\(label)")),
             library: LibraryViewModel(initializeServices: false)
         )
+    }
+}
+
+extension LibraryViewsSettingsTests {
+    /// Rotor moves return the new place, a copy is selected, and neither
+    /// destructive command writes anything before the question is answered.
+    @MainActor
+    func testRowCommandsAndQuestions() throws {
+        let actions = makeActions("ViewRowCommands")
+        let id = LibraryViewID.category(.unopened)
+        guard case .report(let moved, let target) = actions.perform(.moveUp, on: id) else {
+            return XCTFail("Move Up did not report the new place")
+        }
+        XCTAssertEqual(target, id)
+        XCTAssertEqual(moved, "Unopened, 2 of 6")
+        guard case .report(let hidden, _) = actions.perform(.show(.hidden), on: id) else {
+            return XCTFail("No visibility change")
+        }
+        XCTAssertEqual(hidden, "Unopened, hidden")
+        guard case .report(_, let copy) = actions.perform(.duplicate, on: id),
+              case .askToDelete(let view) = actions.perform(.delete, on: copy) else {
+            return XCTFail("A copy must ask before deletion")
+        }
+        XCTAssertEqual(view.id, copy)
+        XCTAssertEqual(actions.store.list.view(copy), view)
+        XCTAssertNil(actions.perform(.delete, on: id))
+        XCTAssertNotNil(actions.delete(view))
+        XCTAssertNil(actions.perform(.edit, on: copy), "A stale menu cannot edit a deleted view")
+        guard case .edit(let draft) = actions.perform(.edit, on: id) else { return XCTFail("No editor") }
+        draft.name = "Still to read"
+        _ = actions.save(draft)
+        guard case .askToRestore(let changed) = actions.perform(.restoreDefault, on: id) else {
+            return XCTFail("Restore did not ask")
+        }
+        XCTAssertEqual(changed.name, "Still to read")
+        XCTAssertEqual(actions.store.list.view(id), changed)
+    }
+}
+
+extension LibraryViewsSettingsTests {
+    /// No menu or question can act on a new definition under an old ID.
+    /// Returning to the original definition cannot revive a refused answer.
+    @MainActor
+    func testPhoneViewMenuAndDeletionAreBoundToTheRowAndOneAnswer() throws {
+        let actions = makeActions("phone-view-question")
+        let view = LibraryViewDefinitionTests.custom("Index")
+        XCTAssertTrue(actions.store.update { $0.add(view, after: nil) })
+        let target = PhoneViewTarget(view, in: actions)
+        let request = PhoneViewQuestion(.delete, for: target)
+        var changed = view
+        changed.name = "Updated"
+        XCTAssertTrue(actions.store.update { $0.replace(changed) })
+        XCTAssertNil(target.perform(.duplicate, in: actions))
+        XCTAssertEqual(request.confirm(in: actions), PhoneLibraryEditWording.changed)
+        XCTAssertEqual(actions.store.list.view(view.id), changed)
+        XCTAssertTrue(actions.store.update { $0.replace(view) })
+        XCTAssertNil(request.confirm(in: actions))
+        let cancelled = PhoneViewQuestion(.delete, for: target)
+        cancelled.cancel()
+        XCTAssertNil(cancelled.confirm(in: actions))
+        let fresh = PhoneViewQuestion(.delete, for: target)
+        XCTAssertEqual(fresh.confirm(in: actions), "Deleted Index.")
+        XCTAssertNil(actions.store.list.view(view.id))
+        XCTAssertNil(fresh.confirm(in: actions))
+    }
+
+    /// A stale editor must not resurrect a definition or write a stray
+    /// sort. Restore Default must not undo a later change to the sort.
+    @MainActor
+    func testPhoneDraftAndRestoreRejectDeletedOrResortedViews() throws {
+        let actions = makeActions("phone-view-draft")
+        let view = LibraryViewDefinitionTests.custom("Index")
+        XCTAssertTrue(actions.store.update { $0.add(view, after: nil) })
+        let target = PhoneViewTarget(view, in: actions)
+        guard case .edit(let editor) = target.perform(.edit, in: actions) else { return XCTFail("No editor") }
+        let draft = PhoneViewDraft(editor, target: target, library: actions.library)
+        editor.sortField = .author
+        XCTAssertNotNil(actions.delete(view))
+        XCTAssertEqual(draft.save(in: actions), .problem(PhoneLibraryEditWording.changed))
+        let key = try XCTUnwrap(view.sortSettingsKey)
+        XCTAssertNil(actions.library.library.folderSortSettings[key])
+
+        var builtin = LibraryViewDefinition.shipped(.allItems)
+        builtin.name = "All"
+        XCTAssertTrue(actions.store.update { $0.replace(builtin) })
+        let before = PhoneViewTarget(builtin, in: actions)
+        let restore = PhoneViewQuestion(.restore, for: before)
+        let sortKey = try XCTUnwrap(builtin.sortSettingsKey)
+        actions.library.library.folderSortSettings[sortKey] = FolderSortSetting(sortField: .dateAdded, sortAscending: false)
+        XCTAssertEqual(restore.confirm(in: actions), PhoneLibraryEditWording.changed)
+        XCTAssertEqual(actions.shownSortSetting(of: builtin).sortField, .dateAdded)
+        let fresh = PhoneViewQuestion(.restore, for: PhoneViewTarget(builtin, in: actions))
+        XCTAssertEqual(fresh.confirm(in: actions), "Restored All Items.")
+        XCTAssertNil(fresh.confirm(in: actions))
+    }
+
+    /// A vanished folder cannot be replaced by one with the same name.
+    /// The user can choose that new folder and save normally.
+    @MainActor
+    func testNewFolderConditionMustStillNameTheChosenFolder() throws {
+        let actions = makeActions("phone-view-folder")
+        let folder = BookFolder(name: "Shelf")
+        actions.library.library.folders = [folder]
+        let model = LibraryViewEditorModel()
+        let draft = PhoneViewDraft(model, target: nil, library: actions.library)
+        model.name = "On my shelf"
+        var condition = LibraryViewConditionDraft.newCondition()
+        condition.kind = .folder
+        condition.folderID = folder.id
+        model.conditions = [condition]
+        let replacement = BookFolder(name: folder.name)
+        actions.library.library.folders = [replacement]
+        XCTAssertEqual(draft.save(in: actions), .problem(LibraryViewEditorWording.missingFolder))
+        XCTAssertNil(actions.store.list.view(.custom(model.id)))
+        condition.folderID = replacement.id
+        model.conditions = [condition]
+        guard case .saved = draft.save(in: actions) else { return XCTFail("Fresh choice was refused") }
+        XCTAssertEqual(draft.save(in: actions), .problem(PhoneLibraryEditWording.changed))
+    }
+}
+
+extension LibraryViewsSettingsTests {
+    /// Two newer fields both look like Title. Neither the editor nor an
+    /// old confirmation may silently substitute the fallback for them.
+    @MainActor
+    func testFutureSortSurvivesDuplicationAndDirectionChanges() throws {
+        let actions = makeActions("future-sort")
+        let view = LibraryViewDefinitionTests.custom("Index")
+        XCTAssertTrue(actions.store.update { $0.add(view, after: nil) })
+        let key = try XCTUnwrap(view.sortSettingsKey)
+        let data = Data(#"{"sortField":"future","sortAscending":true,"rememberedDirections":{"other":false}}"#.utf8)
+        var saved = try JSONDecoder().decode(FolderSortSetting.self, from: data)
+        actions.library.library.folderSortSettings[key] = saved
+        let target = PhoneViewTarget(view, in: actions)
+        let question = PhoneViewQuestion(.delete, for: target)
+        let location = LibraryLocation(view: view, folderPath: "")
+        let offer = PhoneLibraryChoices.SortOffer(at: location, in: actions.library)
+        let copy = try XCTUnwrap(actions.duplicate(view))
+        let copiedKey = try XCTUnwrap(actions.store.list.view(copy.id)?.sortSettingsKey)
+        XCTAssertEqual(actions.library.library.folderSortSettings[copiedKey], saved)
+
+        let editor = LibraryViewEditorModel(editing: view, sort: saved)
+        editor.sortAscending = false
+        let draft = PhoneViewDraft(editor, target: target, library: actions.library)
+        guard case .saved = draft.save(in: actions) else { return XCTFail("Direction change refused") }
+        saved.sortAscending = false
+        XCTAssertEqual(actions.library.library.folderSortSettings[key], saved)
+        actions.library.userChangedSort(.reverseDirection, at: location)
+        saved.sortAscending = true
+        XCTAssertEqual(actions.library.library.folderSortSettings[key], saved)
+
+        // A genuine Title setting looks identical but supersedes the old offer.
+        actions.library.library.folderSortSettings[key] = .defaultSort
+        XCTAssertFalse(offer.permits(.reverseDirection, at: location, in: actions.library))
+        XCTAssertEqual(question.confirm(in: actions), PhoneLibraryEditWording.changed)
+        XCTAssertEqual(actions.store.list.view(view.id), view)
+    }
+}
+
+extension LibraryViewsSettingsTests {
+    /// A rename must leave the saved filter intact, even if the editor
+    /// trims its search text or cannot currently offer its folder.
+    @MainActor
+    func testPhoneRenameKeepsStoredConditionsAndUnreadableNeighbors() throws {
+        let actions = makeActions("stored-filter")
+        let missing = UUID()
+        var view = LibraryViewDefinitionTests.custom("Before")
+        view.filter = LibraryViewFilter(lists: [.books], conditions: [
+            LibraryViewCondition(test: .folder(id: missing, includingSubfolders: false)),
+            LibraryViewCondition(test: .titleOrAuthorContains(" part "))
+        ])
+        let unknown = try LibraryViewDefinitionTests.json(
+            #"{"id":"\#(UUID().uuidString)","name":"Future","filter":{"lists":["books"],"conditions":[{"test":"later"}]}}"#
+        )
+        actions.store.update { $0 = LibraryViewDefinitionList(fileEntries: [unknown, view.fileEntry]) }
+        let target = PhoneViewTarget(view, in: actions)
+        guard case .edit(let model) = target.perform(.edit, in: actions) else { return XCTFail("No editor") }
+        let draft = PhoneViewDraft(model, target: target, library: actions.library)
+        model.name = "After"
+        guard case .saved = draft.save(in: actions) else { return XCTFail("A missing folder blocked renaming") }
+        view.name = model.name
+        XCTAssertEqual(actions.store.list.view(view.id)?.fileEntry, view.fileEntry)
+        XCTAssertEqual(actions.store.list.unreadableCount, 1)
+        XCTAssertTrue(actions.store.list.fileEntries.contains(unknown))
+    }
+}
+
+extension LibraryViewsSettingsTests {
+    /// Closing the menu interrupts Move Up. Retry that position once,
+    /// then discard it if another move happens before the next attempt.
+    @MainActor
+    func testMoveAnnouncementRetriesOnlyWhileThePositionIsCurrent() throws {
+        let actions = makeActions("move-report")
+        let id = LibraryViewID.category(.unopened)
+        let original = VoiceOverAnnouncer.results
+        let poster = VoiceOverAnnouncer.poster
+        let schedule = PhoneAnnouncer.schedule
+        defer {
+            VoiceOverAnnouncer.results = original
+            VoiceOverAnnouncer.poster = poster
+            PhoneAnnouncer.schedule = schedule
+        }
+        var finish: (@MainActor (Bool) -> Void)?
+        var retry: AnnouncementResults.Work?
+        var heard: [String] = []
+        VoiceOverAnnouncer.poster = { line, _ in heard.append(line.message) }
+        VoiceOverAnnouncer.results = AnnouncementResults(
+            reports: { true }, playing: { false },
+            wait: { _, done in finish = done; return true },
+            settle: { retry = $0 }
+        )
+        PhoneAnnouncer.schedule = { delay, work in
+            XCTAssertEqual(delay, VoiceOverAnnouncer.afterSheetDelay)
+            work()
+        }
+        guard case .report(let words, _) = actions.perform(.moveUp, on: id) else { return XCTFail("No position") }
+        PhoneViewTarget.announce(words, in: actions.store)
+        XCTAssertEqual(heard, ["Unopened, 2 of 6"])
+        finish?(false)
+        retry?()
+        XCTAssertEqual(heard, [words, words])
+        finish?(false)
+        XCTAssertNotNil(actions.perform(.moveDown, on: id))
+        retry?()
+        XCTAssertEqual(heard, [words, words])
     }
 }

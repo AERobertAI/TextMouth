@@ -273,9 +273,14 @@ package struct LibrarySearchTextStore: Sendable {
     /// holds now, and every partial file a search that stopped left behind,
     /// unless it was written in the last `partialFileAge` seconds by a search
     /// still under way.
+    /// A background pass only knows the library it began with. Leave
+    /// later preparations for a sweep with a newer snapshot.
     /// - Returns: How many files were removed.
     @discardableResult
-    package func removeFiles(notFor bookIDs: Set<UUID>, now: Date = Date(), partialFileAge: TimeInterval = 600) -> Int {
+    package func removeFiles(
+        notFor bookIDs: Set<UUID>, now: Date = Date(), partialFileAge: TimeInterval = 600,
+        preparedBefore: Date? = nil
+    ) -> Int {
         let keys: [URLResourceKey] = [.contentModificationDateKey, .isRegularFileKey]
         guard let items = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys) else {
             return 0
@@ -285,7 +290,10 @@ package struct LibrarySearchTextStore: Sendable {
             let name = item.deletingPathExtension().lastPathComponent
             let isBookFile = item.pathExtension == Self.fileExtension
             if isBookFile, let id = UUID(uuidString: name), bookIDs.contains(id) { continue }
-            if !isBookFile {
+            if isBookFile, let preparedBefore {
+                guard let modified = try? item.resourceValues(forKeys: Set(keys)).contentModificationDate,
+                      modified < preparedBefore else { continue }
+            } else if !isBookFile {
                 // A partial file, or anything else: only once it is old.
                 let modified = (try? item.resourceValues(forKeys: Set(keys)))?.contentModificationDate ?? .distantPast
                 guard now.timeIntervalSince(modified) >= partialFileAge else { continue }

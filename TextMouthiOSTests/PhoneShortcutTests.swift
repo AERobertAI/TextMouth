@@ -1,0 +1,451 @@
+import UIKit
+import XCTest
+@testable import TextMouth
+@testable import TextMouthBase
+
+/// Hardware key translation, dispatch and availability in the iPhone bundle.
+@MainActor
+final class PhoneShortcutTests: XCTestCase {
+    /// Help has a dedicated chord that cannot be stolen by a recorded key.
+    func testHelpRequiresExplicitCommand() {
+        XCTAssertEqual(PhoneShortcuts.help, KeyBinding(key: "/", command: true))
+        XCTAssertFalse(PhoneShortcuts.admits(PhoneShortcuts.help))
+        XCTAssertFalse(PhoneShortcuts.admits(PhoneShortcuts.help.asDoublePress(true)))
+        XCTAssertNil(KeyBinding.phoneKey(.keyboardLeftGUI, characters: "", flags: [.command]))
+    }
+
+    /// Neither editing nor a persisted change can ride a stray bare key.
+    /// Reset and relaunch must apply the same rule as the recorder.
+    func testChangingDataRequiresAChord() {
+        for action: ShortcutAction in [.removeFromLibrary, .removeFromReadingList, .addBookmark,
+                                      .cycleForwardNavigationUnit, .editorTrimToSelection,
+                                      .editorPunchIn, .editorCut, .editorAddMarker, .editorSave] {
+            XCTAssertFalse(PhoneShortcuts.admits(KeyBinding(key: "t"), for: action, scope: action.defaultScope))
+            XCTAssertTrue(PhoneShortcuts.admits(KeyBinding(key: "t", command: true), for: action, scope: action.defaultScope))
+        }
+        let store = makeSandboxedPreferences("PhoneSafeKeys")
+        let manager = KeyboardShortcutManager(userDefaults: store)
+        XCTAssertEqual(manager.bindingsFor(.editorCut), [KeyBinding(key: "x", command: true)])
+        XCTAssertTrue(manager.bindingsFor(.editorPunchIn).isEmpty)
+        let chord = KeyBinding(key: "r", control: true)
+        XCTAssertNil(manager.addBinding(chord, to: .editorPunchIn))
+        XCTAssertEqual(KeyboardShortcutManager(userDefaults: store).bindingsFor(.editorPunchIn), [chord])
+        XCTAssertFalse(PhoneShortcuts.admits(KeyBinding(key: "j"), for: .speakInfo, scope: .library))
+        XCTAssertFalse(PhoneShortcuts.admits(KeyBinding(key: "tab"), for: .skipForward, scope: .reader))
+    }
+
+    /// Test the editor through the same registration as the window. Its
+    /// button groups define the commands, and edits take effect while open.
+    func testEditorUsesCurrentKeys() {
+        let screen = PhoneShortcuts(kind: .audioEditor, actions: PhoneShortcuts.editor,
+                                    available: { true }, handler: { _ in nil })
+        let manager = KeyboardShortcutManager(userDefaults: makeSandboxedPreferences("EditorKeys"))
+        let offered = Set(PhoneAudioEditorButtons.commandLists.flatMap(\.actions))
+        XCTAssertEqual(screen.actions, offered)
+        let original = screen.entries(manager)
+        XCTAssertTrue(original.contains { $0.0 == .editorPlayPause && $0.1.key == "space" })
+        XCTAssertFalse(original.contains { $0.0 == .editorPunchIn })
+        let twice = KeyBinding(key: "j", isDoublePress: true)
+        XCTAssertNil(manager.addBinding(twice, to: .editorSkipBackLong))
+        XCTAssertTrue(screen.entries(manager).contains { $0.0 == .editorSkipBackLong && $0.1 == twice })
+    }
+
+    /// A Pause scheduled just before Stop must never start a new take.
+    func testRecordingKeysAfterStop() {
+        let ready = PhoneShortcuts.recording.filter {
+            PhoneRecordSheet.enabled($0, onScreen: true, canRecord: true, canPause: false, canStop: false, canMark: false)
+        }
+        XCTAssertEqual(ready, [.recordingRecord])
+        XCTAssertFalse(PhoneRecordSheet.enabled(.recordingRecord, onScreen: false, canRecord: true,
+                                                canPause: false, canStop: false, canMark: false))
+        let taking = PhoneShortcuts.recording.filter {
+            PhoneRecordSheet.enabled($0, onScreen: true, canRecord: false, canPause: true, canStop: true, canMark: false)
+        }
+        XCTAssertEqual(taking, [.recordingPauseOrResume, .recordingStop])
+    }
+
+    /// Folder Settings addresses the open folder even while reading a
+    /// child row. A feed book can be moved from either of its two screens.
+    func testShownFolderAndReaderMenu() {
+        XCTAssertTrue(PhoneShortcuts.library.contains(.folderOrFeedSettings))
+        XCTAssertNil(PhoneShortcuts.rowActions[.folderOrFeedSettings])
+        let id = UUID()
+        XCTAssertEqual(PhoneShortcuts.rowChoice(.showBookInfo, on: .folder(id)) { _ in nil }, .spokenInfo(.full))
+        XCTAssertEqual(PhoneShortcuts.rowChoice(.showBookInfo, on: .folder(id)) { _ in id }, .folderSettings)
+        XCTAssertEqual(PhoneShortcuts.rowChoice(.showBookInfo, on: .feed(id)) { _ in nil }, .feed(.feedInfo))
+        XCTAssertEqual(PhoneShortcuts.bookCommands[.moveToLibrary], .moveToLibrary)
+        XCTAssertTrue(PhoneShortcuts.reader.contains(.moveToLibrary))
+        XCTAssertTrue(PhoneShortcuts.library.contains(.moveToLibrary))
+    }
+
+    /// A missed continuation disarms the earlier match. A leading
+    /// article may still continue, and a bare Space needs no index.
+    func testLargeListAndFailedContinuation() {
+        var nav = PhoneTitleNavigation()
+        let french = PhoneRowID.book(UUID())
+        let other = PhoneRowID.book(UUID())
+        var books = (1...1998).map { TypedRow(id: PhoneRowID.book(UUID()), name: "Book \($0)") }
+        books.append(TypedRow(id: french, title: "The Étude", language: nil))
+        books.append(TypedRow(id: other, name: "東京"))
+        var builds = 0
+        // Reuse the list through several separate searches.
+        func type(_ text: String, _ time: Double) -> Bool {
+            nav.type(text, at: time, revision: 1, selection: nil, articles: .ignoredWhenTyping) {
+                builds += 1
+                return books
+            }
+        }
+        XCTAssertFalse(type(" ", 0))
+        XCTAssertEqual(builds, 0)
+        XCTAssertTrue(type("the", 1))
+        XCTAssertFalse(nav.shouldSayNoMatch)
+        XCTAssertTrue(type(" ", 1.2))
+        XCTAssertTrue(type("e", 1.4))
+        XCTAssertEqual(nav.reached, french)
+        XCTAssertTrue(type("x", 1.5))
+        XCTAssertNil(nav.reached)
+        XCTAssertTrue(nav.missed)
+        XCTAssertTrue(nav.shouldSayNoMatch)
+        XCTAssertTrue(type("東", 4))
+        XCTAssertEqual(nav.reached, other)
+        XCTAssertEqual(builds, 1)
+    }
+
+    /// A waiting action cannot transfer to another row, replacement
+    /// list or batch of checked books, even within a single window.
+    func testDelayedCommandKeepsOriginalTarget() {
+        let row = PhoneRowID.book(UUID())
+        var target = PhoneShortcuts.Target.library(row, nil, 1)
+        let original = target
+        var count = 0
+        let screen = PhoneShortcuts(kind: .library, actions: [.showBookInfo], available: { true },
+                                    target: { target }, handler: { _ in { count += 1 } })
+        let trigger = ShortcutPressDispatcher.Trigger(action: .showBookInfo, binding: KeyBinding(key: "i", command: true),
+                                                      shiftHeld: false, window: nil)
+        screen.run(trigger, for: original)
+        XCTAssertEqual(count, 1)
+        target = .library(.book(UUID()), nil, 1)
+        screen.run(trigger, for: original)
+        target = .library(row, [UUID()], 1)
+        screen.run(trigger, for: original)
+        target = .library(row, nil, 2)
+        screen.run(trigger, for: original)
+        XCTAssertEqual(count, 1)
+    }
+
+    /// A keyboard-opened sheet remembers the actual opener once. No
+    /// accessibility service or live window participates in this test.
+    func testKeyboardSheetReturn() {
+        let element = NSObject()
+        let request = PhoneShortcutReturn(element)
+        XCTAssertTrue(request.destination(current: nil) === element)
+        XCTAssertNil(request.destination(current: nil))
+        XCTAssertNil(PhoneShortcutReturn(element).destination(current: element))
+        XCTAssertNil(PhoneShortcutReturn(nil).destination(current: element))
+        let detached = UIView()
+        XCTAssertNil(PhoneShortcutReturn(detached).destination(current: nil))
+    }
+
+    /// Recording finishes with a press count. Neither a second Tab
+    /// nor a scope change may silently remove the assigned shortcut.
+    func testRefuseUnusableEdits() {
+        let tab = KeyBinding(key: "tab", control: true)
+        let move = ShortcutAction.moveBetweenContentAndControls
+        XCTAssertNil(PhoneShortcuts.recordingRefusal(tab, for: move, scope: .reader))
+        XCTAssertTrue(PhoneShortcuts.recordingRefusal(tab.asDoublePress(true), for: move,
+                                                       scope: .reader)?.contains(move.title) == true)
+        XCTAssertEqual(PhoneShortcuts.recordingRefusal(KeyBinding(key: "j"), for: .speakInfo, scope: .library),
+                       ShortcutsSettingsWording.letterNavigationNote)
+        XCTAssertEqual(PhoneShortcuts.recordingRefusal(PhoneShortcuts.help, for: move, scope: .reader),
+                       PhoneShortcutWording.helpKey)
+    }
+
+    /// A scrolling Library must release its pending focus before help
+    /// appears. A covered list is left entirely alone.
+    func testHelpEndsPendingTitleFocus() {
+        var active = true
+        var cancelled = false
+        var presentations = 0
+        let screen = PhoneShortcuts(kind: .library, actions: [], available: { active },
+                                    endTyping: { cancelled = true }, handler: { _ in nil })
+        screen.presentHelp {
+            XCTAssertTrue(cancelled)
+            presentations += 1
+        }
+        active = false
+        cancelled = false
+        screen.presentHelp { presentations += 1 }
+        XCTAssertFalse(cancelled)
+        XCTAssertEqual(presentations, 1)
+    }
+
+    /// The shifted character, not the physical US key position, gives
+    /// Command-Plus its meaning. Shift alone must not invent a plus.
+    func testShiftedPlusUsesReaderSpeedBinding() throws {
+        let plus = try XCTUnwrap(KeyBinding.phoneKey(.keyboardEqualSign, characters: "=", flags: [.command, .shift],
+                                                      modified: "+"))
+        XCTAssertEqual(plus, KeyBinding(key: "+", command: true, shift: true))
+        XCTAssertEqual(KeyBinding.phoneKey(.keyboardEqualSign, characters: "=", flags: [.command, .shift],
+                                           modified: "*")?.key, "=")
+        var actions: [ShortcutAction] = []
+        let dispatcher = ShortcutPressDispatcher(bindings: ShortcutAction.defaultBindings, doublePressTime: { 0.5 }) {
+            actions.append($0.action)
+        }
+        dispatcher.handle(.init(stroke: plus, time: 1, window: nil, kind: .reader,
+                                textInputIsFocused: false, isRepeat: false))
+        XCTAssertEqual(actions, [.increaseSpeed])
+    }
+
+    /// Every Works in choice survives a read from the shortcut store.
+    func testWorksInChoicesAreSaved() {
+        let store = makeSandboxedPreferences("PhoneWorksIn")
+        let manager = KeyboardShortcutManager(userDefaults: store)
+        let scopes = PhoneShortcuts.scopes(for: .speakInfo)
+        XCTAssertEqual(scopes.map(\.title), ["Every window", "Library windows", "Reader windows"])
+        for scope in scopes.reversed() {
+            manager.setScope(scope, for: .speakInfo)
+            XCTAssertEqual(KeyboardShortcutManager.editsPreference.read(from: store).scope(of: .speakInfo), scope)
+        }
+    }
+
+    /// A Mac-only choice of screen cannot leave a working-looking key
+    /// that the listener must delete to recover.
+    func testImportedScopeRepair() throws {
+        let manager = KeyboardShortcutManager(userDefaults: makeSandboxedPreferences("PhoneScopeRepair"))
+        let key = KeyBinding(key: "q")
+        XCTAssertNil(manager.updateBindings(for: .whereAmI, to: [key]))
+        manager.setScope(.library, for: .whereAmI)
+        XCTAssertTrue(manager.bindingsFor(.whereAmI).isEmpty)
+        let repair = try XCTUnwrap(PhoneShortcuts.repairScope(for: .whereAmI, current: manager.scope(of: .whereAmI)))
+        XCTAssertEqual(repair, .reader)
+        manager.setScope(repair, for: .whereAmI)
+        XCTAssertEqual(manager.bindingsFor(.whereAmI), [key])
+        XCTAssertNil(PhoneShortcuts.repairScope(for: .speakInfo, current: .library))
+        XCTAssertEqual(PhoneShortcuts.repairScope(for: .newFromText, current: .reader), .library)
+    }
+
+    /// Keep the reader's sheets on their own controls and the Library's
+    /// selection commands on the row's rotor. Never dispatch through both.
+    func testScreensAndControls() {
+        XCTAssertEqual(PhoneShortcuts.controls[.addBookmark], .addBookmark)
+        XCTAssertEqual(PhoneShortcuts.controls[.showHeadingList], .headings)
+        XCTAssertEqual(PhoneShortcuts.rowActions[.removeFromLibrary], .remove)
+        XCTAssertTrue(PhoneShortcuts.recording.isDisjoint(with: PhoneShortcuts.reader))
+        XCTAssertFalse(PhoneShortcuts.library.contains(.showSleepTimer))
+        XCTAssertEqual(PhoneShortcuts.scopes(for: .speakInfo), [.app, .library, .reader])
+        XCTAssertTrue(PhoneShortcuts.scopes(for: .newFolder).isEmpty)
+        XCTAssertTrue(PhoneShortcuts.library.isSuperset(of: [.goForward, .toggleEditMode, .goBack]))
+        XCTAssertEqual(PhoneShortcuts.groups([.showBookInfo, .skipForward, .showBookInfo]),
+                       [ShortcutAction.showBookInfo.category, ShortcutAction.skipForward.category])
+    }
+
+    /// Every supported named key can be recorded. Printable keys retain
+    /// their modifiers, and every shipped chord survives config storage.
+    func testUIKitInputs() {
+        for action in PhoneShortcutSettings.actions {
+            for key in ShortcutAction.defaultBindings[action] ?? [] {
+                XCTAssertTrue(PhoneShortcuts.admits(key), action.rawValue)
+                XCTAssertEqual(KeyBinding(configText: key.stroke.configText), key.stroke)
+            }
+        }
+        XCTAssertEqual(KeyBinding.phoneKey(.keyboardRightArrow, characters: "", flags: [])?.key, "rightArrow")
+        XCTAssertEqual(KeyBinding.phoneKey(.keyboardDeleteOrBackspace, characters: "", flags: [])?.key, "delete")
+        XCTAssertFalse(PhoneShortcuts.admits(KeyBinding(key: "unsupported")))
+    }
+
+    /// A duplicate callback, held key and VoiceOver modifier release never
+    /// become fresh presses, even across a change of first responder.
+    func testPhysicalPressGate() {
+        var keys = PhoneKeyPresses()
+        XCTAssertTrue(keys.take(.keyboardW, flags: [], at: 1))
+        XCTAssertFalse(keys.take(.keyboardW, flags: [], at: 1))
+        XCTAssertFalse(keys.take(.keyboardW, flags: [], at: 2))
+        keys.observe(.keyboardW, phase: .ended, flags: [], at: 2.1)
+        XCTAssertTrue(keys.take(.keyboardW, flags: [], at: 2.2))
+        XCTAssertFalse(keys.take(.keyboardL, flags: .alphaShift, at: 3))
+        keys.observe(.keyboardCapsLock, phase: .began, flags: [], at: 4)
+        var refusals = 0
+        XCTAssertFalse(keys.take(.keyboardK, flags: [], at: 5) { refusals += 1 })
+        XCTAssertFalse(keys.take(.keyboardK, flags: [], at: 5.1) { refusals += 1 })
+        XCTAssertEqual(refusals, 1)
+        keys.observe(.keyboardCapsLock, phase: .cancelled, flags: [], at: 6)
+        XCTAssertFalse(keys.take(.keyboardJ, flags: [], at: 6.01))
+        keys.observe(.keyboardLeftControl, phase: .began, flags: [], at: 7)
+        keys.observe(.keyboardRightAlt, phase: .began, flags: [], at: 7.1)
+        XCTAssertFalse(keys.take(.keyboardB, flags: [], at: 8))
+        keys.observe(.keyboardRightAlt, phase: .ended, flags: [], at: 9)
+        XCTAssertFalse(keys.take(.keyboardF, flags: .control, at: 9.01))
+        XCTAssertTrue(keys.take(.keyboardTab, flags: .control, at: 10))
+    }
+
+    /// Holding Control or Option alone must still work. The VoiceOver
+    /// modifier and the system Search combination cannot become app keys.
+    func testSystemChords() {
+        XCTAssertFalse(PhoneShortcuts.admits(KeyBinding(key: "f", option: true, control: true)))
+        XCTAssertFalse(PhoneShortcuts.admits(KeyBinding(key: "space", command: true)))
+        XCTAssertTrue(PhoneShortcuts.admits(KeyBinding(key: "f", command: true, option: true)))
+        XCTAssertTrue(PhoneShortcuts.admits(KeyBinding(key: "f", control: true)))
+        XCTAssertTrue(PhoneShortcutWording.reserved.contains("Caps Lock"))
+        XCTAssertTrue(PhoneShortcutWording.reserved.contains("Command-Tab"))
+        XCTAssertTrue(PhoneShortcutWording.helpKey.contains(PhoneShortcuts.help.accessibleDisplayString))
+    }
+
+    /// Feed real W presses through the shared dispatcher. A disabled button
+    /// and a screen covered between presses must both stay silent.
+    func testReaderPressCountsAndGates() {
+        var heard: [ShortcutAction] = []
+        var visible = true
+        var enabled = true
+        var skips: [Bool] = []
+        let screen = PhoneShortcuts(kind: .reader, actions: PhoneShortcuts.reader, available: { visible },
+                                    secondarySkip: { skips.append($0) }) { action in
+            guard enabled else { return nil }
+            return { heard.append(action) }
+        }
+        let entries = screen.entries(bindings: ShortcutAction.defaultBindings)
+        XCTAssertEqual(entries.filter { $0.1.key == "w" }.map(\.0), [.whereAmI, .whereAmIFull])
+        let dispatcher = ShortcutPressDispatcher(
+            bindings: Dictionary(grouping: entries, by: \.0).mapValues { $0.map(\.1) },
+            doublePressTime: { 0.5 }, perform: { screen.run($0, for: .screen) }
+        )
+        // The time and window are synthetic. Neither press starts playback.
+        func press(_ key: KeyBinding, _ time: Double) {
+            dispatcher.handle(.init(stroke: key, time: time, window: nil, kind: .reader, textInputIsFocused: false, isRepeat: false))
+        }
+        press(KeyBinding(key: "w"), 1)
+        press(KeyBinding(key: "w"), 1.2)
+        press(KeyBinding(key: "j", shift: true), 2)
+        XCTAssertEqual(skips, [false])
+        XCTAssertEqual(heard, [.whereAmI, .whereAmIFull])
+        enabled = false
+        press(KeyBinding(key: "l"), 3)
+        enabled = true
+        visible = false
+        press(KeyBinding(key: "l"), 4)
+        XCTAssertEqual(heard.count, 2)
+        visible = true
+        press(KeyBinding(key: "l"), 5)
+        XCTAssertEqual(heard.last, .skipForward)
+    }
+
+    /// A continuing search stays on its row, a fresh one starts after it,
+    /// a space must continue some title, and rebuilding invalidates the cache.
+    func testArticleSpaceTimeoutAndWrap() {
+        let first = PhoneRowID.book(UUID())
+        let second = PhoneRowID.book(UUID())
+        let books = [TypedRow(id: first, title: "The Grand Hotel", language: nil),
+                     TypedRow(id: second, title: "Grand Tour", language: nil)]
+        var navigation = PhoneTitleNavigation()
+        var builds = 0
+        // All presses share the same folded rows until the list changes.
+        func type(_ text: String, _ time: Double, after selected: PhoneRowID? = nil) -> Bool {
+            navigation.type(text, at: time, revision: 1, selection: selected, articles: .ignoredWhenTyping) {
+                builds += 1
+                return books
+            }
+        }
+        XCTAssertFalse(type(" ", 0))
+        XCTAssertTrue(type("grand", 1))
+        XCTAssertEqual(navigation.reached, first)
+        XCTAssertTrue(type(" ", 1.2))
+        XCTAssertTrue(type("t", 1.4))
+        XCTAssertEqual(navigation.reached, second)
+        XCTAssertFalse(type(" ", 1.5))
+        XCTAssertTrue(type("g", 4, after: second))
+        XCTAssertEqual(navigation.reached, first)
+        XCTAssertEqual(builds, 1)
+        XCTAssertTrue(navigation.type("g", at: 4.2, revision: 2, selection: nil, articles: .partOfTitle) {
+            [TypedRow(id: first, name: "The Grand Hotel"), TypedRow(id: second, name: "Grand Tour")]
+        })
+        XCTAssertEqual(navigation.reached, second)
+    }
+
+    /// A Library key remains typeable even after importing reader edits.
+    /// The nine view keys share the Mac's numbering, independent of locale.
+    func testLibraryKeys() {
+        let screen = PhoneShortcuts(kind: .library, actions: PhoneShortcuts.library, available: { true }, handler: { _ in nil })
+        var keys = ShortcutAction.defaultBindings
+        keys[.showBookInfo] = [KeyBinding(key: "h")]
+        let entries = screen.entries(bindings: keys)
+        XCTAssertFalse(entries.contains { $0.1.isLetterAlone })
+        XCTAssertEqual(entries.compactMap { $0.0.goToViewNumber }, Array(1...9))
+        XCTAssertTrue(entries.contains { $0.0 == .toggleEditMode && $0.1 == KeyBinding(key: "e", command: true) })
+        XCTAssertTrue(entries.contains { $0.0 == .goForward && $0.1 == KeyBinding(key: "]", command: true) })
+    }
+
+    /// A physical arrow or space can produce no text. A modifier alone
+    /// cannot complete recording. A held key cannot become a double press.
+    func testRecordingAndTrial() {
+        let space = KeyBinding.phoneKey(.keyboardSpacebar, characters: "", flags: [])
+        XCTAssertEqual(space, KeyBinding(key: "space"))
+        XCTAssertNil(KeyBinding.phoneKey(.keyboardLeftShift, characters: "", flags: [.shift]))
+        XCTAssertEqual(KeyBinding.phoneKey(.keyboardLeftArrow, characters: "", flags: [.command]),
+                       KeyBinding(key: "leftArrow", command: true))
+        let letter = KeyBinding.phoneKey(.keyboardB, characters: "B", flags: [.shift, .command])
+        XCTAssertEqual(letter, KeyBinding(key: "b", command: true, shift: true))
+        var outcomes: [ShortcutRecording.Outcome] = []
+        let recorder = ShortcutRecording(doublePressTime: 0.5, clock: { 1 }) { outcomes.append($0) }
+        recorder.take(space, at: 1, isRepeat: false, isEscape: false)
+        recorder.take(space, at: 1.1, isRepeat: true, isEscape: false)
+        XCTAssertTrue(outcomes.isEmpty)
+        recorder.take(space, at: 1.2, isRepeat: false, isEscape: false)
+        XCTAssertEqual(outcomes, [.recorded(KeyBinding(key: "space", isDoublePress: true))])
+        let manager = KeyboardShortcutManager(userDefaults: makeSandboxedPreferences("PhoneTrial"))
+        manager.tryDoublePress { _ in XCTFail("A cancelled trial must not speak.") }
+        manager.tryPhoneKey(KeyBinding(key: "escape"), at: 2)
+        XCTAssertFalse(manager.isTryingDoublePress)
+        manager.tryDoublePress { outcome in XCTAssertEqual(outcome, .doublePress) }
+        manager.tryPhoneKey(KeyBinding(key: "l"), at: 3)
+        manager.tryPhoneKey(KeyBinding(key: "l"), at: 3.1)
+        XCTAssertEqual(manager.lastDoublePressTrialOutcome, .doublePress)
+    }
+
+    /// A claimed key is taken immediately, restored on reset and never
+    /// offered by an absent command. Reset All preserves Mac-only edits.
+    func testConflictAndReset() {
+        let manager = KeyboardShortcutManager(userDefaults: makeSandboxedPreferences("PhoneShortcutEdits"))
+        let key = KeyBinding(key: "l")
+        let actions = PhoneShortcutSettings.actions
+        XCTAssertTrue(actions.contains(.releaseMediaControls))
+        XCTAssertTrue(actions.contains(.moveBetweenContentAndControls))
+        XCTAssertTrue(PhoneShortcuts.common.isSuperset(of: [.speakImportProgress, .speakDownloadProgress]))
+        XCTAssertTrue(actions.contains(.editorPlayPause))
+        XCTAssertTrue(actions.contains(.recordingAddMarker))
+        XCTAssertNotNil(manager.updateBindings(for: .openBook, to: [key]))
+        let before = manager.bindings
+        XCTAssertNil(manager.addBinding(key, to: .whereAmI))
+        XCTAssertEqual(manager.actions(thatLostKeysSince: before, besides: .whereAmI), [.skipForward])
+        XCTAssertFalse(manager.bindingsFor(.skipForward).contains(key))
+        manager.resetToDefault(.whereAmI)
+        XCTAssertTrue(manager.bindingsFor(.skipForward).contains(key))
+        manager.addBinding(key, to: .whereAmI)
+        manager.addBinding(KeyBinding(key: "z", command: true, option: true), to: .releaseMediaControls)
+        // Simulate a device with one fewer command.
+        manager.resetPhoneShortcuts(actions.filter { $0 != .releaseMediaControls })
+        XCTAssertFalse(manager.isEdited(.whereAmI))
+        XCTAssertTrue(manager.isEdited(.releaseMediaControls))
+        XCTAssertEqual(manager.bindingsFor(.releaseMediaControls), [KeyBinding(key: "z", command: true, option: true)])
+        XCTAssertTrue(manager.bindingsFor(.skipForward).contains(key))
+    }
+
+    /// A nested text field keeps the keyboard even with no software keyboard
+    /// showing. The read-only book view must not silence reader shortcuts.
+    func testEditingGuard() {
+        final class Field: UITextField {
+            override var isFirstResponder: Bool { true }
+        }
+        final class Text: UITextView {
+            override var isFirstResponder: Bool { true }
+        }
+        let host = UIView()
+        let body = Text()
+        body.isEditable = false
+        host.addSubview(body)
+        XCTAssertFalse(host.editingText)
+        body.isEditable = true
+        XCTAssertTrue(host.editingText)
+        body.isEditable = false
+        host.addSubview(Field())
+        XCTAssertTrue(host.editingText)
+    }
+}

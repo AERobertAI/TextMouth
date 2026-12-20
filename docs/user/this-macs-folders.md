@@ -39,7 +39,9 @@ Archive Extraction: the working folders of ZIP imports, under the same condition
 <!-- id: this-mac-recordings; keys: New Recording, Recovered recordings, Discard Recording, CAF, crash; src: TextMouth/Services/RecordingTake.swift -->
 
 Recordings: the takes being recorded, and any not yet saved as a book, each a CAF file named for when it started, in the form "Take yyyy-MM-dd HH.mm.ss 1A2B3C4D.caf".
-A take leaves once its book, with the original the original audio policy keeps, is in the library, or when Discard Recording deletes it.
+A take leaves when its book is saved or you discard the recording.
+If the library already has that recording, Cancel keeps the take here.
+Keep Both or Replace Existing finishes the save.
 A take cut off by a crash or a forced quit, or whose save failed after its window closed, stays here, still readable, and the New Recording window lists it under Recovered recordings until it is saved or discarded (see [Recording from a microphone](recording.md)).
 A punch-in's take, recorded in the audio editor, leaves once its edit holds it, or when it is discarded.
 
@@ -48,6 +50,16 @@ A punch-in's take, recorded in the audio editor, leaves once its edit holds it, 
 
 Editor Drafts (on the iPhone): the changes you made in the editor and have not saved, one file for each text, manifest, or interface text, with a small file beside it that says which text the changes were made to.
 A save, or Discard, removes them, and they never sync, so nothing unsaved reaches another device (see [The editor on the iPhone](reader-on-iphone.md#the-editor)).
+
+### Text Drafts
+<!-- id: this-mac-text-drafts; keys: Text Drafts, New from Text, unsaved text, draft, ID.draft; src: TextMouth/Models/TextDraft.swift, TextMouth/Base/MachineLocalPaths.swift -->
+
+Text Drafts: what you typed or pasted in New from Text… and have not added, one file for each text, named ID.draft.
+A draft leaves once its book is in the library, or when Cancel throws it away.
+It never syncs, and stays on this device when the library moves.
+A title without text saves no draft.
+If you hear "Could not save the draft.", keep the editor open until you save the text.
+At the next start, "Continue editing your unsaved text?" offers Continue, which opens drafts newest first, and Not Now, which leaves them for another start.
 
 ### Feed Downloads
 <!-- id: feed-downloads; keys: interrupted download, episodes, podcast download; src: TextMouth/Services/Feeds/FeedDownloadManager.swift -->
@@ -59,7 +71,10 @@ Whatever an interrupted download left here is removed at the next launch.
 <!-- id: reread-journals; keys: re-read, text encoding, braille code, interrupted, power cut; src: TextMouth/Services/RereadJournal.swift, TextMouth/Base/MachineLocalPaths.swift -->
 
 Reread Journals: a book's text, as it was, kept from just before Book Information reads the book again (in another text encoding or braille code) until the new reading is saved.
-If the system ended TextMouth or the power failed in between, the next launch puts the book back as it was, with its text, place, and bookmarks.
+If the new reading was saved before a power failure or forced quit, it stays.
+If only the text changed and TextMouth can tell the reread wrote it, the next launch puts the earlier text back.
+If it finds a different edit instead, it leaves that edit in place.
+When it keeps the earlier text beside it, as content.md.edited- followed by the date and time, VoiceOver says where.
 A folder is there only while a re-read runs or after one was cut off.
 
 ### Kept Books.json

@@ -59,6 +59,8 @@ final class PhoneLibraryRows: ObservableObject {
     /// total remaining at current speed", or nil while searching or with no
     /// books. It is built with the rows, so it never changes as a book plays.
     @Published private(set) var summary: String?
+    /// The noun of the feed heading on screen, for the Feed Settings hint.
+    private(set) var feedNoun: FeedWording.ItemNoun?
     /// The Continue row, or nil while no book is in reach. Its words change
     /// only when the book starts or stops playing, when the book in reach
     /// changes, and when the rows are built afresh.
@@ -70,6 +72,90 @@ final class PhoneLibraryRows: ObservableObject {
     /// What the search field holds; empty when not searching. Published, so
     /// the rows that step aside while searching follow it.
     @Published private(set) var searchText = ""
+
+    /// Nil outside Edit Mode. The checks belong to this screen, never to
+    /// the library or to the folder another screen pushes over this one.
+    @Published var editSelection: Set<UUID>? {
+        didSet { pendingRemovalID = nil }
+    }
+
+    /// Only the current, unanswered question authorizes removal. No view
+    /// redraw is needed when the alert consumes its own authorization.
+    var pendingRemovalID: UUID?
+
+    /// The actual book rows, including a feed folder's downloads in its
+    /// own order. Continue and undownloaded items never count as books.
+    var listedBookIDs: [UUID] {
+        rowIDs.compactMap { row -> UUID? in
+            guard case .book(let id) = row else { return nil }
+            return id
+        }
+    }
+
+    /// The same copy-on-write books that supplied the rows. A redraw
+    /// between an import and its publication must not silently adopt a
+    /// replacement as a checked book.
+    private var listedBooks: [Book] = []
+
+    /// Only visible, unchanged books can inherit a check from an older list.
+    func unchangedIDs(from earlier: [Book]) -> Set<UUID> {
+        let visible = Set(listedBookIDs)
+        return Set(earlier.compactMap { book in
+            guard visible.contains(book.id), let now = library.bookByID(book.id),
+                  PhoneLibraryEdit.sameBook(now, book) else { return nil }
+            return book.id
+        })
+    }
+
+    /// A folder offered on opening Move may have gone away during sync.
+    /// Library Root has no folder record.
+    func hasDestination(_ path: String) -> Bool {
+        path.isEmpty || library.library.folders.contains { $0.fullPath == path }
+    }
+
+    /// Compute the bar once per render, outside the row loop.
+    var editBar: PhoneLibraryEdit? {
+        guard let editSelection else { return nil }
+        return PhoneLibraryEdit(
+            books: listedBooks, checked: editSelection, inList: Set(library.readingList.bookIDs),
+            atReadingList: !isSearching && location.keepsItsOwnOrder
+        )
+    }
+
+    /// Check the live reader and transcription stores before closing any
+    /// reader. Their published row notes may still be a turn behind.
+    func fileRefusal(for books: [Book], moving: Bool) -> String? {
+        PhoneLibraryEdit.fileRefusal(
+            for: books, moving: moving, transcribing: transcribedBooks.transcribingBookID,
+            exporting: BookExportModel.booksBeingExported, open: library.openBookIDsNow,
+            cloud: { BookCloudStates.shared.listedState(of: $0) }
+        )
+    }
+
+    /// A search shows real folder buttons across the Library. Otherwise
+    /// use the Mac's rule for direct children, including feeds standing
+    /// for their folders. This runs only inside the Folders rotor.
+    func folderRotorEntries() -> [ListRotorEntry<PhoneRowID>] {
+        guard isSearching || location.view.kind == .folders else { return [] }
+        let folders = sections.first { $0.id == "folders" }?.rows ?? []
+        let feeds = sections.first { $0.id == "feeds" }?.rows ?? []
+        guard !feeds.isEmpty else {
+            return folders.map { ListRotorEntry(label: $0.label, id: $0.id) }
+        }
+
+        // A feed section can also list descendants. Intersect the direct
+        // children with the buttons in the list, even during a refresh.
+        let visible = Set(folders.map(\.id) + feeds.map(\.id))
+        let children = feedFolders.folderRows(
+            library.subfoldersOf(location.folderPath), at: location, articles: library.leadingArticles
+        ) { [library] in library.bookCount(inFolderTree: $0.fullPath) }
+        return children.rotorEntries.compactMap { entry in
+            let id: PhoneRowID = visible.contains(.folder(entry.id)) ? .folder(entry.id) : .feed(entry.id)
+            guard visible.contains(id) else { return nil }
+            return ListRotorEntry(label: entry.label, id: id)
+        }
+    }
+
     /// How many books and folders the search found, for what is said once
     /// typing stops.
     private(set) var searchCounts = (books: 0, folders: 0)
@@ -99,6 +185,8 @@ final class PhoneLibraryRows: ObservableObject {
     private var listening: PhoneLibraryListening?
     /// The library's changes and the book's playing, heard while the model lasts.
     private var subscriptions = Set<AnyCancellable>()
+    /// A config change need not publish a new book or dismiss Settings.
+    private var articleObserver: PreferenceObserver?
 
     /// The rows of the screen at `location`.
     ///
@@ -136,6 +224,12 @@ final class PhoneLibraryRows: ObservableObject {
         self.bookInReach = bookInReach
         self.transcribedBooks = transcribedBooks
 
+        // Keep the current search and checks while refiling the list.
+        articleObserver = PreferenceObserver(
+            keys: [LeadingArticles.preference.key], in: TextMouthRuntime.current.preferences
+        ) { [weak self] _ in
+            self?.libraryChanged()
+        }
         // `$library` publishes before the library changes, so the change is
         // read a turn of the main queue later, once it is in place.
         library.$library
@@ -225,8 +319,34 @@ final class PhoneLibraryRows: ObservableObject {
         publish(gather())
     }
 
+    /// A fresh Library starts with the first offered view. A live one
+    /// keeps even a hidden view, but picks up edits and falls back if the
+    /// definition disappeared. Pushed folders have their own location.
+    func followViews(in list: LibraryViewDefinitionList, opening: Bool) -> String? {
+        guard location.folderPath.isEmpty else {
+            rebuild()
+            return nil
+        }
+        let shown = library.shownView(opening ? nil : location.view.id, in: list, center: library.feeds)
+        if shown.view != location.view {
+            show(LibraryLocation(view: shown.view, folderPath: ""))
+        } else {
+            // A sort-only edit lives in library.json, outside the definition.
+            rebuild()
+        }
+        return shown.fellBack ? LibraryViewPickerWording.deletedView(nowShowing: shown.view.name) : nil
+    }
+
+    /// Take the location from the screen that actually opens Search
+    /// Library. Back reveals an existing parent without changing its rows.
+    func prepareLibrarySearch() {
+        library.shownLocation = location
+    }
+
     /// Shows `location`, as when the view or the sort changes.
     func show(_ location: LibraryLocation) {
+        // A different view starts unchecked. A sort keeps the same location.
+        if self.location != location, editSelection != nil { editSelection = [] }
         self.location = location
         rebuild()
     }
@@ -351,6 +471,8 @@ final class PhoneLibraryRows: ObservableObject {
     /// What a list holds, gathered from the library before any row's words
     /// are made, so a change can be compared cheaply first.
     private struct Contents {
+        /// One choice for the whole list, including the section index.
+        let articles: LeadingArticles
         /// The folders listed.
         var folders: [BookFolder] = []
         /// The books listed, in order.
@@ -378,9 +500,13 @@ final class PhoneLibraryRows: ObservableObject {
                 folders: folders.map { Signature.FolderEntry(path: $0.fullPath, name: $0.name) },
                 feeds: feeds.signature,
                 books: books.map {
-                    Signature.BookEntry(id: $0.id, title: $0.title, author: $0.author, inReadingList: inReadingList.contains($0.id))
+                    Signature.BookEntry(
+                        id: $0.id, title: $0.title, author: $0.author,
+                        language: articles.sortsWithoutArticles ? $0.epubLanguage : nil,
+                        inReadingList: inReadingList.contains($0.id)
+                    )
                 },
-                sortField: sortField,
+                articles: articles, sortField: sortField,
                 note: note
             )
         }
@@ -400,12 +526,14 @@ final class PhoneLibraryRows: ObservableObject {
             let id: UUID
             let title: String
             let author: String
+            let language: String?
             let inReadingList: Bool
         }
         let folders: [FolderEntry]
         /// What the feeds on the screen say (FR53).
         let feeds: [String]
         let books: [BookEntry]
+        let articles: LeadingArticles
         let sortField: LibrarySortField
         let note: PhoneRowNote?
         var folderCounts: [Int] = []
@@ -414,7 +542,7 @@ final class PhoneLibraryRows: ObservableObject {
     /// What the list holds now: the search's results across the library, or
     /// the location's folders and books.
     private func gather() -> (contents: Contents, signature: Signature) {
-        var contents = Contents()
+        var contents = Contents(articles: library.leadingArticles)
         contents.inReadingList = Set(library.readingList.bookIDs)
         if isSearching {
             gatherSearch(into: &contents)
@@ -465,11 +593,11 @@ final class PhoneLibraryRows: ObservableObject {
             at: location,
             subfolders: location.view.kind == .folders ? library.subfoldersOf(location.folderPath) : [],
             books: contents.books,
+            articles: contents.articles,
             in: library,
             feedFolders: feedFolders,
             wordsPerMinute: wordsPerMinute(),
-            defaultAudioSpeed: defaultAudioSpeed(),
-            bookCount: { [library] in library.bookCount(inFolderTree: $0.fullPath) }
+            defaultAudioSpeed: defaultAudioSpeed()
         )
         contents.folders = contents.feeds.folders
         // A view that lists feeds alone has no books to list, nor a heading for them.
@@ -497,10 +625,18 @@ final class PhoneLibraryRows: ObservableObject {
         buildCount += 1
         publishedSignature = gathered.signature
         let contents = gathered.contents
+        feedNoun = contents.feeds.folder?.listing.noun
         let built = sections(of: contents)
         if built != sections {
             sections = built
         }
+        // Even an identical label can hide a replacement. Reconcile the
+        // checks before discarding the books the listener actually checked.
+        if let editSelection, !editSelection.isEmpty {
+            let remaining = unchangedIDs(from: listedBooks.filter { editSelection.contains($0.id) })
+            if remaining != editSelection { self.editSelection = remaining }
+        }
+        listedBooks = listedBookIDs.compactMap { library.bookByID($0) }
         let newSummary = summary(of: contents)
         if newSummary != summary {
             summary = newSummary
@@ -557,7 +693,9 @@ final class PhoneLibraryRows: ObservableObject {
         // The books' heading, then a heading for each letter. A List can't
         // nest sections, so the heading stands as a section of its own.
         sections.append(PhoneLibrarySection(id: "books", header: header, indexLabel: nil, rows: []))
-        for (number, run) in PhoneLibrarySections.letterRuns(of: contents.books, sortedBy: contents.sortField).enumerated() {
+        for (number, run) in PhoneLibrarySections.letterRuns(
+            of: contents.books, sortedBy: contents.sortField, articles: contents.articles
+        ).enumerated() {
             sections.append(PhoneLibrarySection(
                 id: "letter-\(number)-\(run.letter)",
                 header: run.letter,
@@ -626,8 +764,9 @@ final class PhoneLibraryRows: ObservableObject {
         // "Transcribed", or "Transcribing" while its audio is transcribed (DR27), said by the Mac's own row after any
         // cloud note, and shown.
         let transcriptionNote = transcribedBooks.note(for: book.id)
+        let shownTitle = library.rowTitle(of: book, articles: contents.articles)
         let macRow = BookRow(
-            book: book,
+            book: book, shownTitle: shownTitle,
             isOpenInWindow: library.openBookIDs.contains(book.id),
             wpm: wordsPerMinute(),
             defaultAudioSpeed: defaultAudioSpeed(),
@@ -646,7 +785,7 @@ final class PhoneLibraryRows: ObservableObject {
             label: isKept == true
                 ? SentenceWording.commaJoined([macRow.rowAccessibilityLabel, SyncWording.keptState])
                 : macRow.rowAccessibilityLabel,
-            title: book.title,
+            title: shownTitle ?? book.title,
             // What the label says of the cloud and, for a book from a web address, of its loading (FR69), shown too.
             detail: [book.author, progress, cloudState?.visibleNote, transcriptionNote?.text, WebSourceWording.rowNote(for: book)]
                 .compactMap { $0 }.joined(separator: ", "),
@@ -694,5 +833,24 @@ final class PhoneLibraryRows: ObservableObject {
             livePositions: library.livePositions,
             feedCount: contents.feeds.feeds.count
         ).summaryAccessibilityLabel
+    }
+}
+
+extension LibraryRotors {
+    /// Use the phone's displayed title and order, including downloaded
+    /// books inside a feed. An undownloaded episode has no book button.
+    static func phone(
+        _ rows: PhoneLibraryRows, target: @escaping (PhoneRowID) -> ID, prepare: @escaping (ID) -> Void = { _ in }
+    ) -> Self {
+        Self(prepare: prepare, books: {
+            rows.sections.flatMap { section in
+                section.rows.compactMap { row -> ListRotorEntry<ID>? in
+                    guard row.kind == .book else { return nil }
+                    return ListRotorEntry(label: row.title, id: target(row.id))
+                }
+            }
+        }, folders: {
+            rows.folderRotorEntries().map { ListRotorEntry(label: $0.label, id: target($0.id)) }
+        })
     }
 }

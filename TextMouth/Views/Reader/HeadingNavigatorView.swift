@@ -3,6 +3,24 @@ import SwiftUI
 import TextMouthBase
 import TextMouthParsers
 
+extension ListRotor {
+    /// Only the displayed rows, in order. The rotor names the heading and
+    /// level. The button itself adds current, skipped and timing details.
+    static func headings<Row>(
+        _ rows: [Row], heading: KeyPath<Row, Heading>, target: @escaping (String) -> ID, proxy: ScrollViewProxy? = nil
+    ) -> Self {
+        Self(name: HeadingNavigatorView.levelsRotorName, prepare: { proxy?.scrollTo($0) }) {
+            rows.map { row in
+                let item = row[keyPath: heading]
+                return ListRotorEntry(
+                    label: HeadingNavigatorView.accessibilityDescription(text: item.text, level: item.level),
+                    id: target(item.id)
+                )
+            }
+        }
+    }
+}
+
 struct HeadingNavigatorView: View {
     /// Static metadata for one heading row. Crucially does NOT include the
     /// "currently reading" flag — that's tracked separately via
@@ -443,14 +461,7 @@ struct HeadingNavigatorView: View {
                         }
                     }
                 }
-                .accessibilityRotor(Self.levelsRotorName) {
-                    ForEach(filteredHeadings) { heading in
-                        AccessibilityRotorEntry(
-                            Self.accessibilityDescription(text: heading.text, level: heading.level),
-                            id: heading.id
-                        )
-                    }
-                }
+                .modifier(ListRotor.headings(headingItems, heading: \.heading, target: { $0 }))
                 // The list's name, with how many headings it shows. It was
                 // on the whole sheet, whose controls are no one element, so
                 // the controls in it took the name: the display and level
@@ -741,13 +752,9 @@ private struct HeadingNavigatorRow: View, Equatable {
         // status.
         .accessibilityAddTraits(isCurrent ? [.isSelected] : [])
         .voiceOverActions(commands)
-        // This is the sole initial VoiceOver focus mechanism. It targets the
-        // current heading when possible, while remaining fixed if playback
-        // later advances into another heading.
-        .modifier(InitialVoiceOverFocusModifier(
-            isTarget: isInitialFocusTarget,
-            delay: 0.2
-        ))
+        // The sheet's one VoiceOver target: the current heading when there
+        // is one, and still that row if playback moves on to another.
+        .modifier(InitialVoiceOverFocusModifier(isTarget: isInitialFocusTarget, returnsVoiceOverOnClose: true))
         .contextMenu {
             ForEach(Array(commands.enumerated()), id: \.offset) { _, command in
                 Button(command.name, action: command.perform)

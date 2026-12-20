@@ -47,9 +47,20 @@ enum SyncOrderKey {
         let keyed: [(position: Int, key: String, id: String)] = order.enumerated().compactMap { position, id in
             existing[id].map { (position, $0, id.uuidString) }
         }
-        // Strictly increasing by key alone: two books that share a key (two devices each added one to the end)
-        // cannot both stay, since a book moved between them has no key between theirs. One stays, the other is re-keyed.
-        let staying = Set(longestIncreasingRun(of: keyed.map { $0.key }).map { keyed[$0].position })
+        // Devices adding books apart can choose the same key. Keep adjacent
+        // ties in ID order intact. Re-keying an unchanged book looks like a
+        // fresh edit and can bring it back after another device deleted it.
+        // A gap inside a tie still needs room for an insertion, so only the
+        // contiguous part of each tied run can keep its key.
+        let run = longestIncreasingRun(of: keyed.map { SortKey(key: $0.key, id: $0.id) })
+        var staying = Set<Int>()
+        var last: (position: Int, key: String)?
+        for index in run {
+            let item = keyed[index]
+            if let last, last.key == item.key, last.position + 1 != item.position { continue }
+            staying.insert(item.position)
+            last = (item.position, item.key)
+        }
 
         var result: [UUID: String] = [:]
         var index = 0

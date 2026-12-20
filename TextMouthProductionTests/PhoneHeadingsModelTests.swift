@@ -83,6 +83,19 @@ final class PhoneHeadingsModelTests: XCTestCase {
         XCTAssertEqual(headingsModel.displayedHeadings, [partOne, chapterOne, partTwo])
     }
 
+    /// The rotor skips hidden levels, keeps the last heading, and leaves
+    /// current and duration details to the buttons it reaches.
+    func testHeadingRotorFollowsTheFilteredRows() {
+        var shown = model(atChapter: 0, offset: 150)
+        shown.maximumLevel = 2
+        let rows = shown.rows(from: items(for: shown))
+        let rotor = ListRotor.headings(rows, heading: \.heading, target: { "row-\($0)" })
+        XCTAssertEqual(rotor.name, "Heading Levels")
+        let entries = rotor.entries()
+        XCTAssertEqual(entries.map(\.id), [partOne, chapterOne, partTwo].map { "row-\($0.id)" })
+        XCTAssertEqual(entries.map(\.label), ["Part One - level 1", "The Battle - level 2", "Part Two - level 1"])
+    }
+
     // MARK: The display
 
     /// The display offers the Mac's three modes, starting at Duration.

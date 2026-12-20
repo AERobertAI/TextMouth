@@ -360,6 +360,31 @@ struct PackageFileBeforeInstall {
         }
     }
 
+    /// Undo only the bytes this operation installed (B124). The stamp
+    /// checked by putBack closes the gap while we read and hash the file.
+    /// If someone saved since, keep the earlier version beside their save.
+    func putBack(overDigest written: String?, of book: Book, logTag: String) {
+        let stamp = FileStamp(of: url)
+        let current = try? SavedFile.readWithoutDownloading(url)
+        if let current, FingerprintHasher.md5.digestOfData(current) == written,
+           let stamp, FileStamp(of: url) == stamp {
+            Self.putBack([(self, stamp)], of: book, after: "the update", logTag: logTag) // l10n: no (debug log)
+            return
+        }
+        guard let earlier = keptBytes, earlier != current else { return }
+        guard let copy = BookTextEditSessions.keepCopy(of: url, bytes: earlier) else {
+            DiagnosticLog.event(.storage, "\(logTag): \(book.title): could not keep the earlier \(url.lastPathComponent)")
+            return
+        }
+        DiagnosticLog.event(.storage, "\(logTag): \(book.title): earlier text kept as \(copy.lastPathComponent)")
+        Task { @MainActor [title = book.title, name = url.lastPathComponent] in
+            // For a record or index the earlier text belongs to that file.
+            let label = PackageFileNames.isKeptMetadataCopy(copy.lastPathComponent)
+                ? SentenceWording.commaJoined([title, name]) : title
+            VoiceOverAnnouncer.announce(SentenceWording.labelled(label, BookTextEditWording.earlierTextKept(copy)))
+        }
+    }
+
     /// Whether the install replaced this file and the file still holds that
     /// write: `written` is the stamp the write left, it is not the stamp
     /// the file had before, and the file has it now.
@@ -371,7 +396,7 @@ struct PackageFileBeforeInstall {
 
     /// Whether the file's state before the install is known, so it can be
     /// put back.
-    private var isKept: Bool {
+    var isKept: Bool {
         if case .unkept = state { return false }
         return true
     }

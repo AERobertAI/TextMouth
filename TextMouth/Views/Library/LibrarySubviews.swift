@@ -362,8 +362,7 @@ struct TimeRemainingBar: View {
     /// Optional fallback focus target for the library when Continue Listening is absent.
     /// This summary is part of the content area and shows up reliably in the AX tree,
     /// unlike List section headers in this view hierarchy.
-    var focusIdentifier: String? = nil
-    var shouldTriggerFocus = false
+    var takesFirstVoiceOverFocus = false
     /// Where readers are between checkpoints (TODO PERF11): the bar adds up
     /// the time left from them and redraws as they move, while the list
     /// around it does not. The inert store, the default, holds none.
@@ -435,14 +434,7 @@ struct TimeRemainingBar: View {
             .background(Color.secondary.opacity(0.08))
             .accessibilityElement(children: .combine)
             .accessibilityLabel(accessibilityLabel(for: sum, counting: counted))
-            .accessibilityIdentifier(focusIdentifier ?? "")
-            .background(
-                Group {
-                    if shouldTriggerFocus {
-                        StandardVoiceOverFocus(delay: 1.2)
-                    }
-                }
-            )
+            .modifier(InitialVoiceOverFocusModifier(isTarget: takesFirstVoiceOverFocus))
         }
     }
 

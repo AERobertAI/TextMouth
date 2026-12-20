@@ -132,6 +132,10 @@ enum ImportAudioConverter {
         /// .m4a keeps as silence (FU03): the import tells the listener
         /// (`FFmpegImportWording.partlyDecodedNotice(_:)`).
         var partlyDecoded = false
+        #if os(iOS)
+        /// Preserve what the decoder learned before the staged source goes away.
+        var missingCorrection = false
+        #endif
     }
 
     /// Why a file could not be converted, in words a listener can be told.
@@ -970,6 +974,9 @@ enum ImportAudioConverter {
             bytesAfter: fileSize(of: staged),
             bitRate: target.bitRate
         )
+        #if os(iOS)
+        conversion.missingCorrection = info.ownReader == .wavPack && !info.isLossless
+        #endif
         if naming {
             do {
                 conversion = try givingFinalName(conversion)

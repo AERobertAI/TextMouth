@@ -208,6 +208,7 @@ enum BookTextEditWording {
             // Translators: Sentence saying that no backup of the user's edited text could be made. content.md is the file name of the book's text and stays as written.
             return InterfaceText.line("bookTextEdit.kept.content", "No copy of your edited text could be kept, so TextMouth leaves content.md as it is.")
         }
+        if ThisDevice.isPhone { return KeptCopyWording.kept }
         // Translators: Sentence saying where a backup of the user's edited text was kept. %@ is a file name such as content.md.edited-20261004T123012Z, which stays as written.
         return InterfaceText.line("bookTextEdit.kept.package", "Your edited text was also kept as \(copy.lastPathComponent), in the book's package.")
     }
@@ -285,8 +286,9 @@ enum BookTextEditWording {
     /// book's package." Replace Existing (ST04) and a re-read in another
     /// encoding (encodingchoice) both say it from here.
     static func earlierTextKept(_ copy: URL) -> String {
+        if ThisDevice.isPhone { return KeptCopyWording.kept }
         // Translators: Sentence saying where a backup of a book's earlier text was kept. %@ is a file name such as content.md.edited-20261024T123012Z, which stays as written.
-        InterfaceText.line("bookTextEdit.earlierTextKept", "Its earlier text was kept as \(copy.lastPathComponent), in the book's package.")
+        return InterfaceText.line("bookTextEdit.earlierTextKept", "Its earlier text was kept as \(copy.lastPathComponent), in the book's package.")
     }
 
     /// A rebuild read the book's text from its own file again, over other
@@ -299,6 +301,7 @@ enum BookTextEditWording {
         SentenceWording.joined([
             // Translators: First sentence of the message after a book's text was read again from its own file. %@ is the book's title.
             InterfaceText.line("bookTextEdit.replaced.again", "The text of \(bookTitle) was read again from its own file."),
+            ThisDevice.isPhone ? KeptCopyWording.kept :
             // Translators: Second sentence of that message. content.md is the file name of the book's text and stays as written; %@ is the backup's file name such as content.md.edited-20261004T123012Z, which stays as written.
             InterfaceText.line("bookTextEdit.replaced.content", "The text content.md held before was kept as \(keptCopy.lastPathComponent), in the book's package."),
         ])

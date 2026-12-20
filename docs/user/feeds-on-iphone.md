@@ -34,12 +34,13 @@ It is the Mac's sheet, and the feed's folder goes in the folder the Library was 
 
 - Choose Book Info on a downloaded episode's or article's row, or in the reader's Book Actions.
   As on the Mac, Book Information shows the details from the feed under a line explaining how Move to Library… makes the item a book you can edit.
+- Look for [Kept Copies](book-information.md#kept-copies-on-the-iphone) here if TextMouth saved an earlier text.
 - There are no fields to edit, no Save, and no switches to write an EPUB file or keep the book on all devices.
   Done or VoiceOver's two-finger scrub closes the sheet.
 - In the reader, Book Info is an item of the Book Actions menu for every book, an episode or article included.
 
 ## Move to Library
-<!-- id: iphone-feeds-move-to-library; keys: Move to Library, keep an episode, In Library, Destination folder, New Folder; src: TextMouth/Phone/PhoneFolderSheetModel.swift, TextMouth/Platform/iOS/Views/Library/PhoneFolderSheet.swift, TextMouth/Views/Feeds/MoveToLibrarySheet.swift, TextMouth/Platform/iOS/App/PhoneFeedPresentations.swift -->
+<!-- id: iphone-feeds-move-to-library; keys: Move to Library, keep an episode, In Library, Destination folder, New Folder; src: TextMouth/Phone/PhoneFeedRows.swift, TextMouth/Phone/PhoneFolderSheetModel.swift, TextMouth/Platform/iOS/Views/Library/PhoneFolderSheet.swift, TextMouth/Views/Feeds/MoveToLibrarySheet.swift, TextMouth/Platform/iOS/App/PhoneFeedPresentations.swift -->
 
 Move to Library…, on a downloaded episode's or article's row, makes it a book of your library that stays when its feed's download rules or Delete Feed… would remove it ([Move to Library](feed-commands.md#move-to-library)).
 - Its sheet is Move to Folder's: the heading, as in "Move “The Long Count” to Library", Cancel, Move, a line saying what moving does, the "Destination folder" row, and the New Folder row.
@@ -47,10 +48,13 @@ Move to Library…, on a downloaded episode's or article's row, makes it a book 
 - Move closes the sheet.
   Once it has closed, focus goes to the episode's row in the feed's folder, which now says In Library, and VoiceOver then says where the episode went and that its feed lists it In Library.
 - Cancel closes the sheet and leaves focus where VoiceOver puts it.
+- The reader's Book Actions offer it too.
+  When the sheet closes, VoiceOver returns to Book Actions.
+  Go Back to the Library and VoiceOver looks for the book or its entry in the feed among the rows showing.
 - A move that fails keeps the sheet open and says why.
 
 ## Feed Info and Show Description
-<!-- id: iphone-feeds-info; keys: Feed Info, Show Description, description, Unsubscribe, Delete Feed, address, web site, web link; src: TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedItemDescriptionSheet.swift, TextMouth/Views/Reader/FormattedNotesArea.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift; status: incomplete; issues: FU46 -->
+<!-- id: iphone-feeds-info; keys: Feed Info, Show Description, description, Unsubscribe, Delete Feed, address, web site, web link; src: TextMouth/Platform/iOS/Views/Library/PhoneFolderSettingsSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedItemDescriptionSheet.swift, TextMouth/Views/Reader/FormattedNotesArea.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift; status: incomplete; issues: FU46 -->
 
 - Feed Info… reads its title as a heading, Done, rows for the address, web site, author, items, last check, subscription date, and a warning for a plain-http address, then the description as formatted text.
 - VoiceOver calls the "Downloads go to" row "Folder the feed's downloads go to".
@@ -60,6 +64,12 @@ Move to Library…, on a downloaded episode's or article's row, makes it a book 
   - "List and download", a row that opens the three choices worded for this feed's episodes or articles, then "How many of the newest".
   - "Delete downloads after playing", a number of days, then the switch "Never delete played downloads".
   Each change is kept as you make it, and a change of List and download is announced once it takes effect, ten seconds after the last change.
+- After the feed's settings comes the heading "When an episode ends", with four rows, one of them read as selected: "Use the global setting (…)", which names the End of Book choice in Settings, "Play the episode below", "Play the episode above", and "Stop".
+  It says "article" or "item" for a feed whose items are those.
+  Then come the switches "Skip finished episodes" and "Download the next episode before this one ends".
+  The second is dimmed, with a hint that says why, while the feed's episodes don't go on to another one, and keeps its value meanwhile.
+  Each change is saved as you make it, and the Mac's "Open the next episode in" is not on the iPhone, which has one window.
+  A feed's choice applies to its episodes when a book of the Reading List or a choice made for one book doesn't decide first; see [Listening on to the next episode](feed-listening-and-settings.md#listening-on-to-the-next-episode).
 - Last, in a group of their own, are Unsubscribe or Resubscribe and Delete Feed….
   Each of those two asks first, as the Mac does, and says what it did once its alert has closed.
 - Closing a list of choices returns focus to the row that opened it.
@@ -100,7 +110,7 @@ Move to Library…, on a downloaded episode's or article's row, makes it a book 
 ## Settings for feeds
 <!-- id: iphone-feeds-settings; keys: Feeds section, Download on cellular, Refresh feeds every, List and download, How many of the newest, Delete downloads after playing; src: TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Phone/PhoneSettingsWording.swift, TextMouth/Phone/PhoneDefaults.swift -->
 
-Settings has a Feeds section, after Transcription, with the Mac's settings in the Mac's words ([Feed settings](feed-listening-and-settings.md)), in this order:
+In Settings after Transcription, the Feeds section begins with these controls.
 - "Refresh every feed when TextMouth opens", a switch;
 - "Refresh feeds every", a number of hours you swipe up or down to change, whose hint is "iOS refreshes no sooner than this, when it allows.", then the switch "Only at launch and when I ask", which dims the hours;
 - "List and download", a row that says the choice in force and opens the Mac's three choices, then "How many of the newest", dimmed while downloads are by hand;
@@ -108,12 +118,30 @@ Settings has a Feeds section, after Transcription, with the Mac's settings in th
 - a line saying that a feed can have its own List and download choice and its own days, in its Feed Info;
 - "Download on cellular", a switch, off until you turn it on, which is this iPhone's own and is not in config.json.
   Its hint says that it lets an episode you ask for download over cellular data, and that while it is off the episode waits for Wi-Fi, as the episodes TextMouth downloads by itself always do.
+- The two switches for [new episodes and articles](#new-episodes-and-articles).
 
 A change of List and download is announced once it takes effect, ten seconds after the last change, as on the Mac.
 These settings are this iPhone's own: sync does not carry them, so the Mac's stay as they are.
 A feed's own choices do sync and apply in place of these, and are changed in the feed's Feed Info on either device.
 
 The section ends with the commands on every feed, which the Mac has in its Library menu: Refresh All Feeds Now, Import OPML…, and Export OPML….
+
+## New episodes and articles
+<!-- id: iphone-feeds-new-arrivals; keys: alert, notification, new episodes, When New Episodes Arrive, Open Notification Settings, permission, FR99; src: TextMouth/Platform/iOS/Services/PhoneFeedsHub.swift, TextMouth/Phone/PhoneFeedAnnouncements.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Phone/PhoneFeedRefresh.swift -->
+
+- In Settings under Feeds, two switches follow Download on cellular, both off at first and both about refreshes TextMouth makes by itself, at launch, on the interval, and in the background.
+  - "Show an alert when a refresh brings new episodes" shows an alert that names each feed and what came, while TextMouth is in front.
+  - "Allow notifications about new episodes while TextMouth is in the background" has a background refresh send one notification for the feeds that got new items.
+- iOS asks permission for notifications only when you turn the second switch on, never in the background.
+  If you say no, the switch is dimmed and VoiceOver reads it with "Notifications for TextMouth are off in iPhone Settings."; the button "Open Notification Settings" follows it and opens that page.
+  When you come back to TextMouth, the switch reads iOS's permission again.
+- While TextMouth is in front, the alert waits for a pause in playback, recording and your work with VoiceOver, and for the end of a password prompt.
+  An episode that another device already announced is not announced again here, as sync allows; two devices that can't reach each other may both announce it.
+- Tap a notification to go to the current folder of the first feed it names.
+  If it names just one item and that item is still new in a feed you follow, TextMouth opens it.
+  Nothing is posted for a feed whose new items are not yet saved.
+- A refresh you ask for, Refresh All Feeds Now or Check Feed, is answered by VoiceOver as described under Refreshing every feed.
+- At launch, with either switch on, the check waits up to five seconds for sync, so that an episode another device announced isn't announced twice; with TextMouth on the screen it then goes on without the sync, so a slow sync does not cost the check; in the background it waits for the next run.
 
 ## Refreshing every feed
 <!-- id: iphone-feeds-refresh-all; keys: Refresh All Feeds Now, Check Feed, Refreshing all feeds, nothing new, announcement; src: TextMouth/Platform/iOS/Views/Feeds/PhoneFeedCommandRows.swift, TextMouth/Platform/iOS/Services/PhoneFeedsHub.swift, TextMouth/Phone/PhoneFeedAnnouncements.swift, TextMouth/Views/Feeds/FeedCommandRunner.swift -->
@@ -122,7 +150,7 @@ The section ends with the commands on every feed, which the Mac has in its Libra
   VoiceOver says "Refreshing all feeds…" and, once done, what came, as in "Refreshed 3 feeds: 2 new episodes.", each once and after its own speech.
   The button is dimmed while the refresh runs and while there is no feed.
 - Check Feed, on a feed's row, does the same for one feed.
-- A refresh nobody asked for, at launch, on the interval, or in the background, says nothing aloud: the feeds' rows say what came when you next read them.
+- A refresh nobody asked for, at launch, on the interval, or in the background, says nothing aloud unless you turn on an alert or a notification (see [New episodes and articles](#new-episodes-and-articles)); the feeds' rows say what came when you next read them.
 
 ## Importing and exporting subscriptions
 <!-- id: iphone-feeds-opml; keys: OPML, Import OPML, Export OPML, Import Subscriptions, Files app, subscriptions file; src: TextMouth/Platform/iOS/Views/Feeds/PhoneFeedCommandRows.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneOPMLImportSheet.swift, TextMouth/Views/Feeds/OPMLImportSheet.swift, TextMouth/Feeds/FeedOPML.swift -->
@@ -138,9 +166,3 @@ Both are in Settings under Feeds, and work as on the Mac ([Importing and exporti
   With no subscription, an alert says so and no exporter opens.
 - Closing the Import sheet returns focus to Import OPML….
 - None of this has been tried on an iPhone: the file picker and exporter are the system's, and no test opens them.
-
-## What the iPhone leaves out
-<!-- id: iphone-feeds-not-yet; keys: listening options, When an episode ends, notifications, alert, new episodes, Show in Finder; src: TextMouth/Phone/PhoneFeedRows.swift, TextMouth/Phone/PhoneFeedAnnouncements.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift; status: incomplete; issues: FR97 -->
-
-- You can change a feed's [listening options](feed-listening-and-settings.md#on-the-iphone) only on the Mac (FR97).
-- The Mac's alert and notification for new episodes ("When New Episodes Arrive") are not on the iPhone: a refresh nobody asked for says nothing aloud there.

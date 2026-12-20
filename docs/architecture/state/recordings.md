@@ -68,5 +68,7 @@ A saved recording.
   - and the book, whose author is Unknown, is added as any import's book is.
 - Who may write it: the Record window, on Stop, on Save Again, when a take ends on its own, and on a take left behind's Save as Audiobook (takes left behind, above).
 - How others observe it: the window announces the saved book and offers Open in Reader.
-  The take and its encoding then leave the Recordings folder; a save that fails keeps the take.
+  `RecordingWindowModel.questionLibrary` keeps a duplicate's answer tied to the saving library.
+  The take leaves after Keep Both or Replace Existing succeeds.
+  Cancel or a failed save keeps it.
   Each save writes a RECORDING_SAVED line and starts a sweep of the originals (AudioOriginalSweep).

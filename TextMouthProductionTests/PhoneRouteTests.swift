@@ -61,3 +61,128 @@ final class PhoneRouteTests: XCTestCase {
         XCTAssertFalse(PhoneRoute.showsLibrarySearch([.reader]))
     }
 }
+
+extension PhoneRouteTests {
+    /// A covered folder or root cannot respond to a hardware shortcut.
+    func testFolderCommandsBelongToTheTopScreen() {
+        let shelf: [PhoneRoute] = [.folder(path: "Shelf")]
+        XCTAssertTrue(PhoneRoute.showsLibrary(at: "", on: []))
+        XCTAssertFalse(PhoneRoute.showsLibrary(at: "", on: [.settings]))
+        XCTAssertFalse(PhoneRoute.showsLibrary(at: "", on: shelf))
+        XCTAssertTrue(PhoneRoute.showsLibrary(at: "Shelf", on: shelf))
+        XCTAssertFalse(PhoneRoute.showsLibrary(at: "Shelf", on: shelf + [.folder(path: "Shelf/Maps")]))
+        XCTAssertFalse(PhoneRoute.showsLibrary(at: "Shelf", on: shelf + [.reader]))
+        XCTAssertFalse(PhoneRoute.showsLibrary(at: "Shelf", on: shelf + [.librarySearch]))
+    }
+
+    /// A Back menu jump and repeated single pops leave the same deep trail.
+    /// A folder opened from search can skip several physical parents.
+    @MainActor
+    func testForwardRetracesEveryPoppedFolderAndIgnoresOtherScreens() {
+        let history = PhoneFolderHistory()
+        let first = BookFolder(name: "Shelf")
+        let folders = [first, BookFolder(name: "B", parentPath: "Shelf/A"), BookFolder(name: "C", parentPath: "Shelf/A/B")]
+        let library = PhoneLibraryFixture.model(books: [], folders: folders)
+        history.observeFolders(in: library)
+        let path: [PhoneRoute] = [.folder(path: first.fullPath), .folder(path: "Shelf/A/B"), .folder(path: "Shelf/A/B/C")]
+        history.followStack(from: [], to: path)
+        XCTAssertNil(history.forwardID)
+        history.followStack(from: path, to: [.folder(path: first.fullPath)])
+        history.followStack(from: [.folder(path: first.fullPath)], to: [])
+        let original = history.forwardID
+        XCTAssertEqual(original, first.id)
+        library.library.folders = []
+        XCTAssertNil(history.forwardID)
+        library.library.folders = [BookFolder(name: first.name)]
+        XCTAssertNil(history.takeForward(original, from: 0), "The same path can be a different folder")
+        XCTAssertNil(history.forwardID)
+        library.library.folders = folders
+        XCTAssertEqual(history.forwardID, first.id)
+        history.followStack(from: [], to: [.librarySearch, .reader])
+        history.followStack(from: [.librarySearch, .reader], to: [.settings])
+        history.followStack(from: [.settings], to: [])
+        var stack: [PhoneRoute] = []
+        for route in path {
+            let step = history.index
+            let target = history.forwardID
+            XCTAssertEqual(history.takeForward(target, from: step), route)
+            XCTAssertNil(history.takeForward(target, from: step), "A repeated press must not take two steps")
+            history.followStack(from: stack, to: stack + [route])
+            stack.append(route)
+        }
+        XCTAssertNil(history.goForward())
+        XCTAssertFalse(history.isNavigating)
+    }
+
+    /// Opening even the same folder by hand starts a new trail, as on Mac.
+    func testAVisitAfterBackForgetsTheRestOfTheTrail() {
+        let history = PhoneFolderHistory()
+        let path: [PhoneRoute] = [.folder(path: "A"), .folder(path: "A/B")]
+        history.followStack(from: [], to: path)
+        history.followStack(from: path, to: [])
+        history.followStack(from: [], to: [.folder(path: "A")])
+        XCTAssertNil(history.goForward())
+        history.followStack(from: [.folder(path: "A")], to: [.folder(path: "C")])
+        XCTAssertEqual(history.history, ["", "C"])
+    }
+}
+
+extension PhoneRouteTests {
+    /// A search result can push the same folder again. Each Back still
+    /// pops one screen, including after opening and closing a book.
+    @MainActor
+    func testRepeatedFolderVisitsHaveSeparateForwardSteps() {
+        let folder = BookFolder(name: "Shelf")
+        let library = PhoneLibraryFixture.model(books: [], folders: [folder])
+        let history = PhoneFolderHistory()
+        history.observeFolders(in: library)
+        let route = PhoneRoute.folder(path: folder.fullPath)
+        let twice = [route, route]
+        history.followStack(from: [], to: twice)
+        history.followStack(from: twice, to: twice + [.reader])
+        history.followStack(from: twice + [.reader], to: twice)
+        history.followStack(from: twice, to: [route])
+        XCTAssertEqual(history.index, 1)
+        history.followStack(from: [route], to: [])
+        XCTAssertEqual(history.takeForward(folder.id, from: 0), route)
+        history.followStack(from: [], to: [route])
+        XCTAssertNil(history.takeForward(folder.id, from: 0))
+        XCTAssertEqual(history.takeForward(folder.id, from: 1), route)
+        history.followStack(from: [route], to: twice)
+        XCTAssertFalse(history.canGoForward)
+    }
+}
+
+extension PhoneRouteTests {
+    /// A delayed arrival must not follow the reader or refer to a
+    /// replacement. A renamed or moved destination is no longer offered.
+    @MainActor
+    func testArrivalEndsWithTheVisitAndForwardNeedsTheOriginalPath() {
+        let folder = BookFolder(name: "Shelf")
+        let library = PhoneLibraryFixture.model(books: [], folders: [folder])
+        let history = PhoneFolderHistory()
+        history.observeFolders(in: library)
+        let path: [PhoneRoute] = [.folder(path: folder.fullPath)]
+        history.followStack(from: [], to: path)
+        let arrival = history.arrivalIsCurrent(at: folder.fullPath)
+        XCTAssertTrue(arrival())
+        history.followStack(from: path, to: path + [.reader])
+        XCTAssertFalse(arrival())
+        history.followStack(from: path + [.reader], to: path)
+        XCTAssertFalse(arrival())
+        let returned = history.arrivalIsCurrent(at: folder.fullPath)
+        library.library.folders = [BookFolder(name: folder.name)]
+        XCTAssertFalse(returned())
+        history.followStack(from: path, to: [])
+        var changed = folder
+        changed.name = "Renamed"
+        library.library.folders = [changed]
+        XCTAssertNil(history.forwardID)
+        changed = folder
+        changed.parentPath = "Moved"
+        library.library.folders = [changed]
+        XCTAssertNil(history.forwardID)
+        library.library.folders = [folder]
+        XCTAssertEqual(history.forwardID, folder.id)
+    }
+}

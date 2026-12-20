@@ -42,7 +42,8 @@ final class RecordingWindowModel: ObservableObject {
         _ take: RecordedTake,
         _ title: String,
         _ folderPath: String,
-        _ policy: AudioOriginalPolicy
+        _ policy: AudioOriginalPolicy,
+        _ waiting: @escaping @MainActor @Sendable (LibraryViewModel) -> Void
     ) async throws -> Book
 
     // MARK: Published State
@@ -76,7 +77,7 @@ final class RecordingWindowModel: ObservableObject {
     /// window to the next (`RecordingLevelAnnouncements`).
     @Published var announcesLevel: Bool {
         didSet {
-            secondsSinceLevelAnnouncement = 0
+            levelIntervalStart = service.elapsed
             RecordingLevelAnnouncements.enabled.write(announcesLevel, to: store)
         }
     }
@@ -108,6 +109,12 @@ final class RecordingWindowModel: ObservableObject {
     private let saver: Saver
     /// Makes VoiceOver speak a sentence.
     private let announce: @MainActor (String) -> Void
+    /// Only the level uses this path. A recording device can refuse to
+    /// speak it without suppressing the take's other announcements.
+    private let announceLevel: @MainActor (String) -> Bool
+    /// The first refused output leaves an accessible note for this take.
+    @Published private(set) var skippedLevel = false
+    private var explainedSkippedLevel = false
     /// Opens a book's reader window.
     private let openBook: @MainActor (UUID) -> Void
     /// The library folders, read when the window opens and after a save.
@@ -126,8 +133,8 @@ final class RecordingWindowModel: ObservableObject {
 
     /// Reads the time and level once a second while a take is under way.
     private var ticker: Task<Void, Never>?
-    /// Seconds since the level was last announced.
-    private var secondsSinceLevelAnnouncement = 0
+    /// Position in the take where the current announcement interval began.
+    private var levelIntervalStart: TimeInterval = 0
     /// Whether Resume was pressed and capture resumes after its
     /// announcement, so a second press does nothing.
     private var isResuming = false
@@ -157,6 +164,29 @@ final class RecordingWindowModel: ObservableObject {
     /// The take being saved, while it is, so the takes left behind read
     /// meanwhile leave it out.
     private var takeBeingSaved: URL?
+    /// A duplicate question owns the next step. The take stays on disk,
+    /// so quitting and closing need not wait for a listener's answer.
+    private var questionLibrary: LibraryViewModel?
+    /// A second window must not recover a take the first is still saving,
+    /// even if the first window closed while the question was open.
+    private static var savesInProgress = Set<URL>()
+
+    /// Release close and quit waiters while the Library asks. The saving
+    /// state still prevents a second save of the same take.
+    private func waitingForDuplicate(in library: LibraryViewModel) {
+        questionLibrary = library
+        setStatus { ImportDecisionWording.duplicateTitle }
+        resumeSettleWaiters()
+    }
+
+    /// After a duplicate the Library has focus. Queue the result with
+    /// its other words so closing the question cannot cut it off.
+    private func announceResult(_ words: String) {
+        let words = explainingSkippedLevel(words)
+        guard let library = questionLibrary else { return announce(words) }
+        VoiceOverAnnouncer.afterSheetCloses { library.tellOfImport(words) }
+    }
+
     /// The titles of takes left behind whose save failed, by file, so Save
     /// Again saves each under its own title rather than the Title field's.
     private var recoveredTitles: [URL: String] = [:]
@@ -188,10 +218,8 @@ final class RecordingWindowModel: ObservableObject {
     ///     many it paused, as a recording starts or resumes.
     ///   - recovered: The takes left behind that launch found, which the
     ///     window opens on; it reads the folder again itself either way.
-    ///   - offersLevelAnnouncements: Whether the window has the switch that
-    ///     makes VoiceOver announce the level every few seconds. The iPhone's
-    ///     screen has none (the level is spoken on request there), so its
-    ///     model never announces it, whatever the Mac's switch was left at.
+    ///   - announceLevel: Returns false if the current output rules out a level.
+    ///     The Mac uses the ordinary announcer and warns about speakers.
     ///   - appIsActive: Whether TextMouth is the active app now, so that an
     ///     interruption's end, which may come while the listener is in
     ///     another app, says nothing unheard (`interruptionEnded()`): the
@@ -210,7 +238,7 @@ final class RecordingWindowModel: ObservableObject {
         announcementLead: Duration = .seconds(1),
         pauseReaders: @escaping @MainActor () -> Int = { NowPlayingService.shared.pauseEveryPlayingReader() },
         recovered: [RecoveredTake] = [],
-        offersLevelAnnouncements: Bool = true,
+        announceLevel: (@MainActor (String) -> Bool)? = nil,
         appIsActive: @escaping @MainActor () -> Bool = { true }
     ) {
         self.service = service
@@ -219,6 +247,10 @@ final class RecordingWindowModel: ObservableObject {
         self.saver = saver
         self.folderPaths = folderPaths
         self.announce = announce
+        self.announceLevel = announceLevel ?? { words in
+            announce(words)
+            return true
+        }
         self.openBook = openBook
         self.now = now
         self.announcementLead = announcementLead
@@ -226,7 +258,7 @@ final class RecordingWindowModel: ObservableObject {
         self.appIsActive = appIsActive
         // Read, never written here: a property's observer does not run in
         // its type's initializer, so the stored switch stays as it was.
-        announcesLevel = offersLevelAnnouncements && RecordingLevelAnnouncements.enabled.read(from: store)
+        announcesLevel = RecordingLevelAnnouncements.enabled.read(from: store)
         levelAnnouncementInterval = RecordingLevelAnnouncements.interval.read(from: store)
         recoveredTakes = recovered
         recoveredTakeFocusedAtOpen = recovered.first?.id
@@ -354,6 +386,8 @@ final class RecordingWindowModel: ObservableObject {
     func record() async {
         guard canRecord, let device = selectedDevice else { return }
         phase = .recordingControls
+        skippedLevel = false
+        explainedSkippedLevel = false
         offersPrivacySettings = false
         let lead = announcementLead
         await service.start(from: device) { [weak self] in
@@ -387,7 +421,7 @@ final class RecordingWindowModel: ObservableObject {
         switch service.state {
         case .recording:
             await service.pause()
-            tell(RecordingWording.paused)
+            tell(explainingSkippedLevel(RecordingWording.paused))
         case .paused where !isResuming:
             isResuming = true
             defer { isResuming = false }
@@ -523,7 +557,7 @@ final class RecordingWindowModel: ObservableObject {
         case .interruption:
             setStatus { RecordingWording.pausedByInterruption(kept: kept) }
         case .lostMicrophone:
-            tell(RecordingWording.pausedForLostMicrophone(selectedMicrophoneName, kept: kept))
+            tell(explainingSkippedLevel(RecordingWording.pausedForLostMicrophone(selectedMicrophoneName, kept: kept)))
         }
         return true
     }
@@ -624,7 +658,7 @@ final class RecordingWindowModel: ObservableObject {
             appIsActive: appIsActive
         ) else { return }
         saidInterruptionEnded = true
-        announce(RecordingWording.pausedByInterruption(kept: service.elapsed))
+        announce(explainingSkippedLevel(RecordingWording.pausedByInterruption(kept: service.elapsed)))
     }
 
     /// After the system changed the audio hardware under a take that counts
@@ -655,7 +689,7 @@ final class RecordingWindowModel: ObservableObject {
             // Set before it is said, so the recorder's own "Paused." never
             // replaces the reason.
             systemPause = .lostMicrophone
-            tell(RecordingWording.pausedForLostMicrophone(selectedMicrophoneName, kept: service.elapsed))
+            tell(explainingSkippedLevel(RecordingWording.pausedForLostMicrophone(selectedMicrophoneName, kept: service.elapsed)))
             return
         } while hardwareChangedAgain
     }
@@ -742,7 +776,7 @@ final class RecordingWindowModel: ObservableObject {
     /// Whether a take is starting, is stopping or ended and waits for its
     /// save, or is being saved: work that closing and quitting wait out.
     var isSettling: Bool {
-        service.state == .starting || isSaving || (!service.isRecording && service.takeInUse != nil)
+        questionLibrary == nil && (service.state == .starting || isSaving || (!service.isRecording && service.takeInUse != nil))
     }
 
     /// Returns once no take is starting, ending, or being saved: at once,
@@ -830,25 +864,32 @@ final class RecordingWindowModel: ObservableObject {
         phase = .saving
         setStatus { RecordingWording.saving }
         takeBeingSaved = take.url
+        Self.savesInProgress.insert(take.url.standardizedFileURL)
         let bookTitle = recoveredTitle ?? TextImportPolicy.resolvedTitle(title.trimmingCharacters(in: .whitespacesAndNewlines))
         let policy = AudioOriginalPolicy.global(in: store)
         let slowNotice = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled, let self, self.isSaving else { return }
+            guard !Task.isCancelled, let self, self.isSaving, self.questionLibrary == nil else { return }
             self.announce(RecordingWording.saving)
         }
         defer {
             slowNotice.cancel()
+            questionLibrary = nil
+            Self.savesInProgress.remove(take.url.standardizedFileURL)
             takeBeingSaved = nil
             resumeSettleWaiters()
         }
         do {
-            let book = try await saver(take, bookTitle, folderPath, policy)
+            // Notify this save's model, never a later window that opened
+            // while the import waited on another book.
+            let book = try await saver(take, bookTitle, folderPath, policy) { [weak self] library in
+                self?.waitingForDuplicate(in: library)
+            }
             recoveredTitles[take.url] = nil
             phase = .saved(book)
             let savedTitle = book.title
             setStatus { RecordingWording.saved(title: savedTitle) }
-            announce(RecordingWording.savedAnnouncement(title: book.title))
+            announceResult(RecordingWording.savedAnnouncement(title: book.title))
             service.reset()
             elapsed = 0
             levels = nil
@@ -861,7 +902,15 @@ final class RecordingWindowModel: ObservableObject {
                 recoveredTitles[take.url] = recoveredTitle
             }
             phase = .saveFailed(take, error.localizedDescription)
-            tell(RecordingWording.saveFailed(reason: error.localizedDescription))
+            let reason = error.localizedDescription
+            setStatus { RecordingWording.saveFailed(reason: reason) }
+            #if os(iOS)
+            // The phone closed the recorder to ask. Save Again isn't on
+            // screen there. The original remains a recovered recording.
+            announceResult(questionLibrary == nil ? status : reason)
+            #else
+            announceResult(status)
+            #endif
             // The take is the window's now; the recorder can be ready again
             // once it is saved or discarded.
             service.reset()
@@ -905,7 +954,7 @@ final class RecordingWindowModel: ObservableObject {
     func refreshRecoveredTakes() async {
         let found = await RecordingTakeFiles.readLeftovers(in: service.takesFolder)
         guard service.state != .starting else { return }
-        let owned = ownedTakes.union(RecordingService.takesInUse)
+        let owned = ownedTakes.union(RecordingService.takesInUse).union(Self.savesInProgress)
         recoveredTakes = found.filter {
             !owned.contains($0.url.standardizedFileURL) && FileManager.default.fileExists(atPath: $0.url.path)
         }
@@ -943,10 +992,12 @@ final class RecordingWindowModel: ObservableObject {
     /// and announces the level when asked to.
     private func startTicking() {
         ticker?.cancel()
-        secondsSinceLevelAnnouncement = 0
+        levelIntervalStart = 0
         silentSeconds = 0
         warnedOfSilence = false
-        tick()
+        // Draw immediately, but the first second has not elapsed yet.
+        elapsed = service.elapsed
+        levels = service.levels
         ticker = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
@@ -980,11 +1031,43 @@ final class RecordingWindowModel: ObservableObject {
             tell(RecordingWording.noSound(device: selectedMicrophoneName))
         }
         guard announcesLevel else { return }
-        secondsSinceLevelAnnouncement += 1
-        if secondsSinceLevelAnnouncement >= levelAnnouncementInterval {
-            secondsSinceLevelAnnouncement = 0
-            announce(RecordingWording.levelAnnouncement(levels))
+        // Count captured audio. A delayed redraw, or a pause and resume
+        // between two redraws, makes the number of ticks unreliable.
+        let interval = TimeInterval(levelAnnouncementInterval)
+        let recorded = elapsed - levelIntervalStart
+        guard interval > 0, recorded >= interval, let levels else { return }
+        // Keep the cadence without replaying missed announcements in a burst.
+        levelIntervalStart = elapsed - recorded.truncatingRemainder(dividingBy: interval)
+        offerLevel(levels)
+    }
+
+    /// Capture may already have restarted while the service still says
+    /// paused. A requested reading must pass the output check then too.
+    func speakCurrentLevel() {
+        switch service.state {
+        case .starting, .stopping:
+            break
+        case .recording, .paused:
+            guard !isResuming, let levels = service.levels else { return }
+            offerLevel(levels)
+        case .idle, .finished, .failed:
+            announce(RecordingWording.levelAnnouncement(nil))
         }
+    }
+
+    /// Keep a refusal beside Level. Never speak a warning into the take.
+    private func offerLevel(_ levels: RecordingLevels) {
+        guard appIsActive(), !isRecoveringCapture else { return }
+        if !announceLevel(RecordingWording.levelAnnouncement(levels)), !skippedLevel {
+            skippedLevel = true
+        }
+    }
+
+    /// Attach the explanation once to a message after capture has ceased.
+    private func explainingSkippedLevel(_ sentence: String) -> String {
+        guard skippedLevel, !explainedSkippedLevel else { return sentence }
+        explainedSkippedLevel = true
+        return SentenceWording.joined([sentence, RecordingWording.levelSkipped])
     }
 
     // MARK: Closing
@@ -1048,8 +1131,11 @@ final class RecordingWindowModel: ObservableObject {
     /// through the library's import (`LibraryViewModel.saveRecording`), and
     /// removes the take and its encoding from the Recordings folder once
     /// the book is in the library. A failure keeps the take.
-    static func librarySaver(_ library: LibraryViewModel) -> Saver {
-        { take, title, folderPath, policy in
+    static func librarySaver(
+        _ library: LibraryViewModel,
+        waitingForAnswer: @escaping @MainActor @Sendable () -> Void = {}
+    ) -> Saver {
+        { take, title, folderPath, policy, waiting in
             let encoded = RecordingTakeFiles.encodingURL(for: take.url)
             defer { RecordingTakeFiles.remove(encoded) }
             try await RecordingEncoder.encode(take: take.url, to: encoded, title: title)
@@ -1066,7 +1152,11 @@ final class RecordingWindowModel: ObservableObject {
                 encodedAudio: encoded,
                 title: title,
                 toFolder: folderPath,
-                policy: policy
+                policy: policy,
+                waitingForAnswer: {
+                    waiting(library)
+                    waitingForAnswer()
+                }
             )
             RecordingTakeFiles.remove(take.url)
             return book

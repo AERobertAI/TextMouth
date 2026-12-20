@@ -222,14 +222,8 @@ final class BardBrailleTests: XCTestCase {
         XCTAssertEqual(BookFormat.braille.fileExtensions.contains("bopf"), true)
     }
 
-    /// Only the Mac's Info.plist, read from the source tree, declares the
-    /// `.bopf` document type, in a Viewer role, and its imported type, and its
-    /// import panel lists the type; the iPhone's has neither (it is generated
-    /// from the Mac's less what the iPhone refuses,
-    /// `Scripts/ios/sync-info-plist.py`). The iPhone's picker and
-    /// "Open in" do not offer the file, since they copy only the file picked
-    /// and a `.bopf` alone would arrive without its volumes. (The source tree is
-    /// the Mac's: the test is skipped where it is not.)
+    /// Both pickers and Open In recognize the package. The iPhone can
+    /// then explain how to bring along the volumes.
     func testBothAppsDeclareTheBopfType() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         for path in ["TextMouth/Resources/Info.plist", "TextMouth/Platform/iOS/Info.plist"] {
@@ -240,28 +234,14 @@ final class BardBrailleTests: XCTestCase {
             )
             let documentTypes = plist["CFBundleDocumentTypes"] as? [[String: Any]] ?? []
             let type = documentTypes.first { ($0["CFBundleTypeExtensions"] as? [String] ?? []).contains("bopf") }
-            if path.contains("iOS") {
-                // The iPhone is offered no lone .bopf by "Open in": it would arrive without its volumes.
-                XCTAssertNil(type, path)
-            } else {
-                XCTAssertEqual(type?["CFBundleTypeRole"] as? String, "Viewer", path)
-                XCTAssertEqual(type?["LSItemContentTypes"] as? [String], ["com.textmouth.bopf-package"], path)
-            }
+            XCTAssertEqual(type?["CFBundleTypeRole"] as? String, "Viewer", path)
+            XCTAssertEqual(type?["LSItemContentTypes"] as? [String], ["com.textmouth.bopf-package"], path)
             let imported = plist["UTImportedTypeDeclarations"] as? [[String: Any]] ?? []
             let declared = imported.first { $0["UTTypeIdentifier"] as? String == "com.textmouth.bopf-package" }
-            if path.contains("iOS") {
-                // The declaration of a type no document type names goes with it.
-                XCTAssertNil(declared, path)
-            } else {
-                let tags = declared?["UTTypeTagSpecification"] as? [String: Any]
-                XCTAssertEqual(tags?["public.filename-extension"] as? [String], ["bopf"], path)
-            }
+            let tags = declared?["UTTypeTagSpecification"] as? [String: Any]
+            XCTAssertEqual(tags?["public.filename-extension"] as? [String], ["bopf"], path)
         }
-        #if os(macOS)
         XCTAssertTrue(FileImportService.supportedTypes.contains { $0.identifier == "com.textmouth.bopf-package" })
-        #else
-        XCTAssertFalse(FileImportService.supportedTypes.contains { $0.identifier == "com.textmouth.bopf-package" })
-        #endif
     }
 
     // MARK: - Reading the Volumes

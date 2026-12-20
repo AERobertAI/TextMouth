@@ -95,9 +95,7 @@ final class LibrarySearchWindowController: NSObject, NSWindowDelegate {
     private func makeModel() -> LibrarySearchModel? {
         guard let library else { return nil }
         return LibrarySearchModel(
-            books: { [weak library] in
-                library.map { LibrarySearchModel.searchableBooks(in: $0.library) } ?? []
-            },
+            source: library.librarySearchSource,
             announce: { [weak self] message in
                 VoiceOverAnnouncer.announce(message, from: self?.window)
             }
@@ -105,6 +103,14 @@ final class LibrarySearchWindowController: NSObject, NSWindowDelegate {
     }
 
     // MARK: NSWindowDelegate
+
+    /// The window came to the front: the "Search in" pop-up button names
+    /// the folder or view the Library's window shows now, which may have
+    /// moved while this window was behind it (DR02).
+    func windowDidBecomeKey(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === window else { return }
+        model?.refreshShownPlace()
+    }
 
     /// Lets the window go, keeping the model: a search under way stops, so
     /// nothing is announced from a window that is gone, and runs again when

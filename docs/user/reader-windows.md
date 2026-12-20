@@ -310,7 +310,7 @@ Reset removes the book's own speed and pitch together, and says where they went:
 
 Search in Book, in the Playback menu (Command-F) and as the toolbar's Search button, which VoiceOver calls "Search in book", opens a sheet with a search field, "Search text", a Match Case checkbox, unchecked unless you check it, and a regular-expression switch, and lists the matches as you type.
 It lists the first 500, saying so when it finds more, in a list that keeps every row, so VoiceOver's cursor stays put in a long list.
-For a text book each result gives its words in context, the heading it is under, and an estimate of where it is, as a percentage or a time as the Display picker chooses, as in "a drowned harbour, The Battle, at 12.5 percent of book".
+For a text book each result gives its words in context, the heading it is under, and where it is, as a percentage, a time or, in a book with several pages, a page, as the Display picker chooses, as in "a drowned harbour, The Battle, at 12.5 percent of book".
 For an audiobook that has a transcript, Search in Book searches the transcript's text, and every result is timed exactly: the field's hint is "Type to search the book's transcript", the sheet has no Display picker, and a result's row shows when it is heard, as 1:03:45 or, under an hour, 3:45.
 VoiceOver reads the row, and the Search Results rotor lists it, as "a drowned harbour, The Battle, at 1 hour, 3 minutes, 45 seconds", the chapter named only when it has a title of its own that is not the book's title.
 

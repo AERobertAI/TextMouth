@@ -92,6 +92,30 @@ final class PhoneTextFieldScalingTests: XCTestCase {
         return found
     }
 
+    /// Recovery has long file names and a loss warning. The real sheet
+    /// must scroll vertically at the largest size without inheriting the
+    /// Mac window's fixed width or pushing any choice off the right edge.
+    func testIndexRecoveryScrollsAtTheLargestSize() throws {
+        let index = TextMouthPaths.libraryIndexFile
+        let failure = LibraryIndexReadFailure(
+            indexURL: index, quarantineURL: index.appendingPathExtension("unreadable-20260921T141320Z"),
+            error: CocoaError(.fileReadCorruptFile), byteCount: 0
+        )
+        let sheet = LibraryIndexRecoverySheet(
+            recovery: LibraryIndexRecovery(
+                failure: failure, lastAttempt: .stillUnreadable(reason: failure.reason),
+                arrangementNotKept: [.readingList, .sortSettings]
+            ),
+            onTryAgain: {}, onRebuild: {}, onContinue: {}
+        )
+        XCTAssertNil(sheet.onQuit)
+        let controller = try host(sheet.dynamicTypeSize(.accessibility5))
+        let scroll = try XCTUnwrap(views(in: controller.view) { $0 is UIScrollView }.first as? UIScrollView)
+        XCTAssertGreaterThan(scroll.contentSize.height, scroll.bounds.height)
+        XCTAssertLessThanOrEqual(scroll.contentSize.width, scroll.bounds.width + 1)
+        XCTAssertLessThanOrEqual(scroll.bounds.width, controller.view.bounds.width + 1)
+    }
+
     /// Every UITextField and UITextView under `root`.
     private func textInputs(in root: UIView) -> [UIView] {
         views(in: root) { $0 is UITextField || $0 is UITextView }

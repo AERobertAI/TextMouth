@@ -11,6 +11,13 @@ import TextMouthParsers
 /// title that asks for a choice with an ellipsis, a clause made into a
 /// sentence, and the title-case objects that fill a button's title.
 enum RemovalText {
+    /// Why nothing was removed or changed: the library no longer holds what
+    /// the command or its question named. Both apps say it.
+    static var libraryChanged: String {
+        // Translators: A Library command stopped because the books selected or their status changed before confirmation. Ask the listener to review the selection.
+        InterfaceText.line("phoneLibraryEdit.changed", "The library changed. Check your selection and try again.")
+    }
+
     /// `title` as a question: "Move Book to Trash?".
     static func question(_ title: String) -> String {
         // Translators: Makes a title into a question, such as the title of a removal confirmation: "Move Book to Trash?". %@ is the title without its question mark.
@@ -323,21 +330,22 @@ struct RemovalWording: Equatable {
     /// library. Its files go to the Trash, where you can recover them until
     /// the Trash is emptied."
     var confirmationMessage: String {
-        let named = subject
-        return SentenceWording.joined([
-            // Translators: First sentence of a removal confirmation. %@ is what is removed, such as "“Notes”" or "3 books". A sentence about the files follows.
-            InterfaceText.line("removal.confirmationMessage", "\(named) will be removed from the library."),
-            mode.filesSentence(plural: isPlural),
-        ])
+        SentenceWording.joined([removalSentence, mode.filesSentence(plural: isPlural)])
     }
 
-    /// What a question that removes books or folders says last while sync
-    /// is on, and nothing while it is off: the removal travels, and the other
-    /// devices delete their copies, wherever the files here go. An iPhone has
-    /// no Trash, so there the copy is gone for good (B108).
+    /// Shared with phone confirmations, where a recovery period follows.
+    var removalSentence: String {
+        let named = subject
+        // Translators: First sentence of a removal confirmation. %@ is what is removed, such as "“Notes”" or "3 books". A sentence about the files follows.
+        return InterfaceText.line("removal.confirmationMessage", "\(named) will be removed from the library.")
+    }
+
+    /// Questions about removing books, folders or feeds end with this warning
+    /// while sync is on. Each device deletes its own copy according to its
+    /// settings, including the phone's own recovery period.
     static func syncSentences(syncIsOn: Bool) -> [String] {
         guard syncIsOn else { return [] }
-        // Translators: Last sentence of a question that removes books or folders, while sync between devices is on. Whatever the listener takes out of the library on this device is deleted on their other devices as well, whichever button of the question they choose.
+        // Translators: Last sentence of a question that removes books, folders or feeds, while sync between devices is on. Whatever the listener removes from this library is deleted on their other devices too.
         return [InterfaceText.line("removal.syncSentences", "Sync is on, so what you remove here is also deleted on your other devices.")]
     }
 
@@ -386,11 +394,15 @@ struct RemovalChoiceWording: Equatable {
         if let feedDownloads {
             return feedDownloads.confirmationTitle
         }
-        if deletion.count == 1 {
+        return Self.bookTitle(deletion.count)
+    }
+
+    /// The question a selection of library books asks, including duplicates.
+    static func bookTitle(_ count: Int) -> String {
+        if count == 1 {
             // Translators: Title of the confirmation that asks how to remove one book.
             return InterfaceText.line("removalChoice.title.book", "Remove Book?")
         }
-        let count = deletion.count
         // Translators: Title of the confirmation that asks how to remove several books. %lld is how many, a count.
         return InterfaceText.line("removalChoice.title.books", "Remove \(number: count) Books?")
     }
@@ -784,6 +796,8 @@ struct FolderRemovalWording: Equatable {
     /// them, and Delete Everything keeps every folder holding one
     /// (stable020 review, finding 1).
     var keptBookCount = 0
+    /// The iPhone keeps ordinary books even when the folder goes.
+    var retention: BookRetention? = nil
 
     /// The folder's name in quotes, as sentences name it.
     private var quotedName: String { RemovalText.quoted(folderName) }
@@ -791,7 +805,7 @@ struct FolderRemovalWording: Equatable {
     /// The button: "Move Everything to Trash" or "Delete Everything
     /// Permanently".
     var buttonTitle: String {
-        mode.buttonTitle(RemovalText.everythingObject)
+        retention == nil ? mode.buttonTitle(RemovalText.everythingObject) : RecentlyDeletedWording.everything
     }
 
     /// The first dialog, which offers to move the contents out first or to
@@ -818,15 +832,20 @@ struct FolderRemovalWording: Equatable {
     var choiceMessage: String {
         let name = quotedName
         let button = buttonTitle
-        let clause = mode.filesClause(plural: true)
         var sentences = [
             // Translators: First sentence of the dialog that asks how to delete a folder. %1$@ is the folder's name in quotation marks and %2$lld is how many books the folder and its subfolders hold, a count.
             InterfaceText.line("folderRemoval.choiceMessage.subfolders", "\(name) contains \(number: bookCount) books and may have subfolders."),
             // Translators: Sentence of the dialog that asks how to delete a folder. "Move Contents Out" is the name of one of its buttons.
             InterfaceText.line("folderRemoval.choiceMessage.contents", "With Move Contents Out, they stay in the library and only the folder is deleted."),
-            // Translators: Sentence of the dialog that asks how to delete a folder. %1$@ is the title of its button that deletes everything, such as "Move Everything to Trash", and %2$@ says what happens to the files, such as "their files go to the Trash, where you can recover them until the Trash is emptied".
-            InterfaceText.line("folderRemoval.choiceMessage.everything", "With \(button), the folder and everything in it leave the library, and \(clause)."),
         ]
+        if let retention {
+            sentences.append(RecentlyDeletedWording.folders)
+            if bookCount > 0 { sentences.append(RecentlyDeletedWording.warning(retention)) }
+        } else {
+            let clause = mode.filesClause(plural: true)
+            // Translators: Sentence of the dialog that asks how to delete a folder. %1$@ is the title of its button that deletes everything, such as "Move Everything to Trash", and %2$@ says what happens to the files, such as "their files go to the Trash, where you can recover them until the Trash is emptied".
+            sentences.append(InterfaceText.line("folderRemoval.choiceMessage.everything", "With \(button), the folder and everything in it leave the library, and \(clause)."))
+        }
         sentences += ownFeedsChoiceSentences + feedsChoiceSentences + keptBooksChoiceSentences
         return SentenceWording.joined(sentences)
     }
@@ -909,7 +928,8 @@ struct FolderRemovalWording: Equatable {
     /// The second confirmation's title: "Move Everything in “Fiction” to
     /// Trash?" or "Delete Everything in “Fiction” Permanently?"
     var confirmationTitle: String {
-        RemovalText.question(mode.buttonTitle(RemovalText.everythingInObject(quotedName)))
+        if retention != nil { return LibraryListWording.deleteFolderQuestion }
+        return RemovalText.question(mode.buttonTitle(RemovalText.everythingInObject(quotedName)))
     }
 
     /// The second confirmation's message: "“Fiction”, any subfolders, and
@@ -935,7 +955,13 @@ struct FolderRemovalWording: Equatable {
             // Translators: First sentence of the second confirmation that deletes a folder holding several books. %1$@ is the folder's name in quotation marks and %2$lld is how many books, a count.
             willBeRemoved = InterfaceText.line("folderRemoval.confirmationMessage.other", "\(name), any subfolders, and the \(number: count) books inside will be removed from the library.")
         }
-        var sentences = [willBeRemoved, mode.filesSentence(plural: true)]
+        var sentences = [willBeRemoved]
+        if let retention {
+            sentences.append(RecentlyDeletedWording.folders)
+            if count > 0 { sentences.append(RecentlyDeletedWording.warning(retention)) }
+        } else {
+            sentences.append(mode.filesSentence(plural: true))
+        }
         let staying = ownFeedTitles + feedTitles
         if let feeds = Self.quoted(staying) {
             sentences.append(staying.count == 1

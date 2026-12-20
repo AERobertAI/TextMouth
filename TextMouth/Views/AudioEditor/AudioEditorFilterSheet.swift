@@ -6,7 +6,7 @@ import SwiftUI
 /// applying anything; and Apply.
 ///
 /// Every control is a native one VoiceOver reads by its label: the Filter
-/// pop-up, where VoiceOver starts, or Cancel when there is no preset to
+/// choice, where VoiceOver starts on the Mac, or Cancel when there is no preset to
 /// list; the chain, as text; and the Apply to radio buttons. Return
 /// applies; Escape closes, stopping a preview. The presets are read from
 /// audio-filters.json as the sheet opens, so those edited in Settings are
@@ -47,14 +47,12 @@ struct AudioEditorFilterSheet: View {
                 Text(AudioEditorWording.noPresets)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Picker(AudioEditorWording.presetLabel, selection: $presetID) {
-                    ForEach(presets.presets) { preset in
-                        Text(preset.title).tag(Optional(preset.id))
-                    }
-                }
-                .pickerStyle(.menu)
-                .accessibilityLabel(AudioEditorWording.presetLabel)
-                .modifier(InitialVoiceOverFocusModifier(isTarget: true))
+                ChoicePicker(AudioEditorWording.presetLabel, selection: $presetID, choices: Self.presetChoices(presets.presets))
+                    .pickerStyle(.menu)
+                    .accessibilityLabel(AudioEditorWording.presetLabel)
+                    #if os(macOS)
+                    .modifier(InitialVoiceOverFocusModifier(isTarget: true))
+                    #endif
 
                 if let preset {
                     Text(AudioEditorWording.labeled(AudioEditorWording.chainLabel, preset.chain))
@@ -107,6 +105,11 @@ struct AudioEditorFilterSheet: View {
             // back.
             model.endFilterPreview()
         }
+    }
+
+    /// Keep the library's order and identity even for identically named filters.
+    static func presetChoices(_ presets: [AudioFilterPreset]) -> [LabeledChoice<UUID?>] {
+        presets.map { LabeledChoice(id: $0.id, label: $0.title) }
     }
 
     /// The preset chosen.

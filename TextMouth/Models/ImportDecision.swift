@@ -44,6 +44,10 @@ struct ImportRequest: Sendable {
     /// import queue has a batch of its own, which nothing cancels.
     var batch = ImportCancellation()
 
+    /// A typed book or recording has no other source. Its owner keeps
+    /// the draft or take until this reports the actual, indexed copy.
+    var authoredResult: (@MainActor @Sendable (Result<Book, Error>) -> Void)?
+
     /// Whether the batch the import belongs to was cancelled.
     var isCancelled: Bool { batch.isCancelled }
 }
@@ -71,6 +75,8 @@ struct ImportDecision: Identifiable {
         /// importing an audiobook" is on (FR05): transcribe it, or not now.
         /// Asked after the import's own questions, as the last of them.
         case transcriptionOffer(TranscriptionOffer)
+        /// One launch offer, regardless of how many editors were open.
+        case textDrafts([TextDraft])
     }
 
     /// An audiobook just imported, which TextMouth offers to transcribe
@@ -159,7 +165,7 @@ struct ImportDecision: Identifiable {
                 transcriptOutcome: duplicate.transcriptOutcome,
                 finishedWords: duplicate.finishedWords
             ))
-        case .originalFile, .transcriptionOffer:
+        case .originalFile, .transcriptionOffer, .textDrafts:
             // Neither holds a book's paths: an original file is outside
             // the library, and an offer names its book by ID.
             break
@@ -182,7 +188,7 @@ struct ImportDecision: Identifiable {
             return duplicate.book.id
         case .originalFile(let original):
             return original.bookID
-        case .zipFolder:
+        case .zipFolder, .textDrafts:
             return nil
         case .transcriptionOffer(let offer):
             return offer.bookID
@@ -206,6 +212,8 @@ enum ImportDecisionAnswer: Equatable {
     case createFolder(named: String)
     /// An audiobook just imported: transcribe it (FR05).
     case transcribe
+    /// Return to the editors found at launch, newest first.
+    case continueDrafts
     /// Any question: the sheet's Cancel, Keep, No Thanks, or Not Now, which
     /// Escape presses too. A duplicate's new copy is discarded, an original
     /// file is kept, a ZIP archive's books stay where they are, and an
@@ -219,7 +227,7 @@ enum ImportDecisionAnswer: Equatable {
              (.replaceExisting, .duplicate), (.keepBoth, .duplicate),
              (.deleteOriginal, .originalFile),
              (.createFolder, .zipFolder),
-             (.transcribe, .transcriptionOffer):
+             (.transcribe, .transcriptionOffer), (.continueDrafts, .textDrafts):
             return true
         default:
             return false
@@ -305,6 +313,10 @@ struct ImportDecisionWording: Equatable {
             title = Self.counted(Self.zipFolderTitle, position: position, total: total)
             message = Self.zipFolderMessage(count: batch.books.count, archive: batch.archiveURL.lastPathComponent)
             originalFile = nil
+        case .textDrafts:
+            title = Self.counted(TextInputWording.windowTitle, position: position, total: total)
+            message = TextInputWording.continueQuestion
+            originalFile = nil
         case .transcriptionOffer(let offer):
             title = Self.counted(TranscriptionWording.offerQuestionTitle, position: position, total: total)
             message = TranscriptionWording.offerMessage(bookTitle: offer.bookTitle, audioSeconds: offer.audioSeconds)
@@ -350,8 +362,13 @@ struct ImportDecisionWording: Equatable {
     /// old text is kept as a copy, never laid over the new text
     /// (`DuplicateReplacement`).
     static var replacingKeepsTextSentence: String {
+        if ThisDevice.isPhone {
+            // Translators: What Replace Existing keeps on iPhone. A sentence about edits follows.
+            let kept = InterfaceText.line("keptCopy.replacing", "Replacing keeps the existing copy's reading position and bookmarks, moved to their words in the new text where found, and its settings, folder, and place on the reading list.")
+            return SentenceWording.joined([kept, KeptCopyWording.keeps])
+        }
         // Translators: Part of the question asked about a duplicate book that is read from text: what Replace Existing keeps of the library's copy. "The existing copy" is the library's copy.
-        InterfaceText.line("importDecision.replacingKeepsTextSentence", "Replacing keeps the existing copy's reading position and bookmarks, moved to their words in the new text where found, and its settings, folder, and place on the reading list. An edit of its text is kept as a copy beside the new text, not applied.")
+        return InterfaceText.line("importDecision.replacingKeepsTextSentence", "Replacing keeps the existing copy's reading position and bookmarks, moved to their words in the new text where found, and its settings, folder, and place on the reading list. An edit of its text is kept as a copy beside the new text, not applied.")
     }
 
     /// What Replace Existing keeps of the library's copy of an audiobook,

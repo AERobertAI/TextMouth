@@ -831,11 +831,16 @@ final class ConfigService: ObservableObject {
             ///   (`FormattedTextFollowPolicy.movesVoiceOverPreference`, FR78):
             ///   a choice about this device's VoiceOver and braille display,
             ///   as the iPhone's Follow in Braille, which it replaced, was.
+            /// - `recordingOriginalPolicyOfOlderBooks`: the longest time this
+            ///   device has kept original audio, which the originals of
+            ///   books that record no policy of their own follow
+            ///   (`AudioOriginalPolicy.olderBooksPreference`): state, not a
+            ///   setting.
             static let localStoreKeys = DataDirectoryPreferences.keys
                 + [LibrarySessionLease.macIDPreference.key, "sleepTimer.lastUsedDuration", "NSQuitAlwaysKeepsWindows"]
                 + [BookTextEditor.explainedPreference.key, BookManifestEditor.explainedPreference.key]
                 + [LibraryViewModel.finishedBooksAtEndKey, BookContentMode.preference.key]
-                + [FormattedTextFollowPolicy.movesVoiceOverPreference.key]
+                + [FormattedTextFollowPolicy.movesVoiceOverPreference.key, AudioOriginalPolicy.olderBooksPreference.key]
                 + SyncPreferences.keys
 
             /// Pairs each key with the config.json field of the same name.

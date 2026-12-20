@@ -179,7 +179,7 @@ struct DataDirectoryUnavailableView: View {
                 .font(.title3)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-                .modifier(InitialVoiceOverFocusModifier(isTarget: true, delay: focusDelay))
+                .modifier(InitialVoiceOverFocusModifier(isTarget: true))
 
             // The way out when the library won't come back, read right
             // after the reason and before the buttons.

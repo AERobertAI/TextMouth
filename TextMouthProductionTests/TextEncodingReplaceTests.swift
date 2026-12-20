@@ -303,6 +303,59 @@ final class TextEncodingReplaceTests: CloudMaintenanceTestCase {
 
     // MARK: - Nothing Changed When the Replacement Does Not Go Ahead
 
+    /// A failed Replace Existing must not mistake a save made after
+    /// preparation for its own write, even with the same stamp (B124).
+    func testUndoKeepsASaveAfterTheDuplicateWasReadAgain() throws {
+        let existing = try makeTextBook(
+            "Ship register", hash: "register", record: TextEncodingRecord(identifier: "windows-1251", source: .chosen)
+        )
+        let copy = try makeTextBook("Second register", hash: "register")
+        let earlier = try cachedText(of: copy)
+        let preparation = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+        let cache = TextMouthPaths.contentMarkdownPath(in: preparation.movedTo)
+        let written = try Data(contentsOf: cache)
+        XCTAssertNotEqual(written, Data(earlier.utf8))
+        let stamp = try XCTUnwrap(try cache.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+        let later = Data(repeating: 65, count: written.count)
+        try later.write(to: cache, options: .atomic)
+        try FileManager.default.setAttributes([.modificationDate: stamp], ofItemAtPath: cache.path)
+
+        preparation.undo()
+
+        let restored = MarkdownCacheService.cacheURL(for: copy)
+        XCTAssertEqual(try Data(contentsOf: restored), later)
+        let copies = LibraryIndexQuarantine.existingCopies(of: restored, marker: TextMouthPaths.keptTextCopyMarker)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(copies.first)), Data(earlier.utf8))
+        XCTAssertEqual(try recordedEncoding(of: copy), .unrecorded)
+    }
+
+    /// The index and record have independent writers too. Reformatting
+    /// either file after the re-read must survive undoing its text.
+    func testUndoLeavesLaterVersionsOfTheDuplicateRecordAndIndex() throws {
+        let existing = try makeTextBook(
+            "Invoices", hash: "invoices", record: TextEncodingRecord(identifier: "windows-1251", source: .chosen)
+        )
+        let copy = try makeTextBook("Second invoices", hash: "invoices")
+        let earlier = try textIndexAndRecord(in: copy.tmbDirectory)
+        let preparation = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+        let files = [TextMouthPaths.contentIndexPath(in: preparation.movedTo), TextMouthPaths.bookInfoPath(in: preparation.movedTo)]
+        let edits = try files.map { try Data(contentsOf: $0) + Data("\n".utf8) }
+        for (file, edit) in zip(files, edits) { try edit.write(to: file, options: .atomic) }
+
+        preparation.undo()
+
+        let recovered = try textIndexAndRecord(in: copy.tmbDirectory)
+        XCTAssertEqual(recovered.first, earlier.first)
+        XCTAssertEqual(Array(recovered.dropFirst()), edits)
+        for (file, original) in zip(files, earlier.dropFirst()) {
+            let copies = LibraryIndexQuarantine.existingCopies(of: file, marker: TextMouthPaths.keptTextCopyMarker)
+            let kept = try XCTUnwrap(copies.first)
+            XCTAssertEqual(try Data(contentsOf: kept), original)
+            XCTAssertFalse(PackageFileNames.isPackageContentName(kept.lastPathComponent))
+            XCTAssertTrue(StoreBackup.isLeftOut(kept.lastPathComponent))
+        }
+    }
+
     /// A replacement prepared, then undone, as one whose commit fails is: the
     /// copy read again in the book's chosen encoding holds it in its row, its
     /// record, and its content.md; the undo puts its content.md,

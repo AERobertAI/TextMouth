@@ -71,14 +71,10 @@ struct AudioEditorExportSheet: View {
             Text(AudioEditorWording.exportTitle)
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
-            Picker(AudioEditorWording.formatLabel, selection: $format) {
-                ForEach(formats, id: \.self) { format in
-                    Text(format.title).tag(format)
-                }
-            }
-            .pickerStyle(.menu)
-            .accessibilityLabel(AudioEditorWording.formatLabel)
-            .modifier(InitialVoiceOverFocusModifier(isTarget: true))
+            ChoicePicker(AudioEditorWording.formatLabel, selection: $format, values: formats, named: \.title)
+                .pickerStyle(.menu)
+                .accessibilityLabel(AudioEditorWording.formatLabel)
+                .modifier(InitialVoiceOverFocusModifier(isTarget: true))
             // The markers as an Audacity label file beside the audio (FMT06);
             // its hint says when there is none to write.
             Toggle(AudioEditorWording.exportLabelsToggle, isOn: $model.exportsLabels)
@@ -214,14 +210,14 @@ struct AudioEditorInfoSheet: View {
                 AudioEditorWording.originalStatus(kept: session.list.original != nil, deletedAt: session.list.originalDeletedAt)
             )
             Divider()
-            Picker(AudioEditorWording.policyLabel, selection: Binding(
-                get: { model.policyChoice },
-                set: { choice in Task { await model.setPolicy(choice, days: days) } }
-            )) {
-                ForEach(AudioEditorPolicyChoice.allCases) { choice in
-                    Text(AudioEditorWording.choiceTitle(choice, global: model.globalPolicy)).tag(choice)
-                }
-            }
+            ChoicePicker(
+                AudioEditorWording.policyLabel,
+                selection: Binding(
+                    get: { model.policyChoice },
+                    set: { choice in Task { await model.setPolicy(choice, days: days) } }
+                ),
+                values: AudioEditorPolicyChoice.allCases
+            ) { AudioEditorWording.choiceTitle($0, global: model.globalPolicy) }
             .pickerStyle(.menu)
             .accessibilityLabel(AudioEditorWording.policyLabel)
             .accessibilityHint(AudioEditingSettingsWording.policyHint)

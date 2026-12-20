@@ -43,14 +43,15 @@ It does so at once in a library outside the cloud, and in a library in the cloud
 Another Mac's launches don't count, a record only in the cloud counts as there, and a launch that finds it again starts the count over; meanwhile no folder lists those downloads.
 
 ### Delete Feed
-<!-- id: feeds-delete-feed; keys: remove subscription, Trash, Removal Behavior, Storage settings, open in a reader, being transcribed; src: TextMouth/Services/Feeds/FeedCenter+DeleteFeed.swift, TextMouth/ViewModels/LibraryViewModel+DeleteFeed.swift, TextMouth/Views/Feeds/FeedCommands.swift, TextMouth/Views/Feeds/FeedCommandRunner.swift -->
+<!-- id: feeds-delete-feed; keys: remove subscription, Trash, Removal Behavior, Storage settings, open in a reader, being transcribed; src: TextMouth/Services/Feeds/FeedCenter+DeleteFeed.swift, TextMouth/ViewModels/LibraryViewModel+DeleteFeed.swift, TextMouth/Views/Feeds/FeedCommands.swift, TextMouth/Views/Feeds/FeedCommandRunner.swift, TextMouth/Services/Feeds/FeedStore.swift, TextMouth/Services/PersistenceFailureCenter.swift, TextMouth/Views/Library/PersistenceFailureBanner.swift -->
 
 Delete Feed…, the last of a feed's commands on its row, among its VoiceOver actions, and in Feed Info, for a feed you subscribe to or one you unsubscribed from, is the one command that deletes a feed.
 It asks first, as in "Delete the feed “Finish It!”?", saying what goes, to the Trash or for good as Removal Behavior in Storage settings says: "The feed leaves your library, with its list of episodes and its settings.
 It deletes its 5 downloaded episodes and the place and bookmarks kept for 1 removed download: they go to the Trash, where you can recover them until the Trash is emptied.
 Its folder “Podcasts/Finish It!” goes too when nothing else is in it.
 To keep an episode, choose Move to Library… on its row first."
-Once the question has closed, VoiceOver says what went, as in "Deleted the feed “Finish It!”, its 5 downloaded episodes, and the place and bookmarks kept for 1 removed download.
+With sync on, the question ends with "Sync is on, so what you remove here is also deleted on your other devices.", also when this device has no downloads of the feed to lose.
+When the deletion succeeds, VoiceOver says what went, as in "Deleted the feed “Finish It!”, its 5 downloaded episodes, and the place and bookmarks kept for 1 removed download.
 Its folder “Podcasts/Finish It!” is gone too.", or that the folder stays, as something else is in it.
 A kept episode downloading again as the feed is deleted goes as Removal Behavior says, with its place, bookmarks, and transcript, and if Delete Feed… stops short, no episode stays Downloading or Waiting to Download.
 The feed's downloads stop first, and what they had downloaded goes.
@@ -58,6 +59,13 @@ The feed's downloads stop first, and what they had downloaded goes.
 - then its own folder in the data directory;
 - then its record, with its list and what you played, so subscribing to it again starts afresh;
 - and last its library folder, when nothing else is in it, another feed's episodes included.
+
+The feed leaves the list before TextMouth finishes deleting its record.
+TextMouth waits for that record to be gone before it reports success or tells your other devices to delete the feed.
+If the record can't be deleted, an alert says the changes to the feed could not be saved and gives the reason.
+The downloads are already gone.
+In the Library, find Storage problems and choose Retry to try deleting the record again.
+VoiceOver calls the button "Retry saving feed subscriptions".
 
 Stats keep their history, and an episode or article you moved into the library stays a book of yours.
 While one of the feed's downloads is open in a reader, being transcribed, or being exported, Delete Feed… deletes nothing and says why in an alert, which VoiceOver reads; it is not announced besides, as in "“Ep.
@@ -107,17 +115,17 @@ New episodes a check found are not lost when TextMouth quits, or the library can
 ### Move to Library
 <!-- id: feeds-move-to-library; keys: Move to Folder, In Library, folder picker, book of the library, Book menu, episode becomes a book; src: TextMouth/Views/Feeds/MoveToLibrarySheet.swift, TextMouth/ViewModels/LibraryViewModel+FeedItemMove.swift, TextMouth/ViewModels/LibraryViewModel+MoveToLibrary.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Views/Feeds/FeedWording.swift -->
 
-Move to Library…, on a downloaded episode's or article's book row, among its VoiceOver actions, and in its reader's Book menu, makes it a book of the library's own.
+Move to Library…, on a downloaded episode's or article's book row, among its VoiceOver actions, and in its reader's Book menu or, on the iPhone, Book Actions, makes it a book of the library's own.
 It has no key until you give it one in the Shortcuts tab of Settings, under Library, and then acts on the episodes and articles selected in a Library window, or on a reader's book.
 It opens the folder picker Move to Folder… uses, under a heading such as "Move “Ep.
 368” to Library" and the line "Moves this episode into a library folder as a book you can edit; it leaves the feed", which VoiceOver reads once, as text; the Move button gives no hint that says it again.
 It takes only an episode or article still downloaded in its feed.
 The book keeps its place, playback times, bookmarks, settings, transcript, place on the reading list, and history in Stats, where Books Finished still counts it as an episode, and VoiceOver says what happened a moment after the sheet has closed, as in "Moved “Ep.
 368” into Podcasts/Keepers.
-It's a book of your library now, and its feed lists it In Library."
+It's a library book now, and its feed lists it In Library."
 A move that moves only some of the items keeps the sheet open and says both what moved and what stayed, and why, as in "Moved “Ep.
 1” into Podcasts/Keepers.
-It's a book of your library now, and its feed lists it In Library.
+It's a library book now, and its feed lists it In Library.
 “Ep.
 2” stays in its feed: The file couldn't be moved."
 Book Info, Edit Text, and Move to Folder… then work on it as on any book.

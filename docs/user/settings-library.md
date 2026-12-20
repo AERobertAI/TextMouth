@@ -1,9 +1,9 @@
 # Settings: the Library tab
-<!-- id: settings-library-tab; keys: custom views, smart folders, saved filters, View pop-up, libraryViews; src: TextMouth/Views/Settings/LibraryViewsSettingsView.swift, TextMouth/Models/LibraryViewsSettingsWording.swift; status: incomplete; issues: FR87 -->
+<!-- id: settings-library-tab; keys: custom views, smart folders, saved filters, View pop-up, libraryViews; src: TextMouth/Views/Settings/LibraryViewsSettingsView.swift, TextMouth/Models/LibraryViewsSettingsWording.swift -->
 
 Part of [TextMouth's documentation](../../README.md).
 
-The iPhone has no Library settings yet: its Library chooses among its views, makes and edits none, and lists titles as written.
+The iPhone's Settings has a Library category, which holds Views, and a Titles category, which holds the leading articles choice; see [On the iPhone](#on-the-iphone), below.
 
 ## Library tab: views
 <!-- id: library-tab-views; keys: libraryViews, View pop-up, 860 points, Reading List, Feeds view, Folders view; src: TextMouth/Views/Settings/LibraryViewsSettingsView.swift, TextMouth/Models/LibraryViewsSettingsWording.swift, TextMouth/Models/LibraryViewDefinition.swift -->
@@ -106,7 +106,7 @@ Like the Text tab, it does not scroll as a whole: its list fills the room the ot
     A quotation mark or a bracket before the article is passed over with it, and a title is shown with its article inside them: “The Raven” and Other Poems shows as “Raven, The” and Other Poems.
     A title that is only its article, or that has no more than punctuation after it, is not read as having one.
     A before is, was, to, for, and, or, through, thru, versus, vs, &, +, or a single letter is the letter A, not an article, so "A Is for Alibi" and "A to Z" file under A. Folder names, which you typed yourself, are never read for articles.
-  - The iPhone lists titles as written, whatever the setting holds.
+  - The iPhone's Library lists titles by the same choice (see On the iPhone, below).
   - Where the choice is kept: config.json holds it as leadingArticles, "partOfTitle", "ignoredWhenTyping", or "ignoredWhenTypingAndSorting" (see [Editing settings in config.json](config-json.md)).
     A change is saved at once, and every open Library window sorts, shows, and finds titles by it from then on.
 ### The view editor
@@ -167,3 +167,22 @@ From the top, it has these controls, and Escape presses Cancel and Return presse
   (naming the view that has the name), "Choose at least one kind of item for the view to list.", "Condition 2 needs the text to look for."
   (naming the condition), and, for a new view at the limit, "The Library holds at most 200 views."
   A saved view is selected in the list, and once the sheet has closed VoiceOver says "Saved Unread EPUBs." or, for a new view, "Added Unread EPUBs, 7 of 7."
+
+### On the iPhone
+<!-- id: settings-library-iphone; keys: Views button, New View, view list, Titles category, leading articles, iPhone settings, device-local views; src: TextMouth/Platform/iOS/Views/Settings/PhoneLibraryViews.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Views/Settings/LibraryViewEditorSheet.swift, TextMouth/ViewModels/LibraryViewsSettingsActions.swift, TextMouth/Models/LeadingArticleWording.swift -->
+
+- In Settings, the Library category holds one button, Views, which opens a sheet called Views with Close at the top.
+  Its first row is "New View…", then one row for each view, in the order the Library's view menu offers them, and captions that say what Always, When Applicable and Hidden mean.
+- A view's row is one stop, read as in the Mac's list: its name, built in or custom, when it shows, and its place, as in "Reading List, built in, always, 5 of 6"; its hint says what the view lists.
+  Double tap it for a menu, or use the Actions rotor.
+  Both have the commands of the Mac's list, in the same order and each only where it applies: Edit…, Move Up, Move Down, the visibility commands, Duplicate, Delete…, and Restore Default….
+  Delete… and Restore Default… ask first, in the words of the Mac's questions.
+  Moves and visibility changes say the view's new place without moving VoiceOver off the row.
+- New View… and Edit… open the editor over the whole screen, so a swipe does not close it.
+  It holds, in this order, Name, the conditions with Match and Add Condition, Lists, the order, and a sentence that counts what the view lists now.
+  Cancel and Save are at the top; Cancel and the VoiceOver escape gesture ask before they discard changes.
+  A problem with the name stays beside the name field.
+  See [The view editor](#the-view-editor) for what each control does.
+- A view made on the iPhone is kept on the iPhone, and does not sync; the Mac has its own list.
+- The Titles category has the same "Leading articles" choice as the Mac, with its sentence below.
+  Under the third choice, the Library lists titles without their articles and shows them as "Hobbit, The"; with a hardware keyboard, typing a title's letters follows the second and third choices too.

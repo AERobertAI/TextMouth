@@ -57,7 +57,7 @@ final class PhoneAudioSession {
 
     /// How many parts of the app hold the session for recording: the Record
     /// screen, from when it opens until it closes (`beginRecordingHold()`).
-    private var recordingHolds = 0
+    @Published private(set) var recordingHolds = 0
     /// Joined by a second hold while the first is still stopping effects.
     private var recordingReady: Task<Void, Never>?
     /// Tracks actual successful book activations, independently of whether

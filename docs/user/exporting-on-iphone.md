@@ -16,6 +16,8 @@ The Mac's Export dialog, its kinds, its file names, and what each format holds a
 - On a folder's row, "Export 12 Books…" is a command after Move Folder... and before Delete Folder..., named by the books in the folder and below it ("Export…" for one).
   It opens one sheet, titled "Export 12 Books", and each book goes into a folder of its own, as on the Mac.
   A folder with no books has no such command.
+- In the Library's [Edit Mode](library-window.md#edit-mode-on-the-iphone), check books and choose "Export 2 Books…" in Book Actions.
+  If the books you checked change while the sheet is open, nothing is exported, and you hear that the library changed.
 - Either opens one sheet, titled "Export" and the book's title, as in "Export Moby-Dick".
 - Closing the sheet puts VoiceOver's focus back on the row or the button that opened it, or on Book Actions in the reader.
 
@@ -140,7 +142,7 @@ A Personal Voice, or no voice, is refused before anything is spoken, in sentence
 - Settings' Share Logs… uses the same sheet.
 
 ## What the iPhone doesn't export yet
-<!-- id: iphone-export-not-yet; keys: Word, not yet, .doc, RTF; src: TextMouth/Phone/PhoneExportOffer.swift; status: incomplete; issues: FR31 -->
+<!-- id: iphone-export-not-yet; keys: Word, not yet, .doc, RTF; src: TextMouth/Phone/PhoneExportOffer.swift; status: incomplete; issues: FR47 -->
 
 - Word 97-2003 (.doc) isn't a Convert to choice, since only the Mac writes it.
   RTF opens in Word, with its headings at their outline levels.

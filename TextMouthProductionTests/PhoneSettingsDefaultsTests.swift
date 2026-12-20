@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
@@ -9,6 +10,263 @@ import XCTest
 /// Each test has a sandboxed preferences store of its own.
 @MainActor
 final class PhoneSettingsDefaultsTests: XCTestCase {
+    /// The phone reads and saves the Mac's switch. A feed episode never
+    /// keeps its source, even when other imports do.
+    func testConvertedOriginalSwitchAndImportPolicy() throws {
+        let item = PhoneSettingsSwitch.keepConvertedOriginals
+        XCTAssertEqual(item.title, ConvertedOriginalWording.label)
+        XCTAssertEqual(item.label, "Keep originals of converted audio")
+        XCTAssertEqual(item.hint, ConvertedOriginalWording.hint)
+        let folder = try makeSandboxDirectory("PhoneConverted")
+        let config = makeConfigService(fileURL: folder.appendingPathComponent("config.json"))
+        let settings = SettingsViewModel(
+            notificationCenter: NotificationCenter(), initializeServices: false,
+            userDefaults: makeSandboxedPreferences("PhoneConverted"), configService: config
+        )
+        XCTAssertFalse(settings.keepsOriginalOfConvertedAudio)
+        let saved = ConfigService.shared.config.keepsOriginalOfConvertedAudio
+        defer { ConfigService.shared.config.keepsOriginalOfConvertedAudio = saved }
+        for keep in [true, false] {
+            settings.keepsOriginalOfConvertedAudio = keep
+            XCTAssertEqual(config.config.keepsOriginalOfConvertedAudio, keep)
+            ConfigService.shared.config.keepsOriginalOfConvertedAudio = config.config.keepsOriginalOfConvertedAudio
+            XCTAssertEqual(FileImportService.keepsOriginalsOfConvertedAudio(feedLink: nil), keep)
+            XCTAssertFalse(FileImportService.keepsOriginalsOfConvertedAudio(
+                feedLink: FeedBookLink(feedID: UUID(), itemID: "episode")
+            ))
+        }
+    }
+
+    /// Count nested originals alone, even with retention off. Removing the
+    /// package removes the originals too. All bytes are stand-ins.
+    func testConvertedSpaceFollowsPackagesAndDeletion() async throws {
+        let name = UUID().uuidString + ".tmb"
+        let package = TextMouthPaths.libraryDir.appendingPathComponent(name, isDirectory: true)
+        guard package.resolvingSymlinksInPath().path.hasPrefix(HostedTestSandbox.home.resolvingSymlinksInPath().path + "/")
+        else { throw XCTSkip("Requires a sandboxed library") }
+        let audio = package.appendingPathComponent("Track.m4a")
+        let book = Book(title: "Track", format: .audio, filePath: audio.path, md5Hash: "a", tmbDirectoryName: name)
+        let original = package.appendingPathComponent(".convertedOriginals/Disc/Track.wav")
+        try FileManager.default.createDirectory(at: original.deletingLastPathComponent(), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: package) }
+        try Data(repeating: 1, count: 32768).write(to: original)
+        try Data(repeating: 2, count: 16384).write(to: audio)
+        let expected = try XCTUnwrap(SyncFolderIO.allocatedBytes(of: original))
+        XCTAssertGreaterThan(expected, 0)
+        let config = ConfigService.shared
+        let saved = config.config
+        defer {
+            config.config.keepsOriginalOfConvertedAudio = saved.keepsOriginalOfConvertedAudio
+            config.config.moveToTrashInsteadOfDeleting = saved.moveToTrashInsteadOfDeleting
+        }
+        config.config.keepsOriginalOfConvertedAudio = false
+        config.config.moveToTrashInsteadOfDeleting = false
+        // A cloud placeholder is metadata. Even two rows naming the
+        // same package must count its locally allocated audio only once.
+        let placeholder = original.deletingLastPathComponent().appendingPathComponent(".Away.wav.icloud")
+        try Data(repeating: 3, count: 16384).write(to: placeholder)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        let snapshot = PhoneConvertedOriginals(library: library, cloudRevision: 0)
+        let measured = try await snapshot.bytes(in: [book, book])
+        XCTAssertEqual(measured, expected)
+        var replacement = book
+        replacement.md5Hash = "b"
+        library.library = Library(books: [replacement])
+        let replaced = PhoneConvertedOriginals(library: library, cloudRevision: 0)
+        XCTAssertNotEqual(snapshot, replaced)
+        XCTAssertNotEqual(replaced, PhoneConvertedOriginals(library: library, cloudRevision: 1))
+        try FileImportService.deleteBookPackage(book)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: original.path))
+        let after = try await snapshot.bytes(in: [book])
+        XCTAssertEqual(after, 0)
+    }
+
+    /// Library counts belong to Storage, separate from reading statistics.
+    /// A subscription adds a line without changing the number of books.
+    func testStorageCountsBooksAndSubscriptionsSeparately() {
+        XCTAssertEqual(PhoneSettingsSection.storage.title, "Storage")
+        XCTAssertEqual(StorageSettingsWording.libraryStatisticsHeader, "Library Statistics")
+        let book = Book(title: "Packaged", format: .txt, filePath: "/p.txt", md5Hash: "p", tmbDirectoryName: "P.tmb")
+        let library = Library(books: [book], folders: [BookFolder(name: "Shelf")])
+        XCTAssertEqual(LibraryStatistics(library: library, feedCount: 2).lines.map { "\($0.label): \($0.value)" },
+                       ["Books: 1", "Feeds: 2", "Folders: 1", "TMB Packages: 1 of 1"])
+        XCTAssertEqual(LibraryStatistics(library: Library(), feedCount: 0).lines.map { "\($0.label): \($0.value)" },
+                       ["Books: 0", "Folders: 0", "TMB Packages: 0 of 0"])
+    }
+
+    /// Exercise the editor's decisions without starting a player. Reopen
+    /// the presets from disk just as Apply Filter does after Settings closes.
+    func testStorageAffectsMovesAndTheNextApplyFilter() throws {
+        let store = makeSandboxedPreferences("PhoneEditor")
+        let settings = AudioEditingSettingsModel(store: store, locate: { nil })
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        let library = AudioFilterPresetLibrary(url: url)
+        let draft = AudioFilterPresetDraft(id: UUID(), name: "Boost", chain: "volume=3dB", isNew: true)
+        _ = try AudioFilterPresetsView.save(draft, in: library)
+        let added = try XCTUnwrap(library.presets.last)
+        try library.move(added.id, .up)
+        let reopened = AudioFilterPresetLibrary(url: url)
+        XCTAssertEqual(reopened.presets.dropLast().last, added)
+        XCTAssertEqual(added.chain, "volume=3dB")
+        let previous = AudioEditorFilterPreview(presetID: added.id, target: .selection)
+        for enabled in [false, true] {
+            settings.previewsFiltersFirst = enabled
+            settings.playsAfterMoves = !enabled
+            let previews = AudioEditorPreferences.previewFiltersFirst.read(from: store)
+            let scrubs = AudioEditorPreferences.playAfterMoves.read(from: store)
+            XCTAssertEqual(AudioEditorModel.requiresPreview(added, on: .wholeFile, previous: previous, enabled: previews), enabled)
+            XCTAssertFalse(AudioEditorModel.requiresPreview(added, on: .selection, previous: previous, enabled: previews))
+            XCTAssertEqual(AudioEditorModel.scrubEnd(from: 1, duration: 2, enabled: scrubs), enabled ? nil : 1.5)
+            XCTAssertEqual(AudioEditorModel.scrubEnd(from: 1.9, duration: 2, enabled: scrubs), enabled ? nil : 2)
+        }
+        try library.remove(added.id)
+        XCTAssertFalse(AudioFilterPresetLibrary(url: url).presets.contains(added))
+        try library.resetToDefaults()
+        XCTAssertEqual(AudioFilterPresetLibrary(url: url).presets, AudioFilterPresetLibrary.standard)
+    }
+
+    /// A swipe changes one day. Neither end can offer a value outside
+    /// the original policy's range, and the spoken unit follows the value.
+    func testOriginalAudioAdjustsInWholeDays() {
+        let days = PhoneSettingsAdjustment.originalAudioDays(.deleteAfter(days: 1))
+        XCTAssertEqual(days.label, "Days to keep an original")
+        XCTAssertEqual(days.words(1), "1 day")
+        XCTAssertEqual(days.words(days.value(after: 1, going: .up)), "2 days")
+        XCTAssertEqual(days.value(after: 1, going: .down), 1)
+        XCTAssertEqual(days.value(after: 365, going: .up), 365)
+    }
+
+    /// The setting's time runs to the second. A book keeps the setting it
+    /// was last saved under, even if this device now keeps no original.
+    func testStorageOriginalAudioDeadlineAndSavedPolicy() {
+        let store = makeSandboxedPreferences("PhoneOriginal")
+        let settings = AudioEditingSettingsModel(store: store, locate: { nil })
+        let start = Date(timeIntervalSince1970: 0)
+        settings.choice = .deleteAfterDays
+        settings.days = 3
+        let global = AudioOriginalPolicy.global(in: store)
+        XCTAssertFalse(global.isDue(lastEdited: start, now: start.addingTimeInterval(259_199)))
+        XCTAssertTrue(global.isDue(lastEdited: start, now: start.addingTimeInterval(259_200)))
+        settings.choice = .delete
+        XCTAssertEqual(AudioOriginalPolicy.global(in: store), .delete)
+        XCTAssertEqual(AudioOriginalPolicy.effective(own: nil, atLastEdit: global, global: settings.policy), .deleteAfter(days: 3))
+        settings.choice = .keep
+        XCTAssertEqual(AudioOriginalPolicy.global(in: store), .keep)
+    }
+
+    /// The selected IDs survive paging, never a rescan that no longer
+    /// lists them. A file match alone cannot satisfy a combined search.
+    func testDuplicateSelectionAndRecoveryQuestion() throws {
+        let first = Book(title: "Edition", format: .txt, filePath: "/first.txt", md5Hash: "same")
+        let second = Book(title: "Edition", format: .txt, filePath: "/second.txt", md5Hash: "same")
+        let third = Book(title: "Another", format: .txt, filePath: "/other.txt", md5Hash: "same")
+        let groups = DuplicateFinderEngine.findDuplicates(
+            books: [first, second, third], filters: [.md5Hash, .title], isbnCache: [:]
+        )
+        XCTAssertEqual(groups.count, 1)
+        XCTAssertEqual(Set(try XCTUnwrap(groups.first).books.map(\.id)), [first.id, second.id])
+        XCTAssertEqual(DuplicateRemoval.stillShown([second.id, third.id], in: groups), [second.id])
+        XCTAssertTrue(DuplicateRemoval.stillShown([second.id], in: []).isEmpty)
+        for selection in [[second], [first, second]] {
+            guard case .confirm(let wording) = DuplicateRemoval.firstStep(
+                removing: selection, preferences: DuplicateRemoval.phonePreferences
+            ) else { return XCTFail("A phone removal must ask first") }
+            XCTAssertEqual(wording.mode, .deletePermanently)
+            // Each question says how long recovery lasts, then what sync does to the Mac's library.
+            for syncIsOn in [false, true] {
+                let warning = DuplicateRemoval.phoneWarning(wording, syncIsOn: syncIsOn)
+                XCTAssertTrue(warning.contains(wording.subject), warning)
+                XCTAssertTrue(warning.contains(
+                    RecentlyDeletedWording.warning(.month)
+                ), warning)
+                XCTAssertTrue(warning.hasSuffix(
+                    PhoneRowWording.removalReach(count: selection.count, syncIsOn: syncIsOn)
+                ), warning)
+            }
+        }
+    }
+
+    /// A background pause cannot drop a completed result when the phone
+    /// rebuilds Settings. A concurrent press must not start a second queue.
+    func testStorageRedoReportsOnceAndKeepsTheResultOnTheLibrary() async {
+        let book = Book(title: "Cloud", format: .txt, filePath: "/cloud.txt", md5Hash: "cloud",
+                        tmbDirectoryName: "\(UUID().uuidString).tmb")
+        let audio = Book(title: "Audio", format: .audio, filePath: "/audio.wav", md5Hash: "audio",
+                         tmbDirectoryName: "\(UUID().uuidString).tmb")
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book, audio])
+        let cloud = MaintenanceFileAccess(isDataless: { _ in true })
+        var spoken: [String] = []
+        let progress = library.textExtraction
+        // What the app holds while it may leave the screen, and how much has been said as the hold ends.
+        var holds: [String] = []
+        progress.beginHold = { name in
+            holds.append(name)
+            return { holds.append("ended after \(spoken.count) messages") }
+        }
+        progress.begin("Busy", total: 8)
+        await progress.redo(in: library, access: cloud) { spoken.append($0) }
+        XCTAssertTrue(spoken.isEmpty)
+        XCTAssertEqual(holds, [], "a press that does nothing holds nothing")
+        XCTAssertEqual(progress.total, 8)
+        progress.end()
+        await progress.redo(in: library, access: cloud) { spoken.append($0) }
+        XCTAssertEqual(spoken, ["Done. 1 book in the cloud was skipped."])
+        XCTAssertEqual(holds, ["Redo Text Extraction", "ended after 1 messages"])
+        XCTAssertEqual(library.textExtraction.lastRedo?.message, spoken.first)
+        XCTAssertEqual(progress.current, 1)
+        XCTAssertEqual(progress.total, 1)
+        XCTAssertFalse(progress.isExtracting)
+        XCTAssertEqual(library.library.books, [book, audio])
+        XCTAssertEqual(StorageSettingsWording.extractionProgressLabel(current: 1, total: 2), "Text extraction progress: 1 of 2")
+    }
+
+    /// The question before Redo Text Extraction says that it replaces text
+    /// the listener changed with Edit Text, only when there is any: on the
+    /// Mac with the package, on the iPhone with the Kept Copies list.
+    /// The iPhone's ends with what
+    /// pauses the work.
+    func testTheRedoQuestionNamesTheTextItReplaces() {
+        let start = "This re-extracts the cached text of every book, which may take a while for a large library. "
+        let places = "Reading positions are kept, but character offsets may shift slightly if the text changes."
+        let pause = " Locking your iPhone or switching apps may pause the work until you return. If TextMouth quits, run it again. "
+            + "Completed books are saved."
+        let one = "The changes you made with Edit Text in 1 book are replaced by the text of the book's file. "
+        let several = "The changes you made with Edit Text in 3 books are replaced by the text of the books' files. "
+        let copies = "A copy of each changed text is kept in its book's package. "
+
+        XCTAssertEqual(StorageSettingsWording.redoMessage(editedBooks: 0, isPhone: false), start + places)
+        XCTAssertEqual(StorageSettingsWording.redoMessage(editedBooks: 1, isPhone: false), start + one + copies + places)
+        XCTAssertEqual(StorageSettingsWording.redoMessage(editedBooks: 3, isPhone: false), start + several + copies + places)
+        XCTAssertEqual(StorageSettingsWording.redoMessage(editedBooks: 0, isPhone: true), start + places + pause)
+        XCTAssertEqual(
+            StorageSettingsWording.redoMessage(editedBooks: 1, isPhone: true), start + one + KeptCopyWording.keeps + " " + places + pause
+        )
+        XCTAssertEqual(
+            StorageSettingsWording.redoMessage(editedBooks: 3, isPhone: true), start + several + KeptCopyWording.keeps + " " + places + pause
+        )
+    }
+
+    /// The old rows stay compact. Each sheet reads exactly what the reader
+    /// uses, and the second pair stays out of the primary summary.
+    func testSkipSettingsReadBothPairsByKind() {
+        let store = makeSandboxedPreferences("SkipSettings")
+        XCTAssertEqual(PhoneSettingsModel.skipSteps(isAudio: true, in: store).value, "15 seconds")
+        PhoneDefaults.setStep(.seconds10, isAudio: true, forward: false, secondary: false, in: store)
+        PhoneDefaults.setStep(.heading, isAudio: true, forward: true, secondary: true, in: store)
+        XCTAssertEqual(PhoneSettingsModel.skipSteps(isAudio: true, in: store).value, "Skip backward: 10 seconds, Skip forward: 15 seconds")
+        XCTAssertEqual(PhoneSettingsModel.skipSteps(isAudio: true, secondary: true, in: store),
+                       PhoneSkipPair(forward: .heading, backward: .seconds30))
+        XCTAssertEqual(PhoneSettingsModel.skipSteps(isAudio: false, in: store).value, "Sentence")
+        XCTAssertEqual(PhoneSettingsWording.secondSkip, "Second skip")
+        XCTAssertEqual(
+            PhoneSettingsWording.secondSkipHelp,
+            "Applies to all books of this kind. Use the skip button’s VoiceOver actions or touch and hold the button."
+        )
+    }
+
     /// The keys are the ones the phone's frame and reader read.
     func testTheKeysAreThePhonesOwn() {
         XCTAssertEqual(PhoneDefaults.textNavigationUnitKey, "phoneTextNavigationUnit")
@@ -160,8 +418,7 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
     func testAFileTableThisPlatformLacksIsWrittenBackUntilTheTableIsChanged() throws {
         let theirs = "table-only-the-other-platform-has.ctb"
         let folder = try makeSandboxDirectory("PhoneBrailleHold")
-        let service = ConfigService(fileURL: folder.appendingPathComponent("config.json"))
-        addTeardownBlock { service._dropScheduledSaveForTesting() }
+        let service = makeConfigService(fileURL: folder.appendingPathComponent("config.json"))
         let settings = SettingsViewModel(
             notificationCenter: NotificationCenter(), initializeServices: false,
             userDefaults: makeSandboxedPreferences("PhoneBrailleHold"), configService: service
@@ -185,5 +442,102 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
         XCTAssertEqual(written.brailleTable, "en-us-g1.ctb")
         settings.writePreferences(into: &written)
         XCTAssertEqual(written.brailleTable, "en-us-g1.ctb")
+    }
+}
+
+extension PhoneSettingsDefaultsTests {
+    /// The choices have the Mac's names in its order. Exercise the file
+    /// format and change the preference before reading each choice back.
+    func testTitlesSectionFollowsTheDevicesOwnArticleChoice() throws {
+        XCTAssertTrue(PhoneSettingsSection.allCases.contains(.titles))
+        XCTAssertEqual(PhoneSettingsSection.titles.title, "Titles")
+        let file = try makeSandboxDirectory("PhoneTitles").appendingPathComponent("config.json")
+        let service = makeConfigService(fileURL: file)
+        let settings = SettingsViewModel(
+            notificationCenter: NotificationCenter(), initializeServices: false,
+            userDefaults: makeSandboxedPreferences("PhoneTitles"), configService: service
+        )
+        XCTAssertEqual(settings.leadingArticles, .partOfTitle)
+        let choices = PhoneSettingsModel.leadingArticleChoices
+        XCTAssertEqual(choices.map(\.id), [.partOfTitle, .ignoredWhenTyping, .ignoredWhenTypingAndSorting])
+        XCTAssertEqual(choices.map(\.label), ["Part of the Title", "Ignored When Typing", "Ignored When Typing and Sorting"])
+
+        for choice in choices {
+            settings.leadingArticles = choice.id
+            var config = ConfigService.AppConfig()
+            settings.writePreferences(into: &config)
+            try ConfigService.fileData(for: config).write(to: file)
+            let stored = try ConfigService.decode(Data(contentsOf: file))
+            XCTAssertEqual(stored.leadingArticles, choice.id.rawValue)
+            settings.leadingArticles = choice.id == .partOfTitle ? .ignoredWhenTyping : .partOfTitle
+            settings.applyConfigChanges(stored)
+            XCTAssertEqual(settings.leadingArticles, choice.id)
+        }
+    }
+
+    /// Each spoken value must open the corresponding choice, in the same
+    /// order as on the Mac, including the two different ways to omit pictures.
+    func testPictureAndStorageChoiceNamesMatchTheirValues() {
+        let pictures = PictureSettingsRows.pictureReadingChoices
+        XCTAssertEqual(pictures.map(\.id), [.all, .authorOnly, .none])
+        XCTAssertEqual(pictures.map(\.label), ["Descriptions, including the computer's", "Author's descriptions only", "Not at all"])
+        let books = SyncSpaceControls.booksOnDeviceChoices
+        XCTAssertEqual(books.map(\.id), [.allBooks, .openedOrKept])
+        XCTAssertEqual(books.map(\.label), ["All books", "Books you open or keep"])
+    }
+
+    /// Every list entry names its own format, even for the two encodings
+    /// with an M4A extension. AudioEditorUITests checks the exported file.
+    func testExportChoicesWriteTheFormatOfferedByTheSession() {
+        let formats = AudioExportFormat.available(ffmpeg: nil, builtInMP3: false)
+        var stored = AudioExportFormat.m4a
+        let picker = ChoicePicker(
+            AudioEditorWording.formatLabel, selection: Binding(get: { stored }, set: { stored = $0 }),
+            values: formats, named: \.title
+        )
+        XCTAssertEqual(picker.choices.map(\.label), ["M4A (AAC)", "M4B Audiobook (AAC)", "Apple Lossless (M4A)", "WAV", "AIFF", "CAF"])
+        XCTAssertEqual(picker.choices.map(\.id), formats)
+        #if os(iOS)
+        // Exercise the same action as a tap, including its write timing.
+        for choice in picker.choices {
+            picker.phoneRow.list.onChoose(choice.id)
+            XCTAssertEqual(stored, choice.id)
+            XCTAssertEqual(stored.title, choice.label)
+        }
+        #endif
+        XCTAssertEqual(AudioExportFormat.available(ffmpeg: nil, builtInMP3: true), formats + [.mp3])
+    }
+
+    /// Following Keep and explicitly choosing Keep have different stored
+    /// values. Reopening Audio Info must distinguish the two.
+    func testOriginalAudioChoicesRoundTripTheBooksOverride() {
+        let choices = AudioEditorPolicyChoice.allCases
+        XCTAssertEqual(choices.map { AudioEditorWording.choiceTitle($0, global: .keep) },
+                       ["Use the global setting (Keep)", "Keep", "Don't keep", "Keep for a number of days"])
+        let stored = choices.map { $0.policyOverride(days: 9) }
+        XCTAssertEqual(stored, [nil, .keep, .delete, .deleteAfter(days: 9)])
+        XCTAssertEqual(stored.map(AudioEditorPolicyChoice.showing), choices)
+    }
+
+    /// A renamed preset can share another's title without selecting its chain.
+    func testFilterChoicesKeepPresetIdentityAndOrder() {
+        let first = PremadeFilterPreset.clearerVoice.preset
+        var second = PremadeFilterPreset.removeRumble.preset
+        second.name = first.name
+        let choices = AudioEditorFilterSheet.presetChoices([first, second])
+        XCTAssertEqual(choices.map(\.id), [first.id, second.id])
+        XCTAssertEqual(choices.map(\.label), ["Clearer Voice", "Clearer Voice"])
+        XCTAssertTrue(AudioEditorFilterSheet.presetChoices([]).isEmpty)
+    }
+}
+
+extension PhoneSettingsDefaultsTests {
+    /// A heading reachable with the Headings rotor, next to the title setting.
+    func testViewsAreUnderLibraryBesideTitles() throws {
+        let sections = PhoneSettingsSection.allCases
+        let titles = try XCTUnwrap(sections.firstIndex(of: .titles))
+        XCTAssertEqual(sections.prefix(titles).last, .library)
+        XCTAssertEqual(PhoneSettingsSection.library.title, "Library")
+        XCTAssertEqual(LibraryViewsSettingsWording.sectionHeader, "Views")
     }
 }

@@ -110,6 +110,36 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         assertAlert(says: "“Copy” is already in your library, as “Rosters”.")
     }
 
+    /// Only the question withdrawn by Cancel loses its ability to tell
+    /// the count. Declining the other folder normally still tells it.
+    func testWithdrawnFolderRestoresOnlyItsOwnArchiveCounts() {
+        let library = modelWhoseImportsTakeNoTime()
+        library.listenerPlace = { .away }
+        for name in ["First", "Second"] {
+            let request = name == "First"
+                ? ImportRequest(batch: library.importOperationQueue.currentCancellation)
+                : ImportRequest()
+            let books = [Self.bareBook(name + " A"), Self.bareBook(name + " B")]
+            let url = URL(fileURLWithPath: "/Users/reader/\(name).zip")
+            library.importProgress.showArchive(url.lastPathComponent)
+            library.completeZIPImport(ZipImportResult(books: books, failures: [], skippedDuplicates: 3),
+                                      originalURL: url, folderPath: "", request: request)
+        }
+        library.cancelImports()
+        XCTAssertEqual(library.library.books.count, 4)
+        XCTAssertTrue(library.answerCurrentImportDecision(.cancel).succeeded)
+        library.listenerPlace = { .library }
+        library.bringWhatWaitsOnceClosed()
+        // Cancel speaks its immediate feedback independently of the
+        // deferred outcome, even with a simulated listener away.
+        XCTAssertTrue(eventually(within: 10) { self.heard.count >= 2 })
+        let end = ImportProgressWording.finished(batch: "First.zip", imported: 2, skippedDuplicates: 3, failed: 0)
+        XCTAssertEqual(heard.map(\.words), [
+            ImportProgressWording.cancelling(.atNextStep),
+            SentenceWording.joined([end, ImportCancelled().localizedDescription])
+        ])
+    }
+
     /// A ZIP can finish after a matching book joins the library. Only
     /// additions count in its announcement. With none, the alert suffices.
     func testABatchCountsOnlyBooksTheLibraryAccepted() {
@@ -818,7 +848,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     /// as a sheet closes, and cut off what was said of an import, so nobody
     /// heard that it had ended (B85). Where VoiceOver tells how it ended an
     /// announcement, the next waits until it has, and one it was cut off in
-    /// is said again, with what was left meanwhile. One that what follows
+    /// is said again before what was left meanwhile. One that what follows
     /// tells of too, as the opening of the book's reader does, is said once.
     func testWordsVoiceOverWasCutOffInAreSaidAgain() {
         let voice = TellingVoice(of: model)
@@ -828,13 +858,16 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
         voice.end(isWhole: false)
         waitForWordsAfterAnswers()
-        XCTAssertEqual(heard.map(\.words), ["One is in.", "One is in. Two is in."])
+        XCTAssertEqual(heard.map(\.words), ["One is in.", "One is in."])
+        voice.end(isWhole: true)
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(heard.map(\.words), ["One is in.", "One is in.", "Two is in."])
 
         voice.end(isWhole: true)
         model.tellEnd(ImportEndWords(sentence: "Three is in.", isSaidAtOnce: true, isOneBook: true), isToldOtherwise: true)
         voice.end(isWhole: false)
         waitForWordsAfterAnswers()
-        XCTAssertEqual(heard.map(\.words), ["One is in.", "One is in. Two is in.", "Three is in."])
+        XCTAssertEqual(heard.map(\.words), ["One is in.", "One is in.", "Two is in.", "Three is in."])
         XCTAssertTrue(heard.allSatisfy { Self.waitsForSpeechUnderWay($0.priority) })
     }
 
@@ -852,7 +885,10 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         model.tellOfImport("Next.")
         XCTAssertEqual(heard.map(\.words), ["First."])
         waitForWordsAfterAnswers()
-        XCTAssertEqual(heard.map(\.words), ["First.", "First. Next."])
+        XCTAssertEqual(heard.map(\.words), ["First.", "First."])
+        voice.end(isWhole: true)
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(heard.map(\.words), ["First.", "First.", "Next."])
         voice.end(isWhole: true)
     }
 
@@ -1244,6 +1280,98 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     }
 
     #if os(iOS)
+    /// A Delete alert owns its turn even before UIKit puts it on
+    /// screen. Neither the question nor a playback error can displace
+    /// it. A screen leaving the stack gives up its waiting alert.
+    func testOtherPhoneAlertsAndQuestionsShareOneTurn() {
+        let deletion = UUID(), playback = UUID(), gone = UUID()
+        model.requestPhoneAlert(deletion, showing: true)
+        model.askCollectionPassword(id: UUID(), name: "Locked.zip", failure: nil, answer: CollectionAnswer())
+        model.requestPhoneAlert(gone, showing: true)
+        model.presentAlert("First")
+        model.requestPhoneAlert(playback, showing: true)
+        model.presentAlert("Second")
+        XCTAssertEqual(model.phoneAlertPresenter, deletion)
+        XCTAssertNil(model.phoneImportSheet)
+        XCTAssertTrue(heard.isEmpty)
+        model.requestPhoneAlert(gone, showing: false)
+        model.requestPhoneAlert(deletion, showing: false)
+        XCTAssertTrue(eventually(within: 10) { self.model.phoneImportSheet == .password })
+        XCTAssertNil(model.phoneAlertPresenter)
+        model.cancelCollectionQuestion()
+        XCTAssertTrue(eventually(within: 10) { self.model.showError })
+        XCTAssertEqual(model.errorMessage, "First")
+        model.showError = false
+        XCTAssertTrue(eventually(within: 10) { self.model.phoneAlertPresenter == playback })
+        model.tellOfImport("Done")
+        XCTAssertFalse(heard.contains { $0.words == "Done" })
+        model.requestPhoneAlert(playback, showing: false)
+        XCTAssertTrue(eventually(within: 10) { self.model.showError })
+        XCTAssertEqual(model.errorMessage, "Second")
+        model.showError = false
+        XCTAssertTrue(eventually(within: 10) { self.heard.last?.words == "Done" })
+    }
+
+    /// The index recovery's sheet opens with TextMouth, before iOS shows it
+    /// as a cover. A question and an alert of that moment wait until the
+    /// recovery is closed, and an editor doesn't come back over it.
+    func testQuestionsAndAlertsWaitForTheIndexRecovery() {
+        model.isScreenCovered = { false }
+        model.showIndexRecoveryOptions = true
+        model.presentAlert("Later")
+        model.ask(ImportDecision(kind: .textDrafts([]), request: ImportRequest()))
+        waitForWordsAfterAnswers()
+        XCTAssertNil(model.phoneImportSheet, "asked as the recovery opened")
+        XCTAssertFalse(model.showError, "shown as the recovery opened")
+
+        model.showIndexRecoveryOptions = false
+        XCTAssertTrue(eventually(within: 10) { self.model.phoneImportSheet == .decision }, "the question went with the recovery")
+        XCTAssertTrue(model.answerCurrentImportDecision(.cancel).succeeded)
+        XCTAssertTrue(eventually(within: 10) { self.model.showError }, "the alert went with the recovery")
+
+        model.showError = false
+        XCTAssertTrue(eventually(within: 10) { self.model.canReturnToText })
+        model.showIndexRecoveryOptions = true
+        XCTAssertFalse(model.canReturnToText)
+    }
+
+    /// New episodes get a turn only after both the question and another
+    /// presenter's alert, even if the news arrived before that alert.
+    func testFeedNewsWaitsForQuestionsAndOtherAlerts() {
+        model.askCollectionPassword(id: UUID(), name: "Locked.zip", failure: nil, answer: CollectionAnswer())
+        let playback = UUID()
+        model.requestFeedTurn { [weak model] in model?.presentAlert("Atlas", title: "New Episodes") }
+        model.requestPhoneAlert(playback, showing: true)
+        XCTAssertFalse(model.showError)
+        model.cancelCollectionQuestion()
+        XCTAssertTrue(eventually(within: 10) { self.model.phoneAlertPresenter == playback })
+        XCTAssertFalse(model.showError)
+        model.requestPhoneAlert(playback, showing: false)
+        XCTAssertTrue(eventually(within: 10) { self.model.errorMessage == "Atlas" })
+        XCTAssertEqual(model.errorTitle, "New Episodes")
+    }
+
+    /// Simulate a presented sheet replaced by another cover. A missing
+    /// sheet must receive a fresh turn with the very same decision.
+    func testDisplacedQuestionReturnsAndReleasesTheNextAlert() throws {
+        model.watchesPhoneImportSheet = true
+        model.isScreenCovered = { false }
+        try importFile("Rosters")
+        try importFile("Rosters")
+        let first = try XCTUnwrap(PhoneImportQuestion.toShow(in: model))
+        model.isScreenCovered = { true }
+        model.presentAlert("After")
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(PhoneImportQuestion.toShow(in: model), first)
+        model.isScreenCovered = { false }
+        XCTAssertTrue(eventually(within: 10) { self.model.phoneImportSheet == nil })
+        XCTAssertFalse(model.showError)
+        XCTAssertTrue(eventually(within: 10) { PhoneImportQuestion.toShow(in: self.model) == first })
+        XCTAssertTrue(model.answerCurrentImportDecision(.keepBoth).succeeded)
+        XCTAssertTrue(eventually(within: 10) { self.model.showError })
+        XCTAssertEqual(model.errorMessage, "After")
+    }
+
     /// Music or a book can keep the process alive for hours. An alert
     /// with no announcement must sleep until the next activation too.
     func testBackgroundAlertSleepsUntilActivationWithoutSpeech() {
@@ -1316,10 +1444,10 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
         /// The voice `model` speaks with from now on.
         init(of model: LibraryViewModel) {
-            model.whenDoneSaying = { _, ended in
+            model.importResults = AnnouncementResults(reports: { true }, playing: { false }, wait: { _, ended in
                 self.tell = ended
                 return true
-            }
+            })
         }
 
         /// Ends the words under way: said to their end, or cut off.
@@ -1333,9 +1461,8 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
     /// Whether VoiceOver says an announcement posted at `priority` after
     /// the speech under way rather than cutting it off
-    /// (NSAccessibilityPriorityLevel+iOS.swift): on the Mac any priority
-    /// below high, on the iPhone only low, as medium posts there at UIKit's
-    /// default, which interrupts.
+    /// (NSAccessibilityPriorityLevel+iOS.swift). Imports specifically keep
+    /// B85's low priority on the phone.
     private static func waitsForSpeechUnderWay(_ priority: NSAccessibilityPriorityLevel) -> Bool {
         #if os(iOS)
         return priority == .low
@@ -1486,5 +1613,89 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         mainQueue.assertForOverFulfill = false
         DispatchQueue.main.async { mainQueue.fulfill() }
         wait(for: [mainQueue], timeout: 10)
+    }
+}
+
+extension ImportFinishedAfterDuplicateTests {
+    /// Caption folders use the ordinary queue, retain the originals even
+    /// under Delete, and announce each name after the book reaches the library.
+    func testCaptionFolderAddsBooksInOrderAndPreservesTheOriginals() throws {
+        let folder = try makeSandboxDirectory("CaptionFolder")
+        let nested = folder.appendingPathComponent("Part 2", isDirectory: true)
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        let first = folder.appendingPathComponent("01.vtt")
+        let second = nested.appendingPathComponent("02.srt")
+        try Data("WEBVTT\n\n00:01 --> 00:02\nFirst.".utf8).write(to: first)
+        try Data("1\n00:01 --> 00:02\nSecond.".utf8).write(to: second)
+        try Data().write(to: folder.appendingPathComponent(".hidden.srt"))
+        useAfterImportingBehavior(.deleteAfterImport)
+        model.importDAISYFolders([folder], toFolder: folderPath)
+        drainImports()
+        XCTAssertEqual(Set(model.library.books.map(\.title)), ["01", "02"])
+        XCTAssertEqual(heard.map(\.words), [first, second].map { ImportProgressWording.finished(book: $0.lastPathComponent) })
+        XCTAssertTrue(FileManager.default.fileExists(atPath: first.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: second.path))
+
+        // The same caption again prompts as any other text book does.
+        model.importFiles(urls: [second], toFolder: folderPath)
+        drainImports()
+        XCTAssertEqual(model.importDecisions.current?.duplicate?.existing.title, "02")
+
+        XCTAssertTrue(model.answerCurrentImportDecision(.cancel).succeeded)
+
+        // Even unrelated tracks leave the whole folder to audio pairing.
+        try Data().write(to: folder.appendingPathComponent("Other.mp3"))
+        XCTAssertTrue(TranscriptPairing.standaloneBooks(in: folder).isEmpty)
+    }
+}
+
+extension ImportFinishedAfterDuplicateTests {
+    /// A picked caption can stand alone even when the matching track
+    /// exists. When both are picked the shared importer keeps only audio.
+    func testCaptionSelectionAndMismatchedFolderNotice() throws {
+        let folder = try makeSandboxDirectory("CaptionSelection")
+        let track = folder.appendingPathComponent("Sample.wav")
+        try ToneWriting.writeWAVE([.silence(1)], to: track, sampleRate: 8_000)
+        let caption = folder.appendingPathComponent("Sample.vtt")
+        let other = folder.appendingPathComponent("Else.srt")
+        try Data("WEBVTT\n\n00:00 --> 00:00.8\nYes.".utf8).write(to: caption)
+        try Data("1\n00:00 --> 00:00.8\nNo.".utf8).write(to: other)
+        XCTAssertEqual(TranscriptPairing.bookSources([caption]).books, [caption])
+        let picked = TranscriptPairing.bookSources([caption, other, track])
+        XCTAssertEqual(picked.books, [track])
+        XCTAssertEqual(picked.unmatched, [other])
+
+        let result = try importedForTest(folder)
+        XCTAssertEqual(result.book.format, .audio)
+        XCTAssertTrue(TranscriptStore.hasTranscript(of: result.book))
+        XCTAssertEqual(result.notice, TranscriptionWording.transcriptNotAttached(
+            fileName: "Else.srt", reason: TranscriptionWording.howToAttach()
+        ))
+    }
+
+    /// A ZIP of captions is a batch. One beside its audio in a mixed ZIP
+    /// stays a transcript, and one in another folder still becomes a book.
+    func testCaptionArchiveRoutingAndMixedBatch() throws {
+        let text = Data("WEBVTT\n\n00:00 --> 00:00.8\nYes.".utf8)
+        let subRip = Data("1\n00:00 --> 00:00.8\nNo.".utf8)
+        XCTAssertTrue(LibraryViewModel.holdsOnlyTracks(["Sample.wav", "Sample.vtt", "Other.srt"]))
+        XCTAssertFalse(LibraryViewModel.holdsOnlyTracks(["Sample.vtt", "Other.srt"]))
+        let track = try makeSandboxDirectory("CaptionZip").appendingPathComponent("Sample.wav")
+        try ToneWriting.writeWAVE([.silence(1)], to: track, sampleRate: 8_000)
+        let archive = try makeTemporaryZip(prefix: "CaptionZip", entries: [
+            "Audio/Sample.wav": try Data(contentsOf: track), "Audio/Sample.vtt": text,
+            "Audio/Unused.srt": subRip, "Separate/Other.srt": subRip, "Index.txt": Data("Notes".utf8)
+        ])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        XCTAssertFalse(LibraryViewModel.isAudioZip(url: archive))
+        let result = try FileImportService.importZip(from: archive, toFolder: folderPath)
+        XCTAssertEqual(Set(result.books.map(\.format)), [.audio, .subRip, .txt])
+        XCTAssertEqual(result.books.count, 3)
+        let audio = try XCTUnwrap(result.books.first { $0.format == .audio })
+        XCTAssertTrue(TranscriptStore.hasTranscript(of: audio))
+        let book = try XCTUnwrap(result.books.first { $0.format == .subRip })
+        XCTAssertEqual(try openedContent(of: book).allText, "No.")
+        XCTAssertEqual(result.failures.map(\.fileName), ["Unused.srt"])
+        XCTAssertTrue(result.keepsOriginal)
     }
 }

@@ -11,6 +11,18 @@ import UIKit
 /// (FR34). Cancel is `LibraryWindowWording.cancel`, and the Title and Author
 /// fields' names are `MetadataEditorWording`'s.
 enum TextInputWording {
+    /// The single launch question, on both platforms.
+    static var continueQuestion: String {
+        // Translators: Question at launch after finding one or more unfinished books from New from Text.
+        InterfaceText.line("textInput.continueQuestion", "Continue editing your unsaved text?")
+    }
+
+    /// A problem with the local safety copy, followed by the system's reason.
+    static var draftFailed: String {
+        // Translators: New Book from Text could not write a local draft. The text is still in the editor.
+        InterfaceText.line("textInput.draftFailed", "Could not save the draft.")
+    }
+
     /// The first word of the default title of a book made from pasted text.
     static var defaultTitleName: String {
         // Translators: The first word of the title a book made from pasted text is given until the user types another, followed by the date and time, as in "Paste 2026-10-04 06:30".
@@ -328,12 +340,10 @@ enum TextImportPolicy {
 }
 
 struct TextInputView: View {
-    let onAdd: (String, String, String) -> Void  // title, author, text
+    @ObservedObject var model: NewFromTextModel
+    let onAdd: () -> Void
     let onCancel: () -> Void
 
-    @State private var title: String
-    @State private var author = Book.unknownAuthor
-    @State private var textContent = ""
     @State private var editorTempURL: URL?
     @State private var showReload = false
     /// Why the last paste, Open in Editor, or Reload did not do its work,
@@ -348,19 +358,16 @@ struct TextInputView: View {
     /// still this: once the listener edits it, the doubt is theirs to settle.
     @State private var reloadedContent: String?
 
-    init(onAdd: @escaping (String, String, String) -> Void, onCancel: @escaping () -> Void) {
-        self.onAdd = onAdd
-        self.onCancel = onCancel
-        self._title = State(initialValue: TextImportPolicy.defaultTitle())
-    }
-
     var body: some View {
         VStack(spacing: 12) {
+            // Why it is back, after a save that failed (B106), which
+            // `TextDraftRecovery.present(in:of:)` has VoiceOver say.
+            OperationFailureNotice(message: model.saveFailure)
             // MARK: - Title and Author Fields
             HStack {
                 Text(TextInputWording.titleCaption)
                     .accessibilityHidden(true)
-                TextField(MetadataEditorWording.titleField, text: $title)
+                TextField(MetadataEditorWording.titleField, text: $model.title)
                     .textFieldStyle(.roundedBorder)
                     .accessibilityLabel(MetadataEditorWording.titleField)
             }
@@ -368,11 +375,12 @@ struct TextInputView: View {
             HStack {
                 Text(TextInputWording.authorCaption)
                     .accessibilityHidden(true)
-                TextField(MetadataEditorWording.authorField, text: $author)
+                TextField(MetadataEditorWording.authorField, text: $model.author)
                     .textFieldStyle(.roundedBorder)
                     .accessibilityLabel(MetadataEditorWording.authorField)
             }
 
+            TextDraftDestination(model: model)
             // MARK: - Top Button Bar
             HStack(spacing: 10) {
                 Button(TextInputWording.pasteFromClipboard) {
@@ -399,18 +407,18 @@ struct TextInputView: View {
             }
 
             // MARK: - Text Editor
-            TextEditor(text: $textContent)
+            TextEditor(text: $model.text)
                 .font(.body)
                 .border(Color.secondary.opacity(0.3), width: 1)
                 .accessibilityLabel(TextInputWording.textContentLabel)
                 .accessibilityHint(TextInputWording.textContentHint)
-                .accessibilityValue(TextInputWording.textContentValue(characterCount: textContent.count))
+                .accessibilityValue(TextInputWording.textContentValue(characterCount: model.text.count))
 
             // MARK: - Why Something Did Not Work
             if let failureMessage {
                 OperationFailureNotice(message: failureMessage)
             }
-            if let reloadNote, textContent == reloadedContent {
+            if let reloadNote, model.text == reloadedContent {
                 Text(reloadNote)
                     .font(.callout)
                     .fixedSize(horizontal: false, vertical: true)
@@ -431,20 +439,20 @@ struct TextInputView: View {
 
                 Button(TextInputWording.addToLibrary) {
                     cleanupTempFile()
-                    onAdd(title, author, textContent)
+                    onAdd()
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(!TextImportPolicy.canAdd(text: textContent))
+                .disabled(!TextImportPolicy.canAdd(text: model.text))
                 .accessibilityLabel(TextInputWording.addToLibrary)
                 // The hint says why the button is dimmed; once it is not, the label says all.
-                .accessibilityHint(!TextImportPolicy.canAdd(text: textContent) ? TextInputWording.addDisabledHint : "")
+                .accessibilityHint(!TextImportPolicy.canAdd(text: model.text) ? TextInputWording.addDisabledHint : "")
             }
         }
         .padding()
         .frame(width: 600, height: 500)
         .navigationTitle(TextInputWording.windowTitle)
         // A reason that no longer applies is never read beside new input.
-        .clearingFailure($failureMessage, whenChanged: textContent)
+        .clearingFailure($failureMessage, whenChanged: model.text)
     }
 
     // MARK: - Actions
@@ -466,7 +474,7 @@ struct TextInputView: View {
         beginAction()
         let contents = TextImportPolicy.clipboardContents()
         if let pasted = contents.text {
-            textContent = pasted
+            model.text = pasted
         } else {
             // Nothing changed, and nothing on the screen would say so.
             fail(contents.noTextAnnouncement)
@@ -477,7 +485,7 @@ struct TextInputView: View {
         beginAction()
         #if os(macOS)
         let folder = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
-        guard let fileURL = TextImportPolicy.writeForEditor(textContent, inFolder: folder) else {
+        guard let fileURL = TextImportPolicy.writeForEditor(model.text, inFolder: folder) else {
             // The user can try again, or paste or type; but not in silence.
             fail(TextImportPolicy.editorOpenFailedAnnouncement)
             return
@@ -506,7 +514,7 @@ struct TextInputView: View {
             fail(TextImportPolicy.reloadFailedAnnouncement)
             return
         }
-        textContent = reloaded.text
+        model.text = reloaded.text
         if reloaded.mayBeMisread {
             reloadNote = TextImportPolicy.reloadMayBeMisreadAnnouncement
             reloadedContent = reloaded.text
@@ -518,5 +526,79 @@ struct TextInputView: View {
         guard let url = editorTempURL else { return }
         try? FileManager.default.removeItem(at: url)
         editorTempURL = nil
+    }
+}
+
+/// Both editors name the actual destination, especially when the original
+/// folder no longer exists. The heading and value are a single braille stop.
+struct TextDraftDestination: View {
+    @ObservedObject var model: NewFromTextModel
+
+    var body: some View {
+        let name = RecordingWording.folderLabel
+        let folder = RecordingWording.folderName(model.folderPath)
+        Group {
+            #if os(iOS)
+            // In place of `LabeledContent`, whose value iOS draws in gray.
+            PhoneValueRow(name: name, value: folder)
+            #else
+            LabeledContent(name, value: folder)
+            #endif
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(SentenceWording.commaJoined([name, folder]))
+        OperationFailureNotice(message: model.draftFailure)
+    }
+}
+
+/// The same handoff on both platforms. Submit only after dismissal so even
+/// a very fast failure or duplicate question has somewhere to appear.
+struct TextDraftPresentation: ViewModifier {
+    let library: LibraryViewModel
+    @ObservedObject var hub: NewFromTextHub
+    let window: PlatformWindow?
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { library.textDrafts.scan(in: library) }
+            .onReceive(NotificationCenter.default.publisher(for: .dataDirectoryDidBecomeAvailable)) { _ in
+                library.textDrafts.scan(in: library)
+            }
+            .onReceive(library.textDrafts.ready) { origin in
+                #if os(macOS)
+                // Follow a closed window's draft to the first Library window,
+                // exactly as for duplicate questions.
+                let windows = LibraryWindowRouter.shared.registeredLibraryWindows.compactMap { ImportOrigin(window: $0) }
+                guard let here = ImportOrigin(window: window), window?.attachedSheet == nil,
+                      ImportDecisionQueue.askingWindow(for: origin, among: windows) == here else { return }
+                #endif
+                library.textDrafts.present(in: hub, of: library)
+            }
+            .sheet(item: $hub.model, onDismiss: {
+                hub.screenClosed(in: library, from: ImportOrigin(window: window))
+            }) { shown in
+                editor(shown)
+                    .onAppear { shown.watch() }
+                    .onDisappear { shown.flush() }
+            }
+    }
+
+    /// If the drive went away, a retry performs the same availability
+    /// check as Try Again. Never create a library where a volume used to be.
+    private func submit(_ shown: NewFromTextModel) {
+        guard library.retryDataDirectory() else {
+            shown.saveFailure = library.dataDirectoryUnavailability?.explanation
+            return
+        }
+        hub.add(shown)
+    }
+
+    /// Keep the platform's own controls, including the Mac's external editor.
+    @ViewBuilder private func editor(_ shown: NewFromTextModel) -> some View {
+        #if os(macOS)
+        TextInputView(model: shown, onAdd: { submit(shown) }, onCancel: { hub.cancel() })
+        #else
+        PhoneNewFromTextSheet(model: shown, onAdd: { submit(shown) }, onCancel: { hub.cancel() })
+        #endif
     }
 }

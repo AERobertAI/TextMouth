@@ -141,7 +141,7 @@ package struct TimedTextCue: Equatable, Sendable {
     /// the text is cut back to where a sentence ends in its second half,
     /// failing that to the last space, failing that at the limit itself.
     /// - Returns: The finished text, and whether it was cut.
-    package static func finishedText(of raw: some StringProtocol, characterLimit: Int) -> (text: String, wasCut: Bool) {
+    package static func finishedText(of raw: some StringProtocol, characterLimit: Int, keepingLines: Bool = false) -> (text: String, wasCut: Bool) {
         // Built character by character, a space put in only when a word
         // follows: the same text as splitting at white space and joining,
         // but without an array holding a substring (32 bytes) for each
@@ -149,11 +149,14 @@ package struct TimedTextCue: Equatable, Sendable {
         var plain = ""
         var count = 0
         var followsWhiteSpace = false
+        // A caption book needs physical lines until rolling repeats are removed.
+        var lineBreak = false
         for character in raw {
             if character.isWhitespace {
                 // White space at the start puts nothing in; elsewhere it
                 // waits to see whether a word follows it.
                 followsWhiteSpace = !plain.isEmpty
+                if keepingLines && character.isNewline { lineBreak = true }
             } else if isControl(character) {
                 // Left out as if it were never there: "a\u{7}b" is "ab".
                 continue
@@ -163,10 +166,11 @@ package struct TimedTextCue: Equatable, Sendable {
                     return (cutBack(plain, endsAtWordEnd: followsWhiteSpace), true)
                 }
                 if followsWhiteSpace {
-                    plain.append(" ")
+                    plain.append(lineBreak ? "\n" : " ")
                     count += 1
                     followsWhiteSpace = false
                 }
+                lineBreak = false
                 plain.append(character)
                 count += 1
             }
@@ -414,4 +418,58 @@ package enum TimedTextLimits {
     /// differs from the audio only by rounding and padding, and one running
     /// further was made for other audio, and is refused.
     package static let pastTheEndMarginMilliseconds = 5_000
+}
+
+/// The reading layout shared by audiobook transcripts and caption books.
+package enum TranscriptParagraphs {
+    /// One sentence laid over a chapter: its text and the stretch of the
+    /// chapter's audio it was heard in, in milliseconds from the chapter's
+    /// start.
+    package struct Sentence: Equatable, Sendable {
+        package var text: String
+        package var startMilliseconds: Int
+        package var endMilliseconds: Int
+
+        /// Keep the times until the paragraph breaks have been decided.
+        package init(text: String, startMilliseconds: Int, endMilliseconds: Int) {
+            self.text = text
+            self.startMilliseconds = startMilliseconds
+            self.endMilliseconds = endMilliseconds
+        }
+    }
+
+    /// The most sentences a paragraph of the text holds.
+    static let sentencesPerParagraph = 4
+    /// The UTF-16 length a paragraph is not let to pass by another sentence.
+    static let paragraphLength = 600
+    /// The silence, in milliseconds, that starts a new paragraph: a gap the
+    /// recognizer left between two sentences, as around music or a long
+    /// pause, that is at least this long.
+    static let paragraphPause = 2_000
+
+    /// The paragraphs of `sentences`, in order: a new paragraph starts after
+    /// `sentencesPerParagraph` sentences, before a sentence that would take
+    /// one past `paragraphLength`, and after a silence of `paragraphPause`.
+    package static func paragraphs(of sentences: [Sentence]) -> [[Sentence]] {
+        var paragraphs: [[Sentence]] = []
+        var current: [Sentence] = []
+        var length = 0
+        for sentence in sentences {
+            let sentenceLength = sentence.text.utf16.count
+            if let previous = current.last,
+               current.count >= sentencesPerParagraph
+                || length + 1 + sentenceLength > paragraphLength
+                || sentence.startMilliseconds.clampedMinus(previous.endMilliseconds) >= paragraphPause {
+                paragraphs.append(current)
+                current = []
+                length = 0
+            }
+            length += (current.isEmpty ? 0 : 1) + sentenceLength
+            current.append(sentence)
+        }
+        if !current.isEmpty {
+            paragraphs.append(current)
+        }
+        return paragraphs
+    }
 }

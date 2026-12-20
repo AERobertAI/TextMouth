@@ -239,6 +239,9 @@ final class BookExportModel: ObservableObject, Identifiable {
     private let writers: [any TextExportWriter]
     /// The books as the library holds them now, for the export.
     private let currentBooks: @MainActor ([Book]) -> [Book]
+    /// The list that opened the sheet can withdraw consent while it is open.
+    typealias SelectionCheck = @MainActor ([Book]) -> Result<[Book], LibraryEditFailure>
+    private let checkSelection: SelectionCheck?
     /// Returns once none of the books is having its download taken off this device (the library's
     /// `booksBeingFreed`, FR46); at once without a library.
     private let waitWhileFreeing: @MainActor ([UUID]) async -> Void
@@ -397,7 +400,8 @@ final class BookExportModel: ObservableObject, Identifiable {
         delivery: BookExportDelivery = .standard,
         memoryGuard: BookExportMemoryGuard? = nil,
         holdWhileExporting: @escaping @MainActor (URL) -> (@MainActor () -> Void) = { _ in {} },
-        sharing: BookExportSharing? = nil
+        sharing: BookExportSharing? = nil,
+        checkSelection: SelectionCheck? = nil
     ) {
         switch deepChapterPrompting {
         case .standard:
@@ -424,6 +428,7 @@ final class BookExportModel: ObservableObject, Identifiable {
             deepChapterPrompt = prompt
         }
         self.books = books
+        self.checkSelection = checkSelection
         self.offeredKinds = offeredKinds ?? Set(BookExportKind.allCases)
         self.sharing = sharing
         mode = sharing.map { BookExportPreferences.mode.read(from: $0.preferences) } ?? .saveToFolder
@@ -955,6 +960,23 @@ final class BookExportModel: ObservableObject, Identifiable {
             (phase, summaryWording, finishedWording) = earlier
             return nil
         }
+        // A check can change even during either wait. Validate before making
+        // a share folder or reading a replacement under an old book ID.
+        let books: [Book]
+        if let checkSelection {
+            switch checkSelection(self.books) {
+            case .success(let current):
+                books = current
+            case .failure(let refusal):
+                self.cancellation = nil
+                phase = .ready
+                summaryWording = { refusal.message }
+                VoiceOverAnnouncer.announce(refusal.message, from: window)
+                return nil
+            }
+        } else {
+            books = currentBooks(self.books)
+        }
         let kinds = checked
         // The conversions are read here, on the main actor, with the options
         // as they are now; the export takes the copy off the main thread.
@@ -1013,7 +1035,6 @@ final class BookExportModel: ObservableObject, Identifiable {
         let delivery = self.delivery
         let memoryGuard = self.memoryGuard
 
-        let books = currentBooks(self.books)
         // The books are in use until the export ends, so no rule of the
         // feed engine removes a download it is reading (REV11 F1).
         let reading = books.map(\.id)

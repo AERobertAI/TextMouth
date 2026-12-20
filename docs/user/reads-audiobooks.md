@@ -121,17 +121,20 @@ Not yet checked:
   This check leaves books already in the library alone.
 
 ## True Audio, WavPack, and Monkey's Audio
-<!-- id: true-audio-wavpack-monkeys-audio; keys: TTA, .tta, WavPack, .wv, .wvc, Monkey's Audio, .ape, hybrid; src: TextMouth/Services/OwnAudioConverter.swift, TextMouth/Parsers/OwnAudio/OwnAudioFormat.swift, TextMouth/Parsers/OwnAudio/OwnAudioSource.swift, TextMouth/Parsers/OwnAudio/OwnAudioTags.swift; status: incomplete; issues: DR31, B21 -->
+<!-- id: true-audio-wavpack-monkeys-audio; keys: TTA, .tta, WavPack, .wv, .wvc, Monkey's Audio, .ape, hybrid; src: TextMouth/Services/OwnAudioConverter.swift, TextMouth/Parsers/OwnAudio/OwnAudioFormat.swift, TextMouth/Parsers/OwnAudio/OwnAudioSource.swift, TextMouth/Parsers/OwnAudio/OwnAudioTags.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Phone/PhoneImportWording.swift; status: incomplete; issues: DR31 -->
 
 - TextMouth decodes True Audio (.tta), WavPack (.wv), and Monkey's Audio (.ape, version 3.99 and later) with readers of its own, inside the app, so no program has to be installed for them.
 - Each file becomes an .m4a file in the book's package, as the other converted audio does (see above), and holds the source's samples exactly.
   It is Apple Lossless at the source's bit depth, as for other lossless audio.
   A source of 17 to 20 bits is written at 24 bits, which holds every sample, and floating-point audio at 24 bits.
 - A file is known by what it holds, not its name, so a TTA file named .mp3 is read as TTA.
-- A WavPack hybrid file (a lossy .wv) with its correction file (.wvc, the same name) beside it is lossless.
-  - The .wvc is copied with the .wv, and kept with it when Keep originals of converted audio is on.
-  - On the iPhone, a hybrid book keeps its full quality only through Import Folder or a ZIP: Open Book and "Open in" copy each file alone and leave its .wvc behind, so the book becomes AAC, with no word why.
-  - Without it the hybrid file becomes AAC.
+- A hybrid WavPack recording gives you Apple Lossless when its .wv and its correction file have the same name, as in Part 1.wv and Part 1.wvc, and are in the same folder.
+  On the iPhone, choose both files together, send them together from another app or import their folder or ZIP.
+  If you choose only the .wvc on the iPhone, TextMouth asks you to choose the matching .wv with it.
+  TextMouth copies the correction with the recording and keeps both when Keep originals of converted audio is on.
+  A lossy .wv alone becomes AAC.
+  The iPhone names the correction you can choose if you have it.
+  Some recordings have none.
   - A correction file that is damaged or belongs to another recording fails the import with "The correction file NAME.wvc is damaged or belongs to another recording, so NAME.wv could not be converted."
 - Audio of more than two channels is mixed to stereo, as the other converted audio is.
 - The tags are written into the .m4a: APEv2, ID3v2, and ID3v1, as the file holds them, and the book is named by them.
@@ -237,20 +240,24 @@ Not yet checked:
   - Each track is a heading, titled "Track" and its number when the sheet gives it no title, or its title, a comma, "by", and its performer when its performer is not the book's author, as in "Moonlight, by Ada Okafor".
   - The sheet's title and performer become the book's title and author.
   - A sheet may be UTF-8 (with or without a byte-order mark), UTF-16, or Windows-1252 or Latin-1, and up to 1 MiB.
-  - It uses only files inside its own folder; a name outside it is skipped, and the notice says it is "outside the cue sheet's folder".
-  - A name that is missing, outside, or not audio falls back to the audio file with the same name beside the sheet (a sheet that names album.wav for an album.flac), and a sheet of one FILE line to the audio file with the sheet's own name.
+  - A sheet uses only audio in or below its folder.
+    For a missing, outside or non-audio file, TextMouth tries audio beside the sheet with the same name and another extension.
+    For a single FILE line it also tries the sheet's own name.
+    If a file is still missing or outside the folder, the Mac skips it and the iPhone [refuses the selected sheet](adding-books.md#choosing-a-playlist-or-cue-sheet-on-the-iphone).
 - An Audacity label file, a .txt file of labels and nothing else, beside a folder's audio gives that audio its headings, one for each label, in the order of their starts.
   - It belongs to the audio file with its name, or to the only audio file beside it.
   - A label with no text is called "Label" and its number.
   - A .txt file chosen on its own still imports as a text book, and a ZIP holding one still imports as a batch of books.
 - How a sheet or label file arrives is in [Adding books](adding-books.md).
 - A file that TextMouth's own converter reads keeps its own chapters (see [Formats only ffmpeg reads](#formats-only-ffmpeg-reads)).
-- A sheet or label file whose times run past the end of its audio is left unused, with a notice, and the tracks import without its headings.
+- In a folder or ZIP, if a sheet's times run past the audio, the tracks import without its headings and a notice says why.
+  The same applies to a label file in a folder.
 
 ## M3U and M3U8 playlists
 <!-- id: m3u-m3u8-playlists; keys: .m3u, .m3u8, playlist, track order; src: TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Parsers/PlaylistImportWording.swift -->
 
-- An M3U or M3U8 playlist (.m3u, .m3u8) becomes one audiobook of the files it lists, a heading for each, in the playlist's order (see [Adding books](adding-books.md)).
+- An M3U or M3U8 playlist (.m3u, .m3u8) makes one audiobook with a heading for each file in playlist order.
+  On the iPhone, [choose the files with the playlist](adding-books.md#choosing-a-playlist-or-cue-sheet-on-the-iphone).
 
 ## A ZIP of audio tracks
 <!-- id: zip-audio-tracks; keys: manifest.json, Finder Compress, track titles, groups, pauses, ZIP; src: TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/FileImportService.swift -->

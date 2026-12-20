@@ -1,3 +1,5 @@
+import Accessibility
+import Combine
 import UIKit
 import XCTest
 @testable import TextMouth
@@ -6,6 +8,66 @@ import XCTest
 /// words or the wait limit should start the book while VoiceOver runs (B50).
 @MainActor
 final class PhoneSheetFarewellTests: XCTestCase {
+    /// Check the actual priority passed to iOS without posting any speech.
+    /// A direct answer interrupts but yields to the listener's next action.
+    func testOnlyHighInterruptsVoiceOver() {
+        XCTAssertEqual(VoiceOverAnnouncer.speechPriority(for: .medium), .low)
+        XCTAssertEqual(VoiceOverAnnouncer.speechPriority(for: .low), .low)
+        XCTAssertEqual(VoiceOverAnnouncer.speechPriority(for: .high), .default)
+    }
+
+    /// The phone bundle's stopped reader fixture (Q11). There is no
+    /// file to load. The timer belongs to this reader alone.
+    private func makeReader() -> ReaderViewModel {
+        let defaults = makeSandboxedPreferences("ReaderReplies")
+        let timer = SleepTimerService(userDefaults: defaults, registry: SleepTimerRegistry())
+        let book = Book(title: "Notices", format: .txt, filePath: "/Users/reader/Notices.txt", md5Hash: UUID().uuidString)
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        let settings = SettingsViewModel(initializeServices: false)
+        let reader = ReaderViewModel(
+            book: book, libraryViewModel: library, settingsViewModel: settings, sleepTimer: timer
+        )
+        reader.content = nil
+        reader.isLoading = false
+        return reader
+    }
+
+    /// Exercise all three immediate reader replies in the phone bundle.
+    /// A private timer, no file and a no-op Play keep the test silent.
+    func testReaderAnswersInterruptAndANewPlaceInvalidatesAnOldJump() {
+        let reader = makeReader()
+        let settings = reader.settingsViewModel
+        let original = settings.bookContentMode
+        defer {
+            reader.sleepTimerService.stop()
+            settings.bookContentMode = original
+            reader.close()
+        }
+        var posts: [VoiceOverAnnouncement] = []
+        let model = PhoneReaderModel(
+            currentReader: { reader }, readers: Empty().eraseToAnyPublisher(),
+            playOrPause: {}, play: {},
+            post: { posts.append($0) }, schedule: { _, work in work() }
+        )
+        reader.isLoading = true
+        XCTAssertFalse(model.openSearch())
+        reader.isLoading = false
+        model.showTextTheNextWay()
+        reader.startSleepTimer(duration: .endOfBook)
+        model.restartSleepTimer()
+        XCTAssertEqual(posts.map(\.priority), [.high, .high, .high])
+
+        let stillHere = PhoneAnnouncer.atPlace(of: reader)
+        XCTAssertTrue(stillHere())
+        reader.unlockPrompt = UnlockPromptState()
+        XCTAssertFalse(stillHere(), "The password question already names this book")
+        reader.unlockPrompt = nil
+        XCTAssertTrue(stillHere())
+        reader.pendingMoveGeneration += 1
+        XCTAssertFalse(stillHere())
+    }
+
     /// Each test sends finish notices only to its own waiting farewells.
     private let center = NotificationCenter()
 
@@ -41,6 +103,164 @@ final class PhoneSheetFarewellTests: XCTestCase {
                 UIAccessibility.announcementWasSuccessfulUserInfoKey: successful
             ]
         )
+    }
+
+    /// A quick archive at launch keeps all three attempts through the
+    /// landing. No queued sentence should arrive after a long suspension.
+    func testLandingDoesNotSpendRetriesOrReleaseStaleResults() {
+        var time = ContinuousClock.now
+        var resume: AnnouncementResults.Work?
+        var finish: (@MainActor (Bool) -> Void)?
+        let queue = AnnouncementResults(
+            now: { time }, reports: { true }, playing: { false },
+            wait: { _, done in finish = done; return true },
+            settle: { resume = $0 }
+        )
+        var posts: [String] = []
+        queue.sceneBecameActive()
+        queue.say("Archive finished.", post: { posts.append($0) })
+        queue.say("Sorted.", post: { posts.append($0) })
+        time = time.advanced(by: .milliseconds(2100))
+        resume?()
+        XCTAssertTrue(posts.isEmpty)
+        time = time.advanced(by: .seconds(1))
+        resume?()
+        finish?(false)
+        resume?()
+        XCTAssertEqual(posts, ["Archive finished.", "Archive finished."])
+        time = time.advanced(by: .seconds(3600))
+        finish?(false)
+        resume?()
+        XCTAssertEqual(posts.count, 2)
+    }
+
+    /// Neither a key nor a switch to another app should use a retry.
+    /// The result gets a fresh landing delay when the listener returns.
+    func testInterruptedResultYieldsToNavigationAndReactivation() {
+        var time = ContinuousClock.now
+        var resume: AnnouncementResults.Work?
+        var finish: (@MainActor (Bool) -> Void)?
+        let queue = AnnouncementResults(
+            now: { time }, reports: { true }, playing: { false },
+            wait: { _, done in finish = done; return true },
+            settle: { resume = $0 }
+        )
+        var posts: [String] = []
+        queue.say("Saved.", post: { posts.append($0) })
+        finish?(false)
+        queue.listenerMoved()
+        resume?()
+        XCTAssertEqual(posts.count, 1)
+        queue.sceneResigned()
+        time = time.advanced(by: .seconds(5))
+        resume?()
+        resume = nil
+        queue.sceneBecameActive()
+        XCTAssertEqual(posts.count, 1)
+        time = time.advanced(by: .seconds(4))
+        resume?()
+        XCTAssertEqual(posts, ["Saved.", "Saved."])
+        finish?(true)
+    }
+
+    /// Drive the production observer with a private notification center,
+    /// including an unrelated notice and a duplicate result. A second
+    /// sentence can be interrupted without replaying the first.
+    func testResultsWaitTheirTurnAndRetryOnlyTheUnheardSentence() {
+        var resume: AnnouncementResults.Work?
+        let queue = AnnouncementResults(
+            reports: { true }, playing: { false },
+            wait: { [center] words, done in
+                PhoneAnnouncementWait.run(done, after: words, atMost: 60, notificationCenter: center)
+                return true
+            },
+            settle: { resume = $0 }
+        )
+        let posts = VoiceOverAnnouncer.collectingAnnouncements {
+            queue.say("Saved. Copy kept.")
+            queue.say("Saved. Copy kept.")
+            queue.say("Saved.")
+            queue.say("Moved.")
+            postFinished("Other.", successful: false)
+            XCTAssertNil(resume)
+            postFinished("Saved.")
+            resume?()
+            for _ in 1...3 {
+                resume = nil
+                postFinished("Copy kept.", successful: false)
+                resume?()
+            }
+            postFinished("Moved.")
+            postFinished("Moved.", successful: false)
+            XCTAssertNil(resume)
+        }
+        XCTAssertEqual(posts.map(\.message), ["Saved.", "Copy kept.", "Copy kept.", "Copy kept.", "Moved."])
+        XCTAssertTrue(posts.allSatisfy { $0.priority == .low })
+    }
+
+    /// Moving on invalidates contextual words. Play cancels a pending
+    /// retry and suppresses a delayed result even before its first post.
+    func testResultsRecheckContextAndPlaybackBeforePosting() {
+        var playing = false
+        var current = true
+        var finish: (@MainActor (Bool) -> Void)?
+        var resume: AnnouncementResults.Work?
+        let queue = AnnouncementResults(
+            reports: { true }, playing: { playing },
+            wait: { _, done in finish = done; return true },
+            settle: { resume = $0 }
+        )
+        let posts = VoiceOverAnnouncer.collectingAnnouncements {
+            queue.say("Here.", isCurrent: { current })
+            queue.say("Earlier.", isCurrent: { current })
+            queue.say("Saved.")
+            finish?(false)
+            current = false
+            resume?()
+            finish?(false)
+            playing = true
+            resume?()
+            finish = nil
+            queue.say("One. Two.")
+            XCTAssertNil(finish)
+        }
+        XCTAssertEqual(posts.map(\.message), ["Here.", "Saved."])
+    }
+
+    /// A jump's closing is consumed once. The result survives an
+    /// interruption only while the listener is still at that place.
+    func testClosingJumpStopsRetryingOnceTheReaderMoves() {
+        let previous = PhoneAnnouncer.schedule
+        let original = VoiceOverAnnouncer.results
+        defer {
+            VoiceOverAnnouncer.results = original
+            PhoneAnnouncer.schedule = previous
+        }
+        let reader = makeReader()
+        defer { reader.close() }
+        let current = PhoneAnnouncer.atPlace(of: reader)
+        var finish: (@MainActor (Bool) -> Void)?
+        PhoneAnnouncer.schedule = { _, work in work() }
+        VoiceOverAnnouncer.results = AnnouncementResults(
+            reports: { true }, playing: { false },
+            wait: { _, done in finish = done; return true },
+            settle: { $0() }
+        )
+        let farewell = PhoneSheetFarewell()
+        let words = "Jumped to page 12."
+        let before = VoiceOverAnnouncer.recordedAnnouncements.count
+        farewell.keep([words])
+        farewell.sheetDidClose(whileCurrent: current)
+        farewell.sheetDidClose(whileCurrent: current)
+        let closed = expectation(description: "the closing delay elapsed")
+        closed.assertForOverFulfill = false
+        VoiceOverAnnouncer.afterSheetCloses { closed.fulfill() }
+        wait(for: [closed], timeout: 10)
+        finish?(false)
+        reader.currentCharacterOffset += 1
+        finish?(false)
+        let posts = VoiceOverAnnouncer.recordedAnnouncements.dropFirst(before).filter { $0.message == words }
+        XCTAssertEqual(posts.map(\.priority), [.low, .low])
     }
 
     /// Trimming, stops and the single separating space belong to the posted

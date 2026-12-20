@@ -27,7 +27,9 @@ enum TranscriptPairing: Sendable, Equatable {
     case besideFile(URL)
     /// In the folder the tracks' paths are relative to: each track's path
     /// with .vtt, else .srt, in place of its extension.
-    case inFolder(URL)
+    // Only a whole folder or archive was chosen in its entirety. Never
+    // report unrelated files from a playlist's or cue sheet's parent.
+    case inFolder(URL, reportUnmatched: Bool = false)
 
     /// A transcript file found beside one of a book's tracks.
     struct FoundFile: Equatable, Sendable {
@@ -47,14 +49,32 @@ enum TranscriptPairing: Sendable, Equatable {
         let name: String
     }
 
+    /// An ordinary folder with captions and no tracks contributes the
+    /// captions in Finder order. A track at any depth leaves the folder to
+    /// the audiobook importer. Never take captions out of a book package.
+    /// Run on the import queue with the chosen folder's access still held.
+    static func standaloneBooks(in folder: URL) -> [URL] {
+        guard FileImportService.isFolder(folder), !FileImportService.isTMBPackageFolder(folder),
+              BookFormat.detect(from: folder) == nil else { return [] }
+        let audio = Set(BookFormat.audio.fileExtensions)
+        // One track suffices. Leave the rest of a large audio folder to
+        // its own import, including the sort of its tracks.
+        return (try? AudioBookParser.regularFiles(
+            in: folder, unless: { audio.contains($0.pathExtension.lowercased()) }
+        ) { file in
+            guard TimedTextFormat.cueFileFormat(forExtension: file.pathExtension) != nil else { return false }
+            let path = AudioBookParser.relativeName(of: file, in: folder)
+            return !PackageFileNames.liesInTMBPackage(path)
+                && !path.split(separator: "/").dropLast().contains { $0.lowercased().hasSuffix(".rtfd") }
+        }) ?? []
+    }
+
     // MARK: Transcript Files Chosen With Their Audio
 
     /// `urls`, the items chosen to import, without the WebVTT and SubRip
     /// files among them that an audio file chosen with them finds as its
     /// transcript (`besideFile`): the audio's import attaches such a file
-    /// itself, so it is no book of its own, and importing it as one would
-    /// only refuse it as an unsupported format while the audio's book is
-    /// made with it. A transcript file chosen without its audio, or whose
+    /// itself, so it is no book of its own. A transcript file chosen without its audio, or whose
     /// audio is not among the items, or one the audio does not find (a .srt
     /// beside the audio's .vtt), stays in the list. The order of the rest is
     /// kept. It looks at the file system, a few times for each audio file
@@ -66,6 +86,43 @@ enum TranscriptPairing: Sendable, Equatable {
                 guard BookFormat.detect(from: url) == .audio else { return nil }
                 return TranscriptPairing.besideFile(url).foundFile(forTrack: url.lastPathComponent)?.url
             })
+    }
+
+    /// The files picked or found in an archive, minus the captions that
+    /// belong to audio. A caption opened by itself is always a book, even
+    /// when audio happens to be on disk. Only tracks in this selection and
+    /// in the same folder count. Preserve order for the import queue.
+    static func bookSources(_ urls: [URL]) -> (books: [URL], unmatched: [URL]) {
+        let remaining = droppingTranscriptsChosenWithTheirAudio(urls)
+        guard remaining.contains(where: { TimedTextFormat.cueFileFormat(forExtension: $0.pathExtension) != nil })
+        else { return (remaining, []) }
+        let audio = Set(BookFormat.audio.fileExtensions)
+        let parents = Set(remaining.filter { audio.contains($0.pathExtension.lowercased()) }
+            .map { $0.deletingLastPathComponent().standardizedFileURL.path })
+        var unmatched: [URL] = []
+        let books = remaining.filter { url in
+            guard TimedTextFormat.cueFileFormat(forExtension: url.pathExtension) != nil,
+                  parents.contains(url.deletingLastPathComponent().standardizedFileURL.path) else { return true }
+            unmatched.append(url)
+            return false
+        }
+        return (books, unmatched)
+    }
+
+    /// A caption of another name in a folder of tracks is reported once.
+    /// Ignore alternate extensions of a matching file (WebVTT wins as before).
+    private func unmatchedNames(beside found: [FoundFile]) -> [String] {
+        guard case .inFolder(let folder, true) = self else { return [] }
+        let paired = Set(found.map { CompanionFiles.caseFolded(($0.name as NSString).deletingPathExtension) })
+        let files = try? AudioBookParser.regularFiles(in: folder) {
+            TimedTextFormat.cueFileFormat(forExtension: $0.pathExtension) != nil
+        }
+        return (files ?? []).compactMap { file in
+            let name = AudioBookParser.relativeName(of: file, in: folder)
+            guard !PackageFileNames.liesInTMBPackage(name),
+                  !paired.contains(CompanionFiles.caseFolded((name as NSString).deletingPathExtension)) else { return nil }
+            return name
+        }
     }
 
     // MARK: Finding a Track's Transcript File
@@ -112,7 +169,7 @@ enum TranscriptPairing: Sendable, Equatable {
         switch self {
         case .besideFile(let source):
             return source.deletingPathExtension()
-        case .inFolder(let folder):
+        case .inFolder(let folder, _):
             guard !path.isEmpty, !path.hasPrefix("/"), !path.split(separator: "/").contains("..") else { return nil }
             return folder.appendingPathComponent(path).deletingPathExtension()
         }
@@ -181,15 +238,29 @@ enum TranscriptPairing: Sendable, Equatable {
             TranscriptionPlan.audioFileLocations(of: staged, index: index)
                 .compactMap { pairing.foundFile(forTrack: $0.path) }
         )
-        guard !found.isEmpty else { return nil }
-        let setAside = attaching(found, to: staged, index: index).compactMap(\.asSetAside)
+        let unmatched = pairing.unmatchedNames(beside: found)
+        let setAside = found.isEmpty ? [] : attaching(found, to: staged, index: index).compactMap(\.asSetAside)
         for (file, refusal) in setAside {
             DiagnosticLog.event(
                 .import,
                 "TRANSCRIPT_FOUND_AT_IMPORT_REFUSED: \(staged.title): \(file.name): \(refusal.logReason)"
             )
         }
-        return notice(forSetAside: setAside.map { (fileName: $0.file.name, reason: $0.refusal.reason) })
+        return FileImportService.joinedNotices(
+            notice(forSetAside: setAside.map { (fileName: $0.file.name, reason: $0.refusal.reason) }),
+            unmatchedNotice(unmatched)
+        )
+    }
+
+    /// Use the same device-specific directions as a transcript set aside
+    /// on replacement. For several files the notice points to the debug log.
+    static func unmatchedNotice(_ names: [String]) -> String? {
+        guard !names.isEmpty else { return nil }
+        for name in names {
+            DiagnosticLog.event(.import, "TRANSCRIPT_FOUND_AT_IMPORT_REFUSED: \(name): No matching track selected")
+        }
+        let advice = TranscriptionWording.howToAttach()
+        return notice(forSetAside: names.map { (fileName: $0, reason: advice) })
     }
 
     /// `files`, the transcript files found beside a book's tracks in the
@@ -406,11 +477,15 @@ extension TranscriptionWording {
             // Translators: Notice after an import: the transcript files beside each track's audio were not attached. %@ is the reason, a sentence.
             return InterfaceText.line("transcription.broughtTranscriptNotUsed.attached", "The transcript files beside the audio weren't attached: \(reason)")
         }
-        let howToAttach = isPhone
+        return SentenceWording.joined([transcriptNotAttached(fileName: fileName, reason: reason), howToAttach(isPhone: isPhone)])
+    }
+
+    /// Where to attach an unused caption on this device.
+    static func howToAttach(isPhone: Bool = ThisDevice.isPhone) -> String {
+        isPhone
             // Translators: Last sentence of a notice after an import on the iPhone, saying how to attach the transcript file by hand. %@ is the name of the Attach Transcript command, which is in Book Actions, a button of the iPhone's reader: keep that name the same as the button's.
             ? InterfaceText.line("transcription.broughtTranscriptNotUsed.phone", "To use it, open the book and choose \(attachCommandTitle) in Book Actions.")
             // Translators: Last sentence of a notice after an import, saying how to attach the transcript file by hand. %@ is the name of the Attach Transcript command in the Book menu.
             : InterfaceText.line("transcription.broughtTranscriptNotUsed.choose", "To use it, open the book and choose \(attachCommandTitle) from the Book menu.")
-        return SentenceWording.joined([transcriptNotAttached(fileName: fileName, reason: reason), howToAttach])
     }
 }

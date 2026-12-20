@@ -34,6 +34,77 @@ final class PhoneBookTextEditingTests: XCTestCase {
         var words: [String] = []
     }
 
+    /// Put Back is an ordinary committed edit. It cannot displace an
+    /// editor, drops no current edit and rolls an invalid save back.
+    func testPutBackKeepsTheCurrentEditAndRefusesAnEmptyText() async throws {
+        let fixture = try makeFixture("Put Back")
+        let book = fixture.book
+        let package = book.tmbDirectory
+        let editor = try await open(fixture)
+        let original = editor.text
+        let url = MarkdownCacheService.cacheURL(for: book)
+        _ = try XCTUnwrap(BookTextEditSessions.keepCopy(of: url, bytes: Data(original.utf8)))
+        let copy = try XCTUnwrap(PhoneKeptCopy.list(in: package).first)
+        let current = original + "\nAnother paragraph.\n"
+        let saved = await editor.save(current)
+        XCTAssertEqual(saved, .saved(announcement: BookTextEditWording.updated))
+        let blocked = await fixture.editing.putBack(copy, for: book, in: fixture.world.library)
+        guard case .refused = blocked else { return XCTFail("Took over the editor") }
+        await editor.close()
+        let result = await fixture.editing.putBack(copy, for: book, in: fixture.world.library)
+        XCTAssertEqual(result, .saved(announcement: BookTextEditWording.updated))
+        XCTAssertEqual(try contentMarkdown(of: book), original)
+        XCTAssertEqual(fixture.world.library.bookByID(book.id)?.editedText?.cacheDigest, try FileImportService.md5Hash(of: url))
+        let copies = try PhoneKeptCopy.list(in: package)
+        XCTAssertTrue(try copies.contains { try $0.text(in: package) == current })
+        let blank = try XCTUnwrap(BookTextEditSessions.keepCopy(of: url, bytes: Data("   ".utf8)))
+        let bad = try XCTUnwrap(PhoneKeptCopy.list(in: package).first { $0.id.path == blank.path })
+        let refused = await fixture.editing.putBack(bad, for: book, in: fixture.world.library)
+        guard case .refused = refused else { return XCTFail("Accepted an empty text") }
+        XCTAssertEqual(try contentMarkdown(of: book), original)
+        XCTAssertFalse(fixture.sessions.isEditing(book.id))
+    }
+
+    /// Replacing transcript words must use the transcript editor. Leave an
+    /// audio edit alone, preserve timing, and roll back a chapter mismatch.
+    func testPutBackTranscriptWaitsForAudioEditingAndRejectsChangedChapters() async throws {
+        let world = try makeIntegrationWorld("Put Back Transcript")
+        let book = try world.makeSilentAudioBook(title: "Minutes", trackDurations: [3, 2])
+        let transcript = try TranscriptFixtures.transcript(of: book, sentences: TranscriptionUIScripts.twoTracks)
+        try TranscriptStore.install(transcript, for: book)
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let original = try contentMarkdown(of: book)
+        let edited = original.replacingOccurrences(of: "on the pier", with: "on the jetty")
+        XCTAssertNotEqual(edited, original)
+        let editing = PhoneBookTextEditing()
+        world.library.textEditSessions = BookTextEditSessions()
+        _ = try XCTUnwrap(BookTextEditSessions.keepCopy(of: cache, bytes: Data(edited.utf8)))
+        let copy = try XCTUnwrap(PhoneKeptCopy.list(in: book.tmbDirectory).first { $0.kind == .text })
+
+        world.library.audioEditActivity.beginUse(of: book.id)
+        let blocked = await editing.putBack(copy, for: book, in: world.library)
+        world.library.audioEditActivity.endUse(of: book.id)
+        guard case .refused = blocked else { return XCTFail("Changed text during an audio edit") }
+        XCTAssertEqual(try contentMarkdown(of: book), original)
+        let restored = await editing.putBack(copy, for: book, in: world.library)
+        XCTAssertEqual(restored, .saved(announcement: BookTextEditWording.updated))
+        guard case .found(let taken) = TranscriptStore.read(from: book.tmbDirectory) else {
+            return XCTFail("Lost the transcript")
+        }
+        XCTAssertEqual(taken.files.first?.sentences.last?.text, "Rope coils dry on the jetty.")
+        XCTAssertEqual(taken.files.first?.sentences.last?.startMilliseconds, 1_500)
+        let merged = edited.replacingOccurrences(of: MarkdownCacheService.chapterMarker(title: "02") + "\n", with: "")
+        XCTAssertNotEqual(merged, edited)
+        let invalid = try XCTUnwrap(BookTextEditSessions.keepCopy(of: cache, bytes: Data(merged.utf8)))
+        let bad = try XCTUnwrap(PhoneKeptCopy.list(in: book.tmbDirectory).first { $0.id.path == invalid.path })
+        let refused = await editing.putBack(bad, for: book, in: world.library)
+        guard case .refused = refused else { return XCTFail("Changed the chapter count") }
+        XCTAssertEqual(try contentMarkdown(of: book), edited)
+        XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .found(taken))
+        let copies = try PhoneKeptCopy.list(in: book.tmbDirectory).filter { $0.kind == .text }
+        XCTAssertEqual(try copies.filter { try $0.text(in: book.tmbDirectory) == original }.count, 1)
+    }
+
     /// A text book imported from `markdown`, and an Edit Text… for it.
     private func makeFixture(_ label: String, markdown: String = PhoneBookTextEditingTests.twoChapters) throws -> Fixture {
         let world = try makeIntegrationWorld(label)

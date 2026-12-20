@@ -15,6 +15,75 @@ final class MagicTapWindow: UIWindow {
     /// delegate sets this as it makes the window.
     var session: PhoneSession?
 
+    let shortcutHosts = NSHashTable<PhoneShortcutHost>.weakObjects()
+
+    /// Pushed screens and screens under sheets cannot answer.
+    private var shortcutHost: PhoneShortcutHost? {
+        shortcutHosts.allObjects.first { $0.acceptsKeys }
+    }
+
+    /// Both the recorder and the active screen consume a physical down at
+    /// most once. Only keys that UIKit passes up the chain reach this point.
+    private var strokes = PhoneKeyPresses()
+
+    /// The same gate protects the recorder even if a sheet opens mid-press.
+    func permits(_ press: UIPress, onProtected: () -> Void = {}) -> Bool {
+        guard let key = press.key, press.phase == .began else { return false }
+        return strokes.take(key.keyCode, flags: key.modifierFlags, at: press.timestamp, onProtected: onProtected)
+    }
+
+    /// No second UIKeyCommand selector can repeat a held key, lose the
+    /// original modifiers, or reinterpret a cached command on a new screen.
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let remaining = presses.filter { press in
+            guard let key = press.key, permits(press), let host = shortcutHost else { return true }
+            if let binding = KeyBinding.phoneKey(key),
+               host.press(binding, at: press.timestamp) { return false }
+            guard key.modifierFlags.intersection([.command, .control]).isEmpty,
+                  key.characters != " ", LibraryTitleTyping.isTyping(key.characters, modifiers: []),
+                  let type = host.shortcuts?.typeTitle else { return true }
+            return !type(key.characters)
+        }
+        if !remaining.isEmpty { super.pressesBegan(remaining, with: event) }
+    }
+
+    /// A lost key-up must not disable that key on return from another app.
+    override func resignKey() {
+        strokes = PhoneKeyPresses()
+        VoiceOverLanding.shared.listenerActed()
+        super.resignKey()
+    }
+
+    /// Let a feed alert wait for an interaction to end. Forward every
+    /// event to UIKit unchanged, including system accessibility gestures.
+    override func sendEvent(_ event: UIEvent) {
+        // Cancel before delivery. The same event may start a new arrival, which its release
+        // must leave alone. VoiceOver may consume a gesture without sending UIKit a touch.
+        if event.type == .scroll {
+            VoiceOverLanding.shared.listenerActed()
+        } else if event.type == .touches {
+            if event.allTouches?.contains(where: { $0.phase == .began }) == true {
+                VoiceOverLanding.shared.listenerActed()
+            }
+            let down = event.allTouches?.contains { $0.phase != .ended && $0.phase != .cancelled } ?? false
+            PhoneFeedsHub.shared.listenerMoved(fingersDown: down)
+        } else if event.type == .presses {
+            // Observe releases even when the first responder changed or
+            // the system consumed a VoiceOver modifier before dispatch.
+            if let event = event as? UIPressesEvent {
+                if event.allPresses.contains(where: { $0.phase == .began }) {
+                    VoiceOverLanding.shared.listenerActed()
+                }
+                for press in event.allPresses {
+                    guard let key = press.key else { continue }
+                    strokes.observe(key.keyCode, phase: press.phase, flags: key.modifierFlags, at: press.timestamp)
+                }
+            }
+            PhoneFeedsHub.shared.listenerMoved()
+        }
+        super.sendEvent(event)
+    }
+
     /// Makes the window follow the interface language (FR39): now, and after every switch of it.
     ///
     /// The scene delegate calls it as it makes the window. The window's own settings are what UIKit's bars read and what
@@ -83,5 +152,50 @@ final class MagicTapWindow: UIWindow {
         }
         // The words first, then the book, as the Sleep Timer sheet starts it.
         PhoneSheetFarewell.say([words], thenRun: { model.playScreenBookUnlessUnderWay() })
+    }
+}
+
+/// Keep hardware identity through modifier changes. A VoiceOver chord can
+/// release one modifier before the other, or deliver its letter just after
+/// both releases. Give that trailing event a short grace period.
+struct PhoneKeyPresses {
+    private var held = Set<UIKeyboardHIDUsage>()
+    private var taken = Set<UIKeyboardHIDUsage>()
+    private var protectedUntil: TimeInterval = -.infinity
+
+    /// Recognize both VoiceOver modifiers even when UIKit reports no flags
+    /// on the letter. A plain Control or Option remains usable by itself.
+    private var voiceOverChord: Bool {
+        held.contains(.keyboardCapsLock) ||
+            (!held.isDisjoint(with: [.keyboardLeftControl, .keyboardRightControl]) &&
+             !held.isDisjoint(with: [.keyboardLeftAlt, .keyboardRightAlt]))
+    }
+
+    /// Watch each event without intercepting it from UIKit.
+    mutating func observe(_ code: UIKeyboardHIDUsage, phase: UIPress.Phase, flags: UIKeyModifierFlags, at time: TimeInterval) {
+        let wasChord = voiceOverChord
+        switch phase {
+        case .began: held.insert(code)
+        case .ended, .cancelled:
+            held.remove(code)
+            taken.remove(code)
+        default: return
+        }
+        if wasChord || voiceOverChord || flags.contains([.control, .alternate]) || flags.contains(.alphaShift) {
+            protectedUntil = time + 0.15
+        }
+    }
+
+    /// A blocked down also counts until release, so a repeat cannot escape
+    /// a modifier or turn a recording into a double press.
+    mutating func take(_ code: UIKeyboardHIDUsage, flags: UIKeyModifierFlags, at time: TimeInterval,
+                       onProtected: () -> Void = {}) -> Bool {
+        guard taken.insert(code).inserted else { return false }
+        guard !voiceOverChord && time > protectedUntil && !flags.contains(.alphaShift)
+                && !flags.contains([.control, .alternate]) else {
+            onProtected()
+            return false
+        }
+        return true
     }
 }

@@ -48,6 +48,10 @@ package enum PhoneImportRefusal: LogDescribing, Equatable, Sendable {
     /// folder, and the phone is given the file chosen and nothing beside it,
     /// so the book's folder is chosen with Import Folder… instead (FR79).
     case indexFile
+    /// A picked playlist or CUE sheet needs files missing from this selection.
+    case missingTracks(count: Int, first: String)
+    /// A WavPack correction file carries no playable book on its own.
+    case correctionFile
 
     /// The refusal in English for the debug log (FR34).
     package var logDescription: String {
@@ -55,6 +59,8 @@ package enum PhoneImportRefusal: LogDescribing, Equatable, Sendable {
         case .undecodedSound: return "Its sound is in a codec TextMouth on iPhone does not decode." // l10n: no (debug log)
         case .wordOlderThanSix: return "It is a Word document older than Word 6, which TextMouth on iPhone does not read." // l10n: no (debug log)
         case let .macBrailleTable(table): return "It needs a Mac's braille table “\(table)”, which the iPhone does not have." // l10n: no (debug log)
+        case let .missingTracks(count, _): return "Missing audio files: \(count)." // l10n: no (debug log)
+        case .correctionFile: return "A correction file needs its WavPack file." // l10n: no (debug log)
         case .indexFile: return "It is the index file of a book kept unpacked, not the book's folder." // l10n: no (debug log)
         }
     }

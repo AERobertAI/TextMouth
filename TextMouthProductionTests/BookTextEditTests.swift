@@ -1376,6 +1376,30 @@ final class BookTextEditTests: XCTestCase {
 
     // MARK: - An Open Reader Follows an Edit (T06's branch E)
 
+    /// Put Back must wait for the same place snapshot as a manual edit.
+    /// Delay that queue so a write on an independent queue can overtake it.
+    func testPutBackMovesAnOpenReadersPlacesEvenWhenTheSnapshotQueueIsBusy() async throws {
+        let world = try makeIntegrationWorld("Put Back Places")
+        let book = try world.importBook(from: writeSource(named: "Pilot Rota.md", Self.twoChapters))
+        try savePlaces(landmarks(in: Self.twoChapters), on: book, in: world)
+        let after = try landmarks(in: Self.paragraphAdded)
+        let current = try XCTUnwrap(world.library.bookByID(book.id))
+        let reader = world.openReader(for: current)
+        await waitForReaderToLoadYielding(reader)
+        let cache = MarkdownCacheService.cacheURL(for: current)
+        _ = try XCTUnwrap(BookTextEditSessions.keepCopy(of: cache, bytes: Data(Self.paragraphAdded.utf8)))
+        let copy = try XCTUnwrap(PhoneKeptCopy.list(in: current.tmbDirectory).first)
+        let editing = PhoneBookTextEditing(preferences: makeSandboxedPreferences("Put Back Places"))
+        world.library.textEditSessions = BookTextEditSessions()
+        world.library.textEditSessions.queue.async { Thread.sleep(forTimeInterval: 0.5) }
+
+        let outcome = await editing.putBack(copy, for: current, in: world.library)
+
+        XCTAssertEqual(outcome, .saved(announcement: BookTextEditWording.updated))
+        try assertReaderFollowed(reader, to: after, book: current, in: world)
+        XCTAssertEqual(cursor(of: reader), after.reading)
+    }
+
     /// A reader open and paused at its book's saved place follows an edit
     /// that puts a paragraph before every place: its cursor stands at its
     /// words in the edited text, its bookmark list and its skipped heading

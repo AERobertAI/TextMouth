@@ -156,6 +156,74 @@ func runOrphanAdoptionTests() {
         try assertEqual(library.books.count, 1, "Library still has 1 book")
     }
 
+    // A folder edit cut off between its packages' moves and the index's save
+    // leaves rows that name the old folder.
+    test("A row whose package is in another folder follows it there") {
+        let libraryDir = createTempLibrary()
+        defer { try? fm.removeItem(at: libraryDir.deletingLastPathComponent()) }
+
+        // One book was moved from a folder, the other from the library's top.
+        let rows = ["Old Shelf", ""].enumerated().map { number, oldFolder -> Book in
+            let name = "Moved_\(number)-Author-12345.tmb"
+            let id = UUID()
+            _ = createOrphanTMB(
+                in: libraryDir, folderPath: "New Shelf/Inner", tmbName: name,
+                title: "Moved \(number)", author: "Author", md5Hash: "moved\(number)", bookID: id
+            )
+            return Book(
+                id: id, title: "Title in the Library \(number)", author: "Author", format: .epub,
+                filePath: "/gone/Moved \(number).epub", md5Hash: "moved\(number)",
+                folderPath: oldFolder, tmbDirectoryName: name
+            )
+        }
+        var library = Library(books: rows)
+
+        try assertEqual(FileImportService.adoptOrphanedTMBPackages(library: &library, libraryDirectory: libraryDir), 2)
+
+        try assertEqual(library.books.map(\.id), rows.map(\.id), "No row was added or lost")
+        try assertEqual(library.books.map(\.folderPath), ["New Shelf/Inner", "New Shelf/Inner"])
+        try assertEqual(library.books.map(\.title), rows.map(\.title), "The rest of each row stays")
+        for book in library.books {
+            try assertTrue(fm.fileExists(atPath: book.filePath), "The row names the book's file")
+        }
+        try assertEqual(
+            FileImportService.adoptOrphanedTMBPackages(library: &library, libraryDirectory: libraryDir), 0,
+            "A second walk finds every package where its row says"
+        )
+    }
+
+    test("A row keeps its folder while its own package is there, and follows no other book's") {
+        let libraryDir = createTempLibrary()
+        defer { try? fm.removeItem(at: libraryDir.deletingLastPathComponent()) }
+
+        // A folder copied in Finder holds a second package of the same book.
+        let copied = UUID()
+        for folder in ["Shelf", "Shelf copy"] {
+            _ = createOrphanTMB(
+                in: libraryDir, folderPath: folder, tmbName: "Copied-Author-1.tmb",
+                title: "Copied", author: "Author", md5Hash: "copied", bookID: copied
+            )
+        }
+        // This row's package is gone, and the one of its name holds another
+        // book with the same content.
+        _ = createOrphanTMB(
+            in: libraryDir, folderPath: "Shelf copy", tmbName: "Gone-Author-2.tmb",
+            title: "Gone", author: "Author", md5Hash: "gone"
+        )
+        let rows = [
+            Book(id: copied, title: "Copied", format: .epub, filePath: "/kept/Copied.epub", md5Hash: "copied",
+                 folderPath: "Shelf", tmbDirectoryName: "Copied-Author-1.tmb"),
+            Book(title: "Gone", format: .epub, filePath: "/gone/Gone.epub", md5Hash: "gone",
+                 folderPath: "Shelf", tmbDirectoryName: "Gone-Author-2.tmb"),
+        ]
+        var library = Library(books: rows)
+
+        try assertEqual(FileImportService.adoptOrphanedTMBPackages(library: &library, libraryDirectory: libraryDir), 0)
+
+        try assertEqual(library.books.map(\.folderPath), ["Shelf", "Shelf"])
+        try assertEqual(library.books.map(\.filePath), rows.map(\.filePath))
+    }
+
     test("Adopts orphan in subfolder with correct folderPath") {
         let libraryDir = createTempLibrary()
         defer { try? fm.removeItem(at: libraryDir.deletingLastPathComponent()) }

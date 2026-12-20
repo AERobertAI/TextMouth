@@ -25,8 +25,14 @@ So every file-level check reads a placeholder as a book not downloaded, and the 
 A pointer is read only while sync is on (R1): `SyncActivity.isOn` is readable from any thread.
 After each sync the host records its placeholders as In Cloud (`LibraryViewModel.syncDidApply`), since the cloud refresher runs only while a Mac Library window is open.
 
+## Copies that stay on one device
+<!-- id: sync-kept-files; keys: Kept Copies, old manifests; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift -->
+
+`StoreBackup` excludes files matching `PackageFileNames.isKeptCopy`.
+`StoreFetch` filters both pointers and manifests so a full download from an older backup cannot install another device's kept files.
+
 ## Blobs, backup, and fetch
-<!-- id: library-sync-blobs; keys: SHA-256, content-addressed, manifest, StoreBackup, StoreFetch, budget, staging, backup order; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Parsers/FileDigest.swift -->
+<!-- id: library-sync-blobs; keys: SHA-256, content-addressed, manifest, StoreBackup, StoreFetch, budget, staging, backup order; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Parsers/FileDigest.swift, TextMouth/Services/Sync/SyncCenter.swift -->
 
 A book's files are copied into `Books/<book id>/` as blobs named by their SHA-256 (`StoreBackup.back(up:)`):
 - each file is cloned into the device's `Staging/` first and hashed there, so the digest is of exactly the bytes copied, even if the book changes meanwhile;
@@ -41,7 +47,7 @@ A book's files are copied into `Books/<book id>/` as blobs named by their SHA-25
 Which books go when, in `SyncCenter.backUpBooks`:
 - text books first, then smaller first, ties by ID, so the order is the same every run;
 - `StoreBackupBudget` limits what is copied but not yet evicted to 2 GB, or the free space less 1 GB when that is smaller; a book over the budget waits unless nothing is held, and then goes alone;
-- the book's `content` register is recorded only once its copy has uploaded, so another device never sees a row whose files aren't there;
+- the book's `content` waits for the drive to report the upload complete, unless the drive reports no upload state.
 - a book backed up before is looked at again (`StoreBackup.look(at:)`, below), so its changes go up too;
 - a book that can't be backed up is passed by for the launch, with a `SYNC_BACKUP` line.
 
@@ -52,11 +58,20 @@ Which books go when, in `SyncCenter.backUpBooks`:
 - each file is written at its manifest path, and the host sets the row's `filePath` (`syncDidFetch`); the device's own record is kept;
 - on the iPhone the package is left out of iCloud Backup.
 
+### A local edit during a download
+<!-- id: store-interrupted-download; keys: kept download, pointer, digest; src: TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreBookStorage.swift -->
+
+`StoreFetch` retains the previous digest until installation.
+Matching an older blob in the store alone cannot prove that a file is safe to overwrite.
+An ambiguous match is copied and both digests checked before replacement.
+A local change can remain in place for backup.
+Installation checks ownership again and cannot recreate a package removed during the fetch.
+
 ## A book's changed files
 <!-- id: library-sync-changed-content; keys: B37, StoreBackup.travels, StoreUpdatePlan, StoreFetch.update, SyncContentUpdate, heldContents, StoreBackupLook, carryPointer; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Services/DuplicateReplacement.swift -->
 
 After a book's first copy its package can change, and the change travels as the book's next version.
-`StoreBackup.travels(_:)` says which files count: every file but `bookInfo.json` (the device's own record) and the text each device reads for itself (`isDerivedText`: `content.md`, the copies Edit Text keeps, the content index).
+`StoreBackup.travels(_:)` excludes kept copies as well as `bookInfo.json` (the device's own record) and the text each device reads for itself (`isDerivedText`: `content.md`, the copies Edit Text keeps, the content index).
 So the book's own files, `descriptions.json`, and a transcript travel; a text cache or a record change alone makes no version, and Redo Text Extraction uploads nothing.
 A text book's Edit Text edit travels as `.editedText.json`, which `EditedTextTravel` writes from the device's content.md and reads back into it (FU26).
 A book reloaded from the web on a schedule backs up and takes no files (`Book.staysOffSyncBackup`, FR69).
@@ -66,7 +81,6 @@ Backing up (`SyncCenter.scanBooksForBackup`):
 - a book in use (`isBookBusyForSync`: open, edited, exported, transcribed, fetched) is looked at once it is free;
 - `back(up:)` hashes only a file the pointer doesn't vouch for, and when no traveling file differs it names the pointer's manifest and uploads nothing;
 - the pointer keeps naming the version the device holds until the new copy is recorded (`markUploaded`), with the times as they were before the copy, so an edit made during the upload is found next time;
-- `SyncEngine.recordContent(_:for:replacing:)` records the next version only while the registers' winner is still the manifest it was made from, and otherwise records nothing: the next apply takes the other device's version first;
 - Replace Existing carries the pointer into the new package (`StoreFetch.carryPointer`, only while sync is on), so its copy is that book's next version.
 
 The baseline and the registers part ways here.
@@ -83,7 +97,21 @@ Taking it (`SyncCenter.updateContents`, `StoreFetch.update`, `StoreUpdatePlan.ma
 
 When two devices record versions before either sees the other's, the registers keep the later one whole (`SyncRegisters.merge`); the earlier one's blobs stay in the folder, named by no register.
 `.holdsAnotherVersion` is a package an older TextMouth left: it merged another device's record without the files, so the package holds an older version than the one recorded, which is taken first and never uploaded.
-A first copy of a package holding this store's pointer, as a restored library has, is recorded as old as it is (`recordContent(_:for:joining:)`), so any version another device recorded wins over it.
+
+### Dating an upload
+<!-- id: library-sync-upload-stamps; keys: B136, beginBackup, AwaitingBook, finishUpload, recordContent, joiningStamp; src: TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/SyncEngine.swift -->
+
+`SyncEngine.beginBackup` reserves one stamp before the scan.
+Each `AwaitingBook` keeps it through copying and waiting for iCloud Drive.
+A first copy whose pointer already names this store and book uses the joining stamp so a restored copy loses to a newer version.
+
+At completion `finishUpload` checks that the engine is still current and the library still has the book.
+In one actor turn `recordContent` rejects a different device's scan or a null `presence` and checks the content.
+A first copy needs an empty content register.
+A replacement needs its old manifest in both the winning register and the baseline.
+
+Except for the joining copy, the entry takes the scan stamp even if the upload finishes days later.
+A [removal](library-sync.md#book-removal-receipts) with a later stamp wins even when its change file arrives last.
 
 ## SyncFolderIO and each platform's folder access
 <!-- id: library-sync-folder-access; keys: SyncFolderAccess, PlainSyncFolderAccess, PhoneSyncFolderAccess, NSFileCoordinator, bookmark, security scope, staged write; src: TextMouth/Services/Sync/SyncFolderIO.swift, TextMouth/Services/Sync/PlainSyncFolderAccess.swift, TextMouth/Platform/iOS/Services/PhoneSyncFolderAccess.swift, TextMouth/Services/Sync/SyncSeams.swift -->
@@ -113,6 +141,10 @@ The folder panel and the Files picker are each platform's own interface (`SyncSe
 - The network back: a satisfied path after one that wasn't, held 30 seconds, at most once in five minutes.
 - Sync Now, and on the iPhone each activation after the first (`PhoneSyncLifeCycle`).
 - The iPhone to the background, and the Mac quitting: record and copy only, bounded at 20 and 2 seconds, reading nothing and applying nothing.
+
+A refusal to start schedules another attempt after a minute (`SyncTiming.afterRefusal`).
+`libraryWasReadAgain` requests a run after index recovery and renews the launch hold.
+`applyAgain` carries an interrupted application into the next run.
 
 One run at a time: a moment during a run is folded (`SyncCenter.folded`) into the one run that follows it.
 A run records, renews a stale bookmark, opens the folder, reads `store.json` (expecting this store), copies the outbox, reads the upload states, reads other devices' files, merges, applies, saves, and lets the backup go on.
@@ -187,7 +219,9 @@ Each rule has a test in the branch that first needed it.
 - R6, a local library and an iCloud Drive folder: `SyncCenter.requireLocalLibrary` and `requireICloudDrive` refuse otherwise, and `SyncSettingsModel.refusal` says so before anything is made.
   Both judge with `SyncCenterEnvironment.liveLocate` (a folder under `Library/Mobile Documents/` is iCloud Drive by its path, else the file system's word), on the Mac and the iPhone, never through `CloudServices.itemStatus`, which stays the placeholder on an iPhone (B40).
 - R7, a removal crosses only when a person made it in a running TextMouth:
-  `SyncLaunchHold` puts back a book, folder, or feed missing at launch unless its package holds a removal marker.
-  `massRemovalLimit` holds a mass removal until Sync Now confirms it, counting books and feeds each against their own number.
+  `SyncLaunchHold` holds absences at launch or an index reread, checking feeds separately once available.
+  After the first apply, the baseline forgets rows still missing except for [books awaiting confirmation](library-sync.md#holding-a-large-removal).
+  A missing book alone never authorizes removal, even after launch.
+  Both apps require a [local receipt](library-sync.md#book-removal-receipts).
 - R8, iCloud decides: TextMouth never forces an upload, and asks for a download only of the file it is about to read; it reads upload states at moments and during a fetch.
 - R9, everything spoken: every state, refusal, and result is a `SyncWording` line, pinned by `SyncWordingTests`, and translated into every interface language before its branch merges.

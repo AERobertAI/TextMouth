@@ -28,3 +28,100 @@ extension View {
         #endif
     }
 }
+
+/// The stored identity and localized words for one selectable item.
+/// Command lists can also give a hint or dim an unavailable item.
+struct LabeledChoice<ID: Hashable>: Identifiable {
+    /// What the choice stands for, handed back when it is chosen.
+    let id: ID
+    /// The words shown and spoken.
+    let label: String
+    /// What choosing it does, when its label doesn't say. Never names a
+    /// gesture.
+    var hint: String?
+    /// False for a choice that can't be made now, as Sort Descending is in
+    /// Manual Order: it stays in the list, dimmed, so nothing moves.
+    var isEnabled: Bool
+
+    /// Makes a choice, enabled and with no hint unless it says otherwise.
+    init(id: ID, label: String, hint: String? = nil, isEnabled: Bool = true) {
+        self.id = id
+        self.label = label
+        self.hint = hint
+        self.isEnabled = isEnabled
+    }
+}
+
+/// One list and one binding for both controls. Keep the Mac's style, hint,
+/// keyboard shortcuts and focus modifiers at each call site. On the phone
+/// only the button opens a sheet, even when the list is in another sheet.
+struct ChoicePicker<Value: Hashable>: View {
+    let label: String
+    let selection: Binding<Value>
+    private let name: (Value) -> String
+    private let options: (Value) -> [LabeledChoice<Value>]
+
+    /// The Mac's picker needs every item. On iPhone only an open sheet does.
+    var choices: [LabeledChoice<Value>] { options(selection.wrappedValue) }
+
+    /// A condition speaks its whole test while showing just the kind.
+    let spokenValue: String?
+
+    /// A re-read must wait until the list is gone to present its question.
+    private var asksForConfirmation = false
+
+    /// A list with explicit identities, including the Library Root's nil ID.
+    init(_ label: String, selection: Binding<Value>, choices: [LabeledChoice<Value>], spokenValue: String? = nil) {
+        self.label = label
+        self.selection = selection
+        name = { id in choices.first { $0.id == id }?.label ?? "" }
+        options = { _ in choices }
+        self.spokenValue = spokenValue
+    }
+
+    /// Large lists can look up a single name without making all the rows.
+    init(
+        _ label: String, selection: Binding<Value>, name: @escaping (Value) -> String,
+        options: @escaping (Value) -> [LabeledChoice<Value>]
+    ) {
+        self.label = label
+        self.selection = selection
+        self.name = name
+        self.options = options
+        spokenValue = nil
+    }
+
+    /// Most menus list an enum's cases in their declared order.
+    init(
+        _ label: String, selection: Binding<Value>, values: [Value],
+        asksForConfirmation: Bool = false, named name: (Value) -> String
+    ) {
+        self.init(label, selection: selection, choices: values.map { LabeledChoice(id: $0, label: name($0)) })
+        self.asksForConfirmation = asksForConfirmation
+    }
+
+    #if os(iOS)
+    /// An optional value of nil can be a real selection, unlike no selection.
+    var phoneRow: PhoneChoiceRow<Value> {
+        let selected = selection.wrappedValue
+        return PhoneChoiceRow(
+            title: label, value: name(selected), choices: { options(selected) },
+            selected: .some(selected), spokenValue: spokenValue,
+            waitsForDismissal: asksForConfirmation
+        ) { selection.wrappedValue = $0 }
+    }
+    #endif
+
+    /// Only the phone presents a separate list.
+    var body: some View {
+        #if os(iOS)
+        phoneRow
+        #else
+        Picker(label, selection: selection) {
+            ForEach(choices) { choice in
+                Text(choice.label).tag(choice.id)
+            }
+        }
+        #endif
+    }
+}

@@ -167,6 +167,13 @@ final class PhoneReaderModel {
         currentReader()
     }
 
+    /// A late unlock prompt covers the controls without presenting another window.
+    /// A failed load replaces Play, and its error must keep its own arrival.
+    func canLandOnPlay(for book: ReaderViewModel) -> Bool {
+        reader === book && !book.hasClosed && book.cloudPhase == nil && book.unlockPrompt == nil
+            && (book.isLoading || book.loadErrorMessage == nil)
+    }
+
     /// Everything the controls say now, or nil with no book open. Built once
     /// per turn of the main queue.
     var state: PhoneReaderState? {
@@ -195,13 +202,13 @@ final class PhoneReaderModel {
         cachedState = nil
     }
 
-    /// The unit `reader`'s moves go by.
-    func unitInForce(of reader: ReaderViewModel) -> SkipUnit {
-        PhoneDefaults.navigationUnit(
-            ownRawValue: reader.book.localSkipForwardUnit ?? reader.book.localSkipBackwardUnit,
-            isAudio: reader.isAudioBook,
-            offered: offeredUnits(of: reader),
-            in: preferences
+    /// Resolve for the reader receiving the command, which may be playing
+    /// behind another book. Only the primary pair has book overrides.
+    func steps(of reader: ReaderViewModel, secondary: Bool = false) -> PhoneSkipPair {
+        PhoneDefaults.skipPair(
+            isAudio: reader.isAudioBook, offered: offeredUnits(of: reader), in: preferences,
+            secondary: secondary, localForward: reader.book.localSkipForwardUnit,
+            localBackward: reader.book.localSkipBackwardUnit
         )
     }
 
@@ -228,7 +235,9 @@ final class PhoneReaderModel {
             isPlaying: isPlaying,
             isAudioBook: reader.isAudioBook,
             hasTranscript: reader.content?.transcript != nil,
-            unit: unitInForce(of: reader),
+            steps: steps(of: reader),
+            secondSteps: steps(of: reader, secondary: true),
+            hidesSkips: PhoneDefaults.hidesSkipsFromVoiceOver(in: preferences),
             moveWords: moveWords?.bookID == reader.book.id ? moveWords?.words : nil,
             isWhereAmISpeaking: reader.isWhereAmISpeaking,
             whereAmI: whereAmIParts(of: reader, at: position),
@@ -291,7 +300,7 @@ final class PhoneReaderModel {
     @discardableResult
     func move(on reader: ReaderViewModel, forward: Bool, unit: SkipUnit? = nil, source: PhoneMoveFeedback.Source) -> Bool {
         guard !reader.isLoading, !reader.hasClosed, reader.content != nil else { return false }
-        let unit = unit ?? unitInForce(of: reader)
+        let unit = unit ?? steps(of: reader).unit(forward: forward)
         // Time-based skips don't cancel Where Am I? by themselves.
         reader.cancelWhereAmIIfActive()
         let before = (reader.currentChapterIndex, reader.currentCharacterOffset)
@@ -373,8 +382,8 @@ final class PhoneReaderModel {
         }
         // The lock screen's skip intervals follow the unit a move goes by.
         reader.phoneHooks.unitInForce = { [weak self, weak reader] in
-            guard let self, let reader else { return PhoneDefaults.textNavigationUnitDefault }
-            return self.unitInForce(of: reader)
+            guard let self, let reader else { return PhoneSkipPair(forward: .sentence, backward: .sentence) }
+            return self.steps(of: reader)
         }
         #endif
     }
@@ -396,15 +405,19 @@ final class PhoneReaderModel {
     /// "Navigation unit: Sentence" isn't also posted.
     func adjustUnit(up: Bool) {
         guard let reader else { return }
-        choose(PhoneNavigationUnits.unit(after: unitInForce(of: reader), up: up, in: offeredUnits(of: reader)))
+        choose(PhoneNavigationUnits.unit(after: steps(of: reader).forward, up: up, in: offeredUnits(of: reader)))
     }
 
-    /// Makes `unit` the screen's book's own unit, for both directions, as the
-    /// Mac's One Unit for Both Directions does, saying nothing.
-    func choose(_ unit: SkipUnit) {
+    /// The original control sets both directions. Its directional choices
+    /// keep the opposite step as the phone resolved it, including kind defaults.
+    func choose(_ unit: SkipUnit, direction: PlaybackSkipDirection? = nil) {
         guard let reader else { return }
+        let current = steps(of: reader)
         _ = collect {
-            reader.setSharedPlaybackSkipUnit(unit)
+            reader.persistPlaybackSkipUnits(
+                forward: direction == .backward ? current.forward : unit,
+                backward: direction == .forward ? current.backward : unit
+            )
         }
         invalidate()
     }
@@ -428,6 +441,12 @@ final class PhoneReaderModel {
     /// the reader's view only hands the action on.
     func perform(_ action: PhoneControlAction) {
         switch action {
+        case .secondSkip(let forward, let unit):
+            // A menu may have outlived a change of book or step. Never move
+            // by a different unit than the one the listener heard.
+            guard let reader, steps(of: reader, secondary: true).unit(forward: forward) == unit else { return }
+            move(on: reader, forward: forward, unit: unit, source: .command)
+        case .chooseStep: break // The reader view presents its choice sheet.
         case .whereAmIFullSummary: whereAmIFullSummary()
         case .copyReadingPosition: copyReadingPosition()
         case .spokenInfo(let detail): speakInfo(detail)
@@ -455,7 +474,7 @@ final class PhoneReaderModel {
         playUnlessUnderWay(reader)
         invalidate()
         let reset = VoiceOverAnnouncement(
-            message: SleepTimerView.resetAnnouncement(status: reader.sleepTimerService.spokenStatus), priority: .medium
+            message: SleepTimerView.resetAnnouncement(status: reader.sleepTimerService.spokenStatus), priority: .high
         )
         announceLater([reset] + said)
     }
@@ -643,30 +662,27 @@ final class PhoneReaderModel {
     /// new way's name is said a moment later, since VoiceOver reads nothing
     /// after an activation. An audiobook's text stays plain, and the button
     /// says so, as the Mac's switching key does.
-    func showTextTheNextWay() {
+    /// The switching shortcut alternates the two visible modes only.
+    func showTextTheNextWay(byShortcut: Bool = false) {
         guard let reader else { return }
         let settings = reader.settingsViewModel
         if !reader.isAudioBook {
-            settings.bookContentMode = settings.bookContentMode.next
+            settings.bookContentMode = byShortcut ? settings.bookContentMode.switched : settings.bookContentMode.next
         }
         invalidate()
         let shown = settings.bookContentMode.shown(forAudiobook: reader.isAudioBook)
-        announceLater([VoiceOverAnnouncement(message: BookContentWording.value(for: shown), priority: .medium)])
+        announceLater([VoiceOverAnnouncement(message: BookContentWording.value(for: shown), priority: .high)])
     }
 
     /// Go to Spoken Passage, from the Book Actions menu (FR78): the Mac's
     /// command (`ReaderViewModel.goToSpokenPassage()`), and whatever it says
     /// said a moment later.
     ///
-    /// The command asks VoiceOver to come to the text, by a layout change,
-    /// and a request made while the menu closes is lost to the system's own
-    /// return of focus to the menu's button, as one made while a sheet
-    /// closes is (`PhoneFocusRequests`); so it runs after the same 0.35
-    /// seconds (`PhoneFocusPolicy.screenChangedDelay`), and only if the
-    /// screen still shows the book it was chosen for.
-    func goToSpokenPassage() {
+    /// A menu closing can undo a request for the text. Wait for its landing, and check the book
+    /// again before changing the page. The page owns the request and its retry.
+    func goToSpokenPassage(afterMenu: (@escaping @MainActor @Sendable () -> Void) -> Void = { $0() }) {
         guard let chosenFor = reader else { return }
-        schedule(PhoneFocusPolicy.screenChangedDelay) { [weak self] in
+        afterMenu { [weak self] in
             guard let self, self.reader === chosenFor else { return }
             self.answer { $0.goToSpokenPassage() }
         }
@@ -693,7 +709,7 @@ final class PhoneReaderModel {
         if reader.isLoading {
             announceLater([VoiceOverAnnouncement(
                 message: PhoneReaderVocabulary.loading(reader.book.title),
-                priority: .medium
+                priority: .high
             )])
         } else if reader.isAudioBook {
             answer {

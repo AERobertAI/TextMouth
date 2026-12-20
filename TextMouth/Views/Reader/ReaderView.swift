@@ -730,6 +730,7 @@ struct ReaderPanelSheets: ViewModifier {
             let isTranscript = corpus.timing != nil
             BookSearchView(
                 corpus: corpus,
+                pages: content.pages,
                 totalCharacterCount: content.totalCharacterCount,
                 totalWordCount: content.totalWordCount,
                 currentWPM: viewModel.speechService.wordsPerMinute,

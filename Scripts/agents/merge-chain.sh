@@ -51,6 +51,10 @@
 # as TypeName(rawValue: N) in a failing test. The log gets ERROR_TEXT_CHECK_OK,
 # ERROR_TEXT_CHECK_SKIPPED, or ERROR_TEXT_CHECK_FAILED, which aborts the merge.
 #
+# Before lowering the localization baseline, run the hosted tests' source
+# rules on the combined tree. Two branches can pass separately and break
+# a rule together, for example by changing a call and its test fixture.
+#
 # Then, when the merged tree has the localization scanner (Scripts/l10n/scan.py),
 # its lint runs on the merged tree (scan.py lint --base HEAD), since a branch
 # that adds interface text that is not localized must not reach main. On
@@ -76,6 +80,7 @@ DOCLIB=.claude/skills/doc-library/scripts/doclib.py
 ISSUELIB=.claude/skills/issue-library/scripts/issuelib.py
 LAYERS_CHECK=Scripts/layers/check_layers.py
 ERROR_TEXT_CHECK=Scripts/test/error-text-lint.py
+SOURCE_RULES=Scripts/test/source_rules.py
 L10N_SCAN=Scripts/l10n/scan.py
 L10N_BASELINE=Scripts/l10n/scan-baseline.json
 mkdir -p "$LOG_DIR"
@@ -86,7 +91,7 @@ mkdir -p "$LOG_DIR"
 summarize() {
   local slug="$1" log="$2"
   echo "--- $slug ---"
-  grep -E "^(DOCS_LINT_|ISSUES_CHECK_|LAYERS_CHECK_|L10N_LINT_|MARKDOWN_ONLY_)" "$log"
+  grep -E "^(DOCS_LINT_|ISSUES_CHECK_|LAYERS_CHECK_|SOURCE_RULES_|L10N_LINT_|MARKDOWN_ONLY_)" "$log"
   grep -E "UNMERGED|ABORTING|RESOLVED|^[0-9a-f]{7,} |PBXPROJ_|Executed [0-9]+ tests, with|TEST (SUCCEEDED|FAILED)|EXIT=|^Test Case '.*' failed" "$log" | tail -8
 }
 
@@ -286,6 +291,10 @@ merge_and_test() {
     return 1
   fi
   if ! check_error_text "$log"; then
+    summarize "$slug" "$log"
+    return 1
+  fi
+  if ! run_ratchet "$log" "$SOURCE_RULES" SOURCE_RULES; then
     summarize "$slug" "$log"
     return 1
   fi

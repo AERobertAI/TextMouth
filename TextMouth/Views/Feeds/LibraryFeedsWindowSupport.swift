@@ -56,6 +56,16 @@ final class LibraryFeedsPresenter: ObservableObject {
     var announce: @MainActor (String, PlatformWindow?) -> Void = { message, window in
         VoiceOverAnnouncer.announce(message, from: window)
     }
+    /// The phone tracks the result of a closing question or exporter.
+    /// Other commands (including progress) use the ordinary announcer.
+    var resultAfterClosing: (@MainActor (String) -> Void)?
+
+    /// The Mac and presenters without a phone keep the window's poster.
+    func announceResult(_ message: String, from window: PlatformWindow?) {
+        if let resultAfterClosing { resultAfterClosing(message) }
+        else { announce(message, window) }
+    }
+
     /// Selects books' packages in Finder (Show in Finder), as the library's
     /// own command does, unless a test watches instead.
     var revealBooks: @MainActor ([Book]) -> Void = { books in

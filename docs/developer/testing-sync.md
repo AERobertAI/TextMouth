@@ -40,12 +40,46 @@ By part, in `TextMouthProductionTests`:
 `SyncTwoDevices` makes a Mac and a phone, each a real `SyncEngine` with its own files over one drive, and `restart` starts one again from its own files, as after a quit or a crash.
 `SyncTestFixtures` makes books, libraries, and entries.
 
-- `SyncTwoDeviceTests`: files arriving out of order are never skipped and the cursor waits, and a restart between exchanges changes nothing.
+- `SyncTwoDeviceTests` covers out-of-order arrivals and restarts between exchanges.
+  `testABookKeepsItsVoiceWhenAnotherDeviceLacksIt` checks that an unavailable voice doesn't clear the choice on the device that has it.
+  `testAMergeIsNotSentBackAfterAStopBeforeTheBaselineHasIt` stops between the library and baseline saves.
+  Other cases cover a missing baseline, clock skew and folded folders.
 - `SyncInterruptionTests`: a copy stopped after its first file is finished by the next exchange, and `testAStopAfterEveryStepLosesNothing` stops the engine after each `SyncStep` (`outboxWrite`, `record`, `copy`, `upload`, `read`, `merge`, `registers`, `clock`, `cursors`, `apply`) and restarts it.
   After each stop every change is in the folder or the outbox, never lost or doubled, and the second device ends with the same state.
 - `SyncNetworkCaseTests`: offline reads are refused at once and every wait is at most 30 seconds, and a lost folder keeps the changes for later.
 
 A test that adds a step to the engine adds it to `SyncStep`, so the interruption test covers it.
+
+## Interrupted removals
+<!-- id: sync-test-interrupted-removals; keys: B133, B136, B128, testRemovalHistories, SyncHistory, receipts, held removals, Retry; src: TextMouthProductionTests/SyncMergePropertyTests.swift, TextMouthProductionTests/SyncTwoDeviceTests.swift, TextMouthProductionTests/SyncEngineTests.swift, TextMouthProductionTests/SyncCenterTests.swift, TextMouthProductionTests/SyncFeedTests.swift, TextMouthProductionTests/FeedDeleteFeedTests.swift -->
+
+`SyncMergePropertyTests.testRemovalHistories` runs eight schedules over the same two books.
+It varies the delivery order, the presence of a third device and a stop just after the outbox write.
+`SyncHistory.Device` reopens the engine from disk and exchanges the winning entries a snapshot would carry.
+
+1. The phone starts a backup scan.
+2. The Mac removes one book and restarts before recording its [receipt](../architecture/state/library-sync.md#book-removal-receipts).
+   A stop at `outboxWrite` forces another restart and replay.
+3. The phone restarts, deletes the folder containing both books and moves the survivor to a different folder.
+   It records the removed book's replacement content with the earlier scan stamp.
+4. The Mac changes the survivor's title.
+   The third device, when present, sees one side first.
+5. After two exchanges every device must have exactly the survivor's ID, its new title and its chosen folder.
+
+`SyncTwoDeviceTests` also stops the phone after deleting the folder but before recording that change.
+The folder returns under the launch hold and the removed book stays gone.
+`SyncCenterTests` mixes one successful removal with a failed one, a live row, a missing row and an unreadable one.
+Only the successful removal may reach the registers as a deletion.
+
+`SyncEngineTests` checks late first uploads and replacements, an edit still being recorded, a receipt left after recovery and a full disk on the first receipt write.
+With 21 removals held and one other book missing, only the missing book comes back.
+Recovering all but one leaves that one held across restart.
+Separate cases check that a later single removal travels and that confirmation outranks an intervening edit elsewhere.
+`SyncCenterTests.testJoiningAgainPutsHeldBooksBack` stops sync and rejoins a store with copies of the held books.
+
+`SyncFeedTests` puts a directory containing a file in place of a feed record.
+Its contents must survive and sync must see no deletion until Retry removes the restored record file.
+`FeedDeleteFeedTests` makes the records folder read-only and checks the refusal, the pending sync keys and the retry when writing is possible again.
 
 ## TEXTMOUTH_SYNC_FOLDER
 <!-- id: sync-test-seam-folder; keys: TEXTMOUTH_SYNC_FOLDER, seamFolder, isSeamFolder, DEBUG, sandbox folder, test seam; src: TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Phone/PhoneSyncSettingsModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSyncSettingsSection.swift -->
@@ -84,7 +118,10 @@ Each prints its answers as `SYNC SPIKE <case> (<drive>): …` lines and keeps th
 <!-- id: sync-test-log-lines; keys: SYNC_RUN, SYNC_BACKUP, SYNC_MERGE, textmouth_debug.log, DiagnosticLog.storage, held removals; src: TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift -->
 
 Sync writes only a few lines, as events in the `storage` category of textmouth_debug.log (see [The diagnostic logs](../user/library-logs.md)), and none holds a title or a path.
-- `SYNC_RUN: <n> book removals were held back…`: a recording found more removals than a person would make; Sync Now confirms them.
+- `SYNC_RUN: registers.json holds keys of a later TextMouth, passed by and kept: 12 feedSeen` gives counts by kind, also for `baseline.json`.
+- `LIBRARY_INDEX: took the folders' IDs from what the sync last recorded` can end with `, and the reading list, which has 14 books`.
+- `SYNC_RUN: <n> book and <m> feed removals were held back…` gives the two counts awaiting Sync Now.
+- `SYNC_RUN: the removal of <id> could not be noted…` means both receipt writes failed and sync sends no removal.
 - `SYNC_RUN: <n> stamps from other devices were more than a day ahead…`: a device's clock is far ahead, and this one's clock did not follow.
 - `SYNC_RUN: <n> files of this device in the sync folder have stayed unreadable for three runs`: a file of this device in the folder can't be read, so isn't known to be the outbox's own.
 - `SYNC_BACKUP: …`: a book couldn't be backed up and is passed by for this launch, or the backup stopped; the text names only the error's type.

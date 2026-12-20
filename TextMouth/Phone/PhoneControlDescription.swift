@@ -22,6 +22,10 @@ struct PhoneControlTraits: OptionSet, Hashable, Sendable {
 enum PhoneControlAction: Equatable, Hashable, Sendable {
     /// Where Am I?'s full summary, the Mac's `ShortcutAction.whereAmIFull`.
     case whereAmIFullSummary
+    /// A second skip, named for its direction and actual step.
+    case secondSkip(forward: Bool, unit: SkipUnit)
+    /// Opens the reader's unit sheet for just one direction.
+    case chooseStep(forward: Bool, unit: SkipUnit)
     /// The Mac's Copy Reading Position.
     case copyReadingPosition
     /// The Mac's Speak Info (`.brief`) and Speak Full Info (`.full`), on
@@ -40,6 +44,10 @@ enum PhoneControlAction: Equatable, Hashable, Sendable {
     @MainActor
     var name: String {
         switch self {
+        case .secondSkip(let forward, let unit):
+            return forward ? PhoneReaderVocabulary.skipForward(by: unit) : PhoneReaderVocabulary.skipBackward(by: unit)
+        case .chooseStep(let forward, let unit):
+            return unit.playbackMenuAccessibilityLabel(direction: forward ? .forward : .backward)
         case .whereAmIFullSummary: return ReaderWhereAmIToolbarButton.fullSummaryActionName
         case .copyReadingPosition: return ShortcutAction.copyReadingPosition.title
         case .spokenInfo(let detail): return PhoneSpeakInfo.title(of: detail)

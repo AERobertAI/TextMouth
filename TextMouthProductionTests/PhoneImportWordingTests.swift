@@ -8,6 +8,91 @@ import XCTest
 @MainActor
 final class PhoneImportWordingTests: XCTestCase {
 
+    /// Neither a copy nor feed downloads require the other to be running.
+    func testProgressMenusFollowBothCards() {
+        typealias Command = PhoneProgressCommand
+        XCTAssertEqual(Command.offered(importing: false, downloading: false), [])
+        XCTAssertEqual(Command.offered(importing: true, downloading: false), [.speakImport])
+        XCTAssertEqual(Command.offered(importing: false, downloading: true), [.speakDownload])
+        XCTAssertEqual(Command.offered(importing: true, downloading: true).map(\.title),
+                       ["Speak Import Progress", "Speak Download Progress"])
+    }
+
+    /// Finishing while focused or while a choice is open must leave a
+    /// usable command. Once dismissed the next opening sees only live jobs.
+    func testProgressKeepsTheFocusedButtonAndOpenChoices() {
+        var choices = PhoneProgressChoices()
+        choices.focusChanged(true, live: [.speakImport])
+        XCTAssertEqual(choices.commands(live: []), [.speakImport])
+        choices.open(live: [])
+        choices.focusChanged(false, live: [])
+        XCTAssertEqual(choices.commands(live: [.speakDownload]), [.speakImport])
+        choices.close()
+        XCTAssertTrue(choices.commands(live: []).isEmpty)
+        choices.open(live: [.speakImport, .speakDownload])
+        XCTAssertEqual(choices.commands(live: []), [.speakImport, .speakDownload])
+        choices.close()
+        XCTAssertEqual(choices.commands(live: [.speakDownload]), [.speakDownload])
+    }
+
+    /// Hold each request until the menu has closed. Change the cards before
+    /// delivery to catch both a stale status and an interrupting announcement.
+    func testProgressCommandsReadTheLiveCardsAfterTheMenu() {
+        let schedule = PhoneAnnouncer.schedule
+        let poster = VoiceOverAnnouncer.poster
+        defer {
+            PhoneAnnouncer.schedule = schedule
+            VoiceOverAnnouncer.poster = poster
+        }
+        var pending: [@MainActor @Sendable () -> Void] = []
+        var heard: [VoiceOverAnnouncement] = []
+        PhoneAnnouncer.schedule = { delay, work in
+            XCTAssertEqual(delay, VoiceOverAnnouncer.afterSheetDelay)
+            pending.append(work)
+        }
+        VoiceOverAnnouncer.poster = { announcement, _ in heard.append(announcement) }
+        let progress = ImportProgress()
+        let downloads = FeedDownloadProgress()
+        let copy = PhoneImportCopyRun.Status(name: "Emma", isDownloading: true)
+        var importing = true
+        var waits = FeedDownloadWaits()
+        var refreshes = 0
+
+        // Simulate both actions, without ever speaking to a device.
+        func requestBoth() {
+            for command in [PhoneProgressCommand.speakImport, .speakDownload] {
+                command.announceAfterMenu(importing: { importing }, copying: { copy }, progress: progress) {
+                    refreshes += 1
+                    // A change of waiting items alone need not publish progress.
+                    if !waits.isEmpty { downloads.update(queued: [], waits: waits) }
+                    return downloads.spokenStatus()
+                }
+            }
+        }
+        downloads.update(queued: [100], waits: FeedDownloadWaits())
+        requestBoth()
+        XCTAssertTrue(heard.isEmpty)
+        XCTAssertEqual(refreshes, 0)
+        let running = downloads.state.spokenStatus(at: Date())
+        pending.forEach { $0() }
+        pending.removeAll()
+        requestBoth()
+        importing = false
+        downloads.update(queued: [], waits: FeedDownloadWaits())
+        pending.forEach { $0() }
+        pending.removeAll()
+        requestBoth()
+        waits.room = 2
+        pending.forEach { $0() }
+        XCTAssertEqual(refreshes, 3)
+        XCTAssertEqual(heard.map(\.message), [
+            "Importing Books: Downloading “Emma”.", running,
+            "No import is under way.", "No feed download is under way.",
+            "No import is under way.", FeedDownloadProgressWording.noneUnderWay(waits: waits),
+        ])
+        XCTAssertEqual(heard.map(\.priority), Array(repeating: .low, count: 6))
+    }
+
     // MARK: - Names
 
     /// A file is named without its extension, as its book's title will be; a

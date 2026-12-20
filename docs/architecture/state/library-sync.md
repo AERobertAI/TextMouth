@@ -43,13 +43,18 @@ In `Sync/<store id>/` of the data directory (`TextMouthPaths.syncDir`), on the d
 - `device.json` (`deviceID`, `incarnation`, `installID`, `lastSeq`, and when the last snapshot was made), `clock.json`, and `cursors.json`, each other device's last `seq` merged;
 - `registers.json`, every key's winning entry, with `throughSeq`, the last outbox file in it;
 - `baseline.json`, the library's values as last recorded or applied;
+- `Removals/`, one [book removal receipt](#book-removal-receipts) per request, named by its UUID.
 - `Outbox/`, with `outbox.json` giving each file's state, and `Staging/`, where files are made whole before they move.
 
-Every write is atomic, and a file that is missing or doesn't decode reads as nothing, so a crash leaves a state the next run repairs.
+Writes are atomic.
+A missing or undecodable file reads as nothing.
 `SyncPreferences` keeps the folder's bookmark, the store's ID, and the install's ID in the process's preferences, like `DataDirectoryPreferences`.
 
 A device's ID is made when its library joins, so two libraries on one Mac are two devices.
 A library restored onto another install (another `installID`), or a copy that finds another writer's file under a `seq` it numbered itself, takes a new identity: the old outbox is set aside, never adopted and never deleted, and a snapshot is published (`SyncEngine.takeNewIdentity`).
+
+`SyncOwnList` keeps unknown entries of registers.json and baseline.json for the next write.
+Snapshots omit them until a version understands them.
 
 ## The outbox
 <!-- id: library-sync-outbox; keys: Outbox, outbox.json, written, copied, uploaded, retireUploaded, offline, unconfirmedStay; src: TextMouth/Services/Sync/SyncOutbox.swift, TextMouth/Services/Sync/SyncEngine.swift -->
@@ -79,6 +84,10 @@ Any two stamps are ordered alike on every device.
 
 A device's first record in a store (a joining, restored, or copied library) is stamped with `SyncMerge.joiningStamp`, as old as its values are, so they lose to what the store holds already.
 
+A missing baseline also calls for the joining stamp.
+`checkpointStamp` dates a reading place by the visit, advancing past the place it replaces even across clock skew.
+`latestStamp(answeredBy:)` puts a merge's repair just after what it answers so later choices can still win.
+
 ## Keys, registers, and merging
 <!-- id: library-sync-registers-merge; keys: SyncKey, SyncRegisters, SyncEntry, byHand, removal mark, SyncOrderKey, SyncFolderPlan, commutative; src: TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncFolderPlan.swift, TextMouth/Models/Sync/SyncOrderKey.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncFeedValues.swift, TextMouth/Services/Feeds/FeedCenter+Sync.swift -->
 
@@ -106,6 +115,9 @@ Two feeds of one address (`FeedAddress.comparisonKey`) subscribed apart stay one
 A feed another device deleted is deleted here as Delete Feed does, with this device's Trash setting and `leavingLibraryFolder`, so the library folder follows its own keys.
 
 The reading list sorts by key, then ID.
+`withFeedItemsInPlace` keeps local feed items after the books they followed.
+`waitForMissingDestinations` defers a folder move until its parent or surviving folder arrives.
+A folded folder keeps local listening options under the survivor's ID and sort settings follow the move.
 `SyncOrderKey` makes a key between two neighbours, only for a moved book, so an addition on one device and a move on another both stand.
 `SyncFolderPlan` walks the folders by parent ID, the same on every device:
 - a removed parent's children go to its nearest live ancestor;
@@ -129,30 +141,97 @@ A key or file the table does not name fails `BookDataTravelTests`, so no one add
 - Edit Text's edit travels as the file `.editedText.json` (`EditedTextEnvelope`: the whole text, its digest, and when it was taken; a drop when Redo Text Extraction or a re-read in another encoding replaced it).
   `EditedTextTravel.reconcile` writes the file from an edit made here or takes another device's through the check that moves the book's places by their words; text written here and unsaved to the file is kept beside content.md as a copy first, so sync never replaces it unseen.
   An audiobook's edit is in its transcript, which travels already.
-- The audio originals' cleanup choice at a book's last edit travels in the edit history (`AudioEditHistory.policyAtLastEdit`); a book follows its own override, then this one, then the device's setting (`AudioOriginalPolicy.effective`), so the shortest device setting no longer decides for all.
+- `AudioEditHistory.policyAtLastEdit` travels with the edit history.
+  `AudioOriginalPolicy.effective` takes the book's own choice first, then the saved policy.
+  [Older books without either](audio-edits.md#the-originals-and-the-original-policy) keep their originals while joined to a sync store.
+
+## Where children land after a folder deletion
+<!-- id: library-sync-automatic-landings; keys: automaticLandings, SyncFolderPlan, parent, move, B133; src: TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Models/Sync/SyncFolderPlan.swift, TextMouth/Models/Sync/SyncProjection.swift -->
+
+Deleting a folder can move a book or subfolder without anyone choosing a new destination.
+Before the baseline forgets the old parents, `SyncEngine.automaticLandings` follows them up through folders absent from the current projection.
+It checks absence even when the launch hold protects the missing folder after a restart.
+If the destination is the nearest surviving ancestor or the root reached that way, only the baseline takes the move.
+Sending it as a fresh edit could outweigh another device's removal of the child.
+A move to a different destination still travels.
+
+## Book removal receipts
+<!-- id: library-sync-removal-receipts; keys: B136, Removals, followingOwnEdits, Recently Deleted, presence, removalIDs; src: TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/SyncLocalFiles.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouth/ViewModels/RecentlyDeletedBooks.swift -->
+
+With sync active and a device identity on disk, `SyncCenter.removing` asks for a local receipt before each book removal, including books removed with a folder.
+A removal from sync already has a stamp and makes no new sync receipt.
+On iPhone, Recently Deleted keeps its own separate receipts for the packages.
+On a syncing Mac, `saveRemoval` waits for the index write before the local command returns.
+
+`SyncLocalFiles.removing` dates the request with the saved clock and writes it atomically.
+A failed removal discards the receipt.
+If the first write fails, removal still proceeds and a successful removal gets one more write attempt.
+If both writes fail, the debug log records a `SYNC_RUN` warning and sync sends no removal.
+
+`SyncCenter` takes the request IDs with the library on the main actor.
+A separate ID per request keeps an earlier recording from clearing a second removal of the same book.
+Both apps pass a set even when empty, so `SyncEngine.record` discards all book removals inferred from missing rows.
+It accepts a receipt only when the filename, device ID and incarnation match.
+The full library baseline must show the book present, the projection must lack it and its ID must be absent from `unreadableBookIDs`.
+
+For each eligible book the latest request supplies the stamp for the usual null `presence` entry.
+`followingOwnEdits` moves that stamp past this device's winning entries for the book, including a place or edit recorded while removal was under way.
+At launch a newer live `presence` keeps a leftover receipt at its original time so a recovery still wins.
+A later change on another device can still bring back a book.
+After recording succeeds the engine retires the receipts it read, including those for books still present, except for [held removals](#holding-a-large-removal).
+An interrupted append leaves the receipts for the next run.
+
+## Holding a large removal
+<!-- id: library-sync-holding-removals; keys: massRemovalLimit, heldBookIDs, awaitingConfirmation, Sync Now, Stop Syncing, B136; src: TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Services/Sync/SyncLocalFiles.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift -->
+
+`massRemoval` counts books and feeds separately against their baseline counts.
+It holds more than 20 removals in one recording, or more than half when the baseline has at least four of that kind.
+Copies of a feed at the same address follow the original deletion and do not count towards the limit.
+
+Only book receipts carry a `held` flag across launches.
+An earlier batch stays held even if some books return, and its removals do not count towards the next batch.
+A later single removal can therefore go through.
+`heldBookIDs` contains only books with eligible receipts.
+`SyncLaunchHold.settle` preserves their baseline entries for confirmation.
+`SyncMerge.apply` passes over those IDs when adding books, so neither a placeholder, a scheduled web book nor a return from Recently Deleted undoes the hold.
+
+Sync Now confirms only the keys held at the time, for that run alone.
+Confirmed book removals take fresh stamps when recorded so reading on another device during the wait does not undo them.
+Stop Syncing discards the held book receipts.
+Joining the same store again lets the merge put back books still available there.
 
 ## Recording and applying
 <!-- id: library-sync-record-apply; keys: SyncRecorder, SyncMerge.changes, baseline, applySync, performLibraryTransition, SyncRowMerge, SyncLibraryHost; src: TextMouth/Services/Sync/SyncRecorder.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Services/LibraryPersistenceService.swift -->
 
 Every writer changes `LibraryViewModel.library`, whose `didSet` calls `SyncCenter.libraryDidChange`, so no writer is wired by hand and both platforms are covered.
 `SyncRecorder` runs `SyncEngine.record` 2 seconds after the last change (a burst of checkpoints is one recording), before each merge, as the iPhone goes to the background, and as the Mac quits.
-It does nothing while a merge is applied.
+Recording waits for a merge to finish and then takes changes made during it.
 
 A feed's change reaches the recorder through `LibraryViewModel.followFeedsForSync`: it watches the store's synced values, so a refresh, which changes none, schedules nothing.
-Until `FeedStore.hasLoaded`, `syncFeeds` is nil and no feed key is recorded or applied, so a launch never reads as every feed removed.
+[Delete Feed…](feeds.md#deleting-a-feed) keeps the feed in the sync projection until its record is gone from disk.
+Applying feed changes waits for the store to flush.
+Keys for `unsavedFeedIDs` wait for a later sync, including an unsubscribe.
+Until `FeedStore.canSyncRecords`, `syncFeeds` is nil and no feed key is recorded or applied, so a launch never reads as every feed removed.
 
-`record` makes the library's `SyncProjection`, with each book's content as the device holds it (`heldContents()`), and compares it with `baseline.json`, skipping books equal to their baseline, and stamps each changed key.
-Its first run after launch stamps what an older TextMouth left in library.json (`SyncLaunchHold`; see R7 in the next page).
+`record` makes the library's `SyncProjection`, with each book's content as the device holds it (`heldContents()`), and compares it with `baseline.json`, skipping books equal to their baseline, and stamps changes to send.
+At launch and after an index reread, `SyncLaunchHold` protects missing books, folders and feeds ([R7](library-sync-store.md#the-rules-r1-to-r9)).
+
+`changesOfAMerge` keeps a crash after an index save but before a baseline write from turning applied changes into new edits.
+`leavesListAlone` protects unreadable Reading List data, and starting a new list over unreadable data sends no deletions.
 
 Applying a merge, on the main actor:
 1. The engine records the library as it is, and `SyncMerge.apply` works the merge out from it: rows changed, books to add and remove, whether packages move, and the held books whose files another device changed (`contentUpdates`).
-2. `LibraryViewModel.applySync` makes a placeholder for each new book, off the main thread, and changes folders and moves packages first, through `performLibraryTransition`.
-3. It then sets each field the merge changed onto the library as it is now, only where the person has not changed it since (`SyncRowMerge`); a row with such a field is left alone and offered again at the next sync.
-4. Records are written by `LibraryPersistenceService.saveBookInfo(for:asMerged:)`, which skips `takeStandingReadingState`, so a record's older place can't stand over the merged one.
+2. A book the merge adds that this iPhone had removed comes back from Recently Deleted with its own files (`returnRemovedBooks`), and the merge is made again from its row.
+   Recovering a book by hand records its values as old as they are, so what another device changed meanwhile wins.
+3. `LibraryViewModel.applySync` makes a placeholder for each other new book, off the main thread, and changes folders and moves packages first, through `performLibraryTransition`.
+4. It then sets each field the merge changed onto the library as it is now, only where the person has not changed it since (`SyncRowMerge`); a row with such a field is left alone and offered again at the next sync.
+5. Records are written by `LibraryPersistenceService.saveBookInfo(for:asMerged:)`, which skips `takeStandingReadingState`, so a record's older place can't stand over the merged one.
    Then the readers of books whose place changed hear of it (`syncedReadingStates`).
-5. Books another device removed are removed by the delete path with this device's Trash setting, unasked, except a book that is busy.
-6. `SyncCenter.updateContents` brings each changed book to the other device's version, and its `content` key is applied only once its files are here.
-7. The baseline takes the applied values key by key, so a change made meanwhile is still found.
+6. A synced removal follows the local removal path, including Recently Deleted on iPhone.
+   A busy book keeps its place on the Reading List until removal succeeds.
+7. `SyncCenter.updateContents` brings each changed book to the other device's version, and its `content` key is applied only once its files are here.
+8. Save the library before acknowledging applied keys.
+   The baseline uses `ownValues` for local differences such as a missing voice so the device won't send them back as edits.
 
 A new book joins by `Library.addBook`, which refuses an `md5Hash` this device has, so a book imported on both stays one on each.
 A voice this device lacks isn't applied (`availableVoiceIDs`).
@@ -178,6 +257,6 @@ The order is chosen so that a crash between two saves re-reads, never loses:
    Then the clock, the registers, and the baseline are saved.
 2. An exchange: publish `device.json`, copy the outbox, read the upload states, retire uploaded files, and read other devices' files.
 3. The merge into the registers, then the registers, the clock, and last the cursors.
-4. Then the apply, and the baseline after it.
+4. Apply, save the library, then save the baseline.
 
 `SyncStep` names these steps, and `SyncInterruptionTests` stops the engine after each in turn, restarts it on the same files, and checks that nothing is lost, doubled, or different between devices.

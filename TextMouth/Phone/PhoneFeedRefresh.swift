@@ -129,6 +129,52 @@ enum PhoneFeedRefresh {
         lifeCycle.onDidEnterBackground(scheduleNow)
     }
 
+    /// Reserve most of a background refresh for feeds and saving their
+    /// records: whether the receipts came within `budget` (`mayCheck`).
+    /// Cancelling our waiter must never cancel a shared library exchange.
+    static func receiptsReady(
+        within budget: Duration = .seconds(5),
+        exchange: @escaping @MainActor () async -> Void
+    ) async -> Bool {
+        let (answers, reply) = AsyncStream<Bool>.makeStream()
+        let waiter = Task {
+            guard !Task.isCancelled else { return }
+            await exchange()
+            reply.yield(true)
+        }
+        let deadline = Task {
+            do { try await Task.sleep(for: budget) } catch { return }
+            reply.yield(false)
+        }
+        defer {
+            reply.finish()
+            deadline.cancel()
+            waiter.cancel()
+        }
+        var iterator = answers.makeAsyncIterator()
+        return await iterator.next() == true
+    }
+
+    /// Whether an automatic check may begin: once `exchange` has brought the
+    /// other devices' receipts, so that an item announced there isn't
+    /// announced here too, or, on the screen, once the wait for them is over.
+    ///
+    /// In the background late receipts put the check off: iOS gives it little
+    /// time, and runs another. On the screen there may be no other, as with
+    /// "Only at launch and when I ask". A launch whose sync was slow then
+    /// checked no feed and said nothing of it, and an episode heard of twice
+    /// is better than one that never comes.
+    /// - Parameter inBackground: Asked once the wait is over, since TextMouth
+    ///   can leave the screen or come to it meanwhile.
+    static func mayCheck(
+        within budget: Duration = .seconds(5),
+        inBackground: @MainActor () -> Bool,
+        exchange: @escaping @MainActor () async -> Void
+    ) async -> Bool {
+        let isReady = await receiptsReady(within: budget, exchange: exchange)
+        return isReady || !inBackground()
+    }
+
     // MARK: One Run
 
     /// Runs the task once: asks for the run after this one, refreshes, and

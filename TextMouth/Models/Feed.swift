@@ -102,6 +102,21 @@ struct Feed: Codable, Equatable, Identifiable, Sendable {
     /// record file exactly as it was.
     var listeningOptions: ListeningOptions?
 
+    /// An item's identity survives a short listing or an expired deletion.
+    /// Only its digest travels, never a GUID, title, play or deletion state.
+    var seenItemDigests: Set<String>?
+
+    /// Two devices can subscribe separately to the same address.
+    /// Use sync's comparison even when the subscription IDs differ.
+    var receiptAddress: String { WebFetcher.digest(ofText: FeedAddress.comparisonKey(feedURL)) }
+
+    /// Remember each identity once, including those another device received.
+    mutating func rememberItems(_ digests: Set<String>) {
+        guard !digests.isEmpty else { return }
+        if seenItemDigests == nil { seenItemDigests = digests }
+        else { seenItemDigests?.formUnion(digests) }
+    }
+
     /// A new subscription to the feed at `feedURL`, whose downloads go to
     /// the folder `folderID`, begun at `date`. Its title is the address's
     /// host until the feed is read.
@@ -185,6 +200,11 @@ struct FeedRecord: Codable, Equatable, Sendable {
     init(feed: Feed, items: [FeedItem] = []) {
         self.feed = feed
         self.items = items
+        // Seed old records once, including played and deleted rows. Subsequent
+        // merges need only hash additions, even with a long back catalogue.
+        if feed.seenItemDigests == nil {
+            self.feed.rememberItems(Set(items.map { WebFetcher.digest(ofText: $0.id) }))
+        }
     }
 
     /// The keys of the record file.
@@ -197,8 +217,10 @@ struct FeedRecord: Codable, Equatable, Sendable {
     /// Reads a record, whatever format version it names.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        feed = try container.decode(Feed.self, forKey: .feed)
-        items = try container.decodeIfPresent([FeedItem].self, forKey: .items) ?? []
+        try self.init(
+            feed: container.decode(Feed.self, forKey: .feed),
+            items: container.decodeIfPresent([FeedItem].self, forKey: .items) ?? []
+        )
     }
 
     /// Writes the record with the format version this version of TextMouth

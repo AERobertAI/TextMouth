@@ -64,8 +64,12 @@ extension LibraryViewModel {
     /// why (`ReadingListWording.addRefusal`). A book chosen twice counts
     /// once, and one no longer in the library not at all. Returns what it
     /// said.
+    /// An iPhone menu supplies `announce` to wait for its dismissal.
     @discardableResult
-    func addToReadingList(_ books: [Book], announcingFrom window: PlatformWindow?) -> String {
+    func addToReadingList(
+        _ books: [Book], announcingFrom window: PlatformWindow?,
+        announce: @MainActor (String, PlatformWindow?) -> Void = { VoiceOverAnnouncer.announce($0, from: $1) }
+    ) -> String {
         let listedBefore = Set(readingList.bookIDs)
         let chosen = booksStillInLibrary(books)
         let added = addToReadingList(chosen.map(\.id))
@@ -75,7 +79,7 @@ extension LibraryViewModel {
                 added: added.map(\.title),
                 alreadyIn: chosen.filter { listedBefore.contains($0.id) }.count
             )
-        VoiceOverAnnouncer.announce(message, from: window)
+        announce(message, window)
         // In a cloud library the books added are kept on this Mac, and those
         // only in the cloud download at once, as Download Now's do.
         cloudCommands.downloadBooksAddedToReadingList(added, in: self, from: window)
@@ -88,14 +92,18 @@ extension LibraryViewModel {
     /// (`ReadingListWording.removedAnnouncement`), or, when it took none
     /// off, why (`ReadingListWording.removeRefusal`). The books stay in the
     /// library. Returns what it said.
+    /// An iPhone menu supplies `announce` to wait for its dismissal.
     @discardableResult
-    func removeFromReadingList(_ books: [Book], announcingFrom window: PlatformWindow?) -> String {
+    func removeFromReadingList(
+        _ books: [Book], announcingFrom window: PlatformWindow?,
+        announce: @MainActor (String, PlatformWindow?) -> Void = { VoiceOverAnnouncer.announce($0, from: $1) }
+    ) -> String {
         let chosen = booksStillInLibrary(books)
         let removed = removeFromReadingList(chosen.map(\.id))
         let message = removed.isEmpty
             ? ReadingListWording.removeRefusal(selected: chosen.map(\.title))
             : ReadingListWording.removedAnnouncement(removed: removed.map(\.title), notIn: chosen.count - removed.count)
-        VoiceOverAnnouncer.announce(message, from: window)
+        announce(message, window)
         return message
     }
 
@@ -480,6 +488,8 @@ extension LibraryViewModel {
         var edited = shown
         let result = edit(&edited, books)
         if edited != shown {
+            // An unrecognized book can still have a place on the list.
+            edited.keepHidden(library.unreadableBookIDs, from: library.readingList)
             library.readingList = edited
             save()
         }

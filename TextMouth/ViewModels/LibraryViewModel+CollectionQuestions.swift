@@ -215,7 +215,7 @@ extension LibraryViewModel {
     func endCollectionQuestion(id: UUID, unlocked: Bool) {
         guard collectionQuestion?.id == id else { return }
         collectionQuestion = nil
-        if unlocked { VoiceOverAnnouncer.announce(ProtectionWording.unlocked) }
+        if unlocked { tellUnlocked() }
     }
 }
 
@@ -262,23 +262,41 @@ struct LargeCollectionPanel: View {
     let onChoose: (LargeCollectionHandling) -> Void
     let onCancel: () -> Void
 
+    /// Give the entire question room to grow, including a long archive name.
     var body: some View {
+        #if os(iOS)
+        ScrollView { panel }
+        #else
+        panel
+            .frame(maxWidth: 480, maxHeight: .infinity, alignment: .center)
+            .frame(maxWidth: .infinity)
+        #endif
+    }
+
+    /// Stack the buttons in reading order on the phone so each label can
+    /// wrap across the full width. Keep the Mac's horizontal row.
+    private var panel: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(CollectionWording.largeHeading)
                 .font(.title2)
                 .accessibilityAddTraits(.isHeader)
             Text(CollectionWording.largeQuestion(name: name, size: unpackedSize))
-            HStack {
-                Button(ProtectionWording.cancel, role: .cancel, action: onCancel)
-                    .keyboardShortcut(.cancelAction)
-                    .accessibilityIdentifier("largeCollection.cancel")
-                answer(.separateBooks, CollectionWording.separateBooks, identifier: "largeCollection.separateBooks")
-                answer(.oneAudiobook, CollectionWording.oneAudiobook, identifier: "largeCollection.oneAudiobook")
-            }
+            #if os(iOS)
+            buttons
+            #else
+            HStack { buttons }
+            #endif
         }
         .padding(20)
-        .frame(maxWidth: 480, maxHeight: .infinity, alignment: .center)
-        .frame(maxWidth: .infinity)
+    }
+
+    /// Keep the same shortcuts and suggested answer in both layouts.
+    @ViewBuilder private var buttons: some View {
+        Button(ProtectionWording.cancel, role: .cancel, action: onCancel)
+            .keyboardShortcut(.cancelAction)
+            .accessibilityIdentifier("largeCollection.cancel")
+        answer(.separateBooks, CollectionWording.separateBooks, identifier: "largeCollection.separateBooks")
+        answer(.oneAudiobook, CollectionWording.oneAudiobook, identifier: "largeCollection.oneAudiobook")
     }
 
     /// The button that answers `handling`, the default when it is the one suggested.

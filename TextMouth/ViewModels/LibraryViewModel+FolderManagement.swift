@@ -145,14 +145,37 @@ extension LibraryViewModel {
             presentAlert(LibraryViewModelWording.couldNotRemoveFolderPathInvalid)
             return
         }
+        // Packages moving now, as a sync's folder changes or another window
+        // move them, may be going into this folder while their rows still
+        // name another. The folder goes as one item, and would take those
+        // books with it, which the question never counted.
+        if let reason = StorageBoundary.shared.heldFor {
+            presentAlert(StorageBusyError(reason: reason).localizedDescription)
+            return
+        }
         // The same rule `removeFolderAndContents` applies afterward, so a
         // package is deleted exactly when its record is dropped (a feed's
         // items, in no folder, are neither).
+        if recentlyDeleted?.applyingSync == true {
+            presentAlert(RecentlyDeletedWording.syncing)
+            return
+        }
         let booksToRemove = library.booksInFolderTree(path)
+        var pending: [UUID] = []
         var failures: [String] = []
-        for book in booksToRemove {
+        let shared = sharedPhonePackages()
+        for original in booksToRemove {
+            if let refusal = phoneRemovalRefusal(original, shared: shared) {
+                failures.append(refusal)
+                continue
+            }
+            readerCloser(original.id)
+            // Closing the reader can advance the place we are keeping.
+            guard let book = bookByID(original.id) else { continue }
             do {
-                try FileImportService.deleteBookPackage(book)
+                try SyncCenter.shared.removing(book.id, from: self) {
+                    try takePackage(book, pending: &pending)
+                }
                 removeDeletedBook(book)
             } catch {
                 failures.append("\(book.title): \(error.localizedDescription)")
@@ -170,17 +193,19 @@ extension LibraryViewModel {
                     at: folderDiskURL,
                     folderPath: path,
                     keepingPackagesOf: library.keptRowPackages,
-                    keptFolders: library.keptRowFolders(inFolderTree: path)
+                    keptFolders: library.keptRowFolders(inFolderTree: path),
+                    removeItem: recentlyDeleted?.store.removeEmptyFolders
                 )
                 _ = library.removeFolderAndContents(id: folder.id, keepingFolders: stayed)
             } catch {
-                failures.append("\(folder.name): \(error.localizedDescription)")
+                let reason = recentlyDeleted == nil ? error.localizedDescription : RemovalText.libraryChanged
+                failures.append("\(folder.name): \(reason)")
             }
         }
-        save()
+        saveRemoval(pending)
         if !failures.isEmpty {
             let wording = FolderRemovalWording(
-                mode: removalPreferences.deletionMode,
+                mode: recentlyDeleted == nil ? removalPreferences.deletionMode : .keepFiles,
                 folderName: folder.name,
                 bookCount: booksToRemove.count
             )

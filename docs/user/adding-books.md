@@ -75,7 +75,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 - In a reader window the same key opens or closes the Sleep Timer sheet (Show Sleep Timer).
   There, and in Settings, the New Recording window, and an audio editor's window, File > New from Text… is dimmed and shows no key, so choose it from a Library window.
 - Either action can have another key, or work in another kind of window, from the Shortcuts tab of Settings (see Works in, under the Shortcuts tab).
-- The New Book from Text window has a Title and an Author field, a text area, Paste from Clipboard, Open in Editor (on the Mac), Reload from Editor once an editor has the text, Cancel, and Add to Library.
+- The Mac's New Book from Text window has Title, Author, Save in, Paste from Clipboard, Open in Editor, Reload from Editor once an editor has the text, the text area, Cancel and Add to Library.
 - A book whose title holds only spaces, or nothing, is called Untitled, and so is its file.
 - When something in that window does not work, a sentence beside the buttons says so, which VoiceOver also says once, and it goes when you change the text:
   - Paste from Clipboard with no text on the clipboard changes nothing: "The clipboard has no text to paste, so the text is unchanged.
@@ -92,13 +92,17 @@ The duplicate question, Replace Existing, and the questions that wait their turn
     - If it was read as Windows-1252 only for want of a better guess and holds characters beyond ASCII: "The text was reloaded, but the editor's file does not say what encoding it is in, so some characters may be wrong.
       Check the text, or save the file in the editor as UTF-8 and choose Reload from Editor again."
     - That note stays only while the text is as it was reloaded.
+- [Unsaved drafts](this-macs-folders.md#text-drafts) return at startup unless you discarded them with Cancel.
+  A failed save brings back your text and the reason.
+  Try Add to Library again.
 - On the iPhone, New from Text… is a row of the Add to Library sheet, and opens the New Book from Text screen.
-  - VoiceOver reads its title, Cancel, the Title field, where its focus starts, the Author field, Paste from Clipboard, the text area, and Add to Library.
+  - VoiceOver reads its title, Cancel, the Title field, where its focus starts, the Author field, Save in, Paste from Clipboard, the text area, and Add to Library.
   - The text area takes typing, dictation, and the system's own Paste, and VoiceOver and braille read its text as its value.
+    A swipe down doesn't close it while it holds text, and a two-finger scrub asks "Discard your changes?"
   - The first Paste from Clipboard may bring iOS's question whether TextMouth may paste.
     No text on the clipboard brings the Mac's sentence above; a refusal (Don't Allow Paste, or Paste from Other Apps set to Deny) brings its own, which says what lets the paste through.
   - Add to Library is dimmed, with the hint "Enter some text first.", until there is text.
-    It closes the screen and puts the book in the folder the Library showed, or in Library Root at the Reading List, and focus stays where it was in the Library.
+    The book goes in the folder named by Save in.
     VoiceOver then says "Finished importing" and the book's title.
   - Text the library already holds brings the question any duplicate does, and "Finished importing" waits for Keep Both or Replace Existing (see [Duplicate books and Replace Existing](duplicate-books.md)).
   - Open in Editor and Reload from Editor are only on the Mac: iOS lets an app open no file in another app's editor and read it back.
@@ -176,18 +180,15 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 - Known wrong (FU48): Import Folder… on a folder of loose package files, where it is not one book, imports nothing: each .opf file is tried as a DAISY book and refused, one failure per file.
 
 ## A transcript chosen with its audio
-<!-- id: transcript-chosen-audio; keys: .vtt, .srt, WebVTT, SubRip, Attach Transcript, Dock icon, sidecar; src: TextMouth/Services/TranscriptPairing.swift, TextMouth/Services/FileImportService.swift -->
+<!-- id: transcript-chosen-audio; keys: .vtt, .srt, WebVTT, SubRip, Attach Transcript, Dock icon, sidecar; src: TextMouth/Services/TranscriptPairing.swift, TextMouth/Services/FileImportService.swift, TextMouth/Phone/PhoneImportCopy.swift -->
 
 - A WebVTT (.vtt) or SubRip (.srt) file chosen or opened together with its audio is attached to that audio's book as the audio is imported.
-  It is not imported as a book of its own, and nothing is refused.
 - It works with Open Book… and when you open the files from Finder or drop them on the Dock icon.
 - The file must be the one the audio finds as its transcript: named as the track is, with its extension changed (01.vtt beside 01.mp3), and, when both are beside the audio, the .vtt (see [Transcribing an audiobook](transcribing.md)).
   A .srt chosen beside an audio file that has a .vtt of its own is not that audio's transcript.
-- A transcript file chosen without its audio, or with audio that does not find it, is refused as a book: "Unsupported file format: .vtt.
-  A .vtt file is a transcript, not a book.
-  To use it, import its audio, open the book, and choose Attach Transcript… from the Book menu."
-  For a .srt file it says ".srt".
-  On the iPhone it ends "choose Attach Transcript… in Book Actions."
+- A .vtt or .srt file chosen without its audio is a book of its own, a caption book (see [Caption files as books](reads-text-files.md#caption-files-as-books)).
+  With tracks from the same folder, a different name brings a notice instead.
+  Choose the caption alone to read it, or use Attach Transcript… to attach it.
 - If the audio's own import is skipped, as a duplicate or a refused file is, a transcript chosen with it is dropped too, silently.
 
 ## A Kindle book chosen with its .apnx file
@@ -201,37 +202,50 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   The case of the letters in the .apnx file's name doesn't matter (harbour.APNX with Harbour.azw3 works): TextMouth keeps it under the book's name.
 - An .apnx file chosen without its book is refused: "Unsupported file format: .apnx".
 
-## M3U and M3U8 playlists
-<!-- id: adding-m3u-m3u8-playlists; keys: M3U, M3U8, #EXTINF, #PLAYLIST, skipped entries, streaming, HLS; src: TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Parsers/PlaylistImportWording.swift -->
+## Choosing a playlist or CUE sheet on the iPhone
+<!-- id: iphone-picking-playlist; keys: M3U, M3U8, PLS, XSPF, .cue, Open in; src: TextMouth/Phone/PhoneImportCopy.swift, TextMouth/Phone/PhoneImportRefusal+App.swift, TextMouth/Phone/PhoneImportWording.swift -->
 
-- An M3U or M3U8 playlist (.m3u, .m3u8), chosen with Open Book…, imports as one audiobook of the files it lists, as a folder of the same tracks imports.
-- The book is named by the playlist's #PLAYLIST line, else by the playlist's file name without its extension, and has a heading for each entry, in the playlist's order, titled by its #EXTINF line, else by the file's name.
-- The tracks are copied into the book's package, and those that need converting are converted (see [What TextMouth reads](reads-audiobooks.md)).
+- In Open Book…, choose the playlist or CUE sheet and all the audio files it names in one selection.
+  From another app, send them together.
+  TextMouth makes one audiobook with headings and imports any extra tracks separately.
+- If TextMouth can't find a track in or below the list's folder, the iPhone refuses the list, counts the missing files and names the first.
+  Choose the files together to keep the playlist's order and titles, or use Import Folder… to add the folder's tracks as one book.
+- On the Mac, choose the list alone.
+  The Mac skips missing tracks and names them if it can import the rest.
+
+## M3U, M3U8, PLS and XSPF playlists
+<!-- id: adding-m3u-m3u8-playlists; keys: M3U, M3U8, #EXTINF, #PLAYLIST, skipped entries, streaming, HLS; src: TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Parsers/PLSAndXSPFPlaylist.swift, TextMouth/Parsers/PlaylistImportWording.swift -->
+
+- Open Book… makes one audiobook from an M3U, M3U8, PLS or XSPF playlist.
+  In M3U and M3U8, #PLAYLIST names the book and each #EXTINF names a heading in playlist order.
+  Without a title, the book takes the playlist's file name without its extension and a track takes its file name.
+  TextMouth copies the tracks into the book's package and [converts](reads-audiobooks.md) any that need it.
 - Importing the same playlist again finds a duplicate.
-- Only ordinary files inside the playlist's own folder, or in folders beneath it, are used:
-  - Each other entry is skipped and named with its reason: "a web address", "outside the playlist's folder", "not found", "a folder", "not an audio file", "hidden", "not an ordinary file", or "listed before".
-  - Once the book is in the library, an alert titled Book Imported lists them, as in "TextMouth skipped 2 entries of “mix.m3u”: “https://example.com/a.mp3” (a web address) and “More/c.mp3” (not found).", and the book is not opened.
-  - At most ten entries are named, fewer when the list would pass 600 characters, then "and N more", and an entry of more than 60 characters is shortened with "…", keeping its start and its file name.
+- Only ordinary audio files in or beneath the playlist's folder count.
+  Book Imported lists skipped entries by reason and leaves the book closed.
+  The reasons are "a web address", "outside the playlist's folder", "not found", "a folder", "not an audio file", "hidden", "not an ordinary file", or "listed before".
+  The alert names up to ten entries within 600 characters, then says "and N more".
+  It shortens an entry over 60 characters with "…", keeping the start and file name.
+  The iPhone [refuses an incomplete list](#choosing-a-playlist-or-cue-sheet-on-the-iphone).
 - A playlist and its tracks are never changed, deleted, or offered for deletion, whatever After Importing a Book says.
 - TextMouth never fetches an address: a streaming playlist, for audio on the web, is refused, and so is one that lists only web addresses.
 
 ## CUE sheets and label files
 <!-- id: adding-cue-sheets-label-files; keys: .cue, CUE sheet, CD rip, Audacity labels, label file, headings from a sheet, Book Imported notice; src: TextMouth/Services/FileImportService+CueSheets.swift, TextMouth/Parsers/CueSheetArrangement.swift, TextMouth/Parsers/CueSheetWording.swift -->
 
-- A CUE sheet (.cue), chosen with Open Book… or in the Add to Library sheet, imports as one audiobook of the audio files it names, with a heading for each of its tracks, as a playlist imports (see the section above).
-  - The book is named by the sheet's title, else by the sheet's file name, and takes the sheet's performer as its author.
-  - Only files inside the sheet's own folder are used, each copied into the book's package, and those that need converting are converted.
-  - Importing the same sheet again finds a duplicate.
-  - The sheet and its files are never changed, deleted, or offered for deletion.
-- A single audio file chosen with a .cue of its name is not paired with it: import the .cue.
-- A sheet that lists no audio track with a start is refused with "It lists no audio track with a start that TextMouth can read."
-- A sheet chosen alone whose tracks run past the end of the audio it names is refused with "Its tracks run past the end of the audio it names, so it was made for another copy of that audio."
-- A sheet larger than 1 MiB is refused with "The cue sheet “NAME” is too large to read."
+- Open a CUE sheet (.cue) to make one audiobook with a heading for each track.
+  The book takes the sheet's title or file name and lists its performer as the author.
+  TextMouth copies and converts the audio as for a playlist, keeps the originals and recognizes a duplicate.
+  On the Mac, choose the sheet alone.
+  On the iPhone, [choose it with its audio](#choosing-a-playlist-or-cue-sheet-on-the-iphone).
+- A selected sheet can be refused with these messages.
+  - "It lists no audio track with a start that TextMouth can read."
+  - "Its tracks run past the end of the audio it names, so it was made for another copy of that audio."
+  - "The cue sheet “NAME” is too large to read." for a sheet over 1 MiB.
 - A folder or a ZIP of audio tracks with no manifest.json is arranged by the cue sheets in it, and a folder also by its Audacity label files; a manifest.json always wins.
   - Several sheets arrange the tracks they name, each at the place of its first file in the folder's order, and a track no sheet names stays a section of its own.
   - A label file arranges the audio file that has its name, or the only audio file beside it.
-  - A folder with no sheet or label file imports as it did before.
-  - The book's checksum includes the sheets, so a folder imported before the sheet was added to it is a different book.
+  - The checksum includes the sheets, so adding one makes the folder a different book.
 - When a sheet or label file can't be used, the tracks import without its headings, and the alert titled Book Imported says why:
   - "The cue sheet “NAME” names none of the audio beside it, so its headings were not used."
   - "The label file “NAME” matches no audio file beside it by name, so its headings were not used."
@@ -239,7 +253,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   - "The tracks of the cue sheet “NAME” run past the end of its audio, so its headings were not used."
   - "The headings from “NAME” run past the end of the audio, so the tracks were imported without them." for a sheet whose times only turned out too long once the audio was read.
   - The names a sheet gives that are not files of the book are told as a playlist's are, with a name outside the folder "outside the cue sheet's folder".
-- A label file chosen on its own imports as a text book, as it always has, and a ZIP that holds one beside audio imports as a batch of books, so a label file arranges only the audio of a folder.
+- A label file alone imports as text, and a ZIP with one beside audio imports as a batch of books.
 
 ## Add Feed…
 <!-- id: add-feed; keys: subscribe, podcast, RSS, Shift-Command-F, Add Feed sheet; src: TextMouth/Views/Feeds/FeedWording.swift, TextMouth/Views/Feeds/AddFeedSheet.swift -->

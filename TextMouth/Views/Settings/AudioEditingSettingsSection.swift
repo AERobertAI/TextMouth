@@ -16,11 +16,11 @@ enum AudioEditingSettingsWording {
         InterfaceText.line("common.originalAudio", "Original audio")
     }
 
-    /// The policy picker's hint: what an original is, what it costs, and
-    /// whom a change reaches.
+    /// The hint of the policy picker, here and in the audio editor's Audio
+    /// Info: what an original is and what it costs.
     static var policyHint: String {
-        // Translators: Hint of the Original audio picker in Storage settings (Audio Editing): what an original is, what keeping it costs (345 MB is for an hour of a recording), and that a change reaches originals already kept.
-        InterfaceText.line("audioEditingSettings.policyHint", "The original is the lossless take a recording is saved from, or a copy of an audiobook's file from before its first edit. Keeping it lets every edit be undone without loss; a recording's costs about 345 MB an hour. A change also applies to originals already kept, and in a cloud library an original syncs with its book.")
+        // Translators: Hint of the Original audio picker in Storage settings (Audio Editing) and in the audio editor's Audio Info: what an original is, what keeping it costs (345 MB is for an hour of a recording), and that a library in the cloud holds it too.
+        InterfaceText.line("audioEditingSettings.policyHint", "The original is the lossless take a recording is saved from, or a copy of an audiobook's file from before its first edit. Keeping it lets every edit be undone without loss; a recording's costs about 345 MB an hour. In a cloud library an original syncs with its book.")
     }
 
     /// The days stepper's label.
@@ -119,6 +119,23 @@ enum AudioEditingSettingsWording {
             // Translators: Explains Storage settings' Original audio choice Keep for a number of days. %lld is the number of days.
             return InterfaceText.line("audioEditingSettings.explanation.deleteAfter", "Originals are kept for \(number: Int(count.rounded())) days after the book was saved or last edited, then deleted.")
         }
+    }
+
+    /// Whom a change of the setting reaches: what is saved from then on. A
+    /// book keeps the setting its audio was last saved under (FU29), and one
+    /// saved by a TextMouth that recorded none keeps its original no shorter
+    /// than before (`AudioOriginalPolicy.forOlderBooks(in:)`). Said as text
+    /// and not as a hint, since a listener who turns the setting down is
+    /// asking just this.
+    static var changesApply: String {
+        // Translators: Under Storage settings' Original audio choice: which books a change of it reaches. Originals are the audio from before any edit.
+        InterfaceText.line("audioEditingSettings.changesApply", "A change applies to recordings and edits you save from now on. Originals already kept stay at least as long as before.")
+    }
+
+    /// The text under the controls: what the policy in force does, and whom
+    /// a change of it reaches.
+    static func policyCaption(_ policy: AudioOriginalPolicy) -> String {
+        SentenceWording.joined([explanation(policy), changesApply])
     }
 
     /// A stepper's title, its label and its value: "Days to keep an
@@ -222,12 +239,12 @@ final class AudioEditingSettingsModel: ObservableObject {
 /// audio of recordings and edited audiobooks, and whether an installed ffmpeg
 /// is used. A picker chooses keep, don't keep, or keep for a number of days,
 /// and a stepper the days when that is the choice; the line under them says
-/// what the choice does. A switch turns ffmpeg on or off when TextMouth
-/// finds one, its hint naming where; without one, a line says what that
-/// means. Two switches set how the audio editor window behaves, and Filter
-/// Presets… opens the presets it applies. Each control carries its own
-/// label, value, and hint, so VoiceOver and a braille display meet each on
-/// its own.
+/// what the choice does and what a change of it reaches. A switch turns
+/// ffmpeg on or off when TextMouth finds one, its hint naming where; without
+/// one, a line says what that means. Two switches set how the audio editor
+/// window behaves, and Filter Presets… opens the presets it applies. Each
+/// control carries its own label, value, and hint, so VoiceOver and a braille
+/// display meet each on its own.
 struct AudioEditingSettingsSection: View {
     /// The policy, in the app's preferences store unless a test hands in
     /// one of its own.
@@ -268,7 +285,7 @@ struct AudioEditingSettingsSection: View {
                 .accessibilityValue(AudioEditingSettingsWording.days(settings.days))
             }
 
-            Text(AudioEditingSettingsWording.explanation(settings.policy))
+            Text(AudioEditingSettingsWording.policyCaption(settings.policy))
                 .font(.caption)
                 .foregroundColor(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

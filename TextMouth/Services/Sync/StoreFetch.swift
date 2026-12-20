@@ -46,8 +46,11 @@ struct StoreFetch: Sendable {
     static func pointer(in package: URL) -> StorePointer? {
         // A folder that is dataless is not downloaded to look for the pointer.
         let data = DatalessFiles.withoutDownloading { try? Data(contentsOf: package.appendingPathComponent(StorePointer.fileName)) }
-        guard let data else { return nil }
-        return try? SyncFormats.decodePointer(data)
+        guard let data, var pointer = try? SyncFormats.decodePointer(data) else { return nil }
+        // An older upload or interrupted fetch can list a kept text as
+        // away. It must neither block the next backup nor require a download.
+        pointer.files.removeAll { PackageFileNames.isKeptCopy($0.path) }
+        return pointer
     }
 
     /// Writes `pointer` atomically in the package at `package`.
@@ -89,6 +92,63 @@ struct StoreFetch: Sendable {
 
     // MARK: Fetching
 
+    /// Remove Download marks a file away before removing it. After a stop
+    /// the bytes left there may be the backed-up file or a later local save.
+    private enum Destination: Equatable {
+        case install, present, changedHere
+        case keepBeforeInstalling(String)
+
+        /// Whether to fetch, subject to a second check after the download.
+        var needsDownload: Bool {
+            switch self {
+            case .install, .keepBeforeInstalling: return true
+            case .present, .changedHere: return false
+            }
+        }
+    }
+
+    /// A placeholder or interrupted download may lack the previous
+    /// digest. A blob with the same bytes could be an earlier version,
+    /// another file with the same extension, or a local edit restoring an
+    /// older version. Keep a copy before installing in that case. Never
+    /// publish a possible old download as a fresh edit on every device.
+    private func destination(
+        _ url: URL, for file: StoreManifest.File, replacing previous: String?, in bookFolder: URL,
+        listed: inout Set<String>?
+    ) throws -> Destination {
+        guard FileManager.default.fileExists(atPath: url.path) else { return .install }
+        if file.role == "record" { return .present }
+        let digest = try FileDigest.sha256(of: url)
+        if digest == file.sha256 { return .present }
+        if digest == previous { return .install }
+        // A book with many interrupted tracks needs just one listing.
+        if listed == nil { listed = Set(try folder.access.list(bookFolder).map(\.name)) }
+        let blob = SyncNames.blobName(sha256: digest, pathExtension: url.pathExtension)
+        return listed?.contains(blob) == true ? .keepBeforeInstalling(digest) : .changedHere
+    }
+
+    /// Keep a possible local edit at the package top, where Replace
+    /// Existing carries it and Remove Download leaves it. Never overwrite
+    /// a different copy or proceed after a failed copy, even on a retry.
+    private func keep(_ url: URL, digest: String, in package: URL) throws {
+        let name = PackageFileNames.keptDownloadPrefix + digest
+        let copy = package.appendingPathComponent(name)
+        if !FileManager.default.fileExists(atPath: copy.path) {
+            // Publish a complete copy only. A stop during a copy to the
+            // final name could leave a partial file blocking every retry.
+            let temporary = staging.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: temporary) }
+            try FileManager.default.copyItem(at: url, to: temporary)
+            guard try FileDigest.sha256(of: temporary) == digest else { throw UpdateDeferred() }
+            // copyItem preserves the old download's date. This name has
+            // only a digest, so record when we kept it on the copy itself.
+            try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: temporary.path)
+            try FileManager.default.moveItem(at: temporary, to: copy)
+        }
+        guard try FileDigest.sha256(of: copy) == digest,
+              try FileDigest.sha256(of: url) == digest else { throw UpdateDeferred() }
+    }
+
     /// Fetches the files of the package at `package` that aren't here yet.
     ///
     /// `progress` is told, after each file, how many files and bytes are here, and the totals, which the
@@ -110,6 +170,7 @@ struct StoreFetch: Sendable {
         if pointer.storeID != storeID { throw SyncProblem.anotherStore }
         let bookFolder = folder.bookFolder(pointer.bookID)
         let manifest = try await readManifest(named: pointer.manifest, of: pointer.bookID)
+        try Self.requirePackage(package, holding: pointer)
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
 
         // The pointer lists every file of the manifest before the first is fetched, each `onThisDevice: false` until it
@@ -123,27 +184,41 @@ struct StoreFetch: Sendable {
         pointer.files = manifest.files.map { file in
             let here = hereAlready.contains(file.path)
             let known = pointer.files.first { $0.path == file.path }
-            return StorePointer.File(path: file.path, sha256: file.sha256, size: file.size, modified: known?.modified ?? 0, onThisDevice: here)
+            // Keep the previous digest until the file lands, even across a failed fetch.
+            return StorePointer.File(path: file.path, sha256: known?.sha256 ?? file.sha256, size: file.size, modified: known?.modified ?? 0, onThisDevice: here)
         }
         try Self.write(pointer, in: package)
 
         let totalBytes = manifest.files.reduce(Int64(0)) { $0 + $1.size }
         var completedFiles = pointer.files.filter(\.onThisDevice).count
         var completedBytes = pointer.files.filter(\.onThisDevice).reduce(Int64(0)) { $0 + $1.size }
+        var listed: Set<String>?
         for file in manifest.files {
             try Task.checkCancellation()
             let existing = pointer.files.firstIndex { $0.path == file.path }
             if let existing, pointer.files[existing].onThisDevice { continue }
             let destination = package.appendingPathComponent(file.path)
-            // The device's own record stays as it is. Any other file already there is present only if its digest is the
-            // manifest's; otherwise it is the old version, and the new one is fetched over it.
-            let there = FileManager.default.fileExists(atPath: destination.path)
-            let isWhole = there && (file.role == "record" || (try? FileDigest.sha256(of: destination)) == file.sha256)
-            if !isWhole {
+            let previous = existing.map { pointer.files[$0].sha256 }
+            var state = try self.destination(destination, for: file, replacing: previous, in: bookFolder, listed: &listed)
+            if state.needsDownload {
                 let staged = try await stage(file, from: bookFolder)
-                try Self.moveIn(staged, to: destination)
+                defer { try? FileManager.default.removeItem(at: staged) }
+                // A download may have taken minutes. Recheck before replacing anything.
+                try Self.requirePackage(package, holding: pointer)
+                state = try self.destination(destination, for: file, replacing: previous, in: bookFolder, listed: &listed)
+                if case .keepBeforeInstalling(let digest) = state {
+                    try keep(destination, digest: digest, in: package)
+                }
+                if state.needsDownload { try Self.moveIn(staged, to: file.path, in: package) }
+            } else {
+                // Even a file already here advances the pointer after the
+                // previous progress callback returned control to the host.
+                try Self.requirePackage(package, holding: pointer)
             }
-            let entry = StorePointer.File(path: file.path, sha256: file.sha256, size: file.size, modified: Self.modified(destination), onThisDevice: true)
+            // Like StoreUpdatePlan, keep the manifest digest but no matching
+            // time for a local edit. The next backup must hash it even at the same size.
+            let modified = state == .changedHere ? 0 : Self.modified(destination)
+            let entry = StorePointer.File(path: file.path, sha256: file.sha256, size: file.size, modified: modified, onThisDevice: true)
             if let existing { pointer.files[existing] = entry } else { pointer.files.append(entry) }
             // The pointer follows each file, so a stop leaves the next fetch where this one was.
             try Self.write(pointer, in: package)
@@ -157,17 +232,31 @@ struct StoreFetch: Sendable {
 
     // MARK: The steps a fetch and an update share
 
+    /// The package went away while its files arrived: the book was deleted, or moved to another folder. The work
+    /// stops there, and a book that moved goes on at its new place the next time it is fetched or updated.
+    struct PackageGone: Error {}
+
+    /// After waiting, a directory at the old path can belong to a
+    /// different book, or hold a newer pointer. Leave either alone.
+    static func requirePackage(_ package: URL, holding pointer: StorePointer) throws {
+        guard let current = Self.pointer(in: package) else { throw PackageGone() }
+        guard current == pointer else { throw UpdateDeferred() }
+    }
+
     /// Reads the manifest `name` of the book `bookID` from the folder and checks it. The manifest's name is
     /// the digest of its bytes, so a damaged or swapped file is refused (`.damaged`), and every path and blob
     /// name in it is checked (`isSafe`) before anything is written or read.
     func readManifest(named name: String, of bookID: UUID) async throws -> StoreManifest {
         let data = try await folder.access.read(folder.bookFolder(bookID).appendingPathComponent(name), within: perFile)
         guard StoreBackup.manifestName(for: data) == name,
-              let manifest = try? SyncFormats.decodeManifest(data, named: name),
+              var manifest = try? SyncFormats.decodeManifest(data, named: name),
               manifest.bookID == bookID else {
             throw SyncProblem.damaged(file: name)
         }
         if let unsafe = manifest.files.first(where: { !Self.isSafe($0) }) { throw SyncProblem.damaged(file: unsafe.path) }
+        // Validate the whole legacy manifest first. Neither an update nor
+        // a full fetch should read, restore or track a local safety copy.
+        manifest.files.removeAll { PackageFileNames.isKeptCopy($0.path) }
         return manifest
     }
 
@@ -183,10 +272,23 @@ struct StoreFetch: Sendable {
         return staged
     }
 
-    /// Moves the checked file `staged` to `destination` in a package: over the old version in one step, so the
-    /// book never has a half file under its name, or into place where there was none.
-    static func moveIn(_ staged: URL, to destination: URL) throws {
-        try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+    /// Moves the checked file `staged` to `path` in `package`: over the old version in one step, so the book
+    /// never has a half file under its name, or into place where there was none.
+    ///
+    /// A package that is gone stays gone (`PackageGone`). Made again, it would hold files no list shows, until the
+    /// next launch took them for a book and brought the deleted one back.
+    static func moveIn(_ staged: URL, to path: String, in package: URL) throws {
+        guard FileManager.default.fileExists(atPath: package.path) else { throw PackageGone() }
+        let destination = package.appendingPathComponent(path)
+        // Create only directories below the package. Recursive creation
+        // could recreate a package removed just after the existence check.
+        var parent = package
+        for component in path.split(separator: "/").dropLast() {
+            parent.appendPathComponent(String(component), isDirectory: true)
+            if !FileManager.default.fileExists(atPath: parent.path) {
+                try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: false)
+            }
+        }
         if FileManager.default.fileExists(atPath: destination.path) {
             _ = try FileManager.default.replaceItemAt(destination, withItemAt: staged)
         } else {

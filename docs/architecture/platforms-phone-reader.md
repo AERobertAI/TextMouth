@@ -28,6 +28,9 @@ The rest of the iPhone interface is in [The iPhone interface: announcements, tex
 
 - Play's row is Skip backward, Play, Skip forward (`PhoneReaderControl.playRow`), left to right and in VoiceOver's order.
   - Play is adjustable (`PhoneControlAdjustment.move`: up moves forward by the navigation unit, down back) and offers no actions.
+  - `PhoneSkipPair` gives Play, the skip buttons and remote commands a unit per direction.
+    The second pair is available through actions, a touch and hold or Shift with a skip shortcut.
+    See [The iPhone's Library and skip settings](state/preferences.md#the-iphones-library-and-skip-settings).
   - The skips are hidden from VoiceOver only while Settings' "Hide skip buttons from VoiceOver" is on, which it is not by default (`isHiddenFromVoiceOver(hidingSkips:)`, `voiceOverOrder`).
     They stay for touch, Voice Control, Switch Control, and the shortcuts.
 - Previous Heading and Next Heading are gone for everyone, since Play adjusted by the heading unit makes their moves.
@@ -35,7 +38,9 @@ The rest of the iPhone interface is in [The iPhone interface: announcements, tex
   - `PhoneReaderControls` gives Book Info a hint from `PhoneReaderState.hasReadOnlyBookInfo`, "Show book information" for an item in its feed and "Edit book metadata" otherwise, but each menu item is a `UIAction` made from its label alone, so VoiceOver never says the hint.
   - `PhoneControl.setMenuItems` makes the items as the menu opens, and each opens its sheet; the menu is the iPhone's counterpart of the Mac's toolbar.
   - Focus returns to Book Actions as the sheet closes, since the item's own button isn't on screen.
-  - Speak Info and Speak Full Info (FR86) end the menu for every book, after FR84's Edit Text… and Edit Manifest… (`PhoneBookEditCommand.menuItems(for:)`), and are the button's custom actions (`PhoneControlAction.spokenInfo`), which go to `PhoneReaderModel.speakInfo(_:now:)`.
+  - A feed item offers Move to Library, keeping the reader open.
+    `PhoneProgressCommand` checks for a running import or feed download as the menu opens and reads the latest progress after dismissal.
+  - Speak Info and Speak Full Info (FR86) end the menu for every book, after any progress commands and Edit Text… or Edit Manifest… (`PhoneBookEditCommand.menuItems(for:)`), and are the button's custom actions (`PhoneControlAction.spokenInfo`), which go to `PhoneReaderModel.speakInfo(_:now:)`.
     The case is spelled `spokenInfo`, not `speakInfo`, because the iPhone unit bundle's sound rule refuses any call spelled `speak…(` in a shared test file, and a case with a value is written as a call.
 - While a sleep timer runs, the Sleep Timer shows under Play (`PhoneReaderControl.screen(timerRuns:)`), its value the time left, redrawn each second for sight alone.
   `PhoneSleepTimerWatcher` republishes only when the timer starts or ends.
@@ -48,6 +53,10 @@ The rest of the iPhone interface is in [The iPhone interface: announcements, tex
 - A shake restarts a timer that ended by itself (`PhoneShakeRestart`, FR55): within 60 seconds of `SleepTimerService.endedByItselfAt`, which an expiry, a heading end, and a chapter end set, a new timer clears, and a cancel never sets.
   - `MagicTapWindow.motionEnded` takes the shake wherever a book is open and the app is in front; UIKit tells no app in the background, and nothing polls the motion sensors.
   - Settings' "Shake to restart the timer" turns it off, and it is on by default.
+
+### Book content and the magic tap
+<!-- id: phone-magic-tap-and-content; keys: Go to Spoken Passage, Show text as; src: TextMouth/Phone/PhoneReaderState.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift -->
+
 - Book content's height is Settings' Short, Medium, or Tall (`PhoneBookContentHeight`: 6, 12, or 18 lines, Medium by default), never more than `PhoneReaderControls.bookContentShareOfScreen` of the screen, so Play shows below it.
 - Show text as (FR78) is the last control, `PhoneReaderControl.showTextAs`, in the grid's last row, a row of its own after the moves to another book (below), so no other control moved to make room.
   Its value is `BookContentWording.value(for:)` of `PhoneReaderState.textShownAs` (Plain text for an audiobook), its hint `showTextAsHint`.
@@ -130,14 +139,14 @@ The rest of the iPhone interface is in [The iPhone interface: announcements, tex
 <!-- id: search-sheet-typing-pause; keys: debounce, typing pause, Braille Screen Input, BookSearchModel, status line, regular expression; src: TextMouth/Platform/iOS/Views/Reader/PhoneSearchSheet.swift, TextMouth/Phone/PhoneBookSearch.swift, TextMouth/ViewModels/BookSearchModel.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Search/BookSearchWording.swift, TextMouth/Search/BookSearchEngine.swift, TextMouthProductionTests/PhoneBookSearchTests.swift, TextMouthProductionTests/BookSearchModelTests.swift -->
 
 - The sheet is `PhoneSearchSheet` (`Platform/iOS/Views/Reader/`), thin over `PhoneBookSearchSource` and over the Mac's `BookSearchModel` and `BookSearchEngine`.
-  - VoiceOver's order is the title, Back to Book, the field, the status line, the Match Case switch, the regular-expression switch, a "Search results" heading, and then the results in the order they lie in the book.
+  - VoiceOver's order is the title, Back to Book, the field, the status line, the Match Case switch, the regular-expression switch, Display for a text book, a "Search results" heading, and then the results in the order they lie in the book.
     Match Case is bound to `BookSearchModel.matchCase`, with the Mac's label and hint (`BookSearchWording.matchCaseLabel`, `matchCaseHint`).
   - The Mac's words are shared through `BookSearchWording` (`Search/BookSearchWording.swift`): the field's label "Search text" and its two hints, the switch's label "Use regular expression" and its hint, the "Search results" label, and Back to Book's hint "Close search and return to the book".
     The Mac's sheet reads them from there too, with the values unchanged.
   - Only what the phone adds is in `PhoneBookSearchVocabulary`: the button's hint, a result row's hint "Goes to this result."
     (the Mac's "Activate to navigate to this result" names a gesture), and the typing pause.
-  - A text book's results say where the match is as a percent, the Mac's default.
-    There is no Display picker, and there is no clear-search button.
+  - Both apps show `BookSearchDisplayPicker` for a text book and keep its choice in `BookSearchModel.displayMode` until the sheet closes.
+    There is no clear-search button.
   - Focus lands in the field 0.35 seconds after the sheet opens, unless VoiceOver has landed on a reader control meanwhile (the tickets, below).
   - The field turns off capital letters and correction, so the listener's text goes in as typed.
 - A search waits for typing to pause for one second (`PhoneBookSearchVocabulary.typingPause`), as the Library's search does, so that a listener typing with a braille display or Braille Screen Input is not told "No matches" between letters.

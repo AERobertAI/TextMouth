@@ -150,8 +150,7 @@ extension LibraryViewModel {
         // The volumes of a RAR archive opened together are one archive (FMT58).
         // A tar archive, plain or compressed, is one too (FMT61); a single
         // compressed file is imported as the book it holds.
-        for url in RARVolumeNames.droppingLaterVolumes(
-            KindlePageFile.droppingPageFilesChosenWithTheirBooks(TranscriptPairing.droppingTranscriptsChosenWithTheirAudio(urls))) {
+        for url in chosenBookSources(urls) {
             if FileImportService.isBookPackage(url) {
                 openTMBPackage(from: url)
             } else if ArchiveInspection.isArchive(named: url.lastPathComponent) {
@@ -160,6 +159,16 @@ extension LibraryViewModel {
                 importBooks(in: url, toFolder: "", origin: origin, openAfterImport: true)
             }
         }
+    }
+
+    /// Open, drop and Add all use the same companion rules. A caption
+    /// beside selected audio that cannot use it keeps the attachment advice.
+    private func chosenBookSources(_ urls: [URL]) -> [URL] {
+        let sources = TranscriptPairing.bookSources(urls)
+        if let notice = TranscriptPairing.unmatchedNotice(sources.unmatched.map(\.lastPathComponent)) {
+            presentAlert(notice, title: TranscriptionWording.attachCommandTitle)
+        }
+        return RARVolumeNames.droppingLaterVolumes(KindlePageFile.droppingPageFilesChosenWithTheirBooks(sources.books))
     }
 
     /// What the item `url`, chosen with Import Folder… or in the Open
@@ -646,6 +655,10 @@ extension LibraryViewModel {
     /// afterwards, and their questions, are not affected.
     func cancelImports() {
         importOperationQueue.cancelEnqueued()
+        #if os(iOS)
+        // The Mac's question stays: its sheet has a Cancel of its own.
+        withdrawProtectedImports()
+        #endif
         // On the phone Cancel also stops files still being copied, before
         // any import of theirs is queued. No import then ends to say so, or
         // to clear the progress, which would stay cancelling and keep the
@@ -722,14 +735,17 @@ extension LibraryViewModel {
     }
 
     /// Starts telling what imports left to tell as the listener arrives
-    /// where it is heard (`listenerPlace`), which `center` posts (B85). The
-    /// library starts it once, with its other observers.
+    /// where it is heard (`listenerPlace`), which `center` posts (B85), and
+    /// bringing back an editor that waited for them (B106). The library
+    /// starts it once, with its other observers.
     func observeTheListenersPlace(in center: NotificationCenter = .default) {
         center.publisher(for: ListenerPlace.arrivalNotification)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                guard let self, !self.importWordsToTell.isEmpty || self.hasWaitingImportPresentation else { return }
-                self.bringWhatWaitsOnceClosed()
+                guard let self else { return }
+                textDrafts.schedule(in: self)
+                guard !importWordsToTell.isEmpty || hasWaitingImportPresentation else { return }
+                bringWhatWaitsOnceClosed()
             }
             .store(in: &cancellables)
     }
@@ -877,21 +893,28 @@ extension LibraryViewModel {
             guard let self, self.mayStart(url.lastPathComponent) else { return }
             let didAccess = url.startAccessingSecurityScopedResource()
             defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
-            do {
-                // The overlay names the file and each step it begins (FR10).
-                // A book's index file imports its folder (FR79, F2).
-                let observer = progress.observeBook(url.lastPathComponent, then: queue.stepObserver)
-                let imported: ImportedBook
-                if asksIfIndexFile {
-                    imported = try FileImportService.importChosenFile(from: url, toFolder: folderPath, observer: observer)
-                } else {
-                    imported = try FileImportService.importFileWithReport(from: url, toFolder: folderPath, observer: observer)
+            // Expand a caption folder here, off the main thread. Finish
+            // every child before releasing access or sweeping phone copies.
+            let captions = TranscriptPairing.standaloneBooks(in: url)
+            for source in captions.isEmpty ? [url] : captions {
+                guard self.mayStart(source.lastPathComponent) else { return }
+                do {
+                    let observer = progress.observeBook(source.lastPathComponent, then: queue.stepObserver)
+                    let imported: ImportedBook
+                    if asksIfIndexFile && captions.isEmpty {
+                        imported = try FileImportService.importChosenFile(from: source, toFolder: folderPath, observer: observer)
+                    } else {
+                        var result = try FileImportService.importFileWithReport(from: source, toFolder: folderPath, observer: observer)
+                        // A folder import never offers to remove any of its files.
+                        if !captions.isEmpty { result.isFromFolder = true }
+                        imported = result
+                    }
+                    DispatchQueue.main.sync {
+                        self.completeSingleImportedBook(imported, originalURL: source, request: request)
+                    }
+                } catch {
+                    DispatchQueue.main.async { self.presentImportError(error) }
                 }
-                DispatchQueue.main.sync {
-                    self.completeSingleImportedBook(imported, originalURL: url, request: request)
-                }
-            } catch {
-                DispatchQueue.main.async { self.presentImportError(error) }
             }
         }
     }
@@ -1108,7 +1131,7 @@ extension LibraryViewModel {
             skippedDuplicates: result.skippedDuplicates + (result.books.count - acceptedBooks.count),
             nonBookFiles: result.nonBookFiles
         )
-        let end = importProgress.endHoldingAnnouncement(.batch(progressResult))
+        var end = importProgress.endHoldingAnnouncement(.batch(progressResult))
         // Count only accepted books in the alert too. A matching book
         // can arrive between the archive's snapshot and insertion.
         if let failureSummary = progressResult.failureSummary {
@@ -1128,10 +1151,21 @@ extension LibraryViewModel {
            let question = originalFileQuestion(for: originalURL, of: nil, request: request) {
             ask(question)
         }
+        // The books are in. A close while a question waits, this archive's
+        // or another import's, must never ask the listener to import them
+        // again (B121).
+        archiveReport?(originalURL, progressResult)
         let isAskedAboutAFolder = acceptedBooks.count > 1 && !request.isCancelled
         if isAskedAboutAFolder {
             let batch = ImportDecision.ZipBatch(archiveURL: originalURL, books: acceptedBooks, folderPath: folderPath)
-            ask(ImportDecision(kind: .zipFolder(batch), request: request))
+            let question = ImportDecision(kind: .zipFolder(batch), request: request)
+            ask(question)
+            // An alert still reports a partial import even after withdrawal.
+            if !progressResult.keepsOriginal { end?.folderQuestion = question.id }
+        }
+        // Cancel may also have arrived between finishing and asking.
+        if acceptedBooks.count > 1, !progressResult.keepsOriginal, request.isCancelled {
+            end?.isToldInLibrary = false
         }
         // Each audiobook the archive held is offered for transcription, one
         // at a time, after the archive's own questions (FR05).
@@ -1168,7 +1202,8 @@ extension LibraryViewModel {
 
     /// Create a new book from user-entered text (paste/type). The package is
     /// staged and published like every import's, so a failure leaves nothing
-    /// in the library and is told through the same alert. The Library window
+    /// in the library. A submitted editor returns with its fields intact
+    /// and the reason, even if the draft itself could not be written. The Library window
     /// `origin` asks the duplicate question, if one arises (TODO I01). With
     /// `addingToReadingList`, as at the Reading List, the book joins the
     /// end of the reading list (FR09). The import overlay names the book by
@@ -1179,7 +1214,8 @@ extension LibraryViewModel {
         text: String,
         toFolder folderPath: String = "",
         from origin: ImportOrigin? = nil,
-        addingToReadingList: Bool = false
+        addingToReadingList: Bool = false,
+        editor: NewFromTextModel? = nil
     ) {
         let bookTitle = TextImportPolicy.resolvedTitle(title)
         let fileName = TextImportPolicy.textFilename(for: bookTitle)
@@ -1207,15 +1243,46 @@ extension LibraryViewModel {
                     // in the library, not before a duplicate's question is
                     // answered (B69).
                     let finishedWords = self.importProgress.endHoldingAnnouncement(.book)
-                    if self.addBookCheckingDuplicate(imported.book, request: request, finishedWords: finishedWords) {
-                        self.save()
+                    let added = self.addAuthoredBook(
+                        imported.book, request: request, finishedWords: finishedWords
+                    ) { [weak self] outcome in
+                        switch outcome {
+                        case .failure(let error) where !(error is ImportCancelled):
+                            self?.returnText(editor, titled: bookTitle, from: origin, error: error)
+                        case .success, .failure:
+                            // Cancel on the duplicate's question discards
+                            // the copy, as its hint says. The library holds
+                            // the same text, which is what it matched by.
+                            editor?.retire()
+                        }
+                    }
+                    if added {
                         self.tell(finishedWords, of: [imported.book], request: request)
                     }
                 }
             } catch {
-                DispatchQueue.main.async { self.presentImportError(error) }
+                DispatchQueue.main.async {
+                    self.returnText(editor, titled: bookTitle, from: origin, error: error)
+                }
             }
         }
+    }
+
+    /// Gives a text whose book, `title`, could not be made back to its
+    /// editor, which shows the reason and has it said, so no alert does. A
+    /// listener in another window, who sees no editor come back, hears that
+    /// the book failed, as for every import (`presentImportError(_:)`).
+    private func returnText(
+        _ editor: NewFromTextModel?, titled title: String, from origin: ImportOrigin?, error: Error
+    ) {
+        guard let editor else {
+            presentImportError(error)
+            return
+        }
+        importProgress.clear()
+        editor.saveFailure = error.localizedDescription
+        textDrafts.reopen(editor, from: origin, in: self)
+        tellEnd(ImportEndWords(sentence: ImportProgressWording.failed(title), isToldInLibrary: true))
     }
 
     /// Import one or more files from URLs into the specified folder. A
@@ -1263,8 +1330,7 @@ extension LibraryViewModel {
         // audio's book as it is imported, not refused as a book, and a page
         // file chosen with its Kindle book is kept in the book's package (DR13).
         // The volumes of a RAR archive chosen together are one archive (FMT58).
-        for url in RARVolumeNames.droppingLaterVolumes(
-            KindlePageFile.droppingPageFilesChosenWithTheirBooks(TranscriptPairing.droppingTranscriptsChosenWithTheirAudio(urls))) {
+        for url in chosenBookSources(urls) {
             if FileImportService.isBookPackage(url) {
                 openTMBPackage(
                     from: url,

@@ -76,7 +76,7 @@ struct PhoneFormattedTextView: UIViewRepresentable {
     var noteReading: @MainActor () -> Void = {}
     /// Whether the text is the reader's Book content, which a request for
     /// focus on the text finds (`PhoneFocusRegistry`). A sheet's notes are
-    /// not, and VoiceOver is pointed at them by a screen change, as at the
+    /// not, and VoiceOver is pointed at them on arrival, as at the
     /// sheet's text area before them.
     var isBookContent = true
 
@@ -98,7 +98,7 @@ struct PhoneFormattedTextView: UIViewRepresentable {
         } else {
             text.takeKeyboardFocus = { [weak webView] in
                 guard let webView, webView.window != nil else { return }
-                UIAccessibility.post(notification: .screenChanged, argument: webView)
+                VoiceOverLanding.shared.arrive(at: .view { [weak webView] in webView })
             }
         }
         return webView
@@ -170,8 +170,9 @@ final class PhoneFormattedFocusWatcher {
         // VoiceOver goes where a layout change points it; the page then
         // focuses the paragraph, which VoiceOver follows inside web content.
         text.takeKeyboardFocus = { [weak webView] in
-            guard let webView else { return }
-            UIAccessibility.post(notification: .layoutChanged, argument: webView)
+            guard let webView, webView.window != nil else { return }
+            // This is a direct navigation command. For Book Actions the menu wait has already ended.
+            VoiceOverLanding.shared.arrive(at: .view { [weak webView] in webView }, immediately: true)
         }
         text.voiceOverRuns = { UIAccessibility.isVoiceOverRunning }
         text.doubleTapSeconds = FormattedTextFollowPolicy.doubleTapSeconds

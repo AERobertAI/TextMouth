@@ -409,7 +409,7 @@ final class FeedDownloadProgress: ObservableObject {
         }
         state = next
         if let ending {
-            VoiceOverAnnouncer.announce(ending)
+            VoiceOverAnnouncer.announceProgress(ending, priority: .high)
         }
     }
 
@@ -427,7 +427,7 @@ final class FeedDownloadProgress: ObservableObject {
         guard quarter < 4, !state.isCancelling, hasRunLong(state, at: date) else { return }
         // A quarter heard says more than the run's start would.
         startAnnounced = true
-        VoiceOverAnnouncer.announce(
+        VoiceOverAnnouncer.announceProgress(
             FeedDownloadProgressWording.quarter(
                 done: state.done,
                 of: total,
@@ -447,7 +447,7 @@ final class FeedDownloadProgress: ObservableObject {
         guard runBeganByItself == true, !startAnnounced, state.isRunning, !state.isCancelling,
               hasRunLong(state, at: date) else { return }
         startAnnounced = true
-        VoiceOverAnnouncer.announce(
+        VoiceOverAnnouncer.announceProgress(
             FeedDownloadProgressWording.underWay(state.total - state.done, secondsLeft: state.secondsLeft(at: date)),
             priority: .medium
         )

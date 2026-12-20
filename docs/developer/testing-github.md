@@ -302,7 +302,7 @@ Each reporting shard or iPhone job gives one `ITERATIONS` line and no `RETRIED` 
   - `IntegrationWindowRoutingTests.testFinishedBookOpensOneReaderForTheNextBookWithNoLibraryWindow` and two ContinueToNextBookTests: an audio book did not finish loading.
 - **Explained and fixed:**
   - `LibraryFeedMoveToFolderTests` heard a Delete Download test's late record save fail after its folders were gone because teardown stopped the engine without waiting for writes.
-    Every extra engine comes from [`FeedTestWorld.engine(_:on:)`](../architecture/state/hosted-test-sandbox.md), which waits for writes at teardown.
+    Every extra engine comes from [`makeFeedEngine(on:)`](../architecture/state/hosted-test-sandbox.md), which waits for writes at teardown.
   - `ReaderCloudDownloadTests` heard "Settings could not be saved: The folder config.json doesn't exist." when an earlier test's 250 ms save outlived its folder.
     `ConfigTestWorldTeardownTests` tests the mechanism and requires [`makeConfigService(fileURL:)`](../architecture/state/hosted-test-sandbox.md), which drops waiting saves at teardown (failure never reproduced, next train passed).
   - `LibrarySessionLeaseTests` waits up to 30 seconds per refresh event when a lease ends mid-refresh, since finishing needs a pool thread and the runner had three.

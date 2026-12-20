@@ -1,3 +1,4 @@
+import TextMouthBase
 import XCTest
 @testable import TextMouth
 
@@ -9,10 +10,13 @@ final class LibraryIndexRecoveryTests: XCTestCase {
     private var sandbox: LibraryIndexSandbox!
     /// Folder directories created in the test root, removed with their packages.
     private var createdFolders: [URL] = []
+    /// The sync's files a test made in the test root (`recordInSync(_:)`).
+    private var syncFiles: SyncLocalFiles?
 
     override func setUpWithError() throws {
         sandbox = try LibraryIndexSandbox.capture()
         createdFolders = []
+        syncFiles = nil
     }
 
     override func tearDownWithError() throws {
@@ -20,6 +24,12 @@ final class LibraryIndexRecoveryTests: XCTestCase {
         sandbox?.restore()
         for folder in createdFolders {
             try? FileManager.default.removeItem(at: folder)
+        }
+        if let syncFiles {
+            let preferences = TextMouthRuntime.current.preferences
+            SyncPreferences.bookmark.write(nil, to: preferences)
+            SyncPreferences.storeID.write(nil, to: preferences)
+            try? FileManager.default.removeItem(at: syncFiles.root)
         }
     }
 
@@ -502,6 +512,36 @@ final class LibraryIndexRecoveryTests: XCTestCase {
         XCTAssertEqual(merged.folders.map(\.id), loaded.folders.map(\.id))
     }
 
+    /// What the listener changed in a book while the temporary library showed is kept once the index is read (B98),
+    /// the place moved or not: a bookmark, a skipped heading, the book's own voice. A book read later by the index
+    /// keeps the index's, with the later opening.
+    func testMergeKeepsWhatTheListenerChangedMeanwhile() throws {
+        let before = Date(timeIntervalSince1970: 1_700_000_000)
+        let later = before.addingTimeInterval(3_600)
+        let recorded = Book(
+            title: "Tide Tables", format: .txt, filePath: "/kept/tides.txt", md5Hash: "t",
+            readingPosition: position(5, at: before), tmbDirectoryName: "Tides.tmb"
+        )
+        var changed = recorded
+        changed.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 5, label: "High water")]
+        changed.skippedHeadingIDs = ["notes"]
+        changed.localVoiceID = "com.textmouth.test.voice"
+        changed.lastOpened = later
+        var readLater = recorded
+        readLater.readingPosition = position(50, at: later)
+
+        func merged(_ loaded: Book) throws -> Book {
+            try XCTUnwrap(LibraryViewModel.carryingRecoverySessionState(
+                from: Library(books: [changed]), into: Library(books: [loaded]), fileExists: { _ in true }
+            ).books.first)
+        }
+
+        XCTAssertEqual(try merged(recorded).readingState, changed.readingState)
+        var expected = readLater
+        expected.lastOpened = later
+        XCTAssertEqual(try merged(readLater).readingState, expected.readingState)
+    }
+
     /// Outcome sentences name the number of books and the preserved copy.
     func testOutcomeMessagesNameCountsAndThePreservedCopy() {
         let copy = URL(fileURLWithPath: "/tmp/library.json.unreadable-20260921T141320Z")
@@ -632,6 +672,175 @@ final class LibraryIndexRecoveryTests: XCTestCase {
         XCTAssertEqual(written.folderSortSettings[shelf], sessionSort)
     }
 
+    /// A folder's row holds what the disk can't give back: the ID by which
+    /// a feed finds its folder, and the folder's own listening options.
+    /// Rebuild Library Index keeps the rows an unreadable index still holds
+    /// readably, and, when the data directory came back with an index cut
+    /// short, those of this session (B98).
+    @MainActor
+    func testRebuildKeepsTheFoldersRows() throws {
+        let shelf = uniqueFolderName("Feed Shelf")
+        var row = BookFolder(name: shelf, dateCreated: Date(timeIntervalSince1970: 1_700_000_000))
+        row.listeningOptions = ListeningOptions(continuation: .stop)
+        var index = indexHolding(try makePackage(title: "Shelved", inFolder: shelf))
+        index.folders = [row]
+        let model = LibraryViewModel(initializeServices: false)
+        /// Checks that the folder has its own row, and no other, in the
+        /// library shown and in the index a rebuild saves.
+        func assertARebuildKeepsTheRow(_ place: String) throws {
+            XCTAssertNotNil(model.indexRecovery, place)
+            XCTAssertEqual(model.library.folders.filter { $0.fullPath == shelf }, [row], place)
+            model.rebuildLibraryIndex()
+            let written = try XCTUnwrap(LibraryPersistenceService.load().library, place)
+            XCTAssertEqual(written.folders.filter { $0.fullPath == shelf }, [row], place)
+            XCTAssertEqual(model.feedFolderPath(forFolderID: row.id), shelf, place)
+        }
+
+        try sandbox.stage(.unreadableLayout, of: index, at: sandbox.indexURL)
+        model.loadLibraryIndex()
+        try assertARebuildKeepsTheRow("from the unreadable index")
+
+        try sandbox.stage(.truncated, of: index, at: sandbox.indexURL)
+        model.reloadLibraryAfterDataDirectoryReturned()
+        try assertARebuildKeepsTheRow("from this session")
+    }
+
+    // MARK: - What the Sync Still Knows (B98)
+
+    /// With sync on, Rebuild Library Index of an index cut short saves the
+    /// reading list, its options, and the folders' IDs as the sync last
+    /// recorded them, so the sync that follows has none of the loss to send
+    /// to the listener's other devices, and nothing says the list was lost.
+    @MainActor
+    func testRebuildTakesTheReadingListAndTheFoldersFromTheSync() async throws {
+        let index = try makeSyncedLibrary()
+        let files = try await recordInSync(index)
+        try sandbox.stage(.truncated, of: index, at: sandbox.indexURL)
+        let model = LibraryViewModel(initializeServices: false)
+
+        model.loadLibraryIndex()
+
+        XCTAssertEqual(model.indexRecovery?.arrangementNotKept, [.sortSettings])
+        XCTAssertEqual(model.readingListBooks.map(\.id), index.readingList.bookIDs)
+
+        let outcome = model.rebuildLibraryIndex()
+
+        XCTAssertFalse(outcome.message.contains("reading list"), outcome.message)
+        let written = try XCTUnwrap(LibraryPersistenceService.load().library)
+        assertNothingIsLost(in: written, of: index, recordedIn: files)
+    }
+
+    /// A launch with library.json gone makes the library again from the
+    /// books on disk too, without asking, and takes the same from the sync.
+    @MainActor
+    func testALaunchWithoutTheIndexTakesTheReadingListAndTheFoldersFromTheSync() async throws {
+        let index = try makeSyncedLibrary()
+        let files = try await recordInSync(index)
+        try? FileManager.default.removeItem(at: sandbox.indexURL)
+        try? FileManager.default.removeItem(at: sandbox.legacyURL)
+        let model = LibraryViewModel(initializeServices: false)
+
+        model.loadLibraryIndex()
+        LibraryPersistenceService.flushPendingSave()
+
+        XCTAssertNil(model.indexRecovery)
+        let written = try XCTUnwrap(LibraryPersistenceService.load().library)
+        assertNothingIsLost(in: written, of: index, recordedIn: files)
+    }
+
+    /// The sync gives the reading list once: what the listener changes on it
+    /// while the index can't be read stays when the library is built again,
+    /// as after an import, and is what Rebuild Library Index saves.
+    @MainActor
+    func testTheSyncDoesNotUndoAReadingListChangedWhileRecovering() async throws {
+        let index = try makeSyncedLibrary()
+        _ = try await recordInSync(index)
+        try sandbox.stage(.truncated, of: index, at: sandbox.indexURL)
+        let model = LibraryViewModel(initializeServices: false)
+        model.loadLibraryIndex()
+        let left = try XCTUnwrap(index.readingList.bookIDs.last)
+
+        model.library.readingList = ReadingList(bookIDs: [left])
+        model.migrateOldBooksIfNeeded()
+
+        XCTAssertEqual(model.library.readingList.bookIDs, [left])
+        XCTAssertEqual(model.indexRecovery?.arrangementNotKept, [.sortSettings])
+    }
+
+    /// With sync off, nothing is taken from files an earlier sync left: the
+    /// list they hold may be long out of date.
+    @MainActor
+    func testFilesOfASyncThatIsOffGiveNothing() async throws {
+        let index = try makeSyncedLibrary()
+        _ = try await recordInSync(index)
+        SyncPreferences.bookmark.write(nil, to: TextMouthRuntime.current.preferences)
+        try sandbox.stage(.truncated, of: index, at: sandbox.indexURL)
+        let model = LibraryViewModel(initializeServices: false)
+
+        model.loadLibraryIndex()
+
+        XCTAssertEqual(model.indexRecovery?.arrangementNotKept, [.readingList, .sortSettings])
+        XCTAssertEqual(model.library.readingList, ReadingList())
+    }
+
+    /// The sync records no feed item, so where the library has any, the
+    /// sheet and the outcome say that the list came back without episodes
+    /// and articles.
+    @MainActor
+    func testTheSyncsReadingListSaysItHasNoEpisodes() async throws {
+        let index = try makeSyncedLibrary()
+        _ = try await recordInSync(index)
+        try sandbox.stage(.truncated, of: index, at: sandbox.indexURL)
+        let model = LibraryViewModel(initializeServices: false)
+        // The session held an episode, whose row an unreadable index leaves.
+        var episode = SyncTestFixtures.book(title: "Episode")
+        episode.feedLink = FeedBookLink(feedID: UUID(), itemID: "episode")
+        model.library.books = [episode]
+
+        model.reloadLibraryAfterDataDirectoryReturned()
+
+        let notKept = try XCTUnwrap(model.indexRecovery?.arrangementNotKept)
+        XCTAssertEqual(notKept, [.sortSettings, .listedFeedItems])
+        let sentence = "TextMouth restored the books on the reading list from the last sync, but not any episodes or articles."
+        for said in [
+            LibraryIndexRecoveryText.rebuild(savedCopy: nil, notKept: notKept),
+            LibraryIndexRecoveryOutcome.rebuilt(bookCount: 2, preservedCopy: nil, notKept: notKept).message,
+        ] {
+            XCTAssertTrue(said.contains(sentence), said)
+        }
+    }
+
+    /// The sync waits while the index can't be read, and is asked to go on
+    /// once each time the library is whole again, whichever way that came
+    /// about, on the Mac and the iPhone alike.
+    @MainActor
+    func testTheSyncGoesOnOnceTheLibraryIsWholeAgain() throws {
+        let index = indexHolding(try makePackage(title: "Synced Again", inFolder: uniqueFolderName("Again Shelf")))
+        let model = LibraryViewModel(initializeServices: false)
+        var syncs = 0
+        model.syncAfterReadingAgain = { [weak model] in
+            XCTAssertEqual(model?.maySyncNow, true)
+            syncs += 1
+        }
+
+        try sandbox.stage(.truncated, of: index, at: sandbox.indexURL)
+        model.loadLibraryIndex()
+        model.retryLibraryIndex()
+        XCTAssertEqual(syncs, 0, "still unreadable")
+        model.rebuildLibraryIndex()
+        XCTAssertEqual(syncs, 1, "rebuilt")
+
+        try sandbox.stage(.truncated, of: index, at: sandbox.indexURL)
+        model.reloadLibraryAfterDataDirectoryReturned()
+        XCTAssertEqual(syncs, 1, "unreadable again")
+        try sandbox.stageValid(index, at: sandbox.indexURL)
+        model.retryLibraryIndex()
+        XCTAssertEqual(syncs, 2, "Try Again read it")
+
+        model.reloadLibraryAfterDataDirectoryReturned()
+        XCTAssertEqual(syncs, 3, "the data directory came back with a readable index")
+    }
+
     /// Try Again that still can't read the index keeps what the library
     /// shown could not keep, for Rebuild Library Index to say.
     @MainActor
@@ -648,8 +857,8 @@ final class LibraryIndexRecoveryTests: XCTestCase {
     /// The arrangement of an unreadable index is read part by part: a
     /// missing part, or one written as null, loses nothing; a reading list
     /// that is not a list is lost on its own; sort settings keep every
-    /// entry that can be read; and bytes that are not a JSON object, or no
-    /// bytes at all, give neither part.
+    /// entry that can be read, and the folders every row; and bytes that are
+    /// not a JSON object, or no bytes at all, give neither part.
     func testTheArrangementOfAnUnreadableIndexIsReadPartByPart() throws {
         let book = UUID()
         func read(_ json: String) -> SalvagedLibraryArrangement {
@@ -683,6 +892,13 @@ final class LibraryIndexRecoveryTests: XCTestCase {
         let noSorts = read("{ \"folderSortSettings\": [1] }")
         XCTAssertNil(noSorts.sortSettings)
         XCTAssertEqual(noSorts.unread, [.sortSettings])
+
+        let someFolders = read("""
+            { "folders": [{ "name": 3 }, null, { "id": "\(book.uuidString)", "name": "Essays", "parentPath": "",
+              "dateCreated": "2026-11-17T08:00:00Z" }] }
+            """)
+        XCTAssertEqual(someFolders.folders.map(\.id), [book])
+        XCTAssertEqual(someFolders.unread, [])
     }
 
     /// Each part of the arrangement comes from the session when the session
@@ -804,6 +1020,58 @@ final class LibraryIndexRecoveryTests: XCTestCase {
         )
         try book.saveBookInfoThrowing()
         return book
+    }
+
+    /// A library with its packages on disk, as a synced device holds it: two
+    /// books in a folder, both on a reading list with options of its own.
+    private func makeSyncedLibrary() throws -> Library {
+        let shelf = uniqueFolderName("Synced Shelf")
+        let first = try makePackage(title: "First Synced", inFolder: shelf, position: ReadingPosition(characterOffset: 7))
+        let second = try makePackage(title: "Second Synced", inFolder: shelf)
+        var library = indexHolding(first)
+        library.books.append(second)
+        library.readingList = ReadingList(
+            bookIDs: [second.id, first.id], continuation: .stop, skipsFinished: false, removesFinished: true
+        )
+        return library
+    }
+
+    /// Sets sync up in the test root and records `library` in it, as the app
+    /// does within seconds of a change. Tear-down puts the test root back.
+    @MainActor
+    private func recordInSync(_ library: Library) async throws -> SyncLocalFiles {
+        let storeID = UUID()
+        let preferences = TextMouthRuntime.current.preferences
+        SyncPreferences.bookmark.write(Data([1]), to: preferences)
+        SyncPreferences.storeID.write(storeID, to: preferences)
+        let files = SyncLocalFiles(dataDirectory: TextMouthPaths.root, storeID: storeID)
+        syncFiles = files
+        let engine = try SyncEngine(
+            local: files,
+            identity: SyncDeviceIdentity(name: "iPhone", platform: "test", appVersion: "0.7.0", installID: "install-phone")
+        )
+        try await engine.record(library: library)
+        return files
+    }
+
+    /// Checks that `library`, made again from the books on disk, has the
+    /// reading list and the folders of `index`, and that the next sync has
+    /// no change to send for anything the sync had recorded in `files`.
+    /// Books and folders other tests left on disk are new to it, and don't
+    /// count.
+    private func assertNothingIsLost(
+        in library: Library,
+        of index: Library,
+        recordedIn files: SyncLocalFiles,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertEqual(library.readingList, index.readingList, file: file, line: line)
+        XCTAssertTrue(Set(library.folders.map(\.id)).isSuperset(of: index.folders.map(\.id)), file: file, line: line)
+        let recorded = files.loadBaseline()
+        let changes = SyncMerge.changes(from: recorded, to: SyncProjection.of(library, contents: [:]), atLaunch: true)
+        let losses = changes.keys.filter { recorded.values[$0] != nil }.map(\.text)
+        XCTAssertEqual(losses, [], "the next sync would send these", file: file, line: line)
     }
 
     /// Lays out a library on disk, two books in a nested folder, one in a

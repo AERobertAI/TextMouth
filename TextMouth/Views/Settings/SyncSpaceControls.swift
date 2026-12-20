@@ -15,14 +15,23 @@ struct SyncSpaceControls: View {
     /// The longest wait, which the stepper's last step is.
     private let longestWait = SyncDeviceSettings.longestWait
 
+    /// Both storage policies, including the one that hides the days row.
+    static var booksOnDeviceChoices: [LabeledChoice<BooksOnThisDevice>] {
+        [
+            LabeledChoice(id: .allBooks, label: SyncWording.booksOnDeviceAll),
+            LabeledChoice(id: .openedOrKept, label: SyncWording.booksOnDeviceOpenedOrKept),
+        ]
+    }
+
+    /// The device's download policy, Wi-Fi first as on the Mac.
+    static var connectionChoices: [LabeledChoice<Bool>] {
+        [LabeledChoice(id: false, label: SyncWording.connectionWiFiOnly), LabeledChoice(id: true, label: SyncWording.connectionAny)]
+    }
+
     var body: some View {
-        // The choice is a pop-up that speaks its label and the chosen words as its value.
-        Picker(SyncWording.booksOnDeviceLabel, selection: booksBinding) {
-            Text(SyncWording.booksOnDeviceAll).tag(BooksOnThisDevice.allBooks)
-            Text(SyncWording.booksOnDeviceOpenedOrKept).tag(BooksOnThisDevice.openedOrKept)
-        }
-        .accessibilityLabel(SyncWording.booksOnDeviceLabel)
-        .accessibilityHint(SyncWording.booksOnDeviceHint)
+        ChoicePicker(SyncWording.booksOnDeviceLabel, selection: booksBinding, choices: Self.booksOnDeviceChoices)
+            .accessibilityLabel(SyncWording.booksOnDeviceLabel)
+            .accessibilityHint(SyncWording.booksOnDeviceHint)
 
         // The days apply only to "Books you open or keep", so under "All books" there is nothing to set.
         if settings.settings.books == .openedOrKept {
@@ -52,12 +61,9 @@ struct SyncSpaceControls: View {
         }
 
         // The connection automatic syncing downloads on (FU27): a pop-up, last, so nothing above it moves.
-        Picker(SyncWording.connectionLabel, selection: connectionBinding) {
-            Text(SyncWording.connectionWiFiOnly).tag(false)
-            Text(SyncWording.connectionAny).tag(true)
-        }
-        .accessibilityLabel(SyncWording.connectionLabel)
-        .accessibilityHint(SyncWording.connectionHint)
+        ChoicePicker(SyncWording.connectionLabel, selection: connectionBinding, choices: Self.connectionChoices)
+            .accessibilityLabel(SyncWording.connectionLabel)
+            .accessibilityHint(SyncWording.connectionHint)
     }
 
     /// Whether automatic syncing uses any connection, as a binding that says the new choice when a person changes it.

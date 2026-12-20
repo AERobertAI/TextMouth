@@ -400,6 +400,216 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertFalse(StoreFetch.isMissingFiles(world.second))
     }
 
+    /// A second device publishes another version while a stopped removal
+    /// has left the file marked away. Even after a failed fetch, only the
+    /// old version may be replaced. A local save goes to the next backup.
+    func testFetchAfterStoppedRemovalDistinguishesTheOldVersionFromALaterSave() async throws {
+        for edited in [false, true] {
+            let world = try await makeWorld()
+            var pointer = try XCTUnwrap(StoreFetch.pointer(in: world.second))
+            pointer.files = pointer.files.map { entry in
+                var entry = entry
+                if entry.path == Name.book { entry.onThisDevice = false }
+                return entry
+            }
+            try StoreFetch.write(pointer, in: world.second)
+            let remote = "The new shipping schedule arrived by post."
+            let local = "The noon sailing was cancelled."
+            let next = try nextVersion(world) { try self.write(remote, as: Name.book, in: $0) }
+            _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+            let blob = try XCTUnwrap(next.manifest.files.first { $0.path == Name.book }?.blob)
+            world.drive.setNotDownloaded(blob)
+            do {
+                try await world.fetch.fetch(package: world.second)
+                XCTFail("The old file was mistaken for a local edit")
+            } catch {
+                XCTAssertEqual(error as? SyncProblem, .notDownloaded(device: bookID.uuidString.lowercased()))
+            }
+            if edited { try write(local, as: Name.book, in: world.second) }
+            world.drive.setNotDownloaded(blob, false)
+            try await world.fetch.fetch(package: world.second)
+            XCTAssertEqual(text(of: Name.book, in: world.second), edited ? local : remote)
+            XCTAssertEqual(look(world.second, world, recorded: next.manifestName, held: next.manifestName), edited ? .changed : .unchanged)
+        }
+    }
+
+    /// The new version drops a file that a stopped removal marked away and left here. It goes: kept, it would
+    /// look like a file added on this device and come back on every other. A save made in it since stays.
+    func testADroppedFileAStoppedRemovalLeftHereGoes() async throws {
+        let saved = "The harbour office struck out the noon sailing."
+        for edited in [false, true] {
+            let world = try await makeWorld()
+            var pointer = try XCTUnwrap(StoreFetch.pointer(in: world.second))
+            pointer.files = pointer.files.map { entry in
+                var entry = entry
+                if entry.path == Name.book { entry.onThisDevice = false }
+                return entry
+            }
+            try StoreFetch.write(pointer, in: world.second)
+            if edited { try write(saved, as: Name.book, in: world.second) }
+            // The first device replaces the book with a file of another name.
+            let next = try nextVersion(world) { package in
+                try FileManager.default.removeItem(at: package.appendingPathComponent(Name.book))
+                try self.write("<p>The timetable, as a page.</p>", as: "page.html", in: package)
+            }
+
+            let outcome = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+            XCTAssertTrue(outcome.changedContent)
+            XCTAssertEqual(outcome.keptLocalChanges, edited)
+            XCTAssertEqual(text(of: Name.book, in: world.second), edited ? saved : nil)
+
+            try await world.fetch.fetch(package: world.second)
+            XCTAssertEqual(text(of: "page.html", in: world.second), "<p>The timetable, as a page.</p>")
+            XCTAssertEqual(hasChange(world.second, world, recorded: next.manifestName, held: next.manifestName), edited)
+        }
+    }
+
+    /// The first file landed, but the app stopped before even one
+    /// pointer entry was marked present. A new name must retire the old
+    /// file without downloading the new one until the listener asks.
+    func testADroppedFirstFileIsCheckedEvenWhenEveryEntrySaysAway() async throws {
+        let world = try await makeWorld()
+        var pointer = try XCTUnwrap(StoreFetch.pointer(in: world.second))
+        for index in pointer.files.indices {
+            pointer.files[index].onThisDevice = false
+        }
+        try StoreFetch.write(pointer, in: world.second)
+        let next = try nextVersion(world) { package in
+            try FileManager.default.removeItem(at: package.appendingPathComponent(Name.book))
+            try self.write("The new text", as: "edition.txt", in: package)
+        }
+
+        _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+
+        XCTAssertNil(text(of: Name.book, in: world.second))
+        XCTAssertNil(text(of: "edition.txt", in: world.second))
+        XCTAssertTrue(StoreFetch.isMissingFiles(world.second))
+        try await world.fetch.fetch(package: world.second)
+        XCTAssertEqual(text(of: "edition.txt", in: world.second), "The new text")
+        XCTAssertFalse(hasChange(world.second, world, recorded: next.manifestName, held: next.manifestName))
+    }
+
+    /// A local save can come after the plan, while another device's
+    /// replacement is downloading. Neither replacement nor removal may
+    /// use the old plan. The next update keeps the save.
+    func testAnUpdateRechecksBothReplacementsAndRemovalsAfterDownloading() async throws {
+        for dropped in [false, true] {
+            let world = try await makeWorld()
+            if dropped {
+                // A stopped Remove Download left this file marked away.
+                var pointer = try XCTUnwrap(StoreFetch.pointer(in: world.second))
+                let index = try XCTUnwrap(pointer.files.firstIndex { $0.path == Name.book })
+                pointer.files[index].onThisDevice = false
+                try StoreFetch.write(pointer, in: world.second)
+            }
+            let next = try nextVersion(world) { package in
+                if dropped {
+                    try FileManager.default.removeItem(at: package.appendingPathComponent(Name.book))
+                } else {
+                    try self.write("Their edition", as: Name.book, in: package)
+                }
+                try self.write("New descriptions", as: Name.descriptions, in: package)
+            }
+            let local = world.second.appendingPathComponent(Name.book)
+            let saved = "Corrected on this Mac while waiting"
+            do {
+                _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false, mayReplace: {
+                    do {
+                        try Data(saved.utf8).write(to: local)
+                        return true
+                    } catch {
+                        XCTFail("Could not save the test edit: \(error)")
+                        return false
+                    }
+                })
+                XCTFail("A stale plan was applied")
+            } catch is StoreFetch.UpdateDeferred {}
+            XCTAssertEqual(text(of: Name.book, in: world.second), saved)
+            XCTAssertEqual(StoreFetch.pointer(in: world.second)?.manifest, world.manifest)
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: world.fetch.staging.path), [])
+            let retry = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+            XCTAssertTrue(retry.keptLocalChanges)
+            XCTAssertEqual(text(of: Name.book, in: world.second), saved)
+        }
+    }
+
+    /// The ways a package can hold a version of the book's file that its pointer does not name: an earlier
+    /// TextMouth gave a file it was removing the new version's digest, a placeholder's pointer lists no files,
+    /// and a file came in just before the app stopped, so the pointer names the version before it.
+    private enum Unnamed: CaseIterable {
+        case namedByTheNewDigest, listsNoFiles, arrivedBeforeAStop
+    }
+
+    /// An old version the pointer does not name gives way to the newest, whichever way it was left. Taken for
+    /// a change made here, it would go up as the next version and put the old book back on every device. A
+    /// save the store has never held stays, and goes up.
+    func testAFetchReplacesAnyVersionTheStoreHoldsAndKeepsALaterSave() async throws {
+        let summer = "The timetable, with the summer sailings."
+        let winter = "The timetable, with the winter sailings."
+        let saved = "The harbour office struck out the noon sailing."
+        for left in Unnamed.allCases {
+            for edited in [false, true] {
+                let world = try await makeWorld()
+                _ = try nextVersion(world) { try self.write(summer, as: Name.book, in: $0) }
+                let newest = try nextVersion(world) { try self.write(winter, as: Name.book, in: $0) }
+                let newestDigest = try XCTUnwrap(newest.manifest.files.first { $0.path == Name.book }).sha256
+                // The pointer waits for the newest version, its book file away, while an earlier one is here.
+                var pointer = try XCTUnwrap(StoreFetch.pointer(in: world.second))
+                pointer.manifest = newest.manifestName
+                pointer.files = left == .listsNoFiles ? [] : pointer.files.map { entry in
+                    guard entry.path == Name.book else { return entry }
+                    var entry = entry
+                    entry.onThisDevice = false
+                    if left == .namedByTheNewDigest { entry.sha256 = newestDigest }
+                    return entry
+                }
+                try StoreFetch.write(pointer, in: world.second)
+                if left == .arrivedBeforeAStop { try write(summer, as: Name.book, in: world.second) }
+                if edited { try write(saved, as: Name.book, in: world.second) }
+
+                try await world.fetch.fetch(package: world.second)
+
+                XCTAssertEqual(text(of: Name.book, in: world.second), edited ? saved : winter, "\(left)")
+                XCTAssertFalse(StoreFetch.isMissingFiles(world.second), "\(left)")
+                XCTAssertEqual(
+                    hasChange(world.second, world, recorded: newest.manifestName, held: newest.manifestName), edited,
+                    "only a save made here is the book's next version: \(left)"
+                )
+            }
+        }
+    }
+
+    /// A listener restored an earlier version while offline. Its bytes
+    /// are already in the store, which cannot tell who put them here.
+    /// Keep the edit locally without publishing it over the latest copy.
+    func testAnEditMatchingAnOlderBlobIsKeptBesideTheDownload() async throws {
+        let world = try await makeWorld()
+        let local = "The corrected table"
+        let older = try nextVersion(world) { try self.write(local, as: Name.book, in: $0) }
+        let newest = try nextVersion(world) { try self.write("Later dates", as: Name.book, in: $0) }
+        var pointer = try XCTUnwrap(StoreFetch.pointer(in: world.second))
+        pointer.manifest = newest.manifestName
+        let index = try XCTUnwrap(pointer.files.firstIndex { $0.path == Name.book })
+        pointer.files[index].onThisDevice = false
+        try StoreFetch.write(pointer, in: world.second)
+        try write(local, as: Name.book, in: world.second)
+        let old = Date(timeIntervalSince1970: 10_000)
+        try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: world.second.appendingPathComponent(Name.book).path)
+
+        try await world.fetch.fetch(package: world.second)
+        let copy = try XCTUnwrap(PhoneKeptCopy.list(in: world.second).first { $0.kind == .download })
+        XCTAssertGreaterThan(copy.date, old)
+
+        let digest = try XCTUnwrap(older.manifest.files.first { $0.path == Name.book }).sha256
+        let kept = PackageFileNames.keptDownloadPrefix + digest
+        XCTAssertEqual(text(of: kept, in: world.second), local)
+        XCTAssertTrue(PackageFileNames.isKeptCopy(kept))
+        XCTAssertFalse(FileImportService.isPackageContentName(kept))
+        XCTAssertTrue(StoreBackup.isLeftOut(kept))
+        XCTAssertEqual(text(of: Name.book, in: world.second), "Later dates")
+        XCTAssertFalse(hasChange(world.second, world, recorded: newest.manifestName, held: newest.manifestName))
+    }
+
     /// A placeholder only names the new version, and fetches nothing until it is asked to.
     func testAPlaceholderOnlyNamesTheNewVersion() async throws {
         let world = try await makeWorld()
@@ -457,6 +667,26 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertEqual(StoreFetch.pointer(in: world.second), before)
         XCTAssertEqual(text(of: Name.book, in: world.second), "The book, as it was first imported.")
         XCTAssertEqual(text(of: Name.descriptions, in: world.second), "{\"pictures\":1}")
+    }
+
+    /// A book deleted while another device's version of it arrives stays deleted: no package is made again
+    /// for the files to move into.
+    func testABookDeletedWhileItsNewVersionArrivesStaysDeleted() async throws {
+        let world = try await makeWorld()
+        let next = try nextVersion(world) { try self.write("The book, reloaded from its address with a new chapter.", as: Name.book, in: $0) }
+        let package = world.second
+        do {
+            // The last question is asked once every file is here: the book goes just then.
+            _ = try await world.fetch.update(package: package, to: next.manifestName, takesDerivedText: false, mayReplace: {
+                try? FileManager.default.removeItem(at: package)
+                return true
+            })
+            XCTFail("the update of a deleted book went on")
+        } catch {
+            XCTAssertTrue(error is StoreFetch.PackageGone, "\(error)")
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: package.path))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: world.fetch.staging.path), [], "nothing is left in staging")
     }
 
     /// An update that stopped after its files moved in, before its pointer was written, goes on without

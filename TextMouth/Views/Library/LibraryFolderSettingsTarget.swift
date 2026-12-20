@@ -31,12 +31,11 @@ enum LibraryFolderSettingsWording {
         InterfaceText.line("libraryFolderSettings.folderLabel", "Folder settings for \(name)")
     }
 
-    /// What VoiceOver says the button does, in a feed's folder. On an iPhone
-    /// (`isPhone`) it leaves out what happens when an episode ends: Feed Info
-    /// has no such choice there yet (FR23), and the hint would send the
-    /// listener through the whole sheet looking for it.
-    static func feedHint(isPhone: Bool = ThisDevice.isPhone) -> String {
-        guard !isPhone else {
+    /// The phone can now use the Mac's hint for podcasts. Keep the
+    /// shorter hint where the list says articles or items, or where
+    /// search results have replaced the list and its heading.
+    static func feedHint(for noun: FeedWording.ItemNoun?) -> String {
+        guard noun == .episode else {
             // Translators: Hint of the Feed Settings button on the iPhone's Library screen, in the folder of a feed, that opens the feed's settings.
             return InterfaceText.line("libraryFolderSettings.feedHintPhone", "Opens the feed's settings: where its downloads go, and what it lists and downloads")
         }
@@ -128,10 +127,13 @@ enum LibraryFolderSettingsTarget: Equatable {
         }
     }
 
-    /// What VoiceOver says the button does.
-    var accessibilityHint: String {
+    /// The Mac toolbar's usual hint.
+    var accessibilityHint: String { accessibilityHint(for: .episode) }
+
+    /// The phone supplies the noun from its listing without recounting items.
+    func accessibilityHint(for noun: FeedWording.ItemNoun?) -> String {
         switch self {
-        case .feed: return LibraryFolderSettingsWording.feedHint()
+        case .feed: return LibraryFolderSettingsWording.feedHint(for: noun)
         case .folder: return LibraryFolderSettingsWording.folderHint
         }
     }

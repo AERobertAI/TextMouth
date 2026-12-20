@@ -24,6 +24,10 @@ struct PhoneSleepTimerSheet: View {
     @State private var customText: String
     /// Where VoiceOver's focus is asked to go.
     @AccessibilityFocusState private var focus: PhoneSleepTimerChoice?
+    /// The button VoiceOver lands on as the sheet opens: the last timer used. Fixed at the opening.
+    private let openingFocus: PhoneSleepTimerChoice
+    /// Whether the list shows that button, so that VoiceOver is asked for it only then.
+    @State private var openingRow = VoiceOverLandingRow()
     /// Closes the sheet.
     @Environment(\.dismiss) private var dismiss
 
@@ -34,6 +38,7 @@ struct PhoneSleepTimerSheet: View {
         _isActive = State(initialValue: reader.sleepTimerService.isActive)
         let minutes = PhoneSleepTimerModel.openingCustomMinutes(lastUsed: reader.sleepTimerService.lastUsedDuration)
         _customText = State(initialValue: String(minutes))
+        openingFocus = PhoneSleepTimerModel.openingFocus(lastUsed: reader.sleepTimerService.lastUsedDuration)
     }
 
     /// The timer service, which every reader shares.
@@ -57,10 +62,10 @@ struct PhoneSleepTimerSheet: View {
                     newTimer
                     stopAt
                 }
-                .task {
-                    let target = PhoneSleepTimerModel.openingFocus(lastUsed: service.lastUsedDuration)
-                    PhoneListFocus.focus(target, proxy: proxy, state: $focus)
-                }
+                // The list makes only the rows on screen, so the opening row is scrolled into being before VoiceOver
+                // is to land on it.
+                .onAppear { proxy.scrollTo(openingFocus) }
+                .voiceOverLands(on: openingFocus, $focus, row: openingRow) { proxy.scrollTo(openingFocus) }
             }
             .navigationTitle(PhoneSleepTimerVocabulary.title)
             .navigationBarTitleDisplayMode(.inline)
@@ -154,6 +159,7 @@ struct PhoneSleepTimerSheet: View {
         PhoneActionButton(title: title) { set(choice) }
             .accessibilityLabel(PhoneSleepTimerModel.label(of: choice, customMinutes: customMinutes))
             .accessibilityFocused($focus, equals: choice)
+            .voiceOverLandingRow(openingRow, isTarget: choice == openingFocus)
             .id(choice)
     }
 
@@ -211,12 +217,7 @@ struct PhoneSleepTimerSheet: View {
         isActive = false
         PhoneSheetFarewell.say([PhoneSleepTimerVocabulary.cancelled] + said.map(\.message), thenRun: nil)
         let target = PhoneSleepTimerModel.openingFocus(lastUsed: service.lastUsedDuration)
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(PhoneFocusPolicy.screenChangedDelay))
-            focus = nil
-            await Task.yield()
-            focus = target
-        }
+        PhoneListFocus.focus(target, state: $focus)
     }
 }
 

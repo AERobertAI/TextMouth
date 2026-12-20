@@ -75,7 +75,8 @@ Analysis-owned fields.
   A row that holds no encoding and no decision takes them, and so does a row whose record holds the listener's own decision.
   A re-read writes that decision into the record with its new text before the row takes it, so a row a stop left behind catches up when its analysis is recovered.
   A row that holds a guess of its own otherwise keeps it; a recovered summary takes the pair only from the book's own record (Text files in other encodings, in [Imports](imports-text-encodings.md)).
-  The batch's progress is an object of its own, LibraryViewModel.textExtraction (TextExtractionProgress), which only the Library windows' overlay and Storage settings observe (ProgressObserver, the generic observer the import overlay uses too), so a finished book redraws only them.
+  `LibraryViewModel.textExtraction` owns the batch's progress separately to limit redraws.
+  `TextExtractionProgress.redo` also runs manual extraction for both apps, holding background time on the phone and keeping the result in `lastRedo` across Settings presentations.
 
 ## Metadata reader version
 <!-- id: metadata-reader-version; keys: EPUB author, Unknown author, launch refresh, outdated metadata; src: TextMouth/Services/FileImportService.swift, TextMouth/Models/Book.swift, TextMouth/Models/BookInfo.swift, TextMouth/Models/SemanticVersion.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/BrailleFileReader.swift, TextMouth/ViewModels/LibraryViewModel+MetadataRefresh.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/ReaderViewModel+LibraryUpdates.swift, TextMouth/Services/StorageGeneration.swift, TextMouth/Services/MaintenanceFileAccess.swift -->

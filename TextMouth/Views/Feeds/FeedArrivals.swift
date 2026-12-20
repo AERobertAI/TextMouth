@@ -24,21 +24,33 @@ struct FeedArrival: Equatable, Sendable {
     let noun: FeedWording.ItemNoun
     /// The newest new item's title, if the record still keeps it.
     let latestTitle: String?
+    /// For a notification that opens the single item it names.
+    var latestID: FeedItem.ID?
 
     /// What each feed of `summary` brought, by title, leaving out the feeds
     /// that brought nothing; the items are read from `center`'s records.
+    /// A phone can filter a delayed alert against the current rows. The
+    /// Mac counts the original report even if a row has since gone.
     @MainActor
-    static func arrivals(in summary: FeedRefreshSummary, center: FeedCenter) -> [FeedArrival] {
+    static func arrivals(
+        in summary: FeedRefreshSummary, center: FeedCenter,
+        including: (@MainActor (Feed, FeedItem) -> Bool)? = nil
+    ) -> [FeedArrival] {
         summary.reports.compactMap { report in
-            guard !report.newItemIDs.isEmpty else { return nil }
-            let record = center.store.record(of: report.feedID)
-            let items = report.newItemIDs.compactMap { record?.item($0) }
+            let ids = Set(report.newItemIDs)
+            guard !ids.isEmpty else { return nil }
+            // The record already has newest first. Walk it once per feed.
+            let items: [FeedItem] = center.store.record(of: report.feedID).map { current in
+                current.items.filter { ids.contains($0.id) && (including?(current.feed, $0) ?? true) }
+            } ?? []
+            if including != nil && items.isEmpty { return nil }
             return FeedArrival(
                 feedID: report.feedID,
                 feedTitle: report.feedTitle,
-                count: report.newItemIDs.count,
+                count: including == nil ? report.newItemIDs.count : items.count,
                 noun: .of(items),
-                latestTitle: items.first?.title
+                latestTitle: items.first?.title,
+                latestID: items.first?.id
             )
         }
     }
@@ -94,6 +106,8 @@ struct FeedNotification: Equatable, Sendable {
     let body: String
     /// The thread it joins in Notification Center: one per feed.
     let threadID: String
+    /// Opaque destination only. Feed titles and addresses stay out of routing.
+    var destination: [String: String] = [:]
 }
 
 /// Posts the feed reader's notifications and asks permission for them: the
@@ -135,7 +149,7 @@ final class SystemFeedNotifier: FeedNotifying {
     }
 
     /// Makes `presenter` the notification center's delegate, once.
-    private func installPresenter() {
+    func installPresenter() {
         guard !isPresenterInstalled else { return }
         isPresenterInstalled = true
         UNUserNotificationCenter.current().delegate = presenter
@@ -150,13 +164,24 @@ final class SystemFeedNotifier: FeedNotifying {
         case .denied:
             return .denied
         default:
+            #if os(iOS)
+            // A badge or sound alone cannot deliver the words.
+            return settings.alertSetting == .enabled || settings.notificationCenterSetting == .enabled
+                || settings.lockScreenSetting == .enabled ? .allowed : .denied
+            #else
             return .allowed
+            #endif
         }
     }
 
     /// Asks the system to ask the listener; whether they allowed it.
     nonisolated private static func askPermission() async -> Bool {
-        (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
+        #if os(iOS)
+        let options: UNAuthorizationOptions = [.alert]
+        #else
+        let options: UNAuthorizationOptions = [.alert, .sound]
+        #endif
+        return (try? await UNUserNotificationCenter.current().requestAuthorization(options: options)) ?? false
     }
 
     /// Hands `notification` to the system, to show at once; a failure,
@@ -166,6 +191,7 @@ final class SystemFeedNotifier: FeedNotifying {
         content.title = notification.title
         content.body = notification.body
         content.threadIdentifier = notification.threadID
+        content.userInfo = notification.destination
         let request = UNNotificationRequest(identifier: notification.identifier, content: content, trigger: nil)
         try? await UNUserNotificationCenter.current().add(request)
     }
@@ -178,8 +204,27 @@ final class FeedNotificationPresenter: NSObject, UNUserNotificationCenterDelegat
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
+        #if os(iOS)
+        // An immediate post may catch the app returning to the screen.
+        // Keep it in Notification Center without interrupting a book.
+        [.list]
+        #else
         [.banner, .list, .sound]
+        #endif
     }
+
+    #if os(iOS)
+    /// A warm tap. Extract only sendable data before crossing actors.
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse
+    ) async {
+        let request = response.notification.request
+        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+              let target = PhoneFeedAnnouncements.Destination(info: request.content.userInfo) else { return }
+        await PhoneFeedsHub.shared.open(target, requestID: request.identifier, in: TextMouthAppDelegate.model)
+    }
+    #endif
 }
 
 /// A notifier that posts nothing, never asks, and says notifications are
@@ -214,7 +259,7 @@ final class FeedArrivals: ObservableObject {
 
     /// The notifier the app uses: the system's, except in a process hosting
     /// tests, where none may reach the system's notification center.
-    private static func appNotifier() -> any FeedNotifying {
+    static func appNotifier() -> any FeedNotifying {
         if TextMouthRuntime.current.isHostedTest {
             return InertFeedNotifier()
         }

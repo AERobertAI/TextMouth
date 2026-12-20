@@ -33,8 +33,7 @@ struct PlaybackControlsView: View {
                     .font(.title)
             }
             .accessibilityLabel(playPauseLabel)
-            .accessibilityIdentifier(voiceOverFocusID)
-            .background(StandardVoiceOverFocus())
+            .modifier(InitialVoiceOverFocusModifier(isTarget: true, windowRemembers: true))
             .buttonStyle(.plain)
 
             // Skip forward

@@ -1,4 +1,5 @@
 import os
+import SwiftUI
 import XCTest
 @testable import TextMouth
 
@@ -12,6 +13,96 @@ final class MediaGestureDetectorTests: XCTestCase {
         detector.isEnabled = true
         detector.pattern = pattern
         return detector
+    }
+
+    /// Both screens edit the preference itself. Turning the gesture off
+    /// must leave the sequence and the window ready for the next time.
+    @MainActor
+    func testStepEditsAndWindowReachTheSharedSettings() throws {
+        let folder = try makeSandboxDirectory("GestureSettings")
+        let service = makeConfigService(fileURL: folder.appendingPathComponent("config.json"))
+        let settings = SettingsViewModel(
+            notificationCenter: NotificationCenter(), initializeServices: false,
+            userDefaults: makeSandboxedPreferences("GestureSettings"), configService: service
+        )
+        let editor = GesturePattern(patternString: Binding(
+            get: { settings.restartTimerGesturePattern },
+            set: { settings.restartTimerGesturePattern = $0 }
+        ))
+        XCTAssertFalse(settings.restartTimerGestureEnabled)
+        XCTAssertEqual(editor.pattern, [.previousTrack, .previousTrack, .previousTrack])
+        XCTAssertEqual(settings.restartTimerGestureWindow, 2)
+        settings.restartTimerGestureEnabled = true
+        XCTAssertTrue(service.config.restartTimerGestureEnabled)
+
+        let stale = editor.bindingForStep(2)
+        editor.bindingForStep(1).wrappedValue = .play
+        editor.removeStep(0)
+        stale.wrappedValue = .pause
+        editor.removeStep(2)
+        XCTAssertEqual(editor.summary, "Current pattern: Play, then Previous track")
+        editor.removeStep(1)
+        editor.removeStep(0)
+        XCTAssertEqual(editor.pattern, [.play], "the only step cannot be removed")
+        editor.addStep()
+        XCTAssertEqual(editor.bindingForStep(1).wrappedValue, .previousTrack)
+        XCTAssertEqual(PhoneSettingsRow.gestureStep(1).label, "Step 2")
+
+        let window = PhoneSettingsAdjustment.gestureWindow
+        XCTAssertEqual(window.label, "Gesture time window")
+        XCTAssertEqual(window.value(after: 0.5, going: .down), 0.5)
+        XCTAssertEqual(window.value(after: 10, going: .up), 10)
+        settings.restartTimerGestureWindow = window.value(after: settings.restartTimerGestureWindow, going: .up)
+        XCTAssertEqual(window.words(settings.restartTimerGestureWindow), "2.5 seconds")
+        settings.restartTimerGestureEnabled = false
+        XCTAssertFalse(service.config.restartTimerGestureEnabled)
+        XCTAssertEqual(service.config.restartTimerGestureWindow, 2.5)
+        XCTAssertEqual(service.config.restartTimerGesturePattern, "play,previousTrack")
+
+        // Check the stored string itself, since the decoder also truncates.
+        for _ in 0...MediaGestureDetector.maxPatternLength { editor.addStep() }
+        XCTAssertEqual(settings.restartTimerGesturePattern.split(separator: ",").count, 8)
+    }
+
+    /// Drive the real remote-command dispatch without installing any system
+    /// handlers. Only the press completing the pattern belongs to the timer.
+    @MainActor
+    func testOnlyTheMatchingPressIsConsumedAndOffRestoresOrdinaryCommands() {
+        let owner = UUID()
+        var scheduled: [@MainActor () -> Void] = []
+        let service = NowPlayingService(
+            installsSystemIntegrations: false, now: { self.origin },
+            scheduleRemoteCommandAction: { scheduled.append($0) }
+        )
+        var actions: [String] = []
+        service.setup(
+            ownerID: owner, onPlay: { actions.append("play") }, onPause: {},
+            onAudioRouteInvalidated: {}, onAudioRouteChangePause: {}, onTogglePlayPause: {},
+            onSkipForward: {}, onSkipBackward: { actions.append("back") },
+            isCurrentlyPlaying: { false }, bluetoothMonitoring: false
+        )
+        let restarts = OSAllocatedUnfairLock(initialState: [UUID]())
+        let observer = NotificationCenter.default.addObserver(forName: .restartSleepTimer, object: nil, queue: .main) { note in
+            if let id = note.userInfo?[NowPlayingService.restartGestureOwnerKey] as? UUID {
+                restarts.withLock { $0.append(id) }
+            }
+        }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        for enabled in [true, false] {
+            service.updateGestureSettings(enabled: enabled, pattern: "previousTrack,play", window: 2)
+            XCTAssertEqual(service.acceptRemoteCommand(.previousTrack), .success)
+            XCTAssertEqual(service.acceptRemoteCommand(.play), .success)
+            scheduled.forEach { $0() }
+            scheduled.removeAll()
+            XCTAssertEqual(actions, enabled ? ["back"] : ["back", "back", "play"])
+        }
+        // The restart is posted asynchronously on main. Drain past both
+        // pairs so a spurious second notification fails the count too.
+        let drained = expectation(description: "remote notifications posted")
+        DispatchQueue.main.async { drained.fulfill() } // lint-ok: one enqueued block
+        wait(for: [drained], timeout: 5)
+        XCTAssertEqual(restarts.withLock { $0 }, [owner])
     }
 
     func testEmptyPatternNeverMatches() {

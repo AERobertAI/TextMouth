@@ -92,6 +92,39 @@ final class RecordingQuitTests: XCTestCase {
         XCTAssertEqual(quit.quitRequests, [1])
     }
 
+    /// Quitting is safe while a duplicate question waits. The only take
+    /// is still present, and only the Library speaks success, after Keep.
+    func testDuplicateWaitDoesNotHoldQuitOrSpeakSuccessEarly() async throws {
+        let quit = try QuitHarness(test: self, answers: [])
+        let library = LibraryViewModel(initializeServices: false)
+        let oldPoster = VoiceOverAnnouncer.poster
+        var heard: [String] = []
+        VoiceOverAnnouncer.poster = { announcement, _ in heard.append(announcement.message) }
+        defer { VoiceOverAnnouncer.poster = oldPoster }
+        let window = quit.window
+        window.model.title = "Meeting"
+        window.saver.asksIn = library
+        window.saver.holdsSaves = true
+        defer { window.saver.releaseSaves() }
+        await window.model.record()
+        await window.backend.record(seconds: 1)
+        Task { await window.model.stop() }
+        let asked = await eventually { window.saver.isHoldingASave }
+        XCTAssertTrue(asked)
+        let take = try XCTUnwrap(window.saver.calls.first?.take)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: take.url.path))
+        XCTAssertFalse(quit.controller.holdQuit(then: {}))
+        XCTAssertEqual(window.model.status, ImportDecisionWording.duplicateTitle)
+        let success = RecordingWording.savedAnnouncement(title: "Meeting")
+        XCTAssertFalse(window.announcements.sentences.contains(success))
+        XCTAssertFalse(heard.contains(success))
+        window.saver.releaseSaves()
+        let finished = await eventually { heard.contains(success) }
+        XCTAssertTrue(finished)
+        XCTAssertEqual(heard.filter { $0 == success }.count, 1)
+        XCTAssertFalse(window.announcements.sentences.contains(success))
+    }
+
     /// A save that fails keeps TextMouth open, the window saying why; the
     /// next quit asks to save or discard it, and a save then quits.
     func testAFailedSaveKeepsTextMouthOpenAndIsAskedAboutAgain() async throws {

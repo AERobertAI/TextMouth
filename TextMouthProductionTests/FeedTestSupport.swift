@@ -626,7 +626,7 @@ final class FeedTestWorld {
 
     /// Ends the world's feed work, as its teardown does before any of its
     /// folders goes: the stub server stops answering, the engine stops, and
-    /// every write asked for so far lands (`finish(_:)`).
+    /// every write asked for so far lands (`FeedCenter.finishForTest()`).
     ///
     /// A write landing once the sandbox is gone would fail, and a record's
     /// failure, reported to the world's failure center, is announced to
@@ -635,34 +635,7 @@ final class FeedTestWorld {
     /// `FeedUIAddFeedTests` under load.
     func finishFeedWork() async {
         server.stop()
-        await Self.finish(center)
-    }
-
-    /// Stops `center` and waits for every write it asked for so far: its
-    /// records, and the store's hearing of how each went
-    /// (`FeedStore.flush()`); its fetch details, whose writes make their
-    /// folder again when it is gone; and every statistics save, whose
-    /// failure the app's failure center announces.
-    ///
-    /// Its download work stops first, as quitting stops it, and its own
-    /// work, a sweep or a pass of the newest-N rule, is let end, as is any
-    /// refresh under way, whose merge writes the record, so no write any of
-    /// them asks for lands once the flush is done, as a stray save once did
-    /// for a test ending with work in flight (feed review item 22). A
-    /// refresh leaves `refreshingFeedIDs` only once its merge is in the
-    /// store, so the flush that follows lands it. The wait gives up after
-    /// 15 seconds, so a teardown never hangs.
-    static func finish(_ center: FeedCenter) async {
-        center.stop()
-        await center.downloads.stopForQuit()
-        let deadline = Date().addingTimeInterval(15)
-        while center.isSweeping || center.downloads.current != nil || !center.refreshingFeedIDs.isEmpty,
-              Date() < deadline {
-            try? await Task.sleep(for: .milliseconds(10))
-        }
-        await center.store.flush()
-        await center.fetchStates.flush()
-        ReadingStatsService.waitForQueuedSaves()
+        await center.finishForTest()
     }
 
     /// The feeds' own folders in the data directory's Feeds folder now, each
@@ -684,7 +657,7 @@ final class FeedTestWorld {
     /// A second engine on `environment`, the world's own or a copy a test
     /// changed (a removal of its own, a data directory that goes away), not
     /// started. `test` stops it when it ends, and waits for every write it
-    /// asked for (`finish(_:)`), before the world's folders go, as the
+    /// asked for (`FeedCenter.finishForTest()`), before the world's folders go, as the
     /// world's teardown does for its own engine.
     ///
     /// Every engine a test makes besides the world's comes from here: one
@@ -693,11 +666,7 @@ final class FeedTestWorld {
     /// later test (`finishFeedWork()`), as a Delete Download's did to
     /// `LibraryFeedMoveToFolderTests` on GitHub's runner.
     func engine(_ test: XCTestCase, on environment: FeedEnvironment) -> FeedCenter {
-        let made = FeedCenter(environment: environment)
-        test.addTeardownBlock {
-            await Self.finish(made)
-        }
-        return made
+        test.makeFeedEngine(on: environment)
     }
 
     /// The engine the next launch makes: a new one on the world's folders,

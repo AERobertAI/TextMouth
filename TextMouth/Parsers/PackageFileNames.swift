@@ -43,6 +43,33 @@ package enum PackageFileNames {
         name.hasPrefix(contentMarkdownFileName + keptTextCopyMarker)
     }
 
+    /// A pre-replacement record or index kept beside a later save.
+    package static func isKeptMetadataCopy(_ name: String) -> Bool {
+        name.hasPrefix(bookInfoFileName + keptTextCopyMarker)
+            || name.hasPrefix(contentIndexFileName + keptTextCopyMarker)
+    }
+
+    /// A local file that might be an edit or an earlier download. The
+    /// digest makes a second attempt reuse the same copy after a stop.
+    package static let keptDownloadPrefix = "storeCopy" + keptTextCopyMarker
+
+    /// Reserve only the exact name, never a book whose title happens
+    /// to start with the same words.
+    package static func isKeptDownload(_ name: String) -> Bool {
+        guard name.hasPrefix(keptDownloadPrefix) else { return false }
+        let digest = name.dropFirst(keptDownloadPrefix.count)
+        return digest.count == 64 && digest.allSatisfy(\.isHexDigit)
+    }
+
+    /// Whether `name`, an entry at the top of a package, is a copy kept
+    /// beside a later save of any of the book's files: its text, its
+    /// transcript, its record, its index, or a file found during download.
+    /// It goes along when another package takes the place of this one.
+    package static func isKeptCopy(_ name: String) -> Bool {
+        isKeptTextCopy(name) || isKeptMetadataCopy(name) || name.hasPrefix(transcriptFileName + keptTextCopyMarker)
+            || isKeptDownload(name)
+    }
+
     /// Name of the transcript a cleanup replaced, kept beside it so Undo
     /// Cleanup can put it back (FR05, `TranscriptStore.cleanUp`).
     package static let transcriptBeforeCleanupFileName = transcriptFileName + ".before-cleanup"
@@ -69,12 +96,13 @@ package enum PackageFileNames {
 
     /// Whether `name`, an entry at the top of a package, is the audiobook's
     /// transcript, the transcript kept before its cleanup, or a copy kept
-    /// beside it of one that could not be used (`TranscriptStore`, as in
+    /// beside a later save or one that could not be used (`TranscriptStore`, as in
     /// "transcript.json.unreadable-20261004T101500Z"): TextMouth's own
     /// files, never part of the book (`isPackageContentName`).
     package static func isTranscriptFile(_ name: String) -> Bool {
         name == transcriptFileName || name == transcriptBeforeCleanupFileName
             || name.hasPrefix(transcriptFileName + unreadableCopyMarker)
+            || name.hasPrefix(transcriptFileName + keptTextCopyMarker)
     }
 
     /// Name of a podcast episode's chapters, kept beside its audio in its
@@ -143,7 +171,7 @@ package enum PackageFileNames {
             && name != cachedAudioFolderName
             && name != removedFromLibraryMarkerName
             && name != podcastChaptersFileName
-            && !isKeptTextCopy(name)
+            && !isKeptCopy(name)
             && !isTranscriptFile(name)
             && !isPictureDescriptionsFile(name)
             && !isKindlePageFile(name)

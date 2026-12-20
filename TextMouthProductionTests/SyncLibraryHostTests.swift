@@ -357,6 +357,75 @@ final class SyncLibraryHostTests: XCTestCase {
         }
     }
 
+    /// The directory a folder of the hosted library has, removed after the test.
+    private func expectDirectory(named name: String) {
+        made.append(TextMouthPaths.libraryDir.appendingPathComponent(name, isDirectory: true))
+    }
+
+    /// The listener makes a folder while the packages of new books are being made, so the merge's folders wait for the
+    /// next sync. A new book brings its own folder all the same: in none, it would show in no folder here, and be
+    /// sent to the top level on the other devices.
+    func testANewBookBringsItsFolderThoughFoldersChangedMeanwhile() async throws {
+        let model = LibraryViewModel(initializeServices: false)
+        let own = BookFolder(name: "Own Shelf \(UUID().uuidString.prefix(6))")
+        let landing = BookFolder(name: "Landing \(UUID().uuidString.prefix(6))")
+        for folder in [own, landing] { expectDirectory(named: folder.name) }
+        var newBook = makeNewBook("Arrives in a Folder")
+        newBook.book.folderPath = landing.fullPath
+        let start = Library()
+        var merged = start, current = start
+        merged.folders = [landing]
+        current.folders = [own]
+        model.library = current
+        let keys: Set<SyncKey> = [.folder(landing.id, .presence), .book(newBook.book.id, .folder)]
+        let applied = await model.applySync(makeApplication(library: merged, add: [newBook], keys: keys), from: start)
+        let row = try XCTUnwrap(model.bookByID(newBook.book.id))
+        made.append(row.tmbDirectory)
+        XCTAssertEqual(applied, keys, "the folder landed, so the next record doesn't send it as the listener's")
+        XCTAssertEqual(Set(model.library.folders.map(\.id)), [own.id, landing.id])
+        XCTAssertEqual(row.folderPath, landing.fullPath)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: row.tmbDirectory.path))
+    }
+
+    /// A book imported into a folder while a merge that renames it is on its way into the library goes along with the
+    /// folder, and so does its package.
+    func testABookImportedMeanwhileGoesWithItsRenamedFolder() async throws {
+        let model = LibraryViewModel(initializeServices: false)
+        let folder = BookFolder(name: "Before \(UUID().uuidString.prefix(6))"), name = "After \(UUID().uuidString.prefix(6))"
+        for directory in [folder.name, name] { expectDirectory(named: directory) }
+        var start = Library()
+        start.folders = [folder]
+        let rename = SyncTestFixtures.entry(.folder(folder.id, .name), .string(name), wall: 5)
+        let application = SyncMerge.apply(SyncTestFixtures.registers([rename]), to: start, voices: nil)
+        let book = try makePlaceholder("Imported Meanwhile", folderPath: folder.name)
+        var current = start
+        current.books = [book]
+        model.library = current
+        _ = await model.applySync(application, from: start)
+        let row = try XCTUnwrap(model.bookByID(book.id))
+        XCTAssertEqual(row.folderPath, name)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: row.tmbDirectory.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: book.tmbDirectory.path))
+    }
+
+    /// The library is moved to another place while a merge's new book gets its package. The library there takes nothing
+    /// of the merge: the package stays behind, so the row would name one that isn't there.
+    func testALibraryMovedMeanwhileTakesNothingOfTheMerge() async throws {
+        _ = try makeCurrentDataDirectory("SyncBeforeTheMove")
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library()
+        let newBook = makeNewBook("Left Behind")
+        let application = makeApplication(library: Library(), add: [newBook], keys: [.book(newBook.book.id, .content)])
+        // Both start on the main actor, in this order, so the library moves as soon as the apply waits for the package,
+        // which is made off it.
+        let applying = Task { await model.applySync(application, from: Library()) }
+        let moving = Task { try makeCurrentDataDirectory("SyncAfterTheMove") }
+        let applied = await applying.value
+        _ = try await moving.value
+        XCTAssertEqual(applied, [])
+        XCTAssertNil(model.bookByID(newBook.book.id))
+    }
+
     /// A key left alone lands at the next sync: a row changed meanwhile is
     /// merged again once it is as it was, and an open book is removed once
     /// it is closed (round 2, item 10).
@@ -405,6 +474,44 @@ final class SyncLibraryHostTests: XCTestCase {
         kept.noteSyncedChange(keeping: false, [book])
         kept.setSyncedBooks([book])
         XCTAssertFalse(kept.isKeptOnAllDevices(book), "a stop stays over an older set too")
+    }
+
+    /// An abrupt quit after an apply must not leave the old list on
+    /// disk while the baseline already includes the new entry.
+    func testListIsOnDiskBeforeAcknowledgingTheMerge() async throws {
+        let model = LibraryViewModel(initializeServices: false)
+        let row = makeBook("Listed elsewhere")
+        model.library = Library(books: [row])
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(model.library))
+        var incoming = model.library
+        incoming.readingList = ReadingList(bookIDs: [row.id])
+        let key = SyncKey.readingList(book: row.id)
+        let applied = await model.applySync(makeApplication(library: incoming, keys: [key]))
+        XCTAssertTrue(applied.contains(key))
+        LibraryPersistenceService._discardPendingIndexSaveForTesting()
+        let saved = try XCTUnwrap(LibraryPersistenceService.load().library)
+        XCTAssertEqual(saved.readingList.bookIDs, [row.id])
+    }
+
+    /// A remote rename carries the local order of the folder and of its child,
+    /// including a sort chosen after the sync read the library (B111).
+    func testSyncedRenameTakesCurrentSortOrders() async {
+        let model = LibraryViewModel(initializeServices: false)
+        let parent = BookFolder(name: "Before " + UUID().uuidString)
+        let child = BookFolder(name: "Talks", parentPath: parent.fullPath)
+        let name = "After " + UUID().uuidString
+        made.append(TextMouthPaths.libraryDir.appendingPathComponent(name, isDirectory: true))
+        let first = FolderSortSetting(sortField: .author, sortAscending: true)
+        let latest = FolderSortSetting(sortField: .author, sortAscending: false)
+        var start = Library()
+        start.folders = [parent, child]
+        start.folderSortSettings = [parent.fullPath: first, child.fullPath: first]
+        let rename = SyncTestFixtures.entry(.folder(parent.id, .name), .string(name), wall: 5)
+        let application = SyncMerge.apply(SyncTestFixtures.registers([rename]), to: start, voices: nil)
+        model.library = start
+        model.library.folderSortSettings[child.fullPath] = latest
+        _ = await model.applySync(application, from: start)
+        XCTAssertEqual(model.library.folderSortSettings, [name: first, name + "/Talks": latest])
     }
 
     /// A merge that puts a book in a new folder moves its package there,

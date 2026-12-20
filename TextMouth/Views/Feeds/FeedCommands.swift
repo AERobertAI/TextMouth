@@ -658,7 +658,7 @@ extension FeedWording {
     /// What VoiceOver hears once Move to Library… moved the items titled
     /// `titles`, called `noun`, into the folder at `folderPath` ("" for the
     /// library's top level): "Moved “Ep. 368” into Podcasts/Keepers. It's a
-    /// book of your library now, and its feed lists it In Library."
+    /// library book now, and its feed lists it In Library."
     static func movedToLibrary(titles: [String], noun: ItemNoun, folderPath: String) -> String {
         let place = folderPath.isEmpty
             // Translators: Where a book is when it is in no library folder, as in "Moved “Ep. 368” into the top of your library." Lower case.
@@ -686,9 +686,9 @@ extension FeedWording {
     /// open, shows it and VoiceOver hears it: what moved, called `noun`, into
     /// the folder at `folderPath`, as `movedToLibrary(titles:noun:folderPath:)`
     /// says it, then what stayed and why, the items one reason kept named
-    /// together: "Moved “Ep. 1” into Podcasts/Keepers. It's a book of your
-    /// library now, and its feed lists it In Library. “Ep. 2” stays in its
-    /// feed: The file couldn't be moved."
+    /// together: "Moved “Ep. 1” into Podcasts/Keepers. It's a library book
+    /// now, and its feed lists it In Library. “Ep. 2” stays in its feed: The
+    /// file couldn't be moved."
     static func partlyMovedToLibrary(
         moved: [String],
         noun: ItemNoun,
@@ -978,15 +978,17 @@ extension FeedWording {
     /// downloads: they go to the Trash, where you can recover them until the
     /// Trash is emptied. Its folder “Podcasts/Finish It!” goes too when
     /// nothing else is in it. To keep an episode, choose Move to Library… on
-    /// its row first." The iPhone's rows offer Move to Library… too (FR53,
-    /// phase F4), so both apps end with that sentence.
+    /// its row first." Both apps offer Move to Library… (FR53). With sync
+    /// on, both end with the warning about the other devices, even when
+    /// this device has no downloads to lose (B123).
     static func deleteFeedMessage(
         downloads: Int,
         kept: Int,
         keptParts: KeptParts,
         noun: ItemNoun,
         folderPath: String?,
-        mode: RemovalMode
+        mode: RemovalMode,
+        syncIsOn: Bool
     ) -> String {
         var sentences = [noun.choose(
             // Translators: The first sentence of the confirmation before Delete Feed, for a feed of episodes.
@@ -1016,14 +1018,14 @@ extension FeedWording {
         if downloads > 0 {
             let moveName = title(of: .moveToLibrary, isArticle: false)
             sentences.append(noun.choose(
-                // Translators: The last sentence of the confirmation before Delete Feed, for a feed of episodes. %@ is the name of the Move to Library command.
+                // Translators: Advice on keeping a download in the confirmation before Delete Feed, for a feed of episodes. %@ is the name of the Move to Library command.
                 episode: InterfaceText.line("feed.keepEpisodeChoose", "To keep an episode, choose \(moveName) on its row first."),
-                // Translators: The last sentence of the confirmation before Delete Feed, for a feed of articles. %@ is the name of the Move to Library command.
+                // Translators: Advice on keeping a download in the confirmation before Delete Feed, for a feed of articles. %@ is the name of the Move to Library command.
                 article: InterfaceText.line("feed.keepArticleChoose", "To keep an article, choose \(moveName) on its row first."),
-                // Translators: The last sentence of the confirmation before Delete Feed, for a feed of episodes and articles. %@ is the name of the Move to Library command.
+                // Translators: Advice on keeping a download in the confirmation before Delete Feed, for a feed of episodes and articles. %@ is the name of the Move to Library command.
                 item: InterfaceText.line("feed.keepItemChoose", "To keep an item, choose \(moveName) on its row first.")))
         }
-        return SentenceWording.joined(sentences)
+        return SentenceWording.joined(sentences + RemovalWording.syncSentences(syncIsOn: syncIsOn))
     }
 
     /// The sentence of Delete Feed's confirmation that says what it deletes,
@@ -1103,6 +1105,8 @@ extension FeedWording {
         case .indexNotWritten:
             // Translators: Why Delete Feed did nothing: the library could not be saved first. %@ is the feed's title.
             return InterfaceText.line("feed.deleteFeedRefused.indexNotWritten", "TextMouth couldn't save the library before deleting the feed “\(title)”, so nothing was deleted.")
+        case .recordStayed(let problem):
+            return SentenceWording.joined([deleteFeedTitle, problem])
         case .filesStayed(let stayed):
             let stays = stayed.count == 1
                 // Translators: The last line of the alert when Delete Feed could not delete one of the feed's items: the feed stays with it. %@ is the feed's title.

@@ -22,6 +22,18 @@ final class PhoneBookmarksModelTests: XCTestCase {
         XCTAssertEqual(model.listed.map(\.number), [3, 2, 1])
     }
 
+    /// Every entry carries the button's words and targets its scroll ID,
+    /// even when only part of the original list remains.
+    @MainActor
+    func testBookmarksRotorFollowsTheRemainingRows() {
+        let rows = model.rows.filter { $0.id != madeSecond.id }
+        let rotor = ListRotor.bookmarks(rows, id: { BookmarkPanelFocusTarget.bookmark($0.id) }, label: \.label)
+        XCTAssertEqual(rotor.name, "Bookmarks")
+        let entries = rotor.entries()
+        XCTAssertEqual(entries.map(\.id), [.bookmark(madeThird.id), .bookmark(madeFirst.id)])
+        XCTAssertEqual(entries.map(\.label), rows.map(\.label))
+    }
+
     /// Two bookmarks at one place go by their numbers.
     func testTwoAtOnePlaceGoByNumber() {
         let later = Bookmark(number: 5, chapterIndex: 0, characterOffset: 10)

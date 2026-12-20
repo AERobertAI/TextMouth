@@ -20,6 +20,11 @@ package enum WebVTTReader {
     /// sheet, and a region's definition, each ignored.
     private static let ignoredBlockWords = ["NOTE", "STYLE", "REGION"]
 
+    /// SubRip accepts loose timing lines too, so reject a mislabeled WebVTT book explicitly.
+    static func hasSignature(_ lines: TimedTextMarkup.Lines) -> Bool {
+        lines.first.map { line($0, isWord: "WEBVTT") } ?? false
+    }
+
     /// The cues of the WebVTT file whose bytes are `data`, with the count of
     /// those that could not be used (`TimedTextDocument`).
     /// - Parameter maximumCues: the most cues the file may hold.
@@ -28,11 +33,17 @@ package enum WebVTTReader {
     ///   `.noCues(.webVTT)` when it holds no cue that can be used; and
     ///   `.tooManyCues` as soon as it holds more than `maximumCues`.
     package static func read(_ data: Data, maximumCues: Int = TimedTextLimits.maximumCues) throws -> TimedTextDocument {
-        let lines = try TimedTextMarkup.lines(of: data, format: .webVTT)
-        guard let signature = lines.first, line(signature, isWord: "WEBVTT") else {
+        try read(lines: TimedTextMarkup.lines(of: data, format: .webVTT), maximumCues: maximumCues)
+    }
+
+    /// Read already decoded lines so a caption book can honor Text Encoding.
+    static func read(
+        lines: TimedTextMarkup.Lines, maximumCues: Int = TimedTextLimits.maximumCues, keepingLines: Bool = false
+    ) throws -> TimedTextDocument {
+        guard hasSignature(lines) else {
             throw TimedTextError.notTimedText(.webVTT)
         }
-        var cues = TimedTextCueList(format: .webVTT, maximumCues: maximumCues)
+        var cues = TimedTextCueList(format: .webVTT, maximumCues: maximumCues, keepingLines: keepingLines)
         // The header: the lines after the signature, up to the first blank
         // line or the first line holding "-->", all ignored.
         var index = 1

@@ -14,7 +14,10 @@ Nothing in either has run on a phone: the sources' own notes list what the hand 
 - While a screen is open the controller pauses every book, holds the audio session for recording (`PhoneAudioSession.beginRecordingHold()`) and the screen awake (`PhoneScreenSleep`), and gives both back in `screenClosed()`.
   Its saver is held by the life cycle (`heldSaver`), so a save goes on in the background.
 - `PhoneRecordSheet` draws the model and redraws once a second at most; only the drawn level meter follows the recorder's ten readings a second.
-  The model is built with `offersLevelAnnouncements: false`, so nothing speaks the level by itself.
+  `RecordingWindowModel` counts captured seconds across pauses for optional level readings.
+  `PhoneLevelAnnouncer` checks every output before posting and limits outstanding speech.
+  A skipped level leaves a caption and is reported after capture pauses or ends.
+  A route change after posting cannot retract queued speech, and Bluetooth or USB speakers can look like headphones.
   `CloseQuestion` moved to `RecordingCloseQuestion.swift`, shared with the Mac's window.
 - The magic tap reaches `performMagicTap()`, which does `recordOrTogglePause()`; it returns false with no screen, and the tap plays the book.
 - At the first launch, `lookForRecoveredTakes()` opens the screen on `RecordingTakeFiles.readLeftBehind()`, and withdraws it if the root can't present it in `launchOfferPatience`.
@@ -43,7 +46,7 @@ Nothing in either has run on a phone: the sources' own notes list what the hand 
   The chapters are named "Marker 1", "Marker 2" by `AudioEditorWording.markerName`; a failure is a log line (`RECORDING_CHAPTERS_NOT_WRITTEN`) that leaves the encoding as it was.
 - Both apps' windows have the Add Marker button (FR60), after Stop.
   `RecordingWindowModel.addMarker()` calls the service's and says `RecordingWording.markerAdded`, the editor's sentence; `canAddMarker` is true while a take is under way.
-  The Mac's key is `ShortcutAction.recordingAddMarker` ("New Recording: Add Marker", Command-K, scope `.recording`), and the hint names the key in force through `RecordingWording.addMarkerHint(key:)`.
+  Both apps use `ShortcutAction.recordingAddMarker` ("New Recording: Add Marker", Command-K, scope `.recording`), and the hint names the key in force through `RecordingWording.addMarkerHint(key:)`.
   Both apps save through `RecordingWindowModel.librarySaver`, which calls `addChapters` (the iPhone wraps it in `heldSaver`), so the Mac's markers become the same chapters.
 
 ## The editor's way in

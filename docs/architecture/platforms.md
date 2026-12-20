@@ -39,16 +39,15 @@ Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-fe
   A stand-in's file name ends `+iOS` and starts with the comment `// Phase 0 stand-in:`, which says what the Mac version does and what iOS does instead.
 
 ### The iOS Info.plist
-<!-- id: ios-info-plist; keys: Info.plist, UIBackgroundModes, scene manifest, LSItemContentTypes, check-ios-plist, sync-info-plist; src: project.yml, Makefile, Scripts/ios/sync-info-plist.py, TextMouth/Platform/iOS/Info.plist, TextMouth/Resources/Info.plist, TextMouthProductionTests/IOSInfoPlistTests.swift -->
+<!-- id: ios-info-plist; keys: Info.plist, UIBackgroundModes, scene manifest, LSItemContentTypes, check-ios-plist, sync-info-plist; src: project.yml, Makefile, Scripts/ios/sync-info-plist.py, TextMouth/Platform/iOS/Info.plist, TextMouth/Resources/Info.plist, TextMouthProductionTests/IOSInfoPlistTests.swift, TextMouth/Services/FileImportService.swift -->
 
 - The iOS app has one Info.plist, an Info.plist of its own, `TextMouth/Platform/iOS/Info.plist`, which project.yml names in `INFOPLIST_FILE` and Xcode merges into the plist it generates (`GENERATE_INFOPLIST_FILE`).
   XcodeGen would pick the first `Info.plist` among a target's sources, even an excluded one, so project.yml names the iOS file.
   `Scripts/ios/sync-info-plist.py` writes the iOS file from the Mac's, `TextMouth/Resources/Info.plist`, so the two cannot drift, and `make check-ios-plist` (`--check`) exits 1 when the iOS file is stale:
-  - It leaves out the one document type iOS cannot import, with the declaration of its type: "NLS BARD Braille Package" (`.bopf`, FMT56), since the iPhone copies only the file it is handed, and a package file alone would arrive without its BRF volumes.
-    A BARD ZIP, or a folder chosen with Import Folder…, imports there.
-    `FileImportService.supportedTypes` names the type only under `#if os(macOS)`; `IOSInfoPlistTests` pins both.
-    The BRF, BRL, PEF, and eBraille types stay (DR34, FMT40), since the iPhone reads them in the app.
-    Every audio type stays, since the app converts it: "Audio and Video Converted with ffmpeg" (FMT54), "Ogg Audio", "Audio Converted at Import", and "ALAC Audio" (FMT55, whose types are the system's own), and "Lossless Audio Read by TextMouth".
+  - It keeps every Mac document type, including CUE sheets and BARD packages.
+    Opening a lone `.bopf` lets the import [ask for the folder](state/imports-braille.md#bard-braille-books).
+  - `IOS_COMPANIONS` adds document types and imported declarations for PLS, XSPF and WavPack correction files.
+    Another app can send them with their audio, and `FileImportService.supportedTypes` offers them in the picker.
   - It leaves out the keys `LSMinimumSystemVersion` and `NSAppleEventsUsageDescription`, which are macOS's.
     The Mac's own list names `.azw3` (FMT48), so the Kindle type is the Mac's.
   - It adds the keys that only iOS has (`IOS_ONLY_KEYS` in the script):
@@ -57,17 +56,15 @@ Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-fe
     - and `UIApplicationSceneManifest` with `UIApplicationSupportsMultipleScenes` false, so the app has one scene at a time, an iPad included, since one reading session cannot serve two windows.
 
     The scene's delegate is named in code, by `TextMouthAppDelegate`, so the manifest names no configuration.
-    The script stops, rather than hide a mistake, if the Mac's plist ever holds one of those two keys.
+    The script stops if the Mac's plist already holds any of those keys.
   - It adds the WebVTT and SubRip types Attach Transcript…'s picker needs (`IOS_ONLY_DECLARATIONS`, DR27; the script says why).
   - project.yml leaves out `INFOPLIST_KEY_UIApplicationSceneManifest_Generation`, because Xcode's generated manifest would allow several scenes.
     The iOS plist holds no key that an `INFOPLIST_KEY_` setting in project.yml also sets (`INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace` and `INFOPLIST_KEY_UILaunchScreen_Generation`), since Apple does not say which would win.
     The app's display name, "TextMouth", comes from this plist, which takes it from the Mac's.
-  - It keeps the "CUE Sheet" type (`com.textmouth.cue-sheet`, FMT24); whether the iPhone's import takes a .cue has not been tried.
-  - iOS goes by the types a document type names (`LSItemContentTypes`) and the extensions their declarations tag, not by `CFBundleTypeExtensions`, which is why a type is left out by name.
-    Everything else is the Mac's, including the Kindle MOBI and KFX types and the App Transport Security setting feeds need.
-  - `IOSInfoPlistTests` reads both plists and the project's per-configuration setting.
-    It checks that the iOS list is the Mac's less the named exceptions, and compares the Kindle MOBI type with the Mac's whole, like every other type, with its explicit extension list.
-    It also checks that the background modes are `audio` alone, that the app allows one scene, that file sharing is off, that no plist key is also a build setting, and that each configuration of the project uses its own app's plist.
+  - iOS uses the types in `LSItemContentTypes` and the extensions their declarations name.
+    `CFBundleTypeExtensions` alone cannot make a file available.
+  - `IOSInfoPlistTests` compares the Mac's document types with the iPhone's and checks the iPhone additions and their filename extensions.
+    It also checks the `audio` and `fetch` background modes, single scene, disabled file sharing and build settings for each configuration.
   - Nothing has run on a device: whether `Info.plist` is the place iOS reads `.azw3` from is unchecked.
     The simulator build merges the file into Xcode's generated plist and installs.
 
@@ -80,6 +77,10 @@ Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-fe
     On the Mac each is the AppKit expression the code used before (`NSApp.keyWindow`).
     On iOS there is no key or main window to name yet, so those two answer nil, and "active" means in the foreground;
   - `PlatformControlStyles` gives `checkboxToggleStyle()` (a checkbox on the Mac, a switch on iOS) and `radioGroupPickerStyle()` (a radio group on the Mac, an inline list on iOS).
+    Its `ChoicePicker` is the choice of a shared view: a `Picker` on the Mac and a `PhoneChoiceRow` on iOS, whose sheet lists the choices.
+    iOS's own pop-up menu doesn't give VoiceOver's focus back when it closes; the row takes it back.
+    A tap stores the choice at once, so a sheet that closes in the same moment can't lose it.
+    Only a choice that asks something first (`asksForConfirmation`) waits until the list is gone.
 
 ## The five kinds of Mac change
 <!-- id: five-kinds-mac-change; keys: mac-projection, #if os(macOS), typealias, toggleStyle, pickerStyle, equivalences; src: Scripts/ios/mac-projection.py, Makefile, TextMouth/Platform/PlatformTypes.swift, TextMouth/Platform/PlatformApplication.swift, TextMouth/Platform/PlatformControlStyles.swift, TextMouth/Platform/macOS/App/FrontWindowKind.swift, TextMouth/Platform/macOS/Views/Reader/WindowAccessor.swift, TextMouth/Views/AudioEditor/AudioEditorLauncher+Describe.swift, TextMouth/Services/LibrarySessionLease.swift, TextMouth/Services/ReadingStatsService.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Views/ContentView.swift -->
@@ -240,7 +241,6 @@ The Search in Book of branch `ios/search-1109` (see [Search in Book](platforms-p
 <!-- id: phone-launch-request; keys: launch environment, UI test sandbox, simctl, SIMCTL_CHILD_, XCTestConfigurationFilePath, debug build; src: TextMouth/Phone/PhoneLaunchRequest.swift, TextMouth/Base/TextMouthRuntime.swift, TextMouth/Platform/iOS/App/TextMouthSceneDelegate.swift, TextMouthProductionTests/PhoneLaunchRequestTests.swift, TextMouthiOSTests/IOSRuntimeTests.swift -->
 
 - `PhoneLaunchRequest` is what a UI test, or a run in the simulator, asks of the app at launch through its environment.
-  It has two variables.
   - `TEXTMOUTH_UI_TEST` set to exactly "1" gives the launch a library and preferences in a sandbox of its own, as a hosted test has.
     An empty or mistyped value leaves the app as it is.
   - `TEXTMOUTH_OPEN_AT_LAUNCH` set to an absolute path sends the app that file, as another app would send one at a cold launch.
@@ -248,12 +248,8 @@ The Search in Book of branch `ios/search-1109` (see [Search in Book](platforms-p
 - It exists in debug builds only (0.4.3).
   - The whole of `PhoneLaunchRequest.swift` is inside `#if DEBUG`.
     So are its tests: `PhoneLaunchRequestTests` on the Mac, and the two tests of `IOSRuntimeTests` that read it.
-  - The two places that read the environment are inside `#if DEBUG` on iOS: `TextMouthRuntime.detect`, which sets the sandbox (also inside `#if os(iOS)`, so no Mac code names the type), and the scene delegate, which opens the file.
-    `PhoneLaunchRequestTests.testTheRequestIsReadOnlyInTheIPhonesDebugBuild` pins those reads, and that the Search in Book sheet reads no launch variable, and `testTheTypeIsCompiledIntoDebugBuildsOnly` that the type is debug only.
-  - No launch variable fills the Search in Book field: the interface tests type on GitHub's runners.
-  - A release build holds neither the type nor its two variable names, so no environment variable can steer it.
-    A Release build for the simulator succeeded, and `strings` found none of the type or its variables in the Release binary and three in the Debug one.
-    That was measured when the type had two variables, which it has again.
+  - The [debug launch variables](../developer/building-ios.md#installing-launching-and-the-launch-variables) also supply an export folder, feed audio, a missing speech model, a draft or a damaged index.
+  - No variable fills Search in Book.
   - The Mac's Release build was not checked for it by a build.
     By reading, the Mac's Release code never names it.
 - A UI test needs it because XCTest names its configuration (`XCTestConfigurationFilePath`) only in a process that hosts a test bundle, and the app a UI test drives does not host one.

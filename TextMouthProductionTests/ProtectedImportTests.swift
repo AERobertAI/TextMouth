@@ -169,6 +169,50 @@ final class ProtectedImportTests: XCTestCase {
         XCTAssertFalse(library.askForPasswordsBeforeImporting([folder.appendingPathComponent("missing.pdf")]) { carriedOn += 1 })
     }
 
+    /// VoiceOver hears each step of the Mac's question as it happens, at once: the question, that a password was wrong,
+    /// and, before the import goes on, that the right one opened the book. Words that wait for their turn, as the
+    /// iPhone's "Unlocked." does (FR107), are never said here, where the listener is away.
+    func testTheMacSaysEachStepOfTheQuestionAtOnce() throws {
+        try prepare()
+        let locked = try lockedPDF()
+        let library = LibraryViewModel(initializeServices: false)
+        library.listenerPlace = { .away }
+        var heard: [VoiceOverAnnouncement] = []
+        let previous = VoiceOverAnnouncer.poster
+        VoiceOverAnnouncer.poster = { announcement, _ in heard.append(announcement) }
+        defer { VoiceOverAnnouncer.poster = previous }
+        var heardAsTheImportWentOn: [VoiceOverAnnouncement]?
+
+        XCTAssertTrue(library.askForPasswordsBeforeImporting([locked]) { heardAsTheImportWentOn = heard })
+        library.submitImportPassword(UnlockChoice(password: Secret("nope"), remember: false, removePassword: false))
+        wait(for: library, "the refusal") { $0.importPasswordRequest?.state.failure != nil }
+        library.submitImportPassword(UnlockChoice(password: Secret("secret"), remember: false, removePassword: false))
+        wait(for: library, "the answer") { $0.importPasswordRequest == nil }
+
+        let words = [ProtectionWording.importHeading, ProtectionWording.wrongPassword, ProtectionWording.unlocked]
+        XCTAssertEqual(heardAsTheImportWentOn, words.map { VoiceOverAnnouncement(message: $0, priority: .high) })
+    }
+
+    /// The Mac asks about one selection at a time, as before the iPhone let a second wait for its own question (FR107):
+    /// one added meanwhile comes in locked at once, the books' question comes before an archive's, and the overlay's
+    /// Cancel leaves the question alone, whose sheet has a Cancel of its own.
+    func testTheMacAsksAboutOneSelectionAtATime() throws {
+        try prepare()
+        let locked = try lockedPDF()
+        let library = LibraryViewModel(initializeServices: false)
+        library.askCollectionPassword(id: UUID(), name: "Locked.zip", failure: nil, answer: CollectionAnswer())
+        XCTAssertTrue(library.askForPasswordsBeforeImporting([locked]) {})
+        let asked = try XCTUnwrap(library.importPasswordRequest?.id, "the books' question waited for the archive's")
+
+        XCTAssertFalse(library.askForPasswordsBeforeImporting([locked]) {}, "a second selection waited")
+        XCTAssertTrue(library.waitingProtectedImports.isEmpty)
+        library.cancelImports()
+        XCTAssertEqual(library.importPasswordRequest?.id, asked, "the overlay's Cancel took the question away")
+        library.cancelImportSheet()
+        XCTAssertNil(library.importPasswordRequest)
+        XCTAssertNotNil(library.collectionQuestion, "the archive's question is next")
+    }
+
     // MARK: - Adding
 
     /// A locked PDF comes in locked: its file's name is its title, no cache or index of text is written, and its package holds none of its words.

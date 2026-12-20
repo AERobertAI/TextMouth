@@ -54,7 +54,15 @@ final class HTMLReadingChoiceModel: ObservableObject, BookRereadChoosing {
     /// Article only, then Whole page.
     var items: [HTMLReading] { HTMLReading.allCases }
     /// The item shown as selected: how the book is read now.
-    var selection: HTMLReading { reading }
+    /// A sync can change the reading while the phone list is open, even
+    /// between tapping an option and asking for confirmation.
+    var selection: HTMLReading {
+        #if os(iOS)
+        flow.library.bookByID(flow.bookID)?.standingHTMLReading ?? reading
+        #else
+        reading
+        #endif
+    }
     /// The name `item` is listed by: "Article only" or "Whole page".
     func name(of item: HTMLReading) -> String { HTMLReadingWording.name(of: item) }
     /// Not while a re-read is under way.
@@ -73,7 +81,12 @@ final class HTMLReadingChoiceModel: ObservableObject, BookRereadChoosing {
             return
         }
         let access = flow.access
-        showsNoArticleNote = await OffMainWork.run { Self.findsNoArticle(in: book, access: access) }
+        let missing = await OffMainWork.run { Self.findsNoArticle(in: book, access: access) }
+        #if os(iOS)
+        // A newer choice can finish before the old article search.
+        guard !Task.isCancelled, selection == .article else { return }
+        #endif
+        showsNoArticleNote = missing
     }
 
     /// Whether reader mode finds no article in `book`'s page; false when the
@@ -102,7 +115,7 @@ final class HTMLReadingChoiceModel: ObservableObject, BookRereadChoosing {
     /// The listener chose `item`: another reading is asked about first, or
     /// refused with the reason shown and announced.
     func choose(_ item: HTMLReading) async {
-        guard item != reading, isEnabled else { return }
+        guard item != selection, isEnabled else { return }
         await flow.choose(item)
     }
 
@@ -141,7 +154,17 @@ final class HTMLReadingChoiceModel: ObservableObject, BookRereadChoosing {
 final class WebReloadModel: ObservableObject {
     /// The book's web address and what was learnt of it, as the library
     /// holds it now; nil for a book added any other way.
-    @Published private(set) var source: WebSource?
+    var source: WebSource? {
+        #if os(iOS)
+        // Book Information observes the library on the phone. Use the
+        // same current interval for the checkmark and the no-change test.
+        library.bookByID(bookID)?.webSource
+        #else
+        lastSource
+        #endif
+    }
+    /// The Mac pop-up refreshes after this model's own reloads and edits.
+    @Published private var lastSource: WebSource?
     /// Whether a reload is under way.
     @Published private(set) var isWorking = false
     /// What the last reload came to, in a sentence; nil before one.
@@ -171,7 +194,7 @@ final class WebReloadModel: ObservableObject {
         self.library = library
         self.network = network
         self.announce = announce
-        source = book.webSource
+        lastSource = book.webSource
     }
 
     /// Reloads the book from its address, saying first that the address is
@@ -200,7 +223,7 @@ final class WebReloadModel: ObservableObject {
             book.webSource?.failedReloads = nil
             book.webSource?.lastFailed = nil
         }
-        source = library.bookByID(bookID)?.webSource
+        lastSource = library.bookByID(bookID)?.webSource
     }
 
     /// Answers the question asked: `replacing` puts the copy fetched in the
@@ -215,7 +238,7 @@ final class WebReloadModel: ObservableObject {
     /// record again.
     private func take(_ outcome: WebReloadOutcome) {
         isWorking = false
-        source = library.bookByID(bookID)?.webSource
+        lastSource = library.bookByID(bookID)?.webSource
         switch outcome {
         case .unchanged(let said), .updated(let said):
             show(said, isFailure: false)
@@ -258,6 +281,10 @@ final class WebReloadModel: ObservableObject {
 struct BookWebRows: View {
     /// The book, as the sheet opened with it.
     let book: Book
+    #if os(iOS)
+    /// Follow a sync even while another sheet covers these rows.
+    @ObservedObject private var library: LibraryViewModel
+    #endif
     /// The Reading pop-up's work.
     @StateObject private var reading: HTMLReadingChoiceModel
     /// Reload's work.
@@ -268,6 +295,9 @@ struct BookWebRows: View {
     /// The rows of `book`, in `library`.
     init(book: Book, library: LibraryViewModel, isBusy: Binding<Bool> = .constant(false)) {
         self.book = book
+        #if os(iOS)
+        self.library = library
+        #endif
         _reading = StateObject(wrappedValue: HTMLReadingChoiceModel(book: book, library: library))
         _reload = StateObject(wrappedValue: WebReloadModel(book: book, library: library))
         _isBusy = isBusy
@@ -276,6 +306,16 @@ struct BookWebRows: View {
     /// Whether `book` has any web row to show.
     static func hasRows(for book: Book) -> Bool {
         book.offersHTMLReadingChoice || book.webSource != nil
+    }
+
+    /// Only a changed reading needs another article search. The Mac
+    /// loads once on appearance as before.
+    private var readingToLoad: HTMLReading? {
+        #if os(iOS)
+        library.bookByID(book.id)?.standingHTMLReading
+        #else
+        nil
+        #endif
     }
 
     var body: some View {
@@ -290,7 +330,11 @@ struct BookWebRows: View {
         .onChange(of: reading.isWorking || reload.isWorking) { _, busy in
             isBusy = busy
         }
-        .task {
+        .task(id: readingToLoad) {
+            #if os(iOS)
+            // A confirmed re-read already calls load after it commits.
+            guard !reading.isWorking else { return }
+            #endif
             if book.offersHTMLReadingChoice {
                 await reading.load()
             }
@@ -324,17 +368,14 @@ struct BookWebRows: View {
         .accessibilityElement(children: .combine)
         // How often the book reloads by itself: one pop-up of the user's six choices (FR69, question 13 of
         // November 29). An interval none of them is shows as the nearest, and stays stored until one is picked.
-        Picker(
+        ChoicePicker(
             WebSourceWording.reloadScheduleLabel,
             selection: Binding(
                 get: { WebReloadChoice.shown(forStoredHours: source.reloadHours) },
                 set: { reload.setReloadChoice($0) }
-            )
-        ) {
-            ForEach(WebReloadChoice.allCases) { choice in
-                Text(WebSourceWording.reloadChoiceName(choice)).tag(choice)
-            }
-        }
+            ),
+            values: WebReloadChoice.allCases, named: WebSourceWording.reloadChoiceName
+        )
         .pickerStyle(.menu)
         // The label is spoken from the control itself: a pop-up button takes no label from the picker's title.
         .accessibilityLabel(WebSourceWording.reloadScheduleLabel)

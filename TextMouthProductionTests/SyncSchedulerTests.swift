@@ -110,11 +110,39 @@ final class SyncSchedulerTests: XCTestCase {
         XCTAssertEqual(s.nextDue(at: t0.addingTimeInterval(340)), .networkBack)
     }
 
-    /// Turning off forgets every pending moment.
+    /// A sync that could not begin leaves its moment due, to be tried again a minute later and no sooner, so that a timer
+    /// set for the next wake always waits (B102). A run that does begin ends the wait.
+    func testARefusedRunIsTriedAgainAMinuteLater() {
+        var s = scheduler()
+        s.noteChange(at: t0)
+        let due = t0.addingTimeInterval(180)
+        XCTAssertEqual(s.nextDue(at: due), .afterChange)
+        s.runRefused(at: due)
+        XCTAssertNil(s.nextDue(at: due.addingTimeInterval(59)))
+        XCTAssertEqual(s.nextWake(after: due), due.addingTimeInterval(60))
+        XCTAssertEqual(s.nextDue(at: due.addingTimeInterval(60)), .afterChange, "the moment is still due")
+
+        // Refused for hours: each wake is a minute after the refusal, never in the past.
+        let later = due.addingTimeInterval(7200)
+        s.runRefused(at: later)
+        XCTAssertEqual(s.nextWake(after: later), later.addingTimeInterval(60))
+
+        // A run for another moment begins within that minute. What it fails to send is due at its own time.
+        s.runStarted(for: .active, at: later.addingTimeInterval(1))
+        s.runFinished(at: later.addingTimeInterval(2))
+        s.notePath(satisfied: false, at: later.addingTimeInterval(3))
+        s.notePath(satisfied: true, at: later.addingTimeInterval(4))
+        XCTAssertEqual(s.nextDue(at: later.addingTimeInterval(34)), .networkBack)
+    }
+
+    /// Turning off forgets every pending moment, and a refusal.
     func testTurnOffForgets() {
         var s = scheduler()
         s.noteChange(at: t0)
+        s.runRefused(at: t0.addingTimeInterval(180))
         s.turnOff()
+        s.runRefused(at: t0.addingTimeInterval(181))
+        XCTAssertEqual(s, SyncScheduler())
         XCTAssertFalse(s.isOn)
         XCTAssertNil(s.nextDue(at: t0.addingTimeInterval(100_000)))
     }

@@ -81,6 +81,7 @@ final class LibraryTransitionOffMainTests: XCTestCase {
                 // The first move happens while a reader saves its position.
                 if checkpointMade.count == 0 {
                     checkpointMade.note()
+                    guard !Thread.isMainThread else { return XCTFail("Package move ran on the main thread") }
                     DispatchQueue.main.sync {
                         MainActor.assumeIsolated {
                             model.persistReadingPosition(
@@ -113,6 +114,73 @@ final class LibraryTransitionOffMainTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: row.filePath))
         XCTAssertEqual(try BookInfo.load(from: row.tmbDirectory).state.readingPosition?.characterOffset, 42)
         XCTAssertEqual(try BookInfo.load(from: row.tmbDirectory).metadata.folderPath, destination)
+    }
+
+    /// A book whose deletion is confirmed while its package moves stays, and
+    /// the report says why: its row still names the old place, where a
+    /// deletion would find nothing, and the package left at the new place
+    /// would bring the book back at the next launch. Once the move is over,
+    /// the same deletion finds the package.
+    @MainActor
+    func testABookIsNotDeletedWhileItsPackageMoves() async throws {
+        let (model, folder) = try makeShelf(bookCount: 1)
+        let book = try XCTUnwrap(model.library.books.first)
+        let busy = StorageBusyError(reason: .movingBooksBetweenFolders).localizedDescription
+        let attempts = DiskCallLog()
+        let disk = LibraryTransitionDisk(
+            moveItem: { try FileManager.default.moveItem(at: $0, to: $1) },
+            writeRecord: { moved in
+                // Fail safely if the worker ever regresses to the main queue.
+                guard !Thread.isMainThread else { return XCTFail("Record write ran on the main thread") }
+                // The package is at its new place, and the row still names the old one.
+                DispatchQueue.main.sync {
+                    MainActor.assumeIsolated {
+                        let outcome = model.removeBooksAndDeleteReturningOutcome([book]) { _ in
+                            XCTFail("a package on the move was deleted")
+                        }
+                        XCTAssertTrue(outcome.failureMessage?.hasSuffix("\(book.title): \(busy)") ?? false, "\(outcome)")
+                    }
+                }
+                attempts.note()
+                try moved.saveBookInfoThrowing()
+            }
+        )
+        var proposed = model.library
+        try proposed.renameFolderThrowing(id: folder.id, to: uniqueFolder("Renamed"), equivalence: .library)
+
+        try await model.performLibraryTransition(proposed, affectedBookIDs: [book.id], disk: disk)
+
+        XCTAssertEqual(attempts.count, 1, "the deletion was tried during the move")
+        let row = try XCTUnwrap(model.bookByID(book.id), "the book stays")
+        let removal = model.removeBooksAndDeleteReturningOutcome([row]) { try FileManager.default.removeItem(at: $0.tmbDirectory) }
+        XCTAssertTrue(removal.succeeded, "\(removal)")
+        XCTAssertNil(model.bookByID(book.id))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: row.tmbDirectory.path))
+    }
+
+    /// A refusal leaves the reader open. The other button in the Mac
+    /// question must not retire the book by its old path either. A stale
+    /// move notification on its own cannot prevent a later removal.
+    @MainActor
+    func testBothRemovalChoicesLeaveAMovingBookOpen() throws {
+        let (model, _) = try makeShelf(bookCount: 1)
+        let book = try XCTUnwrap(model.library.books.first)
+        var closed: [UUID] = []
+        model.readerCloser = { closed.append($0) }
+        model.bookUpdates.packagesWillMove([book.id])
+        defer { model.bookUpdates.packagesDidMove([book.id]) }
+        do {
+            let hold = try StorageBoundary.shared.holdWork(for: .movingBooksBetweenFolders)
+            defer { hold.release() }
+            let result = model.removeBooksAndDeleteReturningOutcome([book])
+            XCTAssertFalse(result.succeeded)
+            XCTAssertTrue(closed.isEmpty)
+            model.removeBooksFromLibraryOnly([book])
+            XCTAssertNotNil(model.bookByID(book.id))
+            XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.bookID, book.id)
+        }
+        model.removeBooksFromLibraryOnly([book])
+        XCTAssertNil(model.bookByID(book.id))
     }
 
     /// A failed move is put back off the main thread: every package is where
@@ -295,6 +363,176 @@ final class LibraryTransitionOffMainTests: XCTestCase {
         let afterShelving = LibraryViewModel.library(after: plan, current: shelvedMeanwhile)
         XCTAssertEqual(afterShelving.feedShelf.rows.map(\.id), [item.id], "the feed item's row put on the shelf meanwhile was dropped")
         XCTAssertEqual(afterShelving.books, proposed.books, "the edit's move was not made")
+    }
+
+    // MARK: - A Move Cut Off
+
+    /// The app is held from before the first package moves until the index
+    /// on disk names every package's new place, not for half a second less:
+    /// iOS can suspend an app that left the screen at any moment after the
+    /// hold ends, and end it without a word.
+    @MainActor
+    func testTheAppIsHeldUntilTheSavedIndexNamesTheNewPlaces() async throws {
+        let (model, folder) = try makeShelf(bookCount: 2)
+        let renamed = uniqueFolder("Held")
+        var events: [String] = []
+        model.beginHold = { _ in
+            let places = model.library.books.filter { FileManager.default.fileExists(atPath: $0.filePath) }
+            events.append("held with \(places.count) books in \(folder.name)")
+            return {
+                let saved = LibraryPersistenceService.load().library?.books.map(\.folderPath) ?? []
+                events.append("ended with \(saved.filter { $0 == renamed }.count) books saved in their new folder")
+            }
+        }
+        var proposed = model.library
+        try proposed.renameFolderThrowing(id: folder.id, to: renamed, equivalence: .library)
+
+        try await model.performLibraryTransition(proposed, affectedBookIDs: model.bookIDsChangingFolder(in: proposed))
+
+        XCTAssertEqual(events, ["held with 2 books in \(folder.name)", "ended with 2 books saved in their new folder"])
+    }
+
+    /// A folder edit cut off once its packages had moved and before the index
+    /// was saved, by a crash or by iOS ending the app, loses no book: the
+    /// next launch finds each one in the folder its package is in now, lists
+    /// that folder, and gives it to a record the edit had yet to rewrite.
+    @MainActor
+    func testALaunchFindsTheBooksOfAMoveThatWasCutOff() throws {
+        let (model, _) = try makeShelf(bookCount: 2)
+        let saved = model.library
+        let destination = uniqueFolder("Cut Off")
+        try TextMouthPaths.ensureLibrarySubfolder(destination)
+        for (number, book) in saved.books.enumerated() {
+            var moved = book
+            moved.folderPath = destination
+            try FileManager.default.moveItem(at: book.tmbDirectory, to: moved.tmbDirectory)
+            // The app ended between the first record and the second.
+            if number == 0 { try moved.saveBookInfoThrowing() }
+        }
+
+        let relaunched = LibraryViewModel(initializeServices: false)
+        relaunched.library = saved
+        relaunched.migrateOldBooksIfNeeded()
+
+        for book in saved.books {
+            let row = try XCTUnwrap(relaunched.bookByID(book.id))
+            XCTAssertEqual(row.folderPath, destination, book.title)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: row.filePath), book.title)
+            XCTAssertEqual(try BookInfo.load(from: row.tmbDirectory).metadata.folderPath, destination, book.title)
+        }
+        XCTAssertTrue(relaunched.library.folders.contains { $0.fullPath == destination }, "the books' folder isn't listed")
+    }
+
+    /// A checkpoint can be ahead of the index when another Mac moves
+    /// the package. Launch must take that place before clearing the journal.
+    @MainActor
+    func testLaunchTakesTheCheckpointFromARecoveredPackage() throws {
+        let (model, _) = try makeShelf(bookCount: 1)
+        let book = try XCTUnwrap(model.library.books.first)
+        var reading = book
+        reading.readingPosition = ReadingPosition(chapterIndex: 0, characterOffset: 7)
+        try reading.saveBookInfoThrowing()
+        LibraryPersistenceService.saveReadingCheckpoint(Library(books: [reading]), of: book.id)
+        LibraryPersistenceService._discardPendingIndexSaveForTesting()
+        XCTAssertTrue(LibraryPersistenceService.booksWithCheckpointsAhead().contains(book.id))
+        reading.folderPath = uniqueFolder("Checkpoint")
+        try TextMouthPaths.ensureLibrarySubfolder(reading.folderPath)
+        try FileManager.default.moveItem(at: book.tmbDirectory, to: reading.tmbDirectory)
+
+        model.migrateOldBooksIfNeeded()
+
+        XCTAssertEqual(model.bookByID(book.id)?.readingPosition?.characterOffset, 7)
+    }
+
+    /// Rebuild Directory also follows moved packages while the app is
+    /// running. Both levels must be listed before the next launch.
+    @MainActor
+    func testRebuildListsAMovedBooksFolderAndItsParent() throws {
+        let (model, _) = try makeShelf(bookCount: 1)
+        let original = try XCTUnwrap(model.library.books.first)
+        let parent = uniqueFolder("Rebuilt")
+        var moved = original
+        moved.folderPath = parent + "/Interviews"
+        try TextMouthPaths.ensureLibrarySubfolder(moved.folderPath)
+        try FileManager.default.moveItem(at: original.tmbDirectory, to: moved.tmbDirectory)
+        var library = model.library
+
+        try FileImportService.rebuildDirectoryStructure(library: &library)
+
+        XCTAssertEqual(library.books.first?.folderPath, moved.folderPath)
+        let paths = Set(library.folders.map(\.fullPath))
+        XCTAssertTrue(paths.contains(parent))
+        XCTAssertTrue(paths.contains(moved.folderPath))
+    }
+
+    /// A stale copy at the library top must not be moved into the
+    /// missing folder before adoption sees the newer package elsewhere.
+    @MainActor
+    func testLaunchComparesARootCopyWithTheMovedBook() throws {
+        let (model, _) = try makeShelf(bookCount: 1)
+        let original = try XCTUnwrap(model.library.books.first)
+        var copy = original
+        copy.folderPath = ""
+        let root = copy.tmbDirectory
+        try FileManager.default.copyItem(at: original.tmbDirectory, to: root)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSince1970: 100)],
+            ofItemAtPath: TextMouthPaths.bookInfoPath(in: root).path
+        )
+        var moved = original
+        moved.folderPath = uniqueFolder("Moved")
+        try TextMouthPaths.ensureLibrarySubfolder(moved.folderPath)
+        try FileManager.default.moveItem(at: original.tmbDirectory, to: moved.tmbDirectory)
+
+        model.migrateOldBooksIfNeeded()
+
+        XCTAssertEqual(model.bookByID(original.id)?.folderPath, moved.folderPath)
+        XCTAssertEqual(try BookInfo.load(from: root).metadata.folderPath, original.folderPath, "The older copy was rewritten")
+        XCTAssertEqual(try BookInfo.load(from: moved.tmbDirectory).metadata.folderPath, moved.folderPath)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: original.tmbDirectory.path))
+    }
+
+    /// The same two folders are walked twice, with opposite record times.
+    /// The newer record wins each time, and the other copy is left alone.
+    @MainActor
+    func testAMissingPackageFollowsTheMostRecentlySavedCopy() throws {
+        let (model, _) = try makeShelf(bookCount: 1)
+        let original = try XCTUnwrap(model.library.books.first)
+        let first = uniqueFolder("First")
+        let second = uniqueFolder("Second")
+        for folder in [first, second] {
+            try TextMouthPaths.ensureLibrarySubfolder(folder)
+            var copy = original
+            copy.folderPath = folder
+            try FileManager.default.copyItem(at: original.tmbDirectory, to: copy.tmbDirectory)
+        }
+        try FileManager.default.removeItem(at: original.tmbDirectory)
+        for newest in [first, second] {
+            for folder in [first, second] {
+                var copy = original
+                copy.folderPath = folder
+                let record = TextMouthPaths.bookInfoPath(in: copy.tmbDirectory)
+                let time = Date(timeIntervalSince1970: folder == newest ? 200 : 100)
+                try FileManager.default.setAttributes([.modificationDate: time], ofItemAtPath: record.path)
+            }
+            var library = model.library
+            FileImportService.adoptOrphanedTMBPackages(library: &library)
+            XCTAssertEqual(library.books.first?.folderPath, newest)
+        }
+    }
+
+    /// An inaccessible old folder cannot prove the original package gone.
+    /// A file blocking lookup gives ENOTDIR even to a privileged runner.
+    @MainActor
+    func testAFailedLookupDoesNotHandABookToAFinderCopy() throws {
+        let (model, _) = try makeShelf(bookCount: 1)
+        var blocked = try XCTUnwrap(model.library.books.first)
+        blocked.folderPath = uniqueFolder("Blocked")
+        try Data().write(to: TextMouthPaths.libraryDir.appendingPathComponent(blocked.folderPath))
+        var library = Library(books: [blocked])
+        FileImportService.adoptOrphanedTMBPackages(library: &library)
+        XCTAssertEqual(library.books.first?.folderPath, blocked.folderPath)
     }
 
     /// Only a transition that moves many packages, and so can take a while,

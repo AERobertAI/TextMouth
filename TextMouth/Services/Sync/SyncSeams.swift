@@ -80,7 +80,7 @@ enum SyncProblem: Error, Equatable, Sendable {
 }
 
 /// What started a sync.
-enum SyncReason: String, Sendable { case launch, active, hourly, networkBack, afterChange, syncNow, background, quit }
+enum SyncReason: String, Sendable { case launch, active, hourly, networkBack, afterChange, syncNow, background, quit, feedRefresh }
 
 /// What the Sync section shows.
 struct SyncStatus: Equatable, Sendable {
@@ -173,6 +173,8 @@ enum SyncActivity {
 
 /// What the library offers the sync; `LibraryViewModel` conforms (sync-mac).
 @MainActor protocol SyncLibraryHost: AnyObject {
+    /// The live host uses its indexed lookup for each completed backup.
+    func bookByID(_ id: UUID) -> Book?
     var library: Library { get }
     /// False while storage work is held, or the library is unavailable or recovering.
     var maySyncNow: Bool { get }
@@ -181,6 +183,10 @@ enum SyncActivity {
     /// returns the keys that landed. A key it left alone (a row it didn't touch, an open book's removal) is
     /// applied again at the next sync.
     func applySync(_ application: SyncApplication, from start: Library) async -> Set<SyncKey>
+    /// Puts back those of the books `ids`, which a merge adds, that this device removed and still has the files of
+    /// (the iPhone's Recently Deleted, FR103). Returns whether any is in the library now: the merge is then made
+    /// again, from its row.
+    func returnRemovedBooks(_ ids: Set<UUID>) async -> Bool
     /// Called after each run with the books kept on all devices; `mayDownload` is true on a satisfied
     /// path that is neither expensive nor constrained (section 16).
     func syncDidApply(keptBookIDs: Set<UUID>, mayDownload: Bool)
@@ -218,11 +224,17 @@ enum SyncActivity {
 }
 
 extension SyncLibraryHost {
+    /// A stand-in host need not maintain a list index.
+    func bookByID(_ id: UUID) -> Book? { library.books.first { $0.id == id } }
+
     /// A host that doesn't say has every voice.
     var availableVoiceIDs: Set<String>? { nil }
 
     /// A host that keeps no feeds leaves them alone.
     var syncFeeds: [Feed]? { nil }
+
+    /// A host that keeps no removed books has none to put back.
+    func returnRemovedBooks(_ ids: Set<UUID>) async -> Bool { false }
 
     /// A host that keeps the row's file name as it made it has nothing to do.
     func syncDidFetch(bookID: UUID, contentPath: String?) {}

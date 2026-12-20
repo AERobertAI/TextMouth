@@ -32,6 +32,19 @@ enum PhoneImportWording {
 
     // MARK: - Starting
 
+    /// Several files can make just one book. Count the selection until
+    /// the downloads finish and the shared readers can tell us which.
+    static func starting(_ urls: [URL]) -> String? {
+        if urls.count > 1, urls.contains(where: {
+            M3UPlaylist.isPlaylist($0) || CueSheet.isCueSheet($0)
+                || $0.pathExtension.lowercased() == OwnAudioFormat.wavPack.companionExtension
+        }) {
+            // Translators: VoiceOver announces a selection containing related files before their download. %lld is at least two.
+            return InterfaceText.line("phoneImport.startingFiles", "Importing \(number: urls.count) files")
+        }
+        return importing(urls.map(displayName(of:)))
+    }
+
     /// What VoiceOver says once, as the Add to Library sheet has closed or a
     /// file from another app arrives: "Importing Dune" for one item,
     /// "Importing 3 books" for several. Nil for no item, which says nothing.
@@ -148,6 +161,28 @@ enum PhoneImportWording {
         return InterfaceText.line("phoneImport.indexFileRefusal", "\(subject(name)) stands for a book kept unpacked in its folder, and TextMouth on iPhone can read only the file you choose. To add the book, choose its folder with \(folderChoice) instead.")
     }
 
+    /// Count missing entries and name one, even for a very long list.
+    static func missingTracks(_ name: String?, count: Int, first: String) -> String {
+        let folder = AddToLibraryChoice.importFolder.title
+        // Translators: A count of files missing from a playlist or a CUE sheet.
+        let files = InterfaceText.line("common.countFiles", "\(number: count) files")
+        // Translators: A list or CUE sheet is missing audio. %1$@ is the quoted list name, %2$@ a count such as 2 files, %3$@ the first missing file, %4$@ the Import Folder… command.
+        return InterfaceText.line("phoneImport.missingTracks", "\(subject(name)) is missing \(files), starting with “\(first)”. To add the whole book, choose all its files together or use \(folder)")
+    }
+
+    /// A correction file sent or picked without its audio.
+    static func correctionFile(_ name: String?) -> String {
+        // Translators: %1$@ is a quoted name without the extension. Keep .wv unchanged.
+        InterfaceText.line("phoneImport.correctionFile", "\(subject(name)) is a correction file. Choose it together with the .wv file of the same name.")
+    }
+
+    /// Only a lossy WavPack decode needs this advice.
+    static func missingCorrection(_ file: String) -> String {
+        let folder = AddToLibraryChoice.importFolder.title
+        // Translators: %1$@ is a lossy WavPack recording. %2$@ is the name of its correction file if one was made. The ellipsis in %3$@ (Import Folder…) ends the sentence.
+        return InterfaceText.line("phoneImport.missingCorrection", "“\(file)” is a lossy recording, so it was imported as AAC. If you also have “\(OwnAudioWording.companionName(of: file))”, you can get Apple Lossless: choose both files together or use \(folder)")
+    }
+
     /// A refusal's subject: the name in quotation marks, or "This file"
     /// when no name is known.
     private static func subject(_ name: String?) -> String {
@@ -188,5 +223,79 @@ enum PhoneImportWording {
     static var addToLibraryButtonHint: String {
         // Translators: Hint of the iPhone Library's Add to Library button.
         InterfaceText.line("phoneImport.addToLibraryButtonHint", "Opens options to open a book, import a folder, record audio, or add a feed.")
+    }
+}
+
+/// The two Library cards available from Book Actions and Settings (FR106).
+/// Keep only the command in an open menu. Read the card anew on activation.
+@MainActor
+enum PhoneProgressCommand: Hashable {
+    case speakImport, speakDownload
+
+    /// Match the Library's visibility rules, including a copy before the import starts.
+    static func offered(importing: Bool, downloading: Bool) -> [Self] {
+        var commands: [Self] = []
+        if importing { commands.append(.speakImport) }
+        if downloading { commands.append(.speakDownload) }
+        return commands
+    }
+
+    /// The Mac's Library menu names.
+    var title: String {
+        switch self {
+        case .speakImport: ShortcutAction.speakImportProgress.title
+        case .speakDownload: ShortcutAction.speakDownloadProgress.title
+        }
+    }
+
+    /// Wait for the menu to close before reading progress. A completed job gets
+    /// the Mac's idle sentence, even if its last progress is still in memory.
+    func announceAfterMenu(
+        importing: @escaping @MainActor () -> Bool,
+        copying: @escaping @MainActor () -> PhoneImportCopyRun.Status?,
+        progress: ImportProgress,
+        downloadStatus: @escaping @MainActor () -> String
+    ) {
+        PhoneAnnouncer.schedule(VoiceOverAnnouncer.afterSheetDelay) {
+            let words: String
+            switch self {
+            case .speakImport:
+                words = importing()
+                    ? PhoneImportWording.cardSummary(copying: copying(), state: progress.state, at: Date())
+                    : ImportProgressWording.noImportUnderWay
+            case .speakDownload:
+                words = downloadStatus()
+            }
+            VoiceOverAnnouncer.announce(words, priority: .low)
+        }
+    }
+}
+
+/// Hold only command identities while VoiceOver is on Progress or its list
+/// is open. An active choice can finish without taking a row away mid-read.
+@MainActor
+struct PhoneProgressChoices {
+    private var focused: [PhoneProgressCommand] = []
+    private(set) var opened: [PhoneProgressCommand] = []
+
+    /// The toolbar can follow new jobs until the listener opens its list.
+    func commands(live: [PhoneProgressCommand]) -> [PhoneProgressCommand] {
+        if !opened.isEmpty { return opened }
+        return live.isEmpty ? focused : live
+    }
+
+    /// Observe the system's focus without asking it to move.
+    mutating func focusChanged(_ hasFocus: Bool, live: [PhoneProgressCommand]) {
+        focused = hasFocus ? commands(live: live) : []
+    }
+
+    /// Freeze the list as Book Actions does when its menu opens.
+    mutating func open(live: [PhoneProgressCommand]) {
+        opened = commands(live: live)
+    }
+
+    /// Subsequent openings get the jobs running then.
+    mutating func close() {
+        opened = []
     }
 }

@@ -21,7 +21,7 @@ struct PhoneFileEditorPresentations: ViewModifier {
         content
             // The editor. It is closed only by its own Save and Cancel, which asks about changes first: the binding
             // never closes it.
-            .fullScreenCover(item: editorScreen) { model in
+            .fullScreenCover(item: editorScreen, onDismiss: hub.screenDismissed) { model in
                 PhoneFileEditorView(model: model)
             }
     }
@@ -63,6 +63,7 @@ enum PhoneFileEditorWiring {
         // it without a word: the scene delegate holds a background task around these handlers.
         hub.drafts = .shared
         model.lifeCycle.onDidEnterBackground { PhoneFileEditorHub.shared.keepDraftNow() }
+        NewFromTextModel.install(on: model.lifeCycle)
         // What a look at a manifest edited elsewhere found is said while TextMouth is active, and kept until then
         // otherwise, as the Mac keeps it (`PackageFileEditing.announce`).
         let manifests = PhoneBookManifestEditing.shared
@@ -73,7 +74,7 @@ enum PhoneFileEditorWiring {
         closings = hub.closed
             .filter { $0.origin == .reader }
             .sink { _ in
-                PhoneFocusRegistry.shared.requestFocus(on: .bookActions, after: PhoneFocusPolicy.screenChangedDelay)
+                PhoneFocusRegistry.shared.returnVoiceOver(to: .bookActions)
             }
         lookForTrackFolders(in: model.library)
     }
@@ -145,19 +146,7 @@ struct PhoneEditInterfaceTextButton: View {
         .accessibilityFocused($isFocused)
         .onReceive(PhoneFileEditorHub.shared.closed) { closing in
             guard closing.kind == .interfaceText else { return }
-            returnFocus()
-        }
-    }
-
-    /// Asks for VoiceOver's focus once the editor's screen has gone: a
-    /// request made at once is lost, so it waits as every return of focus
-    /// on the phone does, then sets the state off and on.
-    private func returnFocus() {
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(PhoneFocusPolicy.screenChangedDelay))
-            isFocused = false
-            await Task.yield()
-            isFocused = true
+            PhoneListFocus.focus($isFocused)
         }
     }
 }

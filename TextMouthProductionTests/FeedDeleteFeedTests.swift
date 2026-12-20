@@ -123,6 +123,40 @@ final class FeedDeleteFeedTests: XCTestCase {
         XCTAssertEqual(next.everyRow(ofFeed: feedID), [])
     }
 
+    /// A disk refusing just the record deletion gives a refusal, never a
+    /// success announcement. A retry completes the deletion without
+    /// touching the library folder or repeating the downloads step.
+    func testARecordThatCannotBeDeletedKeepsItsSyncPresenceUntilRetry() async throws {
+        let world = try FeedTestWorld(self, label: "FeedDeleteRecordStays")
+        let (feed, _) = try await feedWithDownloads(episodes: 1, downloading: 0, in: world)
+        let store = world.center.store
+        await store.flush()
+        let file = FeedPaths.recordFile(of: feed.id, in: world.recordsFolder)
+        let restore = makeReadOnly(world.recordsFolder)
+        defer { restore() }
+        do {
+            try await world.center.deleteFeed(feed.id)
+            XCTFail("Delete Feed reported success while the record remained on disk")
+        } catch {
+            guard case .recordStayed(let problem) = error else { return XCTFail("\(error)") }
+            let words = FeedWording.deleteFeedRefused(error, title: feed.title, mode: .moveToTrash)
+            XCTAssertTrue(words.hasPrefix(FeedWording.deleteFeedTitle))
+            XCTAssertTrue(words.contains(problem))
+            XCTAssertTrue(problem.contains(feed.title))
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertEqual(store.unsavedFeedIDs, [feed.id])
+        XCTAssertEqual(world.center.syncFeeds?.map(\.id), [feed.id])
+        let failed = await world.center.applySync(SyncFeedApplication(feedsToRemove: [feed.id]))
+        XCTAssertEqual(failed, [feed.id])
+        restore()
+        store.saveUnsavedRecords()
+        await store.flush()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertTrue(store.unsavedFeedIDs.isEmpty)
+        XCTAssertEqual(world.center.syncFeeds, [])
+    }
+
     /// A package that cannot be deleted stops the deletion there: the feed
     /// keeps its record, its folder, and that download, listed as before,
     /// and the error names it; what could go went.

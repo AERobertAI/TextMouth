@@ -94,6 +94,38 @@ struct LibraryViewsSettingsActions {
     /// The library, whose index keeps the views' sorts.
     let library: LibraryViewModel
 
+    /// A row can finish at once, need an editor or need confirmation.
+    /// Both interfaces use this decision before they show any question.
+    enum Result {
+        case edit(LibraryViewEditorModel)
+        case askToDelete(LibraryViewDefinition)
+        case askToRestore(LibraryViewDefinition)
+        case report(String, selection: LibraryViewID)
+    }
+
+    /// Look the row up again when a menu or rotor action fires. An old
+    /// menu cannot move the last row down or offer a now unavailable edit.
+    func perform(_ command: LibraryViewsSettingsCommand, on id: LibraryViewID) -> Result? {
+        guard let view = store.list.view(id), commands(for: view).contains(command) else { return nil }
+        switch command {
+        case .edit:
+            return .edit(LibraryViewEditorModel(editing: view, sort: shownSortSetting(of: view)))
+        case .moveUp, .moveDown:
+            return move(view, by: command == .moveUp ? -1 : 1).map { .report($0, selection: id) }
+        case .show(let visibility):
+            return setVisibilitySaying(visibility, of: view).map { .report($0, selection: id) }
+        case .duplicate:
+            return duplicate(view).map { .report($0.announcement, selection: $0.id) }
+        case .delete:
+            return .askToDelete(view)
+        case .restoreDefault:
+            if let shipped = LibraryViewDefinition.shipped(id), store.list.isNameTaken(shipped.name, except: id) {
+                return .report(LibraryViewsSettingsWording.restoreNameTaken(name: shipped.name), selection: id)
+            }
+            return .askToRestore(view)
+        }
+    }
+
     /// Whether `view` shows a sort other than the one TextMouth ships for
     /// it, by field and direction, which Restore Default gives back: so
     /// Unopened showing the sort carried over from No Folder differs too
@@ -110,6 +142,12 @@ struct LibraryViewsSettingsActions {
     /// Unopened's sort carried over from No Folder.
     func shownSortSetting(of view: LibraryViewDefinition) -> FolderSortSetting {
         library.sortState(at: LibraryLocation(view: view, folderPath: "")).setting
+    }
+
+    /// Copies and stale-action checks need the stored sort, including any
+    /// newer field that this version can only display as Title.
+    func storedSort(of view: LibraryViewDefinition) -> FolderSortSetting {
+        library.library.sortSetting(at: LibraryLocation(view: view, folderPath: ""))
     }
 
     /// The commands that apply to `view` now.
@@ -153,7 +191,7 @@ struct LibraryViewsSettingsActions {
         )
         guard store.update({ $0.add(copy, after: view.id) }) else { return nil }
         if let key = copy.sortSettingsKey {
-            library.setFolderSortSetting(shownSortSetting(of: view), for: key)
+            library.setFolderSortSetting(storedSort(of: view), for: key)
         }
         guard let place = store.list.place(of: copy.id) else { return nil }
         return (copy.id, LibraryViewsSettingsWording.duplicated(name: copy.name, number: place.number, count: place.count))
@@ -226,7 +264,7 @@ struct LibraryViewsSettingsActions {
         }
         let chosen = model.sortSetting(from: shown)
         if chosen != shown, let key = view.sortSettingsKey {
-            library.setFolderSortSetting(chosen, for: key)
+            library.setFolderSortSetting(storedSort(of: view).updatingSort(to: chosen), for: key)
         }
         guard isNew, let place = store.list.place(of: view.id) else {
             return .saved(id: view.id, announcement: LibraryViewEditorWording.saved(view.name))

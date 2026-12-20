@@ -8,9 +8,8 @@ import XCTest
 /// author left as it was, and a text the library already holds.
 ///
 /// Each test imports into a library folder of its own and puts the library
-/// index back afterwards, as `StagedImportTests` does; the index sandbox is
-/// the Mac bundle's, so these run in the Mac's test host, over the code
-/// both apps compile. The iPhone's own run of it is `NewFromTextUITests`.
+/// index back afterwards, as `StagedImportTests` does. Both test bundles
+/// exercise the shared path for authored books, including recordings.
 final class PhoneNewFromTextImportTests: XCTestCase {
     /// The hosted test root's library index, put back after each test.
     private var sandbox: LibraryIndexSandbox!
@@ -45,9 +44,8 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         return model
     }
 
-    /// Types `title`, `author` (when given), and `text` on the iPhone's
-    /// screen, presses Add to Library, and lets the screen close, as the
-    /// phone does; the book is then being made in `library`.
+    /// Adds a book by the iPhone's screen (`fillIn(_:title:author:text:to:)`).
+    /// An async test must wait for the screen with `waitForMainQueueTurnAsync()` instead.
     @MainActor
     private func addBook(
         title: String,
@@ -55,10 +53,31 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         text: String,
         to library: LibraryViewModel
     ) throws {
+        let hub = requestScreen()
+        waitForMainQueueTurn()
+        try fillIn(hub, title: title, author: author, text: text, to: library)
+    }
+
+    /// Asks for New from Text…'s screen, which opens on the main queue's next turn.
+    @MainActor
+    private func requestScreen() -> PhoneNewFromTextHub {
         let hub = PhoneNewFromTextHub()
         hub.request(folderPath: folderPath, addsToReadingList: false)
         hub.showRequested()
-        waitForMainQueueTurn()
+        return hub
+    }
+
+    /// Types `title`, `author` (when given), and `text` on the screen that
+    /// `hub` has opened, presses Add to Library, and lets the screen close, as
+    /// the phone does; the book is then being made in `library`.
+    @MainActor
+    private func fillIn(
+        _ hub: PhoneNewFromTextHub,
+        title: String,
+        author: String? = nil,
+        text: String,
+        to library: LibraryViewModel
+    ) throws {
         let screen = try XCTUnwrap(hub.model, "The screen never opened")
         screen.title = title
         if let author {
@@ -74,6 +93,321 @@ final class PhoneNewFromTextImportTests: XCTestCase {
     /// The text the reader reads of `book`: its file's, as it was written.
     private func writtenText(of book: Book) throws -> String {
         try String(contentsOf: URL(fileURLWithPath: book.filePath), encoding: .utf8)
+    }
+
+    /// Everything in this test's library folder, hidden items too.
+    private func packagesInFolder() throws -> [String] {
+        let folder = TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true)
+        return try FileManager.default.contentsOfDirectory(atPath: folder.path)
+    }
+
+    /// Both hosts restore a text verbatim and can put the replaced text
+    /// straight back. Repeating either choice must not create another file.
+    @MainActor
+    func testPutBackRoundTripKeepsEachVersionOnce() async throws {
+        let library = emptyLibrary()
+        let hub = requestScreen()
+        await waitForMainQueueTurnAsync()
+        try fillIn(hub, title: "Notices", text: "The meeting starts at ten.", to: library)
+        let added = await eventually(timeout: Self.patience) { library.library.books.count == 1 }
+        XCTAssertTrue(added)
+        let book = try XCTUnwrap(library.library.books.first)
+        let package = book.tmbDirectory
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let before = try Data(contentsOf: cache)
+        let earlier = Data("\u{feff}The meeting starts at nine.\n".utf8)
+        _ = try XCTUnwrap(BookTextEditSessions.keepCopy(of: cache, bytes: earlier))
+        let copy = try XCTUnwrap(PhoneKeptCopy.list(in: package).first)
+        library.textEditSessions = BookTextEditSessions()
+        let editing = PhoneBookTextEditing()
+        let restored = await editing.putBack(copy, for: book, in: library)
+        XCTAssertEqual(restored, .saved(announcement: BookTextEditWording.updated))
+        XCTAssertEqual(try Data(contentsOf: cache), earlier)
+        let repeated = await editing.putBack(copy, for: book, in: library)
+        XCTAssertEqual(repeated, .saved(announcement: "The current text is already the same as this copy."))
+        let copies = try PhoneKeptCopy.list(in: package)
+        XCTAssertEqual(copies.count, 2)
+        let original = try XCTUnwrap(copies.first { $0.id != copy.id })
+        let returned = await editing.putBack(original, for: book, in: library)
+        XCTAssertEqual(returned, .saved(announcement: BookTextEditWording.updated))
+        XCTAssertEqual(try Data(contentsOf: cache), before)
+        XCTAssertEqual(try PhoneKeptCopy.list(in: package).map(\.id), copies.map(\.id))
+        XCTAssertFalse(library.textEditSessions.isEditing(book.id))
+    }
+
+    /// Save the very same encoding twice. The first package keeps no
+    /// original, so before an answer the working take is the only original.
+    /// Cancel must not report success. Keep Both returns the indexed copy.
+    @MainActor
+    func testRecordingWaitsForTheDuplicateAnswer() async throws {
+        let folder = try makeSandboxDirectory("RecordingAnswer")
+        let url = try AppleConvertedSamples.markedCAF(in: folder)
+        let bytes = try Data(contentsOf: url)
+        let encoded = RecordingTakeFiles.encodingURL(for: url)
+        try await RecordingEncoder.encode(take: url, to: encoded, title: "Minutes")
+        let take = RecordedTake(url: url, startedAt: Date(), duration: 3, deviceName: "")
+        let library = emptyLibrary()
+        keepDeletionsOutOfTheTrash()
+        let destination = try XCTUnwrap(folderPath)
+        let first = try await library.saveRecording(
+            take, encodedAudio: encoded, title: "Minutes", toFolder: destination, policy: .delete
+        )
+        for answer in [ImportDecisionAnswer.cancel, .keepBoth] {
+            var result: Result<Book, Error>?
+            var waiting = false
+            Task { @MainActor in
+                do {
+                    let book = try await library.saveRecording(
+                        take, encodedAudio: encoded, title: "Copy", toFolder: destination, policy: .deleteAfter(days: 1),
+                        waitingForAnswer: { waiting = true }
+                    )
+                    result = .success(book)
+                } catch {
+                    result = .failure(error)
+                }
+            }
+            let asked = await eventually(timeout: Self.patience) { !library.importDecisions.isEmpty || result != nil }
+            XCTAssertTrue(asked)
+            let question = try XCTUnwrap(library.importDecisions.current?.duplicate)
+            await waitForMainQueueTurnAsync()
+            XCTAssertTrue(waiting)
+            XCTAssertNil(result)
+            XCTAssertEqual(question.existing.id, first.id)
+            XCTAssertEqual(try Data(contentsOf: url), bytes)
+            library.answerCurrentImportDecision(answer)
+            let ended = await eventually(timeout: Self.patience) { result != nil }
+            XCTAssertTrue(ended)
+            let outcome = try XCTUnwrap(result)
+            if answer == .cancel {
+                XCTAssertThrowsError(try outcome.get())
+                XCTAssertEqual(try Data(contentsOf: url), bytes)
+            } else {
+                let kept = try outcome.get()
+                XCTAssertEqual(kept.id, question.book.id)
+                let original = kept.tmbDirectory.appendingPathComponent(BookOrigin.originalTakeFileName)
+                XCTAssertEqual(try Data(contentsOf: original), bytes)
+            }
+        }
+    }
+
+    /// A second attempt can change the error while VoiceOver is still
+    /// landing. The old error cannot describe the new attempt.
+    @MainActor
+    func testReturnedEditorDropsAChangedFailureBeforeSpeaking() {
+        let library = emptyLibrary()
+        let hub = PhoneNewFromTextHub()
+        let editor = NewFromTextModel(folderPath: folderPath)
+        editor.saveFailure = "Earlier failure."
+        let previous = PhoneAnnouncer.schedule
+        defer { PhoneAnnouncer.schedule = previous }
+        var post: (@MainActor @Sendable () -> Void)?
+        PhoneAnnouncer.schedule = { delay, work in
+            XCTAssertEqual(delay, VoiceOverAnnouncer.sheetOpeningDelay)
+            post = work
+        }
+        library.textDrafts.reopen(editor, from: nil, in: library)
+        library.textDrafts.present(in: hub, of: library)
+        XCTAssertNotNil(post)
+        editor.saveFailure = "Later failure."
+        let words = VoiceOverAnnouncer.collectingAnnouncements { post?() }
+        XCTAssertTrue(words.isEmpty)
+    }
+
+    /// A file where the folder should be makes publishing fail even
+    /// under a privileged test host. The editor says why, once. Retry
+    /// without retyping anything.
+    @MainActor
+    func testBlockedFolderReturnsEditorUntilIndexed() throws {
+        let library = emptyLibrary()
+        let store = TextDraftStore(folder: try makeSandboxDirectory("BlockedText"))
+        let blocker = TextMouthPaths.libraryDir.appendingPathComponent(folderPath)
+        try Data([1]).write(to: blocker)
+        let hub = PhoneNewFromTextHub()
+        let screen = NewFromTextModel(folderPath: folderPath, addsToReadingList: true)
+        hub.model = screen
+        screen.watch(in: store)
+        screen.title = "  Meeting  "
+        screen.author = "R. Patel"
+        screen.text = "Receipt 2\n\nPaid in full."
+        let token = library.textDrafts.ready.sink { _ in library.textDrafts.present(in: hub, of: library) }
+        defer { token.cancel() }
+        library.isScreenCovered = { true }
+        let saidBefore = VoiceOverAnnouncer.recordedAnnouncements.count
+        hub.add(screen)
+        XCTAssertTrue(hub.screenClosed(in: library))
+        waitForQueuedImports(in: library)
+        store.drain()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.file(screen.draftID).path))
+        XCTAssertTrue(library.library.books.isEmpty)
+        XCTAssertNil(hub.model)
+        XCTAssertFalse(library.canReturnToText)
+        library.isScreenCovered = { false }
+        XCTAssertTrue(eventually(within: Self.patience) { hub.model != nil })
+        let returned = try XCTUnwrap(hub.model)
+        XCTAssertTrue(returned === screen)
+        let reason = try XCTUnwrap(returned.saveFailure)
+        XCTAssertFalse(reason.isEmpty)
+        let said = { VoiceOverAnnouncer.recordedAnnouncements.dropFirst(saidBefore).map(\.message) }
+        XCTAssertFalse(said().contains(reason), "The reason was said before VoiceOver could have landed in the editor")
+        XCTAssertTrue(eventually(within: Self.patience) { said().contains(reason) }, "Nobody was told why the editor is back")
+        XCTAssertEqual(said(), [reason], "The editor's reason is all the library's listener needs")
+        XCTAssertEqual(returned.title, "  Meeting  ")
+        XCTAssertEqual(returned.author, "R. Patel")
+        XCTAssertEqual(returned.text, "Receipt 2\n\nPaid in full.")
+        XCTAssertEqual(returned.folderPath, folderPath)
+        XCTAssertTrue(returned.addsToReadingList)
+
+        try FileManager.default.removeItem(at: blocker)
+        hub.add(returned)
+        XCTAssertTrue(hub.screenClosed(in: library))
+        waitForQueuedImports(in: library)
+        store.drain()
+        let book = try XCTUnwrap(library.library.books.first)
+        let index = try LibraryPersistenceService.decodeIndex(from: Data(contentsOf: TextMouthPaths.libraryIndexFile))
+        XCTAssertEqual(index.books.first?.id, book.id)
+        XCTAssertEqual(try writtenText(of: book), returned.text)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.file(screen.draftID).path))
+    }
+
+    /// A listener in another window of the Mac's, such as a reader's, sees no
+    /// editor come back. They hear that the book failed, as for every import,
+    /// and then why.
+    @MainActor
+    func testAListenerInAnotherWindowHearsThatTheBookFailedAndWhy() throws {
+        let library = emptyLibrary()
+        library.listenerPlace = { .elsewhere }
+        try Data([1]).write(to: TextMouthPaths.libraryDir.appendingPathComponent(folderPath))
+        let hub = PhoneNewFromTextHub()
+        let screen = NewFromTextModel(folderPath: folderPath)
+        screen.title = "Meeting"
+        screen.text = "Paid in full."
+        hub.model = screen
+        let token = library.textDrafts.ready.sink { _ in library.textDrafts.present(in: hub, of: library) }
+        defer { token.cancel() }
+        let saidBefore = VoiceOverAnnouncer.recordedAnnouncements.count
+        let said = { VoiceOverAnnouncer.recordedAnnouncements.dropFirst(saidBefore).map(\.message) }
+
+        hub.add(screen)
+        XCTAssertTrue(hub.screenClosed(in: library))
+        waitForQueuedImports(in: library)
+
+        XCTAssertTrue(eventually(within: Self.patience) { said().count == 2 }, "Said \(said())")
+        let reason = try XCTUnwrap(screen.saveFailure)
+        XCTAssertEqual(said(), ["Could not import “Meeting”.", reason])
+        XCTAssertFalse(library.showError, "The alert says what the editor says")
+    }
+
+    /// A published package is insufficient when library.json could not
+    /// be written. Leave the snapshot, and allow the editor to return
+    /// even if the drive then disconnects.
+    @MainActor
+    func testRefusedIndexKeepsTheDraftAndReturnsTheEditor() throws {
+        let sandbox = try XCTUnwrap(sandbox)
+        let library = emptyLibrary()
+        let store = TextDraftStore(folder: try makeSandboxDirectory("TextIndex"))
+        let hub = PhoneNewFromTextHub()
+        let screen = NewFromTextModel(folderPath: folderPath)
+        screen.watch(in: store)
+        screen.text = "Minutes"
+        hub.model = screen
+        let damaged = try sandbox.stage(.truncated, at: sandbox.indexURL)
+        _ = LibraryPersistenceService.load()
+        XCTAssertTrue(LibraryPersistenceService.areIndexWritesSuspended)
+        hub.add(screen)
+        XCTAssertTrue(hub.screenClosed(in: library))
+        waitForQueuedImports(in: library)
+        store.drain()
+        XCTAssertEqual(try Data(contentsOf: sandbox.indexURL), damaged)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.file(screen.draftID).path))
+        XCTAssertEqual(
+            screen.saveFailure,
+            "The library index could not be read. This is a temporary library, and library changes are not being saved."
+        )
+        XCTAssertTrue(library.library.books.isEmpty)
+        XCTAssertEqual(try packagesInFolder(), [], "The book nobody has was left in the library's folder")
+        library.noteDataDirectoryUnavailable(.folderMissing(folder: "Absent"))
+        XCTAssertTrue(library.canReturnToText)
+        library.textDrafts.present(in: hub, of: library)
+        XCTAssertTrue(hub.model === screen)
+    }
+
+    /// A book the index can't take, as on a full disk, is taken back whole
+    /// and the editor says why. Adding it again once the index can be written
+    /// makes the one book: until then its row stayed in the library, and the
+    /// second try asked whether to replace the first with itself.
+    @MainActor
+    func testABookTheIndexCannotTakeLeavesNothingToAskAboutNextTime() throws {
+        let library = emptyLibrary()
+        let hub = PhoneNewFromTextHub()
+        let screen = NewFromTextModel(folderPath: folderPath)
+        screen.title = "Meeting"
+        screen.text = "Paid in full."
+        hub.model = screen
+        // A folder that is not empty fails every write of the index.
+        let index = TextMouthPaths.libraryIndexFile
+        try? FileManager.default.removeItem(at: index)
+        try FileManager.default.createDirectory(at: index.appendingPathComponent("In the way"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: index) }
+
+        hub.add(screen)
+        XCTAssertTrue(hub.screenClosed(in: library))
+        waitForQueuedImports(in: library)
+
+        let reason = try XCTUnwrap(screen.saveFailure)
+        XCTAssertTrue(reason.hasPrefix("Library changes could not be saved: "), reason)
+        XCTAssertTrue(library.library.books.isEmpty)
+        XCTAssertEqual(try packagesInFolder(), [])
+
+        try FileManager.default.removeItem(at: index)
+        library.textDrafts.present(in: hub, of: library)
+        XCTAssertTrue(hub.model === screen)
+        hub.add(screen)
+        XCTAssertTrue(hub.screenClosed(in: library))
+        waitForQueuedImports(in: library)
+
+        XCTAssertTrue(library.importDecisions.isEmpty, "The second try was taken for a duplicate")
+        XCTAssertEqual(library.library.books.map(\.title), ["Meeting"])
+        XCTAssertEqual(try packagesInFolder(), library.library.books.map(\.tmbDirectoryName))
+    }
+
+    /// Cancel Import cannot withdraw the typed book's question, and the draft
+    /// stays until its answer. Cancel there does what its hint says,
+    /// "Discards the new copy. The library stays as it was.": the library
+    /// holds the same text, so the draft goes, and no editor comes back to
+    /// say that the import was cancelled. Keep Both makes the second book.
+    @MainActor
+    func testADuplicatesDraftStaysUntilItsAnswer() throws {
+        keepDeletionsOutOfTheTrash()
+        let library = emptyLibrary()
+        let store = TextDraftStore(folder: try makeSandboxDirectory("DuplicateText"))
+        let hub = PhoneNewFromTextHub()
+        let token = library.textDrafts.ready.sink { _ in library.textDrafts.present(in: hub, of: library) }
+        defer { token.cancel() }
+        let text = "A typed duplicate."
+        try addBook(title: "Earlier", text: text, to: library)
+        waitForQueuedImports(in: library)
+        for (answer, books) in [(ImportDecisionAnswer.cancel, 1), (.keepBoth, 2)] {
+            let screen = NewFromTextModel(folderPath: folderPath)
+            screen.watch(in: store)
+            screen.text = text
+            hub.model = screen
+            hub.add(screen)
+            XCTAssertTrue(hub.screenClosed(in: library))
+            waitForQueuedImports(in: library)
+            let question = try XCTUnwrap(library.importDecisions.current)
+            library.cancelImports()
+            XCTAssertEqual(library.importDecisions.current?.id, question.id)
+            store.drain()
+            XCTAssertTrue(FileManager.default.fileExists(atPath: store.file(screen.draftID).path))
+
+            XCTAssertEqual(library.answerCurrentImportDecision(answer), .success(nil))
+
+            store.drain()
+            XCTAssertFalse(FileManager.default.fileExists(atPath: store.file(screen.draftID).path), "\(answer) kept the draft")
+            XCTAssertEqual(library.library.books.count, books)
+            // An editor would be back within a second or so.
+            XCTAssertFalse(eventually(within: 1.5) { hub.model != nil }, "\(answer) brought the editor back")
+        }
     }
 
     // MARK: - The Book

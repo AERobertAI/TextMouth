@@ -33,7 +33,7 @@ The Mac gives each Library window a `LibraryFeedsPresenter`; the phone has one w
 - Feed Info's Unsubscribe and Delete Feed… each ask in an alert of the sheet's own, and the runner says what was done once it has closed.
 
 ## OPML, Refresh All Feeds Now, and Feed Info's settings
-<!-- id: phone-feeds-commands-f4; keys: PhoneFeedCommandRows, OPMLFileRequest, OPMLExport, opmlFileChosen, opmlExportEnded, fileImporter, fileExporter, PhoneFeedInfo; src: TextMouth/Views/Feeds/OPMLImportSheet.swift, TextMouth/Views/Feeds/LibraryFeedsWindowSupport.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedCommandRows.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneOPMLImportSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift, TextMouth/Phone/PhoneFeedInfo.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingRows.swift, TextMouthProductionTests/PhoneFeedCommandsTests.swift -->
+<!-- id: phone-feeds-commands-f4; keys: PhoneFeedCommandRows, OPMLFileRequest, OPMLExport, opmlFileChosen, opmlExportEnded, fileImporter, fileExporter, PhoneFeedInfo; src: TextMouth/Platform/iOS/Views/Library/PhoneFolderSettingsSheet.swift, TextMouth/Views/Feeds/OPMLImportSheet.swift, TextMouth/Views/Feeds/LibraryFeedsWindowSupport.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedCommandRows.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneOPMLImportSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift, TextMouth/Phone/PhoneFeedInfo.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingRows.swift, TextMouthProductionTests/PhoneFeedCommandsTests.swift -->
 
 - Import OPML… and Export OPML… are one seam on both apps: `LibraryFeedsPresenter.chooseOPMLFile(in:parentPath:)` and `chooseOPMLDestination(in:)`.
   The Mac's half opens an `NSOpenPanel` or `NSSavePanel`; the iPhone's keeps what it asks for in the presenter (`opmlFileRequest`, `opmlExportRequest`), since a file importer or exporter must be shown by a view.
@@ -43,11 +43,26 @@ The Mac gives each Library window a `LibraryFeedsPresenter`; the phone has one w
   Each picker, and the Import sheet (`PhoneOPMLImportSheet`, over `OPMLImportModel`), hangs on a row of its own, since two file pickers on one view are reported not to work.
   What a picker's file leads to waits `VoiceOverAnnouncer.afterSheetCloses`, since a sheet or an alert asked for while the picker is still closing is refused.
 - `PhoneFeedsHub.refreshAll(in:)` runs the Mac's Refresh All Feeds through the presenter, whose two announcements go to `PhoneAnnouncer`.
-  `PhoneFeedAnnouncements.words` returns nil for `.refreshedAll` whoever asked, so a refresh asked for is not said a third time and one nobody asked for is not said at all; `FeedArrivals` is never made on the iPhone.
+  `PhoneFeedAnnouncements.words` leaves `.refreshedAll` to the presenter and automatic arrivals to the hub.
 - Feed Info's settings are `PhoneFeedInfoSheet` over the Mac's `FeedInfoModel`, with the rows Settings uses (`PhoneSwitchRow`, `PhoneStepperRow`, `PhoneThresholdRows`) and `PhoneFeedInfo` for the switches' words.
-  The feed's listening options are left out: their words name the Mac (`ListeningOptionsWording.predownloadHint`).
+  `PhoneListeningOptions` is shared with Folder Settings and follows changes to the global choice.
+  It preserves the Mac window choice and retains the advance download switch while dimmed.
 - Move to Library… is `PhoneFolderSheetTask.moveToLibrary` over the Mac's `MoveToLibraryRequest`, in the folder sheet Move to Folder... uses, which the root presents from `LibraryFeedsPresenter.moveToLibrary`.
-- Nothing here has run on an iPhone, and no test opens the system's pickers.
+  `readerMoveClosings` returns focus to Book Actions after a reader move.
+  `PhoneFeedFocusRequest.returning` keeps the episode row as a possible successor for Back.
+
+## Automatic feed alerts and notification taps
+<!-- id: phone-news-delivery; keys: permission, receipts, opening a notification; src: TextMouth/Phone/PhoneFeedRefresh.swift, TextMouth/Phone/PhoneFeedAnnouncements.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Platform/iOS/Services/PhoneFeedsHub.swift -->
+
+`PhoneFeedPermission` requests authorization only on enabling notifications and reads it again on activation.
+With alerts or notifications enabled, `PhoneFeedRefresh` allows five seconds for sync receipts.
+A foreground refresh continues after timeout, a background check waits for another run.
+The wait cannot cancel a shared sync.
+`PhoneFeedsHub` waits for a quiet interval after navigation, audio and results before presenting an alert.
+In the background it flushes the store and excludes unsaved records before posting one notification.
+A tap delivered by both delegates is handled once by request ID.
+The destination holds the first feed's ID and, for one new item, its digest.
+Opening waits for the store, resolves the current folder and opens only an item still new on a subscribed feed.
 
 ## Focus and announcements
 <!-- id: phone-feeds-focus-announcements; keys: PhoneFeedFocusRequest, feedRowsChanged, PhoneFeedAnnouncements, opening, downloadFinished, downloadFailed, Back; src: TextMouth/Phone/PhoneFeedRows.swift, TextMouth/Phone/PhoneFeedAnnouncements.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/Services/PhoneFeedsHub.swift -->

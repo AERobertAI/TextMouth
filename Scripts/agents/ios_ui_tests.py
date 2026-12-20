@@ -633,8 +633,10 @@ MAX_SHARDS_WITH_ROOM = 4
 # job's own run fits its step either way, and a queued job costs only the minutes it waits, where a job cut off at its
 # limit costs a whole train. 9 since gate B2 (December 13, the orchestrator's change): with the seven interface classes
 # added since those trains (about 5,100 seconds of them in a full suite), 8 jobs left two of them 9.8 minutes of the 10,
-# and 9 leave each 11.1 or more.
-MAX_SHARDS_INTERFACE = 9
+# and 9 left each 11.1 or more. 10 since the iPhone's import questions, storage screens, index recovery and Restart
+# gesture (December 19): with them a full suite has about 6,050 seconds of interface tests, 9 jobs would leave one of
+# them 9.1 minutes, and 10 leave each 10.8 or more.
+MAX_SHARDS_INTERFACE = 10
 # One iPhone job's share of tests, in seconds, past which another job is taken when slots stand idle (the same room): an
 # idle macOS slot costs the Mac tests nothing, so the plan splits finer than TARGET_SHARD_SECONDS, which weighs a job against
 # the Mac shards it would displace. At 600 seconds a split saves about 5 minutes of the slowest job's tests.

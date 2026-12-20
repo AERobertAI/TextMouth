@@ -66,7 +66,7 @@ struct PhoneAddToLibrarySheet: View {
             List {
                 Section {
                     row(for: .openBook, mode: .books)
-                        .accessibilityFocused($isOpenBookFocused)
+                        .openingControl($isOpenBookFocused)
                     row(for: .importFolder, mode: .folder)
                     newFromTextRow
                     newRecordingRow
@@ -74,6 +74,7 @@ struct PhoneAddToLibrarySheet: View {
                     addFromURLRow
                 }
             }
+            .voiceOverLands(on: $isOpenBookFocused, enabled: request.shortcut == nil)
             .navigationTitle(AddToLibraryWording.sheetTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -88,11 +89,9 @@ struct PhoneAddToLibrarySheet: View {
             }
         }
         .task {
-            // A moment for the sheet to finish sliding in, then VoiceOver
-            // goes to Open Book rather than the sheet's first element.
-            try? await Task.sleep(for: .milliseconds(600))
-            guard !Task.isCancelled else { return }
-            isOpenBookFocused = true
+            // A keyboard choice uses the very same picker or request and
+            // dismissal sequence as a tap. Do not refocus behind the picker.
+            if let shortcut = request.shortcut { choose(shortcut) }
         }
     }
 
@@ -108,40 +107,32 @@ struct PhoneAddToLibrarySheet: View {
 
     /// New from Text…: the sheet closes, and the New Book from Text screen opens in its place once it has (FR85), its
     /// book going in the folder the Library showed.
-    private var newFromTextRow: some View {
-        row(for: .newFromText) {
+    private var newFromTextRow: some View { row(for: .newFromText) { choose(.newFromText) } }
+    private var newRecordingRow: some View { row(for: .newRecording) { choose(.newRecording) } }
+    private var addFeedRow: some View { row(for: .addFeed) { choose(.addFeed) } }
+    private var addFromURLRow: some View { row(for: .addFromURL) { choose(.addFromURL) } }
+
+    /// Carry the original destination through to whichever sheet follows.
+    private func choose(_ action: ShortcutAction) {
+        switch action {
+        case .openBook, .importDAISYFolder:
+            mode = action == .openBook ? .books : .folder
+            isPickerPresented = true
+            return
+        case .newFromText:
             PhoneNewFromTextHub.shared.request(folderPath: request.folderPath, addsToReadingList: request.addsToReadingList)
-            dismiss()
-        }
-    }
-
-    /// New Recording…: the sheet closes, and the New Recording screen opens in its place once it has (FR53, phase R1),
-    /// saving into the folder the Library showed unless the listener picks another.
-    private var newRecordingRow: some View {
-        row(for: .newRecording) {
+        case .newRecording:
             RecordingWindowController.shared.requestNewRecording(inFolder: request.folderPath)
-            dismiss()
-        }
-    }
-
-    /// Add Feed…: the sheet closes, and the Add Feed sheet opens in its place once it has (FR53).
-    private var addFeedRow: some View {
-        row(for: .addFeed) {
+        case .addFeed:
             PhoneFeedsHub.shared.requestAddFeed(parentPath: request.folderPath)
-            dismiss()
+        case .addFromURL:
+            PhoneAddFromURLHub.shared.request(folderPath: request.folderPath, addsToReadingList: request.addsToReadingList)
+        default: return
         }
+        dismiss()
     }
 
-    /// Add from URL…: the sheet closes, and the Add from URL sheet opens in its place once it has (FR67), its book
-    /// going in the folder the Library showed.
-    private var addFromURLRow: some View {
-        row(for: .addFromURL) {
-            PhoneAddFromURLHub.shared.request(folderPath: request.folderPath, addsToReadingList: request.addsToReadingList)
-            dismiss()
-        }
-    }
-    /// The row of `choice`, which runs `action` when pressed: the Mac's title as its label, and the Mac's summary, shown
-    /// under it and given as its hint, so VoiceOver reads it once.
+    /// A choice and its summary, in the order VoiceOver reads them.
     private func row(for choice: AddToLibraryChoice, action: @escaping () -> Void) -> some View {
         let summary = AddToLibraryWording.summary(choice)
         return Button(action: action) {

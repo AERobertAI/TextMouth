@@ -102,12 +102,12 @@ struct PhoneFolderOperations {
 
     /// The Mac's own calls on `library`.
     @MainActor
-    static func calling(_ library: LibraryViewModel) -> PhoneFolderOperations {
+    static func calling(_ library: LibraryViewModel, announceMove: Bool = true) -> PhoneFolderOperations {
         PhoneFolderOperations(
             createFolder: { library.createFolderReturningOutcome(name: $0, parentPath: $1) },
             renameFolder: { await library.renameFolderReturningOutcome($0, to: $1) },
             moveFolder: { await library.moveFolderReturningOutcome($0, toParent: $1) },
-            moveBooks: { await library.moveBooksReturningOutcome($0, toFolder: $1) },
+            moveBooks: { await library.moveBooksReturningOutcome($0, toFolder: $1, announceCompletion: announceMove) },
             moveToLibrary: { await $0.move(toFolder: $1, in: library) },
             removeFolderMovingContents: { await library.removeFolderMovingContentsReturningOutcome($0, toPath: $1) },
             removeFolderAndEverything: { library.removeFolderAndEverything($0) }
@@ -146,8 +146,22 @@ final class PhoneFolderSheetModel: ObservableObject {
     /// clears a failure about the last one.
     @Published var destination: String {
         didSet {
-            if destination != oldValue { failureMessage = nil }
+            destinationID = destinationFolders.first { $0.fullPath == destination }?.id
+            failureMessage = nil
         }
+    }
+
+    /// Keep the identity of a move destination even if sync reuses the path.
+    private var destinationID: UUID?
+
+    /// The folder picker captures this value alongside the paths it offers.
+    var destinationFolders: [BookFolder] { library.library.folders }
+
+    /// Preserve the identity at presentation, even if the picker stayed
+    /// open across a change. Choosing the same path afresh permits a retry.
+    func chooseDestination(_ path: String, offeredIn folders: [BookFolder]) {
+        destination = path
+        destinationID = folders.first { $0.fullPath == path }?.id
     }
 
     /// Why the last attempt failed, shown until what it was about changes.
@@ -198,7 +212,9 @@ final class PhoneFolderSheetModel: ObservableObject {
         self.announceAfterClosing = announceAfterClosing ?? { VoiceOverAnnouncer.announceAfterSheetCloses($0, from: nil) }
         self.ownerSaysAfterClosing = ownerSaysAfterClosing
         _name = Published(initialValue: Self.initialName(for: task))
-        _destination = Published(initialValue: Self.initialDestination(for: task, in: library))
+        let initial = Self.initialDestination(for: task, in: library)
+        _destination = Published(initialValue: initial)
+        destinationID = library.library.folders.first { $0.fullPath == initial }?.id
     }
 
     // MARK: Words
@@ -209,7 +225,7 @@ final class PhoneFolderSheetModel: ObservableObject {
         case .newFolder, .newFolderForMove: return PhoneFolderVocabulary.newFolderTitle
         case .renameFolder: return PhoneFolderVocabulary.renameFolderTitle
         case .moveFolder(let folder): return PhoneFolderVocabulary.moveFolderTitle(folderName: folder.name)
-        case .moveBooks(let books): return PhoneFolderVocabulary.moveBooksTitle(titles: books.map(\.title))
+        case .moveBooks(let books): return PhoneFolderVocabulary.moveBooksTitle(titles: books.filter { !$0.isFeedItem }.map(\.title))
         case .moveToLibrary(let request): return request.heading
         case .deleteFolder: return PhoneFolderVocabulary.deleteFolderTitle
         }
@@ -233,7 +249,7 @@ final class PhoneFolderSheetModel: ObservableObject {
         case .newFolder, .newFolderForMove: return nil
         case .renameFolder: return PhoneFolderVocabulary.renamingFolder
         case .moveFolder: return PhoneFolderVocabulary.movingFolder
-        case .moveBooks(let books): return PhoneFolderVocabulary.movingBooks(count: books.count)
+        case .moveBooks(let books): return PhoneFolderVocabulary.movingBooks(count: books.filter { !$0.isFeedItem }.count)
         case .moveToLibrary(let request): return PhoneFolderVocabulary.movingBooks(count: request.books.count)
         case .deleteFolder: return PhoneFolderVocabulary.movingContents
         }
@@ -342,8 +358,7 @@ final class PhoneFolderSheetModel: ObservableObject {
 
     /// The words of Delete Folder's question and of Delete Everything, as the
     /// Mac builds them for the folder (`LibraryView.deleteEverythingWording`),
-    /// in the mode the Trash preference chooses, which on the phone is always
-    /// deleting; nil for the other sheets.
+    /// with the phone's retention period. Nil for the other sheets.
     var deleteWording: FolderRemovalWording? {
         guard case .deleteFolder(let folder) = task else { return nil }
         return FolderRemovalWording(
@@ -352,7 +367,8 @@ final class PhoneFolderSheetModel: ObservableObject {
             bookCount: library.bookCount(inFolderTree: folder.fullPath),
             feedTitles: library.feedTitles(inside: folder),
             ownFeedTitles: library.feedTitles(of: folder),
-            keptBookCount: library.keptBookCount(inFolderTree: folder.fullPath)
+            keptBookCount: library.keptBookCount(inFolderTree: folder.fullPath),
+            retention: RecentlyDeletedBooks.retention
         )
     }
 
@@ -475,12 +491,15 @@ final class PhoneFolderSheetModel: ObservableObject {
         guard canConfirm else { return nil }
         // The last failure was about the attempt before.
         failureMessage = nil
+        guard destinationIsCurrent else {
+            fail(MoveToLibraryError.folderMissing.localizedDescription)
+            return nil
+        }
         isWorking = true
         let (outcome, result) = await perform()
         isWorking = false
         if let failure = outcome.failureMessage {
-            failureMessage = failure
-            announce(failure)
+            fail(failure)
             return nil
         }
         if let sentence = sentenceAfter(outcome) {
@@ -502,6 +521,23 @@ final class PhoneFolderSheetModel: ObservableObject {
         return isGone ? .deletedFolder(id: folder.id, contentsMovedTo: nil) : nil
     }
 
+    /// Keeps the reason an attempt failed, for the sheet to show, and says it
+    /// once.
+    private func fail(_ reason: String) {
+        failureMessage = reason
+        announce(reason)
+    }
+
+    /// Every choice of a folder reaches the library as a path. If sync took
+    /// the folder away or put another in its place, ask for a fresh choice
+    /// before passing that path: a folder made or moved where no folder is
+    /// now would be in no list, with all its books.
+    private var destinationIsCurrent: Bool {
+        destination.isEmpty || destinationFolders.contains {
+            $0.id == destinationID && $0.fullPath == destination
+        }
+    }
+
     /// Makes the library call for the sheet, and what it did should it work.
     private func perform() async -> (OperationOutcome, PhoneFolderSheetResult) {
         switch task {
@@ -515,14 +551,12 @@ final class PhoneFolderSheetModel: ObservableObject {
             let outcome = await operations.moveFolder(folder, destination)
             return (outcome, .movedFolder(id: folder.id, path: currentPath(of: folder)))
         case .moveBooks(let books):
-            let outcome = await operations.moveBooks(books, destination)
-            // A feed's item never moves this way (FR11): Move to Library… is what moves one.
+            // A feed download stays put.
             let moved = books.filter { !$0.isFeedItem }.map(\.id)
-            return (outcome, .movedBooks(ids: moved, path: destination))
+            return (await operations.moveBooks(books, destination), .movedBooks(ids: moved, path: destination))
         case .moveToLibrary(let request):
             // The books keep their identities as they become the library's own.
-            let outcome = await operations.moveToLibrary(request, destination)
-            return (outcome, .movedBooks(ids: request.books.map(\.id), path: destination))
+            return (await operations.moveToLibrary(request, destination), .movedBooks(ids: request.books.map(\.id), path: destination))
         case .deleteFolder(let folder):
             let outcome = await operations.removeFolderMovingContents(folder, destination)
             return (outcome, .deletedFolder(id: folder.id, contentsMovedTo: destination))

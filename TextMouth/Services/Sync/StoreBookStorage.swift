@@ -1,5 +1,6 @@
 import Foundation
 import os
+import TextMouthBase
 
 // MARK: - Books Not on This Device (FR43, section 6)
 
@@ -214,6 +215,12 @@ final class StoreBookStorage: BookCloudStorage {
 
     /// The contract's error for a fetch's: offline and stalled keep their own, anything else is the provider's.
     static func cloudError(for error: Error) -> Error {
+        // The package moved or changed during the download. A new
+        // attempt starts from its current location and pointer.
+        if error is StoreFetch.PackageGone || error is StoreFetch.UpdateDeferred {
+            // Translators: Last sentence of why a cloud operation was refused for now: wait and try again.
+            return BookCloudError.provider(InterfaceText.line("common.tryAgainInAMoment", "Try again in a moment."))
+        }
         switch error as? SyncProblem {
         case .offline: return BookCloudError.offline
         case .notDownloaded: return BookCloudError.provider(stalledSentence(onCostlyPath: SyncActivity.pathIsCostly))

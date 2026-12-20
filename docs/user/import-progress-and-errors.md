@@ -32,7 +32,7 @@ How books are added is in [Adding books](adding-books.md).
 - Once a book has taken 10 seconds, the overlay says for how long, as in "1 minute, 5 seconds on this book", in steps of 5 seconds, so a stuck book shows as a time growing on one step.
 
 ### What VoiceOver hears
-<!-- id: what-voiceover-hears; keys: announcement, quarter, Finished importing, spoken progress; src: TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/Views/Library/ImportDecisionPresenter.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Phone/PhoneChapterNamingLifeCycle.swift -->
+<!-- id: what-voiceover-hears; keys: announcement, quarter, Finished importing, spoken progress; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/Views/Library/ImportDecisionPresenter.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Phone/PhoneChapterNamingLifeCycle.swift -->
 
 - One book's announcement is "Finished importing “Dune.epub”."
   The iPhone can say it as soon as the book arrives.
@@ -48,6 +48,11 @@ How books are added is in [Adding books](adding-books.md).
   For example, you hear "Could not import “notes.md”." and can return to the Library window for the reason.
   A duplicate question waits there without an announcement.
 - On the iPhone, if VoiceOver is interrupted during the result, TextMouth can repeat it up to twice.
+- Import progress waits its turn behind VoiceOver on the iPhone.
+  If a swipe cuts off the progress, TextMouth leaves it there and you can ask for it again with Speak Import Progress.
+  During playback or a recording, it skips progress you did not ask for.
+- On the iPhone, import questions and alerts take turns.
+  If TextMouth closed while it asked about an archive's folder, the next launch says what came in and asks you to add again only what is missing.
   If TextMouth closed while importing a picked file, listen at the next launch for its name and "Add it again."
 - For a talking book, the announcement can include "Named 15 of 17 chapters from the audio."
   If Cancel stopped the naming, VoiceOver says so and the book keeps its own chapter names.
@@ -83,7 +88,7 @@ How books are added is in [Adding books](adding-books.md).
   If the file picker fails, Nothing Imported gives the system's reason.
 
 ### Cancel and speaking the overlay
-<!-- id: cancel-speaking-overlay; keys: Cancelling now, Cancelling after this book, Speak Import Progress, No import is under way, Information shortcut; src: TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/App/MenuCommands.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/Parsers/BookFormat.swift; status: incomplete; issues: FU48 -->
+<!-- id: cancel-speaking-overlay; keys: Cancelling now, Cancelling after this book, Speak Import Progress, No import is under way, Information shortcut; src: TextMouth/Phone/PhoneImportWording.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/App/MenuCommands.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/Parsers/BookFormat.swift; status: incomplete; issues: FU48 -->
 
 - Cancel says at once what it will do, on the overlay, and VoiceOver says it:
   - "Cancelling..." before the first book is under way;
@@ -108,6 +113,9 @@ How books are added is in [Adding books](adding-books.md).
   "Cancelling now..." or "Cancelling after this book..." is the wrong one for an eBraille book named .epub, an early scanned PDF, a DAISY book in its first 256 events, an EPUB folder chosen by its .opf file, a file named like x.rtf.gz, and a TextMouth package at its check.
 - Library menu, Speak Import Progress has VoiceOver speak the overlay's lines on request, or say "No import is under way."
 - Give it a key in the Shortcuts tab of Settings, under Information, to use it in every window but an audio editor's, a reader's included (see Works in, under the Shortcuts tab).
+- On the iPhone, while an import runs, Speak Import Progress is in the reader's Book Actions, and the button Progress in the toolbar of Settings opens a sheet that offers it.
+  Choosing it closes the menu or sheet, then VoiceOver speaks the card's lines; when nothing imports it says "No import is under way."
+  Speak Download Progress is offered the same way while a feed download runs (see [Feed downloads](feed-downloads.md#speak-download-progress)).
 
 ## When an import fails
 <!-- id: when-import-fails; keys: Could not import, IMPORT_FAILED, step that failed, error alert, ImportFailure; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Services/ImportFailure.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
@@ -230,7 +238,10 @@ How books are added is in [Adding books](adding-books.md).
 - A Word 97-2003 document (a Word 6 or Word 95 one too) or an OpenDocument document protected by a password is refused with "This document is protected by a password.
   Save a copy without the password, then import that copy."
 - A PDF, a Word (.docx) document, or a ZIP-based book (EPUB, DAISY, comic archive, KFX) that a password protects is added locked.
-  On the Mac one panel first asks for the password of every protected book in the list, with Unlock and Import Locked; the iPhone adds them locked.
+  One question first asks for the password of every protected book in the list, with Show password, Remember this password, Cancel, Import Locked and Unlock; on the iPhone a wrong password keeps it open and VoiceOver says "Wrong password.
+  Try again."
+  A second list added while it waits gets its own question on the iPhone, and is added locked on the Mac.
+  On the iPhone, a shown password turns to dots when another app comes to the front.
   A locked book's row says "Locked".
   Opening it asks for the password, unless a remembered one fits; Remember this password keeps it in this device's Keychain, and Remove the password from this book rewrites the book's own file without it.
   While it is open nothing of its text is written to disk: no text cache, headings, search text, or saved words, and its sections cannot be skipped.

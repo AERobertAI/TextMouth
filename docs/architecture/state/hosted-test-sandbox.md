@@ -41,7 +41,7 @@ Config saves a test leaves waiting.
   As each test ends, it writes a config.json save the test left waiting (ConfigService.flushScheduledSave()), so the save never lands during the next test.
   A test that changes the global settings makes a settings model of its own, makeIsolatedSettings(_:configFile:configWrite:) (TextMouthProductionTests/ConfigTestSupport.swift).
   Its preferences are a sandboxed store, its config.json a file of the test's own, never watched, written as the test chooses, and its notifications its own (REV13).
-- A test's own settings service: every ConfigService a test makes on a file comes from makeConfigService(fileURL:) (ConfigTestSupport.swift), as makeIsolatedSettings and the integration world do.
+- A test's own settings service: every ConfigService a test makes on a file comes from makeConfigService(fileURL:) (ConfigServiceTestSupport.swift, in the Mac's tests and the iPhone's), as makeIsolatedSettings and the integration world do.
   A settings change on such a service leaves a save waiting for 250 milliseconds (scheduleSave()), and the helper's teardown drops it (ConfigService._dropScheduledSaveForTesting()).
   Nothing in the app calls that: there a quit and a move write a waiting save, and a missing folder is a failure the user must hear.
   A save that fired after the test's folders were deleted failed with "The folder config.json doesn't exist" and was announced into whichever test ran next.
@@ -195,8 +195,11 @@ The network.
   The move of the retired settings to the List and download choice still runs.
   The feed tests answer their requests, a podcast directory search's included (FeedEnvironment.directory), from a stub server of their own (FeedNetwork.stubbed(protocolClasses:reachability:)), so no test reaches the network.
   FeedArrivals.shared posts its notifications through InertFeedNotifier there, so no test reaches the system's notification center or shows a permission prompt.
-  FeedTestWorld.finish(_:) stops a test's feed engine, stops its downloads as quitting does, waits (up to 15 seconds) for its sweeps, passes, and refreshes under way, and then waits for every write it asked for: its records (FeedStore.flush()), its fetch details, and the statistics saves.
-  FeedTestWorld.engine(_:on:) makes every engine a test needs besides the world's own, and its teardown runs finish(_:) before the world's folders go.
+  FeedCenter.finishForTest() stops a test's feed engine and, as quitting does, its downloads.
+  It waits up to 15 seconds for the sweeps, passes, and refreshes under way.
+  Then it waits for every write they asked for: the engine's records (FeedStore.flush()), its fetch details, and the statistics saves.
+  Every engine a test needs besides the world's own comes from makeFeedEngine(on:) (FeedEngineTestSupport.swift, in the Mac's tests and the iPhone's), whose teardown runs finishForTest() before the test's folders go.
+  FeedTestWorld.engine(_:on:) calls it.
   One made by hand left its last record writes to land once the sandbox was gone, and the failure was announced into LibraryFeedMoveToFolderTests on GitHub's runner.
   FeedUIAddFeedTests.testEveryOtherEngineComesFromTheWorld reads the sources of all three test folders and fails on any engine made by hand, however it is spelled.
   StubResponse.answerGate holds a whole answer on a background queue until a test lets it go, for a refresh or download whose request has reached the server.

@@ -69,7 +69,8 @@ Library search requests (libsearch): the move to a match that Search Library ope
 - Shared with the Mac's window, not copied:
   - `LibrarySearchRotors` and `LibrarySearchRotorEntry` (Books and Matches);
   - `LibrarySearchSection.showAllRowID`;
-  - `LibrarySearchModel.screenOpened(preparation:)` and `screenClosed(preparation:)`, which stop a search as the screen goes and run it again as it shows.
+  - `LibrarySearchModel.screenOpened(preparation:)` and `screenClosed(preparation:)`, which restart an interrupted search on return.
+    See [Scope, feed items and audio times](search-library.md#scope-feed-items-and-audio-times).
     The view calls them from `onAppear` and `onDisappear`, so a book pushed over the screen stops the search too; `PhoneAppModel` calls them as the app leaves and returns (`PhoneRoute.showsLibrarySearch`).
     `screenClosed` also stops a Show All, and a run again keeps the rows listed until it reaches each book (`keepsTheRowsListed`).
 - `PhoneLibrarySearchOpener.open(_:query:options:)` makes the `LibrarySearchJumpRequest`, opens the book in the session, counts it as opened (`PhoneSession.noteBookEngaged()`), and shows the reader.

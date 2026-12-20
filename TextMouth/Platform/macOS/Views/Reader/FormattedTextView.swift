@@ -56,8 +56,7 @@ enum ReaderControlsFocus {
     /// whatever the first responder is.
     static func place(in window: NSWindow) {
         window.makeFirstResponder(nil)
-        guard let play = StandardVoiceOverFocusTriggerView().findMarkedElement(in: window) else { return }
-        StandardVoiceOverFocusTriggerView.placeFocus(on: play, in: window)
+        VoiceOverLanding.shared.moveToMarkedElement(in: window)
     }
 }
 

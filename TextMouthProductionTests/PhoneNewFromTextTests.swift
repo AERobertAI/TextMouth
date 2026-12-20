@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// New from Text… on the iPhone (FR85): what its screen starts with, each of
 /// the Mac's refusals in the Mac's words, when the screen opens and closes,
@@ -19,9 +20,11 @@ final class PhoneNewFromTextTests: XCTestCase {
     }
 
     /// A hub whose screen is open, its book going in the folder at `folderPath`.
-    private func hubShowingScreen(folderPath: String = "Notes") throws -> (hub: PhoneNewFromTextHub, screen: PhoneNewFromTextModel) {
+    private func hubShowingScreen(
+        folderPath: String = "Notes", addsToReadingList: Bool = false
+    ) throws -> (hub: PhoneNewFromTextHub, screen: PhoneNewFromTextModel) {
         let hub = PhoneNewFromTextHub()
-        hub.request(folderPath: folderPath, addsToReadingList: false)
+        hub.request(folderPath: folderPath, addsToReadingList: addsToReadingList)
         hub.showRequested()
         waitForMainQueueTurn()
         return (hub, try XCTUnwrap(hub.model, "The screen never opened"))
@@ -44,6 +47,17 @@ final class PhoneNewFromTextTests: XCTestCase {
         XCTAssertEqual(screen.text, "")
         XCTAssertEqual(screen.folderPath, "Notes")
         XCTAssertNil(screen.failureMessage)
+    }
+
+    /// The screen keeps the folder and the reading list choice of the place
+    /// it was asked for at (FU64).
+    func testTheScreenKeepsThePlaceItWasAskedForAt() throws {
+        for addsToReadingList in [false, true] {
+            let screen = try hubShowingScreen(folderPath: "Notes/Drafts", addsToReadingList: addsToReadingList).screen
+
+            XCTAssertEqual(screen.folderPath, "Notes/Drafts")
+            XCTAssertEqual(screen.addsToReadingList, addsToReadingList)
+        }
     }
 
     // MARK: - The Refusals
@@ -197,6 +211,234 @@ final class PhoneNewFromTextTests: XCTestCase {
         XCTAssertNil(hub.model)
     }
 
+    /// A pause writes only the last edit. Backgrounding doesn't wait for
+    /// the pause. An explicit Cancel also wins over a queued write.
+    func testDraftPauseBackgroundAndCancel() async throws {
+        let store = TextDraftStore(folder: try makeSandboxDirectory("TextDraftPause"))
+        let screen = NewFromTextModel(folderPath: "Notes", addsToReadingList: true)
+        screen.watch(in: store)
+        screen.title = "  Receipt  "
+        screen.author = "R. Patel"
+        screen.text = "one"
+        screen.text = "two"
+        store.drain()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.file(screen.draftID).path))
+        let written = await eventually(timeout: 5) {
+            FileManager.default.fileExists(atPath: store.file(screen.draftID).path)
+        }
+        XCTAssertTrue(written)
+        let lifeCycle = PhoneLifeCycle()
+        NewFromTextModel.install(on: lifeCycle)
+        screen.text = "three\n"
+        lifeCycle.sceneDidEnterBackground()
+        let recovered = await store.recover()
+        let draft = try XCTUnwrap(recovered.first)
+        XCTAssertEqual(draft.title, screen.title)
+        XCTAssertEqual(draft.author, screen.author)
+        XCTAssertEqual(draft.text, screen.text)
+        XCTAssertEqual(draft.folderPath, "Notes")
+        XCTAssertTrue(draft.addsToReadingList)
+        XCTAssertEqual(draft.restored(in: []).folderPath, "")
+        screen.text = "four"
+        screen.flush()
+        screen.retire()
+        screen.flush()
+        let remaining = await store.recover()
+        XCTAssertTrue(remaining.isEmpty)
+    }
+
+    /// No draft is kept of a text that is all blanks, whatever its title,
+    /// and one kept of an earlier text goes: the next launch would offer to
+    /// continue editing nothing.
+    func testABlankTextKeepsNoDraft() async throws {
+        let store = TextDraftStore(folder: try makeSandboxDirectory("TextDraftBlank"))
+        let screen = NewFromTextModel(folderPath: "")
+        screen.watch(in: store)
+        screen.title = "Minutes"
+        let steps: [(text: String, kept: [String])] = [("", []), ("One line.", ["One line."]), (" \n", [])]
+        for (text, kept) in steps {
+            screen.text = text
+            screen.flush()
+            let drafts = await store.recover()
+            XCTAssertEqual(drafts.map(\.text), kept)
+        }
+    }
+
+    /// A full or unavailable local disk cannot be the only store for
+    /// pending text. Retry the same revision when the disk returns.
+    func testDraftWriteFailureKeepsMemoryUntilRetry() async throws {
+        let folder = try makeSandboxDirectory("DraftRetry").appendingPathComponent("Blocked")
+        try Data([1]).write(to: folder)
+        let store = TextDraftStore(folder: folder)
+        let editor = NewFromTextModel(folderPath: "")
+        editor.watch(in: store)
+        editor.text = "A retained line."
+        editor.flush()
+        let warned = await eventually(timeout: 5) { editor.draftFailure != nil }
+        XCTAssertTrue(warned)
+        XCTAssertEqual(editor.text, "A retained line.")
+        try FileManager.default.removeItem(at: folder)
+        editor.flush()
+        let cleared = await eventually(timeout: 5) { editor.draftFailure == nil }
+        XCTAssertTrue(cleared)
+        let recovered = await store.recover()
+        XCTAssertEqual(recovered.first?.text, editor.text)
+    }
+
+    /// The drafts are on this device alone, beside the recordings left
+    /// behind and outside the library, so no sync, rebuild or comparison of
+    /// libraries meets a text. A draft kept by one version of TextMouth must
+    /// be found by the next, so its file and its keys stay as they are.
+    func testDraftsStayOnThisDeviceAndAreFoundByTheNextVersion() async throws {
+        XCTAssertEqual(MachineLocalPaths.textDrafts, MachineLocalPaths.root.appendingPathComponent("Text Drafts", isDirectory: true))
+        XCTAssertFalse(MachineLocalPaths.textDrafts.path.hasPrefix(TextMouthPaths.root.path + "/"), "A library holds the drafts")
+
+        let store = TextDraftStore(folder: try makeSandboxDirectory("TextDraftFormat"))
+        let name = "6F1C2D3E-4A5B-4C6D-8E9F-0A1B2C3D4E5F"
+        let file = store.file(try XCTUnwrap(UUID(uuidString: name)))
+        XCTAssertEqual(file.lastPathComponent, "\(name).draft")
+        let json = """
+            {"version": 1, "id": "\(name)", "modified": 788400000, "title": "Minutes", "author": "R. Patel",
+             "text": "Paid in full.", "folderPath": "Notes", "addsToReadingList": true}
+            """
+        try Data(json.utf8).write(to: file)
+        let recovered = await store.recover()
+        let draft = try XCTUnwrap(recovered.first)
+        XCTAssertEqual(
+            [draft.title, draft.author, draft.text, draft.folderPath], ["Minutes", "R. Patel", "Paid in full.", "Notes"]
+        )
+        XCTAssertTrue(draft.addsToReadingList)
+    }
+
+    /// A second editor has its own file. A newer version is not offered,
+    /// overwritten or removed even if another draft is discarded.
+    func testDraftVersionsAndIndependentEditors() async throws {
+        let store = TextDraftStore(folder: try makeSandboxDirectory("TextDraftVersions"))
+        let first = TextDraft(title: "A", author: "", text: "A", folderPath: "", addsToReadingList: false)
+        var second = first
+        second.id = UUID()
+        second.modified = first.modified.addingTimeInterval(1)
+        var newer = first
+        newer.version = 2
+        newer.id = UUID()
+        for draft in [first, second, newer] {
+            store.write(draft) { if let error = $0 { XCTFail(error) } }
+        }
+        let recovered = await store.recover()
+        XCTAssertEqual(recovered, [second, first])
+        store.remove(first.id)
+        let remaining = await store.recover()
+        XCTAssertEqual(remaining, [second])
+        let bytes = try Data(contentsOf: store.file(newer.id))
+        XCTAssertEqual(try JSONDecoder().decode(TextDraft.self, from: bytes), newer)
+    }
+
+    /// Two windows ask for a scan. Only one question follows the existing
+    /// import. Not Now changes no bytes, and the next launch reopens both
+    /// editors in order without replacing an editor already on screen.
+    func testOneRecoveryOfferAndTwoEditors() async throws {
+        let store = TextDraftStore(folder: try makeSandboxDirectory("TextDraftLaunch"))
+        let first = TextDraft(title: "A", author: "", text: "A", folderPath: "Gone", addsToReadingList: false)
+        var second = first
+        second.id = UUID()
+        second.title = "B"
+        second.folderPath = "Notes"
+        second.modified = first.modified.addingTimeInterval(1)
+        for draft in [first, second] {
+            store.write(draft) { if let error = $0 { XCTFail(error) } }
+        }
+        for answer in [ImportDecisionAnswer.cancel, .continueDrafts] {
+            let library = emptyLibrary()
+            library.library.folders = [BookFolder(name: "Notes")]
+            let earlier = ImportDecision(
+                kind: .transcriptionOffer(.init(bookID: UUID(), bookTitle: "Earlier", audioSeconds: nil)),
+                request: ImportRequest()
+            )
+            library.ask(earlier)
+            library.textDrafts.scan(in: library, store: store)
+            library.textDrafts.scan(in: library, store: store)
+            let offered = await eventually(timeout: 5) { library.importDecisions.waiting.count == 2 }
+            XCTAssertTrue(offered)
+            XCTAssertEqual(library.importDecisions.current?.id, earlier.id)
+            library.answerCurrentImportDecision(.cancel)
+            let question = try XCTUnwrap(library.importDecisions.current)
+            let words = try XCTUnwrap(library.currentImportDecisionWording)
+            let phone = try XCTUnwrap(PhoneImportQuestion(decision: question, wording: words))
+            XCTAssertEqual(phone.message, "Continue editing your unsaved text?")
+            XCTAssertEqual(phone.choices.map { $0.answer(folderName: "") }, [.continueDrafts, .cancel])
+            XCTAssertNil(PhoneImportQuestion.automaticAnswer(for: question.kind))
+            library.answerCurrentImportDecision(answer)
+            XCTAssertTrue(library.importDecisions.isEmpty)
+            let hub = PhoneNewFromTextHub()
+            library.textDrafts.present(in: hub, of: library)
+            if answer == .cancel {
+                XCTAssertNil(hub.model)
+            } else {
+                XCTAssertEqual(hub.model?.draftID, second.id)
+                XCTAssertEqual(hub.model?.folderPath, "Notes")
+                library.textDrafts.present(in: hub, of: library)
+                XCTAssertEqual(hub.model?.draftID, second.id)
+                hub.model = nil
+                hub.screenClosed(in: library)
+                library.textDrafts.present(in: hub, of: library)
+                XCTAssertEqual(hub.model?.draftID, first.id)
+                XCTAssertEqual(hub.model?.folderPath, "")
+            }
+            let unchanged = await store.recover()
+            XCTAssertEqual(unchanged, [second, first])
+        }
+    }
+
+    /// While the library can't be reached, as on a drive that isn't
+    /// connected, its folders aren't known and every text would be offered
+    /// for the Library Root. The one offer comes once the library is there.
+    func testUnsavedTextIsOfferedOnceTheLibraryIsThere() async throws {
+        let store = TextDraftStore(folder: try makeSandboxDirectory("TextDraftAway"))
+        let draft = TextDraft(title: "A", author: "", text: "A", folderPath: "Notes", addsToReadingList: false)
+        store.write(draft) { if let error = $0 { XCTFail(error) } }
+        let recovery = TextDraftRecovery()
+        let away = emptyLibrary()
+        away.noteDataDirectoryUnavailable(.folderMissing(folder: "Absent"))
+
+        recovery.scan(in: away, store: store)
+        let offeredTooSoon = await eventually(timeout: 1) { !away.importDecisions.isEmpty }
+        XCTAssertFalse(offeredTooSoon)
+
+        let there = emptyLibrary()
+        recovery.scan(in: there, store: store)
+        let offered = await eventually(timeout: 5) { !there.importDecisions.isEmpty }
+        XCTAssertTrue(offered, "The text was never offered")
+    }
+
+    /// An editor whose book failed while TextMouth was away comes back with
+    /// the listener. Until then nothing keeps looking for its turn, since a
+    /// book playing in the background can keep TextMouth running for hours.
+    func testAnEditorComesBackWithTheListener() async throws {
+        let library = emptyLibrary()
+        let center = NotificationCenter()
+        library.observeTheListenersPlace(in: center)
+        var looks = 0
+        library.listenerPlace = { looks += 1; return .away }
+        let hub = PhoneNewFromTextHub()
+        let token = library.textDrafts.ready.sink { _ in library.textDrafts.present(in: hub, of: library) }
+        defer { token.cancel() }
+        let editor = NewFromTextModel(folderPath: "")
+
+        library.textDrafts.reopen(editor, from: nil, in: library)
+        let looked = await eventually(timeout: 5) { looks > 0 }
+        XCTAssertTrue(looked)
+        // Another look would follow the first by 0.6 seconds.
+        let firstLooks = looks
+        let goesOnLooking = await eventually(timeout: 1.5) { looks > firstLooks }
+        XCTAssertFalse(goesOnLooking, "It looks for a turn nobody can give it")
+        XCTAssertNil(hub.model)
+
+        library.listenerPlace = { .library }
+        center.post(name: ListenerPlace.arrivalNotification, object: nil)
+        let isBack = await eventually(timeout: 5) { hub.model === editor }
+        XCTAssertTrue(isBack, "The editor never came back")
+    }
+
     // MARK: - The Add to Library Sheet
 
     /// The Mac lists New from Text… third, after Import Folder… and before
@@ -223,7 +465,9 @@ final class PhoneNewFromTextTests: XCTestCase {
 
         XCTAssertLessThan(importFolder.lowerBound, newFromText.lowerBound)
         XCTAssertLessThan(newFromText.lowerBound, newRecording.lowerBound)
-        XCTAssertTrue(source.contains("row(for: .newFromText) {\n            PhoneNewFromTextHub.shared.request(folderPath: request.folderPath, addsToReadingList: request.addsToReadingList)"))
+        // A touch and a key both go through choose(_:), which asks the hub.
+        XCTAssertTrue(source.contains("row(for: .newFromText) { choose(.newFromText) }"))
+        XCTAssertTrue(source.contains("case .newFromText:\n            PhoneNewFromTextHub.shared.request(folderPath: request.folderPath, addsToReadingList: request.addsToReadingList)"))
     }
 
     /// Every way the phone's Add to Library sheet adds a book hands on both

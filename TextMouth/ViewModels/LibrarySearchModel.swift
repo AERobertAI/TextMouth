@@ -1,5 +1,7 @@
 import Foundation
 import os
+import TextMouthBase
+import TextMouthParsers
 import TextMouthSearch
 
 // MARK: - What the Window Lists
@@ -10,7 +12,7 @@ struct LibrarySearchGroup: Identifiable, Equatable, Sendable {
     /// The book's ID.
     var id: UUID { book.id }
     /// The book.
-    let book: LibrarySearchBook
+    var book: LibrarySearchBook
     /// The book's place in the list searched: books are listed in this order.
     let order: Int
     /// How many matches the book holds, up to the limit counted.
@@ -35,7 +37,7 @@ struct LibrarySearchGroup: Identifiable, Equatable, Sendable {
     /// The heading the window shows and speaks over the book's matches.
     var heading: String {
         LibrarySearchWording.bookHeading(
-            title: book.title, author: book.author, matches: matchCount, isLowerBound: countReachedLimit
+            title: book.spokenTitle, author: book.author, matches: matchCount, isLowerBound: countReachedLimit
         )
     }
 }
@@ -51,10 +53,26 @@ struct LibrarySearchMatchRow: Identifiable, Equatable, Sendable {
     /// The match's number in its book, from 0, in reading order.
     let ordinal: Int
 
+    /// Where the match is, as the row shows it under the match: its
+    /// heading or chapter, and for a match that has a time (DR04) the time
+    /// after it as a clock shows it, "Chapter 3, 1:03:45"; nil when neither
+    /// is known.
+    var placeLine: String? {
+        let parts = [match.locationTitle, match.time.map { TimeFormatting.format($0) }].compactMap { $0 }
+        return parts.isEmpty ? nil : SentenceWording.commaJoined(parts)
+    }
+
     /// What the row says: the match in its context, where it is, and the
-    /// book's title.
+    /// book's title. A match that has a time, one in a transcript (DR04),
+    /// says it as Search in Book does, in Search in Book's own label
+    /// (`BookSearchResult.timedLabel`), before the title.
     var spokenLabel: String {
-        LibrarySearchWording.matchLabel(context: match.contextSnippet, location: match.locationTitle, bookTitle: book.title)
+        if let timed = match.timedLabel {
+            return LibrarySearchWording.matchLabel(context: timed, location: nil, bookTitle: book.spokenTitle)
+        }
+        return LibrarySearchWording.matchLabel(
+            context: match.contextSnippet, location: match.locationTitle, bookTitle: book.spokenTitle
+        )
     }
 }
 
@@ -99,7 +117,7 @@ struct LibrarySearchSection: Identifiable, Equatable, Sendable {
                 matches: group.matchCount,
                 isLowerBound: group.countReachedLimit,
                 listing: LibrarySearchLimits.wholeBook.keptPerBook,
-                bookTitle: group.book.title
+                bookTitle: group.book.spokenTitle
             )
         case .beyondShowAll:
             return LibrarySearchWording.listedPart(rows.count, of: group.matchCount, isLowerBound: group.countReachedLimit)
@@ -224,6 +242,33 @@ final class LibrarySearchModel: ObservableObject {
         didSet { if useRegex != oldValue { restartSearch() } }
     }
 
+    /// Where to search, bound to the "Search in" control (DR02): the whole
+    /// library until the listener chooses the place the Library shows.
+    /// Every change starts over.
+    @Published var scope: LibrarySearchScope = .wholeLibrary {
+        didSet { if scope != oldValue { changeSelection() } }
+    }
+
+    /// Whether feeds' downloaded articles and episodes are searched too,
+    /// bound to Include feeds (DR03); off by default. Every change starts
+    /// over.
+    @Published var includesFeeds = false {
+        didSet { if includesFeeds != oldValue { changeSelection() } }
+    }
+
+    /// The place the Library showed when the screen opened or the latest
+    /// search started, which the "Search in" control names; nil when it
+    /// showed none a search can be kept to.
+    @Published private(set) var shownPlace: LibrarySearchPlace?
+
+    /// The place the latest search was kept to, which its status names; nil
+    /// when it searched the whole library.
+    private(set) var searchedPlace: LibrarySearchPlace?
+    /// Whether the latest search was asked for the Library's place and
+    /// searched the whole library, the Library showing no such place; its
+    /// status says so.
+    private(set) var placeWasUnavailable = false
+
     /// The options the next search runs with: the two checkboxes.
     var options: TextSearchOptions {
         TextSearchOptions(matchCase: matchCase, isRegularExpression: useRegex)
@@ -236,6 +281,31 @@ final class LibrarySearchModel: ObservableObject {
 
     /// What the status line says.
     @Published private(set) var status: Status = .idle
+
+    /// A scoped field must not promise to search every book. The
+    /// whole-library field keeps its familiar prompt and hint.
+    var fieldPrompt: String {
+        scope == .shownPlace && shownPlace != nil ? BookSearchWording.fieldLabel : LibrarySearchWording.fieldPrompt
+    }
+
+    /// VoiceOver names the selected folder or view before typing begins.
+    var fieldHint: String {
+        scope == .shownPlace && shownPlace != nil ? scope.title(showing: shownPlace) : LibrarySearchWording.fieldHint
+    }
+
+    /// Name the place even before results arrive. Finished and stopped
+    /// searches already include it in the one announcement.
+    var statusLine: String {
+        guard scope == .shownPlace, let shownPlace else { return status.text }
+        switch status {
+        case .idle:
+            return LibrarySearchWording.idleInPlace(shownPlace.name)
+        case .searching:
+            return LibrarySearchWording.inPlace(shownPlace.name, status.text)
+        default:
+            return status.text
+        }
+    }
 
     /// The query `groups` were found with, and its options: the latest
     /// search's once its first results reach the list. A match opens with
@@ -291,8 +361,8 @@ final class LibrarySearchModel: ObservableObject {
     /// rows listed before it.
     private var booksListedAgain: Set<UUID> = []
 
-    /// The books a search reads, asked as each search starts.
-    private let books: @MainActor () -> [LibrarySearchBook]
+    /// The Library's place and a search's books, asked as each search starts.
+    private let source: LibrarySearchSource
     /// Runs a search.
     private let runner: Runner
     /// Sweeps the search texts after a search that finished.
@@ -306,16 +376,10 @@ final class LibrarySearchModel: ObservableObject {
     /// The queue each search's coordinator runs on, below the main thread.
     private let queue = DispatchQueue(label: "com.textmouth.library-search", qos: .userInitiated)
 
-    /// A model reading `books` as each search starts.
-    /// - Parameters:
-    ///   - books: The books to search, in the order they are listed.
-    ///   - runner: Runs a search; the engine by default.
-    ///   - sweep: Sweeps the search texts after a search that finished; the
-    ///     store's by default.
-    ///   - debounceInterval: How long typing must pause before a search.
-    ///   - announce: Speaks a finished search's status.
-    ///   - opener: Opens a match's book at the match.
-    init(
+    /// A model reading `books` as each search starts, whatever the search
+    /// asks for, over a Library that shows no place: what tests of the
+    /// search itself use.
+    convenience init(
         books: @escaping @MainActor () -> [LibrarySearchBook],
         runner: @escaping Runner = LibrarySearchModel.engineRunner(store: .shared),
         sweep: @escaping Sweep = LibrarySearchModel.storeSweep(store: .shared),
@@ -323,7 +387,30 @@ final class LibrarySearchModel: ObservableObject {
         debounceInterval: Duration = LibrarySearchModel.debounceInterval,
         announce: @escaping @MainActor (String) -> Void
     ) {
-        self.books = books
+        self.init(
+            source: LibrarySearchSource(shownPlace: { nil }, books: { _ in books() }),
+            runner: runner, sweep: sweep, opener: opener, debounceInterval: debounceInterval, announce: announce
+        )
+    }
+
+    /// A model asking `source` as each search starts.
+    /// - Parameters:
+    ///   - source: The Library's place, and the books of a request.
+    ///   - runner: Runs a search; the engine by default.
+    ///   - sweep: Sweeps the search texts after a search that finished; the
+    ///     store's by default.
+    ///   - debounceInterval: How long typing must pause before a search.
+    ///   - announce: Speaks a finished search's status.
+    ///   - opener: Opens a match's book at the match.
+    init(
+        source: LibrarySearchSource,
+        runner: @escaping Runner = LibrarySearchModel.engineRunner(store: .shared),
+        sweep: @escaping Sweep = LibrarySearchModel.storeSweep(store: .shared),
+        opener: @escaping Opener = LibrarySearchModel.openInReader,
+        debounceInterval: Duration = LibrarySearchModel.debounceInterval,
+        announce: @escaping @MainActor (String) -> Void
+    ) {
+        self.source = source
         self.runner = runner
         self.sweep = sweep
         self.opener = opener
@@ -343,14 +430,21 @@ final class LibrarySearchModel: ObservableObject {
     /// prepares what it needs at full speed (the app's preparer by default).
     nonisolated static func engineRunner(
         store: LibrarySearchTextStore,
-        preparer: LibrarySearchPreparer? = .shared
+        preparer: LibrarySearchPreparer? = .shared,
+        audioPlaces: LibrarySearchAudioPlaceReader = .shared,
+        fileAccess: (any LibrarySearchFileAccess)? = nil
     ) -> Runner {
         { query, options, books, limits, isCancelled, report in
             preparer?.pause()
             defer { preparer?.resume() }
+            // The app's access as it is when the search runs, unless a
+            // test gives its own.
+            let fileAccess = fileAccess ?? LibrarySearchFiles.live
             return LibrarySearchEngine.search(
-                query: query, options: options, in: books, store: store,
-                limits: limits, isCancelled: isCancelled, report: report
+                query: query, options: options, in: books, store: store, fileAccess: fileAccess,
+                limits: limits,
+                placeAudio: { audioPlaces.placing($0, searched: $1, fileAccess: fileAccess) },
+                isCancelled: isCancelled, report: report
             )
         }
     }
@@ -396,7 +490,7 @@ final class LibrarySearchModel: ObservableObject {
         dropTheRowsNotListedAgain()
         let reached = batch.tally ?? tally
         cancelSearch()
-        status = .finished(Self.stoppedText(tally: reached, sections: sections))
+        status = .finished(saidWithItsPlace(Self.stoppedText(tally: reached, sections: sections)))
         announceTheEnd()
     }
 
@@ -429,10 +523,47 @@ final class LibrarySearchModel: ObservableObject {
     /// what changed since; and a search that leaving cut off runs again.
     func screenOpened(preparation: LibrarySearchPreparation = .shared) {
         preparation.searchWindowOpened()
+        refreshShownPlace()
         if searchWasCutOff {
             searchWasCutOff = false
             searchAgain()
         }
+    }
+
+    /// Reads the place the Library shows now, which the "Search in" control
+    /// names (DR02): as the screen opens, and as the Mac's window comes to
+    /// the front, the Library's window having moved meanwhile. A new
+    /// place must not leave the old place's matches under its name.
+    func refreshShownPlace() {
+        // The place's kind and name alone (`LibrarySearchSource.choice`): no
+        // view is listed just to name it.
+        let current = (source.choice ?? source.shownPlace)()
+        let isTheSame: Bool
+        switch (current, shownPlace) {
+        case (nil, nil):
+            isTheSame = true
+        case (let current?, let shown?):
+            isTheSame = current.isTheSamePlace(as: shown)
+        default:
+            isTheSame = false
+        }
+        // The same folder or view keeps the results listed, though a view
+        // lists other rows by now: coming back from a book a result opened
+        // changes Unopened and Recently Opened, and the row the listener
+        // left must still be there under VoiceOver (DR01's check). The next
+        // search reads the view's rows anew.
+        guard !isTheSame else { return }
+        shownPlace = current
+        if scope == .shownPlace, !query.isEmpty { changeSelection() }
+    }
+
+    /// A selection change invalidates even visible results. In particular,
+    /// Stop before the first batch must not leave matches from another
+    /// folder, or episodes after Include feeds was turned off.
+    private func changeSelection() {
+        searchWasCutOff = false
+        if !groups.isEmpty { groups = [] }
+        restartSearch()
     }
 
     /// The window or screen that shows the searches closed, or went under
@@ -492,10 +623,21 @@ final class LibrarySearchModel: ObservableObject {
     /// the search of `generation`, unless the library has no book to search.
     private func start(query: String, options: TextSearchOptions, generation: Int) async {
         guard generation == self.generation else { return }
-        let books = books()
+        // The place is read now, so one renamed, emptied, or deleted since
+        // it was chosen is searched as it is, under the name it has now.
+        // A search of the whole library never asks for it: listing a view's
+        // rows is work a plain search has no use for.
+        if scope == .shownPlace { shownPlace = source.shownPlace() }
+        searchedPlace = scope == .shownPlace ? shownPlace : nil
+        placeWasUnavailable = scope == .shownPlace && shownPlace == nil
+        let books = source.books(LibrarySearchRequest(place: searchedPlace, includesFeeds: includesFeeds))
         guard !books.isEmpty else {
             groups = []
-            status = .noBooks
+            if let searchedPlace {
+                status = .finished(LibrarySearchWording.noBooksInPlace(searchedPlace.name))
+            } else {
+                status = placeWasUnavailable ? .finished(saidWithItsPlace(LibrarySearchWording.noBooks)) : .noBooks
+            }
             searchTask = nil
             announceTheEnd()
             return
@@ -513,7 +655,16 @@ final class LibrarySearchModel: ObservableObject {
         let runner = runner
         let sweep = sweep
         let queue = queue
-        let bookIDs = Set(books.map(\.id))
+        // What a sweep after this search keeps (DR02, DR03): nothing is
+        // swept after a search kept to one place, which read only a part
+        // of the library, or every other book's text would be prepared
+        // again at the next search; after a search of the whole library,
+        // the texts of every row any search could read stay, feeds' items
+        // too, so leaving feeds out of one search does not undo their
+        // preparation.
+        let keptIDs: Set<UUID>? = searchedPlace == nil
+            ? source.searchableIDs?() ?? Set(books.map(\.id))
+            : nil
         // The query and options the results are found with.
         let found = (query, options)
         running = (inbox, found)
@@ -538,8 +689,8 @@ final class LibrarySearchModel: ObservableObject {
                     // files a quit or a crash left (the review of November
                     // 13, finding 5). On the search queue, once the outcome
                     // is on its way, so no search runs beside the sweep.
-                    if case .finished = outcome {
-                        sweep(bookIDs)
+                    if case .finished = outcome, let keptIDs {
+                        sweep(keptIDs)
                     }
                 }
             }
@@ -611,7 +762,7 @@ final class LibrarySearchModel: ObservableObject {
             (foundQuery, foundOptions) = found
             dropTheRowsNotListedAgain()
             if tally.booksWithMatches == 0 { groups = [] }
-            status = .finished(Self.finishedText(tally: tally, sections: sections))
+            status = .finished(saidWithItsPlace(Self.finishedText(tally: tally, sections: sections)))
         case .invalidPattern(let reason):
             groups = []
             status = .invalidPattern(reason)
@@ -655,6 +806,18 @@ final class LibrarySearchModel: ObservableObject {
         return LibrarySearchWording.finished(found: found, notes: notes)
     }
 
+    /// `text`, a finished or stopped search's status, saying first where
+    /// the search searched (DR02): the place's name when it was kept to
+    /// one, a sentence when the place asked for could not be had, and
+    /// nothing for a search of the whole library, whose words stay as they
+    /// were.
+    func saidWithItsPlace(_ text: String) -> String {
+        if let searchedPlace {
+            return LibrarySearchWording.inPlace(searchedPlace.name, text)
+        }
+        return placeWasUnavailable ? LibrarySearchWording.placeUnavailable + " " + text : text
+    }
+
     /// A stopped search's status: how far it got, then what it had found.
     static func stoppedText(tally: LibrarySearchTally, sections: [LibrarySearchSection]) -> String {
         LibrarySearchWording.stopped(searched: tally.booksDone, of: tally.booksGiven)
@@ -687,12 +850,28 @@ final class LibrarySearchModel: ObservableObject {
 
     /// Opens the book of `row` at its match, as found by the search that
     /// listed it; when the book has left the library since, says so instead.
+    /// A feed's item is still there while any search could read it, whatever
+    /// this search's place and feeds are now: one whose feed was deleted is
+    /// gone, and an episode moved to the library since opens as the book it
+    /// has become (DR03).
     func open(_ row: LibrarySearchMatchRow) {
-        guard books().contains(where: { $0.id == row.book.id }) else {
-            announce(LibrarySearchWording.bookGone(title: row.book.title))
-            return
-        }
+        guard currentBook(for: row.book) != nil else { return }
         opener(row, foundQuery, foundOptions)
+    }
+
+    /// Open and Show All follow the same ID, even after an episode has
+    /// moved into the library. Never read its abandoned package.
+    private func currentBook(for book: LibrarySearchBook) -> LibrarySearchBook? {
+        let current: LibrarySearchBook?
+        if let lookup = source.currentBook {
+            current = lookup(book.id)
+        } else if let ids = source.searchableIDs {
+            current = ids().contains(book.id) ? book : nil
+        } else {
+            current = source.books(LibrarySearchRequest(includesFeeds: true)).first { $0.id == book.id }
+        }
+        if current == nil { announce(LibrarySearchWording.bookGone(title: book.spokenTitle)) }
+        return current
     }
 
     /// Opens `row`'s book at its match, as opening a book from the Library
@@ -711,7 +890,8 @@ final class LibrarySearchModel: ObservableObject {
     /// `bookID`, searching that book again with the current query and
     /// options, and says how many it lists.
     func showAllMatches(in bookID: UUID) {
-        guard let group = groups.first(where: { $0.id == bookID }) else { return }
+        guard let group = groups.first(where: { $0.id == bookID }),
+              let book = currentBook(for: group.book) else { return }
         let generation = generation
         let query = foundQuery
         let options = foundOptions
@@ -724,7 +904,7 @@ final class LibrarySearchModel: ObservableObject {
                 await withCheckedContinuation { continuation in
                     queue.async {
                         let found = OSAllocatedUnfairLock<LibrarySearchBookResult?>(initialState: nil)
-                        let outcome = runner(query, options, [group.book], .wholeBook, { flag.isCancelled }, { result, _ in
+                        let outcome = runner(query, options, [book], .wholeBook, { flag.isCancelled }, { result, _ in
                             found.withLock { $0 = result }
                         })
                         continuation.resume(returning: (outcome, found.withLock { $0 }))
@@ -752,6 +932,7 @@ final class LibrarySearchModel: ObservableObject {
         guard case .finished = outcome, let index = groups.firstIndex(where: { $0.id == group.id }) else { return }
         var updated = groups[index]
         if let result {
+            updated.book = result.book
             updated.matches = result.matches
             // Show All counts no further than it lists
             // (`LibrarySearchLimits.wholeBook`), so its count is the book's
@@ -770,7 +951,7 @@ final class LibrarySearchModel: ObservableObject {
             updated.matches.count,
             of: updated.matchCount,
             isLowerBound: updated.countReachedLimit,
-            bookTitle: group.book.title
+            bookTitle: updated.book.spokenTitle
         ))
     }
 
@@ -781,8 +962,7 @@ final class LibrarySearchModel: ObservableObject {
     /// their titles, as the Library sorts them by title. Feed items are left
     /// out, as the Library's lists leave them out.
     static func searchableBooks(in library: Library) -> [LibrarySearchBook] {
-        let books = library.libraryBooks.filter { !$0.tmbDirectoryName.isEmpty }
-        return LibraryBookSorter.sorted(books, by: .title, ascending: true).map(LibrarySearchBook.init)
+        LibrarySearchSelection.books(in: library, request: .wholeLibrary)
     }
 }
 

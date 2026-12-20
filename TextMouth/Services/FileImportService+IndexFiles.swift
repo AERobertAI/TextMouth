@@ -42,6 +42,11 @@ extension FileImportService {
     /// What to do with the file chosen at `url`; `onPhone` says the file is
     /// the only one of its book the app can read.
     static func indexFileAction(for url: URL, onPhone: Bool) -> IndexFileAction {
+        // A BARD index chosen by itself cannot bring its BRF volumes.
+        // Folder imports and package files found inside them stay on their usual route.
+        if onPhone, BardBraillePackage.isPackageName(url.lastPathComponent), !FolderContents.isFolder(url) {
+            return .refuseChooseTheFolder
+        }
         // The name alone turns away almost every file, without opening it.
         guard PublicationIndexFile.hasIndexFileName(url), !FolderContents.isFolder(url) else { return .importAsFile }
         if onPhone {
@@ -75,6 +80,14 @@ extension FileImportService {
         #endif
         switch indexFileAction(for: url, onPhone: onPhone) {
         case .importAsFile:
+            #if os(iOS)
+            // Matching corrections have already been kept beside their audio.
+            if url.pathExtension.lowercased() == OwnAudioFormat.wavPack.companionExtension, !isFolder(url) {
+                return try ImportRun.perform(importing: url.lastPathComponent, observer: observer) { _ in
+                    throw PhoneImportRefusal.correctionFile
+                }
+            }
+            #endif
             return try importFileWithReport(from: url, toFolder: folderPath, observer: observer)
         case .importFolder(let folder):
             return try importFileWithReport(from: folder, toFolder: folderPath, observer: observer)

@@ -1498,15 +1498,18 @@ enum LibraryPersistenceService {
 
     /// library.json alone, as `load()` reads it.
     private static func loadLibraryIndex() -> LibraryLoadResult {
-        // Try new location first
-        if FileManager.default.fileExists(atPath: libraryFileURL.path) {
+        // Try Again may save the temporary library on .missing. Require
+        // positive evidence of absence, even for a link whose target is
+        // unavailable or a directory we cannot examine. Rebuild uses the
+        // same rule before deciding it has nothing to preserve.
+        if !isMissing(libraryFileURL) {
             return readIndex(at: libraryFileURL)
         }
 
         // Try legacy location and migrate. An unreadable legacy index gets the
         // same protection and, above all, is not deleted.
         if let legacyURL = legacyLibraryFileURL,
-           FileManager.default.fileExists(atPath: legacyURL.path) {
+           !isMissing(legacyURL) {
             let result = readIndex(at: legacyURL)
             guard case .loaded(var library) = result else { return result }
             do {
@@ -1598,10 +1601,18 @@ enum LibraryPersistenceService {
     /// looked through for them, row by row, as it is decoded (V04): an
     /// index this TextMouth or an earlier one wrote holds none.
     static func decodeIndex(from data: Data) throws -> Library {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
+        let decoder = makeIndexDecoder()
         decoder.userInfo = StoredKeyScan.userInfo(forDecoding: data, schema: Library.keySchema)
         return try decoder.decode(Library.self, from: data)
+    }
+
+    /// A decoder that reads an index's dates as `encodedIndex(_:)` writes
+    /// them, for a read of the whole index and for one of the parts that an
+    /// unreadable index still holds (`SalvagedLibraryArrangement`).
+    static func makeIndexDecoder() -> JSONDecoder {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return decoder
     }
 
     // MARK: - Unreadable Index Protection
@@ -1658,14 +1669,14 @@ enum LibraryPersistenceService {
             var preservedCopy: URL?
             // Re-read now, choosing the file as a load does
             // (`loadLibraryIndex()`): it may have changed since the failed load.
-            if FileManager.default.fileExists(atPath: indexURL.path) {
+            if !isMissing(indexURL) {
                 let currentBytes = try? Data(contentsOf: indexURL)
                 try refuseRebuildIfReadable(currentBytes, readFrom: indexURL)
                 preservedCopy = LibraryIndexQuarantine.preserve(indexURL, bytes: currentBytes)
                 guard preservedCopy != nil else {
                     throw LibraryIndexRecoveryError.couldNotPreserve(indexURL)
                 }
-            } else if let legacyURL = legacyLibraryFileURL, FileManager.default.fileExists(atPath: legacyURL.path) {
+            } else if let legacyURL = legacyLibraryFileURL, !isMissing(legacyURL) {
                 // The legacy index stays untouched, but a load would read
                 // the rebuilt library.json in its place from now on.
                 let legacyBytes = try? Data(contentsOf: legacyURL)

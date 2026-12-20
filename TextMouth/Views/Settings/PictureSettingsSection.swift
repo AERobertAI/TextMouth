@@ -1,11 +1,11 @@
 import SwiftUI
 
 /// The Pictures settings' controls, the same on the Mac and the iPhone: the
-/// Pictures read pop-up (`PictureReading`), the Description instructions
+/// Pictures read choice (`PictureReading`), the Description instructions
 /// field with how much of its room is used and its Reset to Default button
 /// (`PictureInstructions`), and a note on when the instructions are used.
 ///
-/// VoiceOver reads the pop-up by its label, its choice, and its hint; the
+/// VoiceOver reads the choice by its label, its choice, and its hint; the
 /// field by its label and hint; the count and the note as text where they
 /// stand, so a braille display shows them and a listener with hints turned
 /// off still hears what the field is for. Nothing is told by sight alone.
@@ -27,17 +27,15 @@ struct PictureSettingsRows: View {
     /// The words, named once.
     private typealias Wording = PictureWording
 
+    /// The same order and spoken descriptions on both platforms.
+    static var pictureReadingChoices: [LabeledChoice<PictureReading>] {
+        PictureReading.allCases.map { LabeledChoice(id: $0, label: Wording.title(of: $0)) }
+    }
+
     var body: some View {
-        Picker(Wording.readingLabel, selection: Binding(
-            get: { settings.pictureReading },
-            set: { settings.pictureReading = $0 }
-        )) {
-            ForEach(PictureReading.allCases, id: \.self) { choice in
-                Text(Wording.title(of: choice)).tag(choice)
-            }
-        }
-        .accessibilityLabel(Wording.readingLabel)
-        .accessibilityHint(Wording.readingHint)
+        ChoicePicker(Wording.readingLabel, selection: $settings.pictureReading, choices: Self.pictureReadingChoices)
+            .accessibilityLabel(Wording.readingLabel)
+            .accessibilityHint(Wording.readingHint)
 
         TextField(Wording.instructionsLabel, text: $draft, axis: .vertical)
             .lineLimit(2...5)

@@ -22,6 +22,36 @@ final class DataDirectoryAvailabilityTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.path))
     }
 
+    /// A locked device whose library can't be read, as an iPhone is from a restart until its first unlock (B98), makes
+    /// the library unavailable, so nothing takes it for damaged. One that is locked later lets it be read, and a file
+    /// that can't be read on a device in use leaves the default location available, as it always was.
+    @MainActor
+    func testTheDefaultLocationWaitsOnlyWhileALockedDeviceKeepsItShut() throws {
+        let root = TextMouthPaths.root
+        XCTAssertTrue(TextMouthPaths.isDefaultLocation(root), "an earlier test left another data directory in use")
+        _ = try LibraryIdentity.adopt(in: root)
+        // In a box, since the model keeps the closure that reads it while the test changes it.
+        let isLocked = LockedValue(true)
+        let model = LibraryViewModel(initializeServices: false, dataDirectoryEnvironment: DataDirectoryEnvironment(
+            preferences: makeSandboxedPreferences("LockedDevice"),
+            volumeNotifications: NotificationCenter(),
+            isDeviceLocked: { isLocked.value }
+        ))
+        XCTAssertTrue(model.checkDataDirectory(), "locked later")
+
+        let marker = LibraryIdentity.markerURL(in: root)
+        XCTAssertEqual(chmod(marker.path, 0o000), 0)
+        defer {
+            chmod(marker.path, 0o644)
+            DataDirectoryGate.open(root)
+        }
+        XCTAssertFalse(model.checkDataDirectory(), "not unlocked yet")
+        XCTAssertTrue(TextMouthPaths.isDataDirectoryUnavailable)
+        isLocked.value = false
+        XCTAssertTrue(model.checkDataDirectory(), "in use")
+        XCTAssertFalse(TextMouthPaths.isDataDirectoryUnavailable)
+    }
+
     // MARK: - Missing Folders
 
     /// A custom location that is missing is unavailable, named in full, and

@@ -233,6 +233,31 @@ final class PhoneFolderSheetModelTests: XCTestCase {
         XCTAssertEqual(result, .movedFolder(id: folder.id, path: "D/B"))
     }
 
+    /// Sync takes the chosen folder away while the sheet is open. Every sheet
+    /// that would send its path to the library asks for another folder first:
+    /// a folder made or moved where no folder is now would be in no list.
+    func testEveryFolderSheetAsksAgainWhenTheChosenFolderIsGone() async {
+        let library = Self.library(folders: ["A", "D"])
+        let folder = Self.folder("A", in: library)
+        let missing = MoveToLibraryError.folderMissing.localizedDescription
+        let tasks: [PhoneFolderSheetTask] = [.newFolder(parentPath: "D"), .newFolderForMove, .moveFolder(folder), .deleteFolder(folder)]
+        for (number, task) in tasks.enumerated() {
+            library.library.folders = [folder, BookFolder(name: "D")]
+            let speech = Speech()
+            let model = speech.model(task, library, Self.unusedOperations())
+            model.name = "Q3"
+            model.destination = "D"
+            library.library.folders = [folder]
+
+            let result = await model.confirm()
+
+            XCTAssertNil(result, "sheet \(number) closed")
+            XCTAssertEqual(model.failureMessage, missing, "sheet \(number)")
+            XCTAssertEqual(speech.atOnce, [missing], "sheet \(number)")
+            XCTAssertFalse(model.isWorking, "sheet \(number)")
+        }
+    }
+
     // MARK: - Move to Folder
 
     /// Move to Folder offers every folder, and starts at the folder books were
@@ -327,6 +352,34 @@ final class PhoneFolderSheetModelTests: XCTestCase {
         XCTAssertEqual(model.cancelTitle, "Cancel")
         // No other sheet explains itself under its title.
         XCTAssertNil(PhoneFolderSheetModel(task: .moveBooks(request.books), library: library).explanation)
+    }
+
+    /// A feed item must stay in its feed if sync replaced the destination
+    /// while the picker was open. The listener can choose the new folder.
+    func testMoveToLibraryRequiresANewChoiceAfterFolderReplacement() async {
+        let library = Self.library(folders: ["Keepers"])
+        let request = MoveToLibraryRequest(books: [Self.book("Episode", in: "")])
+        let speech = Speech()
+        let moved = Recorder()
+        var operations = Self.unusedOperations()
+        operations.moveToLibrary = { _, path in
+            moved.items.append(path)
+            return .success(nil)
+        }
+        let model = speech.model(.moveToLibrary(request), library, operations)
+        let offered = model.destinationFolders
+        library.library.folders = [BookFolder(name: "Keepers")]
+        model.chooseDestination("Keepers", offeredIn: offered)
+        let stale = await model.confirm()
+        XCTAssertNil(stale)
+        XCTAssertTrue(moved.items.isEmpty)
+        XCTAssertEqual(speech.atOnce, [MoveToLibraryError.folderMissing.localizedDescription])
+        XCTAssertTrue(speech.afterClosing.isEmpty)
+
+        model.chooseDestination("Keepers", offeredIn: model.destinationFolders)
+        let fresh = await model.confirm()
+        XCTAssertEqual(fresh, .movedBooks(ids: request.books.map(\.id), path: "Keepers"))
+        XCTAssertEqual(moved.items, ["Keepers"])
     }
 
     /// Move moves what the request names into the folder chosen, through the
@@ -497,6 +550,14 @@ final class PhoneFolderSheetModelTests: XCTestCase {
         let wording = try XCTUnwrap(model.deleteWording)
         XCTAssertEqual(wording.folderName, "A")
         XCTAssertEqual(wording.bookCount, 2)
+        XCTAssertEqual(wording.buttonTitle, "Delete Everything")
+        for message in [wording.choiceMessage, wording.confirmationMessage] {
+            XCTAssertTrue(message.contains(RecentlyDeletedWording.warning(.month)))
+            XCTAssertTrue(message.contains(RecentlyDeletedWording.folders))
+        }
+        XCTAssertTrue(wording.confirmationMessage(syncIsOn: true).hasSuffix(
+            try XCTUnwrap(RemovalWording.syncSentences(syncIsOn: true).first)
+        ))
         XCTAssertTrue(wording.choiceMessage.hasPrefix("“A” contains 2 books and may have subfolders."))
         XCTAssertEqual(model.title, "Delete Folder?")
         XCTAssertEqual(model.moveContentsTitle, "Move Contents of \"A\"")

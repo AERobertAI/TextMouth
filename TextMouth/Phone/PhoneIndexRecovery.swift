@@ -1,0 +1,43 @@
+import Foundation
+
+/// The iPhone keeps a successful result on the sheet until the listener
+/// closes it. Everything about the index itself belongs to the shared
+/// library model, including the reason for a failed attempt.
+@MainActor
+struct PhoneIndexRecovery {
+    /// The only two actions that can end recovery.
+    enum Choice { case tryAgain, rebuild }
+
+    /// A successful result, readable with braille even after sync starts.
+    private(set) var result: LibraryIndexRecoveryOutcome?
+    /// Even two identical failures should move focus back to Last attempt.
+    private(set) var attempt = 0
+
+    /// The model asks for the sheet at launch and from Recovery Options.
+    func isPresented(in library: LibraryViewModel) -> Bool {
+        library.showIndexRecoveryOptions || result != nil
+    }
+
+    /// Continue Reading, Escape, swipe down and Close all leave the index,
+    /// the temporary library and the sync alone.
+    mutating func dismiss(in library: LibraryViewModel) {
+        library.showIndexRecoveryOptions = false
+        result = nil
+        attempt = 0
+    }
+
+    /// Tries the chosen action once. After a success the library itself
+    /// tells the sync to go on, as on the Mac.
+    mutating func choose(_ choice: Choice, in library: LibraryViewModel) {
+        guard library.showIndexRecoveryOptions, library.indexRecovery != nil else { return }
+        let outcome = choice == .tryAgain ? library.retryLibraryIndex() : library.rebuildLibraryIndex()
+        switch outcome {
+        case .stillUnreadable, .rebuildFailed:
+            attempt += 1
+        case .restored, .rebuilt, .savedProvisionalLibrary:
+            result = outcome
+        case .notRecovering:
+            break
+        }
+    }
+}

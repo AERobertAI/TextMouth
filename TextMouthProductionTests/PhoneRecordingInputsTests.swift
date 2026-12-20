@@ -83,7 +83,7 @@ final class PhoneRecordingInputsTests: XCTestCase {
     /// The Record screen's controls in VoiceOver's order, as the sheet's
     /// source lists them: the recordings left behind, the microphone, title,
     /// and folder, then Record, Stop, Add Marker, the time, and the level,
-    /// and last what is happening.
+    /// its switch and interval, and last what is happening.
     func testTheRecordScreensOrder() throws {
         let sheet = try source("Platform/iOS/Views/Recording/PhoneRecordSheet.swift")
         let body = try XCTUnwrap(sheet.range(of: "                Form {"))
@@ -101,14 +101,27 @@ final class PhoneRecordingInputsTests: XCTestCase {
             "PhoneActionButton(title: RecordingWording.addMarkerTitle)",
             ".accessibilityLabel(RecordingWording.elapsedLabel)",
             ".accessibilityLabel(RecordingWording.levelLabel)",
+            "isOn: $model.announcesLevel",
+            "adjustment: .levelInterval",
+            "model.levelAnnouncementInterval = Int",
         ] {
             let found = try XCTUnwrap(sheet.range(of: control, range: last..<sheet.endIndex), control)
             last = found.upperBound
         }
-        // The time is an element with a value, and nothing on the screen updates VoiceOver by itself.
+        // The time is an element with a value, with no automatic VoiceOver polling.
         XCTAssertTrue(sheet.contains(".accessibilityValue(RecordingWording.elapsedValue(model.elapsed))"))
         XCTAssertFalse(sheet.contains("updatesFrequently"))
-        XCTAssertFalse(sheet.contains("announcesLevel"), "the level is spoken on request on the iPhone, never by a switch")
+    }
+
+    /// One flick changes the spoken value by one step within the stated range.
+    func testLevelIntervalIsOneAdjustmentWithSpokenLimits() {
+        let interval = PhoneSettingsAdjustment.levelInterval
+        XCTAssertEqual(interval.label, "Seconds between level announcements")
+        XCTAssertEqual(interval.hint, "5 seconds to 60 seconds")
+        XCTAssertEqual(interval.words(interval.value(after: 10, going: .up)), "15 seconds")
+        XCTAssertEqual(interval.value(after: 10, going: .down), 5)
+        XCTAssertEqual(interval.value(after: 5, going: .down), 5)
+        XCTAssertEqual(interval.value(after: 60, going: .up), 60)
     }
 
     /// The stand-ins are gone (FR53, phase R2): nothing says recording is

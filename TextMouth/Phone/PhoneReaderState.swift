@@ -188,8 +188,7 @@ enum PhoneReaderControl: CaseIterable, Hashable, Sendable {
     }
 
     /// The kind `PhoneFocusRegistry` knows the control by, for focus on
-    /// arrival and on return from a sheet: every control has one, so a
-    /// landing on any of them counts as the listener's in `PhoneFocusPolicy`.
+    /// arrival and on return from a sheet.
     var focusKind: PhoneControlKind {
         switch self {
         case .bookContent: return .bookContent
@@ -297,6 +296,10 @@ enum PhoneBookActionCommand: Hashable, Sendable, CaseIterable {
     /// Describe Pictures…: describes the book's pictures that have no
     /// description, with no sheet.
     case describePictures
+    /// Move to Library… (FR101): opens the sheet that moves an episode or
+    /// article out of its feed into a folder of the library, the book open
+    /// through the move.
+    case moveToLibrary
     /// Reload from Web (FR69): reloads a book added from a web address, in
     /// place, the reader moved to its place in the new text.
     case reloadFromWeb
@@ -311,6 +314,7 @@ enum PhoneBookActionCommand: Hashable, Sendable, CaseIterable {
         case .attachTranscript: return TranscriptionWording.attachCommandTitle
         case .deleteTranscript: return TranscriptionWording.deleteCommandTitle
         case .describePictures: return PictureWording.describeCommand
+        case .moveToLibrary: return ShortcutAction.moveToLibrary.title
         case .reloadFromWeb: return ShortcutAction.reloadFromWeb.title
         }
     }
@@ -327,6 +331,10 @@ enum PhoneBookActionCommand: Hashable, Sendable, CaseIterable {
     /// episode included: Transcribe Audio… while the book has no transcript,
     /// as `isTranscribed` says (`TranscribedBooks`), and Retranscribe Audio…
     /// and Delete Transcript… once it has; Attach Transcript… either way.
+    ///
+    /// Move to Library… is for an episode or article still in its feed
+    /// (`Book.isFeedItem`), as its row offers it: once moved, the book is the
+    /// library's own, and the menu offers it no more.
     func isOffered(for book: Book, isTranscribed: Bool = false) -> Bool {
         switch self {
         case .goToSpokenPassage: return !book.format.isAudio
@@ -335,6 +343,7 @@ enum PhoneBookActionCommand: Hashable, Sendable, CaseIterable {
         case .retranscribe, .deleteTranscript: return LibraryAudioCommand.isTranscribable(book) && isTranscribed
         case .attachTranscript: return LibraryAudioCommand.isTranscribable(book)
         case .describePictures: return LibraryViewModel.canDescribePictures(of: book)
+        case .moveToLibrary: return book.isFeedItem
         case .reloadFromWeb: return book.offersWebReload
         }
     }
@@ -344,8 +353,10 @@ enum PhoneBookActionCommand: Hashable, Sendable, CaseIterable {
     /// Export this book, as on the Library row, then the transcript
     /// commands in the Mac's Book menu's order (Transcribe Audio… or
     /// Retranscribe Audio…, Attach Transcript…, Delete Transcript…), then
-    /// Describe Pictures…. No book has both kinds: one is for audiobooks, the
-    /// other for books with pictures.
+    /// Describe Pictures…, Move to Library…, and Reload from Web, in that
+    /// menu's order too. No book has both transcript commands and Describe
+    /// Pictures…: one kind is for audiobooks, the other for books with
+    /// pictures.
     static func commands(for book: Book, isTranscribed: Bool = false) -> [PhoneBookActionCommand] {
         allCases.filter { $0.isOffered(for: book, isTranscribed: isTranscribed) }
     }
@@ -358,7 +369,7 @@ enum PhoneBookActionCommand: Hashable, Sendable, CaseIterable {
         case .transcribe: return .transcribe([book])
         case .retranscribe: return .retranscribe(book)
         case .deleteTranscript: return .deleteTranscript(book)
-        case .goToSpokenPassage, .attachTranscript, .describePictures, .reloadFromWeb: return nil
+        case .goToSpokenPassage, .attachTranscript, .describePictures, .moveToLibrary, .reloadFromWeb: return nil
         }
     }
 }
@@ -407,8 +418,11 @@ struct PhoneReaderState: Equatable {
     /// Whether it's an audiobook with a transcript, whose text Book content
     /// shows like any book's.
     var hasTranscript: Bool
-    /// The unit Play, the skip buttons, and the AirPods move by.
-    var unit: SkipUnit
+    /// The steps Play, the skip buttons, and the AirPods move by.
+    var steps: PhoneSkipPair
+    /// Skip actions move by these steps, even when the buttons are hidden.
+    var secondSteps: PhoneSkipPair
+    var hidesSkips: Bool
     /// What the last paused move said, which Play's value holds until Play
     /// or the next move; nil when there's none.
     var moveWords: String?

@@ -199,7 +199,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   Every braille book is read again once more at the first launch after braille page reader 1.2.0, so its pages are named by its braille page numbers, wherever its layout puts them (see [Pages](reads-pages-and-limits.md)).
 
 ### BARD braille books
-<!-- id: bard-braille-books; keys: BARD, .bopf, braille package, volumes, NLS BARD Braille Package, Volume 1, spine, Import Folder; src: TextMouth/Parsers/BardBraillePackage.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift, TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Models/Book.swift, TextMouth/Services/FileImportService.swift -->
+<!-- id: bard-braille-books; keys: BARD, .bopf, braille package, volumes, NLS BARD Braille Package, Volume 1, spine, Import Folder; src: TextMouth/Parsers/BardBraillePackage.swift, TextMouth/Parsers/BrailleBookReader+Pages.swift, TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Models/Book.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+IndexFiles.swift -->
 
 - A BARD braille book is a braille book in volumes, as the BARD service gives it: one BRF file for each volume, and one package file ending in .bopf that names the volumes, puts them in order, and describes the book.
   Finder calls a .bopf file an "NLS BARD Braille Package".
@@ -207,7 +207,8 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   - the ZIP of the download, with Open Book…;
   - the folder it unpacks to, with Import Folder…;
   - or, on the Mac, the .bopf file itself, with Open Book…, in which case TextMouth keeps the volumes the package lists, from beside it, and nothing else of the folder.
-- The iPhone takes the ZIP, or the folder with Import Folder… in the Add to Library sheet, and offers no lone .bopf, since it copies only the file you choose, and a package file alone would arrive without its volumes.
+- On the iPhone, open the BARD ZIP or choose the folder with Import Folder… in Add to Library.
+  If you choose the .bopf alone or send it from another app, TextMouth asks for the folder because the package file holds no volumes.
 - The volumes are read in the order the package gives, and each begins with a level-1 heading, "Volume 1", "Volume 2", and so on, in English whatever the book's language.
   The book's own headings sit one level below, so its level-1 headings are level 2, and none is deeper than level 6.
 - Its title and author come from the package, not from a title page, and its publisher, date, language, and identifier are kept with the book, as an EPUB's are.

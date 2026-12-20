@@ -244,3 +244,151 @@ final class TimedTextModelTests: XCTestCase {
         XCTAssertEqual(TimedTextLimits.pastTheEndMarginMilliseconds, 5_000)
     }
 }
+
+extension TimedTextModelTests {
+    /// A long lecture in one cue stays navigable right through its final
+    /// word. The audio reader still caps a cue at its historical limit.
+    func testCaptionBookSplitsLongCuesWithoutLosingTheirEnds() throws {
+        let lecture = String(repeating: "next word ", count: 1_100) + "finished"
+        let text = "00:00 --> 08:00\n" + lecture
+        let paragraphs = try TimedTextReader.bookParagraphs(text, as: .subRip)
+        XCTAssertTrue(paragraphs.allSatisfy { !$0.isEmpty && $0.utf16.count <= 600 })
+        XCTAssertEqual(paragraphs.joined(separator: " "), lecture)
+        let attached = try TimedTextReader.read(Data(text.utf8), as: .subRip)
+        XCTAssertEqual(attached.cutCueCount, 1)
+
+        // With no word boundary, keep a surrogate pair whole at the break.
+        let run = String(repeating: "字", count: 599) + "🎵次"
+        XCTAssertEqual(try TimedTextReader.bookParagraphs("00:01 --> 00:02\n" + run, as: .subRip),
+                       [String(run.prefix(599)), "🎵次"])
+    }
+
+    /// A paragraph break is heard as a pause, so a long cue breaks after the
+    /// last sentence that fits, and a sentence longer than a paragraph at a
+    /// space. No word is lost.
+    func testCaptionBookBreaksALongCueAfterASentence() throws {
+        /// A cue's only line, read as a book.
+        func paragraphs(_ line: String) throws -> [String] {
+            try TimedTextReader.bookParagraphs("00:01 --> 08:00\n" + line, as: .subRip)
+        }
+        // 250 characters each: two fit in a paragraph, the third does not.
+        let sentence = String(repeating: "word ", count: 49) + "end.\""
+        let talk = Array(repeating: sentence, count: 5).joined(separator: " ")
+        XCTAssertEqual(try paragraphs(talk),
+                       [sentence + " " + sentence, sentence + " " + sentence, sentence])
+
+        // A short sentence stands alone before one that fills a paragraph.
+        let endless = String(repeating: "next ", count: 150) + "stop."
+        let broken = try paragraphs("Yes. " + endless)
+        XCTAssertEqual(broken.first, "Yes.")
+        XCTAssertEqual(broken.joined(separator: " "), "Yes. " + endless)
+
+        // Japanese sentences have no space between them, and a closing
+        // quote belongs to the sentence before it.
+        let spoken = "「" + String(repeating: "字", count: 247) + "。」"
+        XCTAssertEqual(try paragraphs(String(repeating: spoken, count: 3)).map(\.last), ["」", "」"])
+    }
+
+    /// A five-cue sentence stays together. A long silence and the fifth
+    /// complete sentence start paragraphs just as they do for audio.
+    func testCaptionBookReadsSentencesAndNamesEachChangeOfSpeaker() throws {
+        let words = ["<v Jo>One", "<v Jo>of", "the", "two", "works.", "<v Mo>Which?", "This.", "Here.", "Why?"]
+        let cues = words.enumerated().map { "00:0\($0.offset) --> 00:0\($0.offset + 1) align:end\n\($0.element)" }
+        let text = "WEBVTT\n\nNOTE ignored\n\n" + cues.joined(separator: "\n\n") + "\n\n00:11 --> 00:12\n<v Jo>Try it."
+        XCTAssertEqual(try TimedTextReader.bookParagraphs(text, as: .webVTT), [
+            "Jo: One of the two works. Mo: Which? This. Here.", "Why?", "Jo: Try it."
+        ])
+    }
+
+    /// Real replies can repeat, even in overlapping displays. An automatic
+    /// caption's ten-millisecond redisplay, in contrast, adds no words.
+    func testCaptionBookKeepsRepeatedDialogueAndDropsAFlash() throws {
+        let film = """
+        00:01 --> 00:03
+        - YES.
+        - WHY?
+
+        00:03 --> 00:05
+        - WHY?
+        - ♪ GO ♪
+
+        00:00 --> 00:01
+        <i>NO!</i>
+
+        00:00.8 --> 00:01
+        NO!
+        """
+        XCTAssertEqual(try TimedTextReader.bookParagraphs(film, as: .subRip),
+                       ["NO! NO! - YES. - WHY? - WHY? - ♪ GO ♪"])
+        let flash = "WEBVTT\n\n00:00 --> 00:01\nthis\n\n00:01 --> 00:01.010\nthis\n\n00:01.010 --> 00:02\nthis\nworks"
+        XCTAssertEqual(try TimedTextReader.bookParagraphs(flash, as: .webVTT), ["this works"])
+    }
+
+    /// A script without word spaces stays searchable across line and cue
+    /// breaks. Arabic words retain their spaces and questions count as sentences.
+    func testCaptionBookJoinsJapaneseAndCountsArabicQuestions() throws {
+        let japanese = "WEBVTT\n\nSTYLE\n::cue {color:red}\n\n00:00 --> 00:01\n東京\n駅で\n\n00:01 --> 00:02\n会う。\n\n00:02 --> 00:03\nはい。"
+        XCTAssertEqual(try TimedTextReader.bookParagraphs(japanese, as: .webVTT), ["東京駅で会う。はい。"])
+        let words = ["أين", "أنت؟", "متى؟", "هنا؟", "الآن؟", "نعم"]
+        let cues = words.enumerated().map { "00:0\($0.offset) --> 00:0\($0.offset + 1)\n\($0.element)" }
+        XCTAssertEqual(try TimedTextReader.bookParagraphs(cues.joined(separator: "\n\n"), as: .subRip),
+                       ["أين أنت؟ متى؟ هنا؟ الآن؟", "نعم"])
+    }
+
+    /// A four-line display still joins words across every line and rolls
+    /// its last three lines into the beginning of the next display.
+    func testCaptionBookRollsThreeLinesWithinLongDisplays() throws {
+        let text = "WEBVTT\n\n00:00 --> 00:01\n私\nは\n東\n京\n\n00:01 --> 00:02\nは\n東\n京\n駅"
+        XCTAssertEqual(try TimedTextReader.bookParagraphs(text, as: .webVTT), ["私は東京駅"])
+    }
+
+    /// Read a rolling display once, keeping real repetition after a gap or
+    /// a speaker change. Attachment still needs each original timed cue.
+    func testCaptionBookRollsLinesWithoutChangingAttachedCues() throws {
+        let text = """
+        WEBVTT
+
+        00:00.000 --> 00:01.000
+        <c>Are</c> <00:00.500>you
+
+        00:01.010 --> 00:02.000
+        Are you
+        sure?
+
+        00:02.000 --> 00:02.010
+        sure?
+
+        00:02.010 --> 00:03.000
+        sure?
+        Yes.
+
+        00:03.000 --> 00:04.000
+        <v Pat>Yes.
+        Come in.
+
+        00:07.000 --> 00:08.000
+        <v Pat>Come in.
+        """
+        XCTAssertEqual(try TimedTextReader.bookParagraphs(text, as: .webVTT), ["Are you sure? Yes. Pat: Yes. Come in.", "Come in."])
+        let attached = try TimedTextReader.read(Data(text.utf8), as: .webVTT)
+        XCTAssertEqual(attached.cues.count, 6)
+        XCTAssertEqual(attached.cues.dropFirst().first?.text, "Are you sure?")
+    }
+
+    /// A SubRip book drops numbers, coordinates and style overrides. A
+    /// mislabeled file, bare times and markup alone are not a book.
+    func testCaptionBookUsesOnlyUsableCuesOfItsFormat() throws {
+        let text = "1\n00:00:01,000 --> 00:00:02,000 X1:40 X2:600\n{\\an8}<i>A &amp; B</i>"
+        XCTAssertEqual(try TimedTextReader.bookParagraphs(text, as: .subRip), ["A & B"])
+        XCTAssertThrowsError(try TimedTextReader.bookParagraphs(text, as: .webVTT))
+        XCTAssertThrowsError(try TimedTextReader.bookParagraphs("WEBVTT\n\n" + text, as: .subRip))
+        for empty in ["", "Title", "00:01 --> 00:02", "00:01 --> 00:02\n<i></i>"] {
+            XCTAssertThrowsError(try TimedTextReader.bookParagraphs(empty, as: .subRip)) {
+                XCTAssertEqual($0 as? TimedTextError, .noCues(.subRip))
+            }
+            XCTAssertThrowsError(try TimedTextReader.bookParagraphs("WEBVTT\n\n" + empty, as: .webVTT)) {
+                XCTAssertEqual($0 as? TimedTextError, .noCues(.webVTT))
+            }
+        }
+    }
+}

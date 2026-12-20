@@ -1,7 +1,7 @@
 import Foundation
 import TextMouthParsers
 
-/// What the iPhone fixes and never shows, and the phone's two navigation units.
+/// What the iPhone fixes and never shows, and the phone's navigation defaults.
 ///
 /// The Mac's defaults are wrong for the phone: with the unit control mode at
 /// None, the reader ignores a book's own unit, so choosing one would seem to do
@@ -24,10 +24,10 @@ enum PhoneDefaults {
     /// audiobook's text gives sentences nothing to stop at.
     nonisolated static let audioNavigationUnitDefault = SkipUnit.seconds15
 
-    /// Sets, at every launch: one navigation unit for both directions, since the
-    /// reader has one Navigation unit control; deleting a book's files rather
-    /// than moving them to a Trash; and keeping the original of an imported
-    /// file, since the phone imports a copy. config.json is written only when
+    /// Keeps the shared reader in its one-menu mode. Phone controls resolve
+    /// both directions themselves. The phone keeps removed books in
+    /// Recently Deleted and uses no system Trash for other files. It keeps
+    /// imported originals since it imports a copy. config.json is written only when
     /// something changed.
     static func apply(to settings: SettingsViewModel, config: ConfigService) {
         if settings.playbackNavigationUnitControlMode != .shared {
@@ -92,13 +92,56 @@ enum PhoneDefaults {
         offered: [SkipUnit],
         in preferences: UserDefaults
     ) -> SkipUnit {
+        skipPair(isAudio: isAudio, offered: offered, in: preferences, localForward: ownRawValue).forward
+    }
+
+    /// Keep the original preference as the fallback for each direction.
+    /// Changing one step never writes (or migrates) the opposite step.
+    private static func key(isAudio: Bool, forward: Bool, secondary: Bool) -> String {
+        let kind = isAudio ? audioNavigationUnitKey : textNavigationUnitKey
+        let direction = forward ? "Forward" : "Backward" // l10n: no (preference key suffix)
+        return kind + (secondary ? "Second" : "") + direction // l10n: no (preference key)
+    }
+
+    /// Change just one of the four steps for this kind of book.
+    static func setStep(_ unit: SkipUnit, isAudio: Bool, forward: Bool, secondary: Bool, in preferences: UserDefaults) {
+        preferences.set(unit.rawValue, forKey: key(isAudio: isAudio, forward: forward, secondary: secondary))
+    }
+
+    /// Resolve the pair against this book's capabilities. Settings passes the
+    /// whole list for its kind, including Page for books that have pages.
+    static func skipPair(
+        isAudio: Bool, offered: [SkipUnit], in preferences: UserDefaults,
+        secondary: Bool = false, localForward: String? = nil, localBackward: String? = nil
+    ) -> PhoneSkipPair {
         let builtIn = isAudio ? audioNavigationUnitDefault : textNavigationUnitDefault
-        let kind = isAudio ? audioNavigationUnit(in: preferences) : textNavigationUnit(in: preferences)
-        let own = ownRawValue.flatMap(SkipUnit.init(rawValue:))
-        for candidate in [own, kind, builtIn].compactMap({ $0 }) where offered.contains(candidate) {
-            return candidate
+        let legacy = isAudio ? audioNavigationUnit(in: preferences) : textNavigationUnit(in: preferences)
+
+        /// A stored Page in a book with no pages falls through in this direction only.
+        func step(forward: Bool) -> SkipUnit {
+            let key = Self.key(isAudio: isAudio, forward: forward, secondary: secondary)
+            if let unit = storedUnit(key, in: preferences), offered.contains(unit) { return unit }
+            if secondary {
+                return forward ? SettingsPolicy.shiftSkipForwardUnit.defaultValue : SettingsPolicy.shiftSkipBackwardUnit.defaultValue
+            }
+            return offered.contains(legacy) ? legacy : builtIn
         }
-        return builtIn
+
+        /// Ignore damaged and unavailable local values before asking the Mac's policy.
+        func available(_ raw: String?) -> String? {
+            guard let raw, let unit = SkipUnit(rawValue: raw), offered.contains(unit) else { return nil }
+            return raw
+        }
+
+        // Older records with one unit keep it both ways. Two distinct saved
+        // directions (including from a Mac) remain distinct.
+        let pair = PlaybackSkipUnitPolicy.resolve(
+            mode: secondary ? .none : .separate,
+            localForwardRawValue: available(localForward ?? localBackward),
+            localBackwardRawValue: available(localBackward ?? localForward),
+            globalForward: step(forward: true), globalBackward: step(forward: false)
+        )
+        return PhoneSkipPair(forward: pair.forward, backward: pair.backward)
     }
 
     /// The unit kept under `key`, or nil when none is, or what is kept names no
