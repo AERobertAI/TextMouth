@@ -244,7 +244,8 @@ Step is adjustable too, between 0.1 seconds, 1 second, which it starts on, and 1
 Position's Actions rotor holds the commands used most while moving: Play/Pause, Mark In, Mark Out, Play Selection, Cut, Undo, and Add Marker, each named as its button is now, so Undo names the edit it would undo.
 Position has three rotors of its own, Chapters, Markers, and Pauses, each offered only while the audio has some; a flick down lands on the next and a flick up on the one before, saying where as the Mac's commands do, and VoiceOver's boundary sound means there is none that way.
 None is offered while a punch-in records.
-The buttons' hints say what each does, with no shortcuts, since the screen has none to name; an iPad's hardware keyboard has the Mac's shortcuts, working only while no sheet or question is over the screen.
+The buttons' hints say what each does, with no shortcuts, since the screen has none to name; a hardware keyboard on an iPhone or iPad has the Mac's shortcuts, working only while no sheet or question is over the screen, and Command-Slash lists them.
+Keys that cut, trim, add a marker, or record need Command or Control (see [Settings: the Shortcuts tab](settings-shortcuts.md#on-the-iphone)).
 Nothing is announced while the audio plays.
 The drawn waveform is hidden from VoiceOver.
 
