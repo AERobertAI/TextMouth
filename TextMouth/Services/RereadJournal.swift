@@ -54,8 +54,8 @@ struct RereadJournal: Sendable {
         var text: PackageFileBeforeInstall.Aside
         /// contentIndex.json as it was.
         var index: PackageFileBeforeInstall.Aside
-        /// The text a batch intended to install. Older journals and single-book
-        /// encoding changes do not carry this field.
+        /// Digest of the intended content.md. Keep the original batch key on
+        /// disk. Older single-book journals have no digest.
         var batchDigest: String?
     }
 
@@ -74,15 +74,13 @@ struct RereadJournal: Sendable {
     /// Keeps `text` and `index`, `book`'s content.md and contentIndex.json as
     /// a re-read found them, in a new folder of its own in `folder` (made,
     /// with `folder`, as needed), and writes the record last. A failure
-    /// removes the new folder before it throws. A batch supplies the digest
-    /// of its intended write and reports the original error itself.
-    /// - Throws: `NotBegun` when either file could not be kept: it was only
-    ///   in the cloud or unreadable, or the journal could not be written.
+    /// removes the new folder before it throws. Every writer supplies the
+    /// digest of the bytes it is about to install.
     static func begin(
         for book: Book,
         text: PackageFileBeforeInstall,
         index: PackageFileBeforeInstall,
-        batchDigest: String? = nil,
+        batchDigest: String,
         in folder: URL = MachineLocalPaths.rereadJournals
     ) throws -> RereadJournal {
         let name = "\(book.id.uuidString) \(UUID().uuidString)"
@@ -102,14 +100,7 @@ struct RereadJournal: Sendable {
         } catch {
             try? fileManager.removeItem(at: journalFolder)
             inUse.withLock { _ = $0.remove(name) }
-            // A batch reports the original problem once through TEXT_CACHE_FAILED.
-            if batchDigest != nil { throw error }
-            // By its domain and code: an error's own words can name a folder by its absolute path.
-            let failure = error as NSError
-            DiagnosticLog.event(
-                .storage, "\(logTag): \(book.title): not begun, error \(failure.code) in \(failure.domain)"
-            )
-            throw NotBegun()
+            throw error
         }
     }
 

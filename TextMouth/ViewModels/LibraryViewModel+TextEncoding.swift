@@ -478,34 +478,18 @@ extension LibraryViewModel {
         // file kept aside until the commit, and put back when anything below
         // fails or refuses, so the book is then as it was (FR69).
         let reloaded = try choice.reloadedFile.map { try ReloadedBookFile.install($0, inPlaceOf: book.bookFileURL) }
-        // 3. The file read again, as chosen, or as an import reads it, with
-        // content.md and contentIndex.json as they are now kept to be put
-        // back.
-        let cacheURL = MarkdownCacheService.cacheURL(for: book)
-        let textBefore = PackageFileBeforeInstall(cacheURL)
-        let indexBefore = PackageFileBeforeInstall(TextMouthPaths.contentIndexPath(in: book.tmbDirectory))
-        // Both are kept on disk too, from now until the record holds the new
-        // reading or everything is put back, so a stop in between (iOS
-        // ending the app, a power cut) leaves a book the next launch puts
-        // back as it was (`RereadJournal`), never new text beside the old
-        // record. A book whose files can't be kept so is not read again.
-        let journal: RereadJournal
-        do {
-            journal = try RereadJournal.begin(for: book, text: textBefore, index: indexBefore)
-        } catch {
-            reloaded?.putBack()
-            throw error
-        }
-        // The journal ends on every way out of this function. Only a test's
-        // stop leaves it, as an ended app would (`RereadJournal.Stopped`).
+        // 3. Like a batch, keep both files and the intended digest just before
+        // the atomic write. A test's stop leaves the journal for the next launch.
+        let write = MarkdownCacheService.BatchWrite(access: access, requiresJournal: true)
         var journalStays = false
+        var saved = false
         defer {
-            if !journalStays { journal.finish() }
+            if !journalStays { write.finish(book, committed: saved) }
         }
         let generated: MarkdownCacheService.GeneratedCache
         do {
             guard let made = try MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(
-                for: &updated, replacingEditedText: true, decidingEncoding: true
+                for: &updated, replacingEditedText: true, decidingEncoding: true, batch: write
             ) else {
                 reloaded?.putBack()
                 return .refused(TextEncodingWording.failedRefusal(bookTitle: book.title, reason: nil))
@@ -515,7 +499,6 @@ extension LibraryViewModel {
             reloaded?.putBack()
             throw error
         }
-        let textWritten = generated.content.contentIndex.textCacheFingerprint?.cache.stamp ?? FileStamp(of: cacheURL)
         if RereadJournal.stops(at: .textWritten) {
             journalStays = true
             throw RereadJournal.Stopped()
@@ -580,6 +563,7 @@ extension LibraryViewModel {
                 // recorded on the book (`generateReportedCacheAnalyzeAndStamp`).
                 tableReading: updated.tableReading
             ) else { throw CommitDropped() }
+            saved = true
             if RereadJournal.stops(at: .committed) {
                 journalStays = true
                 throw RereadJournal.Stopped()
@@ -628,16 +612,7 @@ extension LibraryViewModel {
             // A test's stop: nothing is put back, as when the app is ended.
             throw stopped
         } catch {
-            // The places' copy of the old text stays with the places, for
-            // the launch's place recovery, which moves nothing to the same
-            // text and then lets it go, as after any dropped commit. The
-            // index's stamp now is the one the commit's write left, or the
-            // one it had when the commit never wrote it, which puts nothing
-            // back.
-            PackageFileBeforeInstall.putBack(
-                [(textBefore, textWritten), (indexBefore, FileStamp(of: indexBefore.url))],
-                of: book, after: "the re-read", logTag: choice.logTag // l10n: no (debug-log text)
-            )
+            // The deferred finish restores the text and index if they still hold our write.
             reloaded?.putBack()
             throw error
         }
