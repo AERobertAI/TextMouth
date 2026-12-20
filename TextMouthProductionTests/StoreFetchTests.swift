@@ -42,6 +42,14 @@ final class StoreFetchTests: XCTestCase {
         return World(drive: drive, fetch: fetch, backup: backup, placeholder: placeholder, original: original)
     }
 
+    /// Downloads what Remove Download sent away from the sync folder, as
+    /// iCloud Drive does when it is asked for a file.
+    private func letTheDriveDownloadAgain(_ world: World) throws {
+        for item in try world.drive.list(world.fetch.folder.bookFolder(bookID)) {
+            world.drive.setNotDownloaded(item.name, false)
+        }
+    }
+
     /// Each spelling can already belong to a real book. A sibling
     /// safety copy must stay out of both the index and cloud checks.
     func testRebuildRecognizesTheRecordedSourceEvenBesideKeptCopies() throws {
@@ -137,6 +145,7 @@ final class StoreFetchTests: XCTestCase {
         XCTAssertEqual(result.freedBytes, Int64(revised.count))
         XCTAssertTrue(StoreFetch.isMissingFiles(world.original))
         XCTAssertEqual(try Data(contentsOf: safetyCopy), Data("local edit".utf8))
+        try letTheDriveDownloadAgain(world)
         try await world.fetch.fetch(package: world.original)
         XCTAssertEqual(try Data(contentsOf: source), revised)
     }
@@ -236,7 +245,7 @@ final class StoreFetchTests: XCTestCase {
 
         // Its download is removed: the next download brings the newer file back.
         _ = try await removal.removeDownload(of: world.original, bookID: bookID, mayDownload: true)
-        for item in try world.drive.list(folder.bookFolder(bookID)) { world.drive.setNotDownloaded(item.name, false) }
+        try letTheDriveDownloadAgain(world)
         _ = try await world.fetch.update(package: world.original, to: publishFromOlderVersion(2), takesDerivedText: false)
         XCTAssertTrue(StoreFetch.isMissingFiles(world.original))
         try await world.fetch.fetch(package: world.original)
