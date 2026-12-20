@@ -179,21 +179,6 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertEqual(presentations, 1)
     }
 
-    /// Escape alone closes the list, and only the one that shows.
-    func testEscapeClosesTheListThatShows() {
-        let host = PhoneShortcutHost()
-        var shows = false
-        host.showingList = { shows }
-        host.hideList = { shows = false }
-        XCTAssertFalse(host.closesList(KeyBinding(key: "escape")))
-        shows = true
-        XCTAssertFalse(host.closesList(KeyBinding(key: "escape", command: true)))
-        XCTAssertFalse(host.closesList(PhoneShortcuts.help))
-        XCTAssertTrue(shows)
-        XCTAssertTrue(host.closesList(KeyBinding(key: "escape")))
-        XCTAssertFalse(shows)
-    }
-
     /// The shifted character, not the physical US key position, gives
     /// Command-Plus its meaning. Shift alone must not invent a plus.
     func testShiftedPlusUsesReaderSpeedBinding() throws {

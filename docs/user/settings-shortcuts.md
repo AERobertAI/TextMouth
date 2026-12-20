@@ -180,7 +180,8 @@ Leave the field, with Tab, to use those keys as shortcuts.
 - With a hardware keyboard, the shortcuts of the Mac work on the iPhone's screens that have the command: the reader, the Library, a recording, and the audio editor.
   A key that does what a button on the screen does works only while that button is there and not dimmed.
   A command pressed twice, for the double-press shortcuts, uses the same wait as the Mac.
-- Command-Slash opens a list of the shortcuts the screen has, and Escape closes it.
+- Command-Slash opens a list of the shortcuts the screen has.
+  Close it with its Close button; Escape doesn't close it yet.
   Holding Command alone does not open TextMouth's list.
 - In Settings, under Navigation, "Shortcuts" opens the list, grouped as on the Mac, where each action is a row that opens its own form to record or reset keys.
   At the top are the notes on keys that are not free, the double-press time, and "Try a Double Press"; "Reset to Defaults" is last.

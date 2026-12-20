@@ -163,7 +163,6 @@ final class PhoneShortcutHost: UIView {
     }
     var showingList: () -> Bool = { false }
     var showList: PhoneShortcuts.Handler?
-    var hideList: PhoneShortcuts.Handler?
     private var dispatcher: ShortcutPressDispatcher?
     private var lastEdits: ShortcutEdits?
     private var lastTarget: PhoneShortcuts.Target?
@@ -184,14 +183,6 @@ final class PhoneShortcutHost: UIView {
         while let next = top.presentedViewController { top = next }
         return !top.isBeingPresented && !top.isBeingDismissed && top.transitionCoordinator == nil
             && isDescendant(of: top.view) && !window.editingText
-    }
-
-    /// Escape closes the list of shortcuts. SwiftUI never gave the key to
-    /// the Close button in its title bar (run 50652592310).
-    func closesList(_ key: KeyBinding) -> Bool {
-        guard showingList(), key == KeyBinding(key: "escape"), let hideList else { return false }
-        hideList()
-        return true
     }
 
     /// Build the index once per screen and edit, without installing a Mac
@@ -270,7 +261,6 @@ private struct PhoneShortcutBridge: UIViewRepresentable {
         host.shortcuts = shortcuts
         host.showingList = { showing }
         host.showList = show
-        host.hideList = { showing = false }
     }
 }
 

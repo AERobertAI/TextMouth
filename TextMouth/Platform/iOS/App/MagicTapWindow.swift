@@ -36,11 +36,9 @@ final class MagicTapWindow: UIWindow {
     /// original modifiers, or reinterpret a cached command on a new screen.
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         let remaining = presses.filter { press in
-            guard let key = press.key, permits(press) else { return true }
-            let binding = KeyBinding.phoneKey(key)
-            if let binding, shortcutHosts.allObjects.contains(where: { $0.closesList(binding) }) { return false }
-            guard let host = shortcutHost else { return true }
-            if let binding, host.press(binding, at: press.timestamp) { return false }
+            guard let key = press.key, permits(press), let host = shortcutHost else { return true }
+            if let binding = KeyBinding.phoneKey(key),
+               host.press(binding, at: press.timestamp) { return false }
             guard key.modifierFlags.intersection([.command, .control]).isEmpty,
                   key.characters != " ", LibraryTitleTyping.isTyping(key.characters, modifiers: []),
                   let type = host.shortcuts?.typeTitle else { return true }

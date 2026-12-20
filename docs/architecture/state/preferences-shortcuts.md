@@ -144,4 +144,4 @@ A Shift fallback on a skip asks for the second step.
 The recorder checks the completed binding against the action and scope, including the requirement for Command or Control on destructive actions.
 `PhoneTitleNavigation` caches rows by revision and article setting and leaves idle Space for playback.
 Command-Slash ends title typing before showing help.
-`MagicTapWindow` gives Escape to the screen whose help shows (`closesList`), because a key equivalent on a button in a title bar never ran.
+Escape doesn't close the help list (FU78): on GitHub's simulator it never reached `MagicTapWindow.pressesBegan` while the list showed, and neither a key equivalent on the list's Close button nor an Escape key command offered by the window ran.
