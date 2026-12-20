@@ -31,6 +31,7 @@ Older versions hide caption books and can undo changes you sync, such as deletin
   Choose Retry under Storage problems in the Library to try again.
 - If a book's files are still downloading when you remove the book or edit its text, the download now respects that change.
 - If a reread was interrupted, the next launch checks for an edit you saved in the meantime before putting the old text back.
+- If another program added a byte order mark, an invisible character, at the start of a book's text, the text now reaches your other devices with it.
 - After an [interrupted move](library-window.md#when-a-move-fails), TextMouth looks for the book's files and restores its reading place.
 
 ### Caption files and Search Library
@@ -77,6 +78,8 @@ Older versions hide caption books and can undo changes you sync, such as deletin
   A .wvc alone prompts you to choose the matching .wv with it.
 - If you open a [BARD](reads-daisy-and-braille.md#bard-braille-books) .bopf file alone, TextMouth asks you to choose the folder that holds the volumes.
 - If TextMouth gives up on a braille translation, the message gives the time limit for the whole translation.
+- When you add a large file from iCloud Drive, TextMouth now notices the file growing as it downloads.
+  It gives up only after two minutes without any progress.
 
 ### Storage and original audio
 
