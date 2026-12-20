@@ -1,4 +1,6 @@
+#if os(macOS)
 import AppKit
+#endif
 import SwiftUI
 import XCTest
 @testable import TextMouth
@@ -267,6 +269,7 @@ final class LibraryViewEditorTests: XCTestCase {
         XCTAssertNil(actions.library.library.folderSortSettings["__allItems__"])
     }
 
+    #if os(macOS)
     // MARK: - The Sheet
 
     /// The sheet, with 20 conditions, a folder whose path is long, and a
@@ -325,6 +328,8 @@ final class LibraryViewEditorTests: XCTestCase {
             []
         )
     }
+
+    #endif
 
     // MARK: - The Review of October 31, 2026
 
@@ -399,5 +404,59 @@ final class LibraryViewEditorTests: XCTestCase {
         model.sortField = .dateAdded
         model.sortAscending = false
         XCTAssertEqual(actions.countSentence(for: model), "Lists 3 episodes.")
+    }
+}
+
+extension LibraryViewEditorTests {
+    /// The phone can add any test directly, in picker order, keeping the
+    /// Mac's defaults and hard cap. The announcement names the actual test.
+    @MainActor
+    func testChoosingTheConditionAtAddTime() throws {
+        let model = LibraryViewEditorModel()
+        let reading = try XCTUnwrap(model.addCondition(.readingState))
+        XCTAssertEqual(reading.condition.test, .readingState(.unopened))
+        XCTAssertEqual(LibraryViewEditorWording.phrase(of: reading.condition) { _ in "" }, "reading state is Unopened")
+        model.removeCondition(reading.id)
+        let kinds = LibraryViewCondition.Kind.allCases
+        for kind in kinds { model.addCondition(kind) }
+        XCTAssertEqual(model.filter.conditions.map { $0.test.kind }, kinds)
+        for _ in 0..<LibraryViewFilter.conditionLimit { model.addCondition(.inReadingList) }
+        XCTAssertNil(model.addCondition(.folder))
+        XCTAssertEqual(model.conditions.count, 20)
+    }
+
+    /// Cancel asks for changes to any field, and not after undoing them.
+    @MainActor
+    func testDiscardComparesAllEditorInputs() throws {
+        let model = LibraryViewEditorModel(editing: .shipped(.allItems), sort: .defaultSort)
+        let before = model.inputs
+        model.problem = "Check"
+        XCTAssertFalse(model.needsDiscardConfirmation(since: before))
+        // Compare each field alone so a missing one cannot hide behind another.
+        @MainActor
+        func check<Value>(_ field: ReferenceWritableKeyPath<LibraryViewEditorModel, Value>, _ value: Value) {
+            let saved = model[keyPath: field]
+            model[keyPath: field] = value
+            XCTAssertTrue(model.needsDiscardConfirmation(since: before))
+            model[keyPath: field] = saved
+            XCTAssertFalse(model.needsDiscardConfirmation(since: before))
+        }
+        check(\.name, model.name + " ")
+        check(\.lists, [.feeds])
+        check(\.match, .any)
+        check(\.onePerFeed, !model.onePerFeed)
+        check(\.limitIsOn, !model.limitIsOn)
+        check(\.limitCount, model.limitCount + 1)
+        check(\.limitChosenBy, .dateAdded)
+        check(\.sortField, .author)
+        check(\.sortAscending, !model.sortAscending)
+        let added = try XCTUnwrap(model.addCondition(.titleOrAuthorContains))
+        XCTAssertTrue(model.needsDiscardConfirmation(since: before))
+        let blank = model.inputs
+        let index = try XCTUnwrap(model.conditions.firstIndex { $0.id == added.id })
+        model.conditions[index].text = " "
+        XCTAssertTrue(model.needsDiscardConfirmation(since: blank))
+        model.removeCondition(added.id)
+        XCTAssertFalse(model.needsDiscardConfirmation(since: before))
     }
 }

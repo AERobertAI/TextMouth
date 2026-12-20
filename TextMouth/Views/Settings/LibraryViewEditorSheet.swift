@@ -51,7 +51,53 @@ struct LibraryViewEditorSheet: View {
     /// The wording, named once.
     private typealias Wording = LibraryViewEditorWording
 
+    #if os(iOS)
+    @State private var asksToDiscard = false
+    @State private var initial: LibraryViewEditorModel.Inputs?
+
+    /// The phone presents the draft full screen, like Edit Text. The
+    /// keyboard's Escape, VoiceOver escape and Cancel ask the same question.
+    private func leave() {
+        if model.needsDiscardConfirmation(since: initial) { asksToDiscard = true } else { onCancel() }
+    }
+    #endif
+
     var body: some View {
+        #if os(iOS)
+        NavigationStack {
+            Form {
+                nameSection
+                // Keep Add Condition near Name. A new view already lists books.
+                conditionsSection
+                listsSection
+                orderSection
+                Section { Text(count()) }
+            }
+            .navigationTitle(model.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(Wording.cancel, systemImage: "xmark", action: leave)
+                        .keyboardShortcut(.cancelAction)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(Wording.save, systemImage: "checkmark", action: onSave)
+                        .keyboardShortcut("s", modifiers: .command)
+                }
+            }
+            .onAppear { if initial == nil { initial = model.inputs } }
+            .accessibilityAction(.escape) { leave() }
+            .alert(PhoneFileEditorWording.discardTitle, isPresented: $asksToDiscard) {
+                Button(AudioEditorWording.discardButton, role: .destructive, action: onCancel)
+                Button(Wording.cancel, role: .cancel) {}
+            }
+            .alert(model.problem ?? "", isPresented: Binding(
+                get: { model.problem != nil },
+                set: { if !$0 { model.problem = nil } }
+            )) {}
+        }
+        .interactiveDismissDisabled()
+        #else
         VStack(spacing: 0) {
             Text(model.title)
                 .font(.headline)
@@ -85,6 +131,7 @@ struct LibraryViewEditorSheet: View {
             .padding()
         }
         .frame(width: Self.size.width, height: Self.size.height)
+        #endif
     }
 
     // MARK: - Sections
@@ -102,7 +149,7 @@ struct LibraryViewEditorSheet: View {
         Section(Wording.listsLabel) {
             Text(Wording.listsCaption)
                 .font(.caption)
-                .foregroundColor(.secondary)
+                .editorNote()
                 .fixedSize(horizontal: false, vertical: true)
             ForEach(LibraryViewItemKind.allCases, id: \.self) { kind in
                 Toggle(Wording.kindName(kind), isOn: Binding(
@@ -127,19 +174,39 @@ struct LibraryViewEditorSheet: View {
                     Text(Wording.matchName(match)).tag(match)
                 }
             }
-            .frame(maxWidth: Self.popUpWidth + 120)
+            .editorWidth(Self.popUpWidth + 120)
             if model.conditions.isEmpty {
                 Text(Wording.noConditions)
-                    .foregroundColor(.secondary)
+                    .editorNote()
             }
             ForEach(Array(model.conditions.enumerated()), id: \.element.id) { index, draft in
                 conditionRow(draft.id, number: index + 1)
             }
-            Button(Wording.addCondition) { model.addCondition() }
+            addCondition
                 .disabled(!model.canAddCondition)
                 .help(model.canAddCondition ? "" : Wording.conditionLimitHint)
                 .accessibilityHint(model.canAddCondition ? "" : Wording.conditionLimitHint)
         }
+    }
+
+    /// Pick the test immediately. Its new controls precede this menu,
+    /// so one swipe back reaches a newly added value even on a long form.
+    @ViewBuilder
+    private var addCondition: some View {
+        #if os(iOS)
+        Menu(Wording.addCondition) {
+            ForEach(LibraryViewCondition.Kind.allCases, id: \.self) { kind in
+                Button(Wording.testName(kind)) {
+                    guard let added = model.addCondition(kind) else { return }
+                    let words = Wording.phrase(of: added.condition) { LibraryFolderChoice.name(of: $0, among: folders) }
+                    PhoneAnnouncer.say(inOrder: [Wording.conditionLabel(model.conditions.count), words])
+                }
+            }
+        }
+        .menuOrder(.fixed)
+        #else
+        Button(Wording.addCondition) { model.addCondition() }
+        #endif
     }
 
     /// One feed's latest, the sort, and the limit.
@@ -153,19 +220,19 @@ struct LibraryViewEditorSheet: View {
                 .help(model.onePerFeedApplies ? Wording.onePerFeedHint : Wording.onePerFeedUnavailableHint)
             if model.lists == [.feeds] {
                 Text(Wording.feedsOnlySortNote)
-                    .foregroundColor(.secondary)
+                    .editorNote()
             } else {
                 Picker(Wording.sortByLabel, selection: $model.sortField) {
                     ForEach(LibrarySortField.allCases, id: \.self) { field in
                         Text(field.title).tag(field)
                     }
                 }
-                .frame(maxWidth: Self.popUpWidth + 120)
+                .editorWidth(Self.popUpWidth + 120)
                 Picker(Wording.orderLabel, selection: $model.sortAscending) {
                     Text(Wording.orderName(ascending: true)).tag(true)
                     Text(Wording.orderName(ascending: false)).tag(false)
                 }
-                .frame(maxWidth: Self.popUpWidth + 120)
+                .editorWidth(Self.popUpWidth + 120)
                 .disabled(model.sortField == .manual)
                 .help(model.sortField == .manual ? LibrarySortState.manualOrderHasNoDirection : "")
                 .accessibilityHint(model.sortField == .manual ? LibrarySortState.manualOrderHasNoDirection : "")
@@ -176,22 +243,43 @@ struct LibraryViewEditorSheet: View {
                 .disabled(!model.limitApplies)
                 .accessibilityHint(model.limitApplies ? "" : Wording.limitUnavailableHint)
                 .help(model.limitApplies ? "" : Wording.limitUnavailableHint)
-            HStack {
+            fields {
                 TextField(Wording.limitFieldLabel, value: $model.limitCount, format: .number)
-                    .frame(width: 80)
+                    .numberEntry(width: 80)
                     .accessibilityLabel(Wording.limitFieldLabel)
                 Stepper(Wording.limitFieldLabel, value: $model.limitCount, in: LibraryViewLimit.countRange)
-                    .labelsHidden()
+                    .editorStepper(model.limitCount)
                     .accessibilityLabel(Wording.limitFieldLabel)
                 Picker(Wording.chosenByLabel, selection: $model.limitChosenBy) {
                     ForEach(LibraryViewLimit.Order.allCases, id: \.self) { order in
                         Text(Wording.limitOrderName(order)).tag(order)
                     }
                 }
-                .frame(maxWidth: Self.popUpWidth + 100)
+                .editorWidth(Self.popUpWidth + 100)
             }
             .disabled(!model.limitIsOn || !model.limitApplies)
         }
+    }
+
+    /// A row on the Mac becomes separate Form rows on a narrow screen.
+    @ViewBuilder
+    private func fields<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        #if os(iOS)
+        content()
+        #else
+        HStack(content: content)
+        #endif
+    }
+
+    /// Keep each Mac condition together. The phone needs the Form to
+    /// lay out and activate each control independently.
+    @ViewBuilder
+    private func conditionGroup<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        #if os(iOS)
+        content()
+        #else
+        VStack(alignment: .leading, spacing: 6, content: content)
+        #endif
     }
 
     // MARK: - A Condition
@@ -200,24 +288,24 @@ struct LibraryViewEditorSheet: View {
     /// label: its test and relation, Remove, then the value its test needs.
     private func conditionRow(_ id: UUID, number: Int) -> some View {
         let draft = binding(for: id)
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack {
+        return conditionGroup {
+            fields {
                 Picker(Wording.conditionLabel(number), selection: draft.kind) {
                     ForEach(LibraryViewCondition.Kind.allCases, id: \.self) { kind in
                         Text(Wording.testName(kind)).tag(kind)
                     }
                 }
-                .labelsHidden()
-                .frame(maxWidth: Self.popUpWidth)
+                .conditionPicker()
                 .accessibilityLabel(Wording.conditionLabel(number))
                 Picker(Wording.relationLabel(number), selection: draft.isNegated) {
                     Text(Wording.relationName(draft.wrappedValue.kind, isNegated: false)).tag(false)
                     Text(Wording.relationName(draft.wrappedValue.kind, isNegated: true)).tag(true)
                 }
-                .labelsHidden()
-                .frame(maxWidth: Self.popUpWidth)
+                .conditionPicker()
                 .accessibilityLabel(Wording.relationLabel(number))
+                #if os(macOS)
                 Spacer(minLength: 0)
+                #endif
                 Button(Wording.removeTitle) { model.removeCondition(id) }
                     .accessibilityLabel(Wording.removeLabel(number))
             }
@@ -235,11 +323,10 @@ struct LibraryViewEditorSheet: View {
                     Text(format.displayName).tag(format)
                 }
             }
-            .labelsHidden()
-            .frame(maxWidth: Self.popUpWidth)
+            .conditionPicker()
             .accessibilityLabel(Wording.formatLabel(number))
         case .folder:
-            HStack {
+            fields {
                 Picker(Wording.folderLabel(number), selection: draft.folderID) {
                     Text(LibraryFolderOption.rootLabel).tag(UUID?.none)
                     ForEach(folders) { folder in
@@ -250,8 +337,7 @@ struct LibraryViewEditorSheet: View {
                         Text(Wording.missingFolder).tag(UUID?.some(missing))
                     }
                 }
-                .labelsHidden()
-                .frame(maxWidth: Self.popUpWidth)
+                .conditionPicker()
                 .accessibilityLabel(Wording.folderLabel(number))
                 Toggle(Wording.subfoldersTitle, isOn: draft.includingSubfolders)
                     .accessibilityLabel(Wording.subfoldersLabel(number))
@@ -262,23 +348,24 @@ struct LibraryViewEditorSheet: View {
                     Text(Wording.stateName(state)).tag(state)
                 }
             }
-            .labelsHidden()
-            .frame(maxWidth: Self.popUpWidth)
+            .conditionPicker()
             .accessibilityLabel(Wording.readingStateLabel(number))
         case .addedWithin, .openedWithin:
-            HStack {
+            fields {
                 TextField(Wording.daysLabel(number), value: draft.days, format: .number)
-                    .frame(width: 70)
+                    .numberEntry(width: 70)
                     .accessibilityLabel(Wording.daysLabel(number))
                 Stepper(Wording.daysLabel(number), value: draft.days, in: LibraryViewCondition.dayRange)
-                    .labelsHidden()
+                    .editorStepper(draft.wrappedValue.days)
                     .accessibilityLabel(Wording.daysLabel(number))
+                #if os(macOS)
                 Text(Wording.daysCaption)
                     .accessibilityHidden(true)
+                #endif
             }
         case .titleOrAuthorContains:
             TextField(Wording.textLabel(number), text: draft.text)
-                .frame(maxWidth: Self.popUpWidth + 160)
+                .editorWidth(Self.popUpWidth + 160)
                 .accessibilityLabel(Wording.textLabel(number))
         case .inReadingList, .hasNewItems, .subscribed:
             EmptyView()
@@ -298,5 +385,57 @@ struct LibraryViewEditorSheet: View {
                 }
             }
         )
+    }
+}
+
+private extension View {
+    /// Match the other Settings captions at every text size.
+    @ViewBuilder
+    func editorNote() -> some View {
+        #if os(iOS)
+        phoneSecondaryText()
+        #else
+        foregroundColor(.secondary)
+        #endif
+    }
+
+    /// The iPhone form can use the full width of a row.
+    @ViewBuilder
+    func editorWidth(_ width: CGFloat) -> some View {
+        #if os(iOS)
+        self
+        #else
+        frame(maxWidth: width)
+        #endif
+    }
+
+    /// The Mac has compact pop-ups. A phone Form shows the full label.
+    @ViewBuilder
+    func conditionPicker() -> some View {
+        #if os(iOS)
+        self
+        #else
+        labelsHidden().frame(maxWidth: LibraryViewEditorSheet.popUpWidth)
+        #endif
+    }
+
+    /// Leave room for large numbers on the phone, beside the Mac stepper otherwise.
+    @ViewBuilder
+    func numberEntry(width: CGFloat) -> some View {
+        #if os(iOS)
+        keyboardType(.numberPad)
+        #else
+        frame(width: width)
+        #endif
+    }
+
+    /// On a separate row, say the current value with the stepper.
+    @ViewBuilder
+    func editorStepper(_ value: Int) -> some View {
+        #if os(iOS)
+        accessibilityValue(value.formatted())
+        #else
+        labelsHidden()
+        #endif
     }
 }

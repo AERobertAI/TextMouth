@@ -155,10 +155,46 @@ final class LibraryViewEditorModel: ObservableObject, Identifiable {
         conditions.count < LibraryViewFilter.conditionLimit
     }
 
-    /// Adds Format is EPUB at the end, within the limit.
-    func addCondition() {
-        guard canAddCondition else { return }
-        conditions.append(.newCondition())
+    /// The Mac adds Format is EPUB. On the phone, choosing the test as
+    /// part of Add Condition saves a trip back through the new controls.
+    @discardableResult
+    func addCondition(_ kind: LibraryViewCondition.Kind = .format) -> LibraryViewConditionDraft? {
+        guard canAddCondition else { return nil }
+        var draft = LibraryViewConditionDraft.newCondition()
+        draft.kind = kind
+        conditions.append(draft)
+        return draft
+    }
+
+    /// Capture raw inputs before editing. Comparing the saved definition
+    /// would miss unfinished text, disabled controls and a sort-only edit.
+    struct Inputs: Equatable {
+        let name: String
+        let lists: Set<LibraryViewItemKind>
+        let match: LibraryViewMatch
+        let conditions: [LibraryViewConditionDraft]
+        let onePerFeed: Bool
+        let limitIsOn: Bool
+        let limitCount: Int
+        let limitChosenBy: LibraryViewLimit.Order
+        let sortField: LibrarySortField
+        let sortAscending: Bool
+    }
+
+    /// The editor's actual contents. A validation message isn't an edit.
+    var inputs: Inputs {
+        Inputs(
+            name: name, lists: lists, match: match, conditions: conditions,
+            onePerFeed: onePerFeed, limitIsOn: limitIsOn, limitCount: limitCount,
+            limitChosenBy: limitChosenBy, sortField: sortField, sortAscending: sortAscending
+        )
+    }
+
+    /// Only an actual edit needs the discard question. Until the form
+    /// has appeared there is no input to lose.
+    func needsDiscardConfirmation(since opening: Inputs?) -> Bool {
+        guard let opening else { return false }
+        return inputs != opening
     }
 
     /// Removes the condition `id`.
