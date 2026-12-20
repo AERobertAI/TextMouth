@@ -16,10 +16,11 @@ import TextMouthParsers
 ///   after an adjustment, not the old.
 /// - **One move path.** Adjusting Play, the skip buttons, the heading
 ///   buttons, and the AirPods (`ReaderPhoneHooks`) all move through
-///   `move(on:forward:unit:source:)`: Where Am I? is cancelled first, the
-///   reader's own `performSkip(unit:forward:)` moves without the Mac's skip
-///   debounce, what the shared code says is collected, and
-///   `PhoneMoveFeedback` decides what Play's value holds and what's said.
+///   `move(on:forward:unit:isSecondSkip:source:)`: Where Am I? is cancelled
+///   first, a skip makes its sound, the reader's own
+///   `performSkip(unit:forward:)` moves without the Mac's skip debounce, what
+///   the shared code says is collected, and `PhoneMoveFeedback` decides what
+///   Play's value holds and what's said.
 /// - **Nothing focusable changes by itself.** Nothing here is published: a
 ///   view reads it, and VoiceOver's own reads see the words of the moment.
 ///

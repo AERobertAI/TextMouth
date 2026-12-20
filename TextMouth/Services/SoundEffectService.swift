@@ -205,8 +205,9 @@ struct SoundEffectGate: Equatable, Sendable {
     }
 }
 
-/// Manages playback of short sound effects for UI events.
-/// Uses macOS system sounds from /System/Library/Sounds/ by default.
+/// Manages playback of short sound effects for UI events: on the Mac, the
+/// system's own from /System/Library/Sounds/ by default, and on the iPhone,
+/// which has none of those, TextMouth's own (`BundledSound`).
 ///
 /// A sound is handed to a serial queue of its own and played there
 /// (`SoundEffectPlaying`), so the main thread never waits for the system's
