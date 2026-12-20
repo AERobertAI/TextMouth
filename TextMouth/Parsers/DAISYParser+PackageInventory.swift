@@ -304,7 +304,7 @@ package struct DAISYPackageInventory {
         return DAISYPackageInventory(
             root: root,
             entryPath: entryPath,
-            files: try wholeFolderFiles(in: root),
+            files: try wholeFolderFiles(in: root, entry: entryPath),
             missingPaths: [],
             wholeFolderReason: wholeFolderReason
         )
@@ -373,10 +373,15 @@ package struct DAISYPackageInventory {
     /// references can name one file in different letter case, which a
     /// volume that ignores case stores once.
     @discardableResult
-    package func copyFiles(into directory: URL) throws -> URL {
+    package func copyFiles(into directory: URL, namingEntry name: String? = nil) throws -> URL {
+        // Never let a renamed OPF displace another file of the book.
+        let entry = name ?? entryPath
+        if entry != entryPath, files.contains(where: { $0.path.caseInsensitiveCompare(entry) == .orderedSame }) {
+            throw CocoaError(.fileWriteFileExists)
+        }
         let fileManager = FileManager.default
         for file in files {
-            let destination = directory.appendingPathComponent(file.path)
+            let destination = directory.appendingPathComponent(file.path == entryPath ? entry : file.path)
             guard !fileManager.fileExists(atPath: destination.path) else { continue }
             try fileManager.createDirectory(
                 at: destination.deletingLastPathComponent(),
@@ -384,7 +389,7 @@ package struct DAISYPackageInventory {
             )
             try fileManager.copyItem(at: file.source, to: destination)
         }
-        return directory.appendingPathComponent(entryPath)
+        return directory.appendingPathComponent(entry)
     }
 
     // MARK: References
@@ -443,8 +448,13 @@ package struct DAISYPackageInventory {
     /// it is not one of the files TextMouth keeps at the top of its
     /// packages (its record, text cache, audio cache, and removal marker).
     package static func isBookPath(_ path: String) -> Bool {
+        isBookPath(path, entry: nil)
+    }
+
+    /// The OPF chosen as the entry can itself have a reserved name.
+    fileprivate static func isBookPath(_ path: String, entry: String?) -> Bool {
         let components = path.split(separator: "/")
-        guard let top = components.first, PackageFileNames.isPackageContentName(String(top)) else { return false }
+        guard let top = components.first, PackageFileNames.isPackageContentName(String(top), source: entry) else { return false }
         return !components.contains { $0.hasPrefix(".") }
     }
 
@@ -624,7 +634,7 @@ package struct DAISYPackageInventory {
     /// listed from its references: all but hidden files and TextMouth's own
     /// package files (`isBookPath(_:)`), skipping any symbolic link that
     /// leads out of the folder.
-    private static func wholeFolderFiles(in root: URL) throws -> [File] {
+    private static func wholeFolderFiles(in root: URL, entry: String) throws -> [File] {
         let fileManager = FileManager.default
         guard let entries = fileManager.enumerator(atPath: root.path) else {
             throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: root.path])
@@ -635,7 +645,7 @@ package struct DAISYPackageInventory {
             // The enumerator's attributes describe a symbolic link itself,
             // so a link to a folder is never entered.
             let isFolder = (entries.fileAttributes?[.type] as? FileAttributeType) == .typeDirectory
-            guard isBookPath(path) else {
+            guard isBookPath(path, entry: entry) else {
                 if isFolder { entries.skipDescendants() }
                 continue
             }
@@ -707,7 +717,7 @@ private struct PackageFileCollector {
     ///   book's folder.
     @discardableResult
     mutating func addPath(_ path: String, referredToAs reference: String, in file: String) throws -> String? {
-        guard DAISYPackageInventory.isBookPath(path) else { return nil }
+        guard DAISYPackageInventory.isBookPath(path, entry: path == file ? file : nil) else { return nil }
         guard checked.insert(path).inserted else { return path }
 
         let url = root.appendingPathComponent(path)

@@ -155,7 +155,7 @@ struct MaintenanceFileAccess: Sendable {
             ? CompanionFiles.caseFolded(source.deletingPathExtension().appendingPathExtension(KindlePageFile.fileExtension).lastPathComponent)
             : nil
         return firstItemInCloud(inside: package) { name in
-            if FileImportService.isPackageContentName(name) { return true }
+            if PackageFileNames.isPackageContentName(name, source: source.lastPathComponent) { return true }
             guard let pageName else { return false }
             return CompanionFiles.caseFolded(name) == pageName
         }

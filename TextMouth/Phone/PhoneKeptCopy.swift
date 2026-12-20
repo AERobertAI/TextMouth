@@ -25,10 +25,9 @@ struct PhoneKeptCopy: Identifiable, Sendable {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withYear, .withMonth, .withDay, .withTime, .withTimeZone]
         let names = try FileManager.default.contentsOfDirectory(atPath: package.path)
-        var rows = names.filter(PackageFileNames.isKeptCopy).compactMap { name -> Self? in
-            // A source imported under its own name can itself begin with
-            // "content.md.edited-". The book's file is never a safety copy.
-            guard !isSource(name, of: source) else { return nil }
+        let original = sourceName(in: package, source: source)
+        var rows = names.compactMap { name -> Self? in
+            guard PackageFileNames.isKeptCopy(name, source: original) else { return nil }
             let url = package.appendingPathComponent(name, isDirectory: false)
             guard let identity = regularFile(url) else { return nil }
             let kind: Kind
@@ -66,10 +65,11 @@ struct PhoneKeptCopy: Identifiable, Sendable {
         return PhoneListFocus.fallback(forGone: id, oldRows: before.map(\.id), newRows: rows, otherwise: rows.first)
     }
 
-    /// Compare as on a case-insensitive volume, including when a package
-    /// moved and its record still gives the source's earlier directory.
-    private static func isSource(_ name: String, of source: URL?) -> Bool {
-        source?.lastPathComponent.caseInsensitiveCompare(name) == .orderedSame
+    /// A placeholder can still name the file it awaited. Check the
+    /// manifest's recorded source before offering or deleting a copy.
+    private static func sourceName(in package: URL, source: URL?) -> String? {
+        let recorded = source?.lastPathComponent ?? StoredBookRecord.sourceName(in: package)
+        return SyncActivity.isOn ? StoreFetch.sourceName(in: package, recorded: recorded) : recorded
     }
 
     /// Refuse links and folders, including a link swapped in after listing.
@@ -96,7 +96,7 @@ struct PhoneKeptCopy: Identifiable, Sendable {
     /// Only a kept Markdown file can go through Edit Text. In particular,
     /// an old transcript record cannot replace the audio's timing data.
     func canPutBack(in book: Book, hasTranscript: Bool) -> Bool {
-        kind == .text && !Self.isSource(id.lastPathComponent, of: book.bookFileURL)
+        kind == .text && !PackageFileNames.isSource(id.lastPathComponent, of: book.bookFileURL.lastPathComponent)
             && bytes <= PhoneFileEditorLimits.largestTextBytes
             && BookTextEditSessions.canEditText(of: book, isTranscribed: hasTranscript)
     }
@@ -117,7 +117,8 @@ struct PhoneKeptCopy: Identifiable, Sendable {
 
     /// Unlink just this name, never a directory tree or the active file.
     func delete(in package: URL, preserving source: URL) throws {
-        guard !Self.isSource(id.lastPathComponent, of: source) else { throw CocoaError(.fileWriteNoPermission) }
+        let original = Self.sourceName(in: package, source: source)
+        guard !PackageFileNames.isSource(id.lastPathComponent, of: original) else { throw CocoaError(.fileWriteNoPermission) }
         try check(in: package)
         guard unlink(id.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
     }

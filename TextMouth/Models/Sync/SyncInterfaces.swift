@@ -519,6 +519,9 @@ struct StorePointer: Codable, Equatable, Sendable {
         var path, sha256: String
         var size, modified: Int64
         var onThisDevice: Bool
+        /// Only for a content file with a reserved spelling. The local
+        /// record can still name a placeholder during a stopped fetch.
+        var reservedContent: Bool?
     }
     var formatVersion: Int
     var storeID, bookID: UUID

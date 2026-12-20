@@ -29,6 +29,55 @@ import XCTest
 @MainActor
 final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
+    /// A new import uses an ordinary name in the package and leaves its
+    /// source alone. Near misses, including a non-digest, need no rename.
+    func testReservedSourceIsStagedUnderAnOrdinaryName() throws {
+        let root = try makeSandboxDirectory("reserved-import")
+        let source = root.appendingPathComponent("content.md.edited-notes.txt")
+        let words = Data("Notes from the first meeting.".utf8)
+        try words.write(to: source)
+        model.importFiles(urls: [source], toFolder: folderPath)
+        drainImports()
+        let book = try XCTUnwrap(model.library.books.first)
+        XCTAssertEqual(try Data(contentsOf: source), words)
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), words)
+        XCTAssertEqual(book.bookFileURL.lastPathComponent, "book.txt")
+        XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.originalFileName, "book.txt")
+
+        for name in ["transcript.json.edited-a.MP3", "contentIndex.json.edited-a.txt",
+                     "bookInfo.json.edited-a.txt", "storeCopy.edited-" + String(repeating: "a", count: 64)] {
+            let staged = FileImportService.stagedFileName(for: root.appendingPathComponent(name))
+            XCTAssertTrue(PackageFileNames.isPackageContentName(staged), name)
+        }
+        for name in ["storeCopy.edited-notes.txt", "content.md.edited.txt", "my.edited-notes.txt"] {
+            XCTAssertEqual(FileImportService.stagedFileName(for: root.appendingPathComponent(name)), name)
+        }
+        let typed = try FileImportService.importText(
+            "A separate note.", title: "A separate note", author: "",
+            fileName: source.lastPathComponent, toFolder: folderPath
+        )
+        XCTAssertEqual(typed.book.bookFileURL.lastPathComponent, "book.txt")
+        let braille = root.appendingPathComponent("bookInfo.json.edited-a.epub")
+        XCTAssertEqual(FileImportService.stagedFileName(for: braille, format: .braille), "book.ebrl")
+    }
+
+    /// Loose DAISY imports have their own staging path. The inventory
+    /// must include the selected OPF, even with a reserved spelling.
+    func testLooseBookKeepsItsEntryUnderTheStagedName() throws {
+        let root = try makeSandboxDirectory("reserved-opf")
+        let name = "transcript.json.edited-draft.opf"
+        var files = DAISYPackageFixtures.packageBook
+        let opf = try XCTUnwrap(files.removeValue(forKey: "book.opf"))
+        files[name] = opf.replacingOccurrences(of: "book.opf", with: name)
+        let folder = try DAISYPackageFixtures.writeFolder(files, named: "Source", in: root)
+        let source = folder.appendingPathComponent(name)
+        let inventory = try DAISYPackageInventory.make(for: source)
+        let staged = try inventory.copyFiles(into: root.appendingPathComponent("Copy"),
+                                             namingEntry: FileImportService.stagedFileName(for: source))
+        XCTAssertEqual(staged.lastPathComponent, "book.opf")
+        XCTAssertEqual(try Data(contentsOf: source), try Data(contentsOf: staged))
+    }
+
     /// The hosted test root's library index, put back after each test.
     private var sandbox: LibraryIndexSandbox?
     /// The library folder this test imports into, removed when it ends.
@@ -550,6 +599,88 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             ImportProgressWording.finished(book: "Tide.wav")
         ])])
         XCTAssertTrue(heard.allSatisfy { Self.waitsForSpeechUnderWay($0.priority) }, "words cut off others: \(heard.map(\.priority))")
+    }
+
+    /// Put stand-in bytes where the converter or editor kept originals.
+    /// No decoder needs to open these files.
+    @discardableResult
+    private func original(_ bytes: String, in book: Book, at path: String) throws -> URL {
+        let url = book.tmbDirectory.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(bytes.utf8).write(to: url, options: .withoutOverwriting)
+        return url
+    }
+
+    /// The old package really goes away after the answer. All three
+    /// original export choices must still point at the retained bytes.
+    func testReplacementKeepsOriginalAudioWithoutItsHistory() throws {
+        let sources = try makeSandboxDirectory("kept-audio")
+        try importAudiobook("Side one", in: sources)
+        let old = try XCTUnwrap(model.library.books.first)
+        let folder = ImportAudioConverter.keptOriginalsFolderName
+        let edited = AudioEditPackage.originalFile(forAudioFile: "Side one.wav")
+        try original("track", in: old, at: folder + "/Disc/01.wv")
+        try original("correction", in: old, at: folder + "/Disc/01.wvc")
+        try original("before editing", in: old, at: edited)
+        try original("take", in: old, at: BookOrigin.originalTakeFileName)
+        try original("history", in: old, at: AudioEditPackage.folderName + "/" + AudioEditPackage.historyFileName)
+        try importAudiobook("Side two", in: sources)
+        heard = []
+        XCTAssertTrue(model.answerCurrentImportDecision(.replaceExisting).succeeded)
+        waitForWordsAfterAnswers()
+
+        let replacement = try XCTUnwrap(model.library.books.first)
+        XCTAssertEqual(replacement.id, old.id)
+        XCTAssertNotEqual(replacement.tmbDirectory, old.tmbDirectory)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: old.tmbDirectory.path))
+        let offer = BookExportService.offer(for: replacement)
+        XCTAssertEqual(offer.item(.originalFile)?.files.map(\.path), ["Disc/01.wv", "Disc/01.wvc"])
+        XCTAssertNotNil(offer.item(.originalAudio))
+        XCTAssertNotNil(offer.item(.originalRecording))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: AudioEditPackage.historyURL(in: replacement.tmbDirectory).path))
+        for (path, bytes) in [(folder + "/Disc/01.wv", "track"), (folder + "/Disc/01.wvc", "correction"),
+                              (edited, "before editing"), (BookOrigin.originalTakeFileName, "take")] {
+            XCTAssertEqual(try Data(contentsOf: replacement.tmbDirectory.appendingPathComponent(path)), Data(bytes.utf8), path)
+        }
+        XCTAssertEqual(heard.map(\.words), [ImportProgressWording.finished(book: "Side two.wav")])
+    }
+
+    /// Same path and size do not establish equality. A failed commit
+    /// must leave each package exactly its own original.
+    func testOriginalCollisionsCloudRefusalAndUndo() throws {
+        let sources = try makeSandboxDirectory("colliding-originals")
+        try importAudiobook("First", in: sources)
+        try importAudiobook("Second", in: sources)
+        let question = try XCTUnwrap(model.importDecisions.current?.duplicate)
+        let old = question.existing
+        let copy = question.book
+        let path = ImportAudioConverter.keptOriginalsFolderName + "/Disc/01.flac"
+        let before = try original("first", in: old, at: path)
+        let after = try original("first", in: copy, at: path)
+        let cloud = MaintenanceFileAccess(isDataless: { $0.lastPathComponent == "01.flac" })
+        XCTAssertThrowsError(try DuplicateReplacement.prepare(replacing: old, with: copy, access: cloud)) { error in
+            XCTAssertEqual(error as? DuplicateReplacement.Refusal, .filesInCloud(title: old.title))
+        }
+        let same = try DuplicateReplacement.prepare(replacing: old, with: copy)
+        XCTAssertEqual(ImportAudioConverter.keptOriginals(inPackage: same.movedTo), [after])
+        same.undo()
+
+        try Data("other".utf8).write(to: after)
+        let both = try DuplicateReplacement.prepare(replacing: old, with: copy)
+        let files = ImportAudioConverter.keptOriginals(inPackage: both.movedTo)
+        XCTAssertEqual(files.count, 2)
+        XCTAssertEqual(try Set(files.map { try Data(contentsOf: $0) }), [Data("first".utf8), Data("other".utf8)])
+        both.undo()
+        XCTAssertEqual(ImportAudioConverter.keptOriginals(inPackage: copy.tmbDirectory), [after])
+        XCTAssertEqual(try Data(contentsOf: before), Data("first".utf8))
+        XCTAssertEqual(try Data(contentsOf: after), Data("other".utf8))
+
+        // A second independent recording cannot use the same take slot.
+        let oldTake = try original("take A", in: old, at: BookOrigin.originalTakeFileName)
+        let newTake = try original("take B", in: copy, at: BookOrigin.originalTakeFileName)
+        XCTAssertThrowsError(try DuplicateReplacement.prepare(replacing: old, with: copy))
+        XCTAssertEqual(try Data(contentsOf: oldTake), Data("take A".utf8))
+        XCTAssertEqual(try Data(contentsOf: newTake), Data("take B".utf8))
     }
 
     // MARK: - What the Import Held

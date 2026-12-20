@@ -1602,10 +1602,15 @@ enum FileImportService {
     /// `.ebrl`, so the one extension tells every eBraille book's file
     /// (`BrailleBookReader.isEBraille(_:)`).
     static func stagedFileName(for source: URL, format: BookFormat? = nil) -> String {
-        if format == .braille, BrailleBookReader.isNamedLikeAnEPUB(source) {
-            return source.deletingPathExtension().lastPathComponent + "." + EBraillePackage.fileExtension
+        // Rename only the staged copy. Even a device predating the
+        // source exception must see ordinary content on its next backup.
+        let staged = format == .braille && BrailleBookReader.isNamedLikeAnEPUB(source)
+            ? source.deletingPathExtension().appendingPathExtension(EBraillePackage.fileExtension) : source
+        let name = staged.lastPathComponent
+        if PackageFileNames.isKeptCopy(name) {
+            return PackageFileNames.isKeptDownload(name) || staged.pathExtension.isEmpty
+                ? "book" : "book." + staged.pathExtension // l10n: no (package file name)
         }
-        let name = source.lastPathComponent
         let cacheName = TextMouthPaths.contentMarkdownFileName
         guard name.caseInsensitiveCompare(cacheName) == .orderedSame else { return name }
         let cacheBaseName = (cacheName as NSString).deletingPathExtension
@@ -1651,14 +1656,14 @@ enum FileImportService {
             // it) is staged beside it, for the conversion to find.
             if !isText, let companion = OwnAudioConverter.companion(of: source) {
                 try FileManager.default.copyItem(
-                    at: companion, to: directory.appendingPathComponent(companion.lastPathComponent))
+                    at: companion, to: stagedFile.deletingPathExtension().appendingPathExtension(companion.pathExtension))
             }
             // A Kindle book's page file (DR13) is kept beside it, for every later read to find.
             if format == .mobi { KindlePageFile.keepCompanion(of: source, besideCopy: stagedFile) }
             return stagedFile
         }
         logShortfalls(of: package)
-        return try package.copyFiles(into: directory)
+        return try package.copyFiles(into: directory, namingEntry: stagedFileName(for: package.entryURL))
     }
 
     /// Removes every symbolic link anywhere inside the folder `item` (an
@@ -2078,7 +2083,8 @@ enum FileImportService {
             defer { staging.discard() }
 
             try run.begin(.copying, in: staging.directory)
-            let file = staging.directory.appendingPathComponent(fileName)
+            let proposed = staging.directory.appendingPathComponent(fileName)
+            let file = staging.directory.appendingPathComponent(stagedFileName(for: proposed))
             try text.write(to: file, atomically: true, encoding: .utf8)
             let hash = try md5Hash(of: file)
 
@@ -4601,8 +4607,14 @@ enum FileImportService {
         } catch {
             tmbContents = []
         }
-        let recordedName = info.metadata.originalFileName
-        let bookFileName = tmbContents.contains(recordedName) && isPackageContentName(recordedName)
+        // A stopped first download may have saved its pointer before
+        // the record changed from the placeholder to the real name.
+        let recordedName = StoreFetch.sourceName(in: url, recorded: info.metadata.originalFileName)
+            ?? info.metadata.originalFileName
+        // A reserved spelling cannot disqualify the very file named by
+        // the record. Keep all the other exclusions, including content.md.
+        let canBeSource = PackageFileNames.isPackageContentName(recordedName, source: recordedName)
+        let bookFileName = tmbContents.contains(recordedName) && canBeSource
             ? recordedName
             : tmbContents.first(where: isPackageContentName)
 
@@ -4610,7 +4622,7 @@ enum FileImportService {
         // another device has, not fetched yet (FR43): it is kept as a
         // placeholder, its file named as its record names it.
         let isPlaceholder = bookFileName == nil
-            && isPackageContentName(recordedName)
+            && canBeSource
             && StoreFetch.pointer(in: url) != nil
         guard let fileName = bookFileName ?? (isPlaceholder ? recordedName : nil) else { return nil }
         let bookFile = url.appendingPathComponent(fileName)

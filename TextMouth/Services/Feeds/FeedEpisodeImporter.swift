@@ -184,7 +184,8 @@ enum FeedEpisodeImporter {
         placeFile: (URL) throws -> Void
     ) throws -> (url: URL, md5Hash: String) {
         try run.begin(.copying, in: staging.directory)
-        let stagedFile = staging.directory.appendingPathComponent(fileName)
+        let proposed = staging.directory.appendingPathComponent(fileName)
+        let stagedFile = staging.directory.appendingPathComponent(FileImportService.stagedFileName(for: proposed))
         try placeFile(stagedFile)
         keep(chapters, of: item, in: staging)
         try run.begin(.readingSource, in: staging.directory)
@@ -325,7 +326,7 @@ enum FeedEpisodeImporter {
             try FeedItemPackage.recoverSetAside(of: keptPackage)
             let staging = try ImportStaging.makeEmpty(publishingTo: keptPackage)
             defer { staging.discard() }
-            try FeedItemPackage.copyWhatANewDownloadKeeps(from: keptPackage, to: staging.directory)
+            try FeedItemPackage.copyWhatANewDownloadKeeps(from: keptPackage, to: staging.directory, source: kept.bookFileURL.lastPathComponent)
             // An article's text, which the rules keep and may hold an edit,
             // is written anew from the new file: the earlier one is read
             // now, to stay beside the new one should they differ (REV11).

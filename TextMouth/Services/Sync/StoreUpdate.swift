@@ -68,9 +68,6 @@ struct StoreUpdatePlan: Equatable, Sendable {
     /// The bytes the fetch needs room for.
     var bytesToFetch: Int64 { fetch.reduce(Int64(0)) { $0 + $1.size } }
 
-    /// Whether `path` is one of the book's own files.
-    private static func isContent(_ path: String) -> Bool { StoreBackup.role(of: path) == "content" }
-
     /// The plan that takes the package `pointer` describes to `manifest`.
     /// - Parameters:
     ///   - takesDerivedText: true for an audiobook, false for a text book, whose content.md stays.
@@ -82,22 +79,22 @@ struct StoreUpdatePlan: Equatable, Sendable {
         let old = Dictionary(pointer.files.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         let named = Set(manifest.files.map(\.path))
         // Which kinds of file this device holds: a new file comes only where its kind is here.
-        let holdsContent = pointer.files.contains { $0.onThisDevice && isContent($0.path) }
+        let holdsContent = pointer.files.contains { $0.onThisDevice && $0.role == "content" }
         let holdsAnything = pointer.files.contains(where: \.onThisDevice)
         /// The entry of a file that is not on this device, in the new version.
         func away(_ file: StoreManifest.File) -> StorePointer.File {
-            StorePointer.File(path: file.path, sha256: file.sha256, size: file.size, modified: 0, onThisDevice: false)
+            file.pointerEntry(here: false)
         }
         /// The entry of a file that stays on this device as it is, listed under the new version's digest.
         func kept(_ file: StoreManifest.File) -> StorePointer.File {
-            StorePointer.File(path: file.path, sha256: file.sha256, size: file.size, modified: 0, onThisDevice: true)
+            file.pointerEntry(here: true)
         }
 
         // 1. The files that travel.
-        for file in manifest.files where StoreBackup.travels(file.path) {
+        for file in manifest.files where file.travels {
             let known = old[file.path]
             if let known, known.sha256 == file.sha256 {
-                plan.entries.append(known)
+                plan.entries.append(file.pointerEntry(here: known.onThisDevice, modified: known.modified))
                 continue
             }
             if let known, !known.onThisDevice {
@@ -106,7 +103,7 @@ struct StoreUpdatePlan: Equatable, Sendable {
                 var entry = away(file)
                 if try local(file.path) != .missing { entry.sha256 = known.sha256 }
                 plan.entries.append(entry)
-                if isContent(file.path) { plan.changedContent = true }
+                if file.isBookFile { plan.changedContent = true }
                 continue
             }
             switch try local(file.path) {
@@ -118,20 +115,22 @@ struct StoreUpdatePlan: Equatable, Sendable {
                 // match, so the backup finds it and uploads it.
                 plan.entries.append(kept(file))
                 plan.keptLocalChanges = true
-            case .missing where known == nil && !(isContent(file.path) ? holdsContent : holdsAnything):
+            case .missing where known == nil && !(file.isBookFile ? holdsContent : holdsAnything):
                 plan.entries.append(away(file))
-                if isContent(file.path) { plan.changedContent = true }
+                if file.isBookFile { plan.changedContent = true }
             default:
                 plan.fetch.append(file)
-                if isContent(file.path) { plan.changedContent = true }
+                if file.isBookFile { plan.changedContent = true }
             }
         }
 
         // 2. Traveling files the new version dropped go, unless this device changed them. One that is away has
         // nothing here to remove, unless a stopped removal left it: that goes too, or the next backup would
         // take it for a file added here and give it back to every device.
+        // Older devices can omit a reserved source. Never turn that
+        // omission into a deletion here. The next scan can back it up.
         for known in pointer.files where !named.contains(known.path) && StoreBackup.travels(known.path) {
-            if !known.onThisDevice, isContent(known.path) { plan.changedContent = true }
+            if !known.onThisDevice, known.role == "content" { plan.changedContent = true }
             switch try local(known.path) {
             case .missing:
                 break
@@ -139,12 +138,12 @@ struct StoreUpdatePlan: Equatable, Sendable {
                 plan.keptLocalChanges = true
             default:
                 plan.remove.append(known.path)
-                if isContent(known.path) { plan.changedContent = true }
+                if known.role == "content" { plan.changedContent = true }
             }
         }
 
         // 3. The record, and the text a device reads for itself.
-        for file in manifest.files where !StoreBackup.travels(file.path) {
+        for file in manifest.files where !file.travels {
             let known = old[file.path]
             if file.path == TextMouthPaths.bookInfoFileName {
                 // The device's own record: listed as it was, never fetched.
@@ -231,7 +230,7 @@ extension StoreFetch {
         // landed, or a book of a library restored from a backup, which knows no version of its books and is asked
         // about every one. Nothing is read, since reading a manifest can download it.
         if pointer.manifest == manifestName { return StoreUpdateOutcome(contentPath: nil) }
-        let manifest = try await readManifest(named: manifestName, of: pointer.bookID)
+        let manifest = try await readManifest(named: manifestName, of: pointer.bookID, in: package)
         var outcome = StoreUpdateOutcome(contentPath: manifest.contentPath)
         // Only a bare placeholder has no earlier paths to reconcile.
         // A stopped first fetch can have installed its first file before
@@ -282,9 +281,7 @@ extension StoreFetch {
             let destination = package.appendingPathComponent(item.file.path)
             try Self.moveIn(item.url, to: item.file.path, in: package)
             following.files.removeAll { $0.path == item.file.path }
-            following.files.append(StorePointer.File(
-                path: item.file.path, sha256: item.file.sha256, size: item.file.size, modified: Self.modified(destination), onThisDevice: true
-            ))
+            following.files.append(item.file.pointerEntry(here: true, modified: Self.modified(destination)))
             try Self.write(following, in: package)
         }
         // Then the dropped ones go, and the pointer names the new version last.
@@ -294,10 +291,7 @@ extension StoreFetch {
             try FileManager.default.removeItem(at: package.appendingPathComponent(path))
         }
         let here = (plan.present + plan.fetch).map { file in
-            StorePointer.File(
-                path: file.path, sha256: file.sha256, size: file.size,
-                modified: Self.modified(package.appendingPathComponent(file.path)), onThisDevice: true
-            )
+            file.pointerEntry(here: true, modified: Self.modified(package.appendingPathComponent(file.path)))
         }
         pointer.manifest = manifestName
         pointer.uploaded = manifestName
