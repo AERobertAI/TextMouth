@@ -26,6 +26,8 @@ struct PhoneSleepTimerSheet: View {
     @AccessibilityFocusState private var focus: PhoneSleepTimerChoice?
     /// The button VoiceOver lands on as the sheet opens: the last timer used. Fixed at the opening.
     private let openingFocus: PhoneSleepTimerChoice
+    /// Whether the list shows that button, so that VoiceOver is asked for it only then.
+    @State private var openingRow = VoiceOverLandingRow()
     /// Closes the sheet.
     @Environment(\.dismiss) private var dismiss
 
@@ -63,7 +65,7 @@ struct PhoneSleepTimerSheet: View {
                 // The list makes only the rows on screen, so the opening row is scrolled into being before VoiceOver
                 // is to land on it.
                 .onAppear { proxy.scrollTo(openingFocus) }
-                .voiceOverLands(on: openingFocus, $focus) { proxy.scrollTo(openingFocus) }
+                .voiceOverLands(on: openingFocus, $focus, row: openingRow) { proxy.scrollTo(openingFocus) }
             }
             .navigationTitle(PhoneSleepTimerVocabulary.title)
             .navigationBarTitleDisplayMode(.inline)
@@ -157,7 +159,7 @@ struct PhoneSleepTimerSheet: View {
         PhoneActionButton(title: title) { set(choice) }
             .accessibilityLabel(PhoneSleepTimerModel.label(of: choice, customMinutes: customMinutes))
             .accessibilityFocused($focus, equals: choice)
-            .modifier(InitialVoiceOverFocusModifier(isTarget: choice == openingFocus))
+            .voiceOverLandingRow(openingRow, isTarget: choice == openingFocus)
             .id(choice)
     }
 

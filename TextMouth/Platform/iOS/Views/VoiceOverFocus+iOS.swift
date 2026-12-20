@@ -368,22 +368,64 @@ extension View {
     /// (`accessibilityDefaultFocus` is not used: in round 1 of B104's focus bench it never brought VoiceOver to the
     /// control, 0 of 18 on iOS 27.2, and made SwiftUI post a screen change that names the whole sheet.)
     ///
-    /// `reveal` scrolls the control into being, for a list that makes only the rows on screen: a control that isn't
-    /// made can't be asked for. It runs again as VoiceOver is asked, a turn before the state is set, so that the list
-    /// has laid the row out by then. Unverified: that one turn is enough.
+    /// A row below the screen can't be landed on: a request for one names the right element and moves nothing (the
+    /// iPhone's Headings, 0 of 40, its row's top at 1,011 points on a screen 874 high; run 50554240135). So when
+    /// VoiceOver is to be asked, `reveal` scrolls the list to the row, and the one request is made only once `row`
+    /// says that the list shows it, which the row reports itself (`voiceOverLandingRow(_:isTarget:)`). A scroll that
+    /// came before the list had laid out its rows does nothing, so this one is asked for as late as the request.
     func voiceOverLands<Value: Hashable>(
         on value: Value?,
         _ focus: AccessibilityFocusState<Value?>.Binding,
-        reveal: @escaping @MainActor () -> Void = {}
+        row: VoiceOverLandingRow,
+        reveal: @escaping @MainActor () -> Void
     ) -> some View {
         background(VoiceOverArrivalRunner(asItBegins: true) {
             guard let value else { return }
             let control = VoiceOverLanding.Target.state(focus, value, marked: voiceOverFocusID)
-            let revealed = VoiceOverLanding.Target(holds: control.holds) {
+            let shown = VoiceOverLanding.Target(holds: control.holds) {
                 reveal()
-                control.ask()
+                row.whenShown(control.ask)
             }
-            VoiceOverLanding.shared.arrive(at: revealed, asASheetOpens: true)
+            VoiceOverLanding.shared.arrive(at: shown, asASheetOpens: true)
         }.accessibilityHidden(true))
+    }
+
+    /// Marks the row that VoiceOver lands on as its sheet opens (`voiceOverFocusID`), and tells `row` when the list
+    /// shows it and when it doesn't: a list makes a row as it comes onto the screen and takes it away as it leaves.
+    @ViewBuilder
+    func voiceOverLandingRow(_ row: VoiceOverLandingRow, isTarget: Bool) -> some View {
+        if isTarget {
+            modifier(InitialVoiceOverFocusModifier(isTarget: true))
+                .onAppear { row.isShown = true }
+                .onDisappear { row.isShown = false }
+        } else {
+            self
+        }
+    }
+}
+
+/// Whether a list shows the row that VoiceOver is to land on, and what waits for it to: the one request for the row,
+/// held back while the row is below the screen (`voiceOverLands(on:_:row:reveal:)`). A sheet keeps one in a `@State`.
+@MainActor
+final class VoiceOverLandingRow {
+    /// What waits for the row to be shown; only the latest.
+    private var waiting: (@MainActor () -> Void)?
+
+    /// Whether the list shows the row. What waited runs as it comes.
+    var isShown = false {
+        didSet {
+            guard isShown, let due = waiting else { return }
+            waiting = nil
+            due()
+        }
+    }
+
+    /// Runs `work` now if the row is shown, else once when it is; never, if it never is.
+    func whenShown(_ work: @escaping @MainActor () -> Void) {
+        if isShown {
+            work()
+        } else {
+            waiting = work
+        }
     }
 }

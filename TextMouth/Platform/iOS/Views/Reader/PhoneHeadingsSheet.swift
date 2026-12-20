@@ -25,6 +25,8 @@ struct PhoneHeadingsSheet: View {
     /// The row VoiceOver lands on as the sheet opens: the current heading's, else the first. Fixed at the opening, so
     /// that the book playing on into another heading moves nothing.
     private let openingFocus: Focus?
+    /// Whether the list shows that row, so that VoiceOver is asked for it only then.
+    @State private var openingRow = VoiceOverLandingRow()
     /// The list of choices open over the sheet, if any.
     @State private var choosing: Choosing?
     /// Where VoiceOver's focus is asked to go.
@@ -78,7 +80,7 @@ struct PhoneHeadingsSheet: View {
                 // The list makes only the rows on screen, so the opening row is scrolled into being before VoiceOver
                 // is to land on it.
                 .onAppear { reveal(openingFocus, with: proxy) }
-                .voiceOverLands(on: openingFocus, $focus) { reveal(openingFocus, with: proxy) }
+                .voiceOverLands(on: openingFocus, $focus, row: openingRow) { reveal(openingFocus, with: proxy) }
             }
             .navigationTitle(PhoneHeadingsVocabulary.title)
             .navigationBarTitleDisplayMode(.inline)
@@ -205,13 +207,11 @@ struct PhoneHeadingsSheet: View {
         .accessibilityHint(PhoneHeadingsVocabulary.rowHint)
         .accessibilityAddTraits(row.isCurrent ? .isSelected : [])
         .accessibilityAction(named: row.toggleSkipActionName) { toggleSkip(row.heading) }
-        // On the button itself, inside the context menu: bound outside it, the state named an element that wraps the
-        // button, and a request for the row moved VoiceOver nowhere (B104's focus bench: 0 of 27 openings).
-        .accessibilityFocused($focus, equals: .heading(row.id))
-        .modifier(InitialVoiceOverFocusModifier(isTarget: Focus.heading(row.id) == openingFocus))
         .contextMenu {
             Button(row.toggleSkipActionName) { toggleSkip(row.heading) }
         }
+        .accessibilityFocused($focus, equals: .heading(row.id))
+        .voiceOverLandingRow(openingRow, isTarget: Focus.heading(row.id) == openingFocus)
     }
 
     // MARK: What the rows do
