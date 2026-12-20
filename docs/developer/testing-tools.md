@@ -145,6 +145,8 @@ The checks on added lines compare against `main` unless you set `LINT_BASE=REF` 
     Run it before asking for a train so you can fix the reported lines without waiting for the hosted tests.
     Both `make check` and the merge script run it too.
   - `trap-lint.py`, which flags test lines that can crash the test host (a `try!`, a force unwrap, a literal subscript, a `.wait()`), play sound, record, or touch the real library.
+    Its `async-blocking-wait` rule, an error, also reads the iPhone's unit tests: an `async` test that waits by blocking, itself or in a helper of its file, holds the main actor that should do the work.
+    Use `await waitForMainQueueTurnAsync()` or `await fulfillment(of:timeout:)` there.
   - `ui-loop-lint.py`, which flags a line the branch adds to the interface tests (`TextMouthiOSUITests`) that searches with `for _ in … where`, a loop that goes on querying the app after its condition holds.
     Use `TextMouthUITestCase.repeatUntil` instead ([Scrolling to a run of rows](testing-iphone-shared.md#scrolling-to-a-run-of-rows)).
     It reports its findings, and takes `lint-ok`, `--all`, `--counts` and `--rule`, as `trap-lint.py` does (below).

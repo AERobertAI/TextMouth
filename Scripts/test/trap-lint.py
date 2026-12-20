@@ -166,6 +166,51 @@ def enclosing_functions(lines, index):
     return found
 
 
+# A wait that blocks its thread until the main queue, or an expectation, has had its turn. An awaited helper of the same
+# name doesn't.
+BLOCKING_WAIT = re.compile(
+    r"(?<!await )(?<!func )(?<![\w.])"
+    r"(?:(?:waitForMainQueueTurn|drainMainQueue|waitForExpectations)\s*\(|wait\s*\(\s*for:)")
+
+
+def is_async(lines, start, end):
+    """Whether the function declared on line `start`, with its body closed on
+    line `end`, is `async`. The word stands after the parameters; among them
+    it belongs to a closure's type."""
+    if "(" not in lines[start]:
+        return False
+    _, close = call_span(lines, start, lines[start].index("("))
+    if close is None:
+        return False
+    signature = "\n".join([lines[close[0]][close[1] + 1:]] + lines[close[0] + 1:end + 1]).split("{", 1)[0]
+    return re.search(r"\basync\b", signature) is not None
+
+
+def blocking_helpers(lines):
+    """The file's own functions that aren't `async` and hold a BLOCKING_WAIT,
+    by name."""
+    names = set()
+    for index, line in enumerate(lines):
+        if BLOCKING_WAIT.search(line):
+            scopes = enclosing_functions(lines, index)
+            named = re.search(r"\bfunc\s+(\w+)", lines[scopes[0][0]]) if scopes else None
+            if named and not is_async(lines, *scopes[0]):
+                names.add(named.group(1))
+    return names
+
+
+def blocks_no_async_function(lines, index):
+    """Excuses line `index` unless it stands in an `async` function and waits
+    there by blocking, itself or through a helper of the same file."""
+    scopes = enclosing_functions(lines, index)
+    if not scopes or not is_async(lines, *scopes[0]):
+        return True
+    if BLOCKING_WAIT.search(lines[index]):
+        return False
+    calls = set(re.findall(r"(?<!await )(?<!func )(?<![\w.])(\w+)\s*\(", lines[index]))
+    return not calls & blocking_helpers(lines)
+
+
 def call_span(lines, index, start):
     """The call whose `(` is the first at or after column `start` of line
     `index`: its text up to the `)` that closes it, across lines, and where
@@ -556,6 +601,13 @@ RULES = [
          "SilentTestWindow, as hostOffscreen's and withHostedView's windows are",
          unless=window_plays_no_alert),
 
+    # Two such waits cost a whole iPhone train each on December 20, 2026: the wait holds the main actor, so the
+    # main queue's work it waits for never runs, and the test fails after the wait's limit.
+    Rule("async-blocking-wait", ERROR, r"(?<!func )(?<![\w.])\w+\s*\(",
+         "this blocks the main actor in an async test, itself or in the helper it calls, so what it waits for "
+         "can't run there; use await waitForMainQueueTurnAsync() or await fulfillment(of:timeout:)",
+         unless=blocks_no_async_function),
+
     # ---- REVIEW: suspect; a person decides -------------------------------
     Rule("literal-subscript", REVIEW, r"[\w\)\]]\[\d+\]",
          "a literal subscript traps when out of range; check the count first "
@@ -781,6 +833,14 @@ SELFTEST_CASES = [
     ("fulfill-without-guard", "ready.fulfill()", "let e = expectation(description: \"x\")\ne.expectedFulfillmentCount = 2\ne.fulfill()"),
     ("main-sync", "DispatchQueue.main.sync { work() }", "DispatchQueue.main.async { work() }"),
     ("blocking-wait", "group.wait()", "group.wait(timeout: .now() + 1)"),
+    ("async-blocking-wait", "func testA() async throws {\n    waitForMainQueueTurn()\n}",
+     "func testA() throws {\n    waitForMainQueueTurn()\n}"),
+    ("async-blocking-wait", "func testA(\n    _ done: () -> Void\n) async {\n    wait(for: [ready], timeout: 5)\n}",
+     "func testA(_ work: () async -> Void) {\n    wait(for: [ready], timeout: 5)\n}"),
+    ("async-blocking-wait", "func add() {\n    waitForMainQueueTurn()\n}\nfunc testA() async {\n    add()\n}",
+     "func add() async {\n    await waitForMainQueueTurnAsync()\n}\nfunc testA() async {\n    await add()\n}"),
+    ("async-blocking-wait", "func testA() async {\n    drainMainQueue()\n}",
+     "func testA() async {\n    await drainMainQueue()\n    await waitForMainQueueTurnAsync()\n}"),
     ("real-sound", "NSSound.beep()", 'let n = FakeNSSound()'),
     ("real-sound", "let p = AVAudioPlayer(contentsOf: url)", "let p = FakeAVAudioPlayer()"),
     ("real-sound", "let p = AVPlayer(url: u)", "let p = AVPlayerItem(url: u)"),
