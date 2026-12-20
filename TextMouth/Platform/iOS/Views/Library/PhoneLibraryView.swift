@@ -1153,9 +1153,11 @@ struct PhoneLibraryView: View {
             default: break
             }
         }
-        if action == .folderOrFeedSettings, bar == nil, isFolderScreen, keyboardRow == nil,
-           let target = rows.settingsTarget() {
-            return { openSettings(target, from: .settings) }
+        // The Mac command always addresses the folder on screen. A row
+        // under VoiceOver can be an unrelated child folder, even in search.
+        if action == .folderOrFeedSettings {
+            guard bar == nil else { return nil }
+            return { openSettings(rows.settingsTarget(), from: focus ?? .settings) }
         }
         guard let id = keyboardRow else { return nil }
         if action == .openSelectedBook, rows.contains(id) {
@@ -1168,7 +1170,7 @@ struct PhoneLibraryView: View {
             }
         }
         guard let row = rows.sections.lazy.flatMap({ $0.rows }).first(where: { $0.id == id }),
-              let choice = PhoneShortcuts.rowActions[action],
+              let choice = PhoneShortcuts.rowChoice(action, on: id, feedInFolder: { LibraryFeedFolders.shared.feedID(inFolder: $0) }),
               PhoneLibraryOffer.actions(on: row, editing: bar != nil).contains(where: { $0.action == choice }) else { return nil }
         return {
             performing(on: row) { command in

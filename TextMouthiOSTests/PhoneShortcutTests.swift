@@ -61,6 +61,20 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertEqual(taking, [.recordingPauseOrResume, .recordingStop])
     }
 
+    /// Folder Settings addresses the open folder even while reading a
+    /// child row. A feed book can be moved from either of its two screens.
+    func testShownFolderAndReaderMenu() {
+        XCTAssertTrue(PhoneShortcuts.library.contains(.folderOrFeedSettings))
+        XCTAssertNil(PhoneShortcuts.rowActions[.folderOrFeedSettings])
+        let id = UUID()
+        XCTAssertEqual(PhoneShortcuts.rowChoice(.showBookInfo, on: .folder(id)) { _ in nil }, .spokenInfo(.full))
+        XCTAssertEqual(PhoneShortcuts.rowChoice(.showBookInfo, on: .folder(id)) { _ in id }, .folderSettings)
+        XCTAssertEqual(PhoneShortcuts.rowChoice(.showBookInfo, on: .feed(id)) { _ in nil }, .feed(.feedInfo))
+        XCTAssertEqual(PhoneShortcuts.bookCommands[.moveToLibrary], .moveToLibrary)
+        XCTAssertTrue(PhoneShortcuts.reader.contains(.moveToLibrary))
+        XCTAssertTrue(PhoneShortcuts.library.contains(.moveToLibrary))
+    }
+
     /// Keep the reader's sheets on their own controls and the Library's
     /// selection commands on the row's rotor. Never dispatch through both.
     func testScreensAndControls() {

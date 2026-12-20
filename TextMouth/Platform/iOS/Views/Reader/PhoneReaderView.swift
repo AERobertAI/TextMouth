@@ -505,11 +505,18 @@ struct PhoneReaderView: View {
             return { reader.releaseMediaControls() }
         case .moveBetweenContentAndControls:
             return { moveBetweenContentAndControls(reader) }
-        case .goToSpokenPassage, .reloadFromWeb:
-            let choice: PhoneBookActionCommand = command == .goToSpokenPassage ? .goToSpokenPassage : .reloadFromWeb
+        default:
+            guard let choice = PhoneShortcuts.bookCommands[command] else {
+                return PhoneShortcuts.commonHandler(command, library: session.library)
+            }
             guard choice.isOffered(for: reader.book) else { return nil }
-            return { Task { await Self.perform(choice, in: reader, model: model) } }
-        default: return PhoneShortcuts.commonHandler(command, library: session.library)
+            return {
+                Task { @MainActor in
+                    guard readerShortcuts.available(), session.reader === reader,
+                          choice.isOffered(for: reader.book) else { return }
+                    await Self.perform(choice, in: reader, model: model)
+                }
+            }
         }
     }
 

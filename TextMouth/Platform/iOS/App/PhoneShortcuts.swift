@@ -269,9 +269,14 @@ extension PhoneShortcuts {
         .previousInFolder: .previousInFolder, .nextInFolder: .nextInFolder,
         .previousInReadingList: .previousInReadingList, .nextInReadingList: .nextInReadingList
     ]
+    /// Reader menu commands that have no sheet button in the grid.
+    static let bookCommands: [ShortcutAction: PhoneBookActionCommand] = [
+        .moveToLibrary: .moveToLibrary, .goToSpokenPassage: .goToSpokenPassage, .reloadFromWeb: .reloadFromWeb
+    ]
+
     /// Shared commands that work both over the Library and in a book.
     static let common: Set<ShortcutAction> = [
-        .speakImportProgress, .speakDownloadProgress, .syncNow, .togglePlayback, .reloadFromWeb
+        .speakImportProgress, .speakDownloadProgress, .syncNow, .togglePlayback
     ]
 
     /// Use the visible import card's summary while copying precedes import.
@@ -296,11 +301,11 @@ extension PhoneShortcuts {
         }
     }
 
-    static let reader = Set(controls.keys).union(common).union([
+    static let reader = Set(controls.keys).union(bookCommands.keys).union(common).union([
         .releaseMediaControls, .moveBetweenContentAndControls,
         .increaseSpeed, .decreaseSpeed, .nextHeading, .previousHeading, .nextBookmark, .previousBookmark,
         .cycleForwardNavigationUnit, .cycleBackwardNavigationUnit, .whereAmIFull,
-        .restartSleepTimer, .copyReadingPosition, .speakInfo, .speakFullInfo, .goToLibrary, .goToSpokenPassage
+        .restartSleepTimer, .copyReadingPosition, .speakInfo, .speakFullInfo, .goToLibrary
     ])
     static let editor = Set(PhoneAudioEditorButtons.commandLists.flatMap(\.actions))
     static let recording: Set<ShortcutAction> = Set(ShortcutAction.allCases.filter { $0.defaultScope == .recording })
@@ -312,12 +317,24 @@ extension PhoneShortcuts {
         .showBookInfo: .bookInfo, .speakInfo: .spokenInfo(.brief), .speakFullInfo: .spokenInfo(.full),
         .moveBookUp: .moveUp, .moveBookDown: .moveDown, .removeFromLibrary: .remove,
         .moveToFolder: .moveToFolder, .moveToLibrary: .feedItem(.moveToLibrary), .reloadFromWeb: .reloadFromWeb,
-        .addToReadingList: .addToReadingList, .removeFromReadingList: .removeFromReadingList,
-        .folderOrFeedSettings: .folderSettings
+        .addToReadingList: .addToReadingList, .removeFromReadingList: .removeFromReadingList
     ]
+    /// Command-I follows the Mac's row policy. A feed folder opens
+    /// Feed Info, and rows without an information sheet speak in full.
+    static func rowChoice(_ action: ShortcutAction, on id: PhoneRowID, feedInFolder: (UUID) -> UUID?) -> PhoneLibraryOffer.Action? {
+        guard action == .showBookInfo else { return rowActions[action] }
+        switch id {
+        case .feed: return .feed(.feedInfo)
+        case .folder(let folder): return feedInFolder(folder) == nil ? .spokenInfo(.full) : .folderSettings
+        case .feedItem: return .spokenInfo(.full)
+        case .note: return nil
+        case .book: return .bookInfo
+        }
+    }
+
     static let imports: Set<ShortcutAction> = [.openBook, .importDAISYFolder, .newRecording, .newFromText, .addFeed, .addFromURL]
     static let library = Set(rowActions.keys).union(common).union(imports).union(ShortcutAction.goToViewActions).union([
-        .openSelectedBook,
+        .openSelectedBook, .folderOrFeedSettings,
         .toggleEditMode, .goBack, .goForward, .navigateUpLevel, .newFolder, .selectAll, .searchLibrary
     ])
 }
