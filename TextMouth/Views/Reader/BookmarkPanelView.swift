@@ -792,7 +792,7 @@ extension ListRotor {
     static func bookmarks<Row>(
         _ rows: [Row], id: @escaping (Row) -> ID, label: @escaping (Row) -> String, proxy: ScrollViewProxy? = nil
     ) -> Self {
-        Self(name: BookmarkPanelView.title, proxy: proxy) {
+        Self(name: BookmarkPanelView.title, prepare: { proxy?.scrollTo($0) }) {
             rows.map { ListRotorEntry(label: label($0), id: id($0)) }
         }
     }

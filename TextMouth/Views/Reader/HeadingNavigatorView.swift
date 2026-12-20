@@ -9,7 +9,7 @@ extension ListRotor {
     static func headings<Row>(
         _ rows: [Row], heading: KeyPath<Row, Heading>, target: @escaping (String) -> ID, proxy: ScrollViewProxy? = nil
     ) -> Self {
-        Self(name: HeadingNavigatorView.levelsRotorName, proxy: proxy) {
+        Self(name: HeadingNavigatorView.levelsRotorName, prepare: { proxy?.scrollTo($0) }) {
             rows.map { row in
                 let item = row[keyPath: heading]
                 return ListRotorEntry(

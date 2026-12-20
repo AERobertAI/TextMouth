@@ -264,7 +264,7 @@ extension ListRotor where ID == String {
     /// A result's context and location, including the exact transcript
     /// time. The text result's button adds the chosen position.
     static func searchResults(_ results: [BookSearchResult], proxy: ScrollViewProxy? = nil) -> Self {
-        Self(name: BookSearchWording.resultsRotor, proxy: proxy) {
+        Self(name: BookSearchWording.resultsRotor, prepare: { proxy?.scrollTo($0) }) {
             results.map { ListRotorEntry(label: $0.timedLabel ?? $0.contextAndLocation, id: $0.id) }
         }
     }

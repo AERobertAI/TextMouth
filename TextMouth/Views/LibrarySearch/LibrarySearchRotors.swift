@@ -11,7 +11,7 @@ struct ListRotorEntry<ID: Hashable>: Identifiable, Equatable {
 /// traversal or formatting when the list is drawn.
 struct ListRotor<ID: Hashable>: ViewModifier {
     let name: String
-    var proxy: ScrollViewProxy? = nil
+    var prepare: (ID) -> Void = { _ in }
     let entries: () -> [ListRotorEntry<ID>]
 
     /// SwiftUI matches the ForEach or explicit .id. The iPhone lists also
@@ -20,7 +20,7 @@ struct ListRotor<ID: Hashable>: ViewModifier {
         content.accessibilityRotor(name) {
             ForEach(entries()) { entry in
                 AccessibilityRotorEntry(entry.label, id: entry.id) {
-                    proxy?.scrollTo(entry.id)
+                    prepare(entry.id)
                 }
             }
         }
@@ -30,32 +30,15 @@ struct ListRotor<ID: Hashable>: ViewModifier {
 /// The Library's two independent rotors. Asking for Folders must never
 /// walk the books, including in a Library split into letter sections.
 struct LibraryRotors<ID: Hashable>: ViewModifier {
-    var proxy: ScrollViewProxy? = nil
+    var prepare: (ID) -> Void = { _ in }
     let books: () -> [ListRotorEntry<ID>]
     let folders: () -> [ListRotorEntry<ID>]
 
     /// Each rotor reads its own entries only inside SwiftUI's builder.
     func body(content: Content) -> some View {
         content
-            .modifier(ListRotor(name: LibraryListWording.booksRotor, proxy: proxy, entries: books))
-            .modifier(ListRotor(name: LibraryListWording.foldersHeader, proxy: proxy, entries: folders))
-    }
-
-    /// Use the phone's displayed title and order, including downloaded
-    /// books inside a feed. An undownloaded episode has no book button.
-    static func phone(
-        _ rows: PhoneLibraryRows, target: @escaping (PhoneRowID) -> ID, proxy: ScrollViewProxy? = nil
-    ) -> Self {
-        Self(proxy: proxy, books: {
-            rows.sections.flatMap { section in
-                section.rows.compactMap { row -> ListRotorEntry<ID>? in
-                    guard row.kind == .book else { return nil }
-                    return ListRotorEntry(label: row.title, id: target(row.id))
-                }
-            }
-        }, folders: {
-            rows.folderRotorEntries().map { ListRotorEntry(label: $0.label, id: target($0.id)) }
-        })
+            .modifier(ListRotor(name: LibraryListWording.booksRotor, prepare: prepare, entries: books))
+            .modifier(ListRotor(name: LibraryListWording.foldersHeader, prepare: prepare, entries: folders))
     }
 }
 

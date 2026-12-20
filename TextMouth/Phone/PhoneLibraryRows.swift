@@ -835,3 +835,22 @@ final class PhoneLibraryRows: ObservableObject {
         ).summaryAccessibilityLabel
     }
 }
+
+extension LibraryRotors {
+    /// Use the phone's displayed title and order, including downloaded
+    /// books inside a feed. An undownloaded episode has no book button.
+    static func phone(
+        _ rows: PhoneLibraryRows, target: @escaping (PhoneRowID) -> ID, prepare: @escaping (ID) -> Void = { _ in }
+    ) -> Self {
+        Self(prepare: prepare, books: {
+            rows.sections.flatMap { section in
+                section.rows.compactMap { row -> ListRotorEntry<ID>? in
+                    guard row.kind == .book else { return nil }
+                    return ListRotorEntry(label: row.title, id: target(row.id))
+                }
+            }
+        }, folders: {
+            rows.folderRotorEntries().map { ListRotorEntry(label: $0.label, id: target($0.id)) }
+        })
+    }
+}

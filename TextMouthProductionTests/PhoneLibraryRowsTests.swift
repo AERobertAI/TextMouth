@@ -355,6 +355,24 @@ final class PhoneLibraryRowsTests: XCTestCase {
         XCTAssertEqual(rows.sections.first?.rows.first?.label, "No books match.")
     }
 
+    /// XCUIVoiceOverService cannot turn a rotor. Alongside the entry
+    /// tests, catch a detached modifier or a list missing its scroll ID.
+    func testPhoneRotorsAreAttachedToTheListsWithTheirScrollTargets() throws {
+        let views = AppSourceFile.folder.appendingPathComponent("Platform/iOS/Views")
+        let lists = [
+            ("Library/PhoneLibraryView", "LibraryRotors.phone(rows", ".id(PhoneLibraryFocus.row(row.id))", "proxy.scrollTo"),
+            ("Reader/PhoneHeadingsSheet", "ListRotor.headings(rows", ".id(Focus.heading(row.id))", "proxy: proxy"),
+            ("Reader/PhoneBookmarksSheet", "ListRotor.bookmarks(model.rows", ".id(Focus.bookmark(row.id))", "proxy: proxy"),
+            ("Reader/PhoneSearchSheet", "ListRotor.searchResults(model.results", "ForEach(model.results)", "proxy: proxy"),
+        ]
+        for (path, modifier, target, scroll) in lists {
+            let source = try String(contentsOf: views.appendingPathComponent(path + ".swift"), encoding: .utf8)
+            XCTAssertTrue(source.contains(target), "\(path) lost its destination")
+            let line = source.split(separator: "\n").first { $0.contains(".modifier(" + modifier) }
+            XCTAssertTrue(line?.contains(scroll) == true, "\(path) lost its rotor or scroll proxy")
+        }
+    }
+
     /// Turning Folders must not build Books. The list can change between
     /// turns, even in Edit Mode, and a note is never a destination.
     func testRotorsDeferWorkAndFollowSearchEditAndViewChanges() {
@@ -364,16 +382,20 @@ final class PhoneLibraryRowsTests: XCTestCase {
         let library = PhoneLibraryFixture.model(books: [inside, outside], folders: [folder])
         let rows = PhoneLibraryFixture.rows(of: library)
         var requested: [PhoneRowID] = []
+        var scrolled: [PhoneRowID] = []
         let rotors = LibraryRotors.phone(rows, target: { id in
             requested.append(id)
             return id
-        })
+        }, prepare: { scrolled.append($0) })
         XCTAssertTrue(requested.isEmpty)
         let shown = LibraryFeedFolders.following(library.feeds).folderRows([folder], at: rows.location)
         XCTAssertEqual(shown.shown, [folder])
         XCTAssertTrue(shown.rotorEntries.isEmpty, "Listing folders must not also build the rotor")
         XCTAssertEqual(rotors.folders().map(\.id), [.folder(folder.id)])
         XCTAssertEqual(requested, [.folder(folder.id)])
+        XCTAssertTrue(scrolled.isEmpty)
+        if let target = rotors.folders().first { rotors.prepare(target.id) }
+        XCTAssertEqual(scrolled, [.folder(folder.id)])
         XCTAssertEqual(rotors.books().map(\.id), [.book(outside.id)])
 
         rows.toggleEditing(selecting: outside.id)
