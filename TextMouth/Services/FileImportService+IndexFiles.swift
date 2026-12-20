@@ -42,6 +42,11 @@ extension FileImportService {
     /// What to do with the file chosen at `url`; `onPhone` says the file is
     /// the only one of its book the app can read.
     static func indexFileAction(for url: URL, onPhone: Bool) -> IndexFileAction {
+        // A BARD index chosen by itself cannot bring its BRF volumes.
+        // Folder imports and package files found inside them stay on their usual route.
+        if onPhone, BardBraillePackage.isPackageName(url.lastPathComponent), !FolderContents.isFolder(url) {
+            return .refuseChooseTheFolder
+        }
         // The name alone turns away almost every file, without opening it.
         guard PublicationIndexFile.hasIndexFileName(url), !FolderContents.isFolder(url) else { return .importAsFile }
         if onPhone {

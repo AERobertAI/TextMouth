@@ -3688,13 +3688,14 @@ enum FileImportService {
         if let daisy = UTType("com.textmouth.daisy-book") {
             types.append(daisy)
         }
-        // NLS BARD braille books (FMT56): a .bopf package file, which macOS
-        // declares no type for; the app imports one in Info.plist. The
-        // iPhone's picker copies only the file picked, so a .bopf chosen alone
-        // would arrive without its volumes: it offers the ZIP a BARD download
-        // is, and a folder is chosen with Import Folder.
-        #if os(macOS)
+        // A BARD index alone gets the same folder advice as an EPUB index.
         types.append(UTType(importedAs: "com.textmouth.bopf-package", conformingTo: .xml))
+        #if os(iOS)
+        // Offer corrections alongside WavPack, and explicitly declare both
+        // playlist types for providers that cannot infer them by extension.
+        types.append(UTType(importedAs: "com.textmouth.wavpack-correction", conformingTo: .data))
+        types.append(UTType(importedAs: "com.textmouth.pls-playlist", conformingTo: .plainText))
+        types.append(UTType(importedAs: "com.textmouth.xspf-playlist", conformingTo: .xml))
         #endif
         types.append(.zip)
         types.append(contentsOf: [UTType("public.text")].compactMap { $0 })

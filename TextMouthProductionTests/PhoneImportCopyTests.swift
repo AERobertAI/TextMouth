@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
@@ -478,4 +479,47 @@ extension PhoneImportCopyTests {
         XCTAssertNotEqual(companion, alone)
         #endif
     }
+}
+
+extension PhoneImportCopyTests {
+    /// The same scratch copies reach importChosenFile from the picker and
+    /// Open In. Keep a standalone web page readable even when named index.
+    func testLonePackageIndexesExplainImportFolderButOrdinaryHTMLStillOpens() throws {
+        let sandbox = try makeSandboxDirectory("PhoneIndexes")
+        let files = [
+            ("Book.bopf", "<package/>"),
+            ("package.opf", "<package xmlns=\"http://www.idpf.org/2007/opf\"><manifest/></package>"),
+            ("index.html", "<html><head><link rel=publication href=package.opf></head></html>")
+        ]
+        let sources = try files.map { name, contents in
+            let url = sandbox.appendingPathComponent(name)
+            try Data(contents.utf8).write(to: url)
+            return url
+        }
+        let copies = try scratchCopies(sources, in: sandbox)
+        XCTAssertEqual(copies.count, files.count)
+        for file in copies {
+            XCTAssertEqual(FileImportService.indexFileAction(for: file, onPhone: true), .refuseChooseTheFolder)
+            #if os(iOS)
+            XCTAssertThrowsError(try FileImportService.importChosenFile(from: file, toFolder: "", observer: nil)) {
+                XCTAssertTrue($0.localizedDescription.contains("Import Folder…"), $0.localizedDescription)
+            }
+            #endif
+        }
+        let index = try XCTUnwrap(copies.last)
+        try Data("<html><body>Reading hours</body></html>".utf8).write(to: index)
+        XCTAssertEqual(FileImportService.indexFileAction(for: index, onPhone: true), .importAsFile)
+    }
+
+    #if os(iOS)
+    /// The Files picker asks for the types the iPhone registers for Open In.
+    func testPickerOffersCompanionsAndLists() {
+        let offered = Set(FileImportService.supportedTypes.map(\.identifier))
+        for identifier in ["com.textmouth.bopf-package", "com.textmouth.wavpack-correction",
+                           "com.textmouth.pls-playlist", "com.textmouth.xspf-playlist",
+                           "com.textmouth.cue-sheet", "com.textmouth.opf-package", "public.html", "public.m3u-playlist"] {
+            XCTAssertTrue(offered.contains(identifier), identifier)
+        }
+    }
+    #endif
 }
