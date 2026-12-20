@@ -176,6 +176,20 @@ final class PreferenceStoreTests: XCTestCase {
         XCTAssertEqual(heard, ["removed", "added"])
     }
 
+    /// The phone switch and both keys moved from the old feed settings
+    /// must reach the transfer and feed observers even without KVO.
+    func testCellularAndFeedMigrationUseDirectDelivery() throws {
+        let store = try silentStore().silent
+        let keys = [PhoneDefaults.downloadsFeedsOnCellularKey, FeedSettings.newestCountPreference.key, FeedSettings.itemsPreference.key]
+        var heard: [String] = []
+        let observer = PreferenceObserver(keys: keys, in: store) { heard.append($0) }
+        defer { withExtendedLifetime(observer) {} }
+
+        PhoneDefaults.setDownloadsFeedsOnCellular(true, in: store)
+        FeedSettings.moveToItemPolicyIfNeeded(in: store)
+        XCTAssertEqual(heard, keys)
+    }
+
     /// A change made on the main thread reaches the handler before the write
     /// returns, naming its key. Writing the same value again, and changing a
     /// key nobody observes, report nothing; removing a value is a change.

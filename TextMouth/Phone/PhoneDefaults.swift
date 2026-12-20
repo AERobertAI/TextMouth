@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 import TextMouthParsers
 
 /// What the iPhone fixes and never shows, and the phone's navigation defaults.
@@ -207,17 +208,18 @@ enum PhoneDefaults {
     /// The preference that holds whether a feed's episodes may download over
     /// cellular data (FR53, phase F3): Settings' switch under Feeds. It is
     /// this iPhone's own, never in config.json, which a Mac shares.
-    nonisolated static let downloadsFeedsOnCellularKey = "phoneDownloadsFeedsOnCellular"
+    nonisolated private static let cellular = StoredPreference.flag("phoneDownloadsFeedsOnCellular", default: false)
+    nonisolated static let downloadsFeedsOnCellularKey = cellular.key
 
     /// Whether episodes may download over cellular data: off until the
     /// listener turns it on (the user's answer of November 27), so a missing
     /// preference reads as off, and downloads wait for Wi-Fi.
     nonisolated static func downloadsFeedsOnCellular(in preferences: UserDefaults) -> Bool {
-        preferences.bool(forKey: downloadsFeedsOnCellularKey)
+        cellular.read(from: preferences)
     }
 
     /// Keeps whether episodes may download over cellular data.
     static func setDownloadsFeedsOnCellular(_ isOn: Bool, in preferences: UserDefaults) {
-        preferences.set(isOn, forKey: downloadsFeedsOnCellularKey)
+        cellular.write(isOn, to: preferences)
     }
 }
