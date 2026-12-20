@@ -94,7 +94,7 @@ extension PhoneRouteTests {
         library.library.folders = []
         XCTAssertNil(history.forwardID)
         library.library.folders = [BookFolder(name: first.name)]
-        XCTAssertNil(history.takeForward(original), "The same path can be a different folder")
+        XCTAssertNil(history.takeForward(original, from: 0), "The same path can be a different folder")
         XCTAssertNil(history.forwardID)
         library.library.folders = folders
         XCTAssertEqual(history.forwardID, first.id)
@@ -103,9 +103,10 @@ extension PhoneRouteTests {
         history.followStack(from: [.settings], to: [])
         var stack: [PhoneRoute] = []
         for route in path {
+            let step = history.index
             let target = history.forwardID
-            XCTAssertEqual(history.takeForward(target), route)
-            XCTAssertNil(history.takeForward(target), "A repeated press must not take two steps")
+            XCTAssertEqual(history.takeForward(target, from: step), route)
+            XCTAssertNil(history.takeForward(target, from: step), "A repeated press must not take two steps")
             history.followStack(from: stack, to: stack + [route])
             stack.append(route)
         }
@@ -123,5 +124,31 @@ extension PhoneRouteTests {
         XCTAssertNil(history.goForward())
         history.followStack(from: [.folder(path: "A")], to: [.folder(path: "C")])
         XCTAssertEqual(history.history, ["", "C"])
+    }
+}
+
+extension PhoneRouteTests {
+    /// A search result can push the same folder again. Each Back still
+    /// pops one screen, including after opening and closing a book.
+    @MainActor
+    func testRepeatedFolderVisitsHaveSeparateForwardSteps() {
+        let folder = BookFolder(name: "Shelf")
+        let library = PhoneLibraryFixture.model(books: [], folders: [folder])
+        let history = PhoneFolderHistory()
+        history.observeFolders(in: library)
+        let route = PhoneRoute.folder(path: folder.fullPath)
+        let twice = [route, route]
+        history.followStack(from: [], to: twice)
+        history.followStack(from: twice, to: twice + [.reader])
+        history.followStack(from: twice + [.reader], to: twice)
+        history.followStack(from: twice, to: [route])
+        XCTAssertEqual(history.index, 1)
+        history.followStack(from: [route], to: [])
+        XCTAssertEqual(history.takeForward(folder.id, from: 0), route)
+        history.followStack(from: [], to: [route])
+        XCTAssertNil(history.takeForward(folder.id, from: 0))
+        XCTAssertEqual(history.takeForward(folder.id, from: 1), route)
+        history.followStack(from: [route], to: twice)
+        XCTAssertFalse(history.canGoForward)
     }
 }

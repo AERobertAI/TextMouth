@@ -504,11 +504,12 @@ struct PhoneLibraryView: View {
     /// Always reserve the same icon width. A missing destination costs
     /// neither a VoiceOver stop nor a shift of the title or other buttons.
     private var forwardButton: some View {
+        let step = folderHistory.index
         let target = folderHistory.forwardID
         let offered = target != nil
         return Button {
             guard PhoneRoute.showsLibrary(at: rows.location.folderPath, on: model.path),
-                  let route = folderHistory.takeForward(target) else { return }
+                  let route = folderHistory.takeForward(target, from: step) else { return }
             searchFieldFocused = false
             // The stack change acknowledges goForward, keeping deeper visits.
             model.path.append(route)

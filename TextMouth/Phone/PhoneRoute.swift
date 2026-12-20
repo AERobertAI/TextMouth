@@ -83,8 +83,8 @@ final class PhoneFolderHistory: FolderNavigationHistory {
         }
         for route in new.dropFirst(shared) {
             guard case .folder(let path) = route else { continue }
-            let fresh = !isNavigating && path != currentPath
-            recordVisit(to: path)
+            let fresh = !isNavigating
+            recordVisit(to: path, pushedScreen: true)
             if fresh {
                 // Branching by hand also drops the old forward identities.
                 if index < visited.count { visited.removeSubrange(index...) }
@@ -102,8 +102,8 @@ final class PhoneFolderHistory: FolderNavigationHistory {
     }
 
     /// A stale button cannot take a second step or follow a replacement.
-    func takeForward(_ expected: UUID?) -> PhoneRoute? {
-        guard let expected, forwardID == expected, let path = goForward() else { return nil }
+    func takeForward(_ expected: UUID?, from step: Int) -> PhoneRoute? {
+        guard step == index, !isNavigating, let expected, forwardID == expected, let path = goForward() else { return nil }
         return .folder(path: path)
     }
 }
