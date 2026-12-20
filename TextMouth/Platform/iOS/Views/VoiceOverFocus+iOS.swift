@@ -215,17 +215,23 @@ final class VoiceOverLanding: NSObject {
         return .other(ObjectIdentifier(element))
     }
 
-    /// Follow UIKit's accessibility containers and view hierarchy to distinguish the bar title.
-    private static func isTitle(_ element: NSObject) -> Bool {
-        guard element.accessibilityTraits.contains(.header) else { return false }
+    /// Follow UIKit's accessibility containers to the first view. SwiftUI's elements need not
+    /// implement the getter, and a broken chain must not keep the main thread busy.
+    static func containingView(of element: NSObject) -> UIView? {
+        let container = #selector(getter: UIAccessibilityElement.accessibilityContainer)
         var node: NSObject? = element
         for _ in 0..<64 {
-            guard let current = node else { break }
-            if current is UINavigationBar { return true }
-            if let view = current as? UIView { node = view.superview }
-            else { node = current.accessibilityContainer as? NSObject }
+            if let view = node as? UIView { return view }
+            guard let current = node, current.responds(to: container) else { return nil }
+            node = current.perform(container)?.takeUnretainedValue() as? NSObject
         }
-        return false
+        return nil
+    }
+
+    /// Only headers in the navigation bar stand for a late title. A heading in a list is a real move.
+    static func isTitle(_ element: NSObject) -> Bool {
+        guard element.accessibilityTraits.contains(.header), let view = containingView(of: element) else { return false }
+        return sequence(first: view, next: { $0.superview }).contains { $0 is UINavigationBar }
     }
 
     /// Ends the arrival under way, if any, and runs what waited for its end.
@@ -289,18 +295,9 @@ final class VoiceOverLanding: NSObject {
         /// first view among its accessibility containers.
         @MainActor
         func holds(_ element: NSObject) -> Bool {
-            let container = #selector(getter: UIAccessibilityElement.accessibilityContainer)
-            var current: NSObject? = element
-            for _ in 0..<64 {
-                if let view = current as? UIView {
-                    guard view.window != nil else { return false }
-                    if covered.isEmpty { return root.map(view.isDescendant(of:)) ?? false }
-                    return !covered.contains { $0.view.map(view.isDescendant(of:)) ?? false }
-                }
-                guard let object = current, object.responds(to: container) else { return false }
-                current = object.perform(container)?.takeUnretainedValue() as? NSObject
-            }
-            return false
+            guard let view = VoiceOverLanding.containingView(of: element), view.window != nil else { return false }
+            if covered.isEmpty { return root.map(view.isDescendant(of:)) ?? false }
+            return !covered.contains { $0.view.map(view.isDescendant(of:)) ?? false }
         }
     }
 }

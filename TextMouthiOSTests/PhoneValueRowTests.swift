@@ -60,6 +60,21 @@ final class PhoneValueRowTests: XCTestCase {
         XCTAssertEqual(lists, 1)
     }
 
+    /// A navigation title may arrive late after a request. The same trait on a list heading
+    /// means that the listener moved and the pending retry must stop.
+    func testOnlyNavigationHeadersAreLateTitles() {
+        let bar = UINavigationBar()
+        let list = UIView()
+        let title = UIAccessibilityElement(accessibilityContainer: bar)
+        title.accessibilityTraits = .header
+        XCTAssertTrue(VoiceOverLanding.isTitle(title))
+        let heading = UIAccessibilityElement(accessibilityContainer: list)
+        heading.accessibilityTraits = .header
+        XCTAssertFalse(VoiceOverLanding.isTitle(heading))
+        title.accessibilityTraits = .button
+        XCTAssertFalse(VoiceOverLanding.isTitle(title))
+    }
+
     // MARK: - Fixtures
 
     /// A narrow phone's row, in points: a Form's rows are inset from the

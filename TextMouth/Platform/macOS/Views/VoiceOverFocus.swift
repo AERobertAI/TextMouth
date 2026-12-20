@@ -20,6 +20,7 @@ private enum AccessibilityGetter {
     static let role = #selector(NSAccessibilityProtocol.accessibilityRole)
     static let children = #selector(NSAccessibilityProtocol.accessibilityChildren)
     static let parent = #selector(NSAccessibilityProtocol.accessibilityParent)
+    static let focused = #selector(NSObject.accessibilityFocusedUIElement)
 }
 
 extension NSWindow {
@@ -364,7 +365,8 @@ final class VoiceOverLanding: NSObject {
             retryDelay: VoiceOverArrival.macRetryDelay,
             current: { [weak window] in
                 guard let window, let target = target(window),
-                      let focused = window.accessibilityFocusedUIElement() else { return nil }
+                      window.responds(to: AccessibilityGetter.focused),
+                      let focused = window.perform(AccessibilityGetter.focused)?.takeUnretainedValue() else { return nil }
                 // Window focus can confirm the target. Elsewhere it may just be keyboard focus,
                 // so only an actual cursor notification is allowed to count as the listener moving.
                 let element = (focused as? NSCell)?.controlView ?? focused
