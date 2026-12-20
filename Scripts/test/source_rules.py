@@ -28,6 +28,7 @@ LITERALS = (
     ("PhoneReaderVocabularyTests.swift", "testThePlaybackBarsWordsAreTheMacs", "macView"),
 )
 INDEX = "PublicationIndexFileImportTests.swift"
+ANSWERS = "BrailleFileCodeReplaceTests.swift"
 
 
 def required(source, pattern):
@@ -178,6 +179,27 @@ def queued_import(app, test):
         yield missing(path, text, method, question) + f" after {start!r}"
 
 
+def import_answers(app, test):
+    """Only the automatic answer may be synchronous. Read the Swift lookback too."""
+    method = "testBothSheetsAnswerOffTheMainActor"
+    body = test_body(test, method)
+    paths = ast.literal_eval(required(body, r"for path in (\[.*?\])"))
+    expected = required(body, r'XCTAssertTrue\(source.contains\("([^"]+)"')
+    forbidden = required(body, r'XCTAssertFalse\(source.contains\("([^"]+)"')
+    synchronous = required(body, r'rest.range\(of: "([^"]+)"')
+    automatic = required(body, r'head.contains\("([^"]+)"')
+    reach = int(required(body, r'\.suffix\((\d+)\)'))
+    for path in paths:
+        text = app.get(path, "")
+        if expected not in text:
+            yield missing(path, text, method, expected)
+        for hit in re.finditer(f"{re.escape(forbidden)}|{re.escape(synchronous)}", text):
+            if hit[0] == synchronous and automatic in text[max(0, hit.start() - reach):hit.start()]:
+                continue
+            number = text.count("\n", 0, hit.start()) + 1
+            yield f"TextMouth/{path}:{number}: {method}: use {expected} for a sheet's answer"
+
+
 def declarations(app, test):
     """Count each kind once per code line, as UncheckedConcurrencyScanner does."""
     strings = re.compile(required(test, r'stringLiteralPattern = #"(.*?)"#'))
@@ -243,6 +265,8 @@ def check(root):
             yield from literal_checks(app, tests[fixture], method, variable)
         fixture = INDEX
         yield from queued_import(app, tests[fixture])
+        fixture = ANSWERS
+        yield from import_answers(app, tests[fixture])
         folder, fixture = CONCURRENCY.split("/")
         yield from pinned_counts(app, sources(folder)[fixture])
     except (KeyError, OSError, SyntaxError, TypeError, ValueError, re.error) as error:

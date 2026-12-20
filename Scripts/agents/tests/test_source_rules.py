@@ -55,6 +55,9 @@ class SourceRulesTests(unittest.TestCase):
     }
         ''')
         self.write("TextMouth/Service.swift", "ask()")
+        self.write(f"{rules.TESTS}/{rules.ANSWERS}", (TESTS / rules.ANSWERS).read_text())
+        for path in ("Views/Library/ImportDecisionPresenter.swift", "Platform/iOS/Services/PhoneImportCopier.swift"):
+            self.write(f"TextMouth/{path}", "model.answerImportDecisionOffMain(choice)")
         self.write("TextMouth/Queue.swift", "func queue() {\nif chosen {\n    ask()\n}\n}")
         self.write(f"{rules.TESTS}/{rules.IMPORT}", '''
             let routes = [
@@ -163,6 +166,19 @@ PhoneName()
         service, model = self.run_lint(1)
         self.assertIn("Service.swift:1:", service)
         self.assertIn("Queue.swift:1:", model)
+
+    def test_sheet_answers(self):
+        """A nearby automatic answer only excuses its own synchronous call."""
+        path = "TextMouth/Platform/iOS/Services/PhoneImportCopier.swift"
+        answer = "model.answerImportDecisionOffMain(choice)\n"
+        automatic = "PhoneImportQuestion.automaticAnswer(for: q)\nmodel.answerImportDecision(choice)\n"
+        self.write(path, answer + automatic)
+        self.assertEqual(self.run_lint(), [])
+        self.write(path, automatic + " " * 300 + "model.answerImportDecision(choice)\nmodel.answerCurrentImportDecision()")
+        missing, manual, current = self.run_lint(1)
+        self.assertIn("restore", missing)
+        self.assertIn(f"{path}:3:", manual)
+        self.assertIn(f"{path}:4:", current)
 
     def test_concurrency_counts(self):
         """Check the declaration lines and kinds against Swift's sample, then break both pins."""
