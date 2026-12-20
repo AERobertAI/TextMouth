@@ -2212,7 +2212,6 @@
 		7D2734788ACDA6D5DF89ED6B /* SettingsPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A368C525EC2FEA30DBA3329E /* SettingsPolicy.swift */; };
 		7D2AD73ECBBCDDA9CF9E3D43 /* PhoneSettingsVocabularyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F80EC3EE731409A23C696A03 /* PhoneSettingsVocabularyTests.swift */; };
 		7D37F47F3FCB72F00E82917C /* AudioMediaImportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1CC767F35BF5E96B70C5705F /* AudioMediaImportTests.swift */; };
-		7D535301F590A872BA09DBB5 /* PhoneFocusPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 765A67D782243CC1B9E621E7 /* PhoneFocusPolicy.swift */; };
 		7D5C3A9FB1DB0E7EC7428BA0 /* session.c in Sources */ = {isa = PBXBuildFile; fileRef = B8A073DBD3185BB1F77E2F7E /* session.c */; };
 		7D5FE4482A1C7110035B7825 /* PhoneAppWordingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BF95E6282831C53FC7D92D2 /* PhoneAppWordingTests.swift */; };
 		7D6C92A5C8489E037C22394B /* PictureDescriberTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47E9E9A2AB47FC5467BD23F1 /* PictureDescriberTests.swift */; };
@@ -4087,7 +4086,6 @@
 		E684F8364B5D566B07F415F7 /* InterfaceTextTables.swift in Sources */ = {isa = PBXBuildFile; fileRef = D77516F54B9C5A4F8C45A715 /* InterfaceTextTables.swift */; };
 		E68AE6EE0507EE20341EAAAF /* LibraryAudioCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03C233BE1857D209B61C4600 /* LibraryAudioCommand.swift */; };
 		E69F14F25551A13C83D85B8E /* Pattern.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F08FDEDDD4B9BE21EF71727 /* Pattern.swift */; };
-		E6ABA2352905A3B93D02E6A5 /* PhoneFocusPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 765A67D782243CC1B9E621E7 /* PhoneFocusPolicy.swift */; };
 		E6ABD1A934DD9E8E7E495780 /* DataDirectoryMoveSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89F18E8975BFE5535583165A /* DataDirectoryMoveSheet.swift */; };
 		E6B324C5988586C65920B228 /* PhoneSyncLifeCycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 998C80985011FD520E3F2E8E /* PhoneSyncLifeCycleTests.swift */; };
 		E6C86638A599BE1D2D3344B6 /* FeedItemPackage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 173023F9FB328202F44AB9AA /* FeedItemPackage.swift */; };
@@ -6711,7 +6709,6 @@
 		7610A8B9DC696641955149DC /* iterator.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = iterator.c; sourceTree = "<group>"; };
 		763ECCD741F811D0A8305B9B /* BinarySearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BinarySearch.swift; sourceTree = "<group>"; };
 		764B805B6A7C8B820BE996AB /* ReaderUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderUITests.swift; sourceTree = "<group>"; };
-		765A67D782243CC1B9E621E7 /* PhoneFocusPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneFocusPolicy.swift; sourceTree = "<group>"; };
 		76888BDECEA5018278CB8758 /* LibraryCloudNoteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryCloudNoteTests.swift; sourceTree = "<group>"; };
 		76E06B612FD33B9A0B03EC0D /* BrailleFileReaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrailleFileReaderTests.swift; sourceTree = "<group>"; };
 		770881A4DED795E7CAFED91B /* PhoneExportSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneExportSession.swift; sourceTree = "<group>"; };
@@ -9715,7 +9712,6 @@
 				6B39F81248FA17F22DEC069B /* PhoneFileEditor.swift */,
 				4E4196A7D017BFA1AFEC2EAB /* PhoneFileEditorDrafts.swift */,
 				AE26B9882D4A9006FF2302A5 /* PhoneFileEditorWording.swift */,
-				765A67D782243CC1B9E621E7 /* PhoneFocusPolicy.swift */,
 				02F5071BA8F15CCCC3EE2500 /* PhoneFolderSheetModel.swift */,
 				18E774314A6FF524AF1A0A99 /* PhoneFolderVocabulary.swift */,
 				CE03FDECF6D0C62D8071AA59 /* PhoneGoToModel.swift */,
@@ -15841,7 +15837,6 @@
 				2834DBC256ED6473236609F0 /* PhoneFileEditor.swift in Sources */,
 				0F904D5409D8BF0D1BC926DE /* PhoneFileEditorDrafts.swift in Sources */,
 				DB86CDF14D2DC2946C440D32 /* PhoneFileEditorWording.swift in Sources */,
-				E6ABA2352905A3B93D02E6A5 /* PhoneFocusPolicy.swift in Sources */,
 				099657921534ACED2A83ECB3 /* PhoneFolderSheetModel.swift in Sources */,
 				6106366E536118369AF05204 /* PhoneFolderVocabulary.swift in Sources */,
 				5089455886E538CAF5925DA1 /* PhoneGoToModel.swift in Sources */,
@@ -17250,7 +17245,6 @@
 				2800B10887713E3344418DB6 /* PhoneFileEditorView.swift in Sources */,
 				AED6D58EE4357601862179F4 /* PhoneFileEditorWording.swift in Sources */,
 				B9E8A37C912D823B97F67B07 /* PhoneFilterPresetsView.swift in Sources */,
-				7D535301F590A872BA09DBB5 /* PhoneFocusPolicy.swift in Sources */,
 				FCCCCB02500B775BC3A1B5A8 /* PhoneFocusRegistry.swift in Sources */,
 				3433956CEE56D3480C470AE8 /* PhoneFolderDeleteSheet.swift in Sources */,
 				E72E18915D5CFD5F2186E3D8 /* PhoneFolderSettingsSheet.swift in Sources */,

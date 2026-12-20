@@ -188,8 +188,7 @@ enum PhoneReaderControl: CaseIterable, Hashable, Sendable {
     }
 
     /// The kind `PhoneFocusRegistry` knows the control by, for focus on
-    /// arrival and on return from a sheet: every control has one, so a
-    /// landing on any of them counts as the listener's in `PhoneFocusPolicy`.
+    /// arrival and on return from a sheet.
     var focusKind: PhoneControlKind {
         switch self {
         case .bookContent: return .bookContent

@@ -12,7 +12,7 @@ final class PhoneFocusRegistry {
 
     /// A sheet, an alert or a cover over the reader has closed, or a control has gone from under VoiceOver: VoiceOver
     /// should be on the control `kind`. Its arrival there begins now (`VoiceOverLanding`): where it is back already
-    /// nothing is asked, and otherwise it is asked once, at its landing elsewhere or after `returnPatience`. While
+    /// nothing is asked, and otherwise the first request comes at its landing elsewhere or after `returnPatience`. While
     /// `skip` answers true the control is not wanted, and nothing is asked.
     func returnVoiceOver(to kind: PhoneControlKind, unless skip: @escaping @MainActor () -> Bool = { false }) {
         VoiceOverLanding.shared.arrive(
@@ -24,7 +24,7 @@ final class PhoneFocusRegistry {
     /// focus bench: left alone, VoiceOver lands on Back about 1.5 seconds after a sheet has gone and starts to say it,
     /// while a request 0.35 seconds after the sheet's `onDismiss` comes before that landing and was followed 38 times
     /// of 38, with nothing begun and cut off.
-    static let returnPatience: TimeInterval = PhoneFocusPolicy.screenChangedDelay
+    static let returnPatience: TimeInterval = PhoneListFocus.settleDelay
 
     /// A view held without keeping it.
     private final class WeakView {
