@@ -96,8 +96,8 @@ struct PhoneTextRulesView: View {
         .sheet(item: $editing, onDismiss: editorClosed) { edit in
             PhoneTextRuleEditorView(edit) { save($0, isNew: edit.isNew) }
         }
-        // Asks first, naming what it replaces, as the Mac does. Cancel is first, so the safe choice is the one VoiceOver
-        // reaches first.
+        // Asks first, naming what it replaces, as the Mac does. iOS puts Cancel first where the two buttons stand side by
+        // side, and last where they are stacked.
         .phoneAlert(SubstitutionsSettingsView.resetConfirmationTitle, isPresented: closing($isAskingToReset)) {
             Button(Words.cancelTitle, role: .cancel) {}
             Button(Words.resetButton, role: .destructive, action: reset)
