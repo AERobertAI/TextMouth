@@ -464,6 +464,31 @@ final class StoreUpdateTests: XCTestCase {
         }
     }
 
+    /// The first file landed, but the app stopped before even one
+    /// pointer entry was marked present. A new name must retire the old
+    /// file without downloading the new one until the listener asks.
+    func testADroppedFirstFileIsCheckedEvenWhenEveryEntrySaysAway() async throws {
+        let world = try await makeWorld()
+        var pointer = try XCTUnwrap(StoreFetch.pointer(in: world.second))
+        for index in pointer.files.indices {
+            pointer.files[index].onThisDevice = false
+        }
+        try StoreFetch.write(pointer, in: world.second)
+        let next = try nextVersion(world) { package in
+            try FileManager.default.removeItem(at: package.appendingPathComponent(Name.book))
+            try self.write("The new text", as: "edition.txt", in: package)
+        }
+
+        _ = try await world.fetch.update(package: world.second, to: next.manifestName, takesDerivedText: false)
+
+        XCTAssertNil(text(of: Name.book, in: world.second))
+        XCTAssertNil(text(of: "edition.txt", in: world.second))
+        XCTAssertTrue(StoreFetch.isMissingFiles(world.second))
+        try await world.fetch.fetch(package: world.second)
+        XCTAssertEqual(text(of: "edition.txt", in: world.second), "The new text")
+        XCTAssertFalse(hasChange(world.second, world, recorded: next.manifestName, held: next.manifestName))
+    }
+
     /// A local save can come after the plan, while another device's
     /// replacement is downloading. Neither replacement nor removal may
     /// use the old plan. The next update keeps the save.

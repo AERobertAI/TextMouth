@@ -233,15 +233,15 @@ extension StoreFetch {
         if pointer.manifest == manifestName { return StoreUpdateOutcome(contentPath: nil) }
         let manifest = try await readManifest(named: manifestName, of: pointer.bookID)
         var outcome = StoreUpdateOutcome(contentPath: manifest.contentPath)
-        // A book none of whose files are here stays a placeholder, now of the new version: as
-        // `SyncPlaceholder.makePackage` writes one, for a later fetch to fill.
-        if !pointer.files.contains(where: \.onThisDevice) {
+        // Only a bare placeholder has no earlier paths to reconcile.
+        // A stopped first fetch can have installed its first file before
+        // recording it, leaving every entry marked away.
+        if pointer.files.isEmpty {
             // A download begun while the manifest was read owns the pointer now.
             guard await mayReplace() else { throw UpdateDeferred() }
             try Self.requirePackage(package, holding: pointer)
             pointer.manifest = manifestName
             pointer.uploaded = nil
-            pointer.files = []
             try Self.write(pointer, in: package)
             outcome.changedContent = true
             return outcome
