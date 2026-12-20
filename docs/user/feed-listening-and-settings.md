@@ -8,7 +8,7 @@ Part of [TextMouth's documentation](../../README.md).
 
 - The iPhone's Settings has a Feeds section with these settings but the two under "When New Episodes Arrive", and with its own Download on cellular ([Settings for feeds](feeds-on-iphone.md#settings-for-feeds)).
 - A feed's two exceptions to them, List and download and Delete downloads after playing, are in its Feed Info there too ([Feed Info and Show Description](feeds-on-iphone.md#feed-info-and-show-description)).
-- The iPhone uses the feed's listening options synced from the Mac, where you can change them (FR97).
+- The iPhone's Feed Info has the feed's listening options, When an episode ends, Skip finished episodes, and Download the next episode before this one ends, in the Mac's words; the Mac's Open the next episode in is left out, as the iPhone has one window.
   Set a plain folder's options in [Folder Settings](library-window.md#on-the-iphone) on each device, since those choices do not sync (FR56).
 
 ## Listening on to the next episode
