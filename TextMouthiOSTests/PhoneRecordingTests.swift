@@ -70,18 +70,24 @@ final class PhoneRecordingTests: XCTestCase {
         return controller
     }
 
-    /// A wired headphone output and a high-quality headset may speak.
-    /// A phone speaker, a mixed or absent route, or an ambiguous Bluetooth
-    /// route never qualifies, even when a headset microphone is selected.
-    func testLevelOutputMustBePrivate() {
-        XCTAssertTrue(PhoneLevelAnnouncer.allows(outputs: [.wiredHeadphones], highQualityInput: false))
-        XCTAssertTrue(PhoneLevelAnnouncer.allows(outputs: [.handsFree], highQualityInput: true))
-        XCTAssertFalse(PhoneLevelAnnouncer.allows(outputs: [.handsFree], highQualityInput: false))
-        let unsafe: [[PhoneLevelAnnouncer.Output]] = [
-            [], [.other], [.wiredHeadphones, .other], [.handsFree, .other]
+    /// Each supported port may play a level, alone or together. A single
+    /// refused output at either end must veto the whole route.
+    func testLevelRequiresEveryOutputToSupportHeadphones() {
+        typealias Output = PhoneLevelAnnouncer.Output
+        let supported: [Output] = [.headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .usbAudio]
+        let refused: [Output] = [
+            .builtInSpeaker, .builtInReceiver, .airPlay, .HDMI, .displayPort, .lineOut, .carAudio,
+            .virtual, Output(rawValue: "Unknown output")
         ]
-        for outputs in unsafe {
-            XCTAssertFalse(PhoneLevelAnnouncer.allows(outputs: outputs, highQualityInput: true), "\(outputs)")
+        XCTAssertFalse(PhoneLevelAnnouncer.allows(outputs: []))
+        for port in supported {
+            XCTAssertTrue(PhoneLevelAnnouncer.allows(outputs: [port]), port.rawValue)
+        }
+        XCTAssertTrue(PhoneLevelAnnouncer.allows(outputs: supported))
+        for port in refused {
+            XCTAssertFalse(PhoneLevelAnnouncer.allows(outputs: [port]), port.rawValue)
+            XCTAssertFalse(PhoneLevelAnnouncer.allows(outputs: supported + [port]), port.rawValue)
+            XCTAssertFalse(PhoneLevelAnnouncer.allows(outputs: [port] + supported), port.rawValue)
         }
     }
 
@@ -90,12 +96,14 @@ final class PhoneRecordingTests: XCTestCase {
     func testLevelsFollowVoiceOverAndTheCurrentOutput() {
         // Both callbacks see the same live route and speech state.
         @MainActor final class Listener {
-            var connected = true
+            var outputs: [PhoneLevelAnnouncer.Output] = [.bluetoothA2DP]
             var voiceOver = false
             var finished: (@MainActor (Bool) -> Void)?
         }
         let listener = Listener()
-        let levels = PhoneLevelAnnouncer(canSpeak: { listener.connected }, watch: { _, done in
+        let levels = PhoneLevelAnnouncer(canSpeak: {
+            PhoneLevelAnnouncer.allows(outputs: listener.outputs)
+        }, watch: { _, done in
             guard listener.voiceOver else { return false }
             listener.finished = done
             return true
@@ -109,9 +117,9 @@ final class PhoneRecordingTests: XCTestCase {
         levels.say("first")
         levels.say("busy")
         listener.finished?(false)
-        listener.connected = false
+        listener.outputs = [.builtInSpeaker]
         XCTAssertFalse(levels.say("speaker"))
-        listener.connected = true
+        listener.outputs = [.usbAudio]
         levels.say("second")
         XCTAssertEqual(heard.map(\.message), ["first", "second"])
         XCTAssertEqual(heard.map(\.priority), [.low, .low])

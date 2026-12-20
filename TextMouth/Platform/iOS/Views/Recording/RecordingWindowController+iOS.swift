@@ -404,7 +404,7 @@ final class PhoneLevelAnnouncer {
 
     /// Tests provide a route and a completion notice without calling iOS.
     init(
-        canSpeak: @escaping @MainActor () -> Bool = PhoneLevelAnnouncer.hasPrivateOutput,
+        canSpeak: @escaping @MainActor () -> Bool = PhoneLevelAnnouncer.hasSupportedOutput,
         watch: @escaping Watch = VoiceOverAnnouncer.whenDone(saying:_:)
     ) {
         self.canSpeak = canSpeak
@@ -423,32 +423,26 @@ final class PhoneLevelAnnouncer {
         return true
     }
 
-    /// Read the active route, never the remembered microphone. Bluetooth
-    /// speakers also advertise A2DP or hands-free calling. Require the
-    /// recording extension to be active on the paired hands-free route.
-    private static func hasPrivateOutput() -> Bool {
+    /// Read the route at each request. The recording input and its quality
+    /// say nothing about where the listener hears the announcement.
+    private static func hasSupportedOutput() -> Bool {
         guard PlatformApplication.isActive else { return false }
         let route = AVAudioSession.sharedInstance().currentRoute
-        let input = route.inputs.first
-        return allows(
-            outputs: route.outputs.map { port in
-                switch port.portType {
-                case .headphones: .wiredHeadphones
-                case .bluetoothHFP: .handsFree
-                default: .other
-                }
-            },
-            highQualityInput: input?.portType == .bluetoothHFP
-                && input?.bluetoothMicrophoneExtension?.highQualityRecording.isEnabled == true
-        )
+        return allows(outputs: route.outputs.map(\.portType))
     }
 
-    /// Everything except these two candidates is unsafe, including A2DP
-    /// speakers, USB audio, AirPlay and the phone's own speaker and receiver.
-    enum Output { case wiredHeadphones, handsFree, other }
+    /// Only port values enter the decision. Tests need no running audio session.
+    typealias Output = AVAudioSession.Port
 
-    /// A second output, an unknown output or a speaker always vetoes speech.
-    static func allows(outputs: [Output], highQualityInput: Bool) -> Bool {
-        outputs == [.wiredHeadphones] || (outputs == [.handsFree] && highQualityInput)
+    /// Allow every kind of headphone connection, including hearing aids.
+    /// Bluetooth and USB speakers can report the same ports as headphones,
+    /// so the switch warns the listener. Any other output vetoes the route.
+    static func allows(outputs: [Output]) -> Bool {
+        !outputs.isEmpty && outputs.allSatisfy { output in
+            switch output {
+            case .headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .usbAudio: true
+            default: false
+            }
+        }
     }
 }
