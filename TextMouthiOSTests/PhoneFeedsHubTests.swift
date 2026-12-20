@@ -64,7 +64,7 @@ final class PhoneFeedsHubTests: XCTestCase {
         let now = Date()
         let url = try XCTUnwrap(URL(string: "https://example.org/articles"))
         let feed = Feed(feedURL: url, folderID: UUID(), subscribedDate: now.addingTimeInterval(-60))
-        let items = ["Off", "Away", "Denied", "Withdrawn", "Read", "Here"].map { FeedItem(id: $0, title: $0, firstSeen: now) }
+        let items = ["Off", "Away", "Denied", "Expired", "Withdrawn", "Read", "Here"].map { FeedItem(id: $0, title: $0, firstSeen: now) }
         center.store.add(FeedRecord(feed: feed, items: items))
         /// Deliver an automatic report as the engine does at launch.
         func check(_ ids: [String]) {
@@ -76,6 +76,10 @@ final class PhoneFeedsHubTests: XCTestCase {
         XCTAssertNil(hub.posting)
         FeedSettings.notificationsPreference.write(true, to: environment.preferences)
         FeedSettings.refreshAlertPreference.write(true, to: environment.preferences)
+        check(["Expired"])
+        hub.cancelPendingNotifications()
+        await hub.posting?.value
+        XCTAssertTrue(notices.notes.isEmpty, "The expired check still posted")
         check(["Away"])
         check(["Away"])
         await hub.posting?.value

@@ -923,7 +923,11 @@ final class FeedCenter: ObservableObject {
         }
         moveKeptEntriesOverrides()
         let summary = await refresher.refreshAll(origin: origin)
-        events.send(.refreshedAll(summary))
+        // A cancelled background run may still return partial reports.
+        // Do not start a new delivery after the expiration handler.
+        if !origin.isDiscretionary || (generation == refreshGeneration && !Task.isCancelled) {
+            events.send(.refreshedAll(summary))
+        }
         return summary
     }
 

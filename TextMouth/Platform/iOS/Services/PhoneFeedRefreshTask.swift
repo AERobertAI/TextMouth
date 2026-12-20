@@ -52,7 +52,10 @@ enum PhoneFeedBackgroundRefresh {
                         await PhoneFeedsHub.shared.posting?.value
                         await center.store.flush()
                     },
-                    cutShort: { center.cutRefreshShort() }
+                    cutShort: {
+                        center.cutRefreshShort()
+                        PhoneFeedsHub.shared.cancelPendingNotifications()
+                    }
                 )
             }
         }

@@ -62,6 +62,15 @@ final class PhoneFeedsHub {
 
     /// Background delivery must finish before the system suspends us.
     private(set) var posting: Task<Void, Never>?
+    private var deliveryGeneration = UUID()
+
+    /// Expiration covers earlier posts in the chain too, even when
+    /// permission or the persistence queue ignores cancellation.
+    func cancelPendingNotifications() {
+        deliveryGeneration = UUID()
+        posting?.cancel()
+    }
+
     private var handled = Set<PhoneFeedAnnouncements.ItemKey>()
     private var waiting = [UUID: FeedRefreshReport]()
     private var audioSubscription: AnyCancellable?
@@ -223,10 +232,17 @@ final class PhoneFeedsHub {
         if inBackground() {
             guard settings.notifications else { return }
             let previous = posting
-            posting = Task { [notifier] in
+            let generation = deliveryGeneration
+            posting = Task { [weak self, notifier] in
                 await previous?.value
-                guard await notifier.authorization() == .allowed, center.settings.notifications else { return }
-                let arrivals = Self.arrivals(fresh, in: center)
+                guard self?.deliveryGeneration == generation, await notifier.authorization() == .allowed else { return }
+                // Never post a receipt that would be lost on relaunch.
+                // Flush reports failed writes before it returns.
+                await center.store.flush()
+                guard self?.deliveryGeneration == generation, center.settings.notifications else { return }
+                var saved = fresh
+                saved.reports.removeAll { center.store.unsavedFeedIDs.contains($0.feedID) }
+                let arrivals = Self.arrivals(saved, in: center)
                 guard let note = PhoneFeedAnnouncements.notification(for: arrivals, at: center.environment.now()) else { return }
                 await notifier.post(note)
             }
