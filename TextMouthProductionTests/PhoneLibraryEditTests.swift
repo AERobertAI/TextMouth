@@ -556,3 +556,165 @@ extension PhoneLibraryEditTests {
         XCTAssertTrue(rows.changeReadingList(fresh) { _ in })
     }
 }
+
+// MARK: - Recently Deleted on disk (FR103)
+
+extension PhoneLibraryEditTests {
+    /// A real package with a nested file and a complete library row.
+    private func removalFixture() throws -> (RecentlyDeleted, Book, BookFolder) {
+        let store = RecentlyDeleted(root: try makeSandboxDirectory("recently-deleted"))
+        let folder = BookFolder(name: "Travel")
+        var book = PhoneLibraryFixture.book("Venice", in: folder.name, percent: 28)
+        book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 28, label: "Note")]
+        book.localWPM = 275
+        book.tmbDirectoryName = "Venice.tmb"
+        let package = book.packageDirectory(inDataDirectory: store.root)
+        let source = package.appendingPathComponent("Text/book.txt")
+        try FileManager.default.createDirectory(at: source.deletingLastPathComponent(), withIntermediateDirectories: true)
+        book.filePath = source.path
+        try Data("Edited text".utf8).write(to: source)
+        try Data("Transcript".utf8).write(to: package.appendingPathComponent("transcript.txt"))
+        return (store, book, folder)
+    }
+
+    /// A stop on either side of the rename has opposite answers. Losing
+    /// the index save must leave enough to repeat the same decision.
+    func testStoppedRemovalAndRecoveryKeepTheWholePackage() throws {
+        let (store, book, folder) = try removalFixture()
+        let old = book.packageDirectory(inDataDirectory: store.root)
+        let index = Library(books: [book], folders: [folder])
+        let id = try store.put(book, folderID: folder.id, retention: .month)
+        let moved = store.folder(id).appendingPathComponent(book.tmbDirectoryName)
+        try FileManager.default.moveItem(at: moved, to: old)
+        var reopened = index
+        try store.reconcile(&reopened) { _ in XCTFail("No rename"); return false }
+        XCTAssertEqual(reopened, index)
+        XCTAssertTrue(try store.entries().isEmpty)
+
+        let next = try store.put(book, folderID: folder.id, retention: .month)
+        try store.reconcile(&reopened) { _ in false }
+        XCTAssertTrue(reopened.books.isEmpty)
+        reopened = index
+        try store.reconcile(&reopened) { $0.books.isEmpty }
+        XCTAssertTrue(reopened.books.isEmpty)
+        let entry = try XCTUnwrap(store.entries().first)
+        XCTAssertEqual(entry.record?.book, book)
+        XCTAssertGreaterThan(entry.bytes, 20)
+        let beforeReturn = reopened
+        XCTAssertEqual(try store.recover(next, into: &reopened), book)
+        reopened = beforeReturn
+        try store.reconcile(&reopened) { _ in false }
+        XCTAssertEqual(reopened.books, [book])
+        reopened = beforeReturn
+        try store.reconcile(&reopened) { $0.books == [book] }
+        XCTAssertEqual(reopened.books, [book])
+        XCTAssertTrue(try store.entries().isEmpty)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: book.filePath)), Data("Edited text".utf8))
+        XCTAssertEqual(try Data(contentsOf: old.appendingPathComponent("transcript.txt")), Data("Transcript".utf8))
+    }
+
+    /// A returned ID protects both copies. A new folder using the old
+    /// name doesn't inherit the book. An occupied target never gets replaced.
+    func testRecoveryKeepsArrivalsAndHandlesMissingFolder() throws {
+        let (store, book, folder) = try removalFixture()
+        let id = try store.put(book, folderID: folder.id, retention: .week)
+        try store.commit(id)
+        var index = Library(books: [book], folders: [BookFolder(name: folder.name)])
+        try store.reconcile(&index) { _ in true }
+        XCTAssertNil(try store.recover(id, into: &index))
+        XCTAssertEqual(index.books, [book])
+        XCTAssertEqual(try store.entries().first?.record?.book, book)
+        index.books = []
+        var target = book
+        target.folderPath = ""
+        let occupied = target.packageDirectory(inDataDirectory: store.root)
+        try FileManager.default.createDirectory(at: occupied, withIntermediateDirectories: true)
+        XCTAssertThrowsError(try store.recover(id, into: &index))
+        XCTAssertTrue(index.books.isEmpty)
+        try store.reconcile(&index) { _ in true }
+        XCTAssertTrue(index.books.isEmpty, "The package never left Recently Deleted")
+        try FileManager.default.removeItem(at: occupied)
+        let restored = try XCTUnwrap(store.recover(id, into: &index))
+        XCTAssertEqual(restored.folderPath, "")
+        XCTAssertEqual(restored.filePath, occupied.appendingPathComponent("Text/book.txt").path)
+        try store.reconcile(&index) { _ in true }
+        XCTAssertEqual(index.books, [restored])
+    }
+
+    /// No disk space and a refused rename must both leave the file in
+    /// place. A placeholder needs no local text and retains its pointer.
+    func testFailedRemovalAndCloudOnlyRecovery() throws {
+        let (store, book, folder) = try removalFixture()
+        let file = URL(fileURLWithPath: book.filePath)
+        XCTAssertThrowsError(try store.put(book, folderID: folder.id, retention: .week) { _, _ in
+            throw POSIXError(.ENOSPC)
+        })
+        XCTAssertThrowsError(try store.put(book, folderID: folder.id, retention: .week) { data, url in
+            try data.write(to: url)
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent().appendingPathComponent(book.tmbDirectoryName),
+                withIntermediateDirectories: false
+            )
+        })
+        XCTAssertEqual(try Data(contentsOf: file), Data("Edited text".utf8))
+        XCTAssertTrue(try store.entries().isEmpty)
+        try FileManager.default.removeItem(at: file)
+        let package = book.packageDirectory(inDataDirectory: store.root)
+        let pointer = StorePointer(formatVersion: SyncFormats.currentVersion, storeID: UUID(),
+                                   bookID: book.id, manifest: "manifest", uploaded: nil, files: [])
+        try StoreFetch.write(pointer, in: package)
+        let id = try store.put(book, folderID: folder.id, retention: .week)
+        try store.commit(id)
+        var index = Library(folders: [folder])
+        XCTAssertEqual(try store.recover(id, into: &index), book)
+        XCTAssertEqual(StoreFetch.pointer(in: package)?.storeID, pointer.storeID)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    /// The saved date is an instant even across the international date
+    /// line. A clock set back doesn't age the book, or add days to its label.
+    func testRemovalDeadlinesAndDamagedReceipt() throws {
+        let (store, book, folder) = try removalFixture()
+        let parser = ISO8601DateFormatter()
+        let start = try XCTUnwrap(parser.date(from: "2026-03-04T12:00:00+12:00"))
+        let end = try XCTUnwrap(parser.date(from: "2026-03-10T14:00:00-10:00"))
+        let id = try store.put(book, folderID: folder.id, retention: .week, now: start)
+        try store.commit(id)
+        let record = try XCTUnwrap(store.entries().first?.record)
+        XCTAssertEqual(record.deadline, end)
+        XCTAssertEqual(record.daysLeft(at: start.addingTimeInterval(-90_000)), 7)
+        XCTAssertEqual(record.daysLeft(at: end.addingTimeInterval(-1)), 1)
+        XCTAssertNil(BookRetention.indefinitely.deadline(from: start))
+        XCTAssertEqual(BookRetention.quarter.deadline(from: start), start.addingTimeInterval(90 * 86_400))
+        try store.erase(id, expiredAt: end.addingTimeInterval(-1))
+        XCTAssertEqual(try store.entries().count, 1)
+        try Data([0]).write(to: store.folder(id).appendingPathComponent("entry.json"))
+        var index = Library()
+        try store.reconcile(&index) { _ in true }
+        XCTAssertThrowsError(try store.erase(id, expiredAt: end))
+        let damaged = try XCTUnwrap(store.entries().first)
+        XCTAssertNil(damaged.record)
+        XCTAssertGreaterThan(damaged.bytes, 1)
+        try store.erase(id)
+        XCTAssertTrue(try store.entries().isEmpty)
+    }
+
+    /// A stopped recursive deletion must never offer a half-book as intact.
+    func testEraseInterruptedBeforeAndAfterRemovingFiles() throws {
+        let (store, book, _) = try removalFixture()
+        let id = try store.put(book, folderID: nil, retention: .month)
+        try store.commit(id)
+        let entry = store.folder(id)
+        try FileManager.default.moveItem(at: entry.appendingPathComponent("entry.json"),
+                                         to: entry.appendingPathComponent("deleting.json"))
+        var index = Library()
+        try store.reconcile(&index) { _ in true }
+        XCTAssertNil(try XCTUnwrap(store.entries().first).record)
+        XCTAssertThrowsError(try store.recover(id, into: &index))
+        try FileManager.default.removeItem(at: entry.appendingPathComponent(book.tmbDirectoryName))
+        try store.reconcile(&index) { _ in true }
+        XCTAssertNil(try XCTUnwrap(store.entries().first).record)
+        try store.erase(id)
+        XCTAssertTrue(try store.entries().isEmpty)
+    }
+}

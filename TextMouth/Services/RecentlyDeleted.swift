@@ -1,0 +1,274 @@
+import Darwin
+import Foundation
+import TextMouthBase
+
+/// A deadline belongs to a removal. Changing the preference, clock zone or
+/// daylight saving time can't shorten the interval on disk.
+enum BookRetention: Int, CaseIterable, Codable {
+    case week = 7, month = 30, quarter = 90, indefinitely = 0
+
+    static let key = "keepRemovedBooksFor"
+
+    /// Missing or unrecognised preference, including on first launch.
+    static func read(_ defaults: UserDefaults) -> Self {
+        (defaults.object(forKey: key) as? Int).flatMap(Self.init(rawValue:)) ?? .month
+    }
+
+    /// Elapsed days, independent of the calendar the phone now uses.
+    func deadline(from date: Date) -> Date? {
+        self == .indefinitely ? nil : date.addingTimeInterval(Double(rawValue) * 86_400)
+    }
+}
+
+/// Each removal owns one directory. Its UUID identifies this particular
+/// copy, even if sync brings the book back and it is removed again.
+/// Only the iPhone installs this store. Tests can give it a sandbox root.
+struct RecentlyDeleted {
+    let root: URL
+    private var library: URL { root.appendingPathComponent(TextMouthPaths.libraryFolderName, isDirectory: true) }
+    var directory: URL { root.appendingPathComponent("RecentlyDeleted", isDirectory: true) }
+
+    /// The original row and the path *inside* the package. An iOS container's
+    /// absolute path can change between runs. The recovery destination is
+    /// written before moving out, so adoption never has to guess the row.
+    struct Record: Codable {
+        let book: Book
+        let folderID: UUID?
+        let relativePath: String
+        let removed: Date
+        let deadline: Date?
+        var returningTo: String?
+
+        /// Round a fraction up. A clock set back cannot cost the book a day.
+        func daysLeft(at now: Date) -> Int? {
+            deadline.map { Int(ceil(max(0, $0.timeIntervalSince(max(now, removed))) / 86_400)) }
+        }
+    }
+
+    /// A missing record means damage. Never let the clock erase that copy.
+    struct Entry: Identifiable {
+        let id: UUID
+        let record: Record?
+        var bytes: Int64 = 0
+    }
+
+    /// One small file, named for the step that reached disk. A pending
+    /// removal can still have an old row in library.json. A committed
+    /// removal must never take a newly arrived row off the list.
+    private static let pending = "removing.json"
+    private static let saved = "entry.json"
+    private static let deleting = "deleting.json"
+    private let files = FileManager.default
+
+    /// Only direct children under a real directory are ever modified.
+    func folder(_ id: UUID) -> URL {
+        directory.appendingPathComponent(id.uuidString, isDirectory: true)
+    }
+
+    /// Do not confuse access denied (including protected data) with absence.
+    private func isDirectory(_ url: URL) throws -> Bool {
+        do {
+            let attributes = try files.attributesOfItem(atPath: url.path)
+            guard attributes[.type] as? FileAttributeType == .typeDirectory else { throw CocoaError(.fileReadCorruptFile) }
+            return true
+        } catch CocoaError.fileReadNoSuchFile { return false }
+    }
+
+    /// Exclusive same-volume rename. Never replace another copy, and never
+    /// fall back to a recursive copy and unlink across file systems.
+    private func move(_ source: URL, _ destination: URL) throws {
+        guard renamex_np(source.path, destination.path, UInt32(RENAME_EXCL)) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+    }
+
+    /// The caller drops the live row only after this returns. The write
+    /// seam lets tests fail at ENOSPC, without filling a device.
+    func put(
+        _ book: Book, folderID: UUID?, retention: BookRetention, now: Date = Date(),
+        write: (Data, URL) throws -> Void = { try $0.write(to: $1, options: .atomic) }
+    ) throws -> UUID {
+        let source = try FileImportService.managedPackageURLForDeletion(book, libraryDirectory: library)
+        let path = URL(fileURLWithPath: book.filePath).standardizedFileURL.path
+        let prefix = book.packageDirectory(inDataDirectory: root).standardizedFileURL.path + "/"
+        guard !book.isFeedItem, path.hasPrefix(prefix), path.count > prefix.count,
+              try isDirectory(source) else { throw CocoaError(.fileReadNoSuchFile) }
+        let record = Record(book: book, folderID: folderID, relativePath: String(path.dropFirst(prefix.count)),
+                            removed: now, deadline: retention.deadline(from: now))
+        let id = UUID()
+        let entry = folder(id)
+        try files.createDirectory(at: directory, withIntermediateDirectories: true)
+        guard try isDirectory(directory) else { throw CocoaError(.fileNoSuchFile) }
+        try files.createDirectory(at: entry, withIntermediateDirectories: false)
+        do {
+            try write(JSONEncoder().encode(record), entry.appendingPathComponent(Self.pending))
+            try move(source, entry.appendingPathComponent(book.tmbDirectoryName))
+        } catch {
+            // The rename didn't happen. Only metadata we just made can be here.
+            try? files.removeItem(at: entry)
+            throw error
+        }
+        return id
+    }
+
+    /// Called only once library.json no longer contains the old row.
+    func commit(_ id: UUID) throws {
+        let entry = folder(id)
+        try move(entry.appendingPathComponent(Self.pending), entry.appendingPathComponent(Self.saved))
+    }
+
+    /// Validate both the directory and record before trusting a deadline,
+    /// moving a package, or reconstructing its row.
+    private func read(_ id: UUID, name: String) throws -> Record {
+        let entry = folder(id)
+        let json = entry.appendingPathComponent(name)
+        guard try isDirectory(directory), try isDirectory(entry), !FileImportService.isSymbolicLink(json)
+        else { throw CocoaError(.fileReadCorruptFile) }
+        let record = try JSONDecoder().decode(Record.self, from: Data(contentsOf: json))
+        guard !record.book.isFeedItem, FileImportService.namesManagedPackage(record.book),
+              !record.relativePath.isEmpty, !record.relativePath.hasPrefix("/"),
+              !record.relativePath.split(separator: "/").contains(".."),
+              record.deadline.map({ deadline in
+                  BookRetention.allCases.contains { $0.deadline(from: record.removed) == deadline }
+              }) ?? true else { throw CocoaError(.fileReadCorruptFile) }
+        return record
+    }
+
+    /// Rebuild paths using today's root. The folder is followed by ID, so
+    /// a different folder that took its name never gets the book.
+    private func restored(_ record: Record, to path: String) throws -> Book {
+        var book = record.book
+        book.folderPath = path
+        book.filePath = book.packageDirectory(inDataDirectory: root).appendingPathComponent(record.relativePath).path
+        _ = try FileImportService.managedPackageURLForDeletion(book, libraryDirectory: library)
+        return book
+    }
+
+    /// nil means the same ID is already listed. The existing row, package
+    /// and removed copy all stay untouched. Keep the receipt until save.
+    func recover(_ id: UUID, into index: inout Library) throws -> Book? {
+        var record = try read(id, name: Self.saved)
+        guard !index.books.contains(where: { $0.id == record.book.id }),
+              !index.unreadableBookIDs.contains(record.book.id) else { return nil }
+        let path = index.folders.first { $0.id == record.folderID }?.fullPath ?? ""
+        let book = try restored(record, to: path)
+        let source = folder(id).appendingPathComponent(book.tmbDirectoryName)
+        guard try isDirectory(source), !index.keptRowPackages.owns(folderPath: path, tmbDirectoryName: book.tmbDirectoryName)
+        else { throw CocoaError(.fileWriteFileExists) }
+        let target = book.packageDirectory(inDataDirectory: root)
+        try files.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        record.returningTo = path
+        try JSONEncoder().encode(record).write(to: folder(id).appendingPathComponent(Self.saved), options: .atomic)
+        try move(source, target)
+        // A deliberate recovery keeps even a duplicate by hash.
+        index.books.append(book)
+        return book
+    }
+
+    /// Remove only the receipt and an empty directory. An unexpected file
+    /// must remain visible, even after recovery.
+    func finish(_ id: UUID, name: String = "entry.json") throws {
+        let entry = folder(id)
+        try files.removeItem(at: entry.appendingPathComponent(name))
+        try removeEmpty(entry)
+    }
+
+    /// rmdir cannot recursively erase a package left behind.
+    private func removeEmpty(_ entry: URL) throws {
+        guard rmdir(entry.path) == 0 else { throw POSIXError(.ENOTEMPTY) }
+    }
+
+    /// Make the copy unrecoverable *before* any partial erase. An
+    /// interruption leaves a damaged row that can still be cleared by hand.
+    func erase(_ id: UUID, expiredAt date: Date? = nil) throws {
+        let entry = folder(id)
+        guard try isDirectory(directory), try isDirectory(entry) else { throw CocoaError(.fileNoSuchFile) }
+        let names = try files.contentsOfDirectory(atPath: entry.path)
+        if let date {
+            let record = try read(id, name: Self.saved)
+            guard let limit = record.deadline, limit <= date,
+                  Set(names) == [Self.saved, record.book.tmbDirectoryName],
+                  try isDirectory(entry.appendingPathComponent(record.book.tmbDirectoryName)) else { return }
+        }
+        if names.contains(Self.saved) {
+            try move(entry.appendingPathComponent(Self.saved), entry.appendingPathComponent(Self.deleting))
+        }
+        try files.removeItem(at: entry)
+    }
+
+    /// Directories never came from an index. A failure to enumerate the
+    /// store must not be reported as an empty list.
+    private func ids() throws -> [UUID] {
+        guard try isDirectory(directory) else { return [] }
+        return try files.contentsOfDirectory(atPath: directory.path).compactMap(UUID.init(uuidString:))
+    }
+
+    /// Before adoption or orphan repair. Cross the rename boundary only
+    /// upon *positive* evidence. If saving fails the receipt stays for a
+    /// retry. A damaged receipt is neither trusted nor discarded.
+    func reconcile(_ index: inout Library, save: (Library) -> Bool) throws {
+        var removed: [UUID] = []
+        var recovered: [UUID] = []
+        for id in try ids() {
+            let entry = folder(id)
+            guard (try? isDirectory(entry)) == true,
+                  let names = try? files.contentsOfDirectory(atPath: entry.path) else { continue }
+            if names.isEmpty { try? removeEmpty(entry); continue }
+            if names.contains(Self.pending), let record = try? read(id, name: Self.pending) {
+                let book = record.book
+                if names == [Self.pending] {
+                    try? finish(id, name: Self.pending)
+                    continue
+                }
+                guard (try? isDirectory(entry.appendingPathComponent(book.tmbDirectoryName))) == true else { continue }
+                if let row = index.books.first(where: { $0.id == book.id }),
+                   row.tmbDirectoryName == book.tmbDirectoryName, row.folderPath == book.folderPath,
+                   (try? isDirectory(row.packageDirectory(inDataDirectory: root))) == false {
+                    index.removeBook(id: row.id)
+                }
+                removed.append(id)
+            } else if names == [Self.saved], let record = try? read(id, name: Self.saved),
+                      let path = record.returningTo, let book = try? restored(record, to: path),
+                      (try? isDirectory(book.packageDirectory(inDataDirectory: root))) == true {
+                if !index.books.contains(where: { $0.id == book.id }) {
+                    guard !index.unreadableBookIDs.contains(book.id) else { continue }
+                    index.books.append(book)
+                }
+                recovered.append(id)
+            }
+        }
+        guard !removed.isEmpty || !recovered.isEmpty, save(index) else { return }
+        for id in removed { try commit(id) }
+        for id in recovered { try finish(id) }
+    }
+
+    /// Include the JSON, hidden sync pointer, edits, original files and
+    /// transcripts. The sync backup size deliberately excludes some of them.
+    private func size(_ entry: URL) -> Int64 {
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey]
+        guard (try? isDirectory(entry)) == true,
+              let walk = files.enumerator(at: entry, includingPropertiesForKeys: Array(keys)) else { return 0 }
+        var bytes: Int64 = 0
+        for case let url as URL in walk {
+            if let values = try? url.resourceValues(forKeys: keys), values.isRegularFile == true {
+                bytes += Int64(values.fileSize ?? 0)
+            }
+        }
+        return bytes
+    }
+
+    /// Never silently skip unreadable records or interrupted erases.
+    func entries() throws -> [Entry] {
+        try ids().map { id in
+            let entry = folder(id)
+            var record: Record?
+            if let candidate = try? read(id, name: Self.saved),
+               (try? isDirectory(entry.appendingPathComponent(candidate.book.tmbDirectoryName))) == true,
+               let names = try? files.contentsOfDirectory(atPath: entry.path),
+               Set(names) == [Self.saved, candidate.book.tmbDirectoryName] {
+                record = candidate
+            }
+            return Entry(id: id, record: record, bytes: size(entry))
+        }.sorted { ($0.record?.removed ?? .distantFuture) > ($1.record?.removed ?? .distantFuture) }
+    }
+}
