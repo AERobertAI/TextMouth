@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// How listening goes on from one item of a feed, or one book of a plain
 /// folder, to another (FR19): what happens when an item ends, whether the
@@ -16,20 +17,27 @@ struct ListeningOptions: Codable, Equatable, Hashable, Sendable {
     /// What happens when an item ends: play the one below, play the one
     /// above, or stop. Nil is "Use the global setting", which follows the
     /// Playback tab's "When book ends".
-    var continuation: ReadingList.Continuation?
+    var continuation: ReadingList.Continuation? {
+        didSet { unreadable.choose(continuation.map { .string($0.rawValue) }, CodingKeys.continuation) }
+    }
     /// Whether listening passes over the items already finished when it
     /// goes on to another item. On by default, as the reading list's is.
-    var skipsFinished: Bool
+    var skipsFinished: Bool { didSet { unreadable.choose(.bool(skipsFinished), CodingKeys.skipsFinished) } }
     /// Whether the item that plays next is downloaded shortly before the
     /// playing one ends. On by default. Only a feed's is read: a folder's
     /// books are already on this Mac.
-    var predownloadsNext: Bool
+    var predownloadsNext: Bool { didSet { unreadable.choose(.bool(predownloadsNext), CodingKeys.predownloadsNext) } }
     /// Where the next item opens when listening goes on from one item to
     /// another (0.2.5): this window, or a new one. Nil is "Use the global
     /// setting", which follows the Playback tab's "Open the next book in".
     /// A TextMouth older than 0.2.5 ignores the key, and drops it when it
     /// next saves the feed or folder.
-    var nextBookWindow: NextBookWindow?
+    var nextBookWindow: NextBookWindow? {
+        didSet { unreadable.choose(nextBookWindow.map { .string($0.rawValue) }, CodingKeys.nextBookWindow) }
+    }
+    /// The folder or feed keeps an option it cannot use, until the listener
+    /// chooses another.
+    private(set) var unreadable = UnreadableFields()
 
     /// Options with the given choices; no argument is the standard one.
     init(
@@ -89,13 +97,28 @@ struct ListeningOptions: Codable, Equatable, Hashable, Sendable {
     init(from decoder: Decoder) throws {
         guard let container = try? decoder.container(keyedBy: CodingKeys.self) else {
             self = .standard
+            unreadable.whole = try JSONValue(from: decoder)
             return
         }
-        continuation = (try? container.decodeIfPresent(ReadingList.Continuation.self, forKey: .continuation)) ?? nil
-        skipsFinished = (try? container.decodeIfPresent(Bool.self, forKey: .skipsFinished)) ?? true
-        predownloadsNext = (try? container.decodeIfPresent(Bool.self, forKey: .predownloadsNext)) ?? true
-        // A name this TextMouth does not know reads as "Use the global
-        // setting", as a continuation it does not know does.
-        nextBookWindow = (try? container.decodeIfPresent(NextBookWindow.self, forKey: .nextBookWindow)) ?? nil
+        var kept = UnreadableFields()
+        self.init(
+            continuation: try kept.read(ReadingList.Continuation.self, .continuation, in: container),
+            skipsFinished: try kept.read(Bool.self, .skipsFinished, in: container) ?? true,
+            predownloadsNext: try kept.read(Bool.self, .predownloadsNext, in: container) ?? true,
+            nextBookWindow: try kept.read(NextBookWindow.self, .nextBookWindow, in: container)
+        )
+        try kept.keepExtras(CodingKeys.self, from: decoder)
+        // Last, as a choice set now would take the place of what was kept for it.
+        unreadable = kept
+    }
+
+    /// Keep the synthesized key order and omit unset optional choices.
+    func encode(to encoder: Encoder) throws {
+        if let whole = unreadable.whole { return try whole.encode(to: encoder) }
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try unreadable.write(continuation, .continuation, to: &container)
+        try unreadable.write(skipsFinished, .skipsFinished, to: &container)
+        try unreadable.write(predownloadsNext, .predownloadsNext, to: &container)
+        try unreadable.write(nextBookWindow, .nextBookWindow, to: &container)
     }
 }

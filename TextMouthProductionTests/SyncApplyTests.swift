@@ -62,6 +62,23 @@ final class SyncApplyTests: XCTestCase {
         XCTAssertEqual(present.library.books.first?.localVoiceID, "theirs")
     }
 
+    /// What the baseline is to hold where the library ends with another value than the winner's: for a new
+    /// book, the voice it goes without and the top level it waits at; for a book here already, nothing under a
+    /// key that did not land, as its baseline holds its own value.
+    func testOwnValuesOfNewAndKnownBooks() {
+        let known = Fixtures.book(), new = Fixtures.book()
+        let theirs = Fixtures.entry(.book(known.id, .voice), .string("theirs"), wall: 2)
+        let entries = Fixtures.presence(of: new, wall: 2) + [
+            theirs, Fixtures.entry(.book(new.id, .voice), .string("theirs"), wall: 2),
+            Fixtures.entry(.book(new.id, .folder), SyncValueCoding.id(UUID()), wall: 2),
+        ]
+        let application = apply(entries, to: Fixtures.library(books: [known]), voices: ["mine"])
+        XCTAssertEqual(application.ownValues[.book(new.id, .voice)], .null)
+        XCTAssertEqual(application.ownValues[.book(new.id, .folder)], .null)
+        XCTAssertNil(application.ownValues[theirs.key])
+        XCTAssertNil(application.ownValues[.book(new.id, .title)], "a value that landed is the winner's")
+    }
+
     /// A detail that a person edited by hand elsewhere is marked as edited by hand here.
     func testHandEditedDetailIsMarked() {
         let book = Fixtures.book()
@@ -106,7 +123,7 @@ final class SyncApplyTests: XCTestCase {
 
     // MARK: Removal
 
-    /// A removal mark later than everything else removes the book, and takes it off the reading list.
+    /// A removal mark later than everything else removes the book. It leaves the reading list when the host removes it.
     func testRemovalMarkRemovesTheBook() {
         let book = Fixtures.book(), kept = Fixtures.book()
         var library = Fixtures.library(books: [book, kept])
@@ -117,7 +134,10 @@ final class SyncApplyTests: XCTestCase {
         ], to: library)
         XCTAssertEqual(application.booksToRemove, [book.id])
         XCTAssertEqual(application.library.books.map(\.id), [kept.id])
-        XCTAssertEqual(application.library.readingList.bookIDs, [kept.id])
+        XCTAssertEqual(application.library.readingList.bookIDs, [book.id, kept.id])
+        var host = application.library
+        for id in application.booksToRemove { host.removeBook(id: id) }
+        XCTAssertEqual(host.readingList.bookIDs, [kept.id])
     }
 
     /// A change later than the removal brings the book back.
@@ -325,6 +345,96 @@ final class SyncApplyTests: XCTestCase {
         XCTAssertEqual(application.library.books.first?.folderPath, "Fiction")
         // The removal mark names the folder it folded into, which is all that is recorded.
         XCTAssertEqual(application.entriesToRecord, [.folder(younger, .presence): SyncValueCoding.id(older)])
+    }
+
+    /// With a presence but no name, the target is incomplete. Keep
+    /// the current folder until the rest arrives (B117).
+    func testExistingBookWaitsForFolderName() {
+        let old = BookFolder(name: "Old")
+        let book = Fixtures.book(folderPath: old.fullPath)
+        let destination = UUID()
+        let move = Fixtures.entry(.book(book.id, .folder), SyncValueCoding.id(destination), wall: 5)
+        let partial = Fixtures.entry(.folder(destination, .presence), .bool(true), wall: 1)
+        let library = Fixtures.library(books: [book], folders: [old])
+        let waiting = apply([move, partial], to: library)
+        XCTAssertEqual(waiting.library, library)
+        XCTAssertFalse(waiting.appliedKeys.contains(move.key))
+    }
+
+    /// A missing parent must not turn a child into a duplicate of
+    /// a top-level folder, even for one apply between two reads.
+    func testChildWaitsInsteadOfFoldingAtTheTopLevel() {
+        let local = BookFolder(name: "Talks")
+        let library = Fixtures.library(folders: [local])
+        let parent = UUID(), child = UUID(), grandchild = UUID()
+        let early = [
+            Fixtures.entry(.folder(child, .presence), .bool(true), wall: 2),
+            Fixtures.entry(.folder(child, .name), .string("talks"), wall: 2),
+            Fixtures.entry(.folder(child, .parent), SyncValueCoding.id(parent), wall: 2),
+            Fixtures.entry(.folder(grandchild, .presence), .bool(true), wall: 3),
+            Fixtures.entry(.folder(grandchild, .name), .string("Short"), wall: 3),
+            Fixtures.entry(.folder(grandchild, .parent), SyncValueCoding.id(child), wall: 3),
+        ]
+        let waiting = apply(early, to: library)
+        XCTAssertEqual(waiting.library, library)
+        XCTAssertTrue(waiting.entriesToRecord.isEmpty)
+        XCTAssertTrue(waiting.appliedKeys.isEmpty)
+        let landed = apply(early + [
+            Fixtures.entry(.folder(parent, .presence), .bool(true), wall: 1),
+            Fixtures.entry(.folder(parent, .name), .string("Archive"), wall: 1),
+        ], to: waiting.library)
+        XCTAssertEqual(Set(landed.library.folders.map(\.fullPath)), [
+            "Talks", "Archive", "Archive/talks", "Archive/talks/Short",
+        ])
+        XCTAssertTrue(landed.entriesToRecord.isEmpty)
+    }
+
+    /// A third device's fold can arrive before the survivor's name (B110).
+    /// Losing the old row now would discard both its settings and its child path.
+    func testFoldWaitsForTheSurvivingFolder() {
+        var mine = BookFolder(name: "Talks")
+        mine.listeningOptions = ListeningOptions(continuation: .stop)
+        let child = BookFolder(name: "Interviews", parentPath: "Talks")
+        let book = Fixtures.book(folderPath: child.fullPath)
+        let library = Fixtures.library(books: [book], folders: [mine, child])
+        let survivor = UUID()
+        let fold = Fixtures.entry(.folder(mine.id, .presence), SyncValueCoding.id(survivor), wall: 10)
+        let presence = Fixtures.entry(.folder(survivor, .presence), .bool(true), wall: 1)
+        for partial in [[fold], [fold, presence]] {
+            let waiting = apply(partial, to: library)
+            XCTAssertEqual(waiting.library, library)
+            XCTAssertFalse(waiting.appliedKeys.contains(fold.key))
+            XCTAssertFalse(waiting.appliedKeys.contains(presence.key))
+        }
+        let name = Fixtures.entry(.folder(survivor, .name), .string("TALKS"), wall: 1)
+        let landed = apply([fold, presence, name], to: library)
+        XCTAssertEqual(landed.library.folders.first?.listeningOptions, mine.listeningOptions)
+        XCTAssertEqual(landed.library.books.first?.folderPath, "TALKS/Interviews")
+    }
+
+    /// This device's folder that gives way to another device's folder of its name keeps what no device sends: its
+    /// listening options, its sort setting, and when it was made. So it does when another device recorded the fold.
+    func testAFoldedFolderKeepsItsOwnSettings() {
+        var mine = BookFolder(name: "podcasts", dateCreated: Date(timeIntervalSince1970: 50_000))
+        mine.listeningOptions = ListeningOptions(continuation: .stop)
+        let sort = FolderSortSetting(sortField: .author, sortAscending: false)
+        var library = Fixtures.library(books: [Fixtures.book(folderPath: "podcasts")], folders: [mine])
+        library.folderSortSettings["podcasts"] = sort
+        let theirs = UUID()
+        let older = [
+            Fixtures.entry(.folder(theirs, .presence), .bool(true), wall: 1, device: "b"),
+            Fixtures.entry(.folder(theirs, .name), .string("Podcasts"), wall: 1, device: "b"),
+        ]
+        let recordedFold = Fixtures.entry(.folder(mine.id, .presence), SyncValueCoding.id(theirs), wall: 90_000_000, device: "b")
+        var kept = mine.withID(theirs)
+        kept.name = "Podcasts"
+
+        for entries in [older, older + [recordedFold]] {
+            let application = apply(entries, to: library)
+            XCTAssertEqual(application.library.folders, [kept])
+            XCTAssertEqual(application.library.folderSortSettings, ["Podcasts": sort])
+            XCTAssertEqual(application.library.books.map(\.folderPath), ["Podcasts"])
+        }
     }
 
     // MARK: The reading list

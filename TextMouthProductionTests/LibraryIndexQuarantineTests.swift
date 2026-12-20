@@ -27,6 +27,29 @@ final class LibraryIndexQuarantineTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
+    /// A link can outlive access to the file it names. Try Again must
+    /// not take that for permission to replace it with a fresh index.
+    @MainActor
+    func testTryAgainProtectsAnIndexLinkWhoseTargetIsAway() throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        let model = LibraryViewModel(initializeServices: false)
+        try sandbox.stage(.truncated, at: sandbox.indexURL)
+        model.loadLibraryIndex()
+
+        let files = FileManager.default
+        try files.removeItem(at: sandbox.indexURL)
+        let away = try XCTUnwrap(directory).appendingPathComponent("away.json")
+        try files.createSymbolicLink(at: sandbox.indexURL, withDestinationURL: away)
+        defer { try? files.removeItem(at: sandbox.indexURL) }
+        let outcome = model.retryLibraryIndex()
+        LibraryPersistenceService.flushPendingSave()
+        guard case .stillUnreadable = outcome else { return XCTFail(outcome.message) }
+        XCTAssertTrue(LibraryPersistenceService.areIndexWritesSuspended)
+        XCTAssertEqual(try files.destinationOfSymbolicLink(atPath: sandbox.indexURL.path), away.path)
+        XCTAssertFalse(files.fileExists(atPath: away.path))
+    }
+
     /// Copy names carry a sortable ISO 8601 basic timestamp with no colons,
     /// and a numeric suffix when a second copy is made within the same second.
     func testCopyNamesUseSortableColonFreeTimestamps() {

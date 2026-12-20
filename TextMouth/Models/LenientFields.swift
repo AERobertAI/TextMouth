@@ -14,8 +14,13 @@ struct LenientFields<Key: CodingKey> {
     /// Names the data in log lines, such as "config.json".
     private let source: String
 
+    /// Owners that sync can keep the original value instead of saving
+    /// the display fallback when decoding fails.
+    private let keep: ((Key, JSONValue) -> Void)?
+
     /// Wraps `container`; `source` names the data in log lines.
-    init(_ container: KeyedDecodingContainer<Key>, source: String) {
+    init(_ container: KeyedDecodingContainer<Key>, source: String, keep: ((Key, JSONValue) -> Void)? = nil) {
+        self.keep = keep
         self.container = container
         self.source = source
     }
@@ -83,6 +88,7 @@ struct LenientFields<Key: CodingKey> {
             guard let value = try container.decodeIfPresent(type, forKey: key) else { return .missing }
             return .decoded(value)
         } catch {
+            if let keep, let raw = try? container.decode(JSONValue.self, forKey: key) { keep(key, raw) }
             return .unreadable
         }
     }

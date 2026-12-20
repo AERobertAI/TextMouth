@@ -425845,6 +425845,162 @@
         }
       }
     },
+    "libraryIndexArrangement.restoredFromSync" : {
+      "comment" : "Part of the library index recovery sheet, and of the outcome of saving a rebuilt library index: where the reading list came from, and what may be missing from it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "استعاد TextMouth كتب قائمة القراءة من آخر مزامنة، ولكن دون أي حلقات أو مقالات."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth শেষ সিঙ্ক থেকে পড়ার তালিকার বইগুলো পুনরুদ্ধার করেছে, কিন্তু কোনো পর্ব বা নিবন্ধ নয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth hat die Bücher der Leseliste aus der letzten Synchronisierung wiederhergestellt, aber keine Folgen oder Artikel."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth restored the books on the reading list from the last sync, but not any episodes or articles."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth restauró los libros de la lista de lectura a partir de la última sincronización, pero ningún episodio ni artículo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth کتاب‌های فهرست مطالعه را از آخرین همگام‌سازی بازگرداند، اما هیچ قسمت یا مقاله‌ای را بازنگرداند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth a restauré les livres de la liste de lecture à partir de la dernière synchronisation, mais aucun épisode ni article."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth שחזר מהסנכרון האחרון את הספרים שברשימת הקריאה, אך לא אפיזודות או כתבות."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ने आख़िरी सिंक से रीडिंग लिस्ट की पुस्तकें पुनर्स्थापित कीं, लेकिन कोई एपिसोड या लेख नहीं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth memulihkan buku di daftar bacaan dari sinkronisasi terakhir, tetapi tidak memulihkan episode atau artikel apa pun."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ha ripristinato i libri dell’elenco di lettura dall’ultima sincronizzazione, ma nessun episodio o articolo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth は最後の同期からリーディングリストのブックを復元しましたが、エピソードや記事は復元していません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 마지막 동기화에서 읽기 목록의 책은 복원했지만 에피소드나 기사는 복원하지 않았습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth heeft de boeken op de leeslijst uit de laatste synchronisatie hersteld, maar geen afleveringen of artikelen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth przywrócił z ostatniej synchronizacji książki na liście czytelniczej, ale nie odcinki ani artykuły."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth restaurou os livros da lista de leitura a partir da última sincronização, mas nenhum episódio ou artigo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth восстановил по последней синхронизации книги из списка для чтения, но не выпуски и не статьи."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth återställde böckerna på läslistan från den senaste synkroniseringen, men inga avsnitt eller artiklar."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth คืนค่าหนังสือในรายการอ่านจากการซิงค์ล่าสุดแล้ว แต่ไม่ได้คืนค่าตอนหรือบทความใดๆ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth, okuma listesindeki kitapları son eşzamanlamadan geri yükledi, ancak podcast bölümlerini veya makaleleri geri yüklemedi."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth відновив з останньої синхронізації книги зі списку читання, але не епізоди й не статті."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth نے آخری سنک سے مطالعے کی فہرست کی کتابیں بحال کیں، لیکن کوئی ایپی سوڈ یا مضمون بحال نہیں کیا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth đã khôi phục các sách trong danh sách đọc từ lần đồng bộ cuối, nhưng không khôi phục tập hay bài viết nào."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 已从上次同步恢复阅读列表中的图书，但未恢复任何单集或文章。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 已從上次同步還原閱讀列表中的書籍，但未還原任何單集或文章。"
+          }
+        }
+      }
+    },
     "libraryIndexArrangement.sortSettingsUnreadable" : {
       "comment" : "Part of the library index recovery sheet: the sort settings could not be read from the unreadable index.",
       "extractionState" : "manual",
@@ -428654,7 +428810,7 @@
       }
     },
     "libraryIndexRecovery.rebuild.saved" : {
-      "comment" : "Last sentence of what Rebuild Library Index does: where the old data stays. %@ is the saved copy's path.",
+      "comment" : "Last sentence of what Rebuild Library Index does: where the old data stays. %@ is the saved copy's path on a Mac, and its name on an iPhone.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -429434,7 +429590,7 @@
       }
     },
     "libraryIndexRecovery.savedCopyLabel" : {
-      "comment" : "Label of the path of the saved copy of the unreadable library index file, on the library index recovery sheet.",
+      "comment" : "Label of the saved copy of the unreadable library index file, on the library index recovery sheet. Its path follows on a Mac, and its name on an iPhone.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -431305,8 +431461,164 @@
         }
       }
     },
+    "libraryIndexRecovery.tryAgain.updatingPhone" : {
+      "comment" : "Last sentence of what Try Again does on the iPhone's library index recovery sheet: when to use it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "استخدم هذا بعد تحديث TextMouth إلى الإصدار الذي حفظ الملف."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "যে সংস্করণ ফাইলটি সংরক্ষণ করেছে সেই সংস্করণে TextMouth হালনাগাদ করার পর এটি ব্যবহার করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Verwende dies, nachdem du TextMouth auf die Version aktualisiert hast, die die Datei gesichert hat."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use this after updating TextMouth to the version that saved the file."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Úsalo después de actualizar TextMouth a la versión que guardó el archivo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "پس از به‌روزرسانی TextMouth به نسخه‌ای که فایل را ذخیره کرده، از این استفاده کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "À utiliser après avoir mis à jour TextMouth vers la version qui a enregistré le fichier."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "השתמש בזה אחרי עדכון TextMouth לגרסה ששמרה את הקובץ."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth को उस वर्ज़न पर अपडेट करने के बाद इसका उपयोग करें जिसने फ़ाइल सहेजी थी।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gunakan ini setelah memperbarui TextMouth ke versi yang menyimpan file tersebut."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Usalo dopo aver aggiornato TextMouth alla versione che ha salvato il file."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "そのファイルを保存したバージョンに TextMouth を更新したあとにお使いください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "파일을 저장한 버전으로 TextMouth를 업데이트한 후에 사용하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gebruik dit nadat je TextMouth hebt bijgewerkt naar de versie die het bestand heeft bewaard."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Użyj tego po zaktualizowaniu TextMouth do wersji, która zapisała plik."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Use isto depois de atualizar o TextMouth para a versão que salvou o arquivo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Используйте после обновления TextMouth до версии, которая сохранила файл."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Använd den här efter att du har uppdaterat TextMouth till den version som sparade filen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ใช้หลังอัปเดต TextMouth เป็นเวอร์ชันที่บันทึกไฟล์นั้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bunu, TextMouth'u dosyayı kaydeden sürüme güncelledikten sonra kullanın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Використовуйте це після оновлення TextMouth до версії, яка зберегла файл."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اسے TextMouth کو اس ورژن پر اپ ڈیٹ کرنے کے بعد استعمال کریں جس نے فائل محفوظ کی تھی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hãy dùng tùy chọn này sau khi cập nhật TextMouth lên phiên bản đã lưu tệp."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "将 TextMouth 更新到存储该文件的版本之后使用此项。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "將 TextMouth 更新到儲存該檔案的版本之後，請使用此項。"
+          }
+        }
+      }
+    },
     "libraryIndexRecovery.unreadableFileLabel" : {
-      "comment" : "Label of the path of the unreadable library index file, on the library index recovery sheet.",
+      "comment" : "Label of the unreadable library index file, on the library index recovery sheet. Its path follows on a Mac, and its name on an iPhone.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -431462,7 +431774,7 @@
       }
     },
     "libraryIndexRecoveryError.couldNotPreserve" : {
-      "comment" : "First sentence of why Rebuild Library Index replaced nothing. %@ is the file's path.",
+      "comment" : "First sentence of why Rebuild Library Index replaced nothing. %@ is the file's path on a Mac, and its name on an iPhone.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -431769,6 +432081,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "請確認可以寫入其檔案夾，然後再試一次。"
+          }
+        }
+      }
+    },
+    "libraryIndexRecoveryError.freeSpacePhone" : {
+      "comment" : "Last sentence of why Rebuild Library Index replaced nothing on an iPhone: what to do.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "حرّر بعض المساحة على هذا الـ iPhone، ثم حاول مرة أخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই iPhone-এ কিছু জায়গা খালি করে আবার চেষ্টা করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gib auf diesem iPhone etwas Speicher frei und versuche es dann erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Free some space on this iPhone, then try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Libera espacio en este iPhone e inténtalo de nuevo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کمی فضا در این iPhone آزاد کنید، سپس دوباره تلاش کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Libérez de l’espace sur cet iPhone, puis réessayez."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "פנה מקום ב-iPhone הזה, ואז נסה שוב."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस iPhone पर कुछ जगह खाली करें, फिर दोबारा प्रयास करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kosongkan sebagian ruang di iPhone ini, lalu coba lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Libera dello spazio su questo iPhone, poi riprova."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "この iPhone の空き容量を増やしてから、もう一度お試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 iPhone에서 공간을 확보한 다음 다시 시도하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Maak ruimte vrij op deze iPhone en probeer het opnieuw."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zwolnij miejsce na tym urządzeniu iPhone i spróbuj ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Libere espaço neste iPhone e tente novamente."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Освободите место на этом iPhone, затем повторите попытку."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Frigör utrymme på den här iPhone och försök igen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เพิ่มพื้นที่ว่างบน iPhone เครื่องนี้ แล้วลองอีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu iPhone'da biraz yer açın, sonra tekrar deneyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Звільніть місце на цьому iPhone і повторіть спробу."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس iPhone پر کچھ جگہ خالی کریں، پھر دوبارہ کوشش کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hãy giải phóng bớt dung lượng trên iPhone này, rồi thử lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "请在这部 iPhone 上腾出一些空间，然后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "請在這部 iPhone 上釋出一些空間，然後再試一次。"
           }
         }
       }
@@ -432086,7 +432554,7 @@
       }
     },
     "libraryIndexRecoveryOutcome.keptCopySentence" : {
-      "comment" : "Part of the outcome of saving a rebuilt library index: where the old index's copy is kept. %@ is the copy's path.",
+      "comment" : "Part of the outcome of saving a rebuilt library index: where the old index's copy is kept. %@ is the copy's path on a Mac, and its name on an iPhone.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -577929,6 +578397,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "同步需要儲存在這部 iPhone 上的資料庫，而這個資料庫不是。"
+          }
+        }
+      }
+    },
+    "phoneSync.status.indexUnreadable" : {
+      "comment" : "The iPhone's Sync status and spoken response to Sync Now while the library index is unreadable. Sync resumes after recovery.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "المزامنة غير متاحة لتعذّر قراءة فهرس المكتبة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "লাইব্রেরি সূচক পড়া যায়নি বলে সিঙ্ক করা যাচ্ছে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Synchronisierung ist nicht verfügbar, weil der Bibliotheksindex nicht gelesen werden konnte."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync is unavailable because the library index could not be read."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La sincronización no está disponible porque no se pudo leer el índice de la biblioteca."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "همگام‌سازی در دسترس نیست چون نمایه‌ی کتابخانه خوانده نشد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La synchronisation est indisponible car l’index de la bibliothèque n’a pas pu être lu."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הסנכרון אינו זמין כי לא ניתן היה לקרוא את אינדקס הספרייה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "लाइब्रेरी इंडेक्स पढ़ा नहीं जा सका, इसलिए सिंक उपलब्ध नहीं है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sinkronisasi tidak tersedia karena indeks pustaka tidak dapat dibaca."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La sincronizzazione non è disponibile perché non è stato possibile leggere l’indice della libreria."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ライブラリインデックスを読み取れなかったため、同期できません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "보관함 색인을 읽을 수 없어 동기화할 수 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Synchronisatie is niet beschikbaar omdat de bibliotheekindex niet kon worden gelezen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Synchronizacja jest niedostępna, ponieważ nie udało się odczytać indeksu biblioteki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A sincronização não está disponível porque não foi possível ler o índice da biblioteca."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Синхронизация недоступна, так как не удалось прочитать индекс библиотеки."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Synkronisering är inte tillgänglig eftersom biblioteksindexet inte kunde läsas."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ซิงค์ไม่ได้เนื่องจากอ่านดัชนีไลบรารีไม่ได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitaplık dizini okunamadığı için eşzamanlama kullanılamıyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Синхронізація недоступна, оскільки не вдалося прочитати індекс бібліотеки."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لائبریری انڈیکس پڑھا نہیں جا سکا، اس لیے سنک دستیاب نہیں ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Không thể đồng bộ vì không đọc được chỉ mục thư viện."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "无法读取资料库索引，因此无法同步。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "無法讀取書庫索引，因此無法同步。"
           }
         }
       }

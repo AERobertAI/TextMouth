@@ -2,7 +2,7 @@ import Foundation
 import TextMouthBase
 
 // The whole of this file is compiled into debug builds only: each of its
-// uses (the iPhone's scene delegate, its Export sheet, and the stand-in feed
+// uses (the iPhone's two delegates, its Export sheet, and the stand-in feed
 // server) is inside `#if DEBUG`, so a release build holds neither the type nor its variable
 // names, and no environment variable can steer it. The sandbox request is the
 // runtime's (`TextMouthRuntime.uiTestSandboxVariable`, debug builds' alone too),
@@ -45,6 +45,9 @@ import TextMouthBase
 /// With `textDraftVariable`, the launch finds a text typed in New from Text
 /// that never became a book, as one that iOS ended would (B106).
 ///
+/// With `damagedIndexVariable`, the library starts with an index that can't be read, as a damaged one is (B98), so that
+/// a UI test meets the recovery sheet at launch and makes its choices.
+///
 /// From a Mac's shell, `xcrun simctl launch` passes each variable with the
 /// prefix `SIMCTL_CHILD_`, as in `SIMCTL_CHILD_TEXTMOUTH_UI_TEST=1`.
 enum PhoneLaunchRequest {
@@ -77,6 +80,18 @@ enum PhoneLaunchRequest {
     static func textLeftBehind(_ environment: [String: String]) -> TextDraft? {
         guard runsInSandbox(environment), let text = environment[textDraftVariable], !text.isEmpty else { return nil }
         return TextDraft(title: "Left Behind", author: "", text: text, folderPath: "", addsToReadingList: false) // l10n: no (a UI test's title)
+    }
+
+    /// "1": the library starts with an index that can't be read.
+    static let damagedIndexVariable = "TEXTMOUTH_UI_DAMAGED_INDEX"
+
+    /// Puts an index that can't be read at `index`, where the library is about to look, when `environment` asks for one
+    /// and for a sandbox: no launch of a person's ever comes near their library. Were it not written, the launch would
+    /// show no recovery sheet, which is what the UI test waits for.
+    static func damageIndex(at index: URL, _ environment: [String: String]) {
+        guard runsInSandbox(environment), environment[damagedIndexVariable] == "1" else { return }
+        try? FileManager.default.createDirectory(at: index.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? Data("{".utf8).write(to: index)
     }
 
     /// Whether `environment` asks for a sandbox, as the runtime decides it at

@@ -48,6 +48,10 @@ package struct UnknownKeys: Sendable {
     /// when read from a file.
     package private(set) var members: [String: JSONValue]
 
+    /// Values under known keys that failed a lenient decode. Only the
+    /// owner writes these, in place of its fallback for the same key.
+    package var unreadable: [String: JSONValue] = [:]
+
     /// No unknown members: what every object made here starts with.
     package init() {
         members = [:]
@@ -60,7 +64,7 @@ package struct UnknownKeys: Sendable {
 
     /// Whether there are none, as for every object this version wrote.
     package var isEmpty: Bool {
-        members.isEmpty
+        members.isEmpty && unreadable.isEmpty
     }
 
     // MARK: - Reading
@@ -128,7 +132,7 @@ extension UnknownKeys: Hashable {
     /// only asked to draw a row again that did change. Two empty sets
     /// compare in a few instructions.
     package static func == (lhs: UnknownKeys, rhs: UnknownKeys) -> Bool {
-        lhs.members == rhs.members
+        lhs.members == rhs.members && lhs.unreadable == rhs.unreadable
     }
 
     /// Unknown members add nothing to a hash, which is allowed (equal values

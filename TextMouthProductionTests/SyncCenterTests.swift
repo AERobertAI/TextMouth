@@ -14,6 +14,12 @@ import XCTest
     var defersEverything = false
     /// A pause a test puts in the apply, to look at what happens while it runs.
     var pauseApply: (@MainActor () async -> Void)?
+    /// What a test does as the center reads the library for a record, once it has looked whether it may.
+    var whileRecording: (@MainActor () -> Void)?
+    var syncFeeds: [Feed]? {
+        whileRecording?()
+        return nil
+    }
     /// How often the center asked for the device's voices, and which it has.
     var voiceReads = 0
     var availableVoiceIDs: Set<String>? {
@@ -51,9 +57,44 @@ final class SyncCenterTests: XCTestCase {
         var spoken: Spoken
     }
 
-    /// Makes a center whose library is at `library` and whose iCloud Drive folder is `drive`, by the answers of `locate`.
+    /// The time of a center whose timers a test lets run. It stands still, and every sleep lasts, until `run(sleeps:)`:
+    /// then that many sleeps are over at once, each moving the time on by its length. The sleep after them lasts again, so
+    /// a timer that never waits can't run on, and a test that has seen it asked for knows that the center is at rest.
+    private final class TimerClock: @unchecked Sendable {
+        // `@unchecked Sendable`: what it holds is read and changed only under `lock`.
+        private let lock = NSLock()
+        private var time = Date(timeIntervalSince1970: 1_700_000_000)
+        private var sleepsToSkip = 0
+        private var asked: [TimeInterval] = []
+        /// The time now.
+        var now: Date { lock.withLock { time } }
+        /// How long each sleep asked for since `run(sleeps:)` was to last, in order.
+        var sleeps: [TimeInterval] { lock.withLock { asked } }
+        /// Lets the next `count` sleeps be over at once.
+        func run(sleeps count: Int) {
+            lock.withLock {
+                sleepsToSkip = count
+                asked = []
+            }
+        }
+        /// Waits `seconds`, which are over at once while the clock runs.
+        func sleep(_ seconds: TimeInterval) async throws {
+            let isOver = lock.withLock {
+                asked.append(seconds)
+                guard sleepsToSkip > 0 else { return false }
+                sleepsToSkip -= 1
+                time += seconds
+                return true
+            }
+            if !isOver { try await Task.sleep(for: .seconds(3600)) }
+        }
+    }
+
+    /// Makes a center whose library is at `library` and whose iCloud Drive folder is `drive`, by the answers of `locate`;
+    /// its time stands still unless `clock` runs.
     private func makeWorld(
         library: StorageLocation = .local, folder: StorageLocation = .cloud(.iCloudDrive),
+        clock: TimerClock = TimerClock(),
         renewedBookmark: @escaping @Sendable (Data) -> Data? = { _ in nil }
     ) throws -> World {
         let sandbox = try makeSandboxDirectory("sync-center")
@@ -69,8 +110,8 @@ final class SyncCenterTests: XCTestCase {
             makeAccess: { PlainSyncFolderAccess(bookmark: $0) },
             locate: { $0.standardizedFileURL.path.hasPrefix(dataPath) ? library : folder },
             makeBookmark: { DataDirectoryPreferences.makeBookmark(of: $0) },
-            reachability: .online, now: { Date(timeIntervalSince1970: 1_700_000_000) },
-            sleep: { _ in try await Task.sleep(for: .seconds(3600)) },
+            reachability: .online, now: { clock.now },
+            sleep: { try await clock.sleep($0) },
             announce: { spoken.lines.append($0) },
             freeSpace: { _ in 100_000_000_000 },
             pauseWhileJoining: { _ in },
@@ -226,6 +267,29 @@ final class SyncCenterTests: XCTestCase {
         XCTAssertEqual(world.host.appliedCount, before)
     }
 
+    /// A change waits while the library may not sync, and its sync is tried once a minute: the timer sleeps between the
+    /// tries however long that lasts, and the first try after it syncs (B102).
+    func testASyncThatCannotBeginIsTriedOnceAMinute() async throws {
+        let clock = TimerClock()
+        let world = try makeWorld(clock: clock)
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        world.host.maySyncNow = false
+        clock.run(sleeps: 5)
+        world.center.libraryDidChange()
+        try await waitUntil { clock.sleeps.count == 6 }
+        XCTAssertEqual(clock.sleeps, [180, 60, 60, 60, 60, 60])
+
+        // The library may sync again: the next try sends what waited, and then nothing is due for an hour.
+        world.host.maySyncNow = true
+        clock.run(sleeps: 1)
+        world.center.libraryDidChange()
+        try await waitUntil { clock.sleeps.count == 2 }
+        XCTAssertEqual(clock.sleeps, [60, 3600])
+        XCTAssertEqual(world.center.status.lastSynced, clock.now)
+    }
+
     /// Keep on All Devices is stamped and shows in `keptBookIDs`.
     func testSetKeepShowsInTheKeptSet() async throws {
         let world = try makeWorld()
@@ -334,6 +398,31 @@ final class SyncCenterTests: XCTestCase {
         center.moment(.active)
         await center.waitUntilIdle()
         XCTAssertNil(recordedDuring, "put off while the merge was applied")
+    }
+
+    /// What the listener changes while a merge is applied is recorded once the merge is in, though nothing changes
+    /// after it and no sync runs: the library's own notice is enough.
+    func testAChangeMadeWhileAMergeIsAppliedIsRecordedAfterIt() async throws {
+        let world = try makeWorld()
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        let book = SyncTestFixtures.book()
+        let center = world.center, host = world.host
+        host.pauseApply = { [self] in
+            host.library = library([book])
+            center.libraryDidChange()
+        }
+        center.applyAtNextSync()
+        center.moment(.active)
+        await center.waitUntilIdle()
+        XCTAssertNil(try presence(of: book, in: world), "not while the merge is applied")
+        // The recorder waits two seconds after a change; a loaded machine gets longer.
+        let deadline = ContinuousClock.now + .seconds(30)
+        while try presence(of: book, in: world) == nil, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertEqual(try presence(of: book, in: world), .bool(true))
     }
 
     /// The host is handed the library that was recorded, and a deferred key is applied at the next sync.
@@ -507,13 +596,9 @@ final class SyncCenterTests: XCTestCase {
         withExtendedLifetime(host) {}
     }
 
-    /// The device that wrote a merged value is named for the host's words.
-    func testTheWritersNameIsGivenToTheHost() async throws {
-        let world = try makeWorld()
-        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
-        try await world.center.setUp(in: world.parent)
-        await world.center.waitUntilIdle()
-        // Another device wrote a keep; this center merges it and can say who wrote it.
+    /// A second device writes to the test's local sync folder without
+    /// asking the first device to read it yet.
+    private func writeKeepFromAnotherDevice(in world: World) async throws -> UUID {
         let storeID = try XCTUnwrap(SyncPreferences.storeID.read(from: world.preferences))
         let folder = SyncFolder(root: world.parent.appendingPathComponent("TextMouth Sync"), access: PlainSyncFolderAccess(bookmark: try XCTUnwrap(SyncPreferences.bookmark.read(from: world.preferences))))
         let otherFiles = SyncLocalFiles(root: world.dataDirectory.deletingLastPathComponent().appendingPathComponent("other-device", isDirectory: true))
@@ -522,6 +607,102 @@ final class SyncCenterTests: XCTestCase {
         try await other.recordKeep(true, for: [book])
         _ = try await other.exchange(in: folder)
         XCTAssertNotNil(storeID)
+        return book
+    }
+
+    // MARK: - A library read again (B98)
+
+    /// Once the index is recovered, the sync reads at once, and silently, what the other devices changed meanwhile.
+    func testALibraryReadAgainIsSyncedAtOnce() async throws {
+        let world = try makeWorld()
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        world.center.libraryWasReadAgain()
+        XCTAssertFalse(world.center.status.isOn, "with no folder chosen, nothing happens (R1)")
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        world.host.maySyncNow = false
+        let book = try await writeKeepFromAnotherDevice(in: world)
+        world.center.moment(.active)
+        await world.center.waitUntilIdle()
+        XCTAssertFalse(world.center.keptBookIDs.contains(book))
+
+        world.host.maySyncNow = true
+        world.center.libraryWasReadAgain()
+        await world.center.waitUntilIdle()
+        XCTAssertTrue(world.center.keptBookIDs.contains(book))
+        XCTAssertTrue(world.spoken.lines.isEmpty)
+    }
+
+    /// A book missing from a library read again was lost on the disk: no device is told that it was removed, and the merge
+    /// that puts it back is applied although nothing new came. What the person removes after that is sent as ever.
+    func testWhatALibraryReadAgainLacksIsNotRemoved() async throws {
+        let world = try makeWorld()
+        let kept = SyncTestFixtures.book(), lost = SyncTestFixtures.book()
+        world.host.library = library([kept, lost])
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        let applied = world.host.appliedCount
+
+        world.host.library = library([kept])
+        world.center.libraryWasReadAgain()
+        await world.center.waitUntilIdle()
+        XCTAssertEqual(try presence(of: lost, in: world), .bool(true), "missing, not removed")
+        XCTAssertGreaterThan(world.host.appliedCount, applied)
+
+        world.host.library = library([])
+        await world.center.recordNow()
+        XCTAssertEqual(try presence(of: kept, in: world), .null, "the person's own removal")
+        XCTAssertEqual(try presence(of: lost, in: world), .bool(true))
+    }
+
+    /// Leaving during the recorder flush retires a deferred merge. The
+    /// old run must not call the host, even though the host can still sync.
+    func testLeavingDuringARetryRetiresTheOldApply() async throws {
+        let world = try makeWorld()
+        let center = world.center
+        center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await center.setUp(in: world.parent)
+        await center.waitUntilIdle()
+        let applied = world.host.appliedCount
+        center.applyAtNextSync()
+        world.host.whileRecording = { [weak center] in center?.stop() }
+        center.moment(.active)
+        await center.waitUntilIdle()
+        XCTAssertFalse(center.status.isOn)
+        XCTAssertEqual(world.host.appliedCount, applied)
+    }
+
+    /// What a sync had read when the library stopped being fit to sync is applied by the next one, which finds nothing new.
+    func testWhatWasReadAsTheLibraryStoppedSyncingIsAppliedLater() async throws {
+        let world = try makeWorld()
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        _ = try await writeKeepFromAnotherDevice(in: world)
+        let applied = world.host.appliedCount
+
+        let host = world.host
+        host.whileRecording = { [weak host] in host?.maySyncNow = false }
+        world.center.moment(.active)
+        await world.center.waitUntilIdle()
+        XCTAssertFalse(host.maySyncNow, "the library stopped during the run")
+        XCTAssertEqual(host.appliedCount, applied)
+
+        host.whileRecording = nil
+        host.maySyncNow = true
+        world.center.moment(.active)
+        await world.center.waitUntilIdle()
+        XCTAssertEqual(host.appliedCount, applied + 1)
+    }
+
+    /// The device that wrote a merged value is named for the host's words.
+    func testTheWritersNameIsGivenToTheHost() async throws {
+        let world = try makeWorld()
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        let book = try await writeKeepFromAnotherDevice(in: world)
         world.center.moment(.active)
         await world.center.waitUntilIdle()
         XCTAssertEqual(world.center.deviceName(forKey: .book(book, .keep)), "Phone Name")

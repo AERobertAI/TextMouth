@@ -131,11 +131,30 @@ final class PhoneLaunchRequestTests: XCTestCase {
         XCTAssertTrue(stub.hasSuffix("}\n\n#endif\n"), "The stand-in is not the last thing inside the #if DEBUG")
     }
 
+    // MARK: - A Damaged Index (B98)
+
+    /// Only a launch that asked for a sandbox and set the variable to exactly "1" starts with an index that can't be
+    /// read: no launch of a person's ever comes near their library.
+    func testOnlyASandboxedLaunchStartsWithADamagedIndex() throws {
+        let index = try makeSandboxDirectory("Damaged index").appendingPathComponent("data/library.json")
+        let asked = ["TEXTMOUTH_UI_TEST": "1", "TEXTMOUTH_UI_DAMAGED_INDEX": "1"]
+        let others = [
+            ["TEXTMOUTH_UI_DAMAGED_INDEX": "1"], ["TEXTMOUTH_UI_TEST": "1"],
+            ["TEXTMOUTH_UI_TEST": "1", "TEXTMOUTH_UI_DAMAGED_INDEX": "yes"],
+        ]
+        for environment in others {
+            PhoneLaunchRequest.damageIndex(at: index, environment)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: index.path), "\(environment)")
+        }
+        PhoneLaunchRequest.damageIndex(at: index, asked)
+        XCTAssertThrowsError(try JSONSerialization.jsonObject(with: Data(contentsOf: index)))
+    }
+
     // MARK: - Where It Is Read
 
     /// Each place that reads the request does so in a debug build of the
     /// iPhone app only: the runtime's sandbox inside `#if os(iOS)` and
-    /// `#if DEBUG`, and the scene delegate's file, an iOS file, inside
+    /// `#if DEBUG`, and the app's and the scene's delegates, iOS files, inside
     /// `#if DEBUG`. The runtime, in Base below the app (FR76), reads the
     /// sandbox request by its own debug-only members, which
     /// `PhoneLaunchRequest` names, and names nothing of the iPhone's. The
@@ -158,6 +177,11 @@ final class PhoneLaunchRequestTests: XCTestCase {
         let opening = try Self.text(from: "#if DEBUG", upTo: "#endif", in: scene)
         XCTAssertTrue(opening.contains("PhoneLaunchRequest.filesToOpen(ProcessInfo.processInfo.environment)"))
         XCTAssertEqual(scene.components(separatedBy: "PhoneLaunchRequest.").count - 1, 1, "PhoneLaunchRequest is read outside #if DEBUG")
+
+        let delegate = try Self.source("Platform/iOS/App/TextMouthAppDelegate.swift")
+        let launching = try Self.text(from: "#if DEBUG", upTo: "#endif", in: delegate)
+        XCTAssertTrue(launching.contains("PhoneLaunchRequest.damageIndex("))
+        XCTAssertEqual(delegate.components(separatedBy: "PhoneLaunchRequest.").count - 1, 1, "PhoneLaunchRequest is read outside #if DEBUG")
 
         let sheet = try Self.source("Platform/iOS/Views/Reader/PhoneSearchSheet.swift")
         XCTAssertFalse(sheet.contains("PhoneLaunchRequest"), "The Search in Book sheet reads the launch request")
