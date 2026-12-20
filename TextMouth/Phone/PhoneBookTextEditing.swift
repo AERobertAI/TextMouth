@@ -276,9 +276,12 @@ final class PhoneBookTextEditing {
         let data = Data(text.utf8)
         do {
             let before = edit.takenBytes
-            try await OffMainWork.runThrowing {
-                try Self.write(data, asTextOf: book, sessions: sessions, restoring: copy, over: before)
+            // Put Back saves immediately after opening. Queue the write behind
+            // keepOldText so the places always move from the previous text.
+            let write = await OffMainWork.run(on: sessions.queue) {
+                Result { try Self.write(data, asTextOf: book, sessions: sessions, restoring: copy, over: before) }
             }
+            try write.get()
         } catch let refusal as PhoneFileEditorRefusal {
             return .refused(refusal.message)
         } catch {
