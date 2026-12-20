@@ -32,6 +32,8 @@ class SourceRulesTests(unittest.TestCase):
         self.write("TextMouthiOSTests/Example.swift", "")
         self.write("TextMouthiOSUITests/Example.swift", "")
         self.write("TextMouth/View.swift", "add(books,\n  to: shown.list)")
+        self.concurrency = (ROOT / rules.CONCURRENCY).read_text()
+        self.write(rules.CONCURRENCY, re.sub(r'(\.\w+: )\d+,', r'\g<1>0,', self.concurrency))
         self.write(f"{rules.TESTS}/{rules.IMPORT}", '''
             let routes = [
                 ("View.swift", ["add(books, to: shown.list)"])
@@ -121,3 +123,18 @@ PhoneName()
         finding, = self.run_lint(1)
         self.assertIn(rules.IMPORT, finding)
         self.assertIn("routes", finding)
+
+    def test_concurrency_counts(self):
+        """Check the declaration lines and kinds against Swift's sample, then break both pins."""
+        text = sample(self.concurrency)
+        names = dict(re.findall(r'case (\w+) = "([^"]+)"', self.concurrency))
+        found = [f"{path}:{line}: {names[key]}" for path, line, key in
+                 rules.declarations({"Sample.swift": text}, self.concurrency)]
+        expected = ast.literal_eval(rules.required(self.concurrency, r'found.map\(\\\.description\), (\[.*?\])'))
+        self.assertEqual(found, expected)
+        self.write("TextMouth/Sample.swift", text)
+        errors = self.run_lint(1)
+        self.assertEqual(len(errors), len(names))
+        self.assertTrue(all("update pinnedCounts" in line for line in errors))
+        self.write("TextMouth/Sample.swift", '// @unchecked Sendable\nlet label = "nonisolated(unsafe)"')
+        self.assertEqual(self.run_lint(), [])

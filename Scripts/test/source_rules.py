@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TESTS = "TextMouthProductionTests"
 IOS = "IOSBranchTests.swift"
 IMPORT = "ReadingListImportRuleTests.swift"
+CONCURRENCY = "TextMouthModuleTests/UncheckedConcurrencyPolicyTests.swift"
 # Test file, exemptions (basename for engines, repository path for services),
 # and the helper whose teardown finishes the work.
 MAKERS = (
@@ -117,6 +118,41 @@ def imports(app, test):
                 yield missing(path, text, "ReadingListImportRuleTests", argument)
 
 
+def declarations(app, test):
+    """Count each kind once per code line, as UncheckedConcurrencyScanner does."""
+    strings = re.compile(required(test, r'stringLiteralPattern = #"(.*?)"#'))
+    patterns = {key: re.compile(pattern) for key, pattern in
+                re.findall(r'case \.(\w+): return #"(.*?)"#', test)}
+    guards = tuple(re.findall(r'line.contains\("([^"]+)"\)', test))
+    if not guards or not patterns:
+        raise ValueError("missing declaration patterns")
+    for path, text in app.items():
+        if not any(word in text for word in guards):
+            continue
+        for number, line in enumerate(text.split("\n"), 1):
+            if any(word in line for word in guards):
+                # Remove quoted // before looking for the trailing comment.
+                code = strings.sub('""', line).partition("//")[0]
+                for kind, pattern in patterns.items():
+                    if pattern.search(code):
+                        yield path, number, kind
+
+
+def pinned_counts(app, test):
+    """A count belongs to the test, including when the app removes a declaration."""
+    counts = dict(re.findall(r'^\s*\.(\w+): (\d+),?', test, re.MULTILINE))
+    kinds = dict(re.findall(r'case (\w+) = "([^"]+)"', test))
+    if not counts or counts.keys() != kinds.keys():
+        raise ValueError("check pinnedCounts against the declaration kinds")
+    found = list(declarations(app, test))
+    for kind, pin in counts.items():
+        total = sum(key == kind for _, _, key in found)
+        if total != int(pin):
+            line = test[:test.index(f".{kind}: {pin}")].count("\n") + 1
+            yield (f"{CONCURRENCY}:{line}: found {total} {kinds[kind]} declarations, expected {pin}. "
+                   "Review what confines each change and update pinnedCounts with the code")
+
+
 def check(root):
     """Read each Swift file once, sharing the same snapshot among all rules."""
     cache = {}
@@ -133,10 +169,9 @@ def check(root):
             raise ValueError(f"restore {folder}, expected at least {minimum} Swift files")
         return cache[folder]
 
-    fixture = TESTS
+    folder, fixture = TESTS, "SourceScanTestSupport.swift"
     try:
         tests = sources(TESTS)
-        fixture = "SourceScanTestSupport.swift"
         app = sources("TextMouth", int(required(tests[fixture], r"atLeast minimum: Int = (\d+)")))
         fixture = IOS
         yield from phone_names(app, tests[fixture])
@@ -144,8 +179,10 @@ def check(root):
             yield from check_makers(sources, tests[fixture], exemptions, helper)
         fixture = IMPORT
         yield from imports(app, tests[fixture])
+        folder, fixture = CONCURRENCY.split("/")
+        yield from pinned_counts(app, sources(folder)[fixture])
     except (KeyError, OSError, SyntaxError, TypeError, ValueError, re.error) as error:
-        yield f"{TESTS}/{fixture}:1: source rules: check the Swift fixture and source_rules.py ({error})"
+        yield f"{folder}/{fixture}:1: source rules: check the Swift fixture and source_rules.py ({error})"
 
 
 def main(root=ROOT):
