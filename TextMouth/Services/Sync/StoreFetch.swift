@@ -163,7 +163,10 @@ struct StoreFetch: Sendable {
         guard var pointer = Self.pointer(in: package) else { throw SyncProblem.notASyncFolder }
         if pointer.storeID != storeID { throw SyncProblem.anotherStore }
         let bookFolder = folder.bookFolder(pointer.bookID)
-        let manifest = try await readManifest(named: pointer.manifest, of: pointer.bookID)
+        var manifest = try await readManifest(named: pointer.manifest, of: pointer.bookID)
+        // Older backups included kept text. Leave each device's copies alone,
+        // including those deleted here, and never mark them as missing.
+        manifest.files.removeAll { PackageFileNames.isKeptCopy($0.path) }
         try Self.requirePackage(package, holding: pointer)
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
 
