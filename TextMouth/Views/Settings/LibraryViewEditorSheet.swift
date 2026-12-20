@@ -206,7 +206,11 @@ struct LibraryViewEditorSheet: View {
                 Button(Wording.testName(kind)) {
                     guard let added = model.addCondition(kind) else { return }
                     let words = Self.conditionValue(added, folders: folders)
-                    PhoneAnnouncer.say(inOrder: [Wording.conditionLabel(model.conditions.count), words])
+                    let number = model.conditions.count
+                    let result = SentenceWording.labelled(Wording.conditionLabel(number), words)
+                    PhoneAnnouncer.sayResult(result, after: VoiceOverAnnouncer.afterSheetDelay) { [weak model] in
+                        model?.conditions.firstIndex(of: added) == number - 1
+                    }
                 }
             }
         }

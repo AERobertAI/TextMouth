@@ -71,7 +71,7 @@ private struct PhoneViewsList: View {
             .alert(questionTitle, isPresented: $asking, presenting: question) { request in
                 let deleting = request.operation == .delete
                 Button(deleting ? Words.deleteButton : Words.restoreButton, role: deleting ? .destructive : nil) {
-                    if let words = request.confirm(in: actions) { PhoneLibraryEdit.announceResult(words) }
+                    if let words = request.confirm(in: actions) { PhoneViewTarget.announce(words, in: store) }
                 }
                 Button(Words.cancelButton, role: .cancel) { request.cancel() }
             } message: { request in
@@ -130,8 +130,8 @@ private struct PhoneViewsList: View {
             question?.cancel()
             question = PhoneViewQuestion(command == .delete ? .delete : .restore, for: target)
             asking = true
-        case .report(let words, _): PhoneLibraryEdit.announceResult(words)
-        case nil: PhoneLibraryEdit.announceResult(PhoneLibraryEditWording.changed)
+        case .report(let words, _): PhoneViewTarget.announce(words, in: store)
+        case nil: PhoneViewTarget.announce(PhoneLibraryEditWording.changed, in: store)
         }
     }
 
@@ -148,7 +148,7 @@ private struct PhoneViewsList: View {
 
     /// Let the system dismiss the editor before reporting a successful save.
     private func editorClosed() {
-        if let words = afterSave { PhoneAnnouncer.say(words) }
+        if let words = afterSave { PhoneViewTarget.announce(words, in: store) }
         afterSave = nil
     }
 }

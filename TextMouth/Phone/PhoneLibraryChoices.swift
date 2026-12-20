@@ -160,6 +160,15 @@ struct PhoneViewTarget {
         actions.store.list.view(view.id) == view && actions.storedSort(of: view) == sort
     }
 
+    /// A disappearing menu can interrupt the new position. Retry only
+    /// while the list still has the order and names the listener heard.
+    static func announce(_ words: String, in store: LibraryViewDefinitionStore) {
+        let after = store.list
+        PhoneAnnouncer.sayResult(words, after: VoiceOverAnnouncer.afterSheetDelay) { [weak store] in
+            store?.list == after
+        }
+    }
+
     /// The shared dispatcher rechecks whether the command still applies.
     func perform(_ command: LibraryViewsSettingsCommand, in actions: LibraryViewsSettingsActions) -> LibraryViewsSettingsActions.Result? {
         guard isCurrent(in: actions) else { return nil }

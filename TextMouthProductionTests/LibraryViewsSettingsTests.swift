@@ -553,3 +553,44 @@ extension LibraryViewsSettingsTests {
         XCTAssertTrue(actions.store.list.fileEntries.contains(unknown))
     }
 }
+
+extension LibraryViewsSettingsTests {
+    /// Closing the menu interrupts Move Up. Retry that position once,
+    /// then discard it if another move happens before the next attempt.
+    @MainActor
+    func testMoveAnnouncementRetriesOnlyWhileThePositionIsCurrent() throws {
+        let actions = makeActions("move-report")
+        let id = LibraryViewID.category(.unopened)
+        let original = VoiceOverAnnouncer.results
+        let poster = VoiceOverAnnouncer.poster
+        let schedule = PhoneAnnouncer.schedule
+        defer {
+            VoiceOverAnnouncer.results = original
+            VoiceOverAnnouncer.poster = poster
+            PhoneAnnouncer.schedule = schedule
+        }
+        var finish: (@MainActor (Bool) -> Void)?
+        var retry: AnnouncementResults.Work?
+        var heard: [String] = []
+        VoiceOverAnnouncer.poster = { line, _ in heard.append(line.message) }
+        VoiceOverAnnouncer.results = AnnouncementResults(
+            reports: { true }, playing: { false },
+            wait: { _, done in finish = done; return true },
+            settle: { retry = $0 }
+        )
+        PhoneAnnouncer.schedule = { delay, work in
+            XCTAssertEqual(delay, VoiceOverAnnouncer.afterSheetDelay)
+            work()
+        }
+        guard case .report(let words, _) = actions.perform(.moveUp, on: id) else { return XCTFail("No position") }
+        PhoneViewTarget.announce(words, in: actions.store)
+        XCTAssertEqual(heard, ["Unopened, 2 of 6"])
+        finish?(false)
+        retry?()
+        XCTAssertEqual(heard, [words, words])
+        finish?(false)
+        XCTAssertNotNil(actions.perform(.moveDown, on: id))
+        retry?()
+        XCTAssertEqual(heard, [words, words])
+    }
+}
