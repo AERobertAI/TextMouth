@@ -240,7 +240,6 @@ The Search in Book of branch `ios/search-1109` (see [Search in Book](platforms-p
 <!-- id: phone-launch-request; keys: launch environment, UI test sandbox, simctl, SIMCTL_CHILD_, XCTestConfigurationFilePath, debug build; src: TextMouth/Phone/PhoneLaunchRequest.swift, TextMouth/Base/TextMouthRuntime.swift, TextMouth/Platform/iOS/App/TextMouthSceneDelegate.swift, TextMouthProductionTests/PhoneLaunchRequestTests.swift, TextMouthiOSTests/IOSRuntimeTests.swift -->
 
 - `PhoneLaunchRequest` is what a UI test, or a run in the simulator, asks of the app at launch through its environment.
-  It has two variables.
   - `TEXTMOUTH_UI_TEST` set to exactly "1" gives the launch a library and preferences in a sandbox of its own, as a hosted test has.
     An empty or mistyped value leaves the app as it is.
   - `TEXTMOUTH_OPEN_AT_LAUNCH` set to an absolute path sends the app that file, as another app would send one at a cold launch.
@@ -248,12 +247,8 @@ The Search in Book of branch `ios/search-1109` (see [Search in Book](platforms-p
 - It exists in debug builds only (0.4.3).
   - The whole of `PhoneLaunchRequest.swift` is inside `#if DEBUG`.
     So are its tests: `PhoneLaunchRequestTests` on the Mac, and the two tests of `IOSRuntimeTests` that read it.
-  - The two places that read the environment are inside `#if DEBUG` on iOS: `TextMouthRuntime.detect`, which sets the sandbox (also inside `#if os(iOS)`, so no Mac code names the type), and the scene delegate, which opens the file.
-    `PhoneLaunchRequestTests.testTheRequestIsReadOnlyInTheIPhonesDebugBuild` pins those reads, and that the Search in Book sheet reads no launch variable, and `testTheTypeIsCompiledIntoDebugBuildsOnly` that the type is debug only.
-  - No launch variable fills the Search in Book field: the interface tests type on GitHub's runners.
-  - A release build holds neither the type nor its two variable names, so no environment variable can steer it.
-    A Release build for the simulator succeeded, and `strings` found none of the type or its variables in the Release binary and three in the Debug one.
-    That was measured when the type had two variables, which it has again.
+  - The [debug launch variables](../developer/building-ios.md#installing-launching-and-the-launch-variables) also supply an export folder, feed audio, a missing speech model, a draft or a damaged index.
+  - No variable fills Search in Book.
   - The Mac's Release build was not checked for it by a build.
     By reading, the Mac's Release code never names it.
 - A UI test needs it because XCTest names its configuration (`XCTestConfigurationFilePath`) only in a process that hosts a test bundle, and the app a UI test drives does not host one.
