@@ -142,24 +142,23 @@ The checks on added lines compare against `main` unless you set `LINT_BASE=REF` 
 
 - `make lint-tests` runs
   - `source_rules.py`, which checks the whole working tree against rules from the Swift tests, including where shared code may name iPhone types, which helpers tests use and how imports carry the Reading List choice.
-    Run it before asking for a train so you can fix the reported lines without waiting for the hosted tests.
-    Both `make check` and the merge script run it too.
+    Run it before asking for a train, to fix the lines without waiting for the hosted tests.
+    `make check` and the merge script run it.
   - `trap-lint.py`, which flags test lines that can crash the test host (a `try!`, a force unwrap, a literal subscript, a `.wait()`), play sound, record, or touch the real library.
     Its `async-blocking-wait` rule, an error, also reads the iPhone's unit tests: an `async` test that waits by blocking, itself or in a helper of its file, holds the main actor that should do the work.
     Use `await waitForMainQueueTurnAsync()` or `await fulfillment(of:timeout:)` there.
-  - `ui-loop-lint.py`, which flags a line the branch adds to the interface tests (`TextMouthiOSUITests`) that searches with `for _ in … where`, a loop that goes on querying the app after its condition holds.
+  - `ui-loop-lint.py`, which flags a line the branch adds to the interface tests (`TextMouthiOSUITests`) that searches with `for _ in … where`, which goes on querying the app after its condition holds.
     Use `TextMouthUITestCase.repeatUntil` instead ([Scrolling to a run of rows](testing-iphone-shared.md#scrolling-to-a-run-of-rows)).
-    It reports its findings, and takes `lint-ok`, `--all`, `--counts` and `--rule`, as `trap-lint.py` does (below).
-  - `test-diff.py`, which lists what the branch did to tests that already existed: removed, renamed, or moved a test, removed or changed an assertion, added a skip or an expected failure, raised a timeout, commented out test code, or changed a fixture.
+    It takes `lint-ok`, `--all`, `--counts` and `--rule`, as `trap-lint.py` does (below).
+  - `test-diff.py`, which lists what the branch did to existing tests: removed, renamed, or moved a test, removed or changed an assertion, added a skip or an expected failure, raised a timeout, commented out code, or changed a fixture.
 - The `real-speech` rule of `trap-lint.py` is an error for a line that makes a real `SpeechService`, or a reader or iPhone session that makes one.
-  It passes when the function holding the line silences speech or keeps the test to GitHub (`silenceDirectSpeechForTesting()`, `silenceSpeechForTesting()`, `TestMachine.skipUnlessGitHubRunner`), or when nothing in the file asks anything to speak.
+  It passes when the line's function silences speech or keeps the test to GitHub (`silenceDirectSpeechForTesting()`, `silenceSpeechForTesting()`, `TestMachine.skipUnlessGitHubRunner`), or when nothing in the file asks anything to speak.
   It fails a bare `PhoneAppModel()` too.
   Why, and what it cannot see: [Speech a hosted test makes](../architecture/state/hosted-test-sandbox.md#speech-a-hosted-test-makes).
 - The `real-sound-effects` rule is an error for a `SoundEffectService` made without a player of the test's own, a `SystemSoundEffectPlayer`, or a bare `PhoneAppModel()`, unless the test is kept to GitHub.
 - The `real-alert-sound` rule is an error for a plain `NSWindow(` or `NSPanel(` in a file that sends keys, or one given a view, since AppKit plays the alert sound for a key no view takes; use `SilentTestWindow`.
-- `make lint-a11y` runs `a11y-lint.py`, which flags SwiftUI lines that VoiceOver or the keyboard cannot use: a control with no VoiceOver label or action, a tap with no VoiceOver action, a drag with no keyboard alternative, and the like.
-  Its `section-sheet` rule is an error for a sheet, alert or file panel attached to a `Section` or `ForEach`: SwiftUI gives their modifiers to each row, so every row presents it.
-  On the iPhone the Kept Copies list then closed as it opened, and Book Information with it.
+- `make lint-a11y` runs `a11y-lint.py`, which flags SwiftUI lines that VoiceOver or the keyboard cannot use: a control with no label or action, a tap with no action, a drag with no keyboard alternative, and the like.
+  Its `section-sheet` rule finds a sheet or alert on a `Section` or `ForEach`, which every row would present.
 - `make lint-l10n` runs `scan.py lint`, which fails when a file has more interface text outside an `InterfaceText.line` call than `Scripts/l10n/scan-baseline.json` records, or any lookup into Apple's tables (see [Localizing TextMouth's code](localization.md#the-scanners-lint)).
   `make check` also runs `make l10n-check` on the catalog, as its first step.
 - `make lint-ogg` runs `ogg-lint.py`, which flags new calls that open audio with an Apple reader (`AVURLAsset`, `AVAssetReader`, `AVAudioFile`, an `AVPlayer`, or `AudioFileOpenURL`).
