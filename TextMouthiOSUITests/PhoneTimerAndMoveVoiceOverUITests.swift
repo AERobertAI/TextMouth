@@ -13,8 +13,9 @@ import XCTest
 /// (`VoiceOverProbeRecord`), so the job's log keeps what VoiceOver said.
 final class PhoneTimerAndMoveVoiceOverUITests: TextMouthUITestCase {
     /// How long VoiceOver is listened to after each press: focus is sent about a third of a second after the change, and
-    /// what there is to say waits behind VoiceOver's reading of the control it lands on.
-    private static let listenSeconds: TimeInterval = 5
+    /// what there is to say waits behind VoiceOver's reading of the control it lands on, whose hint alone takes some
+    /// seconds: within five, none of FR91's tests like these heard its words on iOS 27.2 (GitHub run 50548322853).
+    private static let listenSeconds: TimeInterval = 12
 
     // MARK: - Turning VoiceOver On
 
