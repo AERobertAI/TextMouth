@@ -68,6 +68,7 @@ final class PhoneFeedsHub {
     /// Tests supply the state of the phone without touching audio or UIKit.
     var inBackground: @MainActor () -> Bool = { PhoneBackgroundWork.isInBackground }
     var isBusy: @MainActor () -> Bool = { false }
+    var audioIsBusy: @MainActor () -> Bool = { false }
 
     /// Install before launch returns, even if iOS never connects a scene.
     func install(on model: PhoneAppModel) {
@@ -75,9 +76,10 @@ final class PhoneFeedsHub {
         // the whole process. Installing it never asks for permission.
         (notifier as? SystemFeedNotifier)?.installPresenter()
         let audio = PhoneAudioSession.shared
+        audioIsBusy = { VoiceOverAnnouncer.audioIsBusy }
         isBusy = { [weak model] in
             guard let model else { return true }
-            return PhoneRoute.showsReader(model.path) || model.session.isAnyBookPlaying || audio.isHeldForRecording
+            return PhoneRoute.showsReader(model.path) || VoiceOverAnnouncer.audioIsBusy
         }
         // Wait for sync already under way, particularly the launch exchange,
         // before deciding which items a discretionary check found first.
@@ -94,12 +96,14 @@ final class PhoneFeedsHub {
             session.$listeningSnapshot.map { $0?.isPlaying == true },
             audio.$recordingHolds.map { $0 > 0 }
         )
-        .map { $0 || $1 || $2 || $3 }
-        .removeDuplicates()
-        .filter { !$0 }
+        // A tap may leave a paused reader. Observe the audio stopping
+        // even when the reader is still visible.
+        .map { (reader: $0, audio: $1 || $2 || $3) }
+        .removeDuplicates(by: { $0 == $1 })
+        .filter { !$0.audio }
         .receive(on: DispatchQueue.main)
         .sink { [weak self, weak model] _ in
-            guard let self, let model, !self.waiting.isEmpty else { return }
+            guard let self, let model, self.openWhenReady != nil || !self.waiting.isEmpty else { return }
             VoiceOverAnnouncer.afterSheetCloses { [weak self, weak model] in
                 if let model { self?.offerAlert(in: model.library) }
             }
@@ -136,7 +140,10 @@ final class PhoneFeedsHub {
                   let record = library.feeds.store.record(of: target.feedID),
                   let path = library.feedFolderPath(forFolderID: record.feed.folderID) else { return }
             showFolder(path)
-            if let item = target.item(in: record) {
+            // A stale tap still has a useful folder, but must not play a
+            // finished episode or fetch an item moved into the library.
+            if record.feed.isSubscribed, let item = target.item(in: record),
+               let row = record.item(item), library.feeds.isNew(row, of: record.feed) {
                 self.perform(.open, feedID: target.feedID, itemID: item, in: library)
             }
         }
@@ -204,13 +211,14 @@ final class PhoneFeedsHub {
     /// Recheck the audio at the front of the queue too. Starting a book
     /// while a password sheet is open leaves the news for the next pause.
     func offerAlert(in library: LibraryViewModel) {
-        let tapped = openWhenReady != nil && library.feeds.store.hasLoaded
+        let tapped = openWhenReady != nil && library.feeds.store.hasLoaded && !audioIsBusy()
         guard tapped || (!waiting.isEmpty && !isBusy()) else { return }
         library.requestFeedTurn { [weak self, weak library] in
             guard let self, let library else { return }
             // A deliberate Open wins over automatic news, but shares the
             // same safe turn after imports and sheets have closed.
             if let open = self.openWhenReady, library.feeds.store.hasLoaded {
+                guard !self.audioIsBusy() else { return }
                 self.openWhenReady = nil
                 open()
                 if !self.waiting.isEmpty {

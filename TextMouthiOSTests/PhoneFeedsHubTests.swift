@@ -127,6 +127,7 @@ final class PhoneFeedsHubTests: XCTestCase {
         let info = ["feed": feed.id.uuidString, "item": WebFetcher.digest(ofText: "gone")]
         let target = try XCTUnwrap(PhoneFeedAnnouncements.Destination(info: info))
         var paths: [String] = []
+        hub.audioIsBusy = { true }
         hub.open(target, requestID: "tap", in: model) { paths.append($0) }
         XCTAssertTrue(hub.hasOpenedNotification)
         XCTAssertTrue(paths.isEmpty)
@@ -134,6 +135,9 @@ final class PhoneFeedsHubTests: XCTestCase {
         await center.store.flush()
         await center.store.load()
         drainMainQueue()
+        XCTAssertTrue(paths.isEmpty, "A tap displaced playback or a recording")
+        hub.audioIsBusy = { false }
+        hub.offerAlert(in: model)
         XCTAssertEqual(paths, ["Moved"])
         hub.open(target, requestID: "tap", in: model) { paths.append($0) }
         drainMainQueue()
