@@ -34,9 +34,10 @@ struct VoiceOverArrival: Equatable, Sendable {
     /// Repeated notices for the same element and a late title leave the original deadline alone.
     mutating func voiceOverLanded(_ landing: Landing) -> Bool {
         guard !isOver else { return false }
-        // After an unprompted request there is no known system element. A subsequent move
-        // to a control other than the title may be the listener's first flick. Respect it.
-        if landing == .target || (landing != .title && (requested || origin != nil) && landing != origin) {
+        // The first landing elsewhere counts as the system's own, even after a request. It often follows one
+        // made early (in 20 of 29 books on the iPhone in round 4), and can override it: then the second request
+        // is the cure. Only a landing on yet another control shows that the listener has moved.
+        if landing == .target || (landing != .title && origin != nil && landing != origin) {
             isOver = true
             return false
         }

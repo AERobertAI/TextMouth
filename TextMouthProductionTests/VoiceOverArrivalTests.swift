@@ -77,7 +77,7 @@ final class VoiceOverArrivalTests: XCTestCase {
                 let didAsk = event.happen(to: &arrival)
                 let ready = event == .ready || order.contains(.ready)
                 let origin = first ?? (event.isLanding ? event : nil)
-                let moved = event.isLanding && event != .title && (event != origin || (asked > 0 && first == nil))
+                let moved = event.isLanding && event != .title && event != origin
                 let ended = stopped || event == .target || event == .cancel || moved
                 let expected = !ended && ((asked == 0 && ready && (origin != nil || event == .timeout))
                     || (asked == 1 && event == .retry))
@@ -141,17 +141,21 @@ final class VoiceOverArrivalTests: XCTestCase {
         }
     }
 
-    /// A request with no preceding landing cannot claim the listener's next element as its origin.
+    /// The system's own landing often comes only after an early request, and can override it. It is not the
+    /// listener's move, whether reported or found at the deadline, so the second request still follows.
     @MainActor
-    func testFirstFlickAfterAnUnpromptedRequestCancelsTheRetry() {
-        for notified in [false, true] {
-            let position = VoiceOverArrival.Landing.other(1)
+    func testTheSystemsLandingAfterAnEarlyRequestLeavesTheRetry() {
+        let system = VoiceOverArrival.Landing.other(1)
+        let listener = VoiceOverArrival.Landing.other(2)
+        for (landings, requests) in [
+            ([], 2), ([system], 2), ([system, system], 2), ([system, .title], 2), ([system, listener], 1), ([system, .target], 1),
+        ] {
             let clock = Clock()
-            let wait = clock.wait(retry: 2, position: position)
+            let wait = clock.wait(retry: 2, position: system)
             wait.begin(at: nil, patience: 1.5, immediately: true)
-            if notified { wait.landed(position) }
+            for landing in landings { wait.landed(landing) }
             clock.fireAll()
-            XCTAssertEqual(clock.requests, 1)
+            XCTAssertEqual(clock.requests, requests, "after \(landings)")
             XCTAssertEqual(clock.finishes, 1)
         }
     }
