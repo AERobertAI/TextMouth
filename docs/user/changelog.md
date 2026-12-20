@@ -92,6 +92,8 @@ Older versions hide caption books and can undo changes you sync, such as deletin
 - Redo Text Extraction tells you how many books will lose changes you made with Edit Text.
 - Changing how long to keep [original audio](editing-audio.md#the-original-audio) could erase older originals while you were still choosing the number of days.
   In a synced library, originals from version 0.6.4 or earlier now stay until you save the audio again or choose how long to keep that book's original.
+- Replace Existing now keeps the [original audio](duplicate-books.md#what-else-the-new-copy-keeps) saved with the old copy, so you can still export it.
+  Before, it went away with the old copy.
 
 ### VoiceOver on the Mac and iPhone
 
