@@ -464,6 +464,32 @@ final class SyncEngineTests: XCTestCase {
         }
     }
 
+    /// A title edited just before the removal, whose record was under way as the book went, is stamped after the
+    /// receipt. It must not count as a later word on the book: the removal follows it.
+    func testARemovalFollowsAnEditStillBeingRecorded() async throws {
+        let files = local(try makeSandboxDirectory("sync-removal-follows-edit"), "a")
+        let gone = SyncTestFixtures.book(), kept = SyncTestFixtures.book()
+        var library = SyncTestFixtures.library(books: [gone, kept])
+        let first = try SyncEngine(local: files, identity: identity(), now: { Date(timeIntervalSince1970: 100) })
+        try await first.record(library: library, removalIDs: [])
+
+        library.edit(gone.id) { $0.title = "Corrected" }
+        let before = try files.removalIDs()
+        try files.removing(gone.id, at: Date(timeIntervalSince1970: 200)) {}
+        let engine = try SyncEngine(local: files, identity: identity(), now: { Date(timeIntervalSince1970: 300) })
+        try await engine.record(library: library, removalIDs: before)
+        library.removeBook(id: gone.id)
+        try await engine.record(library: library, removalIDs: files.removalIDs())
+
+        let presence = await engine.entry(for: .book(gone.id, .presence)), title = await engine.entry(for: .book(gone.id, .title))
+        let mark = try XCTUnwrap(presence), edit = try XCTUnwrap(title)
+        XCTAssertEqual(edit.value, .string("Corrected"))
+        XCTAssertEqual(mark.value, .null)
+        XCTAssertFalse(edit.bringsBack(from: mark))
+        let merge = await engine.application(for: library, voices: nil)
+        XCTAssertTrue(merge.addedBookIDs.isEmpty)
+    }
+
     /// A mass removal, as index recovery makes, is held back and reported, not sent.
     func testAMassRemovalIsHeldBack() async throws {
         let sandbox = try makeSandboxDirectory("sync-engine-mass")

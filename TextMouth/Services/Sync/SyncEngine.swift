@@ -342,6 +342,7 @@ actor SyncEngine {
                 requested[key] = max(requested[key] ?? request.stamp, request.stamp)
                 changes[key] = .null
             }
+            requested = followingOwnEdits(requested)
         }
 
         // A mass removal is not a person's: index recovery or a wrong folder empties the library, or the
@@ -441,6 +442,20 @@ actor SyncEngine {
             if !seen.isEmpty, parent == destination { landings.insert(key) }
         }
         return landings
+    }
+
+    /// The stamps of the removals `requested`, each put after all that this device has recorded of its book. A record
+    /// that was under way as the person removed a book stamps its edits later than the receipt, and such an edit would
+    /// bring the book back on every device. Another device's later change still does.
+    private func followingOwnEdits(_ requested: [SyncKey: SyncStamp]) -> [SyncKey: SyncStamp] {
+        guard !requested.isEmpty else { return requested }
+        let deviceID = outbox.device.deviceID
+        var stamps = requested
+        for (key, entry) in registers.entries where entry.stamp.device == deviceID {
+            guard let presence = key.rowPresence, let stamp = stamps[presence], entry.stamp >= stamp else { continue }
+            stamps[presence] = entry.stamp.next(by: deviceID)
+        }
+        return stamps
     }
 
     /// Whether the row that `presence` is about lives in the store, though perhaps only because a change made later
