@@ -374,7 +374,7 @@ actor SyncEngine {
         var staying = opening ? baseline.olderReadingKeys(in: changes, winners: registers) : []
         // Deleting a folder already moves its children on every device. Remember
         // the landing here so a later record cannot send it as a fresh edit (B133).
-        staying.formUnion(automaticLandings(in: changes))
+        staying.formUnion(automaticLandings(in: changes, now: projection))
         if joining {
             // The options every new library starts with are no choice of a person's. Sent, they would tie with the ones
             // chosen on the first device before it synced, and the device ID would decide.
@@ -421,7 +421,9 @@ actor SyncEngine {
     /// Match SyncFolderPlan's nearest surviving ancestor against the old hierarchy,
     /// before the baseline forgets deleted folders. A different destination is an
     /// explicit move. Stop on incomplete or cyclic paths, even in a damaged baseline.
-    private func automaticLandings(in changes: [SyncKey: JSONValue]) -> Set<SyncKey> {
+    /// Check the projected folders directly. A quit before recording the
+    /// deletion leaves the missing folder protected by the launch hold.
+    private func automaticLandings(in changes: [SyncKey: JSONValue], now: SyncProjection) -> Set<SyncKey> {
         var landings = Set<SyncKey>()
         for (key, destination) in changes {
             switch key {
@@ -431,7 +433,8 @@ actor SyncEngine {
             guard var parent = baseline.values[key] else { continue }
             var seen = Set<UUID>()
             while let id = SyncValueCoding.uuid(from: parent),
-                  changes[.folder(id, .presence)] == .null,
+                  baseline.values[.folder(id, .presence)] == .bool(true),
+                  now.values[.folder(id, .presence)] == nil,
                   seen.insert(id).inserted, let next = baseline.values[.folder(id, .parent)] {
                 parent = next
             }

@@ -179,6 +179,29 @@ final class SyncTwoDeviceTests: XCTestCase {
         }
     }
 
+    /// The launch hold does not know why the folder is gone. It must
+    /// neither delete that folder elsewhere nor publish a fresh book move.
+    func testQuitBeforeRecordingFolderDeletionDoesNotReviveABook() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("quit-after-folder-removal"))
+        let shelf = BookFolder(name: "Issues")
+        let gone = SyncTestFixtures.book(folderPath: shelf.fullPath)
+        var mac = SyncTestFixtures.library(books: [gone], folders: [shelf])
+        try await world.mac.engine.record(library: mac)
+        try await world.mac.engine.recordContent(SyncTestFixtures.content(of: gone), for: gone.id)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        var phone = try await world.sync(world.phone.engine, holding: Library()).library
+        try phone.removeFolderThrowing(id: shelf.id)
+        try world.restart(\.phone)
+        mac.removeBook(id: gone.id)
+        try await world.mac.engine.record(library: mac)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        let first = try await world.phone.engine.record(library: phone)
+        XCTAssertEqual(first.recorded, 0)
+        let merged = try await world.sync(world.phone.engine, holding: phone)
+        XCTAssertTrue(merged.library.books.isEmpty)
+        XCTAssertEqual(merged.library.folders.map(\.id), [shelf.id])
+    }
+
     /// A folder deleted on one device takes what the other put in it meanwhile to the folder above. Neither
     /// device sends that landing as a move made there: sent, it was the folder's latest change, and brought
     /// back a subfolder a person had deleted.
