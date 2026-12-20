@@ -96,6 +96,13 @@ final class PhoneValueRowTests: XCTestCase {
         XCTAssertFalse(target.holds(UIView()))
     }
 
+    /// A recovery launch keeps the identity of the take. An ordinary opening keeps Microphone.
+    func testRecordingOpensOnExactlyTheNamedRow() {
+        let take = URL(fileURLWithPath: "/recordings/take")
+        XCTAssertEqual(PhoneRecordElement.opening(nil), .microphone)
+        XCTAssertEqual(PhoneRecordElement.opening(take), .recovered(take))
+    }
+
     // MARK: - Fixtures
 
     /// A narrow phone's row, in points: a Form's rows are inset from the

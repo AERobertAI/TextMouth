@@ -49,7 +49,7 @@ struct PhoneSyncSettingsSection: View {
                         allowsMultipleSelection: false,
                         onCompletion: { picked($0) },
                         // A cancel never reaches `onCompletion`: without this, focus would not come back.
-                        onCancellation: { statusIsFocused = true }
+                        onCancellation: { PhoneListFocus.focus($statusIsFocused) }
                     )
             }
         // The status line and its details are one element, so VoiceOver reads where sync stands in one go.
@@ -61,7 +61,7 @@ struct PhoneSyncSettingsSection: View {
         .accessibilityElement(children: .combine)
         .accessibilityFocused($statusIsFocused)
         // These hang on the one status element, not on each button. The controls change when sync turns on or off; focus goes to the status line, not to nothing.
-        .onChange(of: center.status.isOn) { _, _ in statusIsFocused = true }
+        .onChange(of: center.status.isOn) { _, _ in PhoneListFocus.focus($statusIsFocused, after: .replacement) }
         // The first run's outcome, after Set Up or Join, is said when it ends.
         .onChange(of: center.status.isSyncing) { _, syncing in
             guard !syncing, awaitingFirstRun, center.status.isOn else { return }
@@ -173,8 +173,10 @@ struct PhoneSyncSettingsSection: View {
             if worked {
                 awaitingFirstRun = true
                 VoiceOverAnnouncer.announce(SyncWording.statusSyncing)
+            } else {
+                // A successful setup already moved focus when the controls changed.
+                PhoneListFocus.focus($statusIsFocused)
             }
-            statusIsFocused = true
         }
     }
 }

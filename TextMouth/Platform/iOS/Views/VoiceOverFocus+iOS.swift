@@ -461,10 +461,11 @@ extension View {
     }
 
     /// A single field or heading. Keyboard focus, when needed, is independent of VoiceOver.
-    func voiceOverLands(on focus: AccessibilityFocusState<Bool>.Binding) -> some View {
+    func voiceOverLands(on focus: AccessibilityFocusState<Bool>.Binding, enabled: Bool = true) -> some View {
         accessibilityFocused(focus)
-            .accessibilityIdentifier(voiceOverFocusID)
+            .modifier(InitialVoiceOverFocusModifier(isTarget: enabled))
             .background(VoiceOverArrivalRunner(asItBegins: true) {
+                guard enabled else { return }
                 let target = VoiceOverLanding.Target(holds: {
                     VoiceOverLanding.identifier(of: $0) == voiceOverFocusID
                 }) {

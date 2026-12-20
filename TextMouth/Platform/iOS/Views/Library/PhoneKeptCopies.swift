@@ -29,7 +29,7 @@ struct PhoneInfoDetails<Details: View>: View {
         .sheet(isPresented: $showing, onDismiss: {
             Task {
                 await refresh()
-                if summary != nil { focused = true }
+                if summary != nil { PhoneListFocus.focus($focused) }
             }
         }) {
             PhoneKeptCopies(book: book, library: library)

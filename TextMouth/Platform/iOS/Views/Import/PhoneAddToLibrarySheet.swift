@@ -66,7 +66,7 @@ struct PhoneAddToLibrarySheet: View {
             List {
                 Section {
                     row(for: .openBook, mode: .books)
-                        .accessibilityFocused($isOpenBookFocused)
+                        .voiceOverLands(on: $isOpenBookFocused, enabled: request.shortcut == nil)
                     row(for: .importFolder, mode: .folder)
                     newFromTextRow
                     newRecordingRow
@@ -90,15 +90,7 @@ struct PhoneAddToLibrarySheet: View {
         .task {
             // A keyboard choice uses the very same picker or request and
             // dismissal sequence as a tap. Do not refocus behind the picker.
-            if let shortcut = request.shortcut {
-                choose(shortcut)
-                return
-            }
-            // A moment for the sheet to finish sliding in, then VoiceOver
-            // goes to Open Book rather than the sheet's first element.
-            try? await Task.sleep(for: .milliseconds(600))
-            guard !Task.isCancelled else { return }
-            isOpenBookFocused = true
+            if let shortcut = request.shortcut { choose(shortcut) }
         }
     }
 

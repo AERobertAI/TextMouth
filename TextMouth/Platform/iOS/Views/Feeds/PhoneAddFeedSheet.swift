@@ -100,13 +100,8 @@ struct PhoneAddFeedSheet: View {
                         model.parentPath = path
                     }
                 }
-                .task {
-                    // A moment for the sheet to finish sliding in, then VoiceOver goes to the address, which takes the keyboard.
-                    try? await Task.sleep(for: .milliseconds(600))
-                    guard !Task.isCancelled else { return }
-                    focus = .address
-                    addressHasKeyboard = true
-                }
+                .voiceOverLands(on: PhoneAddFeedElement.address, $focus)
+                .background(VoiceOverArrivalRunner { addressHasKeyboard = true }.accessibilityHidden(true))
             }
         }
     }
@@ -119,6 +114,7 @@ struct PhoneAddFeedSheet: View {
             TextField(FeedWording.addressLabel, text: $model.address)
                 .focused($addressHasKeyboard)
                 .accessibilityFocused($focus, equals: .address)
+                .accessibilityIdentifier(voiceOverFocusID)
                 .id(PhoneAddFeedElement.address)
                 .keyboardType(.URL)
                 .textContentType(.URL)

@@ -29,7 +29,7 @@ struct PhoneLibraryStatistics: View {
         if let bin = library.recentlyDeleted {
             PhoneRecentlyDeletedButton(bin: bin, alwaysShown: true) { showsDeleted = true }
                 .accessibilityFocused($onDeleted)
-                .sheet(isPresented: $showsDeleted, onDismiss: { onDeleted = true }) {
+                .sheet(isPresented: $showsDeleted, onDismiss: { PhoneListFocus.focus($onDeleted) }) {
                     PhoneRecentlyDeleted(library: library, bin: bin)
                 }
         }

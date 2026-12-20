@@ -63,7 +63,7 @@ struct PhoneAddFromURLSheet: View {
                 Section {
                     TextField(AddFromURLWording.addressLabel, text: $model.address)
                         .focused($addressHasKeyboard)
-                        .accessibilityFocused($isAddressFocused)
+                        .voiceOverLands(on: $isAddressFocused)
                         .keyboardType(.URL)
                         .textContentType(.URL)
                         .textInputAutocapitalization(.never)
@@ -102,13 +102,7 @@ struct PhoneAddFromURLSheet: View {
             // A fetch under way can't be swiped away: Cancel stops it.
             .interactiveDismissDisabled(model.isWorking)
             .modifier(AddFromURLSheetBehaviour(model: model, onAdded: onClose))
-            .task {
-                // A moment for the sheet to finish sliding in, then VoiceOver goes to the address, which takes the keyboard.
-                try? await Task.sleep(for: .milliseconds(600))
-                guard !Task.isCancelled else { return }
-                isAddressFocused = true
-                addressHasKeyboard = true
-            }
+            .background(VoiceOverArrivalRunner { addressHasKeyboard = true }.accessibilityHidden(true))
         }
     }
 }
