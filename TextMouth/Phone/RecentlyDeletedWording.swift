@@ -75,10 +75,8 @@ enum RecentlyDeletedWording {
         InterfaceText.line("recent.empty", "No recently deleted books.")
     }
 
-    static var finalWarning: String {
-        // Translators: Last warning before permanent deletion.
-        InterfaceText.line("recent.final", "This cannot be undone.")
-    }
+    /// Last warning before permanent deletion, in the words of every such question.
+    static var finalWarning: String { KeptCopyWording.noUndo }
 
     static var everything: String {
         // Translators: Folder action that removes the books and deletes the folder.

@@ -872,12 +872,12 @@ extension PhoneLibraryEditTests {
         let day = now.addingTimeInterval(29 * 86_400)
         XCTAssertEqual(RecentlyDeletedWording.row(entry, at: day),
                        "Venice, Odile Halvorsen, 1 day left, \(StorageWording.size(entry.bytes))")
-        XCTAssertEqual(RecentlyDeletedWording.eraseWarning([entry]), "“Venice”\nThis cannot be undone.")
+        XCTAssertEqual(RecentlyDeletedWording.eraseWarning([entry]), "“Venice”\nYou can't undo this.")
         XCTAssertTrue(PhoneRowWording.removalMessage(syncIsOn: true, retention: .indefinitely)
             .contains("until you recover or permanently delete them"))
         let damaged = RecentlyDeleted.Entry(id: UUID(), record: nil, bytes: 10)
         XCTAssertTrue(RecentlyDeletedWording.row(damaged, at: now).hasPrefix("Damaged Book, "))
-        XCTAssertEqual(RecentlyDeletedWording.eraseWarning([entry, damaged]), "2 books\nThis cannot be undone.")
+        XCTAssertEqual(RecentlyDeletedWording.eraseWarning([entry, damaged]), "2 books\nYou can't undo this.")
     }
 
     /// Delete All confirms the copies in view, not a moving target. Even
