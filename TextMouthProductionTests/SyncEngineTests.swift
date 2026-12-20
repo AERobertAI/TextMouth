@@ -516,6 +516,28 @@ final class SyncEngineTests: XCTestCase {
         }
     }
 
+    /// A held removal is dated by the Sync Now that sends it. A book read on another device while the batch waited is
+    /// removed with the rest.
+    func testAHeldRemovalIsDatedWhenItIsConfirmed() async throws {
+        let files = local(try makeSandboxDirectory("sync-held-confirmed-later"), "a")
+        let books = (0..<6).map { _ in SyncTestFixtures.book() }
+        let first = try SyncEngine(local: files, identity: identity(), now: { Date(timeIntervalSince1970: 100) })
+        try await first.record(library: SyncTestFixtures.library(books: books), removalIDs: [])
+        for book in books { try files.removing(book.id, at: Date(timeIntervalSince1970: 200)) {} }
+
+        let engine = try SyncEngine(local: files, identity: identity(), now: { Date(timeIntervalSince1970: 400) })
+        let held = try await engine.record(library: Library(), removalIDs: files.removalIDs())
+        XCTAssertEqual(held.heldRemovals, books.count)
+        await engine.confirmHeldRemovals()
+        try await engine.record(library: Library(), removalIDs: files.removalIDs())
+
+        let meanwhile = SyncTestFixtures.entry(.book(books[0].id, .title), .string("Corrected"), wall: 300_000, device: "b")
+        let presence = await engine.entry(for: .book(books[0].id, .presence))
+        let mark = try XCTUnwrap(presence)
+        XCTAssertEqual(mark.value, .null)
+        XCTAssertFalse(meanwhile.bringsBack(from: mark))
+    }
+
     /// A mass removal, as index recovery makes, is held back and reported, not sent.
     func testAMassRemovalIsHeldBack() async throws {
         let sandbox = try makeSandboxDirectory("sync-engine-mass")

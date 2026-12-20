@@ -396,10 +396,12 @@ actor SyncEngine {
         }
         let ordered = changes.sorted { "\($0.key)" < "\($1.key)" }
         let recorded = try append(ordered.map { key, value in
+            // A removal is dated when the person asked for it. One that was held is asked for now, with Sync Now: what
+            // another device did to the book while it waited is no later word than that.
             PendingChange(
                 key: key, value: value, byHand: projection.byHand.contains(key),
                 recovering: joining || (joiningFeeds && key.feedID != nil) || (opening && isNewRow(key)) || isOfReturned(key),
-                staysHere: staying.contains(key), reserved: requested[key]
+                staysHere: staying.contains(key), reserved: confirmedKeys.contains(key) ? nil : requested[key]
             )
         }, updatingBaseline: true)
         if outbox.device.hasRecordedLibrary != true {
