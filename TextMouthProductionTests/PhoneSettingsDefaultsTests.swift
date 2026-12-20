@@ -356,7 +356,7 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
 }
 
 extension PhoneSettingsDefaultsTests {
-    /// The phone's section and the local file share the Mac's three choices.
+    /// Only sorting applies on iPhone. All three stored choices round-trip.
     func testTitlesSectionFollowsTheDevicesOwnArticleChoice() throws {
         XCTAssertTrue(PhoneSettingsSection.allCases.contains(.titles))
         XCTAssertEqual(PhoneSettingsSection.titles.title, "Titles")
@@ -368,13 +368,19 @@ extension PhoneSettingsDefaultsTests {
             userDefaults: makeSandboxedPreferences("PhoneTitles"), configService: service
         )
         XCTAssertEqual(settings.leadingArticles, .partOfTitle)
-        settings.leadingArticles = .ignoredWhenTypingAndSorting
+        XCTAssertEqual(PhoneSettingsWording.ignoreArticles, "Ignore leading articles when sorting")
+        settings.ignoresArticlesWhenSorting = true
         var local = ConfigService.AppConfig()
         settings.writePreferences(into: &local)
         XCTAssertEqual(local.leadingArticles, "ignoredWhenTypingAndSorting")
         local.leadingArticles = "ignoredWhenTyping"
         settings.applyConfigChanges(local)
+        XCTAssertFalse(settings.ignoresArticlesWhenSorting)
+        settings.ignoresArticlesWhenSorting = false
         XCTAssertEqual(settings.leadingArticles, .ignoredWhenTyping)
+        settings.ignoresArticlesWhenSorting = true
+        settings.ignoresArticlesWhenSorting = false
+        XCTAssertEqual(settings.leadingArticles, .partOfTitle)
     }
 }
 

@@ -262,10 +262,8 @@ struct PhoneSettingsView: View {
         case .library:
             if let library { PhoneLibraryViews(library: library) }
         case .titles:
-            // Long choices wrap in their own rows even at the largest size.
-            LeadingArticlesPicker(selection: noted($settings.leadingArticles))
-                .pickerStyle(.inline)
-            readableCaption(LeadingArticleWording.caption(for: settings.leadingArticles))
+            Toggle(PhoneSettingsWording.ignoreArticles, isOn: noted($settings.ignoresArticlesWhenSorting))
+            if settings.ignoresArticlesWhenSorting { readableCaption(LeadingArticleWording.languagesNote) }
         case .reading:
             switchRow(.moveVoiceOverToSpokenParagraph, isOn: noted($settings.movesVoiceOverToSpokenParagraph))
             switchRow(.highlightEachWord, isOn: noted($settings.highlightsEachWord))

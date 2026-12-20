@@ -813,3 +813,23 @@ enum PhoneSettingsModel {
         return utterance
     }
 }
+
+/// The phone has no type-to-select command. Offer the two orders the
+/// listener can hear and keep a Mac typing-only choice until order changes.
+extension SettingsViewModel {
+    var ignoresArticlesWhenSorting: Bool {
+        get { leadingArticles.sortsWithoutArticles }
+        set {
+            guard newValue != ignoresArticlesWhenSorting else { return }
+            leadingArticles = newValue ? .ignoredWhenTypingAndSorting : .partOfTitle
+        }
+    }
+}
+
+extension PhoneSettingsWording {
+    /// The title switch describes only what the phone can do.
+    static var ignoreArticles: String {
+        // Translators: iPhone Titles switch. Skip words such as The at the start of a book title when putting titles in order.
+        InterfaceText.line("phoneSettings.ignoreArticles", "Ignore leading articles when sorting")
+    }
+}
