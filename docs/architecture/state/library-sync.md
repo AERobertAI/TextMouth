@@ -51,6 +51,9 @@ Every write is atomic, and a file that is missing or doesn't decode reads as not
 A device's ID is made when its library joins, so two libraries on one Mac are two devices.
 A library restored onto another install (another `installID`), or a copy that finds another writer's file under a `seq` it numbered itself, takes a new identity: the old outbox is set aside, never adopted and never deleted, and a snapshot is published (`SyncEngine.takeNewIdentity`).
 
+`SyncOwnList` keeps unknown entries of registers.json and baseline.json for the next write.
+Snapshots omit them until a version understands them.
+
 ## The outbox
 <!-- id: library-sync-outbox; keys: Outbox, outbox.json, written, copied, uploaded, retireUploaded, offline, unconfirmedStay; src: TextMouth/Services/Sync/SyncOutbox.swift, TextMouth/Services/Sync/SyncEngine.swift -->
 
@@ -79,6 +82,10 @@ Any two stamps are ordered alike on every device.
 
 A device's first record in a store (a joining, restored, or copied library) is stamped with `SyncMerge.joiningStamp`, as old as its values are, so they lose to what the store holds already.
 
+A missing baseline also calls for the joining stamp.
+`checkpointStamp` dates a reading place by the visit, advancing past the place it replaces even across clock skew.
+`latestStamp(answeredBy:)` puts a merge's repair just after what it answers so later choices can still win.
+
 ## Keys, registers, and merging
 <!-- id: library-sync-registers-merge; keys: SyncKey, SyncRegisters, SyncEntry, byHand, removal mark, SyncOrderKey, SyncFolderPlan, commutative; src: TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncFolderPlan.swift, TextMouth/Models/Sync/SyncOrderKey.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncFeedValues.swift, TextMouth/Services/Feeds/FeedCenter+Sync.swift -->
 
@@ -106,6 +113,9 @@ Two feeds of one address (`FeedAddress.comparisonKey`) subscribed apart stay one
 A feed another device deleted is deleted here as Delete Feed does, with this device's Trash setting and `leavingLibraryFolder`, so the library folder follows its own keys.
 
 The reading list sorts by key, then ID.
+`withFeedItemsInPlace` keeps local feed items after the books they followed.
+`waitForMissingDestinations` defers a folder move until its parent or surviving folder arrives.
+A folded folder keeps local listening options under the survivor's ID and sort settings follow the move.
 `SyncOrderKey` makes a key between two neighbours, only for a moved book, so an addition on one device and a move on another both stand.
 `SyncFolderPlan` walks the folders by parent ID, the same on every device:
 - a removed parent's children go to its nearest live ancestor;
@@ -136,13 +146,16 @@ A key or file the table does not name fails `BookDataTravelTests`, so no one add
 
 Every writer changes `LibraryViewModel.library`, whose `didSet` calls `SyncCenter.libraryDidChange`, so no writer is wired by hand and both platforms are covered.
 `SyncRecorder` runs `SyncEngine.record` 2 seconds after the last change (a burst of checkpoints is one recording), before each merge, as the iPhone goes to the background, and as the Mac quits.
-It does nothing while a merge is applied.
+Recording waits for a merge to finish and then takes changes made during it.
 
 A feed's change reaches the recorder through `LibraryViewModel.followFeedsForSync`: it watches the store's synced values, so a refresh, which changes none, schedules nothing.
-Until `FeedStore.hasLoaded`, `syncFeeds` is nil and no feed key is recorded or applied, so a launch never reads as every feed removed.
+Until `FeedStore.canSyncRecords`, `syncFeeds` is nil and no feed key is recorded or applied, so a launch never reads as every feed removed.
 
 `record` makes the library's `SyncProjection`, with each book's content as the device holds it (`heldContents()`), and compares it with `baseline.json`, skipping books equal to their baseline, and stamps each changed key.
 Its first run after launch stamps what an older TextMouth left in library.json (`SyncLaunchHold`; see R7 in the next page).
+
+`changesOfAMerge` keeps a crash after an index save but before a baseline write from turning applied changes into new edits.
+`leavesListAlone` protects unreadable Reading List data, and starting a new list over unreadable data sends no deletions.
 
 Applying a merge, on the main actor:
 1. The engine records the library as it is, and `SyncMerge.apply` works the merge out from it: rows changed, books to add and remove, whether packages move, and the held books whose files another device changed (`contentUpdates`).
@@ -150,9 +163,11 @@ Applying a merge, on the main actor:
 3. It then sets each field the merge changed onto the library as it is now, only where the person has not changed it since (`SyncRowMerge`); a row with such a field is left alone and offered again at the next sync.
 4. Records are written by `LibraryPersistenceService.saveBookInfo(for:asMerged:)`, which skips `takeStandingReadingState`, so a record's older place can't stand over the merged one.
    Then the readers of books whose place changed hear of it (`syncedReadingStates`).
-5. Books another device removed are removed by the delete path with this device's Trash setting, unasked, except a book that is busy.
+5. A synced removal follows the local removal path, including Recently Deleted on iPhone.
+   A busy book keeps its place on the Reading List until removal succeeds.
 6. `SyncCenter.updateContents` brings each changed book to the other device's version, and its `content` key is applied only once its files are here.
-7. The baseline takes the applied values key by key, so a change made meanwhile is still found.
+7. Save the library before acknowledging applied keys.
+   The baseline uses `ownValues` for local differences such as a missing voice so the device won't send them back as edits.
 
 A new book joins by `Library.addBook`, which refuses an `md5Hash` this device has, so a book imported on both stays one on each.
 A voice this device lacks isn't applied (`availableVoiceIDs`).
@@ -178,6 +193,6 @@ The order is chosen so that a crash between two saves re-reads, never loses:
    Then the clock, the registers, and the baseline are saved.
 2. An exchange: publish `device.json`, copy the outbox, read the upload states, retire uploaded files, and read other devices' files.
 3. The merge into the registers, then the registers, the clock, and last the cursors.
-4. Then the apply, and the baseline after it.
+4. Apply, save the library, then save the baseline.
 
 `SyncStep` names these steps, and `SyncInterruptionTests` stops the engine after each in turn, restarts it on the same files, and checks that nothing is lost, doubled, or different between devices.

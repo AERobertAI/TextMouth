@@ -74,6 +74,14 @@ The diagnostic logs.
   - The data directory: DATA_DIRECTORY_FOUND, DATA_DIRECTORY_AVAILABLE, DATA_DIRECTORY_UNAVAILABLE, DATA_DIRECTORY_UNMOUNTED, DATA_DIRECTORY_LOST, DATA_DIRECTORY_MOVE, DATA_DIRECTORY_SWITCH, LIBRARY_IDENTITY, and LIBRARY_SESSION.
     Beside them are LIBRARY_COMPARED, CONFLICT_COPY_FOUND, SUBSTITUTIONS_FILE, and READING_STATS_FILE.
 
+### Log tags for recovery and sync
+<!-- id: logs-repair-610; keys: package, baseline, registers; src: TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/Services/Sync/SyncLocalFiles.swift -->
+
+- `PACKAGE_FOLLOWED` names the package found after its row still pointed to the old folder.
+- `AUTHORED_PACKAGE_LEFT` gives the path and reason cleanup failed for a typed book or recording.
+- `LIBRARY_INDEX` reports folder IDs taken from sync and, when the list was restored too, its book count.
+- `SYNC_RUN` counts keys from a later version by kind and file (see [Reading a sync run in the log](../../developer/testing-sync.md#reading-a-sync-run-in-the-log)).
+
 ### Log tags: transcripts, recordings, and audio editing
 <!-- id: log-tags-transcripts-recordings-audio; keys: TRANSCRIPT_FILE, TRANSCRIPTION_STARTED, RECORDING_STARTED, AUDIO_EDITS_SAVED, AUDIO_EDITOR; src: TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorLauncher.swift, TextMouth/Platform/macOS/Views/Recording/RecordingWindowController.swift, TextMouth/Services/AudioEditing/AudioEditHistoryStore.swift, TextMouth/Services/AudioEditing/AudioFilterPresets.swift, TextMouth/Services/AudioEditing/AudioOriginalSweep.swift, TextMouthProductionTests/LogContentPolicyTests.swift -->
 

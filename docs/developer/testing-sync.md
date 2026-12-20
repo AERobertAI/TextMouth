@@ -84,6 +84,8 @@ Each prints its answers as `SYNC SPIKE <case> (<drive>): …` lines and keeps th
 <!-- id: sync-test-log-lines; keys: SYNC_RUN, SYNC_BACKUP, SYNC_MERGE, textmouth_debug.log, DiagnosticLog.storage, held removals; src: TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift -->
 
 Sync writes only a few lines, as events in the `storage` category of textmouth_debug.log (see [The diagnostic logs](../user/library-logs.md)), and none holds a title or a path.
+- `SYNC_RUN: registers.json holds keys of a later TextMouth, passed by and kept: 12 feedSeen` gives counts by kind, also for `baseline.json`.
+- `LIBRARY_INDEX: took the folders' IDs from what the sync last recorded` can end with `, and the reading list, which has 14 books`.
 - `SYNC_RUN: <n> book removals were held back…`: a recording found more removals than a person would make; Sync Now confirms them.
 - `SYNC_RUN: <n> stamps from other devices were more than a day ahead…`: a device's clock is far ahead, and this one's clock did not follow.
 - `SYNC_RUN: <n> files of this device in the sync folder have stayed unreadable for three runs`: a file of this device in the folder can't be read, so isn't known to be the outbox's own.

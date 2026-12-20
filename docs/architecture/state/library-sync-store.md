@@ -120,6 +120,10 @@ The folder panel and the Files picker are each platform's own interface (`SyncSe
 - Sync Now, and on the iPhone each activation after the first (`PhoneSyncLifeCycle`).
 - The iPhone to the background, and the Mac quitting: record and copy only, bounded at 20 and 2 seconds, reading nothing and applying nothing.
 
+A refusal to start schedules another attempt after a minute (`SyncTiming.afterRefusal`).
+`libraryWasReadAgain` requests a run after index recovery and renews the launch hold.
+`applyAgain` carries an interrupted application into the next run.
+
 One run at a time: a moment during a run is folded (`SyncCenter.folded`) into the one run that follows it.
 A run records, renews a stale bookmark, opens the folder, reads `store.json` (expecting this store), copies the outbox, reads the upload states, reads other devices' files, merges, applies, saves, and lets the backup go on.
 
