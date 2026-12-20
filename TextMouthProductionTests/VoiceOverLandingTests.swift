@@ -93,7 +93,7 @@ final class VoiceOverLandingTests: XCTestCase {
         defer { place.window.close() }
         let asker = Asker()
         VoiceOverLanding.shared.markedElementAppeared(in: place.window, ask: { asker.asked += 1 })
-        XCTAssertEqual(asker.asked, 1, "Play waited for VoiceOver to start speaking before setting window focus")
+        XCTAssertEqual(asker.asked, 0, "Play was asked for before VoiceOver had landed in the window, where nothing follows")
         VoiceOverLanding.shared.voiceOverLanded(on: place.other)
         XCTAssertEqual(asker.asked, 1, "The control's own way was not used")
         XCTAssertEqual(moves, [], "The app's notification was posted as well")
@@ -115,8 +115,8 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertTrue(moves.isEmpty)
     }
 
-    /// An early binding does not justify a second reading of Play if VoiceOver got there first.
-    func testAnEarlyBindingLeavesAnExistingLandingAlone() {
+    /// VoiceOver stands on Play already as its arrival begins: a request would only have it read again.
+    func testPlayUnderVoiceOverIsNotAskedFor() {
         let place = Place()
         defer { place.window.close() }
         VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
@@ -162,6 +162,26 @@ final class VoiceOverLandingTests: XCTestCase {
             if interrupted { landing.listenerActed(in: place.window) }
             turn?()
             XCTAssertEqual(writes, interrupted ? [nil] : [nil, true])
+        }
+    }
+
+    /// As a book opens, VoiceOver lands on the same toolbar several times within a tenth of a second (B104's focus
+    /// bench). That must not cost Play the request the first landing brought, whose binding is set a turn later. A
+    /// landing on another control is the listener's, and one on Play needs no request any more.
+    func testARepeatedLandingLeavesPlaysRequest() {
+        let landing = VoiceOverLanding.shared
+        for (next, expected) in [(Place.Control.other, [nil, true]), (.another, [nil]), (.marked, [nil])] as [(Place.Control, [Bool?])] {
+            let place = Place()
+            defer { place.window.close() }
+            var writes: [Bool?] = []
+            var turn: (@MainActor () -> Void)?
+            landing.markedElementAppeared(in: place.window, ask: {
+                landing.refreshPlay(in: place.window, write: { writes.append($0) }, schedule: { turn = $0 })
+            })
+            landing.voiceOverLanded(on: place.other)
+            landing.voiceOverLanded(on: place.control(next))
+            turn?()
+            XCTAssertEqual(writes, expected, "after a second landing on \(next)")
         }
     }
 
@@ -299,6 +319,20 @@ final class VoiceOverLandingTests: XCTestCase {
         let marked = NSButton(title: "Marked", target: nil, action: nil)
         /// A control VoiceOver can land on that is not the marked one.
         let other = NSButton(title: "Other", target: nil, action: nil)
+        /// A third control, for a listener who moves on.
+        let another = NSButton(title: "Another", target: nil, action: nil)
+
+        /// Names one of the window's controls.
+        enum Control { case marked, other, another }
+
+        /// The control that `name` stands for.
+        func control(_ name: Control) -> NSButton {
+            switch name {
+            case .marked: marked
+            case .other: other
+            case .another: another
+            }
+        }
 
         /// A window with both controls, the first marked unless `marksControl` is false.
         init(marksControl: Bool = true) {
@@ -311,6 +345,7 @@ final class VoiceOverLandingTests: XCTestCase {
             let content = NSView()
             content.addSubview(marked)
             content.addSubview(other)
+            content.addSubview(another)
             window.contentView = content
             if marksControl { mark() }
         }

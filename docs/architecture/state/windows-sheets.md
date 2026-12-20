@@ -34,8 +34,10 @@ A new arrival replaces the preceding one in that place.
   It checks that the same window and presentation are still in front before moving.
   A gesture that VoiceOver handles itself may leave only a landing for the app to see.
 
-On the Mac, only a reader in front can ask for Play as its window appears.
-That request leaves keyboard focus alone.
+On the Mac, only a reader in front asks for Play, and only once VoiceOver has landed in its window.
+In the focus bench on GitHub's Macs, VoiceOver followed all 305 requests made after its own landing and none of the 17 made before it.
+The request goes through SwiftUI's focus state, so that the window remembers Play when a sheet closes.
+VoiceOver then says "Play button 1 updated item", and keyboard focus stays where it is.
 When Headings or the Sleep Timer closes, the reader tries to return VoiceOver to the control it left, or to Play if that control has gone.
 On the iPhone, `systemFocusOnArrival` leaves a sheet's opening to iOS.
 The audio editor's Filter sheet has a target only on the Mac, so iOS chooses where to start on the iPhone.

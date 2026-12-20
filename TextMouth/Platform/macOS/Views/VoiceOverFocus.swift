@@ -143,12 +143,8 @@ struct InitialVoiceOverFocusModifier: ViewModifier {
         }
     }
 
-    /// Set a fresh binding in the appearance turn. Only a stale true value needs a turn to clear.
+    /// Asks as the version that won B104's focus bench did: the state is cleared, and set a turn later.
     private func askThroughFocusState() {
-        if !isFocused {
-            isFocused = true
-            return
-        }
         guard let window = NSApp.keyWindow else { return }
         VoiceOverLanding.shared.refreshPlay(in: window, write: { isFocused = $0 ?? false })
     }
@@ -258,8 +254,9 @@ final class VoiceOverLanding: NSObject {
     private var askers: [ObjectIdentifier: @MainActor () -> Void] = [:]
     /// How many arrivals each window has had; it only goes up (`arrivalCount(of:)`).
     private var arrivalCounts: [ObjectIdentifier: Int] = [:]
-    /// Delayed moves after a book switch or cancelling downloads also yield to the listener.
-    private var delayed: [ObjectIdentifier: UUID] = [:]
+    /// The one delayed move of each window, by a token of its own. Each yields to the listener's keys and clicks, and
+    /// those outside an arrival to any landing as well (`delayedMove(in:yieldsToLandings:)`).
+    private var delayed: [ObjectIdentifier: (token: UUID, yieldsToLandings: Bool)] = [:]
     /// The monitor of the listener's keys and clicks, while an arrival is under way.
     private var listenerMonitor: Any?
     /// Whether the notifications below are watched.
@@ -358,14 +355,14 @@ final class VoiceOverLanding: NSObject {
         if ask == nil, let field = Self.markedElement(in: window) as? NSView {
             window.makeFirstResponder(field)
         }
-        // Play alone has a focus binding. In round 4 setting it after the initial landing added
-        // “1 updated item” in 76 of 76 books. Try establishing focus before that landing instead.
-        // The effect on speech is unmeasured. Sheet returns still wait for VoiceOver.
-        begin(in: window, immediately: ask != nil && Self.isFront(window)) { Self.markedElement(in: $0) }
+        // Play too waits for VoiceOver's own landing. In B104's focus bench 305 of 305 requests made after it were
+        // followed, and none of the 17 made before it. Asking through the focus state adds “1 updated item” to
+        // “Play button” either way.
+        begin(in: window) { Self.markedElement(in: $0) }
     }
 
     /// Begins the arrival of VoiceOver in `window` at what `target` finds there, ready from the start.
-    private func begin(in window: NSWindow, immediately: Bool = false, target: @escaping @MainActor (NSWindow) -> Any?) {
+    private func begin(in window: NSWindow, target: @escaping @MainActor (NSWindow) -> Any?) {
         start()
         end(window)
         guard Self.voiceOverRuns(), let found = target(window) else { return }
@@ -397,12 +394,12 @@ final class VoiceOverLanding: NSObject {
                 guard let window else { return false }
                 return Self.isFront(window)
             },
-            // A stale Play binding can take one more turn. Leave its input monitor in place.
+            // Play's binding is set a turn after it is cleared. Leave its input monitor in place till then.
             afterRetry: { finish in DispatchQueue.main.async { finish() } }
         )
         courses[ObjectIdentifier(window)] = Course(wait: wait, target: target)
         watchListener()
-        wait.begin(at: initial, patience: VoiceOverArrival.patience, immediately: immediately)
+        wait.begin(at: initial, patience: VoiceOverArrival.patience)
     }
 
     /// AppKit identifies the window title separately from its controls.
@@ -420,9 +417,13 @@ final class VoiceOverLanding: NSObject {
         let window = Self.window(of: element)
         lastLanding = (WeakElement(element: element), WeakElement(element: window))
         guard let window else { return }
+        let key = ObjectIdentifier(window)
         // The fallback has no target yet. Any intervening landing takes precedence.
-        if delayed.removeValue(forKey: ObjectIdentifier(window)) != nil { watchListener() }
-        guard let course = courses[ObjectIdentifier(window)] else { return }
+        if delayed[key]?.yieldsToLandings == true {
+            delayed[key] = nil
+            watchListener()
+        }
+        guard let course = courses[key] else { return }
         guard let target = course.target(window) else { return end(window) }
         course.wait.landed(Self.position(element, target: target, in: window))
     }
@@ -475,29 +476,31 @@ final class VoiceOverLanding: NSObject {
         watchListener()
     }
 
-    /// A stale Play binding needs another turn. An intervening key press, click or
-    /// sheet must still win, even if the window is key again by then.
+    /// Asks for Play through `write`, which clears its binding now and sets it a turn later. An intervening key press,
+    /// click or sheet must still win, even if the window is key again by then. A landing meanwhile is judged by the
+    /// arrival that asks, whose end retires this too: as a book opens, VoiceOver lands on the same toolbar three times
+    /// within a tenth of a second, and that must not cost the request.
     func refreshPlay(
         in window: NSWindow, write: @escaping @MainActor (Bool?) -> Void,
         schedule: VoiceOverWait.Reveal = { work in DispatchQueue.main.async { work() } }
     ) {
-        let mayMove = delayedMove(in: window)
+        let mayMove = delayedMove(in: window, yieldsToLandings: courses[ObjectIdentifier(window)] == nil)
         VoiceOverFocusStateRule.request(true, write: write) { work in
             schedule { if mayMove() { work() } }
         }
     }
 
-    /// A one-use check for a command that must wait for the window to redraw. A new command,
-    /// focus notice, sheet, loss of key, key press or click retires it before its deadline.
-    func delayedMove(in window: NSWindow) -> @MainActor () -> Bool {
+    /// A one-use check for a command that must wait for the window to redraw. A new command, sheet, loss of key,
+    /// key press or click retires it before its deadline, and so does a landing unless `yieldsToLandings` is false.
+    func delayedMove(in window: NSWindow, yieldsToLandings: Bool = true) -> @MainActor () -> Bool {
         guard Self.isFront(window) else { return { false } }
         start()
         let key = ObjectIdentifier(window)
         let token = UUID()
-        delayed[key] = token
+        delayed[key] = (token, yieldsToLandings)
         watchListener()
         return { [weak self, weak window] in
-            guard let self, self.delayed[key] == token else { return false }
+            guard let self, self.delayed[key]?.token == token else { return false }
             self.delayed[key] = nil
             self.watchListener()
             guard let window, Self.isFront(window), window.hasContentForVoiceOverFocus else { return false }
