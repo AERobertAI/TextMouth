@@ -74,35 +74,64 @@ final class PhoneTimerAndMoveVoiceOverUITests: TextMouthUITestCase {
         return heard
     }
 
-    /// How many steps the last pattern among `heard` names, every one of them Previous track; nil when none was said.
-    private func stepsSaid(in heard: [String]) -> Int? {
-        heard.last { $0.contains("Current pattern: ") }.map { $0.components(separatedBy: "Previous track").count - 1 }
+    /// How many of `heard`, VoiceOver's words asked for four times a second, were `words`, or as much of them as the
+    /// service gives: it cuts an announcement after 64 characters.
+    private func answers(saying words: String, in heard: [String]) -> Int {
+        heard.filter { $0 == String(words.prefix(64)) }.count
+    }
+
+    /// Fails unless `words` were heard whole after `name`: they are VoiceOver's last words for a second and a half at
+    /// least. Words cut off by VoiceOver's landing on another row were so for half a second (GitHub run 50576715853).
+    private func assertHeardWhole(
+        _ words: String,
+        in heard: [String],
+        after name: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertGreaterThanOrEqual(
+            answers(saying: words, in: heard), 6,
+            "\"\(words)\" was not heard whole after \(name): \(heard)", file: file, line: line
+        )
     }
 
     // MARK: - The Tests
 
-    /// Add gesture step leaves VoiceOver on itself, and the four steps of the pattern are heard after it. Remove step 2
-    /// takes VoiceOver to the step that is second now, and the three steps left are heard.
+    /// Remove step 2, pressed while there are three, leaves VoiceOver on Remove step 2, the next step's button now, and the
+    /// two steps left are heard. Pressed again it goes with its step, the last one, and VoiceOver goes to Step 1. Add
+    /// gesture step leaves VoiceOver on itself, and both steps are heard.
     func testAddingAndRemovingAGestureStepSaysThePatternAndKeepsVoiceOversPlace() throws {
         guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
         try skipUnlessVoiceOverMayStart()
         let app = try launch(sendingTheBook: false)
         let add = app.buttons["Add gesture step"]
-        let fourth = app.buttons["Step 4"]
+        let removeSecond = app.buttons["Remove step 2"]
+        let third = app.buttons["Step 3"]
         try turnOnTheRestartGesture(in: app)
         try scrollToTheRun(from: app.buttons["Step 1"], through: add, in: app)
 
         let record = try turnOnVoiceOver(at: "restart-gesture")
-        let added = try press(
-            add, called: "Add gesture step", until: { fourth.exists }, leavesVoiceOverOn: "Add gesture step", record: record
-        )
-        XCTAssertEqual(stepsSaid(in: added), 4, "The pattern was not heard after Add gesture step: \(added)")
-
+        let oneStep = "Current pattern: Previous track"
+        let twoSteps = "Current pattern: Previous track, then Previous track"
         let removed = try press(
-            app.buttons["Remove step 2"], called: "Remove step 2", until: { !fourth.exists }, leavesVoiceOverOn: "Step 2",
+            removeSecond, called: "Remove step 2", until: { !third.exists }, leavesVoiceOverOn: "Remove step 2", record: record
+        )
+        assertHeardWhole(twoSteps, in: removed, after: "Remove step 2")
+
+        let removedLast = try press(
+            removeSecond, called: "Remove step 2, the last", until: { !removeSecond.exists }, leavesVoiceOverOn: "Step 1",
             record: record
         )
-        XCTAssertEqual(stepsSaid(in: removed), 3, "The pattern was not heard after Remove step 2: \(removed)")
+        // Begun is enough here: VoiceOver's reading of Step 1, where it has to go, can cut the words off (B100).
+        XCTAssertGreaterThan(
+            answers(saying: oneStep, in: removedLast), 0, "The pattern was not heard after the last step went: \(removedLast)"
+        )
+
+        let added = try press(
+            add, called: "Add gesture step", until: { removeSecond.exists }, leavesVoiceOverOn: "Add gesture step",
+            record: record
+        )
+        assertHeardWhole(twoSteps, in: added, after: "Add gesture step")
     }
 
     /// Move to Library… from Book Actions, with an episode open: cancelled, VoiceOver is back on Book Actions, and
@@ -119,7 +148,7 @@ final class PhoneTimerAndMoveVoiceOverUITests: TextMouthUITestCase {
         let service = XCUIDevice.shared.voiceOverService
         let command = app.buttons["Move to Library…"]
         let sheet = app.navigationBars["Move “\(StandInFeed.newestEpisode)” to Library"]
-        let moved = "It's a library book now"
+        let moved = "Moved “\(StandInFeed.newestEpisode)” into the top of your library. It's a library book now"
         // The sheet's two ways out, each after the sheet is opened from the menu.
         for (way, saysItMoved) in [("Cancel", false), ("Move", true)] {
             let menu = app.buttons["Book Actions"]
@@ -128,7 +157,11 @@ final class PhoneTimerAndMoveVoiceOverUITests: TextMouthUITestCase {
             let heard = try press(
                 app.buttons[way], called: way, until: { !sheet.exists }, leavesVoiceOverOn: "Book Actions", record: record
             )
-            XCTAssertEqual(heard.contains { $0.contains(moved) }, saysItMoved, "After \(way), VoiceOver said: \(heard)")
+            if saysItMoved {
+                assertHeardWhole(moved, in: heard, after: way)
+            } else {
+                XCTAssertEqual(answers(saying: moved, in: heard), 0, "After \(way), VoiceOver said it moved: \(heard)")
+            }
         }
 
         let folder = app.navigationBars[StandInFeed.title]
