@@ -377,9 +377,11 @@ final class CloudSkips: @unchecked Sendable {
         record(item: book.id.uuidString)
     }
 
-    /// Counts the package at `package`, which no library row lists, once.
-    func record(package: URL) {
-        record(item: package.standardizedFileURL.path)
+    /// Counts the package at `package` once: by `book` when that book's row
+    /// names the package, since another step of the pass may have counted the
+    /// book, and by its path when no library row lists it.
+    func record(package: URL, of book: Book? = nil) {
+        record(item: book?.id.uuidString ?? package.standardizedFileURL.path)
     }
 
     /// How many books the pass left in the cloud.
