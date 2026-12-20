@@ -74,18 +74,20 @@ extension FileImportService {
         from url: URL, toFolder folderPath: String, observer: ImportStepObserver?
     ) throws -> ImportedBook {
         #if os(iOS)
-        // Matching corrections have already been kept beside their audio.
-        if url.pathExtension.lowercased() == OwnAudioFormat.wavPack.companionExtension, !isFolder(url) {
-            return try ImportRun.perform(importing: url.lastPathComponent, observer: observer) { _ in
-                throw PhoneImportRefusal.correctionFile
-            }
-        }
         let onPhone = true
         #else
         let onPhone = false
         #endif
         switch indexFileAction(for: url, onPhone: onPhone) {
         case .importAsFile:
+            #if os(iOS)
+            // Matching corrections have already been kept beside their audio.
+            if url.pathExtension.lowercased() == OwnAudioFormat.wavPack.companionExtension, !isFolder(url) {
+                return try ImportRun.perform(importing: url.lastPathComponent, observer: observer) { _ in
+                    throw PhoneImportRefusal.correctionFile
+                }
+            }
+            #endif
             return try importFileWithReport(from: url, toFolder: folderPath, observer: observer)
         case .importFolder(let folder):
             return try importFileWithReport(from: folder, toFolder: folderPath, observer: observer)
