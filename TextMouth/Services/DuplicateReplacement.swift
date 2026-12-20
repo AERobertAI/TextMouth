@@ -28,6 +28,8 @@ import TextMouthParsers
 ///   did not write: an Edit Text change, or a save no edit took. It is never
 ///   laid over the new text, which may differ: an edit holds only for the
 ///   text it was made in (B12);
+/// - the original files kept at audio conversion or before editing,
+///   independently of the edit history, which belongs to the old audio;
 /// - transcript, when the new copy's audio is the audio transcribed
 ///   (`TranscriptTextLoader.audioCheck`).
 ///
@@ -506,6 +508,8 @@ enum DuplicateReplacement {
         /// The names at the top of the new package before anything was
         /// carried into it.
         let namesBefore: Set<String>
+        /// Additions below folders the new import already had.
+        fileprivate let originalAdditions: [String]
         /// The files the re-read wrote, and the import's original record
         /// even when the replacement needs no re-read.
         fileprivate let copyReadAgain: CopyReadAgain?
@@ -526,7 +530,7 @@ enum DuplicateReplacement {
         /// new copy is committed. What cannot be put back is logged; the
         /// question stays either way.
         func undo() {
-            DuplicateReplacement.undo(publishedAt: publishedAt, movedTo: movedTo, namesBefore: namesBefore)
+            DuplicateReplacement.undo(publishedAt: publishedAt, movedTo: movedTo, namesBefore: namesBefore, originalAdditions: originalAdditions)
             // Once the package is back where its files were kept.
             if let copyReadAgain {
                 copyReadAgain.putBack(committedRecordDigest: committedRecordDigest)
@@ -542,6 +546,8 @@ enum DuplicateReplacement {
         /// The names of the copies kept in the old package of its text, its
         /// transcript, or its record (`PackageFileNames.isKeptCopy(_:)`).
         var keptCopyNames: [String] = []
+        /// Old original file or folder and a free path in the new package.
+        var originals: [(from: String, to: String)] = []
         /// The old copy's text, to keep beside the new copy's, when it holds
         /// text TextMouth did not write.
         var unwrittenText: Data?
@@ -634,9 +640,21 @@ enum DuplicateReplacement {
         // with nothing written, rather than give an undo nothing to keep.
         let namesBefore = Set(try FeedItemPackage.listedEntryNames(of: publishedAt))
         let destination = TextMouthPaths.tmbPath(folderPath: existing.folderPath, tmbName: newCopy.tmbDirectoryName)
+        var originalAdditions: [String] = []
         var movedTo = publishedAt
         var keptText: URL?
         do {
+            // Copy originals before applying a transcript or changing
+            // any existing file. A failed copy stops the replacement.
+            for item in carried.originals {
+                let destination = publishedAt.appendingPathComponent(item.to)
+                let source = existing.tmbDirectory.appendingPathComponent(item.from)
+                try OldPackage(book: existing, access: access).read(source) {
+                    try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try FileManager.default.copyItem(at: source, to: destination)
+                }
+                originalAdditions.append(item.to)
+            }
             keptText = try write(carried, from: existing.tmbDirectory, into: publishedAt)
             // The sync's pointer goes with the book (B37), so the new copy is uploaded as its next version;
             // an undo removes it with the rest that was carried in. No pointer is read while sync is off (R1).
@@ -649,7 +667,7 @@ enum DuplicateReplacement {
                 keptText = keptText.map { movedTo.appendingPathComponent($0.lastPathComponent) }
             }
         } catch {
-            undo(publishedAt: publishedAt, movedTo: movedTo, namesBefore: namesBefore)
+            undo(publishedAt: publishedAt, movedTo: movedTo, namesBefore: namesBefore, originalAdditions: originalAdditions)
             throw error
         }
         let book = carriedBook(
@@ -673,6 +691,7 @@ enum DuplicateReplacement {
             publishedAt: publishedAt,
             movedTo: movedTo,
             namesBefore: namesBefore,
+            originalAdditions: originalAdditions,
             copyReadAgain: readAgain,
             originalRecord: originalRecord
         )
@@ -690,6 +709,9 @@ enum DuplicateReplacement {
     ) throws -> Carried {
         let old = OldPackage(book: existing, access: access)
         try old.requireOnThisMac(old.package)
+        // A sync placeholder can lack the entire originals folder. Its
+        // first backup after replacement must not drop those files.
+        if SyncActivity.isOn && StoreFetch.isMissingFiles(old.package) { throw old.refusal }
         let names = try old.read(old.package) { try FeedItemPackage.listedEntryNames(of: old.package) }
         var carried = Carried()
 
@@ -700,6 +722,10 @@ enum DuplicateReplacement {
         for name in carried.keptCopyNames {
             try old.requireOnThisMac(old.package.appendingPathComponent(name))
         }
+
+        // A re-import need not have kept its own originals. A recording
+        // can also have its original take at the package root.
+        carried.originals = try old.originals(in: names, for: copy.tmbDirectory)
 
         // The old text, read once: for the places, and to keep when it holds
         // text TextMouth did not write. One only in the cloud is read only
@@ -819,6 +845,92 @@ enum DuplicateReplacement {
             } catch where DatalessFiles.isDownloadRefusal(error) {
                 throw refusal
             }
+        }
+
+        /// Plan copies of whole groups so a WavPack correction file,
+        /// or a nested track, stays beside the file it belongs to. A
+        /// different group under the same name gets a fresh subfolder
+        /// that Export already walks. Never install an old edit history.
+        func originals(in names: [String], for target: URL) throws -> [(from: String, to: String)] {
+            let manager = FileManager.default
+            var paths: [String] = []
+            if names.contains(ImportAudioConverter.keptOriginalsFolderName) {
+                paths.append(ImportAudioConverter.keptOriginalsFolderName)
+            }
+            if names.contains(BookOrigin.originalTakeFileName),
+               !PackageFileNames.isSource(BookOrigin.originalTakeFileName, of: book.bookFileURL.lastPathComponent) {
+                paths.append(BookOrigin.originalTakeFileName)
+            }
+            if names.contains(AudioEditPackage.folderName) {
+                let edits = AudioEditPackage.folder(in: package)
+                try requireOnThisMac(edits)
+                try requireDirectory(edits)
+                let entries = try read(edits) { try manager.contentsOfDirectory(atPath: edits.path) }
+                if entries.contains(AudioEditPackage.originalsFolderName) {
+                    paths.append(AudioEditPackage.folderName + "/" + AudioEditPackage.originalsFolderName)
+                }
+            }
+
+            var copies: [(from: String, to: String)] = []
+            for path in paths {
+                let old = package.appendingPathComponent(path)
+                let new = target.appendingPathComponent(path)
+                let isTake = path == BookOrigin.originalTakeFileName
+                let files = try originalFiles(at: old, isTake: isTake)
+                if path.hasPrefix(AudioEditPackage.folderName + "/"),
+                   MaintenanceFileAccess.hasItem(at: new.deletingLastPathComponent()) {
+                    try requireDirectory(new.deletingLastPathComponent())
+                }
+                guard MaintenanceFileAccess.hasItem(at: new) else {
+                    copies.append((path, path))
+                    continue
+                }
+                let existing = try originalFiles(at: new, isTake: isTake)
+                // Only identical files at the same relative paths can
+                // stand in for the old originals. Compare bytes off main.
+                let covered = try files.allSatisfy { relative, file in
+                    guard let other = existing[relative] else { return false }
+                    return try read(file) { try FileDigest.sha256(of: file) == FileDigest.sha256(of: other) }
+                }
+                if covered { continue }
+                // A recording has exactly one original-take slot. Refuse
+                // conflicting takes so the listener can keep both books.
+                guard !isTake else { throw CocoaError(.fileWriteFileExists) }
+                copies.append((path, path + "/" + UUID().uuidString))
+            }
+            return copies
+        }
+
+        /// Neither side of a copy can lead out through a symbolic link.
+        private func requireDirectory(_ url: URL) throws {
+            let type = try FileManager.default.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType
+            guard type == .typeDirectory else { throw CocoaError(.fileReadCorruptFile) }
+        }
+
+        /// Walk every track, including hidden files. A failed listing,
+        /// an unavailable track or a link must stop replacement before
+        /// the old package can be discarded. No audio decoder is involved.
+        private func originalFiles(at root: URL, isTake: Bool) throws -> [String: URL] {
+            var pending = [""]
+            var files: [String: URL] = [:]
+            let manager = FileManager.default
+            while let path = pending.popLast() {
+                let url = path.isEmpty ? root : root.appendingPathComponent(path)
+                try requireOnThisMac(url)
+                try read(url) {
+                    let type = try manager.attributesOfItem(atPath: url.path)[.type] as? FileAttributeType
+                    if type == .typeDirectory && !isTake {
+                        for name in try manager.contentsOfDirectory(atPath: url.path) {
+                            pending.append(path.isEmpty ? name : path + "/" + name)
+                        }
+                    } else if type == .typeRegular && (isTake || !path.isEmpty) {
+                        files[path] = url
+                    } else {
+                        throw CocoaError(.fileReadCorruptFile)
+                    }
+                }
+            }
+            return files
         }
 
         /// The bytes of the file at `url`.
@@ -1116,7 +1228,7 @@ enum DuplicateReplacement {
     /// `publishedAt`: moved back from `movedTo`, where it went, and holding
     /// only the names it held before (`namesBefore`), each other entry
     /// removed. What cannot be put back is logged, and left.
-    private static func undo(publishedAt: URL, movedTo: URL, namesBefore: Set<String>) {
+    private static func undo(publishedAt: URL, movedTo: URL, namesBefore: Set<String>, originalAdditions: [String]) {
         let fileManager = FileManager.default
         var package = movedTo
         if movedTo.standardizedFileURL.path != publishedAt.standardizedFileURL.path {
@@ -1134,7 +1246,11 @@ enum DuplicateReplacement {
         // A package always holds its record, so an empty listing of what it
         // held can only be a mistake: nothing is removed on it.
         guard !namesBefore.isEmpty else { return }
-        for name in FeedItemPackage.entryNames(of: package) where !namesBefore.contains(name) {
+        // An import may already have its own set of originals. Undo
+        // only our addition beneath it, never the enclosing folder.
+        let nested = originalAdditions.filter { namesBefore.contains(PackageFileNames.topLevelName($0)) }
+        let added = FeedItemPackage.entryNames(of: package).filter { !namesBefore.contains($0) }
+        for name in nested + added {
             do {
                 try fileManager.removeItem(at: package.appendingPathComponent(name))
             } catch {
