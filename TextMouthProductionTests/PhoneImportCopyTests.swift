@@ -322,3 +322,35 @@ extension PhoneImportCopyTests {
         XCTAssertEqual(places.map(\.name), ["Roll.srt", "Roll.mobi", "Roll.M4A", "Roll.vtt", "roll.vtt", "Roll.apnx", "Solo.SRT"])
     }
 }
+
+extension PhoneImportCopyTests {
+    /// Use the real coordinated run that both the Files picker and Open In start.
+    private func scratchCopies(_ files: [URL], in sandbox: URL) throws -> [URL] {
+        let run = PhoneImportCopyRun(
+            sources: files, temporaryDirectory: sandbox.appendingPathComponent("tmp", isDirectory: true),
+            availableBytes: { _ in .max })
+        guard case .copied(let copies) = waitForOutcome(of: run) else { throw CocoaError(.fileReadUnknown) }
+        return copies
+    }
+
+    /// Q61 baseline. Even picking the audio first leaves both readers empty.
+    func testListsLoseTheirTracksEvenWhenPickedTogether() throws {
+        let sandbox = try makeSandboxDirectory("PhoneLists")
+        let list = sandbox.appendingPathComponent("Book.m3u")
+        let sheet = sandbox.appendingPathComponent("Book.cue")
+        let track = sandbox.appendingPathComponent("01.mp3")
+        try Data("01.mp3".utf8).write(to: list)
+        try Data("FILE \"01.mp3\" MP3\n TRACK 01 AUDIO\n INDEX 01 00:00:00".utf8).write(to: sheet)
+        try Data([1]).write(to: track)
+        for selection in [[list, sheet], [track, sheet, list]] {
+            let copies = try scratchCopies(selection, in: sandbox)
+            let playlist = try XCTUnwrap(copies.first(where: M3UPlaylist.isPlaylist))
+            let cue = try XCTUnwrap(copies.first(where: CueSheet.isCueSheet))
+            let resolution = try M3UPlaylist.read(at: playlist).resolve(inFolder: playlist.deletingLastPathComponent())
+            XCTAssertEqual(resolution.skipped.map(\.reason), [.missing])
+            let files = try CueSheetArrangement.resolvedFiles(of: CueSheet.read(at: cue), at: cue)
+            XCTAssertEqual(files.skipped.map(\.reason), [.missing])
+            XCTAssertEqual(copies.count, selection.count)
+        }
+    }
+}
