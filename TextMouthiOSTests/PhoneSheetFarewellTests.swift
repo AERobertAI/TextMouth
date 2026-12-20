@@ -130,6 +130,35 @@ final class PhoneSheetFarewellTests: XCTestCase {
         XCTAssertEqual(posts.count, 2)
     }
 
+    /// Neither a key nor a switch to another app should use a retry.
+    /// The result gets a fresh landing delay when the listener returns.
+    func testInterruptedResultYieldsToNavigationAndReactivation() {
+        var time = ContinuousClock.now
+        var resume: AnnouncementResults.Work?
+        var finish: (@MainActor (Bool) -> Void)?
+        let queue = AnnouncementResults(
+            now: { time }, reports: { true }, playing: { false },
+            wait: { _, done in finish = done; return true },
+            settle: { resume = $0 }
+        )
+        var posts: [String] = []
+        queue.say("Saved.", post: { posts.append($0) })
+        finish?(false)
+        queue.listenerMoved()
+        resume?()
+        XCTAssertEqual(posts.count, 1)
+        queue.sceneResigned()
+        time = time.advanced(by: .seconds(5))
+        resume?()
+        resume = nil
+        queue.sceneBecameActive()
+        XCTAssertEqual(posts.count, 1)
+        time = time.advanced(by: .seconds(4))
+        resume?()
+        XCTAssertEqual(posts, ["Saved.", "Saved."])
+        finish?(true)
+    }
+
     /// Drive the production observer with a private notification center,
     /// including an unrelated notice and a duplicate result. A second
     /// sentence can be interrupted without replaying the first.

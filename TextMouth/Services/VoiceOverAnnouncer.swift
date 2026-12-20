@@ -248,6 +248,9 @@ final class AnnouncementResults {
 
     private let now: @MainActor () -> ContinuousClock.Instant
     private var landingUntil: ContinuousClock.Instant?
+    private var retryAfter: ContinuousClock.Instant?
+    private var away = false
+    private var awaitingReturn = false
     private let reports: @MainActor () -> Bool
     private let playing: @MainActor () -> Bool
     private let wait: Wait
@@ -288,6 +291,22 @@ final class AnnouncementResults {
     /// (B100). Reserve the landing before spending any of the three tries.
     func sceneBecameActive() {
         landingUntil = now().advanced(by: .seconds(3))
+        away = false
+        if awaitingReturn {
+            awaitingReturn = false
+            speak()
+        }
+    }
+
+    /// A sheet's result can arrive as another app takes the screen.
+    /// Only suspend a pending post, never one awaiting its finish notice.
+    func sceneResigned() {
+        away = true
+    }
+
+    /// Avoid retrying between keystrokes or successive swipes.
+    func listenerMoved() {
+        retryAfter = now().advanced(by: .milliseconds(1200))
     }
 
     /// A delayed result is no longer an immediate answer. Drop it once
@@ -357,7 +376,12 @@ final class AnnouncementResults {
         // Drop stale work after suspension or a long backlog. The observer
         // has its own bound per sentence, which cannot bound the entire line.
         guard result.queuedAt.duration(to: now()) < .seconds(60) else { return finish() }
-        if let landingUntil, now() < landingUntil {
+        if away {
+            awaitingReturn = true
+            return
+        }
+        let navigating = result.attempts > 0 && retryAfter.map { now() < $0 } == true
+        if navigating || landingUntil.map({ now() < $0 }) == true {
             settle { [weak self] in self?.speak() }
             return
         }

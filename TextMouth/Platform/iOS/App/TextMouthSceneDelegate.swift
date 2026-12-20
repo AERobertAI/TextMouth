@@ -65,6 +65,11 @@ final class TextMouthSceneDelegate: UIResponder, UIWindowSceneDelegate {
         TextMouthAppDelegate.model.lifeCycle.sceneWillEnterForeground()
     }
 
+    /// Let an in-flight announcement finish, holding retries for return.
+    func sceneWillResignActive(_ scene: UIScene) {
+        VoiceOverAnnouncer.results.sceneResigned()
+    }
+
     /// The scene became active.
     func sceneDidBecomeActive(_ scene: UIScene) {
         VoiceOverAnnouncer.results.sceneBecameActive()

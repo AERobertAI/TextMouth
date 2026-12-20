@@ -68,7 +68,10 @@ enum PhoneAnnouncer {
         after wait: TimeInterval = delay,
         isCurrent: @escaping @MainActor () -> Bool = { true }
     ) {
+        // The delay itself may span suspension, before queuing begins.
+        let requested = ContinuousClock.now
         schedule(wait) {
+            guard requested.duration(to: .now) < .seconds(60) else { return }
             VoiceOverAnnouncer.results.say(message, isCurrent: {
                 ListenerPlace.current != .away && isCurrent()
             })

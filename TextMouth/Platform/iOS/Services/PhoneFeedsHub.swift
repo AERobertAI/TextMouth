@@ -88,6 +88,7 @@ final class PhoneFeedsHub {
     /// A finger held on a row is still exploring it. A swipe, key or
     /// VoiceOver focus change starts a fresh pause for the label and hint.
     func listenerMoved(fingersDown: Bool? = nil) {
+        VoiceOverAnnouncer.results.listenerMoved()
         if let fingersDown { self.fingersDown = fingersDown }
         quietAfter = ContinuousClock.now.advanced(by: .seconds(3))
     }
