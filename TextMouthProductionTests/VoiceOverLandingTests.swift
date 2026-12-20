@@ -131,6 +131,22 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertEqual(moves, [], "VoiceOver was moved after the listener pressed something")
     }
 
+    /// A stale binding is cleared now. A click before the write must keep the cursor.
+    func testAStalePlayWriteYieldsToTheListenerInTheSameWindow() {
+        let place = Place()
+        defer { place.window.close() }
+        let landing = VoiceOverLanding.shared
+        for interrupted in [false, true] {
+            var writes: [Bool?] = []
+            var turn: (@MainActor () -> Void)?
+            landing.refreshPlay(in: place.window, write: { writes.append($0) }, schedule: { turn = $0 })
+            XCTAssertEqual(writes, [nil])
+            if interrupted { landing.listenerActed(in: place.window) }
+            turn?()
+            XCTAssertEqual(writes, interrupted ? [nil] : [nil, true])
+        }
+    }
+
     /// Neither a switched book nor a disappearing downloads section may reclaim the cursor.
     func testDelayedMovesYieldToInputAndToNewArrivals() {
         let place = Place()

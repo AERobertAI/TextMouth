@@ -149,16 +149,8 @@ struct InitialVoiceOverFocusModifier: ViewModifier {
             isFocused = true
             return
         }
-        // A stale true value needs another turn. The window may have resigned key by then.
         guard let window = NSApp.keyWindow else { return }
-        VoiceOverFocusStateRule.request(
-            true, write: { isFocused = $0 ?? false }, afterATurn: { work in
-                DispatchQueue.main.async { [weak window] in
-                    guard let window, VoiceOverLanding.isFront(window) else { return }
-                    work()
-                }
-            }
-        )
+        VoiceOverLanding.shared.refreshPlay(in: window, write: { isFocused = $0 ?? false })
     }
 }
 
@@ -404,7 +396,9 @@ final class VoiceOverLanding: NSObject {
             stillHere: { [weak window] in
                 guard let window else { return false }
                 return Self.isFront(window)
-            }
+            },
+            // A stale Play binding can take one more turn. Leave its input monitor in place.
+            afterRetry: { finish in DispatchQueue.main.async { finish() } }
         )
         courses[ObjectIdentifier(window)] = Course(wait: wait, target: target)
         watchListener()
@@ -479,6 +473,18 @@ final class VoiceOverLanding: NSObject {
         delayed[key] = nil
         courses.removeValue(forKey: key)?.wait.cancel()
         watchListener()
+    }
+
+    /// A stale Play binding needs another turn. An intervening key press, click or
+    /// sheet must still win, even if the window is key again by then.
+    func refreshPlay(
+        in window: NSWindow, write: @escaping @MainActor (Bool?) -> Void,
+        schedule: VoiceOverWait.Reveal = { work in DispatchQueue.main.async { work() } }
+    ) {
+        let mayMove = delayedMove(in: window)
+        VoiceOverFocusStateRule.request(true, write: write) { work in
+            schedule { if mayMove() { work() } }
+        }
     }
 
     /// A one-use check for a command that must wait for the window to redraw. A new command,
