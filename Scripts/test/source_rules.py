@@ -1,0 +1,287 @@
+"""Check the working tree against source rules from the hosted tests (TL88).
+
+Read the data from the Swift tests themselves. If a fixture changes shape,
+stop and point to its test instead of silently checking an empty set.
+"""
+import ast
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+TESTS = "TextMouthProductionTests"
+IOS = "IOSBranchTests.swift"
+IMPORT = "ReadingListImportRuleTests.swift"
+CONCURRENCY = "TextMouthModuleTests/UncheckedConcurrencyPolicyTests.swift"
+# Test file and exemptions (basename for engines, repository path for services).
+MAKERS = (
+    ("FeedUIAddFeedTests.swift", "makers"),
+    ("ConfigTestWorldTeardownTests.swift", "allowed"),
+)
+# Direct source assertions that failed on a train. The variable names
+# distinguish the file from values the same test checks at runtime.
+LITERALS = (
+    ("PhoneRecordingInputsTests.swift", "testTheRecordScreenIsReachedFromTheAddToLibrarySheet", "sheet"),
+    ("PhoneLaunchRequestTests.swift", "testTheRequestIsReadOnlyInTheIPhonesDebugBuild", "sheet"),
+    ("PhoneLibraryVocabularyTests.swift", "testBookInfosWordsAreTheMacs", "reader"),
+    ("PhoneReaderVocabularyTests.swift", "testThePlaybackBarsWordsAreTheMacs", "macView"),
+)
+INDEX = "PublicationIndexFileImportTests.swift"
+ANSWERS = "BrailleFileCodeReplaceTests.swift"
+
+
+def required(source, pattern):
+    """Read one field of a Swift fixture, rejecting a missing anchor."""
+    match = re.search(pattern, source, re.DOTALL)
+    if not match:
+        raise ValueError(f"cannot find {pattern!r}")
+    return match[1]
+
+
+def array(source, name):
+    """These Swift lists of strings, tuples and integers are also Python literals."""
+    literal = required(source, rf"let {name} = (\[.*?\])\s*\n(?=\s*(?:let |var |for |//))")
+    values = ast.literal_eval(re.sub(r"(?m)^\s*//.*$", "", literal))
+    if not isinstance(values, list) or not values:
+        raise ValueError(f"expected a nonempty {name} list")
+    return values
+
+
+def outside_ios(text):
+    """Follow IOSBranchTests, including nested conditions and the Mac's #else."""
+    frames = []
+    for number, raw in enumerate(text.split("\n"), 1):
+        line = raw.strip()
+        if line.startswith("#if "):
+            condition = line[4:].strip()
+            frames.append((condition == "os(iOS)", condition in ("os(macOS)", "!os(iOS)")))
+        elif line.startswith("#elseif "):
+            frames[-1:] = [(line[8:].strip() == "os(iOS)", False)]
+        elif line == "#else" and frames:
+            frames[-1] = (frames[-1][1], False)
+        elif line == "#endif":
+            del frames[-1:]
+        elif not any(ios for ios, _ in frames):
+            code = raw.partition("//")[0].strip()
+            if code:
+                yield number, code
+
+
+def phone_names(app, test):
+    """Check only candidate files, keeping the Swift test's path exclusions."""
+    names = re.compile(required(test, r'pattern: #"(.*?)"#'))
+    # The literal prefix lets most files skip the regular expression entirely.
+    prefix = required(names.pattern, r"^\\b(\w+)")
+    excluded = tuple(re.findall(r'!\$0.path.hasPrefix\("([^"]+)"\)', test))
+    if not excluded:
+        raise ValueError("missing iPhone folders")
+    for path, text in app.items():
+        if not path.startswith(excluded) and prefix in text:
+            for number, code in outside_ios(text):
+                match = names.search(code)
+                if match:
+                    yield (f"TextMouth/{path}:{number}: IOSBranchTests: move {match[0]} "
+                           "inside #if os(iOS) or use a shared type")
+
+
+def makings(text, pattern):
+    """Count the first line of each call, ignoring matches after // on that line."""
+    previous, number = 0, 1
+    for match in pattern.finditer(text):
+        start = match.start()
+        number += text.count("\n", previous, start)
+        previous = start
+        if text.find("//", text.rfind("\n", 0, start) + 1, start) == -1:
+            yield number
+
+
+def check_makers(sources, test, exemptions):
+    """Each test bundle must use the helper, except for the Swift test's makers."""
+    pattern = re.compile(required(test, r'let making = try NSRegularExpression\(\s*pattern: #"(.*?)"#'))
+    guard = required(test, r'guard text.contains\("([^"]+)"\) else \{ return \[\] \}')
+    advice = required(test, r'"(make each [^"]+ with [^"]+)"')
+    # With only one maker the Swift test can compare its name directly.
+    single = re.search(r'where source\.name != "([^"]+)"', test)
+    allowed = {single[1]} if single and exemptions == "makers" else set(array(test, exemptions))
+    for folder, minimum in array(test, "folders"):
+        for path, text in sources(folder, minimum).items():
+            relative = f"{folder}/{path}"
+            key = path.rsplit("/", 1)[-1] if exemptions == "makers" else relative
+            if key not in allowed and guard in text:
+                for number in makings(text, pattern):
+                    yield f"{relative}:{number}: test teardown: {advice}"
+
+
+def missing(path, text, rule, expected):
+    """Point to the longest leading phrase still present, or the file if none."""
+    phrase = expected.split("\n", 1)[0]
+    while phrase and phrase not in text:
+        phrase = phrase.rpartition(" ")[0]
+    if not phrase:
+        first = re.search(r"\w+", expected)
+        phrase = first[0] if first else ""
+    number = text.count("\n", 0, max(0, text.find(phrase))) + 1
+    return f"TextMouth/{path}:{number}: {rule}: restore {expected!r}"
+
+
+def imports(app, test):
+    """Compare each route ignoring whitespace, including wrapping in argument lists."""
+    for path, arguments in array(test, "routes"):
+        text = app.get(path, "")
+        compact = "".join(text.split())
+        for argument in arguments:
+            if "".join(argument.split()) not in compact:
+                yield missing(path, text, "ReadingListImportRuleTests", argument)
+
+
+def test_body(test, method):
+    """Limit local variable lookups to one XCTest method."""
+    return required(test, rf"func {method}\(\).*?\{{(.*?)\n    \}}")
+
+
+def source_path(body, variable):
+    """Read the file passed to the test's source helper."""
+    return required(body, rf'let {variable} = try (?:Self\.)?source\("([^"]+)"\)')
+
+
+def literal_checks(app, test, method, variable):
+    """Read the test's positive and negative literal checks, comments included."""
+    body = test_body(test, method)
+    path = source_path(body, variable)
+    pattern = rf'XCTAssert(True|False)\({variable}\.contains\(\s*("(?:[^"\\]|\\.)*")\s*\)'
+    checks = re.findall(pattern, body)
+    if not checks or len(checks) != body.count(f"{variable}.contains("):
+        raise ValueError(f"check the literal assertions in {method}")
+    if path not in app:
+        yield f"TextMouth/{path}:1: {method}: restore the source or update its path"
+        return
+    text = app[path]
+    for assertion, literal in checks:
+        word = ast.literal_eval(literal)
+        if assertion == "True" and word not in text:
+            yield missing(path, text, method, word)
+        elif assertion == "False" and word in text:
+            number = text.count("\n", 0, text.index(word)) + 1
+            yield f"TextMouth/{path}:{number}: {method}: remove {word!r}, even from comments"
+
+
+def queued_import(app, test):
+    """Reconstruct the index-file question including the indentation Swift builds."""
+    method = "testTheRouteAsksAboutIndexFilesFirstAndTheIPhoneSaysSo"
+    body = test_body(test, method)
+    yield from literal_checks(app, test, method, "service")
+    path = source_path(body, "model")
+    text = app.get(path, "")
+    expression = required(body, r"let asks = ([^\n]+)")
+    before, spaces, after = expression.split(" + ")
+    count = int(required(spaces, r'String\(repeating: " ", count: (\d+)\)'))
+    question = ast.literal_eval(before) + " " * count + ast.literal_eval(after)
+    start = required(body, r'model.range\(of: "([^"]+)"')
+    if start not in text or text.find(question) <= text.index(start):
+        yield missing(path, text, method, question) + f" after {start!r}"
+
+
+def import_answers(app, test):
+    """Only the automatic answer may be synchronous. Read the Swift lookback too."""
+    method = "testBothSheetsAnswerOffTheMainActor"
+    body = test_body(test, method)
+    paths = ast.literal_eval(required(body, r"for path in (\[.*?\])"))
+    expected = required(body, r'XCTAssertTrue\(source.contains\("([^"]+)"')
+    forbidden = required(body, r'XCTAssertFalse\(source.contains\("([^"]+)"')
+    synchronous = required(body, r'rest.range\(of: "([^"]+)"')
+    automatic = required(body, r'head.contains\("([^"]+)"')
+    reach = int(required(body, r'\.suffix\((\d+)\)'))
+    for path in paths:
+        text = app.get(path, "")
+        if expected not in text:
+            yield missing(path, text, method, expected)
+        for hit in re.finditer(f"{re.escape(forbidden)}|{re.escape(synchronous)}", text):
+            if hit[0] == synchronous and automatic in text[max(0, hit.start() - reach):hit.start()]:
+                continue
+            number = text.count("\n", 0, hit.start()) + 1
+            yield f"TextMouth/{path}:{number}: {method}: use {expected} for a sheet's answer"
+
+
+def declarations(app, test):
+    """Count each kind once per code line, as UncheckedConcurrencyScanner does."""
+    strings = re.compile(required(test, r'stringLiteralPattern = #"(.*?)"#'))
+    patterns = {key: re.compile(pattern) for key, pattern in
+                re.findall(r'case \.(\w+): return #"(.*?)"#', test)}
+    guards = tuple(re.findall(r'line.contains\("([^"]+)"\)', test))
+    if not guards or not patterns:
+        raise ValueError("missing declaration patterns")
+    for path, text in app.items():
+        if not any(word in text for word in guards):
+            continue
+        for number, line in enumerate(text.split("\n"), 1):
+            if any(word in line for word in guards):
+                # Remove quoted // before looking for the trailing comment.
+                code = strings.sub('""', line).partition("//")[0]
+                for kind, pattern in patterns.items():
+                    if pattern.search(code):
+                        yield path, number, kind
+
+
+def pinned_counts(app, test):
+    """A count belongs to the test, including when the app removes a declaration."""
+    counts = dict(re.findall(r'^\s*\.(\w+): (\d+),?', test, re.MULTILINE))
+    kinds = dict(re.findall(r'case (\w+) = "([^"]+)"', test))
+    if not counts or counts.keys() != kinds.keys():
+        raise ValueError("check pinnedCounts against the declaration kinds")
+    found = list(declarations(app, test))
+    for kind, pin in counts.items():
+        total = sum(key == kind for _, _, key in found)
+        if total != int(pin):
+            line = test[:test.index(f".{kind}: {pin}")].count("\n") + 1
+            yield (f"{CONCURRENCY}:{line}: found {total} {kinds[kind]} declarations, expected {pin}. "
+                   "Review what confines each change and update pinnedCounts with the code")
+
+
+def check(root):
+    """Read each Swift file once, sharing the same snapshot among all rules."""
+    cache = {}
+
+    def sources(folder, minimum=1):
+        """Keep fixture paths inside the repository and reject incomplete scans."""
+        if not re.fullmatch(r"TextMouth\w*", folder):
+            raise ValueError(f"unexpected source folder {folder!r}")
+        if folder not in cache:
+            base = root / folder
+            cache[folder] = {path.relative_to(base).as_posix(): path.read_text(encoding="utf-8")
+                             for path in sorted(base.rglob("*.swift"))}
+        if len(cache[folder]) < minimum:
+            raise ValueError(f"restore {folder}, expected at least {minimum} Swift files")
+        return cache[folder]
+
+    folder, fixture = TESTS, "SourceScanTestSupport.swift"
+    try:
+        tests = sources(TESTS)
+        app = sources("TextMouth", int(required(tests[fixture], r"atLeast minimum: Int = (\d+)")))
+        fixture = IOS
+        yield from phone_names(app, tests[fixture])
+        for fixture, exemptions in MAKERS:
+            yield from check_makers(sources, tests[fixture], exemptions)
+        fixture = IMPORT
+        yield from imports(app, tests[fixture])
+        for fixture, method, variable in LITERALS:
+            yield from literal_checks(app, tests[fixture], method, variable)
+        fixture = INDEX
+        yield from queued_import(app, tests[fixture])
+        fixture = ANSWERS
+        yield from import_answers(app, tests[fixture])
+        folder, fixture = CONCURRENCY.split("/")
+        yield from pinned_counts(app, sources(folder)[fixture])
+    except (KeyError, OSError, SyntaxError, TypeError, ValueError, re.error) as error:
+        yield f"{folder}/{fixture}:1: source rules: check the Swift fixture and source_rules.py ({error})"
+
+
+def main(root=ROOT):
+    """Print all breaches and return the lint's exit status."""
+    findings = list(check(root))
+    for finding in findings:
+        print(finding, file=sys.stderr)
+    return int(bool(findings))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

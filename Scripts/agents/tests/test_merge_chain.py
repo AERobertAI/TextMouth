@@ -284,6 +284,27 @@ class IssueCheckTests(MergeChainCase):
         self.assertIn("ISSUES_CHECK_SKIPPED", self.log_text("code"))
 
 
+class SourceRuleTests(MergeChainCase):
+    """Source rules run before committing even if this branch merges cleanly."""
+
+    def test_bad_source_stops_the_merge_before_the_suite(self):
+        """A stand-in reads the uncommitted change and reports it to the agent."""
+        self.make_repo(files={"Scripts/test/source_rules.py": '''
+from pathlib import Path
+if "PhoneView" in Path("App.swift").read_text():
+    raise SystemExit("App.swift:1: guard PhoneView")
+'''})
+        self.make_branch("bad", {"App.swift": "let a = PhoneView()\n"})
+        before = self.tip()
+        status, out = self.run_chain("bad")
+        self.assertEqual(status, 1, out)
+        self.assertIn("App.swift:1: guard PhoneView", out)
+        self.assertIn("SOURCE_RULES_FAILED", out)
+        self.assertEqual(self.tip(), before)
+        self.assertFalse((self.repo / ".git/MERGE_HEAD").exists())
+        self.assertEqual(self.suite_runs(), 0)
+
+
 class ErrorTextCheckTests(MergeChainCase):
     """The error-text check: run on the uncommitted merge; a new type without text stops it."""
 

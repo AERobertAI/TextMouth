@@ -579,8 +579,11 @@ begin_case() {
 # come from (SIZE_SETTINGS): a Release build stops when the script gives none.
 copy_makefile() {
   cp "$ROOT/Makefile" "$sandbox/Makefile"
-  mkdir -p "$sandbox/Scripts"
+  mkdir -p "$sandbox/Scripts/test"
   cp "$ROOT/Scripts/size_settings.py" "$sandbox/Scripts/size_settings.py"
+  # These cases have no Swift tree. Stand in for the Makefile's source lint
+  # so we can prove that its failure stops the gate before the first build.
+  echo 'print("source rules checked")' > "$sandbox/Scripts/test/source_rules.py"
 }
 
 run_gate() {
@@ -832,7 +835,17 @@ dry_run_cases() {
   copy_makefile
   run_gate --via-make -- CHECK_ARGS=--dry-run
   expect_status 0
+  expect_report "source rules checked"
   expect_verdict "check: PASSED (dry run)"
+  expect_commands
+  end_case
+
+  begin_case "make check stops before generation on a source rule failure"
+  copy_makefile
+  echo 'raise SystemExit("source rule failed")' > "$sandbox/Scripts/test/source_rules.py"
+  run_gate --via-make
+  expect_status 2
+  expect_report "source rule failed"
   expect_commands
   end_case
 }

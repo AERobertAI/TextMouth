@@ -135,12 +135,14 @@ Run only some tests: `python3 Scripts/test/run-area.py feeds bookmarks`, or `mak
   The whole suite, `all`, took about 16 minutes of test time when it was last measured.
 
 ## Check the lines a branch adds
-<!-- id: check-lines-branch-adds; keys: lint-tests, lint-a11y, lint-ogg, ui-loop-lint, LINT_BASE, linter, Vorbis, Apple reader; src: Scripts/test/trap-lint.py, Scripts/test/ui-loop-lint.py, Scripts/test/test-diff.py, Scripts/test/a11y-lint.py, Scripts/test/ogg-lint.py, Scripts/test/difflint.py, Makefile, TextMouth/Services/ImportAudioConverter.swift -->
+<!-- id: check-lines-branch-adds; keys: lint-tests, lint-a11y, lint-ogg, ui-loop-lint, LINT_BASE, linter, Vorbis, Apple reader; src: Scripts/test/source_rules.py, Scripts/test/trap-lint.py, Scripts/test/ui-loop-lint.py, Scripts/test/test-diff.py, Scripts/test/a11y-lint.py, Scripts/test/ogg-lint.py, Scripts/test/difflint.py, Makefile, TextMouth/Services/ImportAudioConverter.swift -->
 
-Check the lines a branch adds, without building, in seconds.
-They compare against `main`; `LINT_BASE=REF` on the `make` line compares against another branch point.
+The checks on added lines compare against `main` unless you set `LINT_BASE=REF` on the `make` line.
 
 - `make lint-tests` runs
+  - `source_rules.py`, which checks the whole working tree against rules from the Swift tests, including where shared code may name iPhone types, which helpers tests use and how imports carry the Reading List choice.
+    Run it before asking for a train so you can fix the reported lines without waiting for the hosted tests.
+    Both `make check` and the merge script run it too.
   - `trap-lint.py`, which flags test lines that can crash the test host (a `try!`, a force unwrap, a literal subscript, a `.wait()`), play sound, record, or touch the real library.
   - `ui-loop-lint.py`, which flags a line the branch adds to the interface tests (`TextMouthiOSUITests`) that searches with `for _ in … where`, a loop that goes on querying the app after its condition holds.
     Use `TextMouthUITestCase.repeatUntil` instead ([Scrolling to a run of rows](testing-iphone-shared.md#scrolling-to-a-run-of-rows)).
