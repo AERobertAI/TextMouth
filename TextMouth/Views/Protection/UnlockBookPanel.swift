@@ -79,23 +79,19 @@ struct UnlockBookPanel: View {
     /// Whether the field has focus.
     @FocusState private var fieldFocused: Bool
 
-    #if os(iOS)
-    /// Whether TextMouth is in front.
-    @Environment(\.scenePhase) private var scenePhase
-    #endif
-
     /// A long translation, large text and the keyboard must fit together.
     var body: some View {
         #if os(iOS)
         ScrollView { panel }
             .scrollDismissesKeyboard(.interactively)
-            .onChange(of: scenePhase) { _, phase in
-                // iOS keeps a picture of the screen for the app switcher,
-                // which must never show a password in plain text. What was
-                // typed stays, as dots: a look at Control Center would
-                // otherwise empty the field without a word, and Unlock
-                // would then do nothing.
-                if phase != .active { showsPassword = false }
+            // iOS keeps a picture of the screen for the app switcher, which
+            // must never show a password in plain text. What was typed
+            // stays, as dots: a look at Control Center would otherwise
+            // empty the field without a word, and Unlock would then do
+            // nothing. UIKit tells of it: SwiftUI's scene phase never
+            // changes here, since the app's scene has a UIKit delegate.
+            .onReceive(NotificationCenter.default.publisher(for: PlatformApplication.didResignActiveNotification)) { _ in
+                showsPassword = false
             }
         #else
         panel
