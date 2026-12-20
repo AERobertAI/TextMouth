@@ -163,14 +163,6 @@ enum VoiceOverAnnouncer {
     /// (measured on iOS 27.2, B85).
     static let sheetOpeningDelay: TimeInterval = 2
 
-    /// Runs `announce` once VoiceOver has landed in a sheet that opens now
-    /// (`sheetOpeningDelay`).
-    static func afterSheetOpens(_ announce: @escaping @MainActor () -> Void) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + sheetOpeningDelay) {
-            announce()
-        }
-    }
-
     /// Asks VoiceOver to speak `message` from `window` once a sheet or
     /// dialog over it has closed (`afterSheetCloses(_:)`), as a Library
     /// window says what a subscription, Move to Folder…, Move to Library…,

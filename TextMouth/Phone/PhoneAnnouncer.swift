@@ -65,9 +65,10 @@ enum PhoneAnnouncer {
     /// landing to iOS. Drop contextual words once their owner moves on.
     static func sayResult(
         _ message: String,
+        after wait: TimeInterval = delay,
         isCurrent: @escaping @MainActor () -> Bool = { true }
     ) {
-        schedule(delay) {
+        schedule(wait) {
             VoiceOverAnnouncer.results.say(message, isCurrent: {
                 ListenerPlace.current != .away && isCurrent()
             })

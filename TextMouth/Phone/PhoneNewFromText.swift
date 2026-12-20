@@ -295,17 +295,16 @@ final class TextDraftRecovery {
 
     /// Only the first eligible window takes the editor. VoiceOver stays
     /// where the system puts it, and one that is back because its book
-    /// could not be made says why once VoiceOver has landed in it. The
-    /// library has the words said again if they are cut off, or waits with
-    /// them while TextMouth isn't in front.
+    /// could not be made says why once VoiceOver has landed in it. Check
+    /// the failure again on each retry, even if the same draft returns.
     func present(in hub: PhoneNewFromTextHub, of library: LibraryViewModel) {
         guard showing == nil, hub.model == nil, let editor = pending.popFirst()?.editor else { return }
         if pending.isEmpty { pending = [] }
         showing = hub
         hub.model = editor
-        VoiceOverAnnouncer.afterSheetOpens { [weak hub, weak library] in
-            guard hub?.model === editor, let reason = editor.saveFailure else { return }
-            library?.tellOfImport(reason)
+        guard let reason = editor.saveFailure else { return }
+        PhoneAnnouncer.sayResult(reason, after: VoiceOverAnnouncer.sheetOpeningDelay) { [weak hub, weak editor] in
+            hub?.model === editor && editor?.saveFailure == reason
         }
     }
 
