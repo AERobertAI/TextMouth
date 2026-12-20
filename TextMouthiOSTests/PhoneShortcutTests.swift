@@ -28,19 +28,40 @@ final class PhoneShortcutTests: XCTestCase {
                        [ShortcutAction.showBookInfo.category, ShortcutAction.skipForward.category])
     }
 
-    /// The selector receives a property-list string. Every shipped chord
-    /// must survive that round trip, including plus and arrow keys.
+    /// Every supported named key can be recorded. Printable keys retain
+    /// their modifiers, and every shipped chord survives config storage.
     func testUIKitInputs() {
-        for action in PhoneShortcuts.reader.union(PhoneShortcuts.library).union(PhoneShortcuts.recording) {
+        for action in PhoneShortcutSettings.actions {
             for key in ShortcutAction.defaultBindings[action] ?? [] {
-                XCTAssertNotNil(key.phoneInput, action.rawValue)
+                XCTAssertTrue(PhoneShortcuts.admits(key), action.rawValue)
                 XCTAssertEqual(KeyBinding(configText: key.stroke.configText), key.stroke)
             }
         }
-        XCTAssertEqual(KeyBinding(key: "rightArrow").phoneInput, UIKeyCommand.inputRightArrow)
-        XCTAssertEqual(KeyBinding(key: "b", command: true, option: true, shift: true).phoneFlags, [.command, .alternate, .shift])
-        XCTAssertEqual(KeyBinding(key: "delete").phoneInput, UIKeyCommand.inputDelete)
-        XCTAssertNil(KeyBinding(key: "unsupported").phoneInput)
+        XCTAssertEqual(KeyBinding.phoneKey(.keyboardRightArrow, characters: "", flags: [])?.key, "rightArrow")
+        XCTAssertEqual(KeyBinding.phoneKey(.keyboardDeleteOrBackspace, characters: "", flags: [])?.key, "delete")
+        XCTAssertFalse(PhoneShortcuts.admits(KeyBinding(key: "unsupported")))
+    }
+
+    /// A duplicate callback, held key and VoiceOver modifier release never
+    /// become fresh presses, even across a change of first responder.
+    func testPhysicalPressGate() {
+        var keys = PhoneKeyPresses()
+        XCTAssertTrue(keys.take(.keyboardW, flags: [], at: 1))
+        XCTAssertFalse(keys.take(.keyboardW, flags: [], at: 1))
+        XCTAssertFalse(keys.take(.keyboardW, flags: [], at: 2))
+        keys.observe(.keyboardW, phase: .ended, flags: [], at: 2.1)
+        XCTAssertTrue(keys.take(.keyboardW, flags: [], at: 2.2))
+        XCTAssertFalse(keys.take(.keyboardL, flags: .alphaShift, at: 3))
+        keys.observe(.keyboardCapsLock, phase: .began, flags: [], at: 4)
+        XCTAssertFalse(keys.take(.keyboardK, flags: [], at: 5))
+        keys.observe(.keyboardCapsLock, phase: .cancelled, flags: [], at: 6)
+        XCTAssertFalse(keys.take(.keyboardJ, flags: [], at: 6.01))
+        keys.observe(.keyboardLeftControl, phase: .began, flags: [], at: 7)
+        keys.observe(.keyboardRightAlt, phase: .began, flags: [], at: 7.1)
+        XCTAssertFalse(keys.take(.keyboardB, flags: [], at: 8))
+        keys.observe(.keyboardRightAlt, phase: .ended, flags: [], at: 9)
+        XCTAssertFalse(keys.take(.keyboardF, flags: .control, at: 9.01))
+        XCTAssertTrue(keys.take(.keyboardTab, flags: .control, at: 10))
     }
 
     /// Holding Control or Option alone must still work. The VoiceOver

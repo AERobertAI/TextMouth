@@ -38,7 +38,8 @@ struct PhoneShortcuts {
 
     /// Never advertise a chord reserved here for VoiceOver or Search.
     static func admits(_ key: KeyBinding) -> Bool {
-        key.stroke != help && key.phoneInput != nil && !(key.control && key.option)
+        key.stroke != help && (key.key.count == 1 || KeyBinding.phoneNames.values.contains(key.key))
+            && !(key.control && key.option)
             && !(key.command && ["space", "tab"].contains(key.key))
     }
 
@@ -49,7 +50,7 @@ struct PhoneShortcuts {
         return action.availableScopes
     }
 
-    /// Keep both counts in the list. Only the UIKit registration deduplicates.
+    /// Keep both press counts in the list and in the dispatch index.
     func entries(_ manager: KeyboardShortcutManager) -> [(ShortcutAction, KeyBinding)] {
         entries(bindings: manager.bindings, scopes: manager.edits.scopesInForce)
     }
@@ -72,34 +73,6 @@ struct PhoneShortcuts {
     static func groups(_ actions: [ShortcutAction]) -> [String] {
         var seen = Set<String>()
         return actions.map(\.category).filter { seen.insert($0).inserted }
-    }
-}
-
-extension KeyBinding {
-    /// UIKit uses printable input or a named key constant.
-    var phoneInput: String? {
-        switch key {
-        case "space": return " "
-        case "return": return "\r"
-        case "delete": return UIKeyCommand.inputDelete
-        case "tab": return "\t"
-        case "escape": return UIKeyCommand.inputEscape
-        case "leftArrow": return UIKeyCommand.inputLeftArrow
-        case "rightArrow": return UIKeyCommand.inputRightArrow
-        case "upArrow": return UIKeyCommand.inputUpArrow
-        case "downArrow": return UIKeyCommand.inputDownArrow
-        default: return key.count == 1 ? key : nil
-        }
-    }
-
-    /// Do not ask UIKit for priority over editing, accessibility or focus.
-    var phoneFlags: UIKeyModifierFlags {
-        var flags: UIKeyModifierFlags = []
-        if command { flags.insert(.command) }
-        if control { flags.insert(.control) }
-        if shift { flags.insert(.shift) }
-        if option { flags.insert(.alternate) }
-        return flags
     }
 }
 
@@ -130,37 +103,10 @@ final class PhoneShortcutHost: UIView {
         return !top.isBeingDismissed && isDescendant(of: top.view) && !window.editingText
     }
 
-    /// One command per physical key. The Mac dispatcher distinguishes one
-    /// from two presses, and rechecks the screen when its timer fires.
-    var commands: [UIKeyCommand] {
-        guard let shortcuts else { return [] }
-        var seen = Set<KeyBinding>()
-        let entries = shortcuts.entries(Self.manager)
-        // Register explicit bindings before any implicit Shift variants.
-        let extras = entries.compactMap { action, key -> (ShortcutAction, KeyBinding)? in
-            guard action.takesShiftAlong, !key.shift else { return nil }
-            var extra = key
-            extra.shift = true
-            return (action, extra)
-        }
-        let help = PhoneShortcuts.help
-        let list = UIKeyCommand(title: SettingsWording.shortcutsTab, action: #selector(MagicTapWindow.runShortcut(_:)),
-                                input: help.key, modifierFlags: help.phoneFlags, propertyList: help.configText)
-        return [list] + (entries + extras).compactMap { action, key in
-            guard let input = key.phoneInput, seen.insert(key.stroke).inserted else { return nil }
-            let command = UIKeyCommand(title: action.title, action: #selector(MagicTapWindow.runShortcut(_:)),
-                                       input: input, modifierFlags: key.phoneFlags, propertyList: key.stroke.configText)
-            command.discoverabilityTitle = action.title
-            command.allowsAutomaticMirroring = false
-            command.allowsAutomaticLocalization = false
-            return command
-        }
-    }
-
     /// Build the index once per screen and edit, without installing a Mac
     /// event monitor or sending commands to other screens via notifications.
     @discardableResult
-    func press(_ key: KeyBinding) -> Bool {
+    func press(_ key: KeyBinding, at time: TimeInterval) -> Bool {
         guard acceptsKeys, let shortcuts else { return false }
         if key == PhoneShortcuts.help {
             dispatcher = nil
@@ -188,7 +134,7 @@ final class PhoneShortcutHost: UIView {
             run()
             return true
         }
-        return dispatcher.handle(.init(stroke: key, time: ProcessInfo.processInfo.systemUptime,
+        return dispatcher.handle(.init(stroke: key, time: time,
                                        window: window, kind: shortcuts.kind, textInputIsFocused: false, isRepeat: false))
     }
 }

@@ -75,21 +75,22 @@ struct PhoneShortcutSettings: View {
 }
 
 extension KeyBinding {
+    /// Use the same vocabulary for recording, listing and dispatch.
+    static let phoneNames: [UIKeyboardHIDUsage: String] = [
+        .keyboardSpacebar: "space", .keyboardReturnOrEnter: "return", .keypadEnter: "return",
+        .keyboardDeleteOrBackspace: "delete", .keyboardTab: "tab", .keyboardEscape: "escape",
+        .keyboardLeftArrow: "leftArrow", .keyboardRightArrow: "rightArrow",
+        .keyboardDownArrow: "downArrow", .keyboardUpArrow: "upArrow"
+    ]
+
+
     /// Prefer HID identities for keys whose input may be empty or a control
     /// character. Printable input follows the connected keyboard's layout.
     static func phoneKey(_ code: UIKeyboardHIDUsage, characters: String, flags: UIKeyModifierFlags) -> KeyBinding? {
         let name: String
-        switch code {
-        case .keyboardSpacebar: name = "space"
-        case .keyboardReturnOrEnter, .keypadEnter: name = "return"
-        case .keyboardDeleteOrBackspace: name = "delete"
-        case .keyboardTab: name = "tab"
-        case .keyboardEscape: name = "escape"
-        case .keyboardLeftArrow: name = "leftArrow"
-        case .keyboardRightArrow: name = "rightArrow"
-        case .keyboardDownArrow: name = "downArrow"
-        case .keyboardUpArrow: name = "upArrow"
-        default:
+        if let named = phoneNames[code] {
+            name = named
+        } else {
             guard characters.count == 1, !isUnnamedPrivateUseCharacter(characters),
                   characters.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
             name = characters.lowercased()
@@ -119,7 +120,7 @@ struct PhoneShortcutCapture: UIViewRepresentable {
         /// second press. Pass untouched input back up the chain.
         override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
             let remaining = presses.filter { press in
-                guard let key = press.key, let take,
+                guard let key = press.key, let take, (window as? MagicTapWindow)?.permits(press) == true,
                       let binding = KeyBinding.phoneKey(key.keyCode, characters: key.charactersIgnoringModifiers,
                                                        flags: key.modifierFlags) else { return true }
                 take(binding, press.timestamp)
