@@ -36,7 +36,7 @@ private struct PhoneViewsList: View {
 
     var body: some View {
         let views = store.list.views
-        let folders = LibraryFolderChoice.choices(in: library.library)
+        let folders = LibraryFolderChoices(in: library.library)
         NavigationStack {
             List {
                 Button(Editor.newViewButton) {
@@ -92,7 +92,7 @@ private struct PhoneViewsList: View {
     }
 
     /// Keep the name and status on separate lines so each can wrap.
-    private func row(_ view: LibraryViewDefinition, number: Int, count: Int, folders: [LibraryFolderChoice]) -> some View {
+    private func row(_ view: LibraryViewDefinition, number: Int, count: Int, folders: LibraryFolderChoices) -> some View {
         let target = PhoneViewTarget(view, in: actions)
         let commands = actions.commands(for: view)
         return Menu {
@@ -113,7 +113,7 @@ private struct PhoneViewsList: View {
             name: view.name, isBuiltIn: view.isBuiltIn, visibility: view.visibility,
             number: number, count: count
         ))
-        .accessibilityHint(LibraryViewsSettingsView.rowHint(of: view) { LibraryFolderChoice.name(of: $0, among: folders) })
+        .accessibilityHint(LibraryViewsSettingsView.rowHint(of: view, folderName: folders.name(of:)))
         .voiceOverActions(commands.map { command in
             VoiceOverAction(command.title) { perform(command, on: target) }
         })

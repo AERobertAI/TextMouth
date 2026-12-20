@@ -105,7 +105,7 @@ final class LibraryViewEditorTests: XCTestCase {
     /// "or", one feed's latest, and its limit.
     func testAFilterDescribed() {
         let folderID = UUID()
-        let name: (UUID?) -> String = { LibraryFolderChoice.name(of: $0, among: [LibraryFolderChoice(id: folderID, path: "Fiction/Short")]) }
+        let name: (UUID?) -> String = LibraryFolderChoices([LibraryFolderChoice(id: folderID, path: "Fiction/Short")]).name(of:)
         XCTAssertEqual(
             LibraryViewDefinition.shipped(.recent).filter.map { LibraryViewEditorWording.description(of: $0, folderName: name) },
             "Lists books, episodes, and articles: reading state is not Unopened; only the latest from each feed; at most 10, opened last."
@@ -299,7 +299,7 @@ final class LibraryViewEditorTests: XCTestCase {
         let popUpCount = conditionPopUpCount + 4
         let size = LibraryViewEditorSheet.size
         let hosted = hostOffscreen(
-            LibraryViewEditorSheet(model: model, folders: [folder], count: { "Lists nothing now." }, onCancel: {}, onSave: {}),
+            LibraryViewEditorSheet(model: model, folders: LibraryFolderChoices([folder]), count: { "Lists nothing now." }, onCancel: {}, onSave: {}),
             size: size
         )
         defer { takeDown(hosted.window) }
@@ -478,7 +478,7 @@ extension LibraryViewEditorTests {
         let first = try XCTUnwrap(model.addCondition(.format))
         let other = try XCTUnwrap(model.addCondition(.inReadingList))
         let folder = LibraryFolderChoice(id: UUID(), path: "Talks")
-        let sheet = LibraryViewEditorSheet(model: model, folders: [folder], count: { "" }, onCancel: {}, onSave: {})
+        let sheet = LibraryViewEditorSheet(model: model, folders: LibraryFolderChoices([folder]), count: { "" }, onCancel: {}, onSave: {})
         let draft = sheet.binding(for: first.id)
         draft.format.wrappedValue = .pdf
         draft.isNegated.wrappedValue = true
@@ -503,11 +503,12 @@ extension LibraryViewEditorTests {
     func testFolderOptionsIncludeOnlyTheSelectedMissingFolder() {
         let folders = ["Talks", "Talks/Travel"].map { LibraryFolderChoice(id: UUID(), path: $0) }
         let missing = UUID()
-        let choices = LibraryFolderChoice.options(folders, selected: missing)
+        let snapshot = LibraryFolderChoices(folders)
+        let choices = snapshot.options(selected: missing)
         XCTAssertEqual(choices.map(\.id), [nil] + folders.map { Optional($0.id) } + [missing])
         XCTAssertEqual(choices.map(\.label), ["Library Root", "Talks", "Talks/Travel", "a folder no longer in the library"])
         for selected in [nil, folders.last?.id] {
-            XCTAssertEqual(LibraryFolderChoice.options(folders, selected: selected).map(\.id), choices.dropLast().map(\.id))
+            XCTAssertEqual(snapshot.options(selected: selected).map(\.id), choices.dropLast().map(\.id))
         }
     }
 
@@ -542,11 +543,11 @@ extension LibraryViewEditorTests {
     func testPhoneConditionValueTracksFolderRelationAndReadingState() {
         let folder = LibraryFolderChoice(id: UUID(), path: "Travel/Guides")
         var draft = LibraryViewConditionDraft(.init(test: .folder(id: folder.id, includingSubfolders: true)))
-        XCTAssertEqual(LibraryViewEditorSheet.conditionValue(draft, folders: [folder]), "folder is Travel/Guides, including subfolders")
+        XCTAssertEqual(LibraryViewEditorSheet.conditionValue(draft, folders: LibraryFolderChoices([folder])), "folder is Travel/Guides, including subfolders")
         draft.includingSubfolders = false
         draft.isNegated = true
-        XCTAssertEqual(LibraryViewEditorSheet.conditionValue(draft, folders: []), "folder is not a folder no longer in the library")
+        XCTAssertEqual(LibraryViewEditorSheet.conditionValue(draft, folders: LibraryFolderChoices([])), "folder is not a folder no longer in the library")
         draft.kind = .readingState
-        XCTAssertEqual(LibraryViewEditorSheet.conditionValue(draft, folders: []), "reading state is not Unopened")
+        XCTAssertEqual(LibraryViewEditorSheet.conditionValue(draft, folders: LibraryFolderChoices([])), "reading state is not Unopened")
     }
 }

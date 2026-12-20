@@ -102,10 +102,13 @@ final class BookInfoRereadUITests: TextMouthUITestCase {
         charactersList.buttons["Cancel"].tap()
         XCTAssertTrue(charactersList.waitForNonExistence(timeout: Self.patience), "Cancel left the list open")
     }
+}
 
+// Also used to make a kept copy through a real re-read.
+extension TextMouthUITestCase {
     /// Waits until `row` of Book Information says `value`, and fails with
     /// what it says instead when it never does.
-    private func waitForValue(_ value: String, of row: XCUIElement, in app: XCUIApplication) throws {
+    func waitForValue(_ value: String, of row: XCUIElement, in app: XCUIApplication) throws {
         XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "No such row:\n\(app.debugDescription)")
         // Not the test case's own expectation, so nothing is left unwaited.
         let said = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: row)
@@ -118,7 +121,7 @@ final class BookInfoRereadUITests: TextMouthUITestCase {
     /// Opens the list of choices of Book Information's `row`, whose bar is
     /// `list`, checks that `selected` is the choice marked, and chooses
     /// `choice`, which closes the list.
-    private func chooseInBookInformation(
+    func chooseInBookInformation(
         _ choice: String, from row: XCUIElement, listedUnder list: XCUIElement, selected: String, in app: XCUIApplication
     ) throws {
         tap(row, until: list, in: app, what: "the \(row.label) row")

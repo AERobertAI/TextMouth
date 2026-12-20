@@ -90,7 +90,7 @@ struct LibraryViewsSettingsView: View {
         .sheet(item: $editor) { model in
             LibraryViewEditorSheet(
                 model: model,
-                folders: folderChoices,
+                folders: LibraryFolderChoices(in: libraryViewModel.library),
                 count: { actions.countSentence(for: model) },
                 onCancel: { editor = nil },
                 onSave: { save(model) }
@@ -120,9 +120,10 @@ struct LibraryViewsSettingsView: View {
     /// The views in order, one row each, selectable, filling the room left.
     private var list: some View {
         let views = store.list.views
+        let folders = LibraryFolderChoices(in: libraryViewModel.library)
         return List(selection: $selection) {
             ForEach(Array(views.enumerated()), id: \.element.id) { index, view in
-                row(view, number: index + 1, count: views.count)
+                row(view, number: index + 1, count: views.count, folders: folders)
                     .tag(view.id)
             }
         }
@@ -153,7 +154,7 @@ struct LibraryViewsSettingsView: View {
     /// One view's row: its name, then its kind and visibility, read as one
     /// element, "Reading List, built in, always, 5 of 6", with the view's
     /// commands as its VoiceOver actions.
-    private func row(_ view: LibraryViewDefinition, number: Int, count: Int) -> some View {
+    private func row(_ view: LibraryViewDefinition, number: Int, count: Int, folders: LibraryFolderChoices) -> some View {
         HStack {
             Text(view.name)
             Spacer()
@@ -168,7 +169,7 @@ struct LibraryViewsSettingsView: View {
             number: number,
             count: count
         ))
-        .accessibilityHint(Self.rowHint(of: view, folderName: { LibraryFolderChoice.name(of: $0, among: folderChoices) }))
+        .accessibilityHint(Self.rowHint(of: view, folderName: folders.name(of:)))
         .voiceOverActions(actions.commands(for: view).map { command in
             VoiceOverAction(command.title) { perform(command, on: view) }
         })
@@ -297,11 +298,6 @@ struct LibraryViewsSettingsView: View {
                 }
             }
         )
-    }
-
-    /// The folders a Folder condition can name, in tree order.
-    private var folderChoices: [LibraryFolderChoice] {
-        LibraryFolderChoice.choices(in: libraryViewModel.library)
     }
 
     /// The row hint of `view`: what Folders and the Reading List show, and
