@@ -210,3 +210,14 @@ extension PhoneSettingsDefaultsTests {
         XCTAssertEqual(settings.leadingArticles, .ignoredWhenTyping)
     }
 }
+
+extension PhoneSettingsDefaultsTests {
+    /// A heading reachable with the Headings rotor, next to the title setting.
+    func testViewsAreUnderLibraryBesideTitles() throws {
+        let sections = PhoneSettingsSection.allCases
+        let titles = try XCTUnwrap(sections.firstIndex(of: .titles))
+        XCTAssertEqual(sections.prefix(titles).last, .library)
+        XCTAssertEqual(PhoneSettingsSection.library.title, "Library")
+        XCTAssertEqual(LibraryViewsSettingsWording.sectionHeader, "Views")
+    }
+}

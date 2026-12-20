@@ -259,6 +259,8 @@ struct PhoneSettingsView: View {
             PictureSettingsRows(settings: settings)
         case .feeds:
             feedRows
+        case .library:
+            if let library { PhoneLibraryViews(library: library) }
         case .titles:
             // Long choices wrap in their own rows even at the largest size.
             LeadingArticlesPicker(selection: noted($settings.leadingArticles))

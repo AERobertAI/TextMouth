@@ -45,6 +45,7 @@ enum PhoneSettingsSection: CaseIterable, Identifiable {
     /// Feeds tab, with the iPhone's own "Download on cellular".
     case feeds
     case removalBehavior
+    case library
     case titles
     case statistics
     case interfaceLanguage
@@ -73,6 +74,7 @@ enum PhoneSettingsSection: CaseIterable, Identifiable {
         case .braille: return BrailleSettingsWording.sectionHeader
         case .transcription: return TranscriptionWording.settingsSection
         case .removalBehavior: return Words.removalBehavior.title
+        case .library: return LibraryViewsSettingsWording.tabTitle
         case .titles: return LeadingArticleWording.sectionHeader
         case .statistics: return PhoneSettingsWording.statisticsSection
         case .interfaceLanguage: return InterfaceLanguagePickerWording.title
