@@ -70,7 +70,8 @@ extension TextMouthUITestCase {
     }
 
     /// What VoiceOver says by itself for `seconds` after `what`, asked every `interval`: each answer, in order.
-    /// `currentSpeech` gives the last thing VoiceOver said, so an answer may repeat the one before it.
+    /// `currentSpeech` gives the last thing VoiceOver said, so an answer may repeat the one before it. Each line of the
+    /// record names the seconds since the listening began, so a log shows the pause between two sentences.
     func listen(
         _ service: XCUIVoiceOverService,
         record: VoiceOverProbeRecord,
@@ -79,10 +80,11 @@ extension TextMouthUITestCase {
         every interval: TimeInterval = 0.25
     ) -> [String] {
         var heard: [String] = []
-        let end = Date().addingTimeInterval(seconds)
-        while Date() < end {
+        let start = Date()
+        while Date().timeIntervalSince(start) < seconds {
             RunLoop.current.run(until: Date().addingTimeInterval(interval))
-            if let words = record.speech("currentSpeech after \(what)", { try service.currentSpeech() }) {
+            let passed = String(format: "%.1f", Date().timeIntervalSince(start))
+            if let words = record.speech("currentSpeech \(passed) s after \(what)", { try service.currentSpeech() }) {
                 heard.append(words)
             }
         }

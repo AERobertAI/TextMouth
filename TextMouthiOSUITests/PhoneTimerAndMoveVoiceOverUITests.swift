@@ -16,6 +16,10 @@ final class PhoneTimerAndMoveVoiceOverUITests: TextMouthUITestCase {
     /// what there is to say waits behind VoiceOver's reading of the control it lands on, whose hint alone takes some
     /// seconds: within five, none of FR91's tests like these heard its words on iOS 27.2 (GitHub run 50548322853).
     private static let listenSeconds: TimeInterval = 12
+    /// The same for two sentences, each of which waits until VoiceOver has said what comes before it (B100): Book
+    /// Actions with its hint, the first sentence, then the second, which began after 12 to 13 seconds on iOS 27.2
+    /// (GitHub run 50641986289).
+    private static let twoSentencesSeconds: TimeInterval = 24
 
     // MARK: - Turning VoiceOver On
 
@@ -59,12 +63,13 @@ final class PhoneTimerAndMoveVoiceOverUITests: TextMouthUITestCase {
         until isDone: () -> Bool,
         leavesVoiceOverOn place: String,
         record: VoiceOverProbeRecord,
+        listeningFor seconds: TimeInterval = PhoneTimerAndMoveVoiceOverUITests.listenSeconds,
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws -> [String] {
         let service = XCUIDevice.shared.voiceOverService
         try pressUnderVoiceOver(element, called: name, until: isDone, service: service, record: record)
-        let heard = listen(service, record: record, after: name, for: Self.listenSeconds)
+        let heard = listen(service, record: record, after: name, for: seconds)
         record.speech("moveBackward to read VoiceOver's place") { try service.moveBackward() }
         let words = record.speech("moveForward to read VoiceOver's place") { try service.moveForward() }
         XCTAssertEqual(
@@ -156,7 +161,8 @@ final class PhoneTimerAndMoveVoiceOverUITests: TextMouthUITestCase {
             try pressUnderVoiceOver(menu, called: "Book Actions", until: { command.exists }, service: service, record: record)
             try pressUnderVoiceOver(command, called: "Move to Library…", until: { sheet.exists }, service: service, record: record)
             let heard = try press(
-                app.buttons[way], called: way, until: { !sheet.exists }, leavesVoiceOverOn: "Book Actions", record: record
+                app.buttons[way], called: way, until: { !sheet.exists }, leavesVoiceOverOn: "Book Actions", record: record,
+                listeningFor: saysItMoved ? Self.twoSentencesSeconds : Self.listenSeconds
             )
             for sentence in moved {
                 if saysItMoved {

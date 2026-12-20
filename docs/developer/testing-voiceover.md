@@ -109,7 +109,7 @@ The log prefixes are `VOPROBE folder-settings` and `VOPROBE feed-settings`.
   - `testVoiceOverHearsTheAlertAndThenTheQuestion`: the alert's words, OK pressed, then the question's.
   - `testVoiceOverHearsTheEndAfterTheAnswer` checks for "Finished importing" in the last words after Keep Both.
 - In `VoiceOverUITestSupport.swift`, `pressUnderVoiceOver` taps, then double taps only if the tap did not activate the control.
-  `listen` samples what VoiceOver says without further input.
+  `listen` samples what VoiceOver says without further input, and names the seconds since it began.
 - `currentSpeech` gives announcements back too, as the last thing VoiceOver was given to say: words it was cut off in count as said.
   Only the app gets `UIAccessibility.announcementDidFinishNotification`, so these tests cannot establish whether VoiceOver finished or retried the announcement.
 
@@ -123,5 +123,6 @@ The log prefixes are `VOPROBE folder-settings` and `VOPROBE feed-settings`.
 - `PhoneLibraryStorageVoiceOverUITests` follows duplicate selection, preset edits and Redo Text Extraction through their questions, checking the return to the screen and the result.
 - `PhoneTimerAndMoveVoiceOverUITests` checks adding and removing steps, then in a separate test follows Move to Library back to Book Actions and the feed row.
   Its comparison takes the first 64 characters because the service truncates announcements.
+  After Move it listens for 24 seconds: each of the two sentences waits for the end of what VoiceOver says before it.
 - `TextDraftUITests` listens for the unsaved text question.
   `ProtectedImportUITests` checks the password refusal and that focus stays in the locked reader's question.
