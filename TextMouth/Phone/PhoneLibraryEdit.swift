@@ -173,3 +173,63 @@ extension PhoneLibraryRows {
 struct PhoneLibraryEditFailure: Error {
     let message: String
 }
+
+extension PhoneLibraryRows {
+    /// Recheck the exact subset the menu named. A sync that changed list
+    /// membership must not turn "Remove 1 book" into "Remove 2 books".
+    func changeReadingList(_ offered: ReadingListCommand, perform: (ReadingListCommand) -> Void) -> Bool {
+        guard editSelection != nil, !offered.books.isEmpty else { return false }
+        rebuild()
+        guard let current = editBar?.readingList.first(where: { $0.kind == offered.kind }),
+              current.books.map(\.id) == offered.books.map(\.id) else { return false }
+        perform(current)
+        // In Reading List the books just taken off disappear and lose their
+        // checks. Elsewhere a second action on the same books is still useful.
+        rebuild()
+        return true
+    }
+
+    /// Wrap the folder sheet's own operation, so even a retry or a trip
+    /// through New Folder checks the selection again on pressing Move.
+    /// A rollback leaves everything checked. On success only feed items stay
+    /// checked, including in All Items where moving doesn't hide a row.
+    func checkingMoves(_ operations: PhoneFolderOperations) -> PhoneFolderOperations {
+        var checked = operations
+        checked.moveBooks = { books, destination in
+            switch self.checkedFiles(books, moving: true) {
+            case .failure(let reason):
+                return .failure(reason.message)
+            case .success(let current):
+                let outcome = await operations.moveBooks(current, destination)
+                if outcome.succeeded {
+                    self.editSelection?.subtract(current.lazy.filter { !$0.isFeedItem }.map(\.id))
+                }
+                self.rebuild()
+                return outcome
+            }
+        }
+        return checked
+    }
+
+    /// Answer a permanent removal question once. Keep the feed service's
+    /// protection for an open episode. For ordinary books close only readers
+    /// being deleted, just as the single-row command does. Let the shared
+    /// removal report name successes and failures together, then rebuild to
+    /// keep only the failed, still-visible rows checked.
+    func removeConfirmed(
+        _ request: PhoneLibraryRemoval, syncIsOn: Bool,
+        close: (UUID) -> Void, remove: ([Book]) -> OperationOutcome
+    ) -> OperationOutcome {
+        guard request.syncIsOn == syncIsOn else { return .failure(PhoneLibraryEditWording.changed) }
+        switch checkedFiles(request.books, moving: false) {
+        case .failure(let reason):
+            return .failure(reason.message)
+        case .success(let current):
+            for book in current where !book.isFeedItem { close(book.id) }
+            let outcome = remove(current)
+            rebuild()
+            if outcome.succeeded { endEditing() }
+            return outcome
+        }
+    }
+}

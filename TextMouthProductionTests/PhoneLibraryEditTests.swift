@@ -172,3 +172,101 @@ extension PhoneLibraryEditTests {
         XCTAssertNil(PhoneLibraryEdit.fileRefusal(for: mixed.books, moving: true, transcribing: episode.id, exporting: []) { _ in nil })
     }
 }
+
+extension PhoneLibraryEditTests {
+    /// A changed Reading List must never increase the scope of Remove
+    /// from Reading List. Only books still listed keep their checks.
+    func testListCommandRechecksMembershipAndPrunesChecks() throws {
+        let a = PhoneLibraryFixture.book("Atlas")
+        let b = PhoneLibraryFixture.book("Venice")
+        let library = PhoneLibraryFixture.model(books: [a, b], readingList: [a.id])
+        let rows = PhoneLibraryFixture.rows(of: library)
+        rows.toggleEditing()
+        rows.selectAll(try XCTUnwrap(rows.editBar))
+        let removeOne = try XCTUnwrap(rows.editBar?.readingList.first { $0.kind == .remove })
+        library.library.readingList = ReadingList(bookIDs: [a.id, b.id])
+        XCTAssertFalse(rows.changeReadingList(removeOne) { _ in XCTFail("Removed more than the menu named") })
+        rows.show(LibraryLocation(category: .readingList, folderPath: ""))
+        rows.toggleEditing(selecting: a.id)
+        XCTAssertTrue(rows.changeReadingList(removeOne) { command in
+            XCTAssertEqual(command.books.map(\.id), [a.id])
+            library.library.readingList = ReadingList(bookIDs: [b.id])
+        })
+        XCTAssertEqual(rows.editSelection, [])
+        XCTAssertEqual(rows.listedBookIDs, [b.id])
+        XCTAssertNotNil(library.bookByID(a.id))
+    }
+
+    /// A rollback keeps checks, a retry uses current rows, and a successful
+    /// move clears checks even if All Items still shows those books.
+    func testMoveRetryAndStaleSheet() async throws {
+        let a = PhoneLibraryFixture.book("Atlas")
+        let b = PhoneLibraryFixture.book("Venice")
+        let library = PhoneLibraryFixture.model(books: [a, b])
+        let rows = PhoneLibraryFixture.rows(of: library, at: LibraryLocation(category: .allItems, folderPath: ""))
+        rows.toggleEditing()
+        rows.selectAll(try XCTUnwrap(rows.editBar))
+        let books = try XCTUnwrap(rows.editBar?.selected)
+        var operations = PhoneFolderOperations.calling(library)
+        operations.moveBooks = { current, destination in
+            XCTAssertEqual(current.map(\.id), [a.id, b.id])
+            return destination == "Full" ? .failure("No space") : .success(nil)
+        }
+        let checked = rows.checkingMoves(operations)
+        let failed = await checked.moveBooks(books, "Full")
+        XCTAssertEqual(failed, .failure("No space"))
+        XCTAssertEqual(rows.editSelection, [a.id, b.id])
+        let moved = await checked.moveBooks(books, "Travel")
+        XCTAssertTrue(moved.succeeded)
+        XCTAssertEqual(rows.editSelection, [])
+        rows.selectAll(try XCTUnwrap(rows.editBar))
+        library.library.books = [b]
+        let refused = await checked.moveBooks(books, "Travel")
+        XCTAssertEqual(refused, .failure(PhoneLibraryEditWording.changed))
+        XCTAssertEqual(rows.editSelection, [b.id])
+    }
+
+    /// A partial removal reports exactly what the model returned and keeps
+    /// the survivor checked. A change to sync or to the visible rows must
+    /// block even the reader close, as must replaying an answered question.
+    func testConfirmationReachAndPartialRemoval() throws {
+        let a = PhoneLibraryFixture.book("Atlas")
+        let b = PhoneLibraryFixture.book("Venice")
+        let c = PhoneLibraryFixture.book("Songs")
+        let library = PhoneLibraryFixture.model(books: [a, b, c])
+        let rows = PhoneLibraryFixture.rows(of: library)
+        rows.toggleEditing(selecting: a.id)
+        XCTAssertTrue(rows.toggleCheck(b.id))
+        let request = PhoneLibraryRemoval(books: [a, b], syncIsOn: false)
+        var closed: [UUID] = []
+        let changed = rows.removeConfirmed(request, syncIsOn: true, close: { closed.append($0) }) { _ in
+            XCTFail("Deleted after sync changed")
+            return .success(nil)
+        }
+        XCTAssertFalse(changed.succeeded)
+        XCTAssertTrue(closed.isEmpty)
+        let report = OperationOutcome.failure("Deleted Atlas. Couldn't delete Venice.")
+        let result = rows.removeConfirmed(request, syncIsOn: false, close: { closed.append($0) }) { current in
+            XCTAssertEqual(current.map(\.id), [a.id, b.id])
+            XCTAssertEqual(closed, [a.id, b.id])
+            library.library.books = [b, c]
+            return report
+        }
+        XCTAssertEqual(result, report)
+        XCTAssertEqual(rows.editSelection, [b.id])
+        let replay = rows.removeConfirmed(request, syncIsOn: false, close: { closed.append($0) }) { _ in
+            XCTFail("Replayed a stale question")
+            return .success(nil)
+        }
+        XCTAssertFalse(replay.succeeded)
+        XCTAssertEqual(closed, [a.id, b.id])
+        let retry = PhoneLibraryRemoval(books: [b], syncIsOn: false)
+        let done = rows.removeConfirmed(retry, syncIsOn: false, close: { closed.append($0) }) { _ in
+            library.library.books = [c]
+            return .success("Deleted Venice.")
+        }
+        XCTAssertTrue(done.succeeded)
+        XCTAssertNil(rows.editBar)
+        XCTAssertEqual(rows.listedBookIDs, [c.id])
+    }
+}
