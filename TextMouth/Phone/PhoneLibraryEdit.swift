@@ -236,7 +236,8 @@ extension PhoneLibraryRows {
         guard editSelection != nil, !offered.books.isEmpty else { return false }
         rebuild()
         guard let current = editBar?.readingList.first(where: { $0.kind == offered.kind }),
-              current.books.map(\.id) == offered.books.map(\.id) else { return false }
+              current.books.count == offered.books.count,
+              zip(current.books, offered.books).allSatisfy({ PhoneLibraryEdit.sameBook($0, $1) }) else { return false }
         perform(current)
         // In Reading List the books just taken off disappear and lose their
         // checks. Elsewhere a second action on the same books is still useful.

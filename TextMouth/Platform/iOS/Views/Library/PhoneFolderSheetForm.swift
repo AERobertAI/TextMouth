@@ -98,12 +98,13 @@ struct PhoneFolderSheetForm: View {
             .sheet(isPresented: $isChoosingFolder, onDismiss: {
                 PhoneListFocus.focus(PhoneFolderFormElement.folderRow, proxy: proxy, state: $focus)
             }) {
+                let offered = model.destinationFolders
                 PhoneChoiceSheet(
                     title: model.destinationLabel ?? title,
                     choices: model.destinationChoices,
                     selected: model.destination
                 ) { path in
-                    model.destination = path
+                    model.chooseDestination(path, offeredIn: offered)
                 }
             }
             .task {

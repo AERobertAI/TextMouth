@@ -505,3 +505,54 @@ extension PhoneLibraryEditTests {
         }.succeeded)
     }
 }
+
+extension PhoneLibraryEditTests {
+    /// The move button, sheet and work label all count the same ordinary
+    /// books. A new folder with the chosen path requires a fresh choice.
+    func testMixedMoveRefusesReplacementFolderAndCountsOnlyMovableBooks() async {
+        var episode = PhoneLibraryFixture.audiobook("Discussion")
+        episode.feedLink = FeedBookLink(feedID: UUID(), itemID: "discussion")
+        let book = PhoneLibraryFixture.book("Atlas")
+        let folder = BookFolder(name: "Shelf")
+        let library = PhoneLibraryFixture.model(books: [book, episode], folders: [folder])
+        var calls = 0
+        var operations = PhoneFolderOperations.calling(library)
+        operations.moveBooks = { _, _ in
+            calls += 1
+            return .success(nil)
+        }
+        let sheet = PhoneFolderSheetModel(
+            task: .moveBooks([book, episode]), library: library, operations: operations,
+            announce: { _ in }, announceAfterClosing: { _ in }
+        )
+        XCTAssertEqual(sheet.title, "Move \"Atlas\"")
+        XCTAssertEqual(sheet.workLabel, "Moving 1 book...")
+        let offered = sheet.destinationFolders
+        library.library.folders = [BookFolder(name: folder.name)]
+        sheet.chooseDestination(folder.fullPath, offeredIn: offered)
+        let stale = await sheet.confirm()
+        XCTAssertNil(stale)
+        XCTAssertEqual(calls, 0)
+        sheet.chooseDestination(folder.fullPath, offeredIn: sheet.destinationFolders)
+        let fresh = await sheet.confirm()
+        XCTAssertEqual(fresh, .movedBooks(ids: [book.id], path: folder.fullPath))
+        XCTAssertEqual(calls, 1)
+    }
+
+    /// Even if the replacement has since been selected, an old Reading
+    /// List command cannot be replayed against a different book.
+    func testRecheckingAReplacementDoesNotAuthorizeAnOldMenu() throws {
+        var book = PhoneLibraryFixture.book("Atlas")
+        let library = PhoneLibraryFixture.model(books: [book])
+        let rows = PhoneLibraryFixture.rows(of: library)
+        rows.toggleEditing(selecting: book.id)
+        let stale = try XCTUnwrap(rows.editBar?.readingList.first { $0.kind == .add })
+        book.md5Hash = "replacement"
+        library.library.books = [book]
+        rows.rebuild()
+        rows.toggleEditing(selecting: book.id)
+        XCTAssertFalse(rows.changeReadingList(stale) { _ in XCTFail("Applied a stale command") })
+        let fresh = try XCTUnwrap(rows.editBar?.readingList.first { $0.kind == .add })
+        XCTAssertTrue(rows.changeReadingList(fresh) { _ in })
+    }
+}
