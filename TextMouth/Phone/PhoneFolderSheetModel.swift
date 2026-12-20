@@ -518,6 +518,14 @@ final class PhoneFolderSheetModel: ObservableObject {
         return isGone ? .deletedFolder(id: folder.id, contentsMovedTo: nil) : nil
     }
 
+    /// Both kinds of book move use paths at the library boundary. If sync
+    /// replaced the folder, ask for a fresh choice before passing that path.
+    private var bookDestinationIsCurrent: Bool {
+        destination.isEmpty || destinationFolders.contains {
+            $0.id == destinationID && $0.fullPath == destination
+        }
+    }
+
     /// Makes the library call for the sheet, and what it did should it work.
     private func perform() async -> (OperationOutcome, PhoneFolderSheetResult) {
         switch task {
@@ -535,14 +543,13 @@ final class PhoneFolderSheetModel: ObservableObject {
             // dispatching, including a previously saved default destination.
             let moved = books.filter { !$0.isFeedItem }.map(\.id)
             let result = PhoneFolderSheetResult.movedBooks(ids: moved, path: destination)
-            guard destination.isEmpty || destinationFolders.contains(where: {
-                $0.id == destinationID && $0.fullPath == destination
-            }) else { return (.failure(MoveToLibraryError.folderMissing.localizedDescription), result) }
+            guard bookDestinationIsCurrent else { return (.failure(MoveToLibraryError.folderMissing.localizedDescription), result) }
             return (await operations.moveBooks(books, destination), result)
         case .moveToLibrary(let request):
             // The books keep their identities as they become the library's own.
-            let outcome = await operations.moveToLibrary(request, destination)
-            return (outcome, .movedBooks(ids: request.books.map(\.id), path: destination))
+            let result = PhoneFolderSheetResult.movedBooks(ids: request.books.map(\.id), path: destination)
+            guard bookDestinationIsCurrent else { return (.failure(MoveToLibraryError.folderMissing.localizedDescription), result) }
+            return (await operations.moveToLibrary(request, destination), result)
         case .deleteFolder(let folder):
             let outcome = await operations.removeFolderMovingContents(folder, destination)
             return (outcome, .deletedFolder(id: folder.id, contentsMovedTo: destination))

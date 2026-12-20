@@ -329,6 +329,34 @@ final class PhoneFolderSheetModelTests: XCTestCase {
         XCTAssertNil(PhoneFolderSheetModel(task: .moveBooks(request.books), library: library).explanation)
     }
 
+    /// A feed item must stay in its feed if sync replaced the destination
+    /// while the picker was open. The listener can choose the new folder.
+    func testMoveToLibraryRequiresANewChoiceAfterFolderReplacement() async {
+        let library = Self.library(folders: ["Keepers"])
+        let request = MoveToLibraryRequest(books: [Self.book("Episode", in: "")])
+        let speech = Speech()
+        let moved = Recorder()
+        var operations = Self.unusedOperations()
+        operations.moveToLibrary = { _, path in
+            moved.items.append(path)
+            return .success(nil)
+        }
+        let model = speech.model(.moveToLibrary(request), library, operations)
+        let offered = model.destinationFolders
+        library.library.folders = [BookFolder(name: "Keepers")]
+        model.chooseDestination("Keepers", offeredIn: offered)
+        let stale = await model.confirm()
+        XCTAssertNil(stale)
+        XCTAssertTrue(moved.items.isEmpty)
+        XCTAssertEqual(speech.atOnce, [MoveToLibraryError.folderMissing.localizedDescription])
+        XCTAssertTrue(speech.afterClosing.isEmpty)
+
+        model.chooseDestination("Keepers", offeredIn: model.destinationFolders)
+        let fresh = await model.confirm()
+        XCTAssertEqual(fresh, .movedBooks(ids: request.books.map(\.id), path: "Keepers"))
+        XCTAssertEqual(moved.items, ["Keepers"])
+    }
+
     /// Move moves what the request names into the folder chosen, through the
     /// Mac's own call, and what the move did is said once the sheet has
     /// closed; a move that fails keeps the sheet open with the reason, said
