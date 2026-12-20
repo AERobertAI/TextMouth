@@ -31,6 +31,19 @@ After each sync the host records its placeholders as In Cloud (`LibraryViewModel
 `StoreBackup` excludes files matching `PackageFileNames.isKeptCopy`.
 `StoreFetch` filters both pointers and manifests so a full download from an older backup cannot install another device's kept files.
 
+### A book whose own file has such a name
+<!-- id: sync-reserved-content; keys: B135, reservedContent, content.md.edited, isKeptCopy, entriesToKeep, isNamedAsKeptHere; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Parsers/PackageFileNames.swift -->
+
+Somebody can import a file named like a kept copy, such as `content.md.edited-notes.txt`.
+It is the book, so it travels:
+- a backup gives it the role `content` only when the library's row or the package's record names it (`StoreFetch.sourceName(in:recorded:)`), and throws `FilesAreAway` when the named file isn't in the listing;
+- the manifest's role tells other devices, and the pointer's `reservedContent` keeps that through a file marked away (0.6.9 ignores the key);
+- a name that is exactly a safety copy's, marker and time with no extension, is never taken for the book, whatever a manifest of 0.6.9 calls it (`isNamedAsKeptHere`).
+
+0.6.9 downloads such a file without naming it in its record, and can leave it out of its own manifests.
+An update never reads that as a deletion, and `StorePointer.entriesToKeep(besides:)` keeps the file's digest in every pointer written anew.
+Without the digest an older file would pass for a change made here and go out over a newer one.
+
 ## Blobs, backup, and fetch
 <!-- id: library-sync-blobs; keys: SHA-256, content-addressed, manifest, StoreBackup, StoreFetch, budget, staging, backup order; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Parsers/FileDigest.swift, TextMouth/Services/Sync/SyncCenter.swift -->
 
