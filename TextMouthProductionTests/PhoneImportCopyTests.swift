@@ -523,3 +523,53 @@ extension PhoneImportCopyTests {
     }
     #endif
 }
+
+#if os(iOS)
+extension PhoneImportCopyTests {
+    /// Follow a real selection into the library and an Open In request into
+    /// the reader recorder. The chapter names must come from the lists.
+    func testPickerAndOpenInPublishOnlyTheListedBooksWithTheirChapters() throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library()
+        defer {
+            sandbox.restore()
+            for book in model.library.books { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+        }
+        let opened = OpenedBooks(recordingFor: model)
+        let folder = try makeSandboxDirectory("PhoneListChapters")
+        let first = folder.appendingPathComponent("one.wav")
+        let second = folder.appendingPathComponent("two.wav")
+        try AudioTestFixtures.writeSilence(to: first, duration: 2)
+        try AudioTestFixtures.writeSilence(to: second)
+        let list = folder.appendingPathComponent("Parts.m3u")
+        try Data("#EXTM3U\n#EXTINF:1,Intro\ntwo.wav\n#EXTINF:2,Interview\none.wav\n".utf8).write(to: list)
+        let picked = try scratchCopies([first, list, second], in: folder)
+        let request = PhoneAddToLibraryRequest(location: LibraryLocation(category: .readingList, folderPath: ""))
+        PhoneImportCopier.handOver(picked, protected: [], to: .library(request), into: model) {}
+        waitForQueuedImports(in: model)
+        XCTAssertEqual(model.library.books.count, 1, model.errorMessage ?? "")
+        let playlistBook = try XCTUnwrap(model.readingListBooks.first)
+        XCTAssertEqual(try BookContentAnalysisService.load(book: playlistBook).content.chapters.map(\.title), ["Intro", "Interview"])
+        XCTAssertTrue(opened.ids.isEmpty)
+
+        let cue = folder.appendingPathComponent("Interview.cue")
+        try Data("""
+        FILE "one.wav" WAVE
+          TRACK 01 AUDIO
+            TITLE "Question"
+            INDEX 01 00:00:00
+          TRACK 02 AUDIO
+            TITLE "Answer"
+            INDEX 01 00:01:00
+        """.utf8).write(to: cue)
+        let sent = try scratchCopies([cue, first], in: folder)
+        PhoneImportCopier.handOver(sent, protected: [], to: .opened(.importAndOpen), into: model) {}
+        waitForQueuedImports(in: model)
+        XCTAssertEqual(model.library.books.count, 2, model.errorMessage ?? "")
+        let cueBook = try XCTUnwrap(model.library.books.first { $0.id != playlistBook.id })
+        XCTAssertEqual(opened.ids, [cueBook.id])
+        XCTAssertEqual(try BookContentAnalysisService.load(book: cueBook).content.chapters.map(\.title), ["Question", "Answer"])
+    }
+}
+#endif
