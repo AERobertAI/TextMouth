@@ -74,10 +74,10 @@ struct PhoneKeptCopy: Identifiable, Sendable {
         defer { try? file.close() }
         let data = try file.read(upToCount: PhoneFileEditorLimits.largestTextBytes + 1) ?? Data()
         try check(in: package)
-        guard data.count == bytes, case .success(let text) = PhoneFileEditorLimits.text(from: data) else {
-            throw CocoaError(.fileReadInapplicableStringEncoding)
-        }
-        return text
+        guard data.count == bytes else { throw CocoaError(.fileReadCorruptFile) }
+        // Restore the exact UTF-8, including any initial byte order mark.
+        // The interactive editor strips it for display.
+        return try MarkdownCacheService.cacheText(from: data, at: id)
     }
 
     /// Unlink just this name, never a directory tree or the active file.
@@ -151,6 +151,11 @@ enum KeptCopyWording {
     static var putBack: String {
         // Translators: Button to use an earlier copy as the book's text again.
         InterfaceText.line("keptCopy.putBack", "Put Back")
+    }
+
+    static var unchanged: String {
+        // Translators: Put Back found the book's text already identical to the selected copy.
+        InterfaceText.line("keptCopy.unchanged", "The current text is already the same as this copy.")
     }
 
     static var replace: String {

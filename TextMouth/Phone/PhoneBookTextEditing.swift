@@ -295,7 +295,7 @@ final class PhoneBookTextEditing {
             return .saved(announcement: taken.committed.isFeedItem ? BookTextEditWording.updatedInFeed : BookTextEditWording.updated)
         case .unchanged?:
             // content.md holds what TextMouth last took: there was nothing to take.
-            return .saved(announcement: nil)
+            return .saved(announcement: copy == nil ? nil : KeptCopyWording.unchanged)
         case .refused(let refusal, _, let keptCopy)?:
             // The editor keeps the refused text; content.md gets back the text last taken before this answers.
             if await putBackRefusedSave(of: bookID) {

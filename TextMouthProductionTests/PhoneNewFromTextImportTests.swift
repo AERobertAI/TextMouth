@@ -81,6 +81,38 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         return try FileManager.default.contentsOfDirectory(atPath: folder.path)
     }
 
+    /// Both hosts restore a text verbatim and can put the replaced text
+    /// straight back. Repeating either choice must not create another file.
+    @MainActor
+    func testPutBackRoundTripKeepsEachVersionOnce() async throws {
+        let library = emptyLibrary()
+        try addBook(title: "Notices", text: "The meeting starts at ten.", to: library)
+        let added = await eventually(timeout: Self.patience) { library.library.books.count == 1 }
+        XCTAssertTrue(added)
+        let book = try XCTUnwrap(library.library.books.first)
+        let package = book.tmbDirectory
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let before = try Data(contentsOf: cache)
+        let earlier = Data("\u{feff}The meeting starts at nine.\n".utf8)
+        _ = try XCTUnwrap(BookTextEditSessions.keepCopy(of: cache, bytes: earlier))
+        let copy = try XCTUnwrap(PhoneKeptCopy.list(in: package).first)
+        library.textEditSessions = BookTextEditSessions()
+        let editing = PhoneBookTextEditing()
+        let restored = await editing.putBack(copy, for: book, in: library)
+        XCTAssertEqual(restored, .saved(announcement: BookTextEditWording.updated))
+        XCTAssertEqual(try Data(contentsOf: cache), earlier)
+        let repeated = await editing.putBack(copy, for: book, in: library)
+        XCTAssertEqual(repeated, .saved(announcement: "The current text is already the same as this copy."))
+        let copies = try PhoneKeptCopy.list(in: package)
+        XCTAssertEqual(copies.count, 2)
+        let original = try XCTUnwrap(copies.first { $0.id != copy.id })
+        let returned = await editing.putBack(original, for: book, in: library)
+        XCTAssertEqual(returned, .saved(announcement: BookTextEditWording.updated))
+        XCTAssertEqual(try Data(contentsOf: cache), before)
+        XCTAssertEqual(try PhoneKeptCopy.list(in: package).map(\.id), copies.map(\.id))
+        XCTAssertFalse(library.textEditSessions.isEditing(book.id))
+    }
+
     /// Save the very same encoding twice. The first package keeps no
     /// original, so before an answer the working take is the only original.
     /// Cancel must not report success. Keep Both returns the indexed copy.
