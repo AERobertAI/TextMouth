@@ -58,6 +58,10 @@ final class PhoneBookTextEditing {
         var stopped: String?
     }
 
+    /// Reserve a short-lived restoration across awaits, including when a
+    /// second window tries to open an editor while the session begins.
+    private var restoring: Set<UUID> = []
+
     /// The books open in the editor, by ID. A phone shows one editor, so
     /// this holds one book at most; it is keyed so that every report names
     /// its book.
@@ -102,6 +106,9 @@ final class PhoneBookTextEditing {
         await library.booksBeingFreed.waitUntilFreed([bookID])
         guard await BookTextEditSessions.hasText(book) else {
             return .failure(PhoneFileEditorRefusal(BookTextEditWording.noText(bookTitle: book.title)))
+        }
+        guard !restoring.contains(bookID) else {
+            return .failure(PhoneFileEditorRefusal(BookTextEditWording.cannotBegin(.unreadable, bookTitle: book.title)))
         }
         // An editor left open on the book by a screen that went without closing it ends first.
         await close(bookID)
@@ -161,7 +168,7 @@ final class PhoneBookTextEditing {
     private func beginSession(
         for book: Book,
         in library: LibraryViewModel,
-        sessions: BookTextEditSessions
+        sessions: BookTextEditSessions, forRestoration: Bool = false
     ) async -> Result<Data, PhoneFileEditorRefusal> {
         for _ in 0..<Self.baselineTries {
             let baseline: BookTextBaseline
@@ -174,6 +181,9 @@ final class PhoneBookTextEditing {
             guard let bytes = await OffMainWork.run({ Self.textBytes(of: book, sessions: sessions) }) else { break }
             guard sessions.access.hasher.digestOfData(bytes) == baseline.cache.digest else { continue }
             let bookID = book.id
+            guard restoring.contains(bookID) == forRestoration else {
+                return .failure(PhoneFileEditorRefusal(BookTextEditWording.cannotBegin(.unreadable, bookTitle: book.title)))
+            }
             sessions.begin(bookID, BookTextEditSessions.Session(
                 baseline: baseline,
                 // Heard on the checking queue, and acted on in the order the checks ran: the main queue is first in, first out.
@@ -200,13 +210,46 @@ final class PhoneBookTextEditing {
         }
     }
 
+    /// Restore a kept Markdown through the same session and refusal rollback
+    /// as Save. Never take over a live editor or consume its first-use notice.
+    func putBack(_ copy: PhoneKeptCopy, for book: Book, in library: LibraryViewModel) async -> PhoneFileEditorSaveOutcome {
+        let sessions = library.textEditSessions
+        let unavailable = PhoneFileEditorSaveOutcome.refused(BookTextEditWording.refused(
+            .failed(BookTextEditWording.recordUnavailable), bookTitle: book.title
+        ))
+        guard restoring.insert(book.id).inserted else { return unavailable }
+        defer { restoring.remove(book.id) }
+        guard !isOpen(book.id), !sessions.isEditing(book.id),
+              copy.canPutBack(in: book, hasTranscript: await BookTextEditSessions.hasText(book)) else { return unavailable }
+        let text: String
+        do {
+            text = try await OffMainWork.runThrowing { try copy.text(in: book.tmbDirectory) }
+        } catch {
+            return .refused(BookTextEditWording.cannotBegin(.unreadable, bookTitle: book.title))
+        }
+        guard !isOpen(book.id), !sessions.isEditing(book.id), !library.keptCopyBusy(book) else { return unavailable }
+        switch await beginSession(for: book, in: library, sessions: sessions, forRestoration: true) {
+        case .failure(let refusal):
+            return .refused(refusal.message)
+        case .success(let before):
+            guard !library.keptCopyBusy(book), before.count <= PhoneFileEditorLimits.largestTextBytes else {
+                sessions.end(book.id)
+                return unavailable
+            }
+            edits[book.id] = OpenEdit(library: library, sessions: sessions, title: book.title, takenBytes: before)
+            let outcome = await save(text, of: book.id, restoring: copy)
+            await close(book.id)
+            return outcome
+        }
+    }
+
     // MARK: Saving
 
     /// Saves `text` as the text of the book `bookID`: writes it to
     /// content.md, as the person's editor does on the Mac, and has the
     /// book's session check it. An edit taken has reached the library's row
     /// and the open readers by the time this returns.
-    private func save(_ text: String, of bookID: UUID) async -> PhoneFileEditorSaveOutcome {
+    private func save(_ text: String, of bookID: UUID, restoring copy: PhoneKeptCopy? = nil) async -> PhoneFileEditorSaveOutcome {
         guard let edit = edits[bookID] else {
             return .refused(BookTextEditWording.refused(.failed(BookTextEditWording.recordUnavailable), bookTitle: ""))
         }
@@ -229,7 +272,12 @@ final class PhoneBookTextEditing {
         }
         let data = Data(text.utf8)
         do {
-            try await OffMainWork.runThrowing { try Self.write(data, asTextOf: book, sessions: sessions) }
+            let before = edit.takenBytes
+            try await OffMainWork.runThrowing {
+                try Self.write(data, asTextOf: book, sessions: sessions, restoring: copy, over: before)
+            }
+        } catch let refusal as PhoneFileEditorRefusal {
+            return .refused(refusal.message)
         } catch {
             return .refused(BookTextEditWording.refused(.failed(error.localizedDescription), bookTitle: book.title))
         }
@@ -261,9 +309,28 @@ final class PhoneBookTextEditing {
 
     /// Writes `data` as `book`'s content.md in one step, as storage work,
     /// with the book's paths under the data directory in use.
-    private nonisolated static func write(_ data: Data, asTextOf book: Book, sessions: BookTextEditSessions) throws {
+    private nonisolated static func write(
+        _ data: Data, asTextOf book: Book, sessions: BookTextEditSessions, restoring copy: PhoneKeptCopy?, over before: Data
+    ) throws {
         try sessions.boundary.perform(.contentAnalysis) { _ in
             let url = MarkdownCacheService.cacheURL(for: sessions.boundary.rebasedToCurrent(book))
+            if let copy {
+                // Check both before preserving and after the copy's disk work.
+                func requireOriginal() throws {
+                    guard sessions.isEditing(book.id), textBytes(of: book, sessions: sessions) == before else {
+                        throw PhoneFileEditorRefusal(BookTextEditWording.stoppedBookReadAgain(bookTitle: book.title))
+                    }
+                }
+                try copy.check(in: book.tmbDirectory)
+                // Keep the exact pre-edit bytes, including a transcript's
+                // Markdown. Never replace a newer save or lose the only copy.
+                try requireOriginal()
+                if before == data { return }
+                guard BookTextEditSessions.keepCopy(of: url, bytes: before) != nil else {
+                    throw PhoneFileEditorRefusal(BookTextEditWording.refused(.failed(BookTextEditWording.noCopyKept), bookTitle: book.title))
+                }
+                try requireOriginal()
+            }
             try data.write(to: url, options: .atomic)
         }
     }

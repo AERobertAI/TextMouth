@@ -34,6 +34,37 @@ final class PhoneBookTextEditingTests: XCTestCase {
         var words: [String] = []
     }
 
+    /// Put Back is an ordinary committed edit. It cannot displace an
+    /// editor, drops no current edit and rolls an invalid save back.
+    func testPutBackKeepsTheCurrentEditAndRefusesAnEmptyText() async throws {
+        let fixture = try makeFixture("Put Back")
+        let book = fixture.book
+        let package = book.tmbDirectory
+        let editor = try await open(fixture)
+        let original = editor.text
+        let url = MarkdownCacheService.cacheURL(for: book)
+        _ = try XCTUnwrap(BookTextEditSessions.keepCopy(of: url, bytes: Data(original.utf8)))
+        let copy = try XCTUnwrap(PhoneKeptCopy.list(in: package).first)
+        let current = original + "\nAnother paragraph.\n"
+        let saved = await editor.save(current)
+        XCTAssertEqual(saved, .saved(announcement: BookTextEditWording.updated))
+        let blocked = await fixture.editing.putBack(copy, for: book, in: fixture.world.library)
+        guard case .refused = blocked else { return XCTFail("Took over the editor") }
+        await editor.close()
+        let result = await fixture.editing.putBack(copy, for: book, in: fixture.world.library)
+        XCTAssertEqual(result, .saved(announcement: BookTextEditWording.updated))
+        XCTAssertEqual(try contentMarkdown(of: book), original)
+        XCTAssertEqual(fixture.world.library.bookByID(book.id)?.editedText?.cacheDigest, try FileImportService.md5Hash(of: url))
+        let copies = try PhoneKeptCopy.list(in: package)
+        XCTAssertTrue(try copies.contains { try $0.text(in: package) == current })
+        let blank = try XCTUnwrap(BookTextEditSessions.keepCopy(of: url, bytes: Data("   ".utf8)))
+        let bad = try XCTUnwrap(PhoneKeptCopy.list(in: package).first { $0.id.path == blank.path })
+        let refused = await fixture.editing.putBack(bad, for: book, in: fixture.world.library)
+        guard case .refused = refused else { return XCTFail("Accepted an empty text") }
+        XCTAssertEqual(try contentMarkdown(of: book), original)
+        XCTAssertFalse(fixture.sessions.isEditing(book.id))
+    }
+
     /// A text book imported from `markdown`, and an Edit Text… for it.
     private func makeFixture(_ label: String, markdown: String = PhoneBookTextEditingTests.twoChapters) throws -> Fixture {
         let world = try makeIntegrationWorld(label)
