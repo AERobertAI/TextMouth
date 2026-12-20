@@ -103,8 +103,11 @@ struct StoreUpdatePlan: Equatable, Sendable {
                 continue
             }
             if let known, !known.onThisDevice {
-                // Away, and it stays away, now named by its new digest.
-                plan.entries.append(away(file))
+                // A stopped removal may have left the old file in place.
+                // Retain its digest until fetch can tell it from a later save.
+                var entry = away(file)
+                if local(file.path) != .missing { entry.sha256 = known.sha256 }
+                plan.entries.append(entry)
                 if isContent(file.path) { plan.changedContent = true }
                 continue
             }
