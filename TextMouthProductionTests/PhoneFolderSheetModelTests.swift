@@ -233,6 +233,31 @@ final class PhoneFolderSheetModelTests: XCTestCase {
         XCTAssertEqual(result, .movedFolder(id: folder.id, path: "D/B"))
     }
 
+    /// Sync takes the chosen folder away while the sheet is open. Every sheet
+    /// that would send its path to the library asks for another folder first:
+    /// a folder made or moved where no folder is now would be in no list.
+    func testEveryFolderSheetAsksAgainWhenTheChosenFolderIsGone() async {
+        let library = Self.library(folders: ["A", "D"])
+        let folder = Self.folder("A", in: library)
+        let missing = MoveToLibraryError.folderMissing.localizedDescription
+        let tasks: [PhoneFolderSheetTask] = [.newFolder(parentPath: "D"), .newFolderForMove, .moveFolder(folder), .deleteFolder(folder)]
+        for (number, task) in tasks.enumerated() {
+            library.library.folders = [folder, BookFolder(name: "D")]
+            let speech = Speech()
+            let model = speech.model(task, library, Self.unusedOperations())
+            model.name = "Q3"
+            model.destination = "D"
+            library.library.folders = [folder]
+
+            let result = await model.confirm()
+
+            XCTAssertNil(result, "sheet \(number) closed")
+            XCTAssertEqual(model.failureMessage, missing, "sheet \(number)")
+            XCTAssertEqual(speech.atOnce, [missing], "sheet \(number)")
+            XCTAssertFalse(model.isWorking, "sheet \(number)")
+        }
+    }
+
     // MARK: - Move to Folder
 
     /// Move to Folder offers every folder, and starts at the folder books were

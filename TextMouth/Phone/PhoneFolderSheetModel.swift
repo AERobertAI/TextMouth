@@ -491,12 +491,15 @@ final class PhoneFolderSheetModel: ObservableObject {
         guard canConfirm else { return nil }
         // The last failure was about the attempt before.
         failureMessage = nil
+        guard destinationIsCurrent else {
+            fail(MoveToLibraryError.folderMissing.localizedDescription)
+            return nil
+        }
         isWorking = true
         let (outcome, result) = await perform()
         isWorking = false
         if let failure = outcome.failureMessage {
-            failureMessage = failure
-            announce(failure)
+            fail(failure)
             return nil
         }
         if let sentence = sentenceAfter(outcome) {
@@ -518,9 +521,18 @@ final class PhoneFolderSheetModel: ObservableObject {
         return isGone ? .deletedFolder(id: folder.id, contentsMovedTo: nil) : nil
     }
 
-    /// Both kinds of book move use paths at the library boundary. If sync
-    /// replaced the folder, ask for a fresh choice before passing that path.
-    private var bookDestinationIsCurrent: Bool {
+    /// Keeps the reason an attempt failed, for the sheet to show, and says it
+    /// once.
+    private func fail(_ reason: String) {
+        failureMessage = reason
+        announce(reason)
+    }
+
+    /// Every choice of a folder reaches the library as a path. If sync took
+    /// the folder away or put another in its place, ask for a fresh choice
+    /// before passing that path: a folder made or moved where no folder is
+    /// now would be in no list, with all its books.
+    private var destinationIsCurrent: Bool {
         destination.isEmpty || destinationFolders.contains {
             $0.id == destinationID && $0.fullPath == destination
         }
@@ -539,17 +551,12 @@ final class PhoneFolderSheetModel: ObservableObject {
             let outcome = await operations.moveFolder(folder, destination)
             return (outcome, .movedFolder(id: folder.id, path: currentPath(of: folder)))
         case .moveBooks(let books):
-            // A feed download stays put. Check the chosen folder before
-            // dispatching, including a previously saved default destination.
+            // A feed download stays put.
             let moved = books.filter { !$0.isFeedItem }.map(\.id)
-            let result = PhoneFolderSheetResult.movedBooks(ids: moved, path: destination)
-            guard bookDestinationIsCurrent else { return (.failure(MoveToLibraryError.folderMissing.localizedDescription), result) }
-            return (await operations.moveBooks(books, destination), result)
+            return (await operations.moveBooks(books, destination), .movedBooks(ids: moved, path: destination))
         case .moveToLibrary(let request):
             // The books keep their identities as they become the library's own.
-            let result = PhoneFolderSheetResult.movedBooks(ids: request.books.map(\.id), path: destination)
-            guard bookDestinationIsCurrent else { return (.failure(MoveToLibraryError.folderMissing.localizedDescription), result) }
-            return (await operations.moveToLibrary(request, destination), result)
+            return (await operations.moveToLibrary(request, destination), .movedBooks(ids: request.books.map(\.id), path: destination))
         case .deleteFolder(let folder):
             let outcome = await operations.removeFolderMovingContents(folder, destination)
             return (outcome, .deletedFolder(id: folder.id, contentsMovedTo: destination))
