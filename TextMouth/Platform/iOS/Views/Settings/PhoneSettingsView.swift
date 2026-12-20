@@ -437,11 +437,7 @@ struct PhoneSettingsView: View {
                 guard on else { preference.wrappedValue = false; return }
                 Task {
                     await feedPermission.enable(notifier) { preference.wrappedValue = $0 }
-                    if feedPermission.authorization == .denied {
-                        PhoneAnnouncer.sayResult(PhoneSettingsWording.notificationsOff) { [weak feedPermission] in
-                            feedPermission?.authorization == .denied
-                        }
-                    }
+                    feedPermission.announceRefusal()
                 }
             }
         ), isEnabled: feedPermission.authorization != nil && !refused && !feedPermission.asking)

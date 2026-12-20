@@ -846,6 +846,15 @@ final class PhoneFeedPermission: ObservableObject {
         if id == readID { authorization = answer }
     }
 
+    /// The system prompt may close before VoiceOver finishes its landing.
+    /// Recheck each attempt without keeping the Settings screen alive.
+    func announceRefusal() {
+        guard authorization == .denied else { return }
+        PhoneAnnouncer.sayResult(PhoneSettingsWording.notificationsOff) { [weak self] in
+            self?.authorization == .denied
+        }
+    }
+
     /// Save the setting only when the listener can receive notifications.
     func enable(_ notifier: any FeedNotifying, save: (Bool) -> Void) async {
         guard !asking else { return }

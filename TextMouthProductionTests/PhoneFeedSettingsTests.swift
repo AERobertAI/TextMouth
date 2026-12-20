@@ -42,6 +42,24 @@ final class PhoneFeedSettingsTests: XCTestCase {
         XCTAssertEqual(PhoneSettingsWording.openNotificationSettings, "Open Notification Settings")
     }
 
+    /// The listener may grant access in Settings before a queued refusal
+    /// can be read. Recheck even when VoiceOver reports no completions.
+    func testRefusalCannotOutliveTheDeniedSetting() async {
+        let notifier = Permission()
+        let permission = PhoneFeedPermission()
+        await permission.enable(notifier) { _ in }
+        let previous = PhoneAnnouncer.schedule
+        var delayed: (@MainActor @Sendable () -> Void)?
+        PhoneAnnouncer.schedule = { _, work in delayed = work }
+        permission.announceRefusal()
+        PhoneAnnouncer.schedule = previous
+        XCTAssertNotNil(delayed)
+        notifier.current = .allowed
+        await permission.refresh(notifier)
+        let posts = VoiceOverAnnouncer.collectingAnnouncements { delayed?() }
+        XCTAssertTrue(posts.isEmpty)
+    }
+
     /// Viewing Settings never asks. A refusal never appears on, a later
     /// grant allows the switch, and revocation overrides a saved true.
     func testOnlyTurningOnAsksAndRefusalOverridesThePreference() async {
