@@ -125,7 +125,7 @@ The log prefixes are `VOPROBE folder-settings` and `VOPROBE feed-settings`.
   Its comparison takes the first 64 characters because the service truncates announcements.
   After Move it listens for 24 seconds: each of the two sentences waits for the end of what VoiceOver says before it.
 - `PhoneChoicesVoiceOverUITests` checks that VoiceOver returns to a setting, with its new value, from its list of choices.
-  Its four tests named `testMeasure…` record where VoiceOver lands once a command is chosen from a menu, without requiring a place.
+  Its four tests named `testMeasure…` record where VoiceOver lands once a command is chosen from a menu, without requiring a place, and require that what the command did is heard.
   They choose one that does no harm, since nothing else closes an open menu here: with VoiceOver on, Escape leaves it open.
 - `TextDraftUITests` listens for the unsaved text question.
   `ProtectedImportUITests` checks the password refusal and that focus stays in the locked reader's question.

@@ -4,15 +4,17 @@ import XCTest
 /// these tests. The shared helper skips before launch if VoiceOver is on
 /// already and registers its teardown before the first enable.
 /// The two lists have a required destination. For the command menus the
-/// VOPROBE lines record the destination without prescribing one.
+/// VOPROBE lines record the destination without prescribing one; what a
+/// command did must be heard, wherever VoiceOver lands.
 final class PhoneChoicesVoiceOverUITests: TextMouthUITestCase {
     /// Sample speech before moving. A pending announcement might be the
     /// last thing said, so also step away and back to read the actual place.
     @available(iOS 27.0, *)
     private func landing(
-        after action: String, service: XCUIVoiceOverService, record: VoiceOverProbeRecord
+        after action: String, listeningFor seconds: TimeInterval = 5, service: XCUIVoiceOverService,
+        record: VoiceOverProbeRecord
     ) -> (heard: [String], place: String?) {
-        let heard = listen(service, record: record, after: action, for: 5)
+        let heard = listen(service, record: record, after: action, for: seconds)
         let previous = record.speech("back from \(action)") { try service.moveBackward() }
         let place: String?
         if previous != nil {
@@ -89,17 +91,23 @@ final class PhoneChoicesVoiceOverUITests: TextMouthUITestCase {
 
     /// Opens the menu of `opener`, chooses `command`, which does no harm, and records where VoiceOver lands: how a
     /// listener leaves a menu. Nothing else closes one here: with VoiceOver on, Escape left it open (run 50641986289).
-    /// Require an actual open and close, never a particular landing.
+    /// Require an actual open and close, and that `answer` is heard, never a particular landing. The answer can come twice:
+    /// VoiceOver's return to the screen cuts the first one off.
     @available(iOS 27.0, *)
     private func measureMenu(
-        _ opener: XCUIElement, choosing command: String, in app: XCUIApplication,
+        _ opener: XCUIElement, choosing command: String, hearing answer: String?, in app: XCUIApplication,
         service: XCUIVoiceOverService, record: VoiceOverProbeRecord
     ) throws {
         XCTAssertTrue(opener.appears(within: Self.patience), app.debugDescription)
         let item = app.buttons[command]
         try pressUnderVoiceOver(opener, called: opener.label, until: { item.exists }, service: service, record: record)
         try pressUnderVoiceOver(item, called: command, until: { !item.exists }, service: service, record: record)
-        _ = landing(after: command, service: service, record: record)
+        let heard = landing(after: command, listeningFor: 12, service: service, record: record).heard
+        if let answer {
+            XCTAssertTrue(
+                heard.contains { $0.contains(answer) }, "After \(command), never heard “\(answer)”: \(Set(heard).sorted())"
+            )
+        }
     }
 
     /// The first built-in view can move down.
@@ -109,7 +117,9 @@ final class PhoneChoicesVoiceOverUITests: TextMouthUITestCase {
         let app = try openViews()
         let row = button(beginning: "Folders, built in,", in: app)
         try turnOn(service, record: record)
-        try measureMenu(row, choosing: "Move Down", in: app, service: service, record: record)
+        try measureMenu(
+            row, choosing: "Move Down", hearing: "Folders, 2 of 6", in: app, service: service, record: record
+        )
     }
 
     /// Select only the bundled test book in this launch's empty sandbox.
@@ -129,8 +139,8 @@ final class PhoneChoicesVoiceOverUITests: TextMouthUITestCase {
         let app = try selectBook()
         try turnOn(service, record: record)
         try measureMenu(
-            button(beginning: "Book Actions", in: app), choosing: "Add 1 book to the reading list", in: app, service: service,
-            record: record
+            button(beginning: "Book Actions", in: app), choosing: "Add 1 book to the reading list",
+            hearing: "Added to reading list: \(Self.bookTitle)", in: app, service: service, record: record
         )
     }
 
@@ -150,7 +160,9 @@ final class PhoneChoicesVoiceOverUITests: TextMouthUITestCase {
         try pressInSettings("Recently Deleted", until: app.navigationBars["Recently Deleted"], in: app)
         let row = button(beginning: Self.bookTitle, in: app)
         try turnOn(service, record: record)
-        try measureMenu(row, choosing: "Recover", in: app, service: service, record: record)
+        try measureMenu(
+            row, choosing: "Recover", hearing: "Recovered “\(Self.bookTitle)”", in: app, service: service, record: record
+        )
     }
 
     /// Put Back asks first. Its question and the return from Cancel are
@@ -161,7 +173,7 @@ final class PhoneChoicesVoiceOverUITests: TextMouthUITestCase {
         try requireSound("Typing the edit")
         let (app, copy) = try openKeptCopies()
         try turnOn(service, record: record)
-        try measureMenu(copy, choosing: "Put Back…", in: app, service: service, record: record)
+        try measureMenu(copy, choosing: "Put Back…", hearing: nil, in: app, service: service, record: record)
         let question = app.alerts.firstMatch
         try pressUnderVoiceOver(question.buttons["Cancel"], called: "Cancel", until: { !question.exists }, service: service, record: record)
         _ = landing(after: "Cancel", service: service, record: record)
