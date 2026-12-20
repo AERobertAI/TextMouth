@@ -65,3 +65,37 @@ struct PhoneImportProgressCard: View {
         .accessibilityLabel(PhoneImportWording.cardSummary(copying: copier.copyStatus, state: state, at: now))
     }
 }
+
+extension PhoneProgressCommand {
+    /// Both menus report the app's live copy and this library's two cards.
+    func speak(in library: LibraryViewModel) {
+        speak(
+            importing: { PhoneImportCopier.shared.isUnderWay },
+            copying: { PhoneImportCopier.shared.copyStatus },
+            progress: library.importProgress,
+            downloads: library.feedDownloadProgress
+        )
+    }
+}
+
+/// Only this toolbar button observes progress. Keep its space when idle so
+/// starting or ending work never shifts the title, Back or a Settings row.
+struct PhoneProgressMenu: View {
+    let library: LibraryViewModel
+    @ObservedObject var downloads: FeedDownloadProgress
+    @ObservedObject private var copier = PhoneImportCopier.shared
+
+    var body: some View {
+        let commands = PhoneProgressCommand.offered(importing: copier.isUnderWay, downloading: downloads.state.isRunning)
+        Menu {
+            ForEach(commands, id: \.self) { command in
+                Button(command.title) { command.speak(in: library) }
+            }
+        } label: {
+            Label(AudioEditorWording.progressLabel, systemImage: "chart.bar")
+        }
+        .disabled(commands.isEmpty)
+        .opacity(commands.isEmpty ? 0 : 1)
+        .accessibilityHidden(commands.isEmpty)
+    }
+}

@@ -190,3 +190,48 @@ enum PhoneImportWording {
         InterfaceText.line("phoneImport.addToLibraryButtonHint", "Opens options to open a book, import a folder, record audio, or add a feed.")
     }
 }
+
+/// The two Library cards available from Book Actions and Settings (FR106).
+/// Keep only the command in an open menu. Read the card anew on activation.
+@MainActor
+enum PhoneProgressCommand: Hashable {
+    case speakImport, speakDownload
+
+    /// Match the Library's visibility rules, including a copy before the import starts.
+    static func offered(importing: Bool, downloading: Bool) -> [Self] {
+        var commands: [Self] = []
+        if importing { commands.append(.speakImport) }
+        if downloading { commands.append(.speakDownload) }
+        return commands
+    }
+
+    /// The Mac's Library menu names.
+    var title: String {
+        switch self {
+        case .speakImport: ShortcutAction.speakImportProgress.title
+        case .speakDownload: ShortcutAction.speakDownloadProgress.title
+        }
+    }
+
+    /// Wait for the menu to close before reading progress. A completed job gets
+    /// the Mac's idle sentence, even if its last progress is still in memory.
+    func speak(
+        importing: @escaping @MainActor () -> Bool,
+        copying: @escaping @MainActor () -> PhoneImportCopyRun.Status?,
+        progress: ImportProgress,
+        downloads: FeedDownloadProgress
+    ) {
+        PhoneAnnouncer.schedule(VoiceOverAnnouncer.afterSheetDelay) {
+            let words: String
+            switch self {
+            case .speakImport:
+                words = importing()
+                    ? PhoneImportWording.cardSummary(copying: copying(), state: progress.state, at: Date())
+                    : ImportProgressWording.noImportUnderWay
+            case .speakDownload:
+                words = downloads.spokenStatus()
+            }
+            VoiceOverAnnouncer.announce(words, priority: .low)
+        }
+    }
+}

@@ -337,6 +337,15 @@ struct PhoneReaderView: View {
             // Edit Text… and Edit Manifest…, each for a book the Mac offers its command for, open the editor over the reader (FR84).
             items += PhoneBookEditCommand.menuItems(for: reader)
         }
+        // Read both cards as the menu opens, without observing progress in the reader.
+        let library = session.library
+        let progress = PhoneProgressCommand.offered(
+            importing: PhoneImportCopier.shared.isUnderWay,
+            downloading: library.feedDownloadProgress.state.isRunning
+        )
+        items += progress.map { command in
+            UIAction(title: command.title) { _ in command.speak(in: library) }
+        }
         return items + speakInfoMenuItems()
     }
 

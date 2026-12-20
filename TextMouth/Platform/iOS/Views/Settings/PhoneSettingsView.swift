@@ -164,6 +164,13 @@ struct PhoneSettingsView: View {
             }
         }
         .navigationTitle(PhoneSettingsWording.screenTitle)
+        .toolbar {
+            if let library {
+                ToolbarItem(placement: .topBarTrailing) {
+                    PhoneProgressMenu(library: library, downloads: library.feedDownloadProgress)
+                }
+            }
+        }
         .navigationBarTitleDisplayMode(.inline)
         // The voices may not have been listed yet, should Settings come before
         // whatever else asks for them, as on the Mac. Until they are, the

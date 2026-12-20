@@ -8,6 +8,60 @@ import XCTest
 @MainActor
 final class PhoneImportWordingTests: XCTestCase {
 
+    /// Neither a copy nor feed downloads require the other to be running.
+    func testProgressMenusFollowBothCards() {
+        typealias Command = PhoneProgressCommand
+        XCTAssertEqual(Command.offered(importing: false, downloading: false), [])
+        XCTAssertEqual(Command.offered(importing: true, downloading: false), [.speakImport])
+        XCTAssertEqual(Command.offered(importing: false, downloading: true), [.speakDownload])
+        XCTAssertEqual(Command.offered(importing: true, downloading: true).map(\.title),
+                       ["Speak Import Progress", "Speak Download Progress"])
+    }
+
+    /// Hold each request until the menu has closed. Change the cards before
+    /// delivery to catch both a stale status and an interrupting announcement.
+    func testProgressCommandsReadTheLiveCardsAfterTheMenu() {
+        let schedule = PhoneAnnouncer.schedule
+        let poster = VoiceOverAnnouncer.poster
+        defer {
+            PhoneAnnouncer.schedule = schedule
+            VoiceOverAnnouncer.poster = poster
+        }
+        var pending: [@MainActor @Sendable () -> Void] = []
+        var heard: [VoiceOverAnnouncement] = []
+        PhoneAnnouncer.schedule = { delay, work in
+            XCTAssertEqual(delay, VoiceOverAnnouncer.afterSheetDelay)
+            pending.append(work)
+        }
+        VoiceOverAnnouncer.poster = { announcement, _ in heard.append(announcement) }
+        let progress = ImportProgress()
+        let downloads = FeedDownloadProgress()
+        let copy = PhoneImportCopyRun.Status(name: "Emma", isDownloading: true)
+        var importing = true
+
+        // Simulate both actions, without ever speaking to a device.
+        func requestBoth() {
+            for command in [PhoneProgressCommand.speakImport, .speakDownload] {
+                command.speak(importing: { importing }, copying: { copy }, progress: progress, downloads: downloads)
+            }
+        }
+        downloads.update(queued: [100], waits: FeedDownloadWaits())
+        requestBoth()
+        XCTAssertTrue(heard.isEmpty)
+        let running = downloads.state.spokenStatus(at: Date())
+        pending.forEach { $0() }
+        pending.removeAll()
+        requestBoth()
+        importing = false
+        downloads.update(queued: [], waits: FeedDownloadWaits())
+        pending.forEach { $0() }
+        XCTAssertEqual(heard.map(\.message), [
+            "Importing Books: Downloading “Emma”.", running,
+            "No import is under way.", "No feed download is under way.",
+        ])
+        XCTAssertEqual(heard.map(\.priority), [.low, .low, .low, .low])
+    }
+
     // MARK: - Names
 
     /// A file is named without its extension, as its book's title will be; a
