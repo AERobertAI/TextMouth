@@ -173,6 +173,12 @@ final class PhoneValueRowTests: XCTestCase {
         XCTAssertFalse(VoiceOverLanding.isTitle(heading))
         title.accessibilityTraits = .button
         XCTAssertFalse(VoiceOverLanding.isTitle(title))
+
+        // The old row can still be in the binding when UIKit returns to Back.
+        let row = PhoneListFocus.Row<Int>(wanted: { 2 }, read: { 2 }, write: { _ in XCTFail("Unexpected write") })
+        let target = VoiceOverLanding.Target.row(row)
+        XCTAssertFalse(target.holds(title))
+        XCTAssertTrue(target.holds(heading))
     }
 
     /// WebKit reports a child of the text view. A request for the whole view after that

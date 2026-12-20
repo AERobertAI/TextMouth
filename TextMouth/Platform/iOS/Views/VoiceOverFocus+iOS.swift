@@ -59,11 +59,11 @@ final class VoiceOverLanding: NSObject {
             )
         }
 
-        /// Give SwiftUI a turn to update the binding. A navigation title is not a list row,
-        /// even when the binding still names the opener underneath the departing sheet.
+        /// The binding can still name the opener while VoiceOver stands on Back or the title.
+        /// Real bar destinations use their own mark.
         static func row<Value: Equatable>(_ row: PhoneListFocus.Row<Value>) -> Target {
             Target(
-                holds: { element in !VoiceOverLanding.isTitle(element) && row.holds(ObjectIdentifier(element)) },
+                holds: { element in !VoiceOverLanding.inNavigationBar(element) && row.holds(ObjectIdentifier(element)) },
                 ask: {
                     let current = UIAccessibility.focusedElement(using: .notificationVoiceOver) as? NSObject
                     row.ask(from: current.map(ObjectIdentifier.init), afterATurn: VoiceOverLanding.shared.afterATurn)
@@ -294,7 +294,12 @@ final class VoiceOverLanding: NSObject {
 
     /// Only headers in the navigation bar stand for a late title. A heading in a list is a real move.
     static func isTitle(_ element: NSObject) -> Bool {
-        guard element.accessibilityTraits.contains(.header), let view = containingView(of: element) else { return false }
+        element.accessibilityTraits.contains(.header) && inNavigationBar(element)
+    }
+
+    /// A header in the list is distinct from a title in the bar.
+    private static func inNavigationBar(_ element: NSObject) -> Bool {
+        guard let view = containingView(of: element) else { return false }
         return sequence(first: view, next: { $0.superview }).contains { $0 is UINavigationBar }
     }
 
