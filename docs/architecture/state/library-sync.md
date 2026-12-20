@@ -139,7 +139,9 @@ A key or file the table does not name fails `BookDataTravelTests`, so no one add
 - Edit Text's edit travels as the file `.editedText.json` (`EditedTextEnvelope`: the whole text, its digest, and when it was taken; a drop when Redo Text Extraction or a re-read in another encoding replaced it).
   `EditedTextTravel.reconcile` writes the file from an edit made here or takes another device's through the check that moves the book's places by their words; text written here and unsaved to the file is kept beside content.md as a copy first, so sync never replaces it unseen.
   An audiobook's edit is in its transcript, which travels already.
-- The audio originals' cleanup choice at a book's last edit travels in the edit history (`AudioEditHistory.policyAtLastEdit`); a book follows its own override, then this one, then the device's setting (`AudioOriginalPolicy.effective`), so the shortest device setting no longer decides for all.
+- `AudioEditHistory.policyAtLastEdit` travels with the edit history.
+  `AudioOriginalPolicy.effective` takes the book's own choice first, then the saved policy.
+  [Older books without either](audio-edits.md#the-originals-and-the-original-policy) keep their originals while joined to a sync store.
 
 ## Recording and applying
 <!-- id: library-sync-record-apply; keys: SyncRecorder, SyncMerge.changes, baseline, applySync, performLibraryTransition, SyncRowMerge, SyncLibraryHost; src: TextMouth/Services/Sync/SyncRecorder.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Services/LibraryPersistenceService.swift -->

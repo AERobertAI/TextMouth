@@ -13,7 +13,7 @@ Nothing is asked of you after the set-up: sync runs by itself, and Sync Now runs
 Nothing exists until you choose a folder: with sync off, TextMouth makes no file, runs no task, and says nothing about sync.
 
 ## What sync carries
-<!-- id: sync-what-carries; keys: places, bookmarks, skipped headings, folders, reading list, removals, added books; src: TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncInterfaces.swift -->
+<!-- id: sync-what-carries; keys: places, bookmarks, skipped headings, folders, reading list, removals, added books; src: TextMouth/Models/Sync/SyncFolderPlan.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncInterfaces.swift -->
 
 Both ways, each device keeping the latest change of each thing:
 - the books you add, and the books you remove;
@@ -21,7 +21,7 @@ Both ways, each device keeping the latest change of each thing:
 - each book's details, such as title and author, and its own voice and speed settings; a device that doesn't have the voice reads the book with its usual one, and the book keeps the voice where you chose it;
 - how each book is read: its text encoding, its braille code and braille file characters, and, for an HTML book, Article only or Whole page;
 - the web address of a book added from the web, and how often it reloads;
-- folders, and which book is in which; two folders with the same name, one from each device, become one;
+- folders and the books in them, with same-named folders combined only when they have the same parent or are both at the top level;
 - the books on the Reading List, their order and the list's options;
 - your feeds: each subscription, its folder, and its own settings (List and download, days after playing, listening options), and whether it is unsubscribed.
 
@@ -270,9 +270,11 @@ An older TextMouth hides it and syncs without it.
 After you go back to an older version, sync can drop the book from the Reading List.
 
 ## What isn't synced yet
-<!-- id: sync-not-yet; keys: settings, feeds, statistics, sorts, views, Dropbox, text edits, books imported on both; src: TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift; status: incomplete; issues: FR43 -->
+<!-- id: sync-not-yet; keys: settings, feeds, statistics, sorts, views, Dropbox, text edits, books imported on both; src: TextMouth/Models/Sync/SyncFolderPlan.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift; status: incomplete; issues: FR43 -->
 
 - Settings, the feeds' global settings, an episode's place and played marks, text substitutions, statistics, sorts, views, folders' sort and listening options, and the manual order stay on each device.
+  A folder's sort order follows it when a rename or move arrives from another device.
+  If sync combines two folders, each device keeps its own listening choices for that folder.
 - Only iCloud Drive is used; Dropbox and Google Drive aren't.
 - Nothing is deleted from the TextMouth Sync folder, and books that are the same on two devices aren't folded together there.
 - So a book imported on both devices before they synced stays one book on each, but its place and bookmarks don't pass between them.
