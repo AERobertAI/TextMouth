@@ -480,10 +480,10 @@ extension PhoneSettingsDefaultsTests {
     /// Each spoken value must open the corresponding choice, in the same
     /// order as on the Mac, including the two different ways to omit pictures.
     func testPictureAndStorageChoiceNamesMatchTheirValues() {
-        let pictures = PhoneSettingsModel.pictureReadingChoices
+        let pictures = PictureSettingsRows.pictureReadingChoices
         XCTAssertEqual(pictures.map(\.id), [.all, .authorOnly, .none])
         XCTAssertEqual(pictures.map(\.label), ["Descriptions, including the computer's", "Author's descriptions only", "Not at all"])
-        let books = PhoneSettingsModel.booksOnDeviceChoices
+        let books = SyncSpaceControls.booksOnDeviceChoices
         XCTAssertEqual(books.map(\.id), [.allBooks, .openedOrKept])
         XCTAssertEqual(books.map(\.label), ["All books", "Books you open or keep"])
     }

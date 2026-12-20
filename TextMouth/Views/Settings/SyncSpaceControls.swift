@@ -15,8 +15,21 @@ struct SyncSpaceControls: View {
     /// The longest wait, which the stepper's last step is.
     private let longestWait = SyncDeviceSettings.longestWait
 
+    /// Both storage policies, including the one that hides the days row.
+    static var booksOnDeviceChoices: [LabeledChoice<BooksOnThisDevice>] {
+        [
+            LabeledChoice(id: .allBooks, label: SyncWording.booksOnDeviceAll),
+            LabeledChoice(id: .openedOrKept, label: SyncWording.booksOnDeviceOpenedOrKept),
+        ]
+    }
+
+    /// The device's download policy, Wi-Fi first as on the Mac.
+    static var connectionChoices: [LabeledChoice<Bool>] {
+        [LabeledChoice(id: false, label: SyncWording.connectionWiFiOnly), LabeledChoice(id: true, label: SyncWording.connectionAny)]
+    }
+
     var body: some View {
-        ChoicePicker(SyncWording.booksOnDeviceLabel, selection: booksBinding, choices: PhoneSettingsModel.booksOnDeviceChoices)
+        ChoicePicker(SyncWording.booksOnDeviceLabel, selection: booksBinding, choices: Self.booksOnDeviceChoices)
             .accessibilityLabel(SyncWording.booksOnDeviceLabel)
             .accessibilityHint(SyncWording.booksOnDeviceHint)
 
@@ -48,7 +61,7 @@ struct SyncSpaceControls: View {
         }
 
         // The connection automatic syncing downloads on (FU27): a pop-up, last, so nothing above it moves.
-        ChoicePicker(SyncWording.connectionLabel, selection: connectionBinding, choices: PhoneSettingsModel.connectionChoices)
+        ChoicePicker(SyncWording.connectionLabel, selection: connectionBinding, choices: Self.connectionChoices)
             .accessibilityLabel(SyncWording.connectionLabel)
             .accessibilityHint(SyncWording.connectionHint)
     }

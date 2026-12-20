@@ -27,8 +27,13 @@ struct PictureSettingsRows: View {
     /// The words, named once.
     private typealias Wording = PictureWording
 
+    /// The same order and spoken descriptions on both platforms.
+    static var pictureReadingChoices: [LabeledChoice<PictureReading>] {
+        PictureReading.allCases.map { LabeledChoice(id: $0, label: Wording.title(of: $0)) }
+    }
+
     var body: some View {
-        ChoicePicker(Wording.readingLabel, selection: $settings.pictureReading, choices: PhoneSettingsModel.pictureReadingChoices)
+        ChoicePicker(Wording.readingLabel, selection: $settings.pictureReading, choices: Self.pictureReadingChoices)
             .accessibilityLabel(Wording.readingLabel)
             .accessibilityHint(Wording.readingHint)
 

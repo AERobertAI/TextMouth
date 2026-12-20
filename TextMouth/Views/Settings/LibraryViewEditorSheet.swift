@@ -18,16 +18,16 @@ struct LibraryFolderChoice: Identifiable, Equatable {
 
     /// Keep the root and a missing selection distinct. Read each path
     /// directly from its folder so even a long list takes one pass.
-    static func options(_ folders: [Self], selected: UUID?) -> [PhoneChoice<UUID?>] {
-        var choices = [PhoneChoice<UUID?>(id: nil, label: LibraryFolderOption.rootLabel)]
+    static func options(_ folders: [Self], selected: UUID?) -> [LabeledChoice<UUID?>] {
+        var choices = [LabeledChoice<UUID?>(id: nil, label: LibraryFolderOption.rootLabel)]
         choices.reserveCapacity(folders.count + 2)
         var found = false
         for folder in folders {
             if folder.id == selected { found = true }
-            choices.append(PhoneChoice(id: folder.id, label: folder.path))
+            choices.append(LabeledChoice(id: folder.id, label: folder.path))
         }
         if let selected, !found {
-            choices.append(PhoneChoice(id: selected, label: LibraryViewEditorWording.missingFolder))
+            choices.append(LabeledChoice(id: selected, label: LibraryViewEditorWording.missingFolder))
         }
         return choices
     }
@@ -219,8 +219,8 @@ struct LibraryViewEditorSheet: View {
     }
 
     /// Adding and changing a test offer exactly the same kinds.
-    private var conditionChoices: [PhoneChoice<LibraryViewCondition.Kind>] {
-        LibraryViewCondition.Kind.allCases.map { PhoneChoice(id: $0, label: Wording.testName($0)) }
+    private var conditionChoices: [LabeledChoice<LibraryViewCondition.Kind>] {
+        LibraryViewCondition.Kind.allCases.map { LabeledChoice(id: $0, label: Wording.testName($0)) }
     }
 
     /// Add Condition has no current selection. The new controls precede
