@@ -69,7 +69,8 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
     }
 
     /// A hardware keyboard's Command-slash lists the Library's shortcuts, and the list's Close button closes it. Escape
-    /// doesn't yet (FU78): it never reached the app while the list showed (run 50678983438).
+    /// doesn't yet (FU78): it never reached the app while the list showed (run 50678983438). Command-slash works a
+    /// second time: the window once missed every key's release, and refused a key it had taken before.
     func testCommandSlashListsTheShortcuts() throws {
         let app = try launch(sendingTheBook: false)
         XCTAssertTrue(app.navigationBars["Library"].appears(within: Self.patience), "No Library:\n\(app.debugDescription)")
@@ -77,6 +78,12 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         let list = app.navigationBars["Shortcuts"]
         assertStaysOpen(list, in: app)
         keepScreenshot(of: app, named: "The Library's shortcuts")
+        list.buttons["Close"].tap()
+        XCTAssertTrue(list.waitForNonExistence(timeout: Self.patience), "Close left the list open:\n\(app.debugDescription)")
+        // Keys are refused while a screen comes or goes, so the second press waits until the list has gone.
+        try waitUntilStill(app)
+        app.typeKey("/", modifierFlags: .command)
+        XCTAssertTrue(list.waitForExistence(timeout: Self.patience), "A second Command-slash did nothing:\n\(app.debugDescription)")
         list.buttons["Close"].tap()
         XCTAssertTrue(list.waitForNonExistence(timeout: Self.patience), "Close left the list open:\n\(app.debugDescription)")
     }

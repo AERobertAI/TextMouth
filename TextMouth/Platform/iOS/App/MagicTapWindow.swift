@@ -47,6 +47,29 @@ final class MagicTapWindow: UIWindow {
         if !remaining.isEmpty { super.pressesBegan(remaining, with: event) }
     }
 
+    /// A key's release, as it comes up the responder chain, gives the key back to the gate (`PhoneKeyPresses`). On
+    /// GitHub's simulator of iOS 27.2 no press passed through `sendEvent(_:)` (run 50669744005), so a release watched
+    /// only there left its key taken, and each shortcut worked once until the window was left; with the releases watched
+    /// here a second Command-Slash opened the list again (run 50678983438).
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        watchReleases(presses)
+        super.pressesEnded(presses, with: event)
+    }
+
+    /// A cancelled press gives its key back as a release does.
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        watchReleases(presses)
+        super.pressesCancelled(presses, with: event)
+    }
+
+    /// Tells the gate of each released key. A release that `sendEvent(_:)` saw as well changes nothing more.
+    private func watchReleases(_ presses: Set<UIPress>) {
+        for press in presses {
+            guard let key = press.key else { continue }
+            strokes.observe(key.keyCode, phase: press.phase, flags: key.modifierFlags, at: press.timestamp)
+        }
+    }
+
     /// A lost key-up must not disable that key on return from another app.
     override func resignKey() {
         strokes = PhoneKeyPresses()
@@ -70,6 +93,8 @@ final class MagicTapWindow: UIWindow {
         } else if event.type == .presses {
             // Observe releases even when the first responder changed or
             // the system consumed a VoiceOver modifier before dispatch.
+            // Presses may never come this way: none did on GitHub's
+            // simulator, so `pressesEnded(_:with:)` watches releases too.
             if let event = event as? UIPressesEvent {
                 if event.allPresses.contains(where: { $0.phase == .began }) {
                     VoiceOverLanding.shared.listenerActed()
