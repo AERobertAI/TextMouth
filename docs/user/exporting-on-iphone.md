@@ -40,7 +40,8 @@ VoiceOver reads the sheet in this order:
 7. While an export runs, a progress row, as in "Exporting 3 of 40 items…", whose value VoiceOver gives as a percent.
 8. What the last export did.
 
-- The first kind is on, and VoiceOver's focus starts on it a moment after the sheet opens.
+- The first kind is on.
+  VoiceOver starts on its switch unless you opened Export in Edit Mode, where the iPhone chooses where to start.
   When the book holds nothing the iPhone exports, the sheet says "There is nothing to export."
 - With Save to a Folder, Export is dimmed until a folder is chosen and a kind is on.
   Its hint is "Exports the checked items to the folder."
@@ -109,14 +110,15 @@ A Personal Voice, or no voice, is refused before anything is spoken, in sentence
 - The export goes on with the screen locked, and a save's with the sheet closed.
   Once the audio file is being made, Close takes Stop's place in the bar, hinted "Closes Export.
   The export goes on, and the Library shows how far it has come."
-  VoiceOver says "You can close this.
+  VoiceOver moves to a Stop row under the progress.
+  When it reaches Stop, you hear "You can close this.
   The export goes on."
-  Its focus moves to a Stop row under the progress, so it never rests on a button whose meaning changed.
 - Closed, the export is a card at the top of the Library, after the title: the export's title, how far it has come, and Stop.
   The system shows it too, as a Live Activity, with a Cancel that stops it as Stop does.
   At the end the card says what the export did and has Close.
   The end is announced without cutting off what VoiceOver is saying.
-  When you close the sheet while the audio file is made, focus goes to the card's title.
+  If you close Export in the Library while the audio file is being made, VoiceOver goes to the card's title.
+  In Edit Mode it returns to Book Actions instead.
   When the export ends, you hear it, and focus stays where you are, unless it was on the card's Stop, which has gone; then it goes to the card's title.
   Once you close the card, focus goes to the Library's first row.
 - Stop keeps the chapters already spoken for a week, through closing the app.
