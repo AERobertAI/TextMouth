@@ -244,3 +244,66 @@ final class TimedTextModelTests: XCTestCase {
         XCTAssertEqual(TimedTextLimits.pastTheEndMarginMilliseconds, 5_000)
     }
 }
+
+extension TimedTextModelTests {
+    /// A five-cue sentence stays together. A long silence and the fifth
+    /// complete sentence start paragraphs just as they do for audio.
+    func testCaptionBookReadsSentencesAndNamesEachChangeOfSpeaker() throws {
+        let words = ["<v Jo>One", "<v Jo>of", "the", "two", "works.", "<v Mo>Which?", "This.", "Here.", "Why?"]
+        let cues = words.enumerated().map { "00:0\($0.offset) --> 00:0\($0.offset + 1) align:end\n\($0.element)" }
+        let text = "WEBVTT\n\nNOTE ignored\n\n" + cues.joined(separator: "\n\n") + "\n\n00:11 --> 00:12\n<v Jo>Try it."
+        XCTAssertEqual(try TimedTextReader.bookParagraphs(text, as: .webVTT), [
+            "Jo: One of the two works. Mo: Which? This. Here.", "Why?", "Jo: Try it."
+        ])
+    }
+
+    /// Read a rolling display once, keeping real repetition after a gap or
+    /// a speaker change. Attachment still needs each original timed cue.
+    func testCaptionBookRollsLinesWithoutChangingAttachedCues() throws {
+        let text = """
+        WEBVTT
+
+        00:00.000 --> 00:01.000
+        <c>Are</c> <00:00.500>you
+
+        00:01.010 --> 00:02.000
+        Are you
+        sure?
+
+        00:02.000 --> 00:02.010
+        sure?
+
+        00:02.010 --> 00:03.000
+        sure?
+        Yes.
+
+        00:03.000 --> 00:04.000
+        <v Pat>Yes.
+        Come in.
+
+        00:07.000 --> 00:08.000
+        <v Pat>Come in.
+        """
+        XCTAssertEqual(try TimedTextReader.bookParagraphs(text, as: .webVTT), ["Are you sure? Yes. Pat: Yes. Come in.", "Come in."])
+        let attached = try TimedTextReader.read(Data(text.utf8), as: .webVTT)
+        XCTAssertEqual(attached.cues.count, 6)
+        XCTAssertEqual(attached.cues.dropFirst().first?.text, "Are you sure?")
+    }
+
+    /// A SubRip book drops numbers, coordinates and style overrides. A
+    /// mislabeled file, bare times and markup alone are not a book.
+    func testCaptionBookUsesOnlyUsableCuesOfItsFormat() throws {
+        let text = "1\n00:00:01,000 --> 00:00:02,000 X1:40 X2:600\n{\\an8}<i>A &amp; B</i>"
+        XCTAssertEqual(try TimedTextReader.bookParagraphs(text, as: .subRip), ["A & B"])
+        XCTAssertThrowsError(try TimedTextReader.bookParagraphs(text, as: .webVTT))
+        XCTAssertThrowsError(try TimedTextReader.bookParagraphs("WEBVTT\n\n" + text, as: .subRip))
+        for empty in ["", "Title", "00:01 --> 00:02", "00:01 --> 00:02\n<i></i>"] {
+            XCTAssertThrowsError(try TimedTextReader.bookParagraphs(empty, as: .subRip)) {
+                XCTAssertEqual($0 as? TimedTextError, .noCues(.subRip))
+            }
+            XCTAssertThrowsError(try TimedTextReader.bookParagraphs("WEBVTT\n\n" + empty, as: .webVTT)) {
+                XCTAssertEqual($0 as? TimedTextError, .noCues(.webVTT))
+            }
+        }
+    }
+}

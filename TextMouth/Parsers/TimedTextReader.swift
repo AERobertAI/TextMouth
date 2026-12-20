@@ -41,3 +41,81 @@ package enum TimedTextReader {
         return try read(data, as: format)
     }
 }
+
+/// Reading a caption file on its own. Attached transcripts retain every cue
+/// and its times, including repeated lines needed to follow the audio.
+extension TimedTextReader {
+    /// Use the normal cue readers after the book's decoder has chosen an encoding.
+    /// Keep line boundaries just long enough to distinguish a rolling display
+    /// from two adjacent speakers saying the same words.
+    package static func bookParagraphs(_ text: String, as format: TimedTextFormat) throws -> [String] {
+        guard let lines = TimedTextMarkup.Lines(bytes: Array(text.utf8)) else {
+            throw TimedTextError.notTimedText(format)
+        }
+        let document: TimedTextDocument
+        switch format {
+        case .webVTT:
+            document = try WebVTTReader.read(lines: lines, keepingLines: true)
+        case .subRip:
+            guard !WebVTTReader.hasSignature(lines) else { throw TimedTextError.notTimedText(format) }
+            document = try SubRipReader.read(lines: lines, keepingLines: true)
+        case .podcastJSON:
+            throw TimedTextError.notTimedText(format)
+        }
+        return TranscriptParagraphs.paragraphs(of: joinedFragments(document)).map {
+            $0.map(\.text).joined(separator: " ")
+        }
+    }
+
+    /// Read just the new lines of each rolling caption. A typical sequence is
+    /// A, A/B, B, B/C. Compare with the previous *display*, even when it
+    /// added nothing, and only across a small timing gap. Search at most
+    /// three lines of overlap so long, repetitive cues still take linear time.
+    private static func newText(in cue: TimedTextCue, after previous: TimedTextCue?) -> String {
+        let lines = cue.text.split(separator: "\n")
+        guard let previous, cue.startMilliseconds - previous.endMilliseconds <= 100,
+              previous.lastVoice == nil, cue.lastVoice == nil, previous.voice == cue.voice else {
+            return lines.joined(separator: " ")
+        }
+        let earlier = previous.text.split(separator: "\n")
+        if earlier.count > 1 || lines.count > 1 || cue.startMilliseconds < previous.endMilliseconds {
+            for count in stride(from: min(3, earlier.count, lines.count), through: 1, by: -1)
+            where earlier.suffix(count).elementsEqual(lines.prefix(count)) {
+                return lines.dropFirst(count).joined(separator: " ")
+            }
+        }
+        return lines.joined(separator: " ")
+    }
+
+    /// The transcript formatter counts finished sentences. Let short pieces
+    /// of one sentence count together, bounding unpunctuated runs too.
+    private static func joinedFragments(_ document: TimedTextDocument) -> [TranscriptParagraphs.Sentence] {
+        var previous: TimedTextCue?
+        var reading = TimedTextDocument(format: document.format, cues: [])
+        for var cue in document.cues {
+            let added = newText(in: cue, after: previous)
+            previous = cue
+            if added.isEmpty, let last = reading.cues.indices.last {
+                reading.cues[last].endMilliseconds = max(reading.cues[last].endMilliseconds, cue.endMilliseconds)
+            } else {
+                cue.text = added
+                reading.cues.append(cue)
+            }
+        }
+
+        // Apply the transcript's voice labels after filtering repeated lines.
+        var sentences: [TranscriptParagraphs.Sentence] = []
+        for part in reading.sentences {
+            if let last = sentences.indices.last,
+               part.startMilliseconds - sentences[last].endMilliseconds < TranscriptParagraphs.paragraphPause,
+               sentences[last].text.utf16.count + 1 + part.text.utf16.count <= TranscriptParagraphs.paragraphLength,
+               !TimedTextCue.endsSentence(sentences[last].text) {
+                sentences[last].text += " " + part.text
+                sentences[last].endMilliseconds = max(sentences[last].endMilliseconds, part.endMilliseconds)
+            } else {
+                sentences.append(.init(text: part.text, startMilliseconds: part.startMilliseconds, endMilliseconds: part.endMilliseconds))
+            }
+        }
+        return sentences
+    }
+}
