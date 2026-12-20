@@ -92,15 +92,9 @@ The duplicate question, Replace Existing, and the questions that wait their turn
     - If it was read as Windows-1252 only for want of a better guess and holds characters beyond ASCII: "The text was reloaded, but the editor's file does not say what encoding it is in, so some characters may be wrong.
       Check the text, or save the file in the editor as UTF-8 and choose Reload from Editor again."
     - That note stays only while the text is as it was reloaded.
-- TextMouth keeps what you type or paste on this device as you go.
-  If TextMouth closed first, its next start asks "Continue editing your unsaved text?"
-  Continue opens one draft at a time, newest first.
-  Not Now leaves them for the next start.
-  Cancel discards the draft.
-  A title without text saves no draft.
-  If you hear "Could not save the draft.", keep the window open until you save the text.
-  If adding the book fails, the text comes back with the reason.
-  Use Add to Library to try again.
+- [Unsaved drafts](this-macs-folders.md#text-drafts) return at startup.
+  A failed save brings back your text and the reason.
+  Try Add to Library again.
 - On the iPhone, New from Text… is a row of the Add to Library sheet, and opens the New Book from Text screen.
   - VoiceOver reads its title, Cancel, the Title field, where its focus starts, the Author field, Save in, Paste from Clipboard, the text area, and Add to Library.
   - The text area takes typing, dictation, and the system's own Paste, and VoiceOver and braille read its text as its value.
@@ -108,7 +102,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   - The first Paste from Clipboard may bring iOS's question whether TextMouth may paste.
     No text on the clipboard brings the Mac's sentence above; a refusal (Don't Allow Paste, or Paste from Other Apps set to Deny) brings its own, which says what lets the paste through.
   - Add to Library is dimmed, with the hint "Enter some text first.", until there is text.
-    It closes the screen and puts the book in the folder the Library showed, or in Library Root at the Reading List, and focus stays where it was in the Library.
+    The book goes in the folder named by Save in.
     VoiceOver then says "Finished importing" and the book's title.
   - Text the library already holds brings the question any duplicate does, and "Finished importing" waits for Keep Both or Replace Existing (see [Duplicate books and Replace Existing](duplicate-books.md)).
   - Open in Editor and Reload from Editor are only on the Mac: iOS lets an app open no file in another app's editor and read it back.

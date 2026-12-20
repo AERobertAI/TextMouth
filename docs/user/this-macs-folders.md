@@ -57,6 +57,9 @@ A save, or Discard, removes them, and they never sync, so nothing unsaved reache
 Text Drafts: what you typed or pasted in New from Text… and have not added, one file for each text, named ID.draft.
 A draft leaves once its book is in the library, or when Cancel throws it away.
 It never syncs, and stays on this device when the library moves.
+A title without text saves no draft.
+If you hear "Could not save the draft.", keep the editor open until you save the text.
+At the next start, "Continue editing your unsaved text?" offers Continue, which opens drafts newest first, and Not Now, which leaves them for another start.
 
 ### Feed Downloads
 <!-- id: feed-downloads; keys: interrupted download, episodes, podcast download; src: TextMouth/Services/Feeds/FeedDownloadManager.swift -->
