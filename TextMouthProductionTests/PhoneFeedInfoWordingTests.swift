@@ -6,10 +6,9 @@ import XCTest
 /// What Feed Info… on the iPhone says with no engine behind it (FR53, phase
 /// F4): the switches that name the global setting a feed follows, the feed's
 /// own choices worded for its items, the folder row's value, and the rows a
-/// list of choices returns focus to. Every word is the Mac's but the switch's
-/// hint. Plain values only, so the iPhone's unit bundle shares this file and
-/// checks the words in the iPhone app itself; what the controls do to a feed
-/// is `PhoneFeedInfoTests`, in the Mac's host.
+/// list of choices returns focus to. The hints name the phone and its
+/// switches where the Mac's would name another device or control. Both
+/// apps check the words. The Mac host runs `PhoneFeedInfoTests` too.
 @MainActor
 final class PhoneFeedInfoWordingTests: XCTestCase {
     // MARK: - The Switches That Name the Global Setting
@@ -85,6 +84,24 @@ final class PhoneFeedInfoWordingTests: XCTestCase {
                     "Désabonné de Radio\u{a0}: TextMouth n’y recherche plus de nouveaux " + ending
                 )
             }
+        }
+    }
+
+    /// The only listening hint that names the device is the enabled
+    /// download switch's. Check both versions and the running app's choice.
+    func testDownloadHintNamesTheDeviceOnlyWhenListeningGoesOn() {
+        let cases: [(FeedWording.ItemNoun, String)] = [(.episode, "episode"), (.article, "article"), (.item, "item")]
+        for (kind, name) in cases {
+            let noun = ListeningOptionsWording.Noun(kind)
+            let phone = "When 10 minutes or less are left, downloads the next \(name) if it is not on this iPhone yet"
+            let mac = "When 10 minutes or less are left, downloads the next \(name) if it is not on this Mac yet"
+            XCTAssertEqual(ListeningOptionsWording.predownloadHint(noun, enabled: true, isPhone: true), phone)
+            XCTAssertEqual(ListeningOptionsWording.predownloadHint(noun, enabled: true, isPhone: false), mac)
+            XCTAssertEqual(ListeningOptionsWording.predownloadHint(noun, enabled: true), ThisDevice.isPhone ? phone : mac)
+            XCTAssertEqual(
+                ListeningOptionsWording.predownloadHint(noun, enabled: false, isPhone: true),
+                "Available only while this feed's \(name)s go on to another \(name) when one ends"
+            )
         }
     }
 

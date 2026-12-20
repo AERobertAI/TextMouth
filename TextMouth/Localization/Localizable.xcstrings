@@ -507721,6 +507721,510 @@
         }
       }
     },
+    "listeningOptions.predownloadHint.articlePhone" : {
+      "comment" : "VoiceOver hint of the Download the next article switch in Feed Info on iPhone. %lld is the number of minutes left that start the download.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقائق أو أقل، ينزّل المقالة التالية إن لم تكن على هذا الـ iPhone بعد"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقيقة أو أقل، ينزّل المقالة التالية إن لم تكن على هذا الـ iPhone بعد"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقيقة أو أقل، ينزّل المقالة التالية إن لم تكن على هذا الـ iPhone بعد"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقيقة أو أقل، ينزّل المقالة التالية إن لم تكن على هذا الـ iPhone بعد"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقيقتان أو أقل، ينزّل المقالة التالية إن لم تكن على هذا الـ iPhone بعد"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقائق أو أقل، ينزّل المقالة التالية إن لم تكن على هذا الـ iPhone بعد"
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld মিনিট বা তার কম বাকি থাকলে, পরের নিবন্ধ এই iPhone-এ না থাকলে ডাউনলোড করে।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld মিনিট বা তার কম বাকি থাকলে, পরের নিবন্ধ এই iPhone-এ না থাকলে ডাউনলোড করে।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Wenn noch %lld Minute oder weniger übrig ist, wird der nächste Artikel heruntergeladen, falls er noch nicht auf diesem iPhone ist."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Wenn noch %lld Minuten oder weniger übrig sind, wird der nächste Artikel heruntergeladen, falls er noch nicht auf diesem iPhone ist."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "When %lld minute or less is left, downloads the next article if it is not on this iPhone yet"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "When %lld minutes or less are left, downloads the next article if it is not on this iPhone yet"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Cuando faltan %lld de minutos o menos, descarga el siguiente artículo si aún no está en este iPhone"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Cuando falta %lld minuto o menos, descarga el siguiente artículo si aún no está en este iPhone"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Cuando faltan %lld minutos o menos, descarga el siguiente artículo si aún no está en este iPhone"
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "وقتی %lld دقیقه یا کمتر مانده باشد، مقاله‌ی بعدی را اگر هنوز در این iPhone نیست بارگیری می‌کند."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "وقتی %lld دقیقه یا کمتر مانده باشد، مقاله‌ی بعدی را اگر هنوز در این iPhone نیست بارگیری می‌کند."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quand il reste %lld de minutes ou moins, télécharge l’article suivant s’il n’est pas encore sur cet iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quand il reste %lld minute ou moins, télécharge l’article suivant s’il n’est pas encore sur cet iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quand il reste %lld minutes ou moins, télécharge l’article suivant s’il n’est pas encore sur cet iPhone."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "כשנותרה דקה אחת או פחות, מוריד את הכתבה הבאה אם היא עדיין לא ב-iPhone הזה."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "כשנותרו %lld דקות או פחות, מוריד את הכתבה הבאה אם היא עדיין לא ב-iPhone הזה."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "כשנותרו %lld דקות או פחות, מוריד את הכתבה הבאה אם היא עדיין לא ב-iPhone הזה."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "जब %lld मिनट या उससे कम बचे हों, तो अगला लेख डाउनलोड करता है यदि वह अभी इस iPhone पर नहीं है।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "जब %lld मिनट या उससे कम बचे हों, तो अगला लेख डाउनलोड करता है यदि वह अभी इस iPhone पर नहीं है।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Saat tersisa %lld menit atau kurang, mengunduh artikel berikutnya jika belum ada di iPhone ini."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restano %lld di minuti o meno, scarica l’articolo successivo se non è ancora su questo iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando resta %lld minuto o meno, scarica l’articolo successivo se non è ancora su questo iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restano %lld minuti o meno, scarica l’articolo successivo se non è ancora su questo iPhone."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "残り%lld分以下になると、次の記事がこの iPhone にまだなければダウンロードします。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld분 이하로 남으면 다음 기사가 이 iPhone에 아직 없는 경우 다운로드합니다."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Wanneer er %lld minuut of minder over is, downloadt het volgende artikel als het nog niet op deze iPhone staat."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Wanneer er %lld minuten of minder over zijn, downloadt het volgende artikel als het nog niet op deze iPhone staat."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Gdy została %lld minuta lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następny artykuł, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restarem %lld de minutos ou menos, baixa o próximo artigo se ele ainda não estiver neste iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restar %lld minuto ou menos, baixa o próximo artigo se ele ainda não estiver neste iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restarem %lld minutos ou menos, baixa o próximo artigo se ele ainda não estiver neste iPhone."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Когда остаётся %lld минуты или меньше, загружает следующую статью, если её ещё нет на этом iPhone."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Когда остаётся %lld минут или меньше, загружает следующую статью, если её ещё нет на этом iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Когда остаётся %lld минута или меньше, загружает следующую статью, если её ещё нет на этом iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Когда остаётся %lld минуты или меньше, загружает следующую статью, если её ещё нет на этом iPhone."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "När %lld minut eller mindre återstår hämtas nästa artikel om den inte finns på den här iPhone än."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "När %lld minuter eller mindre återstår hämtas nästa artikel om den inte finns på den här iPhone än."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "เมื่อเหลือ %lld นาทีหรือน้อยกว่า จะดาวน์โหลดบทความถัดไปหากยังไม่อยู่ใน iPhone เครื่องนี้"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld dakika veya daha az kaldığında, sonraki makale bu iPhone'da yoksa indirir."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld dakika veya daha az kaldığında, sonraki makale bu iPhone'da yoksa indirir."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Коли залишається %lld хвилини або менше, завантажує наступну статтю, якщо її ще немає на цьому iPhone."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Коли залишається %lld хвилин або менше, завантажує наступну статтю, якщо її ще немає на цьому iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Коли залишається %lld хвилина або менше, завантажує наступну статтю, якщо її ще немає на цьому iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Коли залишається %lld хвилини або менше, завантажує наступну статтю, якщо її ще немає на цьому iPhone."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "جب %lld منٹ یا کم باقی ہو تو اگلا مضمون ڈاؤن لوڈ کرتا ہے، اگر وہ ابھی اس iPhone پر نہیں ہے۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "جب %lld منٹ یا کم باقی ہوں تو اگلا مضمون ڈاؤن لوڈ کرتا ہے، اگر وہ ابھی اس iPhone پر نہیں ہے۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Khi còn %lld phút hoặc ít hơn, tải về bài viết tiếp theo nếu chưa có trên iPhone này."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "剩余 %lld 分钟或更短时间时，若下一篇文章尚不在这部 iPhone 上，则下载它。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "剩下 %lld 分鐘或更少時，若下一篇文章尚未在這部 iPhone 上，就下載它。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "listeningOptions.predownloadHint.book" : {
       "comment" : "VoiceOver hint of a switch that downloads the next book (a folder's settings do not show it today). %lld is the number of minutes left that start the download.",
       "extractionState" : "manual",
@@ -508729,6 +509233,510 @@
         }
       }
     },
+    "listeningOptions.predownloadHint.episodePhone" : {
+      "comment" : "VoiceOver hint of the Download the next episode switch in Feed Info on iPhone. %lld is the number of minutes left that start the download.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقائق أو أقل، ينزّل الحلقة التالية إن لم تكن على هذا الـ iPhone بعد"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقيقة أو أقل، ينزّل الحلقة التالية إن لم تكن على هذا الـ iPhone بعد"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقيقة أو أقل، ينزّل الحلقة التالية إن لم تكن على هذا الـ iPhone بعد"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقيقة أو أقل، ينزّل الحلقة التالية إن لم تكن على هذا الـ iPhone بعد"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقيقتان أو أقل، ينزّل الحلقة التالية إن لم تكن على هذا الـ iPhone بعد"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقائق أو أقل، ينزّل الحلقة التالية إن لم تكن على هذا الـ iPhone بعد"
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld মিনিট বা তার কম বাকি থাকলে, পরের পর্ব এই iPhone-এ না থাকলে ডাউনলোড করে।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld মিনিট বা তার কম বাকি থাকলে, পরের পর্ব এই iPhone-এ না থাকলে ডাউনলোড করে।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Wenn noch %lld Minute oder weniger übrig ist, wird die nächste Folge heruntergeladen, falls sie noch nicht auf diesem iPhone ist."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Wenn noch %lld Minuten oder weniger übrig sind, wird die nächste Folge heruntergeladen, falls sie noch nicht auf diesem iPhone ist."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "When %lld minute or less is left, downloads the next episode if it is not on this iPhone yet"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "When %lld minutes or less are left, downloads the next episode if it is not on this iPhone yet"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Cuando faltan %lld de minutos o menos, descarga el siguiente episodio si aún no está en este iPhone"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Cuando falta %lld minuto o menos, descarga el siguiente episodio si aún no está en este iPhone"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Cuando faltan %lld minutos o menos, descarga el siguiente episodio si aún no está en este iPhone"
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "وقتی %lld دقیقه یا کمتر مانده باشد، قسمت بعدی را اگر هنوز در این iPhone نیست بارگیری می‌کند."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "وقتی %lld دقیقه یا کمتر مانده باشد، قسمت بعدی را اگر هنوز در این iPhone نیست بارگیری می‌کند."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quand il reste %lld de minutes ou moins, télécharge l’épisode suivant s’il n’est pas encore sur cet iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quand il reste %lld minute ou moins, télécharge l’épisode suivant s’il n’est pas encore sur cet iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quand il reste %lld minutes ou moins, télécharge l’épisode suivant s’il n’est pas encore sur cet iPhone."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "כשנותרה דקה אחת או פחות, מוריד את האפיזודה הבאה אם היא עדיין לא ב-iPhone הזה."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "כשנותרו %lld דקות או פחות, מוריד את האפיזודה הבאה אם היא עדיין לא ב-iPhone הזה."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "כשנותרו %lld דקות או פחות, מוריד את האפיזודה הבאה אם היא עדיין לא ב-iPhone הזה."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "जब %lld मिनट या उससे कम बचे हों, तो अगला एपिसोड डाउनलोड करता है यदि वह अभी इस iPhone पर नहीं है।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "जब %lld मिनट या उससे कम बचे हों, तो अगला एपिसोड डाउनलोड करता है यदि वह अभी इस iPhone पर नहीं है।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Saat tersisa %lld menit atau kurang, mengunduh episode berikutnya jika belum ada di iPhone ini."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restano %lld di minuti o meno, scarica l’episodio successivo se non è ancora su questo iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando resta %lld minuto o meno, scarica l’episodio successivo se non è ancora su questo iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restano %lld minuti o meno, scarica l’episodio successivo se non è ancora su questo iPhone."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "残り%lld分以下になると、次のエピソードがこの iPhone にまだなければダウンロードします。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld분 이하로 남으면 다음 에피소드가 이 iPhone에 아직 없는 경우 다운로드합니다."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Wanneer er %lld minuut of minder over is, downloadt de volgende aflevering als die nog niet op deze iPhone staat."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Wanneer er %lld minuten of minder over zijn, downloadt de volgende aflevering als die nog niet op deze iPhone staat."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Gdy została %lld minuta lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następny odcinek, jeśli nie ma go jeszcze na tym urządzeniu iPhone."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restarem %lld de minutos ou menos, baixa o próximo episódio se ele ainda não estiver neste iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restar %lld minuto ou menos, baixa o próximo episódio se ele ainda não estiver neste iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restarem %lld minutos ou menos, baixa o próximo episódio se ele ainda não estiver neste iPhone."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Когда остаётся %lld минуты или меньше, загружает следующий выпуск, если его ещё нет на этом iPhone."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Когда остаётся %lld минут или меньше, загружает следующий выпуск, если его ещё нет на этом iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Когда остаётся %lld минута или меньше, загружает следующий выпуск, если его ещё нет на этом iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Когда остаётся %lld минуты или меньше, загружает следующий выпуск, если его ещё нет на этом iPhone."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "När %lld minut eller mindre återstår hämtas nästa avsnitt om det inte finns på den här iPhone än."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "När %lld minuter eller mindre återstår hämtas nästa avsnitt om det inte finns på den här iPhone än."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "เมื่อเหลือ %lld นาทีหรือน้อยกว่า จะดาวน์โหลดตอนถัดไปหากยังไม่อยู่ใน iPhone เครื่องนี้"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld dakika veya daha az kaldığında, sonraki podcast bölümü bu iPhone'da yoksa indirir."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld dakika veya daha az kaldığında, sonraki podcast bölümü bu iPhone'da yoksa indirir."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Коли залишається %lld хвилини або менше, завантажує наступний епізод, якщо його ще немає на цьому iPhone."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Коли залишається %lld хвилин або менше, завантажує наступний епізод, якщо його ще немає на цьому iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Коли залишається %lld хвилина або менше, завантажує наступний епізод, якщо його ще немає на цьому iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Коли залишається %lld хвилини або менше, завантажує наступний епізод, якщо його ще немає на цьому iPhone."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "جب %lld منٹ یا کم باقی ہو تو اگلا ایپی سوڈ ڈاؤن لوڈ کرتا ہے، اگر وہ ابھی اس iPhone پر نہیں ہے۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "جب %lld منٹ یا کم باقی ہوں تو اگلا ایپی سوڈ ڈاؤن لوڈ کرتا ہے، اگر وہ ابھی اس iPhone پر نہیں ہے۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Khi còn %lld phút hoặc ít hơn, tải về tập tiếp theo nếu chưa có trên iPhone này."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "剩余 %lld 分钟或更短时间时，若下一单集尚不在这部 iPhone 上，则下载它。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "剩下 %lld 分鐘或更少時，若下一集尚未在這部 iPhone 上，就下載它。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "listeningOptions.predownloadHint.item" : {
       "comment" : "VoiceOver hint of the Download the next item switch in a feed's Feed Info. %lld is the number of minutes left that start the download.",
       "extractionState" : "manual",
@@ -509226,6 +510234,510 @@
                 "stringUnit" : {
                   "state" : "machine_translated",
                   "value" : "剩下 %lld 分鐘或更少時，若下一個項目尚未在這部 Mac 上，就下載它。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "listeningOptions.predownloadHint.itemPhone" : {
+      "comment" : "VoiceOver hint of the Download the next item switch in Feed Info on iPhone. %lld is the number of minutes left that start the download.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقائق أو أقل، ينزّل العنصر التالي إن لم يكن على هذا الـ iPhone بعد"
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقيقة أو أقل، ينزّل العنصر التالي إن لم يكن على هذا الـ iPhone بعد"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقيقة أو أقل، ينزّل العنصر التالي إن لم يكن على هذا الـ iPhone بعد"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقيقة أو أقل، ينزّل العنصر التالي إن لم يكن على هذا الـ iPhone بعد"
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقيقتان أو أقل، ينزّل العنصر التالي إن لم يكن على هذا الـ iPhone بعد"
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "عندما يتبقى %lld دقائق أو أقل، ينزّل العنصر التالي إن لم يكن على هذا الـ iPhone بعد"
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld মিনিট বা তার কম বাকি থাকলে, পরের আইটেম এই iPhone-এ না থাকলে ডাউনলোড করে।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld মিনিট বা তার কম বাকি থাকলে, পরের আইটেম এই iPhone-এ না থাকলে ডাউনলোড করে।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Wenn noch %lld Minute oder weniger übrig ist, wird der nächste Eintrag heruntergeladen, falls er noch nicht auf diesem iPhone ist."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Wenn noch %lld Minuten oder weniger übrig sind, wird der nächste Eintrag heruntergeladen, falls er noch nicht auf diesem iPhone ist."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "When %lld minute or less is left, downloads the next item if it is not on this iPhone yet"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "When %lld minutes or less are left, downloads the next item if it is not on this iPhone yet"
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Cuando faltan %lld de minutos o menos, descarga el siguiente elemento si aún no está en este iPhone"
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Cuando falta %lld minuto o menos, descarga el siguiente elemento si aún no está en este iPhone"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Cuando faltan %lld minutos o menos, descarga el siguiente elemento si aún no está en este iPhone"
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "وقتی %lld دقیقه یا کمتر مانده باشد، مورد بعدی را اگر هنوز در این iPhone نیست بارگیری می‌کند."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "وقتی %lld دقیقه یا کمتر مانده باشد، مورد بعدی را اگر هنوز در این iPhone نیست بارگیری می‌کند."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quand il reste %lld de minutes ou moins, télécharge l’élément suivant s’il n’est pas encore sur cet iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quand il reste %lld minute ou moins, télécharge l’élément suivant s’il n’est pas encore sur cet iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quand il reste %lld minutes ou moins, télécharge l’élément suivant s’il n’est pas encore sur cet iPhone."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "כשנותרה דקה אחת או פחות, מוריד את הפריט הבא אם הוא עדיין לא ב-iPhone הזה."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "כשנותרו %lld דקות או פחות, מוריד את הפריט הבא אם הוא עדיין לא ב-iPhone הזה."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "כשנותרו %lld דקות או פחות, מוריד את הפריט הבא אם הוא עדיין לא ב-iPhone הזה."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "जब %lld मिनट या उससे कम बचे हों, तो अगला आइटम डाउनलोड करता है यदि वह अभी इस iPhone पर नहीं है।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "जब %lld मिनट या उससे कम बचे हों, तो अगला आइटम डाउनलोड करता है यदि वह अभी इस iPhone पर नहीं है।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Saat tersisa %lld menit atau kurang, mengunduh item berikutnya jika belum ada di iPhone ini."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restano %lld di minuti o meno, scarica l’elemento successivo se non è ancora su questo iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando resta %lld minuto o meno, scarica l’elemento successivo se non è ancora su questo iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restano %lld minuti o meno, scarica l’elemento successivo se non è ancora su questo iPhone."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "残り%lld分以下になると、次の項目がこの iPhone にまだなければダウンロードします。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld분 이하로 남으면 다음 항목이 이 iPhone에 아직 없는 경우 다운로드합니다."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Wanneer er %lld minuut of minder over is, downloadt het volgende onderdeel als het nog niet op deze iPhone staat."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Wanneer er %lld minuten of minder over zijn, downloadt het volgende onderdeel als het nog niet op deze iPhone staat."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Gdy zostały %lld minuty lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym urządzeniu iPhone."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Gdy zostało %lld minut lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym urządzeniu iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Gdy została %lld minuta lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym urządzeniu iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Gdy zostało %lld minuty lub mniej, pobiera następną pozycję, jeśli nie ma jej jeszcze na tym urządzeniu iPhone."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restarem %lld de minutos ou menos, baixa o próximo item se ele ainda não estiver neste iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restar %lld minuto ou menos, baixa o próximo item se ele ainda não estiver neste iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Quando restarem %lld minutos ou menos, baixa o próximo item se ele ainda não estiver neste iPhone."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Когда остаётся %lld минуты или меньше, загружает следующий элемент, если его ещё нет на этом iPhone."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Когда остаётся %lld минут или меньше, загружает следующий элемент, если его ещё нет на этом iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Когда остаётся %lld минута или меньше, загружает следующий элемент, если его ещё нет на этом iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Когда остаётся %lld минуты или меньше, загружает следующий элемент, если его ещё нет на этом iPhone."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "När %lld minut eller mindre återstår hämtas nästa objekt om det inte finns på den här iPhone än."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "När %lld minuter eller mindre återstår hämtas nästa objekt om det inte finns på den här iPhone än."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "เมื่อเหลือ %lld นาทีหรือน้อยกว่า จะดาวน์โหลดรายการถัดไปหากยังไม่อยู่ใน iPhone เครื่องนี้"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld dakika veya daha az kaldığında, sonraki öğe bu iPhone'da yoksa indirir."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld dakika veya daha az kaldığında, sonraki öğe bu iPhone'da yoksa indirir."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Коли залишається %lld хвилини або менше, завантажує наступний елемент, якщо його ще немає на цьому iPhone."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Коли залишається %lld хвилин або менше, завантажує наступний елемент, якщо його ще немає на цьому iPhone."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Коли залишається %lld хвилина або менше, завантажує наступний елемент, якщо його ще немає на цьому iPhone."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Коли залишається %lld хвилини або менше, завантажує наступний елемент, якщо його ще немає на цьому iPhone."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "جب %lld منٹ یا کم باقی ہو تو اگلا آئٹم ڈاؤن لوڈ کرتا ہے، اگر وہ ابھی اس iPhone پر نہیں ہے۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "جب %lld منٹ یا کم باقی ہوں تو اگلا آئٹم ڈاؤن لوڈ کرتا ہے، اگر وہ ابھی اس iPhone پر نہیں ہے۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Khi còn %lld phút hoặc ít hơn, tải về mục tiếp theo nếu chưa có trên iPhone này."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "剩余 %lld 分钟或更短时间时，若下一个项目尚不在这部 iPhone 上，则下载它。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "剩下 %lld 分鐘或更少時，若下一個項目尚未在這部 iPhone 上，就下載它。"
                 }
               }
             }
