@@ -193,6 +193,7 @@ struct SyncCenterEnvironment {
     private struct BackupCandidate: Sendable {
         var bookID: UUID
         var package: URL
+        var source: String
         /// The package's size in bytes, scanned once for the run.
         var bytes: Int64
         /// The manifest the registers name for the book already, or nil for a book never backed up.
@@ -974,7 +975,7 @@ struct SyncCenterEnvironment {
                             await self.noteBackupDone(next.bookID)
                             continue
                         }
-                        let result = try backup.back(up: next.package, bookID: next.bookID, budget: held == 0 ? .max : budget - held)
+                        let result = try backup.back(up: next.package, bookID: next.bookID, source: next.source, budget: held == 0 ? .max : budget - held)
                         // None of the book's traveling files differs after all (a file was only touched): the
                         // registers name this version already, and nothing is recorded.
                         if result.manifestName == next.recorded {
@@ -1037,6 +1038,7 @@ struct SyncCenterEnvironment {
     private struct BackupRow: Sendable {
         var bookID: UUID
         var package: URL
+        var source: String
         var isPackage: Bool
         var isText: Bool
         var format: BookFormat
@@ -1077,7 +1079,7 @@ struct SyncCenterEnvironment {
             if recorded != nil, host.isBookBusyForSync(book.id) { return nil }
             let package = host.syncPackage(of: book)
             return BackupRow(
-                bookID: book.id, package: package.url, isPackage: package.isPackage, isText: !book.format.isAudio, format: book.format,
+                bookID: book.id, package: package.url, source: book.bookFileURL.lastPathComponent, isPackage: package.isPackage, isText: !book.format.isAudio, format: book.format,
                 dateAdded: book.dateAdded, md5Hash: book.md5Hash, totalWordCount: book.totalWordCount, audioDuration: book.audioDuration,
                 recorded: recorded, held: held[book.id]?.manifest
             )
@@ -1090,7 +1092,7 @@ struct SyncCenterEnvironment {
                 // Whether a first copy's package names this store's version of the book already.
                 var tracked = false
                 if let recorded = row.recorded {
-                    switch StoreBackup.look(at: row.package, bookID: row.bookID, storeID: storeID, recorded: recorded, held: row.held) {
+                    switch StoreBackup.look(at: row.package, bookID: row.bookID, storeID: storeID, recorded: recorded, held: row.held, source: row.source) {
                     case .unchanged:
                         continue
                     case .holdsAnotherVersion:
@@ -1103,7 +1105,7 @@ struct SyncCenterEnvironment {
                     guard !StoreFetch.isMissingFiles(row.package) else { continue }
                     tracked = StoreFetch.pointer(in: row.package).map { $0.storeID == storeID && $0.bookID == row.bookID } ?? false
                 }
-                found.append((row, StoreBackup.bytes(of: row.package), tracked))
+                found.append((row, StoreBackup.bytes(of: row.package, source: row.source), tracked))
             }
             return (found, otherVersions)
         }.value
@@ -1115,7 +1117,7 @@ struct SyncCenterEnvironment {
         let byID = Dictionary(found.map { ($0.0.bookID, $0) }, uniquingKeysWith: { first, _ in first })
         let candidates = ordered.compactMap { candidate -> BackupCandidate? in
             guard let (row, bytes, tracked) = byID[candidate.bookID] else { return nil }
-            return BackupCandidate(bookID: row.bookID, package: row.package, bytes: bytes, recorded: row.recorded, tracked: tracked) { manifest in
+            return BackupCandidate(bookID: row.bookID, package: row.package, source: row.source, bytes: bytes, recorded: row.recorded, tracked: tracked) { manifest in
                 SyncContent(
                     manifest: manifest, format: row.format, dateAdded: row.dateAdded, md5Hash: row.md5Hash,
                     totalWordCount: row.totalWordCount, audioDuration: row.audioDuration

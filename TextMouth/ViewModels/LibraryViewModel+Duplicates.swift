@@ -720,7 +720,7 @@ extension LibraryViewModel {
         /// a later save and the earlier text its rollback just kept.
         func givingUpCopy(_ outcome: OperationOutcome) -> OperationOutcome {
             guard let names = try? FeedItemPackage.listedEntryNames(of: copy.tmbDirectory),
-                  !names.contains(where: PackageFileNames.isKeptCopy) else { return outcome }
+                  !names.contains(where: { PackageFileNames.isKeptCopy($0, source: copy.bookFileURL.lastPathComponent) }) else { return outcome }
             try? FileImportService.deleteBookPackage(copy)
             return outcome
         }
