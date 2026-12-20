@@ -63,13 +63,13 @@ final class PhoneFeedRowsTests: XCTestCase {
     /// did not). A feed with no download has nothing to keep, and says none.
     func testDeleteFeedsQuestionNamesMoveToLibraryWhichThePhoneOffers() {
         let message = FeedWording.deleteFeedMessage(
-            downloads: 2, kept: 0, keptParts: [], noun: .episode, folderPath: "Podcasts/Atlas", mode: .deletePermanently
+            downloads: 2, kept: 0, keptParts: [], noun: .episode, folderPath: "Podcasts/Atlas", mode: .deletePermanently, syncIsOn: false
         )
         let move = FeedWording.title(of: .moveToLibrary, isArticle: false)
         XCTAssertTrue(PhoneFeedRows.offers(.moveToLibrary), "the question names a command the phone's rows lack")
         XCTAssertTrue(message.hasSuffix("To keep an episode, choose \(move) on its row first."), message)
         let nothingToKeep = FeedWording.deleteFeedMessage(
-            downloads: 0, kept: 0, keptParts: [], noun: .episode, folderPath: "Podcasts/Atlas", mode: .deletePermanently
+            downloads: 0, kept: 0, keptParts: [], noun: .episode, folderPath: "Podcasts/Atlas", mode: .deletePermanently, syncIsOn: false
         )
         XCTAssertFalse(nothingToKeep.contains(move), nothingToKeep)
     }

@@ -331,13 +331,12 @@ struct RemovalWording: Equatable {
         ])
     }
 
-    /// What a question that removes books or folders says last while sync
-    /// is on, and nothing while it is off: the removal travels, and the other
-    /// devices delete their copies, wherever the files here go. An iPhone has
-    /// no Trash, so there the copy is gone for good (B108).
+    /// Questions about removing books, folders or feeds end with this warning
+    /// while sync is on. Each device deletes its own copy according to its
+    /// settings, so a copy moved to the Trash here may be lost on an iPhone.
     static func syncSentences(syncIsOn: Bool) -> [String] {
         guard syncIsOn else { return [] }
-        // Translators: Last sentence of a question that removes books or folders, while sync between devices is on. Whatever the listener takes out of the library on this device is deleted on their other devices as well, whichever button of the question they choose.
+        // Translators: Last sentence of a question that removes books, folders or feeds, while sync between devices is on. Whatever the listener removes from this library is deleted on their other devices too.
         return [InterfaceText.line("removal.syncSentences", "Sync is on, so what you remove here is also deleted on your other devices.")]
     }
 
