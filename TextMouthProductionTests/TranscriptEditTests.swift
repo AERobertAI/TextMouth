@@ -176,6 +176,48 @@ final class TranscriptEditTests: XCTestCase {
         }
     }
 
+    /// The record goes away after transcript.json was written. A save from
+    /// another editor in that gap must survive the failed commit (B124).
+    func testRefusedTranscriptEditKeepsALaterSave() async throws {
+        let world = try makeIntegrationWorld("Transcript rollback")
+        let book = try world.makeSilentAudioBook(title: "Pier Accounts", trackDurations: [3, 2])
+        let transcript = try TranscriptFixtures.transcript(of: book, sentences: TranscriptionUIScripts.twoTracks)
+        try TranscriptStore.install(transcript, for: book)
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
+        let url = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
+        let before = try Data(contentsOf: url)
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let edited = replacing("The ferry bell", with: "The brass bell", in: try String(contentsOf: cache, encoding: .utf8))
+        try edited.write(to: cache, atomically: true, encoding: .utf8)
+        let chapters = MarkdownCacheService.parseMultiChapterMarkdown(edited, bookTitle: book.title, bookAuthor: book.author).chapters
+        let fingerprint = try XCTUnwrap(FileFingerprint(of: cache, hasher: .md5))
+        let record = TextMouthPaths.bookInfoPath(in: book.tmbDirectory)
+        let later = before + Data("\n".utf8)
+        let access = MaintenanceFileAccess(isDataless: { file in
+            guard file == record, (try? Data(contentsOf: url)) != before else { return false }
+            try? later.write(to: url, options: .atomic)
+            return true
+        })
+        let announcements = AnnouncementCapture()
+        defer { announcements.stop() }
+        do {
+            let previous = LibraryPersistenceService._useRecordAccessForTesting(access)
+            defer { LibraryPersistenceService._useRecordAccessForTesting(previous) }
+            XCTAssertNil(try TranscriptStore.takeEdit(chapters, markdown: edited, cache: fingerprint, of: book))
+        }
+
+        XCTAssertEqual(try Data(contentsOf: url), later)
+        let copies = LibraryIndexQuarantine.existingCopies(of: url, marker: TextMouthPaths.keptTextCopyMarker)
+        let copy = try XCTUnwrap(copies.first)
+        XCTAssertEqual(try Data(contentsOf: copy), before)
+        XCTAssertFalse(PackageFileNames.isPackageContentName(copy.lastPathComponent))
+        XCTAssertTrue(StoreBackup.isLeftOut(copy.lastPathComponent))
+        let heard = await eventuallyHolds {
+            announcements.messages.contains(SentenceWording.labelled(book.title, BookTextEditWording.earlierTextKept(copy)))
+        }
+        XCTAssertTrue(heard)
+    }
+
     /// Edit Text opens a transcribed audiobook's text, and a save there is
     /// taken into transcript.json: the reader shows the edit as the book
     /// plays on, content.md stays as the user saved it, the record's layer

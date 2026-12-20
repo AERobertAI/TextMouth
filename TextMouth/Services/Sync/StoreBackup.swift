@@ -93,6 +93,7 @@ struct StoreBackup: Sendable {
         return relativePath == TextMouthPaths.pictureDescriptionsBeforeDescribingFileName
             || relativePath.hasPrefix(TextMouthPaths.pictureDescriptionsFileName + unusable)
             || relativePath.hasPrefix(TextMouthPaths.transcriptFileName + unusable)
+            || relativePath.hasPrefix(TextMouthPaths.transcriptFileName + TextMouthPaths.keptTextCopyMarker)
             || relativePath.hasPrefix(history + unusable)
     }
 
