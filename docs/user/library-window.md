@@ -15,9 +15,9 @@ Part of [TextMouth's documentation](../../README.md).
   After the [folder's facts](#the-folder-settings-sheet), choose a row under When a book ends and set the Skip finished books switch.
   Each change takes effect at once.
   Only the Mac offers Open the next book in.
-- For a feed's folder, the button says "Feed settings for …" and the row action is Feed Settings.
-  Both open [Feed Info](feeds-on-iphone.md#feed-info-and-show-description).
+- For a feed's folder, the button says "Feed settings for …" and the row action is Feed Settings; both open [Feed Info](feeds-on-iphone.md#feed-info-and-show-description).
 - If you opened either sheet from the bottom bar, Done can leave VoiceOver on Back (B104).
+- To move by the books or the folders shown, turn VoiceOver's rotor to Books or Folders and swipe up or down.
 - To get a removed book back, choose Recover in [Recently Deleted](settings-storage.md#recently-deleted-on-the-iphone).
 - Before you delete a book, [check what happens on your Mac](syncing-on-iphone.md#saving-space-on-the-iphone).
 - At the top right of a Library screen, after the title, are Search Library, Edit, and Go Forward.

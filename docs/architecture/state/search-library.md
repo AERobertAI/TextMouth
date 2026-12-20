@@ -32,7 +32,7 @@ The Search Library window (libsearch): the one window that searches the text of 
   - Regular Expression, Search in and Include feeds,
   - Close (Escape),
   - a progress bar and Stop (Command-Period) while a search runs,
-  - and the results, a List labelled "Results" with the Books and Matches rotors (LibrarySearchRotors),
+  - and the results, a List labelled "Results" with the Books and Matches rotors (LibrarySearchRotors, beside ListRotor, which the other lists of both apps share and whose entries are made only when someone turns to it),
     - each book's heading a header
     - and each row one element whose label is the context, then where, then "in TITLE" (LibrarySearchWording.matchLabel(context:location:bookTitle:)), its default action opening the match.
 

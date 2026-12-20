@@ -70,6 +70,10 @@ It is the main area of the screen, about twelve lines by default (see Settings f
   Each says the book's summary and opens nothing.
   With VoiceOver on, it speaks behind VoiceOver's own speech while the book goes on playing; with VoiceOver off, it speaks in TextMouth's voice, with the book paused until the summary ends (see Speak Info on the iPhone in [Letter keys and Speak Info](library-typing-and-speak-info.md)).
 - Search in Book has two switches after its status line, Match Case and Use regular expression, both off until you turn them on; each change searches again.
+  In a text book, Display after them chooses whether each result says its place as a percentage, a time or, where the book has several pages, a page.
+  It starts at Percentage each time you open the sheet.
+- VoiceOver's rotor lists the headings in Headings, the results in Search in Book and the bookmarks in Bookmarks.
+  Turn it to Heading Levels, Search Results or Bookmarks, then swipe up or down.
   To search every book at once, use Search Library on the Library screen (see [Search Library](search-library.md#on-the-iphone)).
 - In a text book, Go to Spoken Passage follows Export this book and opens no sheet: it takes VoiceOver to the paragraph being spoken (see Show text as, below).
 - [Move to Library…](feeds-on-iphone.md#move-to-library) appears for an episode or article downloaded in its feed.
