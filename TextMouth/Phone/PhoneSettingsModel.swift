@@ -789,6 +789,26 @@ enum PhoneSettingsModel {
     /// The Navigation unit for audiobooks row's choices.
     static var audioNavigationUnitChoices: [PhoneChoice<SkipUnit>] { choices(of: audioNavigationUnits, titled: \.title) }
 
+    /// All three leading article choices in the Mac's order.
+    static var leadingArticleChoices: [PhoneChoice<LeadingArticles>] {
+        choices(of: LeadingArticles.allCases, titled: LeadingArticleWording.name)
+    }
+
+    /// Pictures read includes the option to skip all descriptions.
+    static var pictureReadingChoices: [PhoneChoice<PictureReading>] {
+        choices(of: PictureReading.allCases, titled: PictureWording.title(of:))
+    }
+
+    /// Both storage policies, including the one that hides the days row.
+    static var booksOnDeviceChoices: [PhoneChoice<BooksOnThisDevice>] {
+        choices(of: BooksOnThisDevice.allCases) { choice in
+            switch choice {
+            case .allBooks: SyncWording.booksOnDeviceAll
+            case .openedOrKept: SyncWording.booksOnDeviceOpenedOrKept
+            }
+        }
+    }
+
     /// The Rewind to row's choices, in the Mac's order.
     static var rewindChoices: [PhoneChoice<RewindUnit>] { choices(of: RewindUnit.allCases, titled: \.title) }
 
@@ -952,26 +972,6 @@ struct PhoneConvertedOriginals: Equatable, Sendable {
             }
             return total
         }
-    }
-}
-
-/// The phone has no type-to-select command. Offer the two orders the
-/// listener can hear and keep a Mac typing-only choice until order changes.
-extension SettingsViewModel {
-    var ignoresArticlesWhenSorting: Bool {
-        get { leadingArticles.sortsWithoutArticles }
-        set {
-            guard newValue != ignoresArticlesWhenSorting else { return }
-            leadingArticles = newValue ? .ignoredWhenTypingAndSorting : .partOfTitle
-        }
-    }
-}
-
-extension PhoneSettingsWording {
-    /// The title switch describes only what the phone can do.
-    static var ignoreArticles: String {
-        // Translators: iPhone Titles switch. Skip words such as The at the start of a book title when putting titles in order.
-        InterfaceText.line("phoneSettings.ignoreArticles", "Ignore leading articles when sorting")
     }
 }
 

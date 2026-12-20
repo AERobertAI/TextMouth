@@ -447,31 +447,56 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
 }
 
 extension PhoneSettingsDefaultsTests {
-    /// Only sorting applies on iPhone. All three stored choices round-trip.
+    /// The choices have the Mac's names in its order. Exercise the file
+    /// format and change the preference before reading each choice back.
     func testTitlesSectionFollowsTheDevicesOwnArticleChoice() throws {
         XCTAssertTrue(PhoneSettingsSection.allCases.contains(.titles))
         XCTAssertEqual(PhoneSettingsSection.titles.title, "Titles")
-        let folder = try makeSandboxDirectory("PhoneTitles")
-        let service = ConfigService(fileURL: folder.appendingPathComponent("config.json"))
+        let file = try makeSandboxDirectory("PhoneTitles").appendingPathComponent("config.json")
+        let service = ConfigService(fileURL: file)
         addTeardownBlock { service._dropScheduledSaveForTesting() }
         let settings = SettingsViewModel(
             notificationCenter: NotificationCenter(), initializeServices: false,
             userDefaults: makeSandboxedPreferences("PhoneTitles"), configService: service
         )
         XCTAssertEqual(settings.leadingArticles, .partOfTitle)
-        XCTAssertEqual(PhoneSettingsWording.ignoreArticles, "Ignore leading articles when sorting")
-        settings.ignoresArticlesWhenSorting = true
-        var local = ConfigService.AppConfig()
-        settings.writePreferences(into: &local)
-        XCTAssertEqual(local.leadingArticles, "ignoredWhenTypingAndSorting")
-        local.leadingArticles = "ignoredWhenTyping"
-        settings.applyConfigChanges(local)
-        XCTAssertFalse(settings.ignoresArticlesWhenSorting)
-        settings.ignoresArticlesWhenSorting = false
-        XCTAssertEqual(settings.leadingArticles, .ignoredWhenTyping)
-        settings.ignoresArticlesWhenSorting = true
-        settings.ignoresArticlesWhenSorting = false
-        XCTAssertEqual(settings.leadingArticles, .partOfTitle)
+        let choices = PhoneSettingsModel.leadingArticleChoices
+        XCTAssertEqual(choices.map(\.id), [.partOfTitle, .ignoredWhenTyping, .ignoredWhenTypingAndSorting])
+        XCTAssertEqual(choices.map(\.label), ["Part of the Title", "Ignored When Typing", "Ignored When Typing and Sorting"])
+
+        for choice in choices {
+            settings.leadingArticles = choice.id
+            var config = ConfigService.AppConfig()
+            settings.writePreferences(into: &config)
+            try ConfigService.fileData(for: config).write(to: file)
+            let stored = try ConfigService.decode(Data(contentsOf: file))
+            XCTAssertEqual(stored.leadingArticles, choice.id.rawValue)
+            settings.leadingArticles = choice.id == .partOfTitle ? .ignoredWhenTyping : .partOfTitle
+            settings.applyConfigChanges(stored)
+            XCTAssertEqual(settings.leadingArticles, choice.id)
+        }
+    }
+
+    /// Each spoken value must open the corresponding choice, in the same
+    /// order as on the Mac, including the two different ways to omit pictures.
+    func testPictureAndStorageChoiceNamesMatchTheirValues() {
+        let pictures = PhoneSettingsModel.pictureReadingChoices
+        XCTAssertEqual(pictures.map(\.id), [.all, .authorOnly, .none])
+        XCTAssertEqual(pictures.map(\.label), ["Descriptions, including the computer's", "Author's descriptions only", "Not at all"])
+        let books = PhoneSettingsModel.booksOnDeviceChoices
+        XCTAssertEqual(books.map(\.id), [.allBooks, .openedOrKept])
+        XCTAssertEqual(books.map(\.label), ["All books", "Books you open or keep"])
+    }
+
+    /// A renamed preset can share another's title without selecting its chain.
+    func testFilterChoicesKeepPresetIdentityAndOrder() {
+        let first = PremadeFilterPreset.clearerVoice.preset
+        var second = PremadeFilterPreset.removeRumble.preset
+        second.name = first.name
+        let choices = AudioEditorFilterSheet.presetChoices([first, second])
+        XCTAssertEqual(choices.map(\.id), [first.id, second.id])
+        XCTAssertEqual(choices.map(\.label), ["Clearer Voice", "Clearer Voice"])
+        XCTAssertTrue(AudioEditorFilterSheet.presetChoices([]).isEmpty)
     }
 }
 

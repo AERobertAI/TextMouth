@@ -36,3 +36,4 @@ phoneImport.onlyOnTheMacNote
 phoneImport.convertedAudioRefusal
 phoneImport.wordSixOrNinetyFiveRefusal
 audioEditingSettings.cleanup
+phoneSettings.ignoreArticles

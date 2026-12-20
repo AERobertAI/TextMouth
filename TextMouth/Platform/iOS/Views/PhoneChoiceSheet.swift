@@ -7,6 +7,43 @@ extension EnvironmentValues {
     @Entry var systemFocusOnArrival = false
 }
 
+/// A choice with its own presenter, so a form only needs the row that was
+/// pressed to be on screen. The button and sheet use the same words even
+/// when a preset has been renamed or two presets share a name.
+struct PhoneChoiceRow<ID: Hashable>: View {
+    let title: String
+    var hint: String = ""
+    let choices: [PhoneChoice<ID>]
+    let selected: ID?
+    let onChoose: (ID) -> Void
+
+    @State private var isChoosing = false
+    private enum Focus { case button }
+    @AccessibilityFocusState private var focus: Focus?
+
+    /// Let iOS choose where to start. Choosing, cancelling and swiping the
+    /// sheet away all return to this button after its value has updated.
+    var body: some View {
+        let value = choices.first { $0.id == selected }?.label ?? ""
+        Button {
+            isChoosing = true
+        } label: {
+            PhoneValueRow(name: title, value: value)
+        }
+        .accessibilityLabel(title)
+        .accessibilityValue(value)
+        .accessibilityHint(hint)
+        .accessibilityFocused($focus, equals: .button)
+        .sheet(isPresented: $isChoosing, onDismiss: {
+            PhoneListFocus.focus(.button, state: $focus)
+        }) {
+            PhoneChoiceSheet(title: title, choices: choices, selected: selected, onChoose: onChoose)
+                .environment(\.systemFocusOnArrival, true)
+                .accessibilityAction(.escape) { isChoosing = false }
+        }
+    }
+}
+
 /// The phone's way to pick from a list of choices: a sheet with one row for
 /// each, the current one marked selected, where choosing closes the sheet.
 ///

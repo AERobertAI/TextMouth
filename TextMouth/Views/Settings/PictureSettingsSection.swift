@@ -1,11 +1,11 @@
 import SwiftUI
 
 /// The Pictures settings' controls, the same on the Mac and the iPhone: the
-/// Pictures read pop-up (`PictureReading`), the Description instructions
+/// Pictures read choice (`PictureReading`), the Description instructions
 /// field with how much of its room is used and its Reset to Default button
 /// (`PictureInstructions`), and a note on when the instructions are used.
 ///
-/// VoiceOver reads the pop-up by its label, its choice, and its hint; the
+/// VoiceOver reads the choice by its label, its choice, and its hint; the
 /// field by its label and hint; the count and the note as text where they
 /// stand, so a braille display shows them and a listener with hints turned
 /// off still hears what the field is for. Nothing is told by sight alone.
@@ -28,6 +28,14 @@ struct PictureSettingsRows: View {
     private typealias Wording = PictureWording
 
     var body: some View {
+        #if os(iOS)
+        PhoneChoiceRow(
+            title: Wording.readingLabel,
+            hint: Wording.readingHint,
+            choices: PhoneSettingsModel.pictureReadingChoices,
+            selected: settings.pictureReading
+        ) { settings.pictureReading = $0 }
+        #else
         Picker(Wording.readingLabel, selection: Binding(
             get: { settings.pictureReading },
             set: { settings.pictureReading = $0 }
@@ -38,6 +46,7 @@ struct PictureSettingsRows: View {
         }
         .accessibilityLabel(Wording.readingLabel)
         .accessibilityHint(Wording.readingHint)
+        #endif
 
         TextField(Wording.instructionsLabel, text: $draft, axis: .vertical)
             .lineLimit(2...5)
