@@ -141,7 +141,6 @@ struct BookmarkPanelView: View {
                 guard let target = focusRequest.target else { return }
                 try? await Task.sleep(for: Self.keyboardFocusDelay)
                 guard !Task.isCancelled, mode == .list else { return }
-                focusedControl = target
                 scroll(list, toShow: target)
             }
             // Keep the row with keyboard focus in view as the user moves it.
@@ -185,7 +184,8 @@ struct BookmarkPanelView: View {
                 .focused($focusedControl, equals: .addButton)
                 .modifier(RequestedVoiceOverFocus(
                     isTarget: focusRequest.target == .addButton,
-                    request: focusRequest
+                    request: focusRequest,
+                    takesKeyboard: { if mode == .list { focusedControl = .addButton } }
                 ))
 
                 Button(Self.doneTitle) { dismiss() }
@@ -272,7 +272,8 @@ struct BookmarkPanelView: View {
             .voiceOverActions(commandActions(for: bookmark))
             .modifier(RequestedVoiceOverFocus(
                 isTarget: focusRequest.target == .bookmark(bookmark.id),
-                request: focusRequest
+                request: focusRequest,
+                takesKeyboard: { if mode == .list { focusedControl = .bookmark(bookmark.id) } }
             ))
 
             ForEach(BookmarkCommand.rowButtons, id: \.self) { command in
@@ -863,10 +864,12 @@ private struct RequestedVoiceOverFocus: ViewModifier {
     let isTarget: Bool
     /// The panel's latest request.
     let request: BookmarkPanelFocusRequest
+    /// Gives the control the keyboard.
+    let takesKeyboard: @MainActor () -> Void
 
     func body(content: Content) -> some View {
         content
-            .modifier(InitialVoiceOverFocusModifier(isTarget: isTarget))
+            .modifier(InitialVoiceOverFocusModifier(isTarget: isTarget, takesKeyboard: takesKeyboard))
             .id(isTarget ? request.serial : 0)
     }
 }

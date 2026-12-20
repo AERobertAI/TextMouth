@@ -477,12 +477,20 @@ struct InitialVoiceOverFocusModifier: ViewModifier {
     var returnsVoiceOverOnClose = false
     /// Whether the Mac asks through SwiftUI's focus state, so that its window remembers the control; unused on the iPhone.
     var windowRemembers = false
+    /// Gives the control the keyboard. The Mac waits until VoiceOver has arrived; the iPhone gives it 0.15 seconds after
+    /// the control appears, after the sheet's own animation, as the shared views always did.
+    var takesKeyboard: (@MainActor () -> Void)?
 
     /// Sets `voiceOverFocusID` on the target; any other element is unchanged.
     @ViewBuilder
     func body(content: Content) -> some View {
         if isTarget {
-            content.accessibilityIdentifier(voiceOverFocusID)
+            content
+                .accessibilityIdentifier(voiceOverFocusID)
+                .onAppear {
+                    guard let takesKeyboard else { return }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { takesKeyboard() }
+                }
         } else {
             content
         }

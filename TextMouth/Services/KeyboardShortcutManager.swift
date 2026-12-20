@@ -656,6 +656,9 @@ final class KeyboardShortcutManager: ObservableObject {
         // below; AppKit raises an exception for them on any other event.
         // While the Shortcuts tab records a key, every press is its.
         guard event.type == .keyDown, !isRecordingShortcut else { return false }
+        // A sheet's field that waits for VoiceOver to arrive before it takes the keyboard takes it with this key, so
+        // that the key is typing in it, not a shortcut of the window beneath (B104).
+        let firstResponder = VoiceOverLanding.shared.keyComes(in: keyWindow) ? keyWindow?.firstResponder : firstResponder
         let stroke = KeyBinding.from(event: event)
         // While Try a Double Press runs, the presses it measures are its.
         if let trial {

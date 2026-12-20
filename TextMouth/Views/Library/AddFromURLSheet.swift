@@ -265,7 +265,7 @@ struct AddFromURLSheet: View {
                 .disabled(model.isWorking)
                 .accessibilityLabel(AddFromURLWording.addressLabel)
                 .accessibilityHint(AddFromURLWording.addressHelp)
-                .modifier(InitialVoiceOverFocusModifier(isTarget: true))
+                .modifier(InitialVoiceOverFocusModifier(isTarget: true, takesKeyboard: { addressFocused = true }))
             Text(AddFromURLWording.addressHelp)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -301,12 +301,6 @@ struct AddFromURLSheet: View {
         .frame(width: 480)
         .navigationTitle(AddFromURLWording.sheetTitle)
         .modifier(AddFromURLSheetBehaviour(model: model, onAdded: onAdded))
-        .onAppear {
-            // After the sheet's own animation, as the Add Feed sheet does.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                addressFocused = true
-            }
-        }
     }
 }
 

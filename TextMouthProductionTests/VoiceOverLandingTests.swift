@@ -206,7 +206,8 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertFalse(covered())
     }
 
-    /// With VoiceOver off nothing is asked, and a marked control that is a view still takes the keyboard.
+    /// With VoiceOver off nothing is asked, and a marked control that is a view still takes the keyboard, 0.15 seconds
+    /// after it came.
     func testWithoutVoiceOverOnlyTheKeyboardMoves() {
         VoiceOverLanding.voiceOverRuns = { false }
         let place = Place()
@@ -214,6 +215,7 @@ final class VoiceOverLandingTests: XCTestCase {
         VoiceOverLanding.shared.markedElementAppeared(in: place.window)
         VoiceOverLanding.shared.voiceOverLanded(on: place.other)
         XCTAssertEqual(moves, [], "VoiceOver was asked though it is off")
+        letTheMainQueueRun(for: 0.3)
         XCTAssertTrue(place.window.firstResponder === place.marked, "The marked view did not take the keyboard")
     }
 
@@ -303,16 +305,113 @@ final class VoiceOverLandingTests: XCTestCase {
             XCTAssertEqual(field.accessibilityIdentifier(), "", "The field answers for its cell now, so this test shows nothing")
 
             VoiceOverLanding.shared.markedElementAppeared(in: place.window)
-            let editor = try XCTUnwrap(field.currentEditor(), "The field did not take the keyboard")
-            let caret = NSRange(location: 2, length: 0)
-            editor.selectedRange = caret
-            VoiceOverLanding.shared.markedElementAppeared(in: place.window)
-            XCTAssertEqual(field.currentEditor()?.selectedRange, caret, "The field took the keyboard again, and selected its text")
             if landsOnTheField { VoiceOverLanding.shared.voiceOverLanded(on: cell) }
             VoiceOverLanding.shared.voiceOverLanded(on: place.other)
             XCTAssertEqual(moves, landsOnTheField ? [] : [field], "The landing on the field: \(landsOnTheField)")
             moves = []
         }
+    }
+
+    /// A field that has the keyboard keeps it when it is given the keyboard again, since taking it again would select
+    /// what was typed. A key pressed as the sheet opens gives the field the keyboard (`listenerActed(in:)`).
+    func testAFieldThatHasTheKeyboardKeepsIt() throws {
+        let place = Place(marksControl: false)
+        defer { place.window.close() }
+        let field = NSTextField(string: "quorum")
+        try XCTUnwrap(field.cell).setAccessibilityIdentifier(voiceOverFocusID)
+        place.window.contentView?.addSubview(field)
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window)
+        VoiceOverLanding.shared.listenerActed(in: place.window)
+        let editor = try XCTUnwrap(field.currentEditor(), "The field did not take the keyboard")
+        let caret = NSRange(location: 2, length: 0)
+        editor.selectedRange = caret
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window)
+        VoiceOverLanding.shared.listenerActed(in: place.window)
+        XCTAssertEqual(field.currentEditor()?.selectedRange, caret, "The field took the keyboard again, and selected its text")
+    }
+
+    /// VoiceOver drops what it was about to say when the keyboard moves to the control while VoiceOver is still arriving
+    /// (B104's focus bench, December 20): a control that takes the keyboard gets it only once VoiceOver is on it.
+    func testTheKeyboardWaitsUntilVoiceOverIsOnTheControl() {
+        let place = Place()
+        defer { place.window.close() }
+        var taken = 0
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window, takesKeyboard: { taken += 1 })
+        VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+        XCTAssertEqual(moves, [place.marked], "VoiceOver landed elsewhere and was not asked for the control")
+        letTheMainQueueRun(for: 0.3)
+        XCTAssertEqual(taken, 0, "The keyboard moved while VoiceOver was on its way")
+
+        VoiceOverLanding.shared.voiceOverLanded(on: place.marked)
+        XCTAssertEqual(taken, 0, "The keyboard moved in the same moment as VoiceOver")
+        letTheMainQueueRun(for: VoiceOverLanding.keyboardDelay + 0.1)
+        XCTAssertEqual(taken, 1, "The keyboard did not follow VoiceOver to the control")
+    }
+
+    /// A key pressed before VoiceOver has come gives a marked field the keyboard first, so that what is typed goes into it.
+    func testAKeyBeforeVoiceOverArrivesGivesTheFieldTheKeyboardAtOnce() throws {
+        let place = Place(marksControl: false)
+        defer { place.window.close() }
+        let field = NSTextField(string: "")
+        try XCTUnwrap(field.cell).setAccessibilityIdentifier(voiceOverFocusID)
+        place.window.contentView?.addSubview(field)
+        var taken = 0
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window, takesKeyboard: { taken += 1 })
+        XCTAssertNil(field.currentEditor(), "The field took the keyboard before VoiceOver came")
+
+        VoiceOverLanding.shared.listenerActed(in: place.window)
+        XCTAssertNotNil(field.currentEditor(), "The key went elsewhere than the field")
+        XCTAssertEqual(taken, 1)
+        letTheMainQueueRun(for: 0.3)
+        XCTAssertEqual(taken, 1, "The keyboard was given twice")
+    }
+
+    /// A listener who moves VoiceOver on before the keyboard came keeps both where they are: the keyboard's move would
+    /// take VoiceOver back.
+    func testAListenerWhoMovesOnIsNotTakenBackByTheKeyboard() {
+        let place = Place()
+        defer { place.window.close() }
+        var taken = 0
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window, takesKeyboard: { taken += 1 })
+        VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+        VoiceOverLanding.shared.voiceOverLanded(on: place.another)
+        letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.3)
+        XCTAssertEqual(taken, 0, "The keyboard took the listener back")
+        XCTAssertEqual(moves, [place.marked], "The listener moved on and was sent back")
+    }
+
+    /// With VoiceOver off the keyboard comes as it always did, 0.15 seconds after the control.
+    func testWithoutVoiceOverTheKeyboardComesAsBefore() {
+        VoiceOverLanding.voiceOverRuns = { false }
+        let place = Place()
+        defer { place.window.close() }
+        var taken = 0
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window, takesKeyboard: { taken += 1 })
+        XCTAssertEqual(taken, 0)
+        letTheMainQueueRun(for: 0.3)
+        XCTAssertEqual(taken, 1, "Without VoiceOver the keyboard never came")
+        XCTAssertEqual(moves, [])
+    }
+
+    /// A key that comes before the marked control has the keyboard gives it the keyboard, once; with nothing waiting a
+    /// key gives nothing.
+    func testAKeyThatComesFirstGivesTheWaitingControlTheKeyboard() throws {
+        let place = Place(marksControl: false)
+        defer { place.window.close() }
+        let field = NSTextField(string: "")
+        try XCTUnwrap(field.cell).setAccessibilityIdentifier(voiceOverFocusID)
+        place.window.contentView?.addSubview(field)
+        XCTAssertFalse(VoiceOverLanding.shared.keyComes(in: place.window), "A key gave the keyboard with nothing waiting")
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window)
+        XCTAssertTrue(VoiceOverLanding.shared.keyComes(in: place.window))
+        XCTAssertNotNil(field.currentEditor(), "The key went elsewhere than the field")
+        XCTAssertFalse(VoiceOverLanding.shared.keyComes(in: place.window), "The keyboard was given twice")
+        XCTAssertFalse(VoiceOverLanding.shared.keyComes(in: nil))
+    }
+
+    /// Lets what the main queue has been given for the next `seconds` run.
+    private func letTheMainQueueRun(for seconds: TimeInterval) {
+        RunLoop.main.run(until: Date().addingTimeInterval(seconds))
     }
 
     /// Each coming of a marked control is counted, with VoiceOver on or off, and a window with no marked control has

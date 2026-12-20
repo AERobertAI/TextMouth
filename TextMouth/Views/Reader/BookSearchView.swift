@@ -408,7 +408,7 @@ struct BookSearchView: View {
                     .focused($isSearchFieldFocused)
                     .accessibilityLabel(BookSearchWording.fieldLabel)
                     .accessibilityHint(isTimed ? BookSearchWording.transcriptFieldHint : BookSearchWording.fieldHint)
-                    .modifier(InitialVoiceOverFocusModifier(isTarget: true))
+                    .modifier(InitialVoiceOverFocusModifier(isTarget: true, takesKeyboard: { isSearchFieldFocused = true }))
 
                 // Plain text right after the field, which VoiceOver reads in
                 // place. Each completed search also announces it, so the
@@ -494,11 +494,6 @@ struct BookSearchView: View {
         }
         .frame(width: 500, height: 450)
         .navigationTitle(BookSearchWording.sheetTitle)
-        .onAppear {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                isSearchFieldFocused = true
-            }
-        }
         // Closing the sheet stops its search, so nothing is announced after
         // it is gone.
         .onDisappear { model.cancelSearch() }

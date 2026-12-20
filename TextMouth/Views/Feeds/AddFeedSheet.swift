@@ -294,12 +294,6 @@ struct AddFeedSheet: View {
                 onSubscribed(feed)
             }
         }
-        .onAppear {
-            // After the sheet's own animation, as the search sheet does.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                addressFocused = true
-            }
-        }
     }
 
     // MARK: Steps
@@ -316,7 +310,7 @@ struct AddFeedSheet: View {
                 .disabled(model.isWorking)
                 .accessibilityLabel(FeedWording.addressLabel)
                 .accessibilityHint(FeedWording.addressHint)
-                .modifier(InitialVoiceOverFocusModifier(isTarget: true))
+                .modifier(InitialVoiceOverFocusModifier(isTarget: true, takesKeyboard: { addressFocused = true }))
             Text(FeedWording.addressHelp)
                 .font(.caption)
                 .foregroundStyle(.secondary)
