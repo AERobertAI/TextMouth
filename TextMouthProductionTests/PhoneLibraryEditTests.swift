@@ -590,15 +590,15 @@ extension PhoneLibraryEditTests {
         let moved = store.folder(id).appendingPathComponent(book.tmbDirectoryName)
         try FileManager.default.moveItem(at: moved, to: old)
         var reopened = index
-        try store.reconcile(&reopened) { _ in XCTFail("No rename"); return false }
+        XCTAssertNil(try store.reconcile(&reopened))
         XCTAssertEqual(reopened, index)
         XCTAssertTrue(try store.entries().isEmpty)
 
         let next = try store.put(book, folderID: folder.id, retention: .month)
-        try store.reconcile(&reopened) { _ in false }
+        XCTAssertNotNil(try store.reconcile(&reopened))
         XCTAssertTrue(reopened.books.isEmpty)
         reopened = index
-        try store.reconcile(&reopened) { $0.books.isEmpty }
+        try store.reconcile(&reopened)?()
         XCTAssertTrue(reopened.books.isEmpty)
         let entry = try XCTUnwrap(store.entries().first)
         XCTAssertEqual(entry.record?.book, book)
@@ -606,10 +606,10 @@ extension PhoneLibraryEditTests {
         let beforeReturn = reopened
         XCTAssertEqual(try store.recover(next, into: &reopened), book)
         reopened = beforeReturn
-        try store.reconcile(&reopened) { _ in false }
+        XCTAssertNotNil(try store.reconcile(&reopened))
         XCTAssertEqual(reopened.books, [book])
         reopened = beforeReturn
-        try store.reconcile(&reopened) { $0.books == [book] }
+        try store.reconcile(&reopened)?()
         XCTAssertEqual(reopened.books, [book])
         XCTAssertTrue(try store.entries().isEmpty)
         XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: book.filePath)), Data("Edited text".utf8))
@@ -623,7 +623,7 @@ extension PhoneLibraryEditTests {
         let id = try store.put(book, folderID: folder.id, retention: .week)
         try store.commit(id)
         var index = Library(books: [book], folders: [BookFolder(name: folder.name)])
-        try store.reconcile(&index) { _ in true }
+        try store.reconcile(&index)?()
         XCTAssertNil(try store.recover(id, into: &index))
         XCTAssertEqual(index.books, [book])
         XCTAssertEqual(try store.entries().first?.record?.book, book)
@@ -634,13 +634,13 @@ extension PhoneLibraryEditTests {
         try FileManager.default.createDirectory(at: occupied, withIntermediateDirectories: true)
         XCTAssertThrowsError(try store.recover(id, into: &index))
         XCTAssertTrue(index.books.isEmpty)
-        try store.reconcile(&index) { _ in true }
+        try store.reconcile(&index)?()
         XCTAssertTrue(index.books.isEmpty, "The package never left Recently Deleted")
         try FileManager.default.removeItem(at: occupied)
         let restored = try XCTUnwrap(store.recover(id, into: &index))
         XCTAssertEqual(restored.folderPath, "")
         XCTAssertEqual(restored.filePath, occupied.appendingPathComponent("Text/book.txt").path)
-        try store.reconcile(&index) { _ in true }
+        try store.reconcile(&index)?()
         XCTAssertEqual(index.books, [restored])
     }
 
@@ -693,7 +693,7 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(try store.entries().count, 1)
         try Data([0]).write(to: store.folder(id).appendingPathComponent("entry.json"))
         var index = Library()
-        try store.reconcile(&index) { _ in true }
+        try store.reconcile(&index)?()
         XCTAssertThrowsError(try store.erase(id, expiredAt: end))
         let damaged = try XCTUnwrap(store.entries().first)
         XCTAssertNil(damaged.record)
@@ -711,11 +711,11 @@ extension PhoneLibraryEditTests {
         try FileManager.default.moveItem(at: entry.appendingPathComponent("entry.json"),
                                          to: entry.appendingPathComponent("deleting.json"))
         var index = Library()
-        try store.reconcile(&index) { _ in true }
+        try store.reconcile(&index)?()
         XCTAssertNil(try XCTUnwrap(store.entries().first).record)
         XCTAssertThrowsError(try store.recover(id, into: &index))
         try FileManager.default.removeItem(at: entry.appendingPathComponent(book.tmbDirectoryName))
-        try store.reconcile(&index) { _ in true }
+        try store.reconcile(&index)?()
         XCTAssertNil(try XCTUnwrap(store.entries().first).record)
         try store.erase(id)
         XCTAssertTrue(try store.entries().isEmpty)
@@ -871,5 +871,37 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(left.map(\.record?.book.id), [another.id])
         XCTAssertEqual(host.recoverBooks(left), ["Recovered “Maps” in Library."])
         XCTAssertEqual(host.library.books.first?.id, another.id)
+    }
+}
+
+extension PhoneLibraryEditTests {
+    /// Finishing a pending rename must not save the stale index before
+    /// PERF15 has read a different book's newer checkpoint.
+    func testLaunchFinishesRemovalWithoutLosingAnotherBooksCheckpoint() throws {
+        let (store, book, folder) = try removalFixture(current: true)
+        var reading = PhoneLibraryFixture.book("Naples")
+        reading.tmbDirectoryName = "Naples.tmb"
+        let source = reading.tmbDirectory.appendingPathComponent("text.txt")
+        reading.filePath = source.path
+        try FileManager.default.createDirectory(at: reading.tmbDirectory, withIntermediateDirectories: false)
+        try Data("a page of text".utf8).write(to: source)
+        let index = Library(books: [book, reading], folders: [folder])
+        XCTAssertTrue(LibraryPersistenceService.saveAndWait(index))
+        reading.readingPosition = ReadingPosition(chapterIndex: 0, characterOffset: 7)
+        try reading.saveBookInfoThrowing()
+        LibraryPersistenceService.saveReadingCheckpoint(Library(books: [book, reading]), of: reading.id)
+        LibraryPersistenceService._discardPendingIndexSaveForTesting()
+        XCTAssertTrue(LibraryPersistenceService.booksWithCheckpointsAhead().contains(reading.id))
+        _ = try store.put(book, folderID: folder.id, retention: .week)
+
+        let relaunched = PhoneLibraryFixture.model(books: [])
+        relaunched.recentlyDeleted = RecentlyDeletedBooks()
+        relaunched.loadLibraryIndex()
+        XCTAssertNil(relaunched.bookByID(book.id))
+        XCTAssertEqual(relaunched.bookByID(reading.id)?.readingPosition?.characterOffset, 7)
+        XCTAssertEqual(try store.entries().first?.record?.book.id, book.id)
+        guard case .loaded(let saved) = LibraryPersistenceService.load() else { return XCTFail("Missing index") }
+        XCTAssertEqual(saved.books.first?.readingPosition?.characterOffset, 7)
+        XCTAssertEqual(saved.books.count, 1)
     }
 }

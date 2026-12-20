@@ -32,9 +32,22 @@ extension LibraryViewModel {
     /// - Parameter access: How the repair reaches the books' files: `live`
     ///   in the app; tests pass one that pretends files are in the cloud.
     func migrateOldBooksIfNeeded(access: MaintenanceFileAccess = .live) {
+        // Take interrupted phone moves into account before any adoption,
+        // but don't save until repair has taken every newer checkpoint.
+        // An earlier save would clear the journal for unrelated readers.
+        var finish: (() throws -> Void)?
+        if let bin = recentlyDeleted {
+            do { finish = try bin.store.reconcile(&library) }
+            catch { presentAlert(error.localizedDescription) }
+        }
         DatalessFiles.withoutDownloading {
             repairLibrary(access: access)
         }
+        if let finish, indexRecovery == nil, LibraryPersistenceService.saveAndWait(library) {
+            do { try finish() }
+            catch { presentAlert(error.localizedDescription) }
+        }
+        recentlyDeleted?.refresh(sweep: indexRecovery == nil)
     }
 
     /// The work of `migrateOldBooksIfNeeded(access:)`, run with dataless

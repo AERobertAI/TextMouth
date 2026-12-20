@@ -206,7 +206,8 @@ struct RecentlyDeleted {
     /// Before adoption or orphan repair. Cross the rename boundary only
     /// upon *positive* evidence. If saving fails the receipt stays for a
     /// retry. A damaged receipt is neither trusted nor discarded.
-    func reconcile(_ index: inout Library, save: (Library) -> Bool) throws {
+    /// Run the returned cleanup only once the repaired index is durable.
+    func reconcile(_ index: inout Library) throws -> (() throws -> Void)? {
         var removed: [UUID] = []
         var recovered: [UUID] = []
         for id in try ids() {
@@ -237,9 +238,11 @@ struct RecentlyDeleted {
                 recovered.append(id)
             }
         }
-        guard !removed.isEmpty || !recovered.isEmpty, save(index) else { return }
-        for id in removed { try commit(id) }
-        for id in recovered { try finish(id) }
+        guard !removed.isEmpty || !recovered.isEmpty else { return nil }
+        return {
+            for id in removed { try commit(id) }
+            for id in recovered { try finish(id) }
+        }
     }
 
     /// Include the JSON, hidden sync pointer, edits, original files and
