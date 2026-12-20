@@ -75,6 +75,39 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertTrue(PhoneShortcuts.library.contains(.moveToLibrary))
     }
 
+    /// A missed continuation disarms the earlier match. A leading
+    /// article may still continue, and a bare Space needs no index.
+    func testLargeListAndFailedContinuation() {
+        var nav = PhoneTitleNavigation()
+        let french = PhoneRowID.book(UUID())
+        let other = PhoneRowID.book(UUID())
+        var books = (1...1998).map { TypedRow(id: PhoneRowID.book(UUID()), name: "Book \($0)") }
+        books.append(TypedRow(id: french, title: "The Étude", language: nil))
+        books.append(TypedRow(id: other, name: "東京"))
+        var builds = 0
+        // Reuse the list through several separate searches.
+        func type(_ text: String, _ time: Double) -> Bool {
+            nav.type(text, at: time, revision: 1, selection: nil, articles: .ignoredWhenTyping) {
+                builds += 1
+                return books
+            }
+        }
+        XCTAssertFalse(type(" ", 0))
+        XCTAssertEqual(builds, 0)
+        XCTAssertTrue(type("the", 1))
+        XCTAssertFalse(nav.shouldSayNoMatch)
+        XCTAssertTrue(type(" ", 1.2))
+        XCTAssertTrue(type("e", 1.4))
+        XCTAssertEqual(nav.reached, french)
+        XCTAssertTrue(type("x", 1.5))
+        XCTAssertNil(nav.reached)
+        XCTAssertTrue(nav.missed)
+        XCTAssertTrue(nav.shouldSayNoMatch)
+        XCTAssertTrue(type("東", 4))
+        XCTAssertEqual(nav.reached, other)
+        XCTAssertEqual(builds, 1)
+    }
+
     /// Keep the reader's sheets on their own controls and the Library's
     /// selection commands on the row's rotor. Never dispatch through both.
     func testScreensAndControls() {

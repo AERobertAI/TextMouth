@@ -251,6 +251,7 @@ struct PhoneLibraryView: View {
             if case .selection = alert { alert = nil }
         }
         .onReceive(NotificationCenter.default.publisher(for: PlatformApplication.didResignActiveNotification)) { _ in
+            endTyping()
             rows.interruptEditing()
             if case .selection = alert { alert = nil }
         }
@@ -262,9 +263,12 @@ struct PhoneLibraryView: View {
         .accessibilityAction(.escape) { scrubbed() }
         .phoneShortcuts(libraryShortcuts)
         .onDisappear { endTyping() }
+        .onChange(of: sheet != nil || alert != nil) { _, covered in if covered { endTyping() } }
         .onChange(of: searchFieldFocused) { _, typingSearch in if typingSearch { endTyping() } }
         .onChange(of: focus) { _, target in
-            if let typedRow, let target, target != .row(typedRow) { endTyping() }
+            // Scrolling may unmount the old row before the new one exists.
+            if target == nil && pendingFocus != nil { return }
+            if typing.missed || (typedRow != nil && target != typedRow.map(PhoneLibraryFocus.row)) { endTyping() }
         }
         .onChange(of: searchText) { _, text in
             searched(text)
@@ -1049,6 +1053,7 @@ struct PhoneLibraryView: View {
 
     /// Prefer a just-typed row while VoiceOver catches up to the scroll.
     private var keyboardRow: PhoneRowID? {
+        guard !typing.missed else { return nil }
         if let typedRow { return typedRow }
         if case .row(let id) = focus { return id }
         return nil
@@ -1057,6 +1062,7 @@ struct PhoneLibraryView: View {
     /// Cancel any delayed focus before another screen, field or list takes over.
     private func endTyping() {
         pendingFocus?.cancel()
+        pendingFocus = nil
         typing = PhoneTitleNavigation()
         typedRow = nil
     }
@@ -1070,13 +1076,20 @@ struct PhoneLibraryView: View {
                           selection: selection, articles: articles, rows: {
             PhoneTitleNavigation.rows(in: rows.sections, library: library, articles: articles)
         }) else { return false }
-        guard let id = typing.reached else { return true }
         pendingFocus?.cancel()
+        guard let id = typing.reached else {
+            pendingFocus = nil
+            typedRow = nil
+            if typing.shouldSayNoMatch { PhoneAnnouncer.say(PhoneRowWording.noMatches) }
+            return true
+        }
         typedRow = id
         scroller?.scrollTo(PhoneLibraryFocus.row(id))
         pendingFocus = Task { @MainActor in
             try? await Task.sleep(for: .seconds(PhoneListFocus.settleDelay))
-            guard !Task.isCancelled, libraryShortcuts.available(), rows.contains(id), typedRow == id else { return }
+            guard !Task.isCancelled else { return }
+            pendingFocus = nil
+            guard libraryShortcuts.available(), rows.contains(id), typedRow == id else { return }
             focus = .row(id)
         }
         return true

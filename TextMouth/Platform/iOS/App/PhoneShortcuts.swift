@@ -344,6 +344,19 @@ extension PhoneShortcuts {
 struct PhoneTitleNavigation {
     private var search = TitleTypingSearch()
     private var revision: Int?
+    private var articlePolicy: LeadingArticles?
+    /// A failed continuation must never leave a prior row armed for
+    /// Return or Command-Delete while the old VoiceOver focus remains.
+    var missed: Bool { !search.typed.isEmpty && reached == nil }
+
+    /// Do not call a leading article alone a miss while it can continue.
+    var shouldSayNoMatch: Bool {
+        guard missed else { return false }
+        let query = TypedQuery(search.typed)
+        return !list.contains {
+            $0.forms.begins(with: query, showingInverted: articlePolicy?.sortsWithoutArticles == true, articleAloneCounts: true)
+        }
+    }
     private var list: [TypedRow<PhoneRowID>] = []
     private(set) var reached: PhoneRowID?
 
@@ -352,13 +365,16 @@ struct PhoneTitleNavigation {
     @MainActor
     mutating func type(_ characters: String, at time: TimeInterval, revision: Int, selection: PhoneRowID?,
                        articles: LeadingArticles, rows: () -> [TypedRow<PhoneRowID>]) -> Bool {
-        if self.revision != revision {
+        let interval = LibraryTitleTyping.interval
+        // Space without a search is playback. Avoid building every title.
+        if characters == " ", !search.isUnderWay(at: time, interval: interval) { return false }
+        if self.revision != revision || articlePolicy != articles {
+            articlePolicy = articles
             self.revision = revision
             list = rows()
             search = TitleTypingSearch()
             reached = nil
         }
-        let interval = LibraryTitleTyping.interval
         let inverted = articles.sortsWithoutArticles
         if characters == " " {
             guard search.isUnderWay(at: time, interval: interval),
