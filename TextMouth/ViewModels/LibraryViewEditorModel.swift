@@ -267,15 +267,9 @@ final class LibraryViewEditorModel: ObservableObject, Identifiable {
         return setting.normalized
     }
 
-    /// The first problem with the draft, in the order the sheet shows its
-    /// controls, or nil: no name, a name too long or another view's, no
-    /// kind listed, or a Title or Author condition looking for nothing.
-    func firstProblem(in list: LibraryViewDefinitionList) -> String? {
-        // A new view needs room in the list (review of October 31, 2026,
-        // finding 1).
-        if original == nil, !list.canAdd {
-            return LibraryViewsSettingsWording.viewLimit
-        }
+    /// Keep the same explanation on the phone's field after the Save
+    /// alert closes. Correcting the input clears it immediately.
+    func nameProblem(in list: LibraryViewDefinitionList) -> String? {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
             return LibraryViewEditorWording.nameMissing
@@ -286,6 +280,19 @@ final class LibraryViewEditorModel: ObservableObject, Identifiable {
         if list.isNameTaken(trimmed, except: original?.id) {
             return LibraryViewEditorWording.nameTaken(trimmed)
         }
+        return nil
+    }
+
+    /// The first problem with the draft, in the order the sheet shows its
+    /// controls, or nil: no name, a name too long or another view's, no
+    /// kind listed, or a Title or Author condition looking for nothing.
+    func firstProblem(in list: LibraryViewDefinitionList) -> String? {
+        // A new view needs room in the list (review of October 31, 2026,
+        // finding 1).
+        if original == nil, !list.canAdd {
+            return LibraryViewsSettingsWording.viewLimit
+        }
+        if let problem = nameProblem(in: list) { return problem }
         if lists.isEmpty {
             return LibraryViewEditorWording.nothingListed
         }

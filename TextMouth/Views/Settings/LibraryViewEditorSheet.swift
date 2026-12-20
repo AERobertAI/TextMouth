@@ -1,5 +1,6 @@
 import SwiftUI
 import TextMouthParsers
+import TextMouthBase
 
 /// A folder a Folder condition can name, as the editor's folder pop-up
 /// lists it: by its identity, which survives renaming and moving it, and
@@ -139,8 +140,14 @@ struct LibraryViewEditorSheet: View {
     /// The name.
     private var nameSection: some View {
         Section {
+            #if os(iOS)
+            let problem = model.nameProblem(in: LibraryViewDefinitionStore.shared.list)
+            TextField(Wording.nameLabel, text: $model.name)
+                .accessibilityLabel(problem.map { SentenceWording.labelled(Wording.nameLabel, $0) } ?? Wording.nameLabel)
+            #else
             TextField(Wording.nameLabel, text: $model.name)
                 .accessibilityLabel(Wording.nameLabel)
+            #endif
         }
     }
 

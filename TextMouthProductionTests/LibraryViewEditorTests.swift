@@ -218,8 +218,10 @@ final class LibraryViewEditorTests: XCTestCase {
         XCTAssertEqual(model.firstProblem(in: list), "A view's name can be at most 60 characters.")
         model.name = " unopened "
         XCTAssertEqual(model.firstProblem(in: list), "Another view is already named unopened. Choose another name.")
+        XCTAssertEqual(model.nameProblem(in: list), model.firstProblem(in: list))
         model.name = "Mine"
         model.lists = []
+        XCTAssertNil(model.nameProblem(in: list), "Other Save problems do not belong on Name")
         XCTAssertEqual(model.firstProblem(in: list), "Choose at least one kind of item for the view to list.")
         model.lists = [.books]
         model.addCondition()
