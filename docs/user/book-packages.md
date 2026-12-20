@@ -24,6 +24,7 @@ An audiobook made of several tracks keeps them in a folder instead; one converte
 
 .convertedOriginals: a hidden folder, present only in an audiobook that was imported while Keep originals of converted audio was on, and whose import converted audio.
 It holds each original as it was, under its path from the book's folder of tracks, or by its own name for a single file.
+A copy that replaced such an audiobook has the folder too (see [Duplicate books](duplicate-books.md#what-else-the-new-copy-keeps)).
 Nothing in TextMouth opens these files; Export copies them out (see [Exporting books](exporting-books.md)).
 
 ## bookInfo.json, the book's record
@@ -249,7 +250,7 @@ original-take.caf: a recording's original take, lossless, for as long as the ori
 audioEdits: present once a book's audio has been edited, or a marker dropped in its editor:
 
 - edits.json, the edit history of each of its audio files, with the editor's markers, and the book's own original policy;
-- originals, the original audio of an imported book's files, for as long as the policy keeps it;
+- originals, the original audio of an imported book's files, for as long as the policy keeps it, or, when Replace Existing brought it from an earlier copy, as long as the book;
 - and takes, the new takes of punch-ins and the audio pasted or recorded at the cursor, as Apple Lossless when that loses nothing.
 
 A history that can't be read is kept beside itself as edits.json.unreadable- followed by a date and time; one written by a later version of TextMouth is left alone.

@@ -59,6 +59,12 @@ Which transcript an audiobook keeps (0.4.2), when both copies have one and the n
 Replace Existing makes the new copy the same book as the existing one, under the same ID, so it keeps more than the question names:
 - It keeps the existing copy's date added, its place among the books of its folder when you ordered them by hand, when it was last opened and played, the details you edited by hand in Book Info, and its own voice, speed, pitch, end-of-book choice, and skip units.
   - Everything else is the new copy's: its file and text, and its title and author where you edited neither.
+- It keeps the original audio TextMouth kept for the existing copy, though its audio edits are not kept: the files as they were before their import converted them, the audio as it was before its first edit, and a recording's original take.
+  - Export copies them out (see [Exporting books](exporting-books.md)).
+  - They stay as long as the book: the setting Original audio doesn't delete them.
+  - Where the new copy has other originals of its own, the existing copy's go into a folder beside them, with letters and digits for its name.
+  - When the two copies hold different original takes, nothing is replaced, and the reason says only that a file of that name already exists.
+    Choose Keep Both to keep the two recordings.
 
 ### Places in a text book
 <!-- id: replace-keeps-places-text; keys: bookmarks, reading position, skipped headings, PlaceRelocator, words moved; src: TextMouth/Models/PlaceRelocator.swift, TextMouth/Services/DuplicateReplacement.swift -->
@@ -149,6 +155,7 @@ Replace Existing makes the new copy the same book as the existing one, under the
   - while the existing copy is in use,
   - while its text is being read again in another encoding or with another braille code (see [The Library window](book-information.md)),
   - while something it would keep is only in the cloud, where nothing is downloaded for it,
+  - while the library syncs and any file of the existing copy is only in the sync folder, as after Remove Download,
   - and while TextMouth moves books between folders or rebuilds its data directory.
 - The question stays open, nothing has changed, and the reason appears above its buttons, which VoiceOver reads as "Error: " and the sentence, and speaks once as it appears.
 - Once the cause is gone, choose Replace Existing again.

@@ -124,6 +124,7 @@ It refuses (replacementRefusal(of:), a DuplicateReplacement.Refusal)
 - while its audio is edited in the audio editor or saved from it (.audioBeingEdited, AudioEditActivity.isBeingEdited);
 - while its text is being read again in another encoding (.readingAgain, which carries that re-read's own sentence, LibraryViewModel.readingAgainRefusal(of:), and is asked last, since a re-read ends by itself in a moment);
 - and when the old package or a file carried over is only in the cloud (.filesInCloud), which a replacement never downloads.
+  While sync is on, so is a package whose pointer names a file that is away (`StoreFetch.isMissingFiles`): the new copy's first backup would drop that file from every device (B125).
 
 Reading a book again in another encoding is in [Kept texts, re-reads, and edited text](text-caches-rereads-edits.md).
 
@@ -134,6 +135,7 @@ DuplicateReplacement.prepare(replacing:with:) then reads everything carried over
   - an edit on record (Book.editedText) or a content.md whose digest is not the one written (DuplicateReplacement.holdsUnwrittenText(_:of:hasher:), which a re-read in another encoding asks too), or
   - for an audiobook, a save its transcript's layer does not account for or the text of an edited transcript that stays behind;
 - the transcript, with the one kept before its cleanup;
+- the kept originals (B125, below);
 - the places; and
 - while sync is on, the sync's pointer (`.storeCopy.json`, `StoreFetch.carryPointer`), so the new copy is uploaded as the book's next version and an undo removes it with the rest.
 
@@ -143,6 +145,18 @@ The transcript is kept only when the new copy's audio is proven to be the audio 
 - each file the same by path, size, and date (TranscriptTextLoader.audioCheck with no hasher).
 
 A file only in the cloud proves nothing, and a transcript of a later layout goes into the new package as it is.
+
+### Originals the new copy takes over
+<!-- id: replacement-originals; keys: B125, convertedOriginals, original-take.caf, audioEdits, Export, originalAdditions; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/Services/AudioEditing/AudioEditPackage.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Models/BookOrigin.swift -->
+
+`OldPackage.originals(in:for:)` lists what is copied: `.convertedOriginals`, `audioEdits/originals` and `original-take.caf`.
+- The old copy's `edits.json` never comes along, so no edit history names these files and `AudioOriginalSweep` leaves them.
+- Where the new copy holds the same files by path and digest, nothing is copied; where it holds others, the old ones go into a subfolder named by a UUID, which Export walks.
+- A package has one place for an original take, so a different take stops the replacement (FU77).
+- A link, an unreadable folder or a file only in the cloud stops it before the old package is touched.
+
+The originals are copied first, off the main thread, and each is noted in `originalAdditions` before its copy begins, so a copy that stops partway is undone with the rest.
+
 ### If a replacement fails
 <!-- id: replacement-rollback; keys: digest, content index, concurrent save; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift -->
 
