@@ -18,7 +18,7 @@ struct PhoneBookInfoSheet: View {
     var body: some View {
         switch PhoneBookInfoKind(of: book) {
         case .readOnly:
-            PhoneFeedItemBookInfo(book: book, info: info, feedTitle: library.feedTitle(of: book))
+            PhoneFeedItemBookInfo(book: book, library: library, info: info, feedTitle: library.feedTitle(of: book))
         case .editable:
             PhoneEditableBookInfoSheet(book: book, library: library, info: info)
         }
@@ -403,10 +403,10 @@ private struct PhoneBookInfoFacts: View {
     /// The library, whose cloud commands run Remove Download (FR46).
     let library: LibraryViewModel
     /// The book's re-read rows, which the sheet owns.
-    let reread: BookInfoRereadModel
+    @ObservedObject var reread: BookInfoRereadModel
 
     var body: some View {
-        Section {
+        PhoneInfoDetails(book: book, library: library, readingAgain: reread.isReadingAgain) {
             PhoneBookInfoRow(PhoneLibraryVocabulary.formatRow, value: book.format.displayName)
             LabeledContent {
                 Text(book.dateAdded, style: .date).phoneSecondaryText()

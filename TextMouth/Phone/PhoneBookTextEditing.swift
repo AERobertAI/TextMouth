@@ -223,7 +223,10 @@ final class PhoneBookTextEditing {
               copy.canPutBack(in: book, hasTranscript: await BookTextEditSessions.hasText(book)) else { return unavailable }
         let text: String
         do {
-            text = try await OffMainWork.runThrowing { try copy.text(in: book.tmbDirectory) }
+            text = try await OffMainWork.runThrowing {
+                guard PhoneKeptCopy.hasEditableCache(in: book.tmbDirectory) else { throw CocoaError(.fileReadTooLarge) }
+                return try copy.text(in: book.tmbDirectory)
+            }
         } catch {
             return .refused(BookTextEditWording.cannotBegin(.unreadable, bookTitle: book.title))
         }

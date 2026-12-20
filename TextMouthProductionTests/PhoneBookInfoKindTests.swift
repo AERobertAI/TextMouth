@@ -99,6 +99,8 @@ extension PhoneBookInfoKindTests {
                                                   withDestinationURL: folder.appendingPathComponent("content.md"))
         let copies = try PhoneKeptCopy.list(in: folder)
         XCTAssertEqual(copies.count, expected.count)
+        XCTAssertNil(KeptCopyWording.summary([]))
+        XCTAssertEqual(KeptCopyWording.summary(copies), "5, " + ImportProgressWording.size(25))
         XCTAssertEqual(copies.map(\.date), copies.map(\.date).sorted(by: >))
         for copy in copies {
             XCTAssertEqual(copy.kind, expected[copy.id.lastPathComponent])
@@ -119,6 +121,26 @@ extension PhoneBookInfoKindTests {
                 XCTAssertThrowsError(try copy.text(in: folder))
             }
         }
+    }
+
+    /// A large file stays available for sharing or deletion. Never
+    /// open a session with an oversized current text either.
+    func testKeptTextHonorsTheEditorLimitOnBothSides() throws {
+        let folder = try makeSandboxDirectory("Kept Limits")
+        let active = folder.appendingPathComponent("content.md")
+        XCTAssertFalse(PhoneKeptCopy.hasEditableCache(in: folder))
+        try Data().write(to: active)
+        let handle = try FileHandle(forWritingTo: active)
+        defer { try? handle.close() }
+        let limit = UInt64(PhoneFileEditorLimits.largestTextBytes)
+        try handle.truncate(atOffset: limit)
+        XCTAssertTrue(PhoneKeptCopy.hasEditableCache(in: folder))
+        try handle.truncate(atOffset: limit + 1)
+        XCTAssertFalse(PhoneKeptCopy.hasEditableCache(in: folder))
+        try FileManager.default.moveItem(at: active, to: folder.appendingPathComponent("content.md.edited-1"))
+        let file = try XCTUnwrap(PhoneKeptCopy.list(in: folder).first)
+        XCTAssertFalse(file.canPutBack(in: episode, hasTranscript: true))
+        XCTAssertThrowsError(try file.text(in: folder))
     }
 
     /// The exported name comes from the label and signature. The original

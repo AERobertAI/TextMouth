@@ -52,6 +52,13 @@ struct PhoneKeptCopy: Identifiable, Sendable {
         }
     }
 
+    /// Restoration also needs a current Markdown small enough for the
+    /// editor. Check before opening a session, which reads that file.
+    static func hasEditableCache(in package: URL) -> Bool {
+        guard let current = regularFile(TextMouthPaths.contentMarkdownPath(in: package)) else { return false }
+        return current.byteCount <= PhoneFileEditorLimits.largestTextBytes
+    }
+
     /// Only a kept Markdown file can go through Edit Text. In particular,
     /// an old transcript record cannot replace the audio's timing data.
     func canPutBack(in book: Book, hasTranscript: Bool) -> Bool {
@@ -109,7 +116,7 @@ struct PhoneKeptCopy: Identifiable, Sendable {
             if let ext = WebContentType.sniffedExtension(of: Array(header)) { return ext }
             if header.contains(0) { return "bin" }
             let first = header.first { $0 > 32 }
-            return first == 123 || first == 91 ? "json" : "txt"
+            return first == UInt8(ascii: "{") || first == UInt8(ascii: "[") ? "json" : "txt"
         }
     }
 }
@@ -171,6 +178,17 @@ enum KeptCopyWording {
             // Translators: An earlier file saved when downloading the book.
             return InterfaceText.line("keptCopy.download", "Earlier file from a download")
         }
+    }
+
+    /// The row disappears with the final file. Count logical bytes just
+    /// as the individual rows do, even for sparse or cloned files.
+    static func summary(_ copies: [PhoneKeptCopy]) -> String? {
+        guard !copies.isEmpty else { return nil }
+        let bytes = copies.reduce(Int64(0)) { sum, copy in
+            let (next, overflow) = sum.addingReportingOverflow(copy.bytes)
+            return overflow ? .max : next
+        }
+        return SentenceWording.commaJoined([copies.count.interfaceFormatted(), ImportProgressWording.size(bytes)])
     }
 
     /// The whole row, also spoken in the deletion question.
