@@ -352,9 +352,21 @@ extension ReaderViewModel {
     /// resume may keep using a synthesizer/engine graph bound to the old
     /// Bluetooth device, so the next resume cold-starts the backend at the
     /// saved cursor while preserving the user-facing paused state.
-    func pauseForAudioRouteChange() {
+    func pauseForAudioRouteChange(playingPauseSound: Bool = ReaderViewModel.lostRoutePausesWithASound) {
         invalidatePlaybackBackendForAudioRouteChange()
-        pause(playingPauseSound: true)
+        pause(playingPauseSound: playingPauseSound)
+    }
+
+    /// Whether a book that pauses because its headphones have gone makes the
+    /// pause sound: on the Mac, as it always has. On the iPhone the sound
+    /// would come out of the phone's own speaker, for everyone to hear, just
+    /// as the AirPods are put away (B49).
+    nonisolated static var lostRoutePausesWithASound: Bool {
+        #if os(iOS)
+        false
+        #else
+        true
+        #endif
     }
 
     /// Mark retained audio state as route-stale without altering playback.

@@ -74,6 +74,16 @@ final class SoundEffectBundleTests: XCTestCase {
         XCTAssertEqual(sounds.chosenSound(for: .skipForward), "tm-dip")
     }
 
+    /// The AirPods leaving pause a book without a sound on the iPhone, which
+    /// would play it through its own speaker; the Mac keeps its sound.
+    func testOnlyTheMacSoundsThePauseOfALostRoute() {
+        #if os(iOS)
+        XCTAssertFalse(ReaderViewModel.lostRoutePausesWithASound)
+        #else
+        XCTAssertTrue(ReaderViewModel.lostRoutePausesWithASound)
+        #endif
+    }
+
     /// Choosing a cue updates the same preferences the book reads. Only a
     /// phone choice previews automatically, never a disabled row or None.
     @MainActor
