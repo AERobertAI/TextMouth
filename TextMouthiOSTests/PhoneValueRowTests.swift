@@ -123,6 +123,23 @@ final class PhoneValueRowTests: XCTestCase {
         XCTAssertFalse(place.holds(next.view))
     }
 
+    /// A return started from an alert over a sheet must wait for that sheet. Another
+    /// sheet at the same depth cannot inherit the request. No controller is presented.
+    func testAnAlertCallbackBelongsToItsPresenterOnlyAfterDismissal() throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let root = UIViewController()
+        let sheet = UIViewController()
+        let alert = UIAlertController(title: nil, message: nil, preferredStyle: .alert)
+        let stack = [root, sheet, alert]
+        typealias Place = VoiceOverLanding.Place
+        let destination = Place.place(in: window, showing: stack, forArrival: true)
+        XCTAssertTrue(destination.leaving === alert)
+        XCTAssertFalse(destination.matches(Place.place(in: window, showing: stack, forArrival: false), active: true))
+        XCTAssertTrue(destination.matches(Place.place(in: window, showing: [root, sheet], forArrival: false), active: true))
+        XCTAssertFalse(destination.matches(Place.place(in: window, showing: [root], forArrival: false), active: true))
+    }
+
     /// Add Bookmark is a bar destination even when the sheet opened on a real bookmark.
     func testAnEmptyBookmarkListReturnsToTheMarkedBarControl() {
         XCTAssertEqual(PhoneBookmarksSheet.Focus.addButton.barIdentifier, PhoneBookmarksSheet.addIdentifier)

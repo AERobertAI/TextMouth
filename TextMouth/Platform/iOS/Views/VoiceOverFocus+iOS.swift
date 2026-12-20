@@ -169,7 +169,7 @@ final class VoiceOverLanding: NSObject {
             return
         }
         watchLandings()
-        let place = Place.onTop()
+        let place = Place.onTop(forArrival: waitForLanding)
         let timer = VoiceOverWait(
             retryDelay: VoiceOverArrival.phoneRetryDelay,
             current: { place.current(for: target) },
@@ -260,6 +260,9 @@ final class VoiceOverLanding: NSObject {
     @objc private func heardLanding(_ notification: Notification) {
         guard let running = course,
               let element = notification.userInfo?[UIAccessibility.focusedElementUserInfoKey] as? NSObject else { return }
+        // A dismissal callback may have started this return before UIKit removed the alert.
+        if let leaving = running.place.leaving, leaving === running.place.top?.presentedViewController,
+           !leaving.isBeingDismissed { return }
         // A later arrival must never inherit a notice queued by a sheet that just closed.
         afterATurn { [weak self, weak wait = running.wait] in
             guard let current = self?.course, current.wait === wait, current.place.holds(element) else { return }
@@ -314,6 +317,9 @@ final class VoiceOverLanding: NSObject {
         /// The views of everything under the sheet on top, when one is presented.
         var covered: [WeakView] = []
 
+        /// A system panel whose completion can run before dismissal begins.
+        weak var leaving: UIViewController?
+
         /// A view held without keeping it.
         struct WeakView {
             weak var view: UIView?
@@ -321,12 +327,27 @@ final class VoiceOverLanding: NSObject {
 
         /// The place now. A sheet that is on its way out is passed over: what is under it is the place then.
         @MainActor
-        static func onTop() -> Place {
+        static func onTop(forArrival: Bool = false) -> Place {
             guard let window = VoiceOverLanding.keyWindow(), let root = window.rootViewController else { return Place() }
             let shown = Array(sequence(first: root) { under in
                 under.presentedViewController.flatMap { $0.isBeingDismissed ? nil : $0 }
             })
-            return Place(window: window, top: shown.last, root: root.view, covered: shown.dropLast().map { WeakView(view: $0.view) })
+            return place(in: window, showing: shown, forArrival: forArrival)
+        }
+
+        /// Alert actions and Files callbacks can precede dismissal. The return belongs to the
+        /// presenter. The live check still includes every panel, so nothing moves behind one.
+        @MainActor
+        static func place(in window: UIWindow, showing stack: [UIViewController], forArrival: Bool) -> Place {
+            guard let root = stack.first else { return Place() }
+            var shown = stack
+            var leaving: UIViewController?
+            if forArrival, shown.count > 1, let panel = shown.last,
+               panel is UIAlertController || panel is UIDocumentPickerViewController || panel is UIActivityViewController {
+                leaving = shown.popLast()
+            }
+            return Place(window: window, top: shown.last, root: root.view,
+                         covered: shown.dropLast().map { WeakView(view: $0.view) }, leaving: leaving)
         }
 
         /// A dismissed sheet cannot use its deadline to take focus from the place beneath it.
