@@ -28,6 +28,27 @@ enum AudioEditorPolicyChoice: String, CaseIterable, Identifiable, Sendable {
     case deleteAfterDays
 
     var id: String { rawValue }
+
+    /// A book without an override follows the global setting, even when
+    /// the setting happens to match one of the explicit choices.
+    static func showing(_ policy: AudioOriginalPolicy?) -> Self {
+        switch policy {
+        case nil: return .global
+        case .keep?: return .keep
+        case .delete?: return .delete
+        case .deleteAfter?: return .deleteAfterDays
+        }
+    }
+
+    /// The override stored for the book. Only one choice uses the stepper.
+    func policyOverride(days: Int) -> AudioOriginalPolicy? {
+        switch self {
+        case .global: return nil
+        case .keep: return .keep
+        case .delete: return .delete
+        case .deleteAfterDays: return .deleteAfter(days: Double(days))
+        }
+    }
 }
 
 extension AudioRenderFormat {
@@ -348,12 +369,7 @@ extension AudioEditorModel {
 
     /// The book's Original audio choice, as Audio Info shows it.
     var policyChoice: AudioEditorPolicyChoice {
-        switch session.policyOverride {
-        case nil: return .global
-        case .keep?: return .keep
-        case .delete?: return .delete
-        case .deleteAfter?: return .deleteAfterDays
-        }
+        AudioEditorPolicyChoice.showing(session.policyOverride)
     }
 
     /// The days the book keeps its original under its own "keep for a
@@ -371,13 +387,7 @@ extension AudioEditorModel {
     /// Gives the book the policy `choice` names, keeping the original
     /// `days` days for a choice of days, saying what it does now.
     func setPolicy(_ choice: AudioEditorPolicyChoice, days: Int) async {
-        let policy: AudioOriginalPolicy?
-        switch choice {
-        case .global: policy = nil
-        case .keep: policy = .keep
-        case .delete: policy = .delete
-        case .deleteAfterDays: policy = .deleteAfter(days: Double(days))
-        }
+        let policy = choice.policyOverride(days: days)
         guard policy != session.policyOverride else { return }
         do {
             try await session.setPolicyOverride(policy)

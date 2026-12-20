@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
@@ -486,6 +487,34 @@ extension PhoneSettingsDefaultsTests {
         let books = SyncSpaceControls.booksOnDeviceChoices
         XCTAssertEqual(books.map(\.id), [.allBooks, .openedOrKept])
         XCTAssertEqual(books.map(\.label), ["All books", "Books you open or keep"])
+    }
+
+    /// Export keeps the chosen format in the sheet, including the two
+    /// different encodings that both write an M4A file.
+    func testExportChoicesWriteTheFormatOfferedByTheSession() {
+        let formats = AudioExportFormat.available(ffmpeg: nil, builtInMP3: false)
+        var stored = AudioExportFormat.m4a
+        let picker = ChoicePicker(
+            AudioEditorWording.formatLabel, selection: Binding(get: { stored }, set: { stored = $0 }),
+            values: formats, named: \.title
+        )
+        XCTAssertEqual(picker.choices.map(\.label), ["M4A (AAC)", "M4B Audiobook (AAC)", "Apple Lossless (M4A)", "WAV", "AIFF", "CAF"])
+        for choice in picker.choices {
+            picker.selection.wrappedValue = choice.id
+            XCTAssertEqual(stored.title, choice.label)
+        }
+        XCTAssertEqual(AudioExportFormat.available(ffmpeg: nil, builtInMP3: true), formats + [.mp3])
+    }
+
+    /// Following Keep and explicitly choosing Keep have different stored
+    /// values. Reopening Audio Info must distinguish the two.
+    func testOriginalAudioChoicesRoundTripTheBooksOverride() {
+        let choices = AudioEditorPolicyChoice.allCases
+        XCTAssertEqual(choices.map { AudioEditorWording.choiceTitle($0, global: .keep) },
+                       ["Use the global setting (Keep)", "Keep", "Don't keep", "Keep for a number of days"])
+        let stored = choices.map { $0.policyOverride(days: 9) }
+        XCTAssertEqual(stored, [nil, .keep, .delete, .deleteAfter(days: 9)])
+        XCTAssertEqual(stored.map(AudioEditorPolicyChoice.showing), choices)
     }
 
     /// A renamed preset can share another's title without selecting its chain.
