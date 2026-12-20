@@ -190,6 +190,27 @@ final class PreferenceStoreTests: XCTestCase {
         XCTAssertEqual(heard, keys)
     }
 
+    /// Only the primary steps and the old defaults affect system commands.
+    func testLockScreenFollowsBothKindsOfPrimaryStepsWithoutKVO() throws {
+        let store = try silentStore().silent
+        var heard: [String] = []
+        let observer = PreferenceObserver(keys: PhoneDefaults.remoteCommandKeys, in: store) { heard.append($0) }
+        defer { withExtendedLifetime(observer) {} }
+
+        PhoneDefaults.setTextNavigationUnit(.heading, in: store)
+        PhoneDefaults.setAudioNavigationUnit(.seconds60, in: store)
+        PhoneDefaults.setStep(.sentence, isAudio: false, forward: true, secondary: false, in: store)
+        PhoneDefaults.setStep(.paragraph, isAudio: false, forward: false, secondary: false, in: store)
+        PhoneDefaults.setStep(.seconds30, isAudio: true, forward: true, secondary: false, in: store)
+        PhoneDefaults.setStep(.seconds10, isAudio: true, forward: false, secondary: false, in: store)
+        PhoneDefaults.setStep(.seconds60, isAudio: true, forward: false, secondary: true, in: store)
+        XCTAssertEqual(heard, [
+            "phoneTextNavigationUnit", "phoneAudioNavigationUnit",
+            "phoneTextNavigationUnitForward", "phoneTextNavigationUnitBackward",
+            "phoneAudioNavigationUnitForward", "phoneAudioNavigationUnitBackward",
+        ])
+    }
+
     /// A change made on the main thread reaches the handler before the write
     /// returns, naming its key. Writing the same value again, and changing a
     /// key nobody observes, report nothing; removing a value is a change.

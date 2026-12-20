@@ -61,22 +61,22 @@ enum PhoneDefaults {
 
     /// The unit a text book with none of its own moves by.
     static func textNavigationUnit(in preferences: UserDefaults) -> SkipUnit {
-        storedUnit(textNavigationUnitKey, in: preferences) ?? textNavigationUnitDefault
+        unitPreference(textNavigationUnitKey).read(from: preferences) ?? textNavigationUnitDefault
     }
 
     /// The unit an audiobook with none of its own moves by.
     static func audioNavigationUnit(in preferences: UserDefaults) -> SkipUnit {
-        storedUnit(audioNavigationUnitKey, in: preferences) ?? audioNavigationUnitDefault
+        unitPreference(audioNavigationUnitKey).read(from: preferences) ?? audioNavigationUnitDefault
     }
 
     /// Keeps `unit` as what text books with none of their own move by.
     static func setTextNavigationUnit(_ unit: SkipUnit, in preferences: UserDefaults) {
-        preferences.set(unit.rawValue, forKey: textNavigationUnitKey)
+        unitPreference(textNavigationUnitKey).write(unit, to: preferences)
     }
 
     /// Keeps `unit` as what audiobooks with none of their own move by.
     static func setAudioNavigationUnit(_ unit: SkipUnit, in preferences: UserDefaults) {
-        preferences.set(unit.rawValue, forKey: audioNavigationUnitKey)
+        unitPreference(audioNavigationUnitKey).write(unit, to: preferences)
     }
 
     /// The unit a book moves by: its own, else the one for its kind; and a unit
@@ -104,9 +104,20 @@ enum PhoneDefaults {
         return kind + (secondary ? "Second" : "") + direction // l10n: no (preference key)
     }
 
+    /// The lock screen uses the primary pair for each kind of book, with
+    /// its original single unit as fallback in either direction.
+    static let remoteCommandKeys = [
+        textNavigationUnitKey, audioNavigationUnitKey,
+        key(isAudio: false, forward: true, secondary: false),
+        key(isAudio: false, forward: false, secondary: false),
+        key(isAudio: true, forward: true, secondary: false),
+        key(isAudio: true, forward: false, secondary: false),
+    ]
+
     /// Change just one of the four steps for this kind of book.
     static func setStep(_ unit: SkipUnit, isAudio: Bool, forward: Bool, secondary: Bool, in preferences: UserDefaults) {
-        preferences.set(unit.rawValue, forKey: key(isAudio: isAudio, forward: forward, secondary: secondary))
+        let name = key(isAudio: isAudio, forward: forward, secondary: secondary)
+        unitPreference(name).write(unit, to: preferences)
     }
 
     /// Resolve the pair against this book's capabilities. Settings passes the
@@ -121,7 +132,7 @@ enum PhoneDefaults {
         /// A stored Page in a book with no pages falls through in this direction only.
         func step(forward: Bool) -> SkipUnit {
             let key = Self.key(isAudio: isAudio, forward: forward, secondary: secondary)
-            if let unit = storedUnit(key, in: preferences), offered.contains(unit) { return unit }
+            if let unit = unitPreference(key).read(from: preferences), offered.contains(unit) { return unit }
             if secondary {
                 return forward ? SettingsPolicy.shiftSkipForwardUnit.defaultValue : SettingsPolicy.shiftSkipBackwardUnit.defaultValue
             }
@@ -147,8 +158,12 @@ enum PhoneDefaults {
 
     /// The unit kept under `key`, or nil when none is, or what is kept names no
     /// unit.
-    private static func storedUnit(_ key: String, in preferences: UserDefaults) -> SkipUnit? {
-        preferences.string(forKey: key).flatMap(SkipUnit.init(rawValue:))
+    private static func unitPreference(_ key: String) -> StoredPreference<SkipUnit?> {
+        StoredPreference(
+            key: key,
+            read: { store, key in store.string(forKey: key).flatMap(SkipUnit.init(rawValue:)) },
+            write: { unit, store, key in store.set(unit?.rawValue, forKey: key) }
+        )
     }
 
     // MARK: - Book Content's Height
