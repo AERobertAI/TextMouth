@@ -66,3 +66,61 @@ final class PhoneBookInfoKindTests: XCTestCase {
         XCTAssertEqual(PhoneBookInfoKind(of: moved), .editable)
     }
 }
+
+extension PhoneBookInfoKindTests {
+    /// The same package walk serves an episode and an ordinary book. Only
+    /// the Markdown can pass through Edit Text, even with a transcript.
+    func testKeptCopiesIncludeAllFiveKindsAndOnlyEditableTextCanGoBack() throws {
+        let folder = try makeSandboxDirectory("Kept Copies")
+        XCTAssertTrue(try PhoneKeptCopy.list(in: folder).isEmpty)
+        let download = "storeCopy.edited-" + String(repeating: "a", count: 64)
+        let expected: [String: PhoneKeptCopy.Kind] = [
+            "content.md.edited-20261024T123012Z-2": .text, "transcript.json.edited-1": .transcript,
+            "bookInfo.json.edited-1": .details, "contentIndex.json.edited-1": .index, download: .download
+        ]
+        for name in Array(expected.keys) + ["content.md", "transcript.json.before-cleanup", download + "x"] {
+            try Data("words".utf8).write(to: folder.appendingPathComponent(name))
+        }
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("content.md.edited-folder"), withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("content.md.edited-link"),
+                                                  withDestinationURL: folder.appendingPathComponent("content.md"))
+        let copies = try PhoneKeptCopy.list(in: folder)
+        XCTAssertEqual(copies.count, expected.count)
+        XCTAssertEqual(copies.map(\.date), copies.map(\.date).sorted(by: >))
+        for copy in copies {
+            XCTAssertEqual(copy.kind, expected[copy.id.lastPathComponent])
+            XCTAssertEqual(copy.bytes, 5)
+            XCTAssertEqual(copy.canPutBack(in: episode, hasTranscript: true), copy.kind == .text)
+            XCTAssertFalse(copy.canPutBack(in: episode, hasTranscript: false))
+            XCTAssertFalse(copy.canPutBack(in: epubArticle, hasTranscript: true))
+            if copy.kind == .text {
+                XCTAssertEqual(copy.date, ISO8601DateFormatter().date(from: "2026-10-24T12:30:12Z"))
+                XCTAssertEqual(try copy.text(in: folder), "words")
+            } else {
+                XCTAssertThrowsError(try copy.text(in: folder))
+            }
+        }
+    }
+
+    /// The exported name comes from the label and signature. The original
+    /// is untouched, even if it disappears before the sheet closes.
+    func testShareAndDeleteKeptCopyRecheckTheOfferedFile() throws {
+        let folder = try makeSandboxDirectory("Share Kept Copy")
+        let name = "storeCopy.edited-" + String(repeating: "b", count: 64)
+        let url = folder.appendingPathComponent(name)
+        let data = Data("%PDF-1.7".utf8)
+        try data.write(to: url)
+        let row = try XCTUnwrap(PhoneKeptCopy.list(in: folder).first)
+        let shared = try row.share(in: folder, named: "Notes/2026")
+        defer { try? FileManager.default.removeItem(at: shared.deletingLastPathComponent()) }
+        XCTAssertEqual(shared.lastPathComponent, "Notes-2026.pdf")
+        XCTAssertEqual(try Data(contentsOf: url), data)
+        try row.delete(in: folder)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+        XCTAssertEqual(try Data(contentsOf: shared), data)
+        XCTAssertThrowsError(try row.share(in: folder, named: "Missing"))
+        try Data("replaced".utf8).write(to: url, options: .atomic)
+        XCTAssertThrowsError(try row.delete(in: folder))
+        XCTAssertEqual(try Data(contentsOf: url), Data("replaced".utf8))
+    }
+}

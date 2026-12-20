@@ -137,6 +137,9 @@ struct StoreFetch: Sendable {
             defer { try? FileManager.default.removeItem(at: temporary) }
             try FileManager.default.copyItem(at: url, to: temporary)
             guard try FileDigest.sha256(of: temporary) == digest else { throw UpdateDeferred() }
+            // copyItem preserves the old download's date. This name has
+            // only a digest, so record when we kept it on the copy itself.
+            try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: temporary.path)
             try FileManager.default.moveItem(at: temporary, to: copy)
         }
         guard try FileDigest.sha256(of: copy) == digest,
