@@ -487,3 +487,41 @@ extension LibraryViewsSettingsTests {
         XCTAssertEqual(draft.save(in: actions), .problem(PhoneLibraryEditWording.changed))
     }
 }
+
+extension LibraryViewsSettingsTests {
+    /// Two newer fields both look like Title. Neither the editor nor an
+    /// old confirmation may silently substitute the fallback for them.
+    @MainActor
+    func testFutureSortSurvivesDuplicationAndDirectionChanges() throws {
+        let actions = makeActions("future-sort")
+        let view = LibraryViewDefinitionTests.custom("Index")
+        XCTAssertTrue(actions.store.update { $0.add(view, after: nil) })
+        let key = try XCTUnwrap(view.sortSettingsKey)
+        let data = Data(#"{"sortField":"future","sortAscending":true,"rememberedDirections":{"other":false}}"#.utf8)
+        var saved = try JSONDecoder().decode(FolderSortSetting.self, from: data)
+        actions.library.library.folderSortSettings[key] = saved
+        let target = PhoneViewTarget(view, in: actions)
+        let question = PhoneViewQuestion(.delete, for: target)
+        let location = LibraryLocation(view: view, folderPath: "")
+        let offer = PhoneLibraryChoices.SortOffer(at: location, in: actions.library)
+        let copy = try XCTUnwrap(actions.duplicate(view))
+        let copiedKey = try XCTUnwrap(actions.store.list.view(copy.id)?.sortSettingsKey)
+        XCTAssertEqual(actions.library.library.folderSortSettings[copiedKey], saved)
+
+        let editor = LibraryViewEditorModel(editing: view, sort: saved)
+        editor.sortAscending = false
+        let draft = PhoneViewDraft(editor, target: target, library: actions.library)
+        guard case .saved = draft.save(in: actions) else { return XCTFail("Direction change refused") }
+        saved.sortAscending = false
+        XCTAssertEqual(actions.library.library.folderSortSettings[key], saved)
+        actions.library.userChangedSort(.reverseDirection, at: location)
+        saved.sortAscending = true
+        XCTAssertEqual(actions.library.library.folderSortSettings[key], saved)
+
+        // A genuine Title setting looks identical but supersedes the old offer.
+        actions.library.library.folderSortSettings[key] = .defaultSort
+        XCTAssertFalse(offer.permits(.reverseDirection, at: location, in: actions.library))
+        XCTAssertEqual(question.confirm(in: actions), PhoneLibraryEditWording.changed)
+        XCTAssertEqual(actions.store.list.view(view.id), view)
+    }
+}

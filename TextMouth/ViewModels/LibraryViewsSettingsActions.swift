@@ -144,6 +144,12 @@ struct LibraryViewsSettingsActions {
         library.sortState(at: LibraryLocation(view: view, folderPath: "")).setting
     }
 
+    /// Copies and stale-action checks need the stored sort, including any
+    /// newer field that this version can only display as Title.
+    func storedSort(of view: LibraryViewDefinition) -> FolderSortSetting {
+        library.library.sortSetting(at: LibraryLocation(view: view, folderPath: ""))
+    }
+
     /// The commands that apply to `view` now.
     func commands(for view: LibraryViewDefinition) -> [LibraryViewsSettingsCommand] {
         LibraryViewsSettingsCommand.available(for: view, in: store.list, sortDiffers: sortDiffers(for: view))
@@ -185,7 +191,7 @@ struct LibraryViewsSettingsActions {
         )
         guard store.update({ $0.add(copy, after: view.id) }) else { return nil }
         if let key = copy.sortSettingsKey {
-            library.setFolderSortSetting(shownSortSetting(of: view), for: key)
+            library.setFolderSortSetting(storedSort(of: view), for: key)
         }
         guard let place = store.list.place(of: copy.id) else { return nil }
         return (copy.id, LibraryViewsSettingsWording.duplicated(name: copy.name, number: place.number, count: place.count))
@@ -258,7 +264,7 @@ struct LibraryViewsSettingsActions {
         }
         let chosen = model.sortSetting(from: shown)
         if chosen != shown, let key = view.sortSettingsKey {
-            library.setFolderSortSetting(chosen, for: key)
+            library.setFolderSortSetting(storedSort(of: view).updatingSort(to: chosen), for: key)
         }
         guard isNew, let place = store.list.place(of: view.id) else {
             return .saved(id: view.id, announcement: LibraryViewEditorWording.saved(view.name))

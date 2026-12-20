@@ -37,7 +37,8 @@ enum PhoneLibraryChoices {
     /// view must never redirect an old command, especially Apply to Subfolders.
     struct SortOffer: Equatable {
         let location: LibraryLocation
-        let sort: LibrarySortState
+        private let stored: FolderSortSetting
+        var sort: LibrarySortState { LibrarySortState(restoring: stored) }
         let folderID: UUID?
         let hasSubfolders: Bool
 
@@ -45,7 +46,7 @@ enum PhoneLibraryChoices {
         @MainActor
         init(at location: LibraryLocation, in library: LibraryViewModel) {
             self.location = location
-            sort = library.sortState(at: location)
+            stored = library.library.sortSetting(at: location)
             folderID = library.library.folders.first { $0.fullPath == location.folderPath }?.id
             hasSubfolders = location.view.kind == .folders && !library.subfoldersOf(location.folderPath).isEmpty
         }
@@ -151,12 +152,12 @@ struct PhoneViewTarget {
     /// Capture both halves of the view before offering its commands.
     init(_ view: LibraryViewDefinition, in actions: LibraryViewsSettingsActions) {
         self.view = view
-        sort = actions.shownSortSetting(of: view)
+        sort = actions.storedSort(of: view)
     }
 
     /// A reordering alone does not change the target.
     func isCurrent(in actions: LibraryViewsSettingsActions) -> Bool {
-        actions.store.list.view(view.id) == view && actions.shownSortSetting(of: view) == sort
+        actions.store.list.view(view.id) == view && actions.storedSort(of: view) == sort
     }
 
     /// The shared dispatcher rechecks whether the command still applies.
