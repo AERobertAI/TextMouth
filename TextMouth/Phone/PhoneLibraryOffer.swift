@@ -250,7 +250,9 @@ enum PhoneLibraryOffer {
         commands += feedActions.map { Command($0) }
         // One feed item's own Delete Download stands for the removal, so a row never offers both (REV11 F2).
         if LibraryRemoveCommandWording.isOfferedOnRow(for: [book], feedActions: feedActions) {
-            let removeTitle = LibraryRemoveCommandWording(preferences: removal, books: [book]).menuTitle
+            let removeTitle = removal.confirmsFirst || book.isFeedItem
+                ? LibraryRemoveCommandWording(preferences: removal, books: [book]).menuTitle
+                : RecentlyDeletedWording.remove
             commands.append(Command(action: .remove, title: removeTitle))
         }
         return commands

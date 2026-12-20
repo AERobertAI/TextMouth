@@ -164,14 +164,14 @@ enum PhoneRowWording {
 
     // MARK: Removing a Book
 
-    /// The removal question's message on a phone, which has no Trash a person
-    /// can open (the spec's): what goes from this iPhone, then what that
-    /// does to the Mac's library (`removalReach(count:syncIsOn:)`).
-    static func removalMessage(syncIsOn: Bool) -> String {
+    /// A batch names its books first. With sync on, end with the
+    /// consequence for the other library even when the files stay here.
+    static func removalMessage(
+        syncIsOn: Bool, count: Int = 1, retention: BookRetention = RecentlyDeletedBooks.retention
+    ) -> String {
         SentenceWording.joined([
-            // Translators: First sentence of the message of the iPhone's question before a book is removed: nothing is kept on this iPhone.
-            InterfaceText.line("phoneRow.removalMessage.permanently", "Permanently deletes the book and its files from this iPhone."),
-            removalReach(count: 1, syncIsOn: syncIsOn),
+            RecentlyDeletedWording.warning(retention),
+            removalReach(count: count, syncIsOn: syncIsOn),
         ])
     }
 
@@ -198,13 +198,11 @@ enum PhoneRowWording {
         RemovalChoiceWording(books: [book], movesToTrash: false).title
     }
 
-    /// The removal question's button that deletes, the Mac's "Delete
-    /// Permanently": the phone only ever deletes.
-    static var removalDeleteButton: String { RemovalMode.deletePermanently.buttonTitle() }
+    /// Ordinary removal never deletes the package for good.
+    static var removalDeleteButton: String { RecentlyDeletedWording.remove }
 
-    /// What VoiceOver says once `title` is deleted, the Mac's "Deleted “Dune”
-    /// permanently.".
+    /// What VoiceOver says once the package has moved.
     static func removalDone(title: String) -> String {
-        RemovalWording(.deletePermanently, count: 1, title: title).completionMessage
+        RecentlyDeletedWording.moved(RemovalText.quoted(title))
     }
 }

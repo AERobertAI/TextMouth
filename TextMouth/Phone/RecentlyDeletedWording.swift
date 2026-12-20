@@ -54,6 +54,16 @@ enum RecentlyDeletedWording {
         InterfaceText.line("recent.final", "This cannot be undone.")
     }
 
+    static var everything: String {
+        // Translators: Folder action that removes the books and deletes the folder.
+        InterfaceText.line("recent.everything", "Delete Everything")
+    }
+
+    static var folders: String {
+        // Translators: Explains the Delete Everything button. Books have their own recovery period.
+        InterfaceText.line("recent.folders", "Delete Everything permanently deletes the folder and its subfolders.")
+    }
+
     static var remove: String {
         // Translators: Removes a book or a folder from the library.
         InterfaceText.line("common.remove", "Remove")

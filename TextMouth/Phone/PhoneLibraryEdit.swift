@@ -171,8 +171,13 @@ struct PhoneLibraryRemoval: Equatable {
         RemovalChoiceWording(books: books, movesToTrash: false)
     }
 
+    /// Downloads keep the feed's action. Even a mixed batch retains books.
+    var buttonTitle: String {
+        question.feedDownloads?.buttonTitle ?? PhoneRowWording.removalDeleteButton
+    }
+
     /// Name both operations up front. Counting an episode as another
-    /// permanent book removal would misstate what happens on other devices.
+    /// book removal would misstate what happens on other devices.
     static func mixedTitle(for books: [Book]) -> String? {
         let downloads = books.filter(\.isFeedItem)
         guard !downloads.isEmpty, downloads.count < books.count else { return nil }
@@ -193,8 +198,8 @@ struct PhoneLibraryRemoval: Equatable {
         let downloads = books.filter(\.isFeedItem)
         var parts: [String] = []
         if !own.isEmpty {
-            parts.append(RemovalWording(.deletePermanently, books: own).confirmationMessage)
-            parts.append(PhoneRowWording.removalReach(count: own.count, syncIsOn: syncIsOn))
+            parts.append(RemovalWording(.deletePermanently, books: own).removalSentence)
+            parts.append(PhoneRowWording.removalMessage(syncIsOn: syncIsOn, count: own.count))
         }
         if !downloads.isEmpty {
             parts.append(FeedDownloadRemovalWording(.deletePermanently, items: downloads).confirmationMessage)
@@ -283,7 +288,7 @@ extension PhoneLibraryRows {
         return question
     }
 
-    /// Answer a permanent removal question once. Keep the feed service's
+    /// Answer a removal question once. Keep the feed service's
     /// protection for an open episode before the library closes readers
     /// through readerCloser, as for a single book. Let the shared
     /// removal report name successes and failures together, then rebuild to

@@ -361,7 +361,7 @@ struct PhoneLibraryView: View {
                 }
                 Button(PhoneAppWording.cancel, role: .cancel) {}
             case .selection(let request):
-                Button(request.question.deleteButtonTitle, role: .destructive) {
+                Button(request.buttonTitle, role: .destructive) {
                     removeSelection(request)
                 }
                 Button(PhoneAppWording.cancel, role: .cancel) { rows.pendingRemovalID = nil }
@@ -1358,11 +1358,8 @@ struct PhoneLibraryView: View {
         PhoneAnnouncer.say(said)
     }
 
-    /// Deletes `book` for good, its reader closed first if it is open
-    /// (`LibraryViewModel.readerCloser`); then focus goes to the row after it,
-    /// or before it, and VoiceOver says the Mac's "Deleted “Dune”
-    /// permanently.". A book that stays is named by the library's own alert,
-    /// at the root.
+    /// Move the book to Recently Deleted after the reader saves its place.
+    /// A book that stays is named by the library's own alert.
     private func remove(_ book: Book) {
         let neighbor = rows.neighbor(of: .book(book.id))
         library.removeBooksAndDelete([book])

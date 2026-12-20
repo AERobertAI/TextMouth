@@ -122,7 +122,7 @@ final class PhoneLibraryStorageVoiceOverUITests: TextMouthUITestCase {
             leavesVoiceOverOn: StorageScreen.scan, record: record
         )
         // The question's own words never say "Deleted" with a capital.
-        XCTAssertTrue(heard.contains { $0.contains("Deleted ") }, "What was deleted was not heard: \(heard)")
+        XCTAssertTrue(heard.contains { $0.contains("to Recently Deleted") }, "What was deleted was not heard: \(heard)")
         let finder = app.navigationBars[StorageScreen.finder]
         try press(
             app.buttons["Done"], called: "Done", until: { !finder.exists },

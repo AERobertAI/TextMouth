@@ -13,9 +13,9 @@ enum StorageScreen {
     /// deletes the one book selected, and the question that asks first.
     static let finder = "Find Duplicate Books"
     static let scan = "Scan for Duplicates"
-    static let deleteSelected = "Delete 1 selected book permanently"
-    static let deleteQuestion = "Delete Book Permanently?"
-    static let deleteAnswer = "Delete Permanently"
+    static let deleteSelected = "Remove 1 book from the library"
+    static let deleteQuestion = "Remove Book?"
+    static let deleteAnswer = "Remove"
 
     /// Redo Text Extraction's question and the answer that starts it.
     static let redoQuestion = "Redo Text Extraction?"
@@ -152,10 +152,10 @@ final class PhoneLibraryStorageUITests: TextMouthUITestCase {
         // Waited for, since the list may still be drawing the rows away as the line above comes in.
         XCTAssertTrue(copies.firstMatch.waitForNonExistence(timeout: Self.patience), "A row stayed:\n\(app.debugDescription)")
         let outcome = app.staticTexts.matching(
-            NSPredicate(format: "label BEGINSWITH %@ AND label ENDSWITH %@", "Deleted “Paste 20", "” permanently.")
+            NSPredicate(format: "label BEGINSWITH %@ AND label ENDSWITH %@", "Moved “Paste 20", "” to Recently Deleted.")
         ).firstMatch
         XCTAssertTrue(outcome.exists, "Nothing says which book was deleted:\n\(app.debugDescription)")
-        XCTAssertFalse(app.buttons["Delete 0 selected books permanently"].exists, "A delete button is shown with nothing found")
+        XCTAssertFalse(app.buttons["Remove 0 books from the library"].exists, "A delete button is shown with nothing found")
 
         app.buttons["Done"].tap()
         XCTAssertTrue(app.navigationBars[StorageScreen.finder].waitForNonExistence(timeout: Self.patience), "Done left the finder open")
