@@ -97,10 +97,10 @@ struct PhoneKeptCopy: Identifiable, Sendable {
 
     /// Share an independent temporary file. FileManager can clone even a
     /// large audiobook without bringing its bytes into the app's memory.
-    func share(in package: URL, named name: String) throws -> URL {
+    func share(in package: URL, named name: String, shares: KeptCopyShares = .current) throws -> URL {
         try check(in: package)
         let ext = try shareExtension()
-        let folder = try BookExportService.makeTemporaryScratchFolder()
+        let folder = try shares.makeFolder()
         let url = folder.appendingPathComponent(BookExportService.fileNameStem(for: name) + "." + ext)
         do {
             try FileManager.default.copyItem(at: id, to: url)
@@ -126,6 +126,43 @@ struct PhoneKeptCopy: Identifiable, Sendable {
             if header.contains(0) { return "bin" }
             let first = header.first { $0 > 32 }
             return first == UInt8(ascii: "{") || first == UInt8(ascii: "[") ? "json" : "txt"
+        }
+    }
+}
+
+/// One private temporary directory per launch, so cleanup after an
+/// interrupted share cannot race a new share or remove another export.
+struct KeptCopyShares: Sendable {
+    static let current = KeptCopyShares(temporary: FileManager.default.temporaryDirectory)
+    private let root: URL
+    private let launch = UUID().uuidString
+
+    /// The phone's temporary directory, or a test's sandbox.
+    init(temporary: URL) {
+        root = temporary.appendingPathComponent("TextMouth Kept Copies", isDirectory: true) // l10n: no (temporary directory)
+    }
+
+    /// Each sheet owns one directory even when two files have the same name.
+    func makeFolder() throws -> URL {
+        let folder = root.appendingPathComponent(launch, isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    /// Remove only this sheet's staging directory on completion or cancel.
+    func finish(_ file: URL) {
+        let folder = file.deletingLastPathComponent()
+        guard folder.deletingLastPathComponent().path == root.appendingPathComponent(launch, isDirectory: true).path,
+              UUID(uuidString: folder.lastPathComponent) != nil else { return }
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    /// A sheet cannot survive termination. Run once at launch, off main.
+    func removeEarlierShares() {
+        guard let folders = try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) else { return }
+        for folder in folders where folder.lastPathComponent != launch && UUID(uuidString: folder.lastPathComponent) != nil {
+            try? FileManager.default.removeItem(at: folder)
         }
     }
 }

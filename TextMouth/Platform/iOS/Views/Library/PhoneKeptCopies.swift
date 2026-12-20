@@ -218,8 +218,8 @@ private struct PhoneKeptCopies: View {
 
     /// Includes a swipe to dismiss, which may not call the activity handler.
     private func finishSharing() {
-        if let folder = shareFile?.deletingLastPathComponent() {
-            Task { await OffMainWork.run { try? FileManager.default.removeItem(at: folder) } }
+        if let shareFile {
+            Task { await OffMainWork.run { KeptCopyShares.current.finish(shareFile) } }
         }
         shareFile = nil
         Task { await reload(returningTo: pressed) }

@@ -160,6 +160,29 @@ extension PhoneBookInfoKindTests {
         XCTAssertThrowsError(try file.text(in: folder))
     }
 
+    /// A restart cleans up even a recent share. A new share racing that
+    /// cleanup, a different live sheet and the package must all survive it.
+    func testKeptCopyShareCleanupAfterCancelAndRelaunch() throws {
+        let folder = try makeSandboxDirectory("Kept Share Cleanup")
+        let original = folder.appendingPathComponent("storeCopy.edited-" + String(repeating: "a", count: 64))
+        try Data("notes".utf8).write(to: original)
+        let copy = try XCTUnwrap(PhoneKeptCopy.list(in: folder).first)
+        let old = KeptCopyShares(temporary: folder)
+        let abandoned = try copy.share(in: folder, named: "Notes", shares: old)
+        let now = KeptCopyShares(temporary: folder)
+        let live = try copy.share(in: folder, named: "Notes", shares: now)
+        let cancelled = try copy.share(in: folder, named: "Notes", shares: now)
+        now.removeEarlierShares()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: abandoned.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: cancelled.path))
+        now.finish(cancelled)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cancelled.path))
+        XCTAssertEqual(try Data(contentsOf: live), Data("notes".utf8))
+        now.finish(live)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: live.path))
+        XCTAssertEqual(try Data(contentsOf: original), Data("notes".utf8))
+    }
+
     /// The exported name comes from the label and signature. The original
     /// is untouched, even if it disappears before the sheet closes.
     func testShareAndDeleteKeptCopyRecheckTheOfferedFile() throws {
