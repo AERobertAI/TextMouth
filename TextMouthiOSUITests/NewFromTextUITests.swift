@@ -66,6 +66,19 @@ final class NewFromTextUITests: TextMouthUITestCase {
         description: "Text clipped"
     )
 
+    /// The folder line (B106) and its two words, whose Dynamic Type the audit called "partially unsupported" in run
+    /// 50559522959, as it does other plain rows' for a cause not known (`Accepted.librarySummary`). The line is the row every
+    /// other value on the iPhone has (`PhoneValueRow`), in the body style, and `LargeTextUITests` shows that row growing in
+    /// Settings. Matched by the exact words, the Dynamic Type kind, and Apple's exact short description, so a fixed font,
+    /// which reads "unsupported", still fails.
+    private static let folderLine = ["Save in, Library", "Save in", "Library"].map { words in
+        Accepted(
+            type: .dynamicType, label: words,
+            why: "the folder line's words: a plain row that grows and wraps, flagged as the Library's summary is",
+            description: "Dynamic Type font sizes are partially unsupported"
+        )
+    }
+
     /// Drags the screen by its bar to the foot of the iPhone, as a finger closes a sheet.
     private func swipeScreenAway(in app: XCUIApplication) {
         app.navigationBars[Self.screenTitle].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
@@ -122,7 +135,7 @@ final class NewFromTextUITests: TextMouthUITestCase {
             .navigationTitle(Self.screenTitle), .barItem("Cancel"), .dimmedButton("Add to Library"),
             .swiftUITextField("Title"), .swiftUITextField("Author"), .swiftUITextField(Self.newBookTextArea),
             Self.titleFieldClipped,
-        ])
+        ] + Self.folderLine)
 
         app.buttons["Cancel"].tap()
         // The Library stays in the tree under a sheet, so only the screen going shows that Cancel closed it.
