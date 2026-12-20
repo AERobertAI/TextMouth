@@ -139,7 +139,7 @@ Each of the four closures is a one-line default or argument made into a closure 
     - LogsInFinder says so with `showingLogsInFinder`;
     - `FunctionKeyConstants+iOS` gives the 72 function-key constants NSEvent.h defines, with its values, so config.json's key names (pageDown, f5, and the rest) read the same.
   - VoiceOver:
-    - The iPhone implements [the shared focus rules](state/windows-sheets.md#where-voiceover-lands) in `VoiceOverLanding`.
+    - The iPhone implements [the shared focus rules](state/voiceover-landing.md#where-voiceover-lands) in `VoiceOverLanding`.
     - VoiceOverAnnouncer posts `AccessibilityNotification.Announcement`, mapping the shared high and medium priorities to iOS's default and low to iOS's low (see [The announcement priorities on iOS](platforms-phone-interface.md));
     - `NSAccessibilityPriorityLevel` exists on iOS as an enum.
   - Text: ReadOnlyTextArea is a read-only, selectable `UITextView` with the Mac's label.

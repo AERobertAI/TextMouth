@@ -82,7 +82,7 @@ What differs is how it keeps running, who stops it, and what it says.
   The session ends the task with the export, a success only when every file was written.
 - The expiration handler, from iOS or from Cancel in the Live Activity, is `stopBySystem(_:)`: it sets `BookExportModel.wordsBeforeTheEnd` and stops, so the end begins "iOS stopped this export." and then says what is kept for a week.
   An export that finished before the stop took effect does not begin so.
-- The Library decides [where VoiceOver goes](windows-sheets.md#where-voiceover-lands) when the sheet closes.
+- The Library decides [where VoiceOver goes](voiceover-landing.md#where-voiceover-lands) when the sheet closes.
   If a card appeared, its title takes focus except in Edit Mode, which returns to Book Actions.
   When the export ends, `PhoneExportCardFocus` moves focus to the title only if it was on Stop.
   Closing the card takes focus to the first row if there is one.

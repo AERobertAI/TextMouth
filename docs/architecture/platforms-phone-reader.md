@@ -57,7 +57,7 @@ The rest of the iPhone interface is in [The iPhone interface: announcements, tex
 ### Where VoiceOver starts and returns in the reader
 <!-- id: phone-reader-focus; keys: PhoneFocusRegistry, Play, VoiceOver focus, dismissal, keyboard opener, unlock; src: TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Platform/iOS/Views/PhoneFocusRegistry.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Platform/iOS/Views/VoiceOverFocus+iOS.swift -->
 
-`PhoneReaderView` uses [the rules for both apps](state/windows-sheets.md#where-voiceover-lands) to bring VoiceOver to Play.
+`PhoneReaderView` uses [the rules for both apps](state/voiceover-landing.md#where-voiceover-lands) to bring VoiceOver to Play.
 It checks that the same book is open and the controls are available before asking.
 A download, a password prompt or a load failure has its own destination.
 When the book becomes available after a download or an unlock, the reader asks for Play.
@@ -165,7 +165,7 @@ A new error alert or a Speech Stopped report set aside for another sheet can sup
     (the Mac's "Activate to navigate to this result" names a gesture), and the typing pause.
   - Both apps show `BookSearchDisplayPicker` for a text book and keep its choice in `BookSearchModel.displayMode` until the sheet closes.
     There is no clear-search button.
-  - The sheet marks Search text as its [opening control](state/windows-sheets.md#where-voiceover-lands).
+  - The sheet marks Search text as its [opening control](state/voiceover-landing.md#where-voiceover-lands).
     The field takes the keyboard when the sheet appears, even with VoiceOver off.
   - The field turns off capital letters and correction, so the listener's text goes in as typed.
 - A search waits for typing to pause for one second (`PhoneBookSearchVocabulary.typingPause`), as the Library's search does, so that a listener typing with a braille display or Braille Screen Input is not told "No matches" between letters.

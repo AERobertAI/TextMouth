@@ -21,7 +21,7 @@ A landing tells the app where VoiceOver went.
 It does not prove that VoiceOver spoke.
 A silent landing on the requested control ends the wait just as a spoken one does.
 
-The [arrival rules](../architecture/state/windows-sheets.md#where-voiceover-lands) can be tested without turning VoiceOver on.
+The [arrival rules](../architecture/state/voiceover-landing.md#where-voiceover-lands) can be tested without turning VoiceOver on.
 
 - `VoiceOverArrivalTests` runs on both platforms and tries every order of up to six events.
   A clock and a recorder check when the app asks, including when the first system landing comes after the request.

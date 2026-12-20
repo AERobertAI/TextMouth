@@ -59,7 +59,7 @@ A reader window's book changing in place (0.2.5): listening goes on to the next 
   The teardown of the old reader is its own.
   NowPlayingService, the media coordinator, and the window's SleepTimerService key everything by readerID, so the old reader's close() clears, pauses, and unregisters only itself, and stops the window's timer only if it still owns it (the reader that took the window over owns it already).
 - The new reader claims the switch in `attach(to:)` when it finds its window.
-  When the book loads, `SwitchedWindowFocus.place(in:)` notes the window's count of [VoiceOver arrivals](windows-sheets.md#where-voiceover-lands).
+  When the book loads, `SwitchedWindowFocus.place(in:)` notes the window's count of [VoiceOver arrivals](voiceover-landing.md#where-voiceover-lands).
   SwiftUI can reuse the controls, so the window may get no new arrival.
   After 1.6 seconds the fallback asks for the marked control only if the window is still in front and the count has not changed.
   A key, a click, another landing or a sheet opening cancels the fallback.

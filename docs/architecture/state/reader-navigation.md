@@ -79,7 +79,7 @@ Library search requests (libsearch): the move to a match that Search Library ope
 - An empty search starts on the field.
   Closing Search In returns to its button.
   Back from a book returns to the match if it is still listed.
-  The rotors, the scroller and [VoiceOver](windows-sheets.md#where-voiceover-lands) use the same row IDs.
+  The rotors, the scroller and [VoiceOver](voiceover-landing.md#where-voiceover-lands) use the same row IDs.
   `focusReadsTheEnd`, `endsLeftToFocus` and `movedOffShowAll` keep the result from being spoken twice or focus moving back to Show All.
 - `ReaderViewModel.libraryJumpWordsDelay` gives the reader time to appear before it says where the search took it.
   The Mac uses its usual delay after a sheet closes.

@@ -233,7 +233,7 @@ Export on the iPhone (FR31, phase 1) is the shared `BookExportModel` under a she
   What it offers and says at each stage is decided in plain types the Mac's host tests: `PhoneExportOffer.kinds` (every kind), `Stage`, `content(stage:kindCount:)`, the `Bar`, the Stop row, the spoken audio and braille rows, `shareButton`, the card, and `folderRow(folderName:)`.
   The bar is Cancel, or Stop while exporting, or Close, then Export, called Share… while the list's first row, Share or save (FR72), says Share; Close takes Stop's place while the spoken audio file is made for a folder, and Export is dimmed while another export runs.
   Every word is the Mac's (`BookExportWording`), except the memory sentence (`PhoneExportWording`).
-- When the choices load, [VoiceOver starts](state/windows-sheets.md#where-voiceover-lands) on the first kind of file.
+- When the choices load, [VoiceOver starts](state/voiceover-landing.md#where-voiceover-lands) on the first kind of file.
   Edit Mode leaves the opening to iOS.
   Closing a list of choices or the folder picker returns to its row.
   Closing the share sheet returns to the result for an export made for sharing, or to Share… for files already saved.
