@@ -71,9 +71,10 @@ Whatever an interrupted download left here is removed at the next launch.
 <!-- id: reread-journals; keys: re-read, text encoding, braille code, interrupted, power cut; src: TextMouth/Services/RereadJournal.swift, TextMouth/Base/MachineLocalPaths.swift -->
 
 Reread Journals: a book's text, as it was, kept from just before Book Information reads the book again (in another text encoding or braille code) until the new reading is saved.
-If the system ended TextMouth or the power failed in between, the next launch puts the book back as it was, with its text, place, and bookmarks.
-If you saved an edit of the text in between, in another app or in Edit Text, the next launch keeps your edit, saves the earlier text in the book's package as content.md.edited- followed by the date and time, and VoiceOver says where.
-A journal an older TextMouth wrote keeps both texts the same way.
+If the new reading was saved before a power failure or forced quit, it stays.
+If only the text changed and TextMouth can tell the reread wrote it, the next launch puts the earlier text back.
+If it finds a different edit instead, it leaves that edit in place.
+When it keeps the earlier text beside it, as content.md.edited- followed by the date and time, VoiceOver says where.
 A folder is there only while a re-read runs or after one was cut off.
 
 ### Kept Books.json
