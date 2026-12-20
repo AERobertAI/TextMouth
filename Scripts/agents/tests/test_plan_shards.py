@@ -238,8 +238,8 @@ class PlanShardsTests(unittest.TestCase):
         # 4,280 seconds of tests are 6 jobs at the plain target, so the most decides.
         full = {"full": True, "shards": 1}
         # B70: a request with interface tests may pass the room, up to MAX_SHARDS_INTERFACE; one without keeps to it.
-        # 6,000 seconds are 10 jobs at the room's target, past that most (9).
-        self.assertEqual(self.planned_ios_jobs(full, 6000), ios_ui_tests.MAX_SHARDS_INTERFACE)
+        # 6,600 seconds are 11 jobs at the room's target, past that most (10).
+        self.assertEqual(self.planned_ios_jobs(full, 6600), ios_ui_tests.MAX_SHARDS_INTERFACE)
         self.assertEqual(self.planned_ios_jobs({"classes": [self.UNIT_CLASS], "shards": 2}, 4280), ios_ui_tests.MAX_SHARDS,
                          "two Mac shards leave 3 to a request without interface tests")
         out = self.output({**full, "ios_shards": 99})
