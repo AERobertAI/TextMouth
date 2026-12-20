@@ -274,6 +274,28 @@ final class StoreFetchTests: XCTestCase {
 }
 
 extension StoreFetchTests {
+    /// A second book can occupy the same path by the time the next
+    /// file arrives. Neither its pointer nor its files belong to us.
+    func testAFetchLeavesAReplacementAtTheSamePathAlone() async throws {
+        let world = try makeWorld()
+        let package = world.placeholder
+        let other = UUID()
+        do {
+            try await world.fetch.fetch(package: package) { files, _, _, _ in
+                guard files == 1, var pointer = StoreFetch.pointer(in: package) else { return }
+                pointer.bookID = other
+                do {
+                    try StoreFetch.write(pointer, in: package)
+                } catch {
+                    XCTFail("Could not substitute the second book: \(error)")
+                }
+            }
+            XCTFail("The fetch wrote to a different book")
+        } catch is StoreFetch.UpdateDeferred {}
+        XCTAssertEqual(StoreFetch.pointer(in: package)?.bookID, other)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: package.appendingPathComponent("contentIndex.json").path))
+    }
+
     /// A book deleted while its files arrive stays deleted: the fetch makes no package again, which the next
     /// launch would take for a book and bring back. A book that only moved can be asked for again.
     func testABookDeletedWhileItsFilesArriveStaysDeleted() async throws {

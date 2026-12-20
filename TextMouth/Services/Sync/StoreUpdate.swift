@@ -238,6 +238,7 @@ extension StoreFetch {
         if !pointer.files.contains(where: \.onThisDevice) {
             // A download begun while the manifest was read owns the pointer now.
             guard await mayReplace() else { throw UpdateDeferred() }
+            try Self.requirePackage(package, holding: pointer)
             pointer.manifest = manifestName
             pointer.uploaded = nil
             pointer.files = []
@@ -270,8 +271,8 @@ extension StoreFetch {
             staged.append((file, url))
         }
         guard await mayReplace() else { throw UpdateDeferred() }
-        guard FileManager.default.fileExists(atPath: package.path) else { throw PackageGone() }
-        guard Self.pointer(in: package) == pointer, try currentPlan() == plan else { throw UpdateDeferred() }
+        try Self.requirePackage(package, holding: pointer)
+        guard try currentPlan() == plan else { throw UpdateDeferred() }
 
         // The files move in one at a time, the pointer following each: a stop between two leaves a pointer that
         // says what every file holds, so a file that came in is never taken for this device's own change by the

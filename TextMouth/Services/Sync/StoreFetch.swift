@@ -164,6 +164,7 @@ struct StoreFetch: Sendable {
         if pointer.storeID != storeID { throw SyncProblem.anotherStore }
         let bookFolder = folder.bookFolder(pointer.bookID)
         let manifest = try await readManifest(named: pointer.manifest, of: pointer.bookID)
+        try Self.requirePackage(package, holding: pointer)
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
 
         // The pointer lists every file of the manifest before the first is fetched, each `onThisDevice: false` until it
@@ -197,11 +198,16 @@ struct StoreFetch: Sendable {
                 let staged = try await stage(file, from: bookFolder)
                 defer { try? FileManager.default.removeItem(at: staged) }
                 // A download may have taken minutes. Recheck before replacing anything.
+                try Self.requirePackage(package, holding: pointer)
                 state = try self.destination(destination, for: file, replacing: previous, in: bookFolder, listed: &listed)
                 if case .keepBeforeInstalling(let digest) = state {
                     try keep(destination, digest: digest, in: package)
                 }
                 if state.needsDownload { try Self.moveIn(staged, to: file.path, in: package) }
+            } else {
+                // Even a file already here advances the pointer after the
+                // previous progress callback returned control to the host.
+                try Self.requirePackage(package, holding: pointer)
             }
             // Like StoreUpdatePlan, keep the manifest digest but no matching
             // time for a local edit. The next backup must hash it even at the same size.
@@ -223,6 +229,13 @@ struct StoreFetch: Sendable {
     /// The package went away while its files arrived: the book was deleted, or moved to another folder. The work
     /// stops there, and a book that moved goes on at its new place the next time it is fetched or updated.
     struct PackageGone: Error {}
+
+    /// After waiting, a directory at the old path can belong to a
+    /// different book, or hold a newer pointer. Leave either alone.
+    static func requirePackage(_ package: URL, holding pointer: StorePointer) throws {
+        guard let current = Self.pointer(in: package) else { throw PackageGone() }
+        guard current == pointer else { throw UpdateDeferred() }
+    }
 
     /// Reads the manifest `name` of the book `bookID` from the folder and checks it. The manifest's name is
     /// the digest of its bytes, so a damaged or swapped file is refused (`.damaged`), and every path and blob
@@ -258,7 +271,15 @@ struct StoreFetch: Sendable {
     static func moveIn(_ staged: URL, to path: String, in package: URL) throws {
         guard FileManager.default.fileExists(atPath: package.path) else { throw PackageGone() }
         let destination = package.appendingPathComponent(path)
-        try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        // Create only directories below the package. Recursive creation
+        // could recreate a package removed just after the existence check.
+        var parent = package
+        for component in path.split(separator: "/").dropLast() {
+            parent.appendPathComponent(String(component), isDirectory: true)
+            if !FileManager.default.fileExists(atPath: parent.path) {
+                try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: false)
+            }
+        }
         if FileManager.default.fileExists(atPath: destination.path) {
             _ = try FileManager.default.replaceItemAt(destination, withItemAt: staged)
         } else {
