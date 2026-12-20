@@ -282,7 +282,7 @@ extension StoreFetch {
         for (index, item) in staged.enumerated() {
             let destination = package.appendingPathComponent(item.file.path)
             do {
-                try Self.moveIn(item.url, to: destination)
+                try Self.moveIn(item.url, to: item.file.path, in: package)
             } catch {
                 for left in staged[index...] { try? FileManager.default.removeItem(at: left.url) }
                 throw error

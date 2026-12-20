@@ -176,7 +176,7 @@ struct StoreFetch: Sendable {
                 defer { try? FileManager.default.removeItem(at: staged) }
                 // A download may have taken minutes. Recheck before replacing anything.
                 state = try self.destination(destination, for: file, replacing: previous, in: bookFolder)
-                if state == .install { try Self.moveIn(staged, to: destination) }
+                if state == .install { try Self.moveIn(staged, to: file.path, in: package) }
             }
             // Like StoreUpdatePlan, keep the manifest digest but no matching
             // time for a local edit. The next backup must hash it even at the same size.
@@ -194,6 +194,10 @@ struct StoreFetch: Sendable {
     }
 
     // MARK: The steps a fetch and an update share
+
+    /// The package went away while its files arrived: the book was deleted, or moved to another folder. The work
+    /// stops there, and a book that moved goes on at its new place the next time it is fetched or updated.
+    struct PackageGone: Error {}
 
     /// Reads the manifest `name` of the book `bookID` from the folder and checks it. The manifest's name is
     /// the digest of its bytes, so a damaged or swapped file is refused (`.damaged`), and every path and blob
@@ -221,9 +225,14 @@ struct StoreFetch: Sendable {
         return staged
     }
 
-    /// Moves the checked file `staged` to `destination` in a package: over the old version in one step, so the
-    /// book never has a half file under its name, or into place where there was none.
-    static func moveIn(_ staged: URL, to destination: URL) throws {
+    /// Moves the checked file `staged` to `path` in `package`: over the old version in one step, so the book
+    /// never has a half file under its name, or into place where there was none.
+    ///
+    /// A package that is gone stays gone (`PackageGone`). Made again, it would hold files no list shows, until the
+    /// next launch took them for a book and brought the deleted one back.
+    static func moveIn(_ staged: URL, to path: String, in package: URL) throws {
+        guard FileManager.default.fileExists(atPath: package.path) else { throw PackageGone() }
+        let destination = package.appendingPathComponent(path)
         try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         if FileManager.default.fileExists(atPath: destination.path) {
             _ = try FileManager.default.replaceItemAt(destination, withItemAt: staged)

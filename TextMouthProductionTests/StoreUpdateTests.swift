@@ -569,6 +569,26 @@ final class StoreUpdateTests: XCTestCase {
         XCTAssertEqual(text(of: Name.descriptions, in: world.second), "{\"pictures\":1}")
     }
 
+    /// A book deleted while another device's version of it arrives stays deleted: no package is made again
+    /// for the files to move into.
+    func testABookDeletedWhileItsNewVersionArrivesStaysDeleted() async throws {
+        let world = try await makeWorld()
+        let next = try nextVersion(world) { try self.write("The book, reloaded from its address with a new chapter.", as: Name.book, in: $0) }
+        let package = world.second
+        do {
+            // The last question is asked once every file is here: the book goes just then.
+            _ = try await world.fetch.update(package: package, to: next.manifestName, takesDerivedText: false, mayReplace: {
+                try? FileManager.default.removeItem(at: package)
+                return true
+            })
+            XCTFail("the update of a deleted book went on")
+        } catch {
+            XCTAssertTrue(error is StoreFetch.PackageGone, "\(error)")
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: package.path))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: world.fetch.staging.path), [], "nothing is left in staging")
+    }
+
     /// An update that stopped after its files moved in, before its pointer was written, goes on without
     /// fetching them again, and takes nothing for a change of this device's.
     func testAnInterruptedUpdateGoesOn() async throws {
