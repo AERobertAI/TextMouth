@@ -229,6 +229,12 @@ final class VoiceOverLanding: NSObject {
         if !TextMouthRuntime.current.hostsTestBundle { placeFocus(on: target, in: window) }
     }
 
+    /// What tells VoiceOver which window it is in. As with `mover`, a process that hosts tests tells nothing, and a test
+    /// may put a recorder here.
+    static var windowTeller: @MainActor (NSWindow) -> Void = { window in
+        if !TextMouthRuntime.current.hostsTestBundle { NSAccessibility.post(element: window, notification: .focusedWindowChanged) }
+    }
+
     /// Whether VoiceOver runs. A test answers in its place.
     static var voiceOverRuns: @MainActor () -> Bool = { NSWorkspace.shared.isVoiceOverEnabled }
 
@@ -271,6 +277,10 @@ final class VoiceOverLanding: NSObject {
     /// (run 50674465438), a move 0.1 seconds after the landing cut off the next row of a deleted bookmark in 5 of 10,
     /// which VoiceOver then said again from its start; 0.5 seconds after it, the row was heard once and whole, 9 of 9.
     static let keyboardDelay: TimeInterval = 0.5
+    /// The sheets beneath which VoiceOver was seen, in the window they are attached to (`voiceOverLanded(on:)`).
+    private let reachedFromBeneath = NSHashTable<NSWindow>.weakObjects()
+    /// The windows whose present arrival has asked VoiceOver once already.
+    private let asked = NSHashTable<NSWindow>.weakObjects()
     /// The monitor of the listener's keys and clicks, while an arrival is under way.
     private var listenerMonitor: Any?
     /// Whether the notifications below are watched.
@@ -430,9 +440,15 @@ final class VoiceOverLanding: NSObject {
                 return Self.isSame(Self.control(of: focused), target) ? .target : nil
             },
             ask: { [weak self, weak window] in
-                guard let window, Self.voiceOverRuns(), Self.isFront(window),
+                guard let self, let window, Self.voiceOverRuns(), Self.isFront(window),
                       let target = target(window) else { return }
-                self?.move(to: target, in: window)
+                // VoiceOver is told which window it is in when it was seen in the window beneath this sheet, or when an
+                // earlier request went unfollowed. Opened from another control than Play, Headings and the Sleep Timer
+                // had VoiceOver land on the book's window first, and then came to their control in 2 of 16 openings;
+                // told, in 16 of 16 (B104's focus bench, December 20, run 50674465438).
+                if self.asked.contains(window) || self.reachedFromBeneath.contains(window) { Self.windowTeller(window) }
+                self.asked.add(window)
+                self.move(to: target, in: window)
             },
             finish: { [weak self, weak window] _ in
                 guard let window else { return }
@@ -446,6 +462,7 @@ final class VoiceOverLanding: NSObject {
             // Play's binding is set a turn after it is cleared. Leave its input monitor in place till then.
             afterRetry: { finish in DispatchQueue.main.async { finish() } }
         )
+        asked.remove(window)
         courses[ObjectIdentifier(window)] = Course(wait: wait, target: target)
         watchListener()
         wait.begin(at: initial, patience: VoiceOverArrival.patience)
@@ -464,6 +481,7 @@ final class VoiceOverLanding: NSObject {
         let window = Self.window(of: element)
         lastLanding = (WeakElement(element: element), WeakElement(element: window))
         guard let window else { return }
+        if let sheet = window.attachedSheet { reachedFromBeneath.add(sheet) }
         let key = ObjectIdentifier(window)
         // The fallback has no target yet. Any intervening landing takes precedence.
         if delayed[key]?.yieldsToLandings == true {

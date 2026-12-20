@@ -9,9 +9,12 @@ import XCTest
 final class VoiceOverLandingTests: XCTestCase {
     /// What the recorder was asked to move VoiceOver to, in order.
     private var moves: [NSView] = []
+    /// The windows VoiceOver was told it is in, in order.
+    private var told: [NSWindow] = []
     /// What the tests replace, put back as each ends.
     private var savedFront: (@MainActor (NSWindow) -> Bool)?
     private var savedMover: VoiceOverLanding.Mover?
+    private var savedTeller: (@MainActor (NSWindow) -> Void)?
     private var savedVoiceOverRuns: (@MainActor () -> Bool)?
 
     override func setUp() async throws {
@@ -23,12 +26,16 @@ final class VoiceOverLandingTests: XCTestCase {
         VoiceOverLanding.mover = { [weak self] target, _ in
             if let view = target as? NSView { self?.moves.append(view) }
         }
+        savedTeller = VoiceOverLanding.windowTeller
+        told = []
+        VoiceOverLanding.windowTeller = { [weak self] window in self?.told.append(window) }
         VoiceOverLanding.voiceOverRuns = { true }
     }
 
     override func tearDown() async throws {
         if let savedFront { VoiceOverLanding.isFront = savedFront }
         if let savedMover { VoiceOverLanding.mover = savedMover }
+        if let savedTeller { VoiceOverLanding.windowTeller = savedTeller }
         if let savedVoiceOverRuns { VoiceOverLanding.voiceOverRuns = savedVoiceOverRuns }
     }
 
@@ -393,6 +400,45 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertEqual(moves, [])
     }
 
+    /// Opened from another control than Play, Headings and the Sleep Timer had VoiceOver land on the book's window beneath
+    /// them first, and it then took no request for the sheet's control (B104's focus bench, December 20: 2 of 16). A sheet
+    /// beneath which VoiceOver was seen tells VoiceOver its window before the request.
+    func testASheetReachedFromBeneathTellsVoiceOverItsWindowBeforeAsking() {
+        let sheet = Place()
+        let beneath = WindowBeneath(
+            contentRect: NSRect(x: 0, y: 0, width: 240, height: 120), styleMask: [.titled], backing: .buffered, defer: true
+        )
+        beneath.isReleasedWhenClosed = false
+        let skip = NSButton(title: "Skip forward", target: nil, action: nil)
+        beneath.contentView = NSView()
+        beneath.contentView?.addSubview(skip)
+        beneath.sheetAbove = sheet.window
+        defer {
+            sheet.window.close()
+            beneath.close()
+        }
+        VoiceOverLanding.shared.markedElementAppeared(in: sheet.window)
+        VoiceOverLanding.shared.voiceOverLanded(on: skip)
+        XCTAssertEqual(told, [], "VoiceOver was told its window before it was asked")
+        VoiceOverLanding.shared.voiceOverLanded(on: sheet.other)
+        XCTAssertEqual(told, [sheet.window], "VoiceOver was not told its window before the request")
+        XCTAssertEqual(moves, [sheet.marked])
+    }
+
+    /// Elsewhere the first request goes alone, as it was measured; a second one, after the first went unfollowed, tells
+    /// VoiceOver its window first.
+    func testOnlyASecondRequestTellsVoiceOverItsWindow() {
+        let place = Place()
+        defer { place.window.close() }
+        VoiceOverLanding.shared.markedElementAppeared(in: place.window)
+        VoiceOverLanding.shared.voiceOverLanded(on: place.other)
+        XCTAssertEqual(moves, [place.marked])
+        XCTAssertEqual(told, [], "The first request told VoiceOver its window")
+        letTheMainQueueRun(for: VoiceOverArrival.macRetryDelay + 0.3)
+        XCTAssertEqual(moves, [place.marked, place.marked], "No second request came")
+        XCTAssertEqual(told, [place.window], "The second request did not tell VoiceOver its window")
+    }
+
     /// A key that comes before the marked control has the keyboard gives it the keyboard, once; with nothing waiting a
     /// key gives nothing.
     func testAKeyThatComesFirstGivesTheWaitingControlTheKeyboard() throws {
@@ -407,6 +453,12 @@ final class VoiceOverLandingTests: XCTestCase {
         XCTAssertNotNil(field.currentEditor(), "The key went elsewhere than the field")
         XCTAssertFalse(VoiceOverLanding.shared.keyComes(in: place.window), "The keyboard was given twice")
         XCTAssertFalse(VoiceOverLanding.shared.keyComes(in: nil))
+    }
+
+    /// A window beneath a sheet. AppKit's own attached sheet would show both, so this one only says it has one.
+    private final class WindowBeneath: NSWindow {
+        weak var sheetAbove: NSWindow?
+        override var attachedSheet: NSWindow? { sheetAbove }
     }
 
     /// Lets what the main queue has been given for the next `seconds` run.
