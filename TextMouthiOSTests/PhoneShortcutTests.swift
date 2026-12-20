@@ -176,6 +176,23 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertEqual(presentations, 1)
     }
 
+    /// The shifted character, not the physical US key position, gives
+    /// Command-Plus its meaning. Shift alone must not invent a plus.
+    func testShiftedPlusUsesReaderSpeedBinding() throws {
+        let plus = try XCTUnwrap(KeyBinding.phoneKey(.keyboardEqualSign, characters: "=", flags: [.command, .shift],
+                                                      modified: "+"))
+        XCTAssertEqual(plus, KeyBinding(key: "+", command: true, shift: true))
+        XCTAssertEqual(KeyBinding.phoneKey(.keyboardEqualSign, characters: "=", flags: [.command, .shift],
+                                           modified: "*")?.key, "=")
+        var actions: [ShortcutAction] = []
+        let dispatcher = ShortcutPressDispatcher(bindings: ShortcutAction.defaultBindings, doublePressTime: { 0.5 }) {
+            actions.append($0.action)
+        }
+        dispatcher.handle(.init(stroke: plus, time: 1, window: nil, kind: .reader,
+                                textInputIsFocused: false, isRepeat: false))
+        XCTAssertEqual(actions, [.increaseSpeed])
+    }
+
     /// Keep the reader's sheets on their own controls and the Library's
     /// selection commands on the row's rotor. Never dispatch through both.
     func testScreensAndControls() {

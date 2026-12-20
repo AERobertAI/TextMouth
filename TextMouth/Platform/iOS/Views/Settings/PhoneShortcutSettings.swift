@@ -85,12 +85,24 @@ extension KeyBinding {
     ]
 
 
+    /// Capture and dispatch must agree on how this keyboard types Plus.
+    @MainActor
+    static func phoneKey(_ key: UIKey) -> KeyBinding? {
+        phoneKey(key.keyCode, characters: key.charactersIgnoringModifiers, flags: key.modifierFlags,
+                 modified: key.characters)
+    }
+
     /// Prefer HID identities for keys whose input may be empty or a control
     /// character. Printable input follows the connected keyboard's layout.
-    static func phoneKey(_ code: UIKeyboardHIDUsage, characters: String, flags: UIKeyModifierFlags) -> KeyBinding? {
+    static func phoneKey(_ code: UIKeyboardHIDUsage, characters: String, flags: UIKeyModifierFlags,
+                         modified: String? = nil) -> KeyBinding? {
         let name: String
         if let named = phoneNames[code] {
             name = named
+        } else if flags.contains(.shift), !flags.contains(.alternate), modified == "+" {
+            // On a US keyboard the base character is "=". Preserve the
+            // Shift flag so an explicit Shift binding still wins.
+            name = "+"
         } else {
             guard characters.count == 1, !isUnnamedPrivateUseCharacter(characters),
                   characters.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
@@ -133,8 +145,7 @@ struct PhoneShortcutCapture: UIViewRepresentable {
                 default: break
                 }
                 guard window.permits(press, onProtected: { self.reject?() }) else { return true }
-                guard let binding = KeyBinding.phoneKey(key.keyCode, characters: key.charactersIgnoringModifiers,
-                                                       flags: key.modifierFlags) else {
+                guard let binding = KeyBinding.phoneKey(key) else {
                     reject?()
                     return true
                 }

@@ -37,8 +37,7 @@ final class MagicTapWindow: UIWindow {
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         let remaining = presses.filter { press in
             guard let key = press.key, permits(press), let host = shortcutHost else { return true }
-            if let binding = KeyBinding.phoneKey(key.keyCode, characters: key.charactersIgnoringModifiers,
-                                                flags: key.modifierFlags),
+            if let binding = KeyBinding.phoneKey(key),
                host.press(binding, at: press.timestamp) { return false }
             guard key.modifierFlags.intersection([.command, .control]).isEmpty,
                   key.characters != " ", LibraryTitleTyping.isTyping(key.characters, modifiers: []),
