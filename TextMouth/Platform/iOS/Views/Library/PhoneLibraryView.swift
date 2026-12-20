@@ -237,6 +237,7 @@ struct PhoneLibraryView: View {
                     .id(PhoneLibraryFocus.recentlyDeleted)
                 }
             }
+            .modifier(LibraryRotors.phone(rows, target: PhoneLibraryFocus.row, proxy: proxy))
             .onAppear {
                 scroller = proxy
                 arrive()

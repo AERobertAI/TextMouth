@@ -355,6 +355,42 @@ final class PhoneLibraryRowsTests: XCTestCase {
         XCTAssertEqual(rows.sections.first?.rows.first?.label, "No books match.")
     }
 
+    /// Turning Folders must not build Books. The list can change between
+    /// turns, even in Edit Mode, and a note is never a destination.
+    func testRotorsDeferWorkAndFollowSearchEditAndViewChanges() {
+        let folder = BookFolder(name: "Letters")
+        let inside = PhoneLibraryFixture.book("Letters from home", in: folder.name)
+        let outside = PhoneLibraryFixture.book("Accounts")
+        let library = PhoneLibraryFixture.model(books: [inside, outside], folders: [folder])
+        let rows = PhoneLibraryFixture.rows(of: library)
+        var requested: [PhoneRowID] = []
+        let rotors = LibraryRotors.phone(rows, target: { id in
+            requested.append(id)
+            return id
+        })
+        XCTAssertTrue(requested.isEmpty)
+        let shown = LibraryFeedFolders.following(library.feeds).folderRows([folder], at: rows.location)
+        XCTAssertEqual(shown.shown, [folder])
+        XCTAssertTrue(shown.rotorEntries.isEmpty, "Listing folders must not also build the rotor")
+        XCTAssertEqual(rotors.folders().map(\.id), [.folder(folder.id)])
+        XCTAssertEqual(requested, [.folder(folder.id)])
+        XCTAssertEqual(rotors.books().map(\.id), [.book(outside.id)])
+
+        rows.toggleEditing(selecting: outside.id)
+        rows.search(for: "letters")
+        XCTAssertEqual(rotors.books(), [ListRotorEntry(label: inside.title, id: .book(inside.id))])
+        XCTAssertEqual(rotors.folders().map(\.label), rows.sections.first?.rows.map(\.label))
+        rows.search(for: "absent")
+        XCTAssertTrue(rotors.books().isEmpty)
+        XCTAssertTrue(rotors.folders().isEmpty)
+
+        rows.search(for: "")
+        rows.show(LibraryLocation(category: .allItems, folderPath: ""))
+        XCTAssertTrue(rotors.folders().isEmpty)
+        XCTAssertEqual(rotors.books().map(\.id), rows.rowIDs)
+        XCTAssertEqual(Set(rows.rowIDs), [.book(outside.id), .book(inside.id)])
+    }
+
     // MARK: - Letters
 
     /// More than 30 books sorted by title have the books' heading, then a
@@ -595,6 +631,10 @@ extension PhoneLibraryRowsTests {
         XCTAssertEqual(rows.editSelection, [hobbit.id])
         XCTAssertEqual(rows.sections.compactMap(\.indexLabel), ["H", "I", "V"])
         let first = try XCTUnwrap(rows.sections.flatMap(\.rows).first)
+        let rotors = LibraryRotors.phone(rows, target: { $0 })
+        XCTAssertEqual(rotors.books().map(\.id), rows.rowIDs)
+        XCTAssertEqual(rotors.books().first?.label, "Hobbit, The")
+        XCTAssertEqual(rotors.books().last?.label, "Verwandlung, Die")
         XCTAssertEqual(first.title, "Hobbit, The")
         XCTAssertTrue(first.label.hasPrefix("Hobbit, The,"), first.label)
         XCTAssertEqual(rows.sections.flatMap(\.rows).last?.title, "Verwandlung, Die")

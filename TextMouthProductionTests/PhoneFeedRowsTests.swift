@@ -132,7 +132,13 @@ final class PhoneFeedRowsTests: XCTestCase {
         XCTAssertEqual(firstCommand(of: world.bookFolder)?.title, "Folder Settings")
         XCTAssertEqual(rows.settingsTarget(for: world.bookFolder), .folder(folderID: world.bookFolder.id, name: world.bookFolder.name))
 
+        // A nested feed is listed at the top, but only stands for its
+        // folder inside the parent. Search restores the actual folder ID.
+        XCTAssertEqual(rows.folderRotorEntries().map(\.id), [.folder(world.bookFolder.id)])
+        rows.show(LibraryLocation(category: .folders, folderPath: world.bookFolder.fullPath))
+        XCTAssertEqual(rows.folderRotorEntries().map(\.id), [.feed(feed.id)])
         rows.search(for: feedFolder.name)
+        XCTAssertEqual(rows.folderRotorEntries().map(\.id), [.folder(feed.folderID)])
         XCTAssertEqual(firstCommand(of: feedFolder)?.title, "Feed Settings")
         XCTAssertEqual(firstCommand(of: feedFolder)?.action, .folderSettings)
         XCTAssertEqual(rows.settingsTarget(for: feedFolder), .feed(feedID: feed.id, title: feed.title))
@@ -168,6 +174,7 @@ final class PhoneFeedRowsTests: XCTestCase {
 
         XCTAssertEqual(rows.sections.map(\.header), ["Feeds"])
         XCTAssertEqual(rows.rowIDs, [.feed(feed.id)])
+        XCTAssertTrue(rows.folderRotorEntries().isEmpty)
         XCTAssertNil(rows.summary)
     }
 
@@ -201,6 +208,7 @@ final class PhoneFeedRowsTests: XCTestCase {
         XCTAssertEqual(rows.settingsTarget(), .feed(feedID: feed.id, title: feed.title))
         XCTAssertEqual(rows.feedNoun, .episode)
         XCTAssertEqual(rows.sections.map(\.header), ["Episodes (2)"])
+        XCTAssertTrue(LibraryRotors.phone(rows, target: { $0 }).books().isEmpty)
         XCTAssertEqual(rows.rowIDs, [.feedItem(feedID: feed.id, itemID: "guid:ep-2"), .feedItem(feedID: feed.id, itemID: "guid:ep-1")])
         let row = try XCTUnwrap(rows.sections.first?.rows.first)
         XCTAssertEqual(row.kind, .feedItem)
@@ -234,6 +242,7 @@ final class PhoneFeedRowsTests: XCTestCase {
         let rows = PhoneLibraryFixture.rows(of: world.library, at: LibraryLocation(category: .folders, folderPath: folderPath))
 
         XCTAssertEqual(rows.rowIDs, [.book(book.id)])
+        XCTAssertEqual(LibraryRotors.phone(rows, target: { $0 }).books().map(\.id), [.book(book.id)])
         let row = try XCTUnwrap(rows.sections.first?.rows.first)
         let titles = row.commands.map(\.title)
         XCTAssertTrue(titles.contains("Book Info"), "\(titles)")

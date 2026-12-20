@@ -386,8 +386,7 @@ struct LibraryView: View {
         // outside Folders, and no row for a feed's folder where the Feeds
         // section lists its feed, whose row stands for it and takes its
         // rotor entry (FR03).
-        let folderRows = shownFolderRows(of: folders)
-        let subfolders = folderRows.shown
+        let subfolders = feedFolders.folderRows(folders, at: location).shown
         let lastBook = libraryViewModel.lastOpenedBook
         // The feed whose folder this is, if it is one (FR03): its items are
         // listed, and its summary bar counts them, even before any download.
@@ -523,21 +522,10 @@ struct LibraryView: View {
                 }
             }
             .searchable(text: $searchText, prompt: LibraryListWording.searchPrompt)
-            .accessibilityRotor(LibraryListWording.booksRotor) {
-                // Each title as its row shows it ("Hobbit, The" while sorting
-                // passes over articles), in the list's order.
-                ForEach(libraryViewModel.booksRotorEntries(of: books, articles: articles)) { entry in
-                    AccessibilityRotorEntry(entry.label, id: entry.id)
-                }
-            }
-            .accessibilityRotor(LibraryListWording.foldersHeader) {
-                // Each folder here, as its row says it, or, for a feed's
-                // folder the Feeds section's row stands for, moving to that
-                // row (FR03).
-                ForEach(folderRows.rotorEntries) { entry in
-                    AccessibilityRotorEntry(entry.label, id: entry.id)
-                }
-            }
+            .modifier(LibraryRotors(
+                books: { libraryViewModel.booksRotorEntries(of: books, articles: articles) },
+                folders: { shownFolderRows(of: folders).rotorEntries }
+            ))
             #if os(macOS)
             .onDeleteCommand {
                 // Delete key removes all selected books (either selection mechanism)
@@ -1482,7 +1470,7 @@ struct LibraryView: View {
     /// `folders`, the folders directly inside this location
     /// (`LibraryFeedFolders.folderRows(_:at:bookCount:)`, FR03).
     private func shownFolderRows(of folders: [BookFolder]) -> LibraryFolderRows {
-        feedFolders.folderRows(folders, at: location, articles: libraryViewModel.leadingArticles) {
+        feedFolders.folderRows(folders, at: location, articles: libraryViewModel.leadingArticles) { [libraryViewModel] in
             libraryViewModel.bookCount(inFolderTree: $0.fullPath)
         }
     }
@@ -1897,7 +1885,7 @@ struct LibraryView: View {
         return LibraryInfoRow.selected(
             selectedBookIDs,
             editSelection: editSelection,
-            folders: shownFolderRows(of: libraryViewModel.subfoldersOf(currentFolderPath)).shown,
+            folders: feedFolders.folderRows(libraryViewModel.subfoldersOf(currentFolderPath), at: location).shown,
             // In the order the Feeds section shows them.
             feeds: LibraryFeedsSectionRows.rows(at: location, center: feedFolders.center, articles: articles),
             // The Books section's rows, where the view shows that section.

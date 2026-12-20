@@ -27,6 +27,38 @@ struct ListRotor<ID: Hashable>: ViewModifier {
     }
 }
 
+/// The Library's two independent rotors. Asking for Folders must never
+/// walk the books, including in a Library split into letter sections.
+struct LibraryRotors<ID: Hashable>: ViewModifier {
+    var proxy: ScrollViewProxy? = nil
+    let books: () -> [ListRotorEntry<ID>]
+    let folders: () -> [ListRotorEntry<ID>]
+
+    /// Each rotor reads its own entries only inside SwiftUI's builder.
+    func body(content: Content) -> some View {
+        content
+            .modifier(ListRotor(name: LibraryListWording.booksRotor, proxy: proxy, entries: books))
+            .modifier(ListRotor(name: LibraryListWording.foldersHeader, proxy: proxy, entries: folders))
+    }
+
+    /// Use the phone's displayed title and order, including downloaded
+    /// books inside a feed. An undownloaded episode has no book button.
+    static func phone(
+        _ rows: PhoneLibraryRows, target: @escaping (PhoneRowID) -> ID, proxy: ScrollViewProxy? = nil
+    ) -> Self {
+        Self(proxy: proxy, books: {
+            rows.sections.flatMap { section in
+                section.rows.compactMap { row -> ListRotorEntry<ID>? in
+                    guard row.kind == .book else { return nil }
+                    return ListRotorEntry(label: row.title, id: target(row.id))
+                }
+            }
+        }, folders: {
+            rows.folderRotorEntries().map { ListRotorEntry(label: $0.label, id: target($0.id)) }
+        })
+    }
+}
+
 /// One entry of a Search Library rotor: its words, and the row it moves to,
 /// by the row's ID in the list.
 struct LibrarySearchRotorEntry: Identifiable, Equatable, Sendable {

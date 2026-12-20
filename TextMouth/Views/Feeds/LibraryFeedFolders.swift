@@ -115,27 +115,9 @@ final class LibraryFeedFolders: ObservableObject {
 
 // MARK: - The Folders Section and Its Rotor (October 7, 2026)
 
-/// One entry of a Library window's Folders rotor (FR03): what VoiceOver
-/// says for it, and the row it moves to.
-struct FolderRotorEntry: Equatable, Identifiable {
-    /// What the rotor says: a folder's row's label, "Fiction, 12 books", or,
-    /// for a feed's folder, the feed counted as its row counts it, "Planet
-    /// Money, Feed, 10 of 381 episodes listed".
-    let label: String
-    /// The ID of the row it moves to: the folder's own, or, for a feed's
-    /// folder the Feeds section's row stands for, the feed's, which is that
-    /// row's ID.
-    let id: UUID
-}
-
-/// One entry of a Library window's Books rotor: the title its row shows,
-/// which VoiceOver says, and the book's ID, which is its row's.
-struct BookRotorEntry: Equatable, Identifiable {
-    /// What the rotor says: the book's title as its row shows it.
-    let label: String
-    /// The book's ID, the ID of its row.
-    let id: UUID
-}
+/// Both Library rotors target the existing UUID of a book, folder or feed.
+typealias FolderRotorEntry = ListRotorEntry<UUID>
+typealias BookRotorEntry = ListRotorEntry<UUID>
 
 /// The Folders section's rows and the Folders rotor's entries at one
 /// location of a Library window (FR03).
@@ -150,8 +132,8 @@ struct LibraryFolderRows: Equatable {
 extension LibraryFeedFolders {
     /// The Folders section's rows and the Folders rotor's entries at
     /// `location`, of `subfolders`, the folders directly inside it, in
-    /// order; a plain folder's entry counts the books `bookCount` finds in
-    /// its tree.
+    /// order. Without a count provider only the visible folders are needed.
+    /// The rotor supplies one when SwiftUI asks for its entries.
     ///
     /// Only the Folders category shows folders: anywhere else there are
     /// none, and so no rotor entries either, which would name rows the list
@@ -172,18 +154,19 @@ extension LibraryFeedFolders {
         _ subfolders: [BookFolder],
         at location: LibraryLocation,
         articles: LeadingArticles = .partOfTitle,
-        bookCount: (BookFolder) -> Int
+        bookCount: ((BookFolder) -> Int)? = nil
     ) -> LibraryFolderRows {
         guard location.category == .folders else { return LibraryFolderRows() }
         let listedFeedIDs = Set(LibraryFeedsSectionRows.feeds(at: location, center: center).map(\.id))
         var rows = LibraryFolderRows()
         for folder in subfolders {
             let heldFeedID = feedID(inFolder: folder.id)
-            let feedCounts = heldFeedID.map { center.counts(of: $0) }
-            if let heldFeedID, let feedCounts, listedFeedIDs.contains(heldFeedID),
+            if let heldFeedID, listedFeedIDs.contains(heldFeedID),
                let feed = center.store.record(of: heldFeedID)?.feed {
                 // The Feeds section's row stands for the folder, and the
                 // entry names the feed as that row shows it.
+                guard bookCount != nil else { continue }
+                let feedCounts = center.counts(of: heldFeedID)
                 rows.rotorEntries.append(FolderRotorEntry(
                     label: FeedWording.folderAnnouncement(name: articles.shownTitle(feed.title, language: nil), counts: feedCounts),
                     id: heldFeedID
@@ -191,6 +174,8 @@ extension LibraryFeedFolders {
                 continue
             }
             rows.shown.append(folder)
+            guard let bookCount else { continue }
+            let feedCounts = heldFeedID.map { center.counts(of: $0) }
             rows.rotorEntries.append(FolderRotorEntry(
                 label: FolderRow.accessibilityLabel(
                     name: folder.name,
