@@ -15,6 +15,8 @@ enum PhoneLibraryFocus: Hashable, Sendable {
     case libraryView
     /// The Reading List Options row, at the Reading List (FR88).
     case readingListOptions
+    /// The final row, while any removed books remain.
+    case recentlyDeleted
     /// Settings, Folder Settings or Feed Settings in the bottom bar.
     case settings
     /// New Folder, in the bottom bar.
@@ -227,6 +229,13 @@ struct PhoneLibraryView: View {
                     // With a Sync Now action for VoiceOver once sync is on (FR43).
                     PhoneLibrarySummaryText(summary: summary, library: library)
                 }
+                if !isFolderScreen, !rows.isSearching, bar == nil, let bin = library.recentlyDeleted {
+                    PhoneRecentlyDeletedButton(bin: bin, alwaysShown: false) {
+                        open(.recentlyDeleted, from: .recentlyDeleted)
+                    }
+                    .accessibilityFocused($focus, equals: .recentlyDeleted)
+                    .id(PhoneLibraryFocus.recentlyDeleted)
+                }
             }
             .onAppear {
                 scroller = proxy
@@ -356,12 +365,12 @@ struct PhoneLibraryView: View {
         ) { shown in
             switch shown {
             case .removal(let book):
-                Button(PhoneRowWording.removalDeleteButton, role: .destructive) {
+                Button(PhoneRowWording.removalButton(for: book), role: .destructive) {
                     remove(book)
                 }
                 Button(PhoneAppWording.cancel, role: .cancel) {}
             case .selection(let request):
-                Button(request.question.deleteButtonTitle, role: .destructive) {
+                Button(request.buttonTitle, role: .destructive) {
                     removeSelection(request)
                 }
                 Button(PhoneAppWording.cancel, role: .cancel) { rows.pendingRemovalID = nil }
@@ -637,6 +646,8 @@ struct PhoneLibraryView: View {
                 selected: PhoneLibraryChoices.currentSortChoice(at: offer.location, sort: offer.sort),
                 onChoose: { chooseSort($0, offered: offer) }
             )
+        case .recentlyDeleted:
+            if let bin = library.recentlyDeleted { PhoneRecentlyDeleted(library: library, bin: bin) }
         case .readingListOptions:
             // Each choice is saved as it is made; Done closes the sheet.
             PhoneReadingListOptionsSheet(library: library)
@@ -739,6 +750,7 @@ struct PhoneLibraryView: View {
         } else if let opener = sheetOpener {
             let before = rowsWhenSheetOpened
             DispatchQueue.main.async {
+                if opener == .recentlyDeleted, library.recentlyDeleted?.entries.isEmpty == true { return }
                 guard case .row(let row) = opener else {
                     requestFocus(opener)
                     return
@@ -1359,15 +1371,21 @@ struct PhoneLibraryView: View {
         PhoneAnnouncer.say(said)
     }
 
-    /// Deletes `book` for good, its reader closed first if it is open
-    /// (`LibraryViewModel.readerCloser`); then focus goes to the row after it,
-    /// or before it, and VoiceOver says the Mac's "Deleted “Dune”
-    /// permanently.". A book that stays is named by the library's own alert,
-    /// at the root.
-    private func remove(_ book: Book) {
+    /// Move the book to Recently Deleted after the reader saves its place.
+    /// A book that stays is named by the library's own alert.
+    private func remove(_ requested: Book) {
+        guard let book = library.confirmedPhoneBook(requested) else {
+            rows.rebuild()
+            PhoneLibraryEdit.announceResult(PhoneLibraryEditWording.changed)
+            return
+        }
         let neighbor = rows.neighbor(of: .book(book.id))
-        library.removeBooksAndDelete([book])
-        guard library.bookByID(book.id) == nil else { return }
+        if let downloadReport = library.removeBooksAndDelete([book]) {
+            PhoneLibraryEdit.announceResult(downloadReport)
+            rows.rebuild()
+            return
+        }
+        guard !book.isFeedItem, library.bookByID(book.id) == nil else { return }
         rows.rebuild()
         if let neighbor {
             requestFocus(.row(neighbor))

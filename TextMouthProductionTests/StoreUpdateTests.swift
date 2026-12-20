@@ -593,8 +593,12 @@ final class StoreUpdateTests: XCTestCase {
         pointer.files[index].onThisDevice = false
         try StoreFetch.write(pointer, in: world.second)
         try write(local, as: Name.book, in: world.second)
+        let old = Date(timeIntervalSince1970: 10_000)
+        try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: world.second.appendingPathComponent(Name.book).path)
 
         try await world.fetch.fetch(package: world.second)
+        let copy = try XCTUnwrap(PhoneKeptCopy.list(in: world.second).first { $0.kind == .download })
+        XCTAssertGreaterThan(copy.date, old)
 
         let digest = try XCTUnwrap(older.manifest.files.first { $0.path == Name.book }).sha256
         let kept = PackageFileNames.keptDownloadPrefix + digest

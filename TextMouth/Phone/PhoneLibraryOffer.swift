@@ -250,7 +250,9 @@ enum PhoneLibraryOffer {
         commands += feedActions.map { Command($0) }
         // One feed item's own Delete Download stands for the removal, so a row never offers both (REV11 F2).
         if LibraryRemoveCommandWording.isOfferedOnRow(for: [book], feedActions: feedActions) {
-            let removeTitle = LibraryRemoveCommandWording(preferences: removal, books: [book]).menuTitle
+            let removeTitle = removal.confirmsFirst || book.isFeedItem
+                ? LibraryRemoveCommandWording(preferences: removal, books: [book]).menuTitle
+                : RecentlyDeletedWording.remove
             commands.append(Command(action: .remove, title: removeTitle))
         }
         return commands
@@ -308,7 +310,11 @@ enum PhoneLibraryAlert: Equatable {
     func message(syncIsOn: Bool) -> String {
         switch self {
         case .selection(let request): return request.message
-        case .removal: return PhoneRowWording.removalMessage(syncIsOn: syncIsOn)
+        case .removal(let book):
+            if book.isFeedItem {
+                return FeedDownloadRemovalWording(.deletePermanently, items: [book]).confirmationMessage
+            }
+            return PhoneRowWording.removalMessage(syncIsOn: syncIsOn)
         case .removeDownloadRefused(let refusal): return refusal.message
         }
     }

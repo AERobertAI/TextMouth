@@ -403,9 +403,8 @@ enum StorageSettingsWording {
     /// where `editedBooks` books hold text the listener changed with Edit
     /// Text (`LibraryViewModel.editedBooksRedoReplaces`): the work replaces
     /// it, and TextMouth keeps a copy of it in the book's package. The Mac's
-    /// question says where the copy is. The iPhone shows nobody a package's
-    /// files, so its question says that the change is gone for good, and it
-    /// ends with what pauses the work there.
+    /// question names the package. The iPhone names the list and ends
+    /// with what pauses the work there.
     /// - Parameter isPhone: Which app asks; a test passes each.
     static func redoMessage(editedBooks: Int, isPhone: Bool = ThisDevice.isPhone) -> String {
         var sentences = [
@@ -416,8 +415,7 @@ enum StorageSettingsWording {
             // Translators: Sentence of the Redo Text Extraction question, said when the user changed the text of some books. Edit Text is the name of the command they used; write it as that command is written in your language. %lld is how many books. A sentence follows that says whether the changes can be had back.
             sentences.append(InterfaceText.line("storageSettings.redoMessage.edited", "The changes you made with Edit Text in \(number: editedBooks) books are replaced by the text of the books' files."))
             if isPhone {
-                // Translators: Sentence of the iPhone's Redo Text Extraction question, after the one saying that the user's own changes to books' text are replaced.
-                sentences.append(InterfaceText.line("storageSettings.redoMessage.noUndo", "You can't undo this."))
+                sentences.append(KeptCopyWording.keeps)
             } else {
                 // Translators: Sentence of the Mac's Redo Text Extraction question, after the one saying that the user's own changes to books' text are replaced. A book's package is the folder in which TextMouth keeps the book.
                 sentences.append(InterfaceText.line("storageSettings.redoMessage.copies", "A copy of each changed text is kept in its book's package."))

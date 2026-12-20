@@ -158,7 +158,7 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
 
     /// The selected IDs survive paging, never a rescan that no longer
     /// lists them. A file match alone cannot satisfy a combined search.
-    func testDuplicateSelectionAndPermanentQuestion() throws {
+    func testDuplicateSelectionAndRecoveryQuestion() throws {
         let first = Book(title: "Edition", format: .txt, filePath: "/first.txt", md5Hash: "same")
         let second = Book(title: "Edition", format: .txt, filePath: "/second.txt", md5Hash: "same")
         let third = Book(title: "Another", format: .txt, filePath: "/other.txt", md5Hash: "same")
@@ -174,12 +174,12 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
                 removing: selection, preferences: DuplicateRemoval.phonePreferences
             ) else { return XCTFail("A phone removal must ask first") }
             XCTAssertEqual(wording.mode, .deletePermanently)
-            // Each question says that the books go for good, then what sync does to the Mac's library.
+            // Each question says how long recovery lasts, then what sync does to the Mac's library.
             for syncIsOn in [false, true] {
                 let warning = DuplicateRemoval.phoneWarning(wording, syncIsOn: syncIsOn)
                 XCTAssertTrue(warning.contains(wording.subject), warning)
                 XCTAssertTrue(warning.contains(
-                    selection.count == 1 ? PhoneRowWording.removalMessage(syncIsOn: syncIsOn) : "cannot be recovered"
+                    RecentlyDeletedWording.warning(.month)
                 ), warning)
                 XCTAssertTrue(warning.hasSuffix(
                     PhoneRowWording.removalReach(count: selection.count, syncIsOn: syncIsOn)
@@ -225,8 +225,8 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
 
     /// The question before Redo Text Extraction says that it replaces text
     /// the listener changed with Edit Text, only when there is any: on the
-    /// Mac with where the copy is, and on the iPhone, where nobody can reach
-    /// that copy, that it can't be undone. The iPhone's ends with what
+    /// Mac with the package, on the iPhone with the Kept Copies list.
+    /// The iPhone's ends with what
     /// pauses the work.
     func testTheRedoQuestionNamesTheTextItReplaces() {
         let start = "This re-extracts the cached text of every book, which may take a while for a large library. "
@@ -242,10 +242,10 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
         XCTAssertEqual(StorageSettingsWording.redoMessage(editedBooks: 3, isPhone: false), start + several + copies + places)
         XCTAssertEqual(StorageSettingsWording.redoMessage(editedBooks: 0, isPhone: true), start + places + pause)
         XCTAssertEqual(
-            StorageSettingsWording.redoMessage(editedBooks: 1, isPhone: true), start + one + "You can't undo this. " + places + pause
+            StorageSettingsWording.redoMessage(editedBooks: 1, isPhone: true), start + one + KeptCopyWording.keeps + " " + places + pause
         )
         XCTAssertEqual(
-            StorageSettingsWording.redoMessage(editedBooks: 3, isPhone: true), start + several + "You can't undo this. " + places + pause
+            StorageSettingsWording.redoMessage(editedBooks: 3, isPhone: true), start + several + KeptCopyWording.keeps + " " + places + pause
         )
     }
 

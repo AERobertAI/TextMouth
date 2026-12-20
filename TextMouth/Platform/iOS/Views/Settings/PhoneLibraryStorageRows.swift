@@ -15,6 +15,8 @@ struct PhoneLibraryStatistics: View {
     @ObservedObject var library: LibraryViewModel
     /// Its feeds.
     @ObservedObject var feeds: FeedStore
+    @State private var showsDeleted = false
+    @AccessibilityFocusState private var onDeleted: Bool
 
     var body: some View {
         PhoneGroupHeading(StorageSettingsWording.libraryStatisticsHeader)
@@ -23,6 +25,13 @@ struct PhoneLibraryStatistics: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(line.label)
                 .accessibilityValue(line.value)
+        }
+        if let bin = library.recentlyDeleted {
+            PhoneRecentlyDeletedButton(bin: bin, alwaysShown: true) { showsDeleted = true }
+                .accessibilityFocused($onDeleted)
+                .sheet(isPresented: $showsDeleted, onDismiss: { onDeleted = true }) {
+                    PhoneRecentlyDeleted(library: library, bin: bin)
+                }
         }
     }
 }

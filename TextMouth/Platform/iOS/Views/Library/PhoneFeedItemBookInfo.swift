@@ -15,6 +15,7 @@ import TextMouthBase
 struct PhoneFeedItemBookInfo: View {
     /// The episode or article.
     let book: Book
+    let library: LibraryViewModel
     /// What was read of its file, for an episode's tags, or what the library
     /// keeps while its file is only in the cloud.
     let info: LibraryBookInfo
@@ -40,7 +41,7 @@ struct PhoneFeedItemBookInfo: View {
                             .phoneWholeWords()
                     }
                 }
-                Section {
+                PhoneInfoDetails(book: book, library: library) {
                     ForEach(details, id: \.label) { detail in
                         PhoneValueRow(name: detail.label, value: detail.value)
                             .accessibilityElement(children: .combine)

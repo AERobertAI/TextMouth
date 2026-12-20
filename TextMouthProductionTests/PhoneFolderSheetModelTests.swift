@@ -550,6 +550,14 @@ final class PhoneFolderSheetModelTests: XCTestCase {
         let wording = try XCTUnwrap(model.deleteWording)
         XCTAssertEqual(wording.folderName, "A")
         XCTAssertEqual(wording.bookCount, 2)
+        XCTAssertEqual(wording.buttonTitle, "Delete Everything")
+        for message in [wording.choiceMessage, wording.confirmationMessage] {
+            XCTAssertTrue(message.contains(RecentlyDeletedWording.warning(.month)))
+            XCTAssertTrue(message.contains(RecentlyDeletedWording.folders))
+        }
+        XCTAssertTrue(wording.confirmationMessage(syncIsOn: true).hasSuffix(
+            try XCTUnwrap(RemovalWording.syncSentences(syncIsOn: true).first)
+        ))
         XCTAssertTrue(wording.choiceMessage.hasPrefix("“A” contains 2 books and may have subfolders."))
         XCTAssertEqual(model.title, "Delete Folder?")
         XCTAssertEqual(model.moveContentsTitle, "Move Contents of \"A\"")

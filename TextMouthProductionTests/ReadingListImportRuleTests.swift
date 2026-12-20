@@ -106,8 +106,11 @@ final class ReadingListImportRuleTests: XCTestCase {
                 "addingToReadingList: addsToReadingList"
             ]),
             ("Views/Library/LibraryView.swift", [
-                "addingToReadingList: location.addsImportedBooksToReadingList",
-                "addsToReadingList: location.addsImportedBooksToReadingList"
+                "textHub.request(folderPath: currentFolderPath, addsToReadingList: location.addsImportedBooksToReadingList)",
+                "addsToReadingList: location.addsImportedBooksToReadingList, takesCommand: takesCommand"
+            ]),
+            ("Phone/PhoneNewFromText.swift", [
+                "addingToReadingList: fields.addsToReadingList"
             ]),
             ("Views/Library/AddFromURLSheet.swift", [
                 "folderPath: folderPath, addsToReadingList: addsToReadingList"

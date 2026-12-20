@@ -173,15 +173,14 @@ extension LibraryViewModel {
         deletingPackages: Bool,
         deletePackage: ((Book) throws -> Void)?
     ) -> OperationOutcome {
-        let deletePackage = deletePackage ?? { book in
-            try FileImportService.deleteBookPackage(book)
-        }
+        var pending: [UUID] = []
         var removed: [Book] = []
         var failures: [String] = []
         // Leave a refused book open. Close the others before reading
         // their rows, since a reader saves its place as it closes.
+        let shared = deletingPackages ? sharedPhonePackages() : []
         let allowed = books.filter { book in
-            if let refusal = removalRefusalWhileMoving(book) {
+            if let refusal = removalRefusalWhileMoving(book) ?? (deletingPackages ? phoneRemovalRefusal(book, shared: shared) : nil) {
                 failures.append(refusal)
                 return false
             }
@@ -203,7 +202,8 @@ extension LibraryViewModel {
             }
             if deletingPackages {
                 do {
-                    try deletePackage(book)
+                    if let deletePackage { try deletePackage(book) }
+                    else { try takePackage(book, pending: &pending) }
                 } catch {
                     failures.append("\(book.title): \(error.localizedDescription)")
                     continue
@@ -214,7 +214,7 @@ extension LibraryViewModel {
             }
             removed.append(book)
         }
-        save()
+        saveRemoval(pending)
         guard deletingPackages else { return .success(nil) }
 
         let mode = removalPreferences.deletionMode
@@ -228,9 +228,10 @@ extension LibraryViewModel {
             },
             uniquingKeysWith: { first, _ in first }
         )
-        let completion = Self.removalCompletion(removed, mode: mode, kept: kept)
+        let completion = Self.removalCompletion(removed, mode: mode, kept: kept, retained: !pending.isEmpty)
         guard !failures.isEmpty else { return .success(completion) }
-        let report = [completion, mode.failureMessage(failures)].compactMap { $0 }
+        let failureMode: RemovalMode = recentlyDeleted == nil ? mode : .keepFiles
+        let report = [completion, failureMode.failureMessage(failures)].compactMap { $0 }
         return .failure(report.joined(separator: "\n\n"))
     }
 
@@ -241,11 +242,14 @@ extension LibraryViewModel {
     /// on their feeds' shelves, what each package still holds and nothing
     /// more: "Moved “Notes” to the Trash. Moved the download of “Ep. 368” to
     /// the Trash. Its place and bookmarks are kept."
-    nonisolated static func removalCompletion(_ removed: [Book], mode: RemovalMode, kept: [UUID: FeedWording.KeptParts]) -> String? {
+    nonisolated static func removalCompletion(
+        _ removed: [Book], mode: RemovalMode, kept: [UUID: FeedWording.KeptParts], retained: Bool = false
+    ) -> String? {
         let books = removed.filter { !$0.isFeedItem }
         let downloads = removed.filter(\.isFeedItem)
+        let wording = RemovalWording(mode, books: books)
         let sentences = [
-            books.isEmpty ? nil : RemovalWording(mode, books: books).completionMessage,
+            books.isEmpty ? nil : retained ? RecentlyDeletedWording.moved(wording.subject) : wording.completionMessage,
             downloads.isEmpty ? nil : FeedDownloadRemovalWording(mode, items: downloads)
                 .completionMessage(kept: downloads.compactMap { kept[$0.id] }),
         ].compactMap { $0 }

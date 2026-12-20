@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+import TextMouthBase
 
 /// Pins `SyncWording`'s English (FR43, rule R9): the lines the plan's sections
 /// 7 and 10 give, word for word.
@@ -59,7 +60,8 @@ final class SyncWordingTests: XCTestCase {
         XCTAssertEqual(
             SyncWording.replacedEditedText(bookTitle: "Harbour Pilots", keptCopy: copy),
             "A change made on another device replaced the text of “Harbour Pilots”. "
-                + "Its earlier text was kept as content.md.edited-20261130T120000Z, in the book's package."
+                + (ThisDevice.isPhone ? "A copy of the text was saved in Book Information under Kept Copies."
+                    : "Its earlier text was kept as content.md.edited-20261130T120000Z, in the book's package.")
         )
         XCTAssertEqual(
             SyncWording.takingEditedTextRefusal(bookTitle: "Harbour Pilots"),
