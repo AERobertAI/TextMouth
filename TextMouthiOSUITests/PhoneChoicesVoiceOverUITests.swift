@@ -134,7 +134,8 @@ final class PhoneChoicesVoiceOverUITests: TextMouthUITestCase {
         let app = try selectBook()
         try turnOn(service, record: record)
         try measureMenu(
-            app.buttons["Book Actions"], offering: "Add 1 book to the reading list", in: app, service: service, record: record
+            button(beginning: "Book Actions", in: app), offering: "Add 1 book to the reading list", in: app, service: service,
+            record: record
         )
     }
 
@@ -145,7 +146,7 @@ final class PhoneChoicesVoiceOverUITests: TextMouthUITestCase {
         let (service, record) = try voiceOver(place: "choices-recent")
         let app = try selectBook()
         let remove = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", "from the library")).firstMatch
-        tap(app.buttons["Book Actions"], until: remove, in: app, what: "Book Actions")
+        tap(button(beginning: "Book Actions", in: app), until: remove, in: app, what: "Book Actions")
         let question = app.alerts[StorageScreen.deleteQuestion]
         tap(remove, until: question, in: app, what: "Remove from Library")
         question.buttons[StorageScreen.deleteAnswer].tap()

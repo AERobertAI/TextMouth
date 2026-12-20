@@ -39,9 +39,17 @@ struct PhoneLibraryEdit {
             && now.md5Hash == then.md5Hash && now.dateAdded == then.dateAdded
     }
 
-    /// The value of Book Actions, reachable even at the end of a long list.
+    /// How many of the listed books are checked, in the words of the Mac's edit bar.
     var count: String {
         EditModeBar.accessibilityLabel(selectedCount: selected.count, totalCount: listedBooks.count)
+    }
+
+    /// `label` with the count after it: what VoiceOver calls the two buttons that show even at the end of a long list.
+    /// The count can't be their value, since SwiftUI hands a toolbar button's label on to UIKit but not its value
+    /// (Book Actions had an empty one in iOS 27's simulator, December 20, 2026). The Sort button's label ends in its order
+    /// for the same reason.
+    func counted(_ label: String) -> String {
+        SentenceWording.commaJoined([label, count])
     }
 
     /// Select All becomes Deselect All only on a nonempty, fully checked list.

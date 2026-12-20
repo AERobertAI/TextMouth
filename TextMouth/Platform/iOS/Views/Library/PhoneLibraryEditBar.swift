@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension PhoneLibraryView {
-    /// This button never moves. Its value counts checked books even when
+    /// This button never moves. Its label counts checked books even when
     /// the search keyboard obscures the bottom toolbar.
     func editButton(_ bar: PhoneLibraryEdit?) -> some View {
         let editing = bar != nil
@@ -12,8 +12,7 @@ extension PhoneLibraryView {
             Label(editing ? LibraryListWording.done : LibraryListWording.edit,
                   systemImage: editing ? "checkmark.circle.fill" : "checkmark.circle")
         }
-        .accessibilityLabel(editing ? LibraryListWording.exitEditMode : LibraryListWording.enterEditMode)
-        .accessibilityValue(bar?.count ?? "")
+        .accessibilityLabel(bar?.counted(LibraryListWording.exitEditMode) ?? LibraryListWording.enterEditMode)
         .accessibilityHint(editing ? "" : LibraryListWording.entersEditMode)
     }
 
@@ -78,8 +77,7 @@ extension PhoneLibraryView {
         } label: {
             Label(PhoneReaderWording.bookActions, systemImage: "ellipsis.circle")
         }
-        .accessibilityLabel(PhoneReaderWording.bookActions)
-        .accessibilityValue(bar.count)
+        .accessibilityLabel(bar.counted(PhoneReaderWording.bookActions))
         .accessibilityFocused($focus, equals: .bookActions)
         .accessibilityIdentifier(PhoneLibraryFocus.bookActions.barIdentifier)
     }

@@ -31,9 +31,9 @@ In Edit Mode you select several books.
 Double tap a book to check it; VoiceOver reads a checked book as selected, with no tap to open it until you leave.
 Or choose Select, the action after Book Info, on a book's row, which enters Edit Mode with that book checked.
 Folders and feeds can't be checked, and a row offers only its information actions meanwhile.
-The button is then "Exit edit mode", and its value counts: "Edit mode, 2 of 40 books selected".
+VoiceOver then calls the button "Exit edit mode" and adds the count, as in "Edit mode, 2 of 40 books selected".
 
-The bottom bar then has Select All (Deselect All once all are checked), the sort button, Move, and Book Actions, whose value is the same count.
+The bottom bar then has Select All (Deselect All once all are checked), the sort button, Move, and Book Actions, whose name also ends in the count.
 
 - Move opens the folder sheet and counts only library books, as in "Move 2 books to folder".
   Episodes and articles stay in their feeds, and VoiceOver says which stayed.

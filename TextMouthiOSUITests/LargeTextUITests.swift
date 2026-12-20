@@ -43,9 +43,9 @@ final class LargeTextUITests: TextMouthUITestCase {
     /// question in the same launch. A tap must never open the reader here.
     private func checkEditMode(in app: XCUIApplication, on row: XCUIElement) throws {
         let enter = app.buttons["Enter edit mode"]
-        let done = app.buttons["Exit edit mode"]
+        let done = button(beginning: "Exit edit mode", in: app)
         let deselect = app.buttons["Deselect all books"]
-        let actions = app.buttons["Book Actions"]
+        let actions = button(beginning: "Book Actions", in: app)
         let select = app.buttons["Select all 1 book"]
         tap(enter, until: select, in: app, what: "Enter edit mode")
         tap(select, until: deselect, in: app, what: "Select all")
@@ -53,10 +53,13 @@ final class LargeTextUITests: TextMouthUITestCase {
         try swipeThroughTheList(of: app, towardTheEnd: true) { row.exists && row.isHittable }
         XCTAssertTrue(row.isHittable, "The book must scroll clear of the toolbar")
         XCTAssertTrue(row.isSelected)
-        XCTAssertEqual(actions.value as? String, "Edit mode, 1 of 1 book selected")
+        // Both fixed buttons count the checked books, in their labels: a toolbar button's value never reaches VoiceOver.
+        let count = "Edit mode, 1 of 1 book selected"
+        XCTAssertEqual(actions.label, "Book Actions, \(count)")
+        XCTAssertEqual(done.label, "Exit edit mode, \(count)")
         let order = try elementsInOrder(of: app)
-        assertOrder(["Exit edit mode", "Deselect all books", "Sort books by…", "Move 1 book to folder", "Book Actions"], in: order)
-        assertLast("Book Actions", in: order)
+        assertOrder(["Exit edit mode…", "Deselect all books", "Sort books by…", "Move 1 book to folder", "Book Actions…"], in: order)
+        assertLast("Book Actions, \(count)", in: order)
         tap(row, until: select, in: app, what: "Deselect the book")
         XCTAssertFalse(row.isSelected)
         tap(row, until: deselect, in: app, what: "Select the book")
