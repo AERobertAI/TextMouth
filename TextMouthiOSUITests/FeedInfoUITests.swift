@@ -35,6 +35,11 @@ final class FeedInfoUITests: TextMouthUITestCase {
     /// The switch that makes the feed follow the global days before a played download is deleted, naming the standard ones.
     private static let followsGlobalDays = "Use the global setting (Delete downloads after playing: 1 day)"
 
+    /// The first choice and switches under "When an episode ends".
+    private static let globalEnd = "Use the global setting (Stop)"
+    private static let skipFinished = "Skip finished episodes"
+    private static let downloadNext = "Download the next episode before this one ends"
+
     /// The sheet's elements as they stand, from its title's bar on. Feed Info shows the feed's title again further down, as
     /// the value of the folder row (a folder is named for its feed), and `elementsOfSheet` begins at the last element so
     /// titled, which cut every row above that one away (train 1213-1423: the order began at the folder's caption). So the
@@ -95,7 +100,7 @@ final class FeedInfoUITests: TextMouthUITestCase {
 
     /// Feed Info reads the feed's title, Done, what the feed says of itself, its description, the folder its downloads
     /// go to, the feed's two exceptions under their heading, each begun by the switch naming the global setting it
-    /// follows, and last Unsubscribe and Delete Feed…. Each of the feed's own controls says its value, worded for the
+    /// follows, then the listening choices and finally Unsubscribe and Delete Feed…. Each control says its value for the
     /// feed's episodes. The folder row opens the list of folders under its own title, and Cancel closes it. Types the
     /// feed's address, so it runs only where nobody listens.
     func testFeedInfoReadsInItsOrderAndSaysItsValues() throws {
@@ -134,7 +139,8 @@ final class FeedInfoUITests: TextMouthUITestCase {
             "This Feed's Settings",
             Self.followsGlobalPolicy, "List and download", "How many of the newest",
             Self.followsGlobalDays, "Delete downloads after playing", "Never delete played downloads",
-            "Unsubscribe", "Delete Feed…",
+            "When an episode ends", Self.globalEnd, "Play the episode below", "Play the episode above", "Stop",
+            Self.skipFinished, Self.downloadNext, "Unsubscribe", "Delete Feed…",
         ], in: elements)
         // B47: the snapshot includes both the combined text ("Address, https://…") and
         // its children ("Address" and the URL). Only the combined row has the comma
@@ -154,13 +160,15 @@ final class FeedInfoUITests: TextMouthUITestCase {
         let values = [
             ("List and download", "Every episode listed, newest 5 downloaded"), ("How many of the newest", "5 episodes"),
             ("Delete downloads after playing", "1 day"), (Self.followsGlobalPolicy, "1"), (Self.followsGlobalDays, "1"),
-            ("Never delete played downloads", "0"),
+            ("Never delete played downloads", "0"), (Self.skipFinished, "1"), (Self.downloadNext, "1"),
         ]
         for (label, value) in values {
             let control = elements.first { $0.label == label }
             XCTAssertEqual(control?.value, value, "\(label) does not say its value: \(Self.describe(elements))")
         }
+        XCTAssertFalse(elements.contains { $0.label.hasPrefix("Open the next episode in") })
         keepScreenshot(of: app, named: "Feed Info, its end")
+        checkListeningChoices(in: app)
 
         // The folder row opens the list of folders, a sheet of the app's own, under the row's own title.
         let folder = app.buttons[Self.folderLabel]
@@ -187,6 +195,41 @@ final class FeedInfoUITests: TextMouthUITestCase {
             "Done left Feed Info open:\n\(app.debugDescription)"
         )
         XCTAssertTrue(button(beginning: "\(StandInFeed.title), Feed", in: app).exists, "Done took the feed away")
+    }
+
+    /// At the end of the form all four choices and both switches fit on
+    /// screen. Only Download dims, and its saved value survives Stop.
+    private func checkListeningChoices(in app: XCUIApplication) {
+        let global = app.buttons[Self.globalEnd]
+        let below = app.buttons["Play the episode below"]
+        let above = app.buttons["Play the episode above"]
+        let stop = app.buttons["Stop"]
+        let skip = app.switches[Self.skipFinished]
+        let download = app.switches[Self.downloadNext]
+        XCTAssertTrue(global.isSelected)
+        XCTAssertFalse(download.isEnabled)
+        XCTAssertTrue(skip.isEnabled)
+        press(switch: skip, expecting: false, in: app)
+
+        /// Wait for the selected trait to follow each press before
+        /// reading the other choices and switches.
+        func choose(_ choice: XCUIElement, enablesDownload: Bool) {
+            choice.tap()
+            let marked = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: choice)
+            XCTAssertEqual(XCTWaiter.wait(for: [marked], timeout: Self.patience), .completed, choice.label)
+            XCTAssertEqual([global, below, above, stop].filter(\.isSelected).count, 1)
+            XCTAssertEqual(download.isEnabled, enablesDownload)
+            XCTAssertEqual(skip.value as? String, "0")
+        }
+
+        choose(below, enablesDownload: true)
+        XCTAssertEqual(download.value as? String, "1")
+        press(switch: download, expecting: false, in: app)
+        choose(stop, enablesDownload: false)
+        XCTAssertEqual(download.value as? String, "0")
+        choose(above, enablesDownload: true)
+        XCTAssertEqual(download.value as? String, "0")
+        choose(global, enablesDownload: false)
     }
 
     // MARK: - Move to Library…

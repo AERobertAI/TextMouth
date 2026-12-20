@@ -198,6 +198,7 @@ final class PhoneFeedRowsTests: XCTestCase {
         let rows = PhoneLibraryFixture.rows(of: world.library, at: LibraryLocation(category: .folders, folderPath: folderPath))
 
         XCTAssertEqual(rows.settingsTarget(), .feed(feedID: feed.id, title: feed.title))
+        XCTAssertEqual(rows.feedNoun, .episode)
         XCTAssertEqual(rows.sections.map(\.header), ["Episodes (2)"])
         XCTAssertEqual(rows.rowIDs, [.feedItem(feedID: feed.id, itemID: "guid:ep-2"), .feedItem(feedID: feed.id, itemID: "guid:ep-1")])
         let row = try XCTUnwrap(rows.sections.first?.rows.first)

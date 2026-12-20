@@ -59,6 +59,8 @@ final class PhoneLibraryRows: ObservableObject {
     /// total remaining at current speed", or nil while searching or with no
     /// books. It is built with the rows, so it never changes as a book plays.
     @Published private(set) var summary: String?
+    /// The noun of the feed heading on screen, for the Feed Settings hint.
+    private(set) var feedNoun: FeedWording.ItemNoun?
     /// The Continue row, or nil while no book is in reach. Its words change
     /// only when the book starts or stops playing, when the book in reach
     /// changes, and when the rows are built afresh.
@@ -533,6 +535,7 @@ final class PhoneLibraryRows: ObservableObject {
         buildCount += 1
         publishedSignature = gathered.signature
         let contents = gathered.contents
+        feedNoun = contents.feeds.folder?.listing.noun
         let built = sections(of: contents)
         if built != sections {
             sections = built

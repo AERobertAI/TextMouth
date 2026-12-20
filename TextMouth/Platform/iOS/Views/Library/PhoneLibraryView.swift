@@ -495,7 +495,7 @@ struct PhoneLibraryView: View {
                 Label(target.buttonTitle, systemImage: target.systemImage)
             }
             .accessibilityLabel(target.accessibilityLabel)
-            .accessibilityHint(target.accessibilityHint)
+            .accessibilityHint(target.accessibilityHint(for: rows.feedNoun))
             .accessibilityFocused($focus, equals: .settings)
         }
         if rows.location.view.kind == .folders {
