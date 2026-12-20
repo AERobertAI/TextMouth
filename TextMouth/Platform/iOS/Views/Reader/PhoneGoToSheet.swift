@@ -51,9 +51,8 @@ struct PhoneGoToSheet: View {
             .toolbar {
                 PhoneSheetButton(title: PhoneAppWording.cancel) { dismiss() }
             }
-            .task {
-                await focusOpeningField()
-            }
+            .voiceOverLands(on: model.initialFocus, $voiceOverField)
+            .background(VoiceOverArrivalRunner(appeared: focusOpeningField).accessibilityHidden(true))
         }
     }
 
@@ -75,6 +74,7 @@ struct PhoneGoToSheet: View {
                 .onSubmit { take(field) }
                 .focused($keyboardField, equals: field)
                 .accessibilityFocused($voiceOverField, equals: field)
+                .modifier(InitialVoiceOverFocusModifier(isTarget: field == model.initialFocus))
                 .accessibilityLabel(model.label(of: field))
                 .accessibilityHint(model.hint(of: field))
             if let refusal = model.refusalText(of: field) {
@@ -115,16 +115,12 @@ struct PhoneGoToSheet: View {
         )
     }
 
-    /// Puts the keyboard and VoiceOver's focus in the opening field, its text
-    /// selected, a moment after the sheet appears, as every sheet's arrival
-    /// waits (`PhoneFocusPolicy.screenChangedDelay`).
-    private func focusOpeningField() async {
-        try? await Task.sleep(for: .seconds(PhoneFocusPolicy.screenChangedDelay))
+    /// The opening field takes the keyboard with its starting value selected.
+    private func focusOpeningField() {
         let field = model.initialFocus
         let text = texts[field] ?? ""
         selections[field] = TextSelection(range: text.startIndex..<text.endIndex)
         keyboardField = field
-        voiceOverField = field
     }
 
     /// Takes `field` by the Mac's rule: its starting value closes the sheet

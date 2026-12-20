@@ -231,6 +231,23 @@ final class VoiceOverArrivalTests: XCTestCase {
         XCTAssertEqual(clock.requests, 2)
     }
 
+    /// A fast export can lose its progress row while SwiftUI clears the old state. Typing can
+    /// invalidate the destination altogether during that same turn.
+    @MainActor
+    func testListRechecksTheReplacementBeforeWritingIt() {
+        let record = RequestRecord()
+        let row = PhoneListFocus.Row<String>(
+            wanted: { record.wanted }, read: { record.written.last ?? nil }, write: { record.written.append($0) }
+        )
+        for replacement in ["finished", nil] {
+            record.wanted = "progress"
+            row.ask(from: nil, afterATurn: { record.turns.append($0) })
+            record.wanted = replacement
+            record.turns.last?()
+            XCTAssertEqual(record.written.last ?? nil, replacement)
+        }
+    }
+
     /// A clock whose obsolete timers deliberately still fire.
     @MainActor
     private final class Clock {
@@ -287,6 +304,7 @@ final class VoiceOverArrivalTests: XCTestCase {
     /// What a request wrote to its state, and what it put off by a turn.
     @MainActor
     private final class RequestRecord {
+        var wanted: String?
         var written: [String?] = []
         var turns: [@MainActor () -> Void] = []
     }

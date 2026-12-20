@@ -188,7 +188,7 @@ private struct PhoneIndexRecoveryContents: View {
                 .padding()
             }
             .accessibilityAction(.escape) { close() }
-            .onAppear { PhoneListFocus.focus(Focus.result, state: $focus) }
+            .onAppear { PhoneListFocus.focus(Focus.result, state: $focus, after: .replacement) }
         } else if let recovery = library.indexRecovery {
             LibraryIndexRecoverySheet(
                 recovery: recovery,

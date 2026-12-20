@@ -89,7 +89,7 @@ struct PhoneLibraryView: View {
     @State private var searchText = ""
     @State private var typing = PhoneTitleNavigation()
     @State private var typedRow: PhoneRowID?
-    @State private var pendingFocus: Task<Void, Never>?
+    @State private var pendingFocus: UUID?
     /// The sheet shown, if any.
     @State private var sheet: PhoneLibrarySheet?
     /// The control a sheet returns focus to when it closes.
@@ -1114,7 +1114,6 @@ struct PhoneLibraryView: View {
 
     /// Cancel any delayed focus before another screen, field or list takes over.
     private func endTyping() {
-        pendingFocus?.cancel()
         pendingFocus = nil
         typing = PhoneTitleNavigation()
         typedRow = nil
@@ -1129,7 +1128,6 @@ struct PhoneLibraryView: View {
                           selection: selection, articles: articles, rows: {
             PhoneTitleNavigation.rows(in: rows.sections, library: library, articles: articles)
         }) else { return false }
-        pendingFocus?.cancel()
         guard let id = typing.reached else {
             pendingFocus = nil
             typedRow = nil
@@ -1139,12 +1137,14 @@ struct PhoneLibraryView: View {
         typedRow = id
         let revision = rows.buildCount
         scroller?.scrollTo(PhoneLibraryFocus.row(id))
-        pendingFocus = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(PhoneListFocus.settleDelay))
-            guard !Task.isCancelled else { return }
-            pendingFocus = nil
-            guard libraryShortcuts.available(), revision == rows.buildCount, rows.contains(id), typedRow == id else { return }
-            focus = .row(id)
+        let request = UUID()
+        pendingFocus = request
+        PhoneListFocus.focus(choosing: {
+            guard pendingFocus == request, libraryShortcuts.available(), revision == rows.buildCount,
+                  rows.contains(id), typedRow == id else { return nil }
+            return PhoneLibraryFocus.row(id)
+        }, state: $focus, after: .replacement) {
+            if pendingFocus == request { pendingFocus = nil }
         }
         return true
     }

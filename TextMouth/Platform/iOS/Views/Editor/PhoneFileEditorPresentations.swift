@@ -146,19 +146,7 @@ struct PhoneEditInterfaceTextButton: View {
         .accessibilityFocused($isFocused)
         .onReceive(PhoneFileEditorHub.shared.closed) { closing in
             guard closing.kind == .interfaceText else { return }
-            returnFocus()
-        }
-    }
-
-    /// Asks for VoiceOver's focus once the editor's screen has gone: a
-    /// request made at once is lost, so it waits as every return of focus
-    /// on the phone does, then sets the state off and on.
-    private func returnFocus() {
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(PhoneFocusPolicy.screenChangedDelay))
-            isFocused = false
-            await Task.yield()
-            isFocused = true
+            PhoneListFocus.focus($isFocused)
         }
     }
 }

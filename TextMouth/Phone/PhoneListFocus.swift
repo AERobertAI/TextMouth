@@ -52,7 +52,11 @@ enum PhoneListFocus {
         func ask(from element: ObjectIdentifier?, afterATurn: (@escaping @MainActor () -> Void) -> Void) {
             guard let value = wanted() else { return }
             askedFrom = element
-            VoiceOverFocusStateRule.request(value, write: write, afterATurn: afterATurn)
+            VoiceOverFocusStateRule.request(value, write: { [write, wanted] next in
+                // A short export may finish or a later keystroke may invalidate the row during the turn.
+                if next == nil { write(nil) }
+                else if let live = wanted() { write(live) }
+            }, afterATurn: afterATurn)
         }
     }
 

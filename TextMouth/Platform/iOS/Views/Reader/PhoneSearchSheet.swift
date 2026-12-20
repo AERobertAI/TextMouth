@@ -77,12 +77,8 @@ struct PhoneSearchSheet: View {
                     dismiss()
                 }
             }
-            // A sheet with one field: once the sheet has appeared, the field takes the keyboard and VoiceOver, as it
-            // did a fixed moment after the sheet's first drawing.
-            .background(VoiceOverArrivalRunner {
-                fieldHasKeyboard = true
-                fieldHasVoiceOver = true
-            }.accessibilityHidden(true))
+            // Keyboard focus still follows presentation even when VoiceOver is off.
+            .background(VoiceOverArrivalRunner { fieldHasKeyboard = true }.accessibilityHidden(true))
             // Closing the sheet stops its search, so nothing is said after
             // it is gone.
             .onDisappear { model.cancelSearch() }
@@ -99,7 +95,7 @@ struct PhoneSearchSheet: View {
         Section {
             TextField(BookSearchWording.fieldLabel, text: $model.query)
                 .focused($fieldHasKeyboard)
-                .accessibilityFocused($fieldHasVoiceOver)
+                .voiceOverLands(on: $fieldHasVoiceOver)
                 .accessibilityLabel(BookSearchWording.fieldLabel)
                 .accessibilityHint(source.isTranscript ? BookSearchWording.transcriptFieldHint : BookSearchWording.fieldHint)
                 .submitLabel(.search)
