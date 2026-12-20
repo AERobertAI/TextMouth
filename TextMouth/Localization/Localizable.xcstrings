@@ -582133,6 +582133,162 @@
         }
       }
     },
+    "phoneShortcut.reserved" : {
+      "comment" : "Hardware keyboard help. Keep VoiceOver and the names of Apple's two keyboard navigation features recognizable.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "قد يستخدم VoiceOver مفتاحي تحكم واختيار معًا. وقد يستخدم التنقل السريع الأسهم والحروف، والوصول الكامل باستخدام لوحة المفاتيح مفتاح المسافة. إذا لم يستجب مفتاح، فجرّب اختصارًا آخر."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver কন্ট্রোল-অপশন ব্যবহার করতে পারে। কুইক ন্যাভ তীরচিহ্ন ও অক্ষর এবং সম্পূর্ণ কীবোর্ড অ্যাক্সেস স্পেস ব্যবহার করতে পারে। কোনো কী কাজ না করলে অন্য শর্টকাট চেষ্টা করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver verwendet unter Umständen die Control- und die Wahltaste zusammen, die Schnellnavigation Pfeiltasten und Buchstaben und der vollständige Tastaturzugriff die Leertaste. Wenn eine Taste nicht reagiert, versuche einen anderen Kurzbefehl."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "VoiceOver may use Control-Option. Quick Nav may use arrows and letters. Full Keyboard Access may use Space. If a key does nothing, try another shortcut."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver puede usar Control-Opción, la navegación rápida puede usar las flechas y las letras, y el acceso total con teclado puede usar la barra espaciadora. Si una tecla no responde, prueba otro atajo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ممکن است VoiceOver از کنترل و آپشن با هم، پیمایش سریع از کلیدهای جهت و حروف و دسترسی کامل به صفحه‌کلید از کلید فاصله استفاده کند. اگر کلیدی کار نکرد، میان‌بر دیگری را امتحان کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver peut utiliser Contrôle-Option, la navigation rapide les flèches et les lettres, et l’accès complet au clavier la barre d’espace. Si une touche ne répond pas, essayez un autre raccourci."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ייתכן ש־VoiceOver משתמש בצירוף Control-Option, שהניווט המהיר משתמש בחצים ובאותיות ושהגישה המלאה מהמקלדת משתמשת במקש הרווח. אם מקש לא מגיב, כדאי לנסות קיצור אחר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver कंट्रोल-ऑप्शन का उपयोग कर सकता है। क्विक नैव तीर और अक्षर कुंजियों का और फ़ुल कीबोर्ड ऐक्सेस स्पेस का उपयोग कर सकता है। अगर कोई कुंजी काम न करे, तो दूसरा शॉर्टकट आज़माएँ।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver mungkin menggunakan Control-Option, Navigasi Cepat menggunakan tombol panah dan huruf, dan Akses Papan Ketik Penuh menggunakan Spasi. Jika tombol tidak merespons, coba pintasan lain."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver può usare Ctrl-Opzione, la navigazione rapida può usare le frecce e le lettere e l’accesso completo da tastiera può usare la barra spaziatrice. Se un tasto non risponde, prova un’altra abbreviazione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver が Control＋Option を、クイックナビが矢印キーや文字キーを、フルキーボードアクセスがスペースキーを使うことがあります。キーが反応しない場合は、別のショートカットを試してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver는 Control-Option을, 빠른 탐색은 화살표 키와 문자 키를, 전체 키보드 접근은 스페이스 바를 사용할 수 있습니다. 키가 반응하지 않으면 다른 단축키를 사용해 보세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver kan Control-Option gebruiken, snelle navigatie de pijltoetsen en letters en volledige toetsenbordtoegang de spatiebalk. Probeer een andere toetscombinatie als een toets niet reageert."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver może używać klawiszy Control-Option, szybka nawigacja strzałek i liter, a pełny dostęp z klawiatury spacji. Jeśli klawisz nie działa, spróbuj innego skrótu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O VoiceOver pode usar Control-Option, a Navegação Rápida pode usar as setas e as letras e o Acesso Total pelo Teclado pode usar a barra de espaço. Se uma tecla não responder, tente outro atalho."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver может использовать Control-Option, быстрая навигация — стрелки и буквы, а полный клавиатурный доступ — пробел. Если клавиша не работает, попробуйте другое сочетание."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver kan använda kontroll-alternativ, snabbnavigering kan använda piltangenter och bokstäver och full tangentbordsstyrning kan använda mellanslag. Prova ett annat kortkommando om en tangent inte fungerar."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver อาจใช้ Control-Option การนำทางอย่างเร็วอาจใช้ปุ่มลูกศรและตัวอักษร และการควบคุมทั้งหมดด้วยแป้นพิมพ์อาจใช้แป้นเว้นวรรค หากกดปุ่มแล้วไม่มีอะไรเกิดขึ้น ให้ลองใช้ปุ่มลัดอื่น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver Kontrol-Option tuşlarını, Hızlı Dolaşma ok ve harf tuşlarını, Tam Klavye Erişimi ise Boşluk tuşunu kullanabilir. Bir tuş yanıt vermiyorsa başka bir kestirme deneyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver може використовувати Control-Option, швидка навігація — стрілки й літери, а повний клавіатурний доступ — пробіл. Якщо клавіша не діє, спробуйте інше сполучення."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver کنٹرول اور آپشن ایک ساتھ، فوری نیویگیشن تیر اور حروف کی کلیدیں، اور کی بورڈ تک مکمل رسائی اسپیس استعمال کر سکتے ہیں۔ اگر کوئی کلید کام نہ کرے تو دوسرا شارٹ کٹ آزمائیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver có thể dùng Control-Option, Điều hướng nhanh có thể dùng các phím mũi tên và chữ cái, còn Truy cập bàn phím đầy đủ có thể dùng phím cách. Nếu một phím không phản hồi, hãy thử phím tắt khác."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver 可能会使用 Control-Option，快速导航可能会使用方向键和字母键，全键盘控制可能会使用空格键。如果按键没有反应，请尝试其他快捷键。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver 可能會使用 Control-Option，快速導覽可能會使用方向鍵和字母鍵，全鍵盤操控可能會使用空白鍵。如果按鍵沒有反應，請試試其他快速鍵。"
+          }
+        }
+      }
+    },
     "phoneSync.libraryNotLocal" : {
       "comment" : "Shown on an iPhone when syncing is refused because the library is kept in a cloud folder.",
       "extractionState" : "manual",

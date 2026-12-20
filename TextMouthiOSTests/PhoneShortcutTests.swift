@@ -31,4 +31,14 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertEqual(KeyBinding(key: "b", command: true, option: true, shift: true).phoneFlags, [.command, .alternate, .shift])
         XCTAssertNil(KeyBinding(key: "unsupported").phoneInput)
     }
+
+    /// Holding Control or Option alone must still work. The VoiceOver
+    /// modifier and the system Search combination cannot become app keys.
+    func testSystemChords() {
+        XCTAssertFalse(PhoneShortcuts.admits(KeyBinding(key: "f", option: true, control: true)))
+        XCTAssertFalse(PhoneShortcuts.admits(KeyBinding(key: "space", command: true)))
+        XCTAssertTrue(PhoneShortcuts.admits(KeyBinding(key: "f", command: true, option: true)))
+        XCTAssertTrue(PhoneShortcuts.admits(KeyBinding(key: "f", control: true)))
+        XCTAssertFalse(PhoneShortcutWording.reserved.isEmpty)
+    }
 }

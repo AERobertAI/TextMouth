@@ -1,5 +1,15 @@
 import SwiftUI
 import UIKit
+import TextMouthBase
+
+/// The system handles these before the app even sees a press.
+enum PhoneShortcutWording {
+    /// Also read before recording, where an intercepted key would leave silence.
+    static var reserved: String {
+        // Translators: Hardware keyboard help. Keep VoiceOver and the names of Apple's two keyboard navigation features recognizable.
+        InterfaceText.line("phoneShortcut.reserved", "VoiceOver may use Control-Option. Quick Nav may use arrows and letters. Full Keyboard Access may use Space. If a key does nothing, try another shortcut.")
+    }
+}
 
 /// The commands belonging to one screen. A nil handler means the corresponding
 /// button is absent or disabled. Resolve it again even for a delayed press.
@@ -11,15 +21,20 @@ struct PhoneShortcuts {
     let available: () -> Bool
     let handler: (ShortcutAction) -> Handler?
 
-    /// The Mac's menu equivalents take a single stroke outside the dispatcher.
-    /// Keep only the first owner of each stroke for UIKit, even for double keys.
+    /// Never advertise a chord reserved here for VoiceOver or Search.
+    static func admits(_ key: KeyBinding) -> Bool {
+        key.phoneInput != nil && !(key.control && key.option)
+            && !(key.command && ["space", "tab"].contains(key.key))
+    }
+
+    /// Keep both counts in the list. Only the UIKit registration deduplicates.
     func entries(_ manager: KeyboardShortcutManager) -> [(ShortcutAction, KeyBinding)] {
         ShortcutAction.allCases.filter {
             actions.contains($0) && manager.scope(of: $0).windowKinds(of: $0).contains(kind)
         }.flatMap { action in
             manager.bindingsFor(action).compactMap { key -> (ShortcutAction, KeyBinding)? in
                 guard key.command || key.control || key.option,
-                      !(key.control && key.option), key.phoneInput != nil else { return nil }
+                      Self.admits(key) else { return nil }
                 return (action, key)
             }
         }
@@ -107,7 +122,7 @@ final class PhoneShortcutHost: UIView {
     /// event monitor or sending commands to other screens via notifications.
     @discardableResult
     func press(_ key: KeyBinding) -> Bool {
-        guard acceptsKeys, let shortcuts else { return false }
+        guard acceptsKeys, PhoneShortcuts.admits(key), let shortcuts else { return false }
         let manager = Self.manager
         if dispatcher == nil || lastEdits != manager.edits {
             lastEdits = manager.edits
@@ -170,12 +185,14 @@ private struct PhoneShortcutList: View {
 
     var body: some View {
         let entries = shortcuts.entries(PhoneShortcutHost.manager)
+        let byAction = Dictionary(grouping: entries, by: \.0)
         NavigationStack {
             List {
+                Text(PhoneShortcutWording.reserved)
                 ForEach(PhoneShortcuts.groups(entries.map(\.0)), id: \.self) { group in
                     Section(ShortcutAction.title(ofCategory: group)) {
                         ForEach(ShortcutAction.allCases.filter { $0.category == group }, id: \.self) { action in
-                            let keys = entries.filter { $0.0 == action }.map(\.1)
+                            let keys = (byAction[action] ?? []).map(\.1)
                             if !keys.isEmpty {
                                 VStack(alignment: .leading) {
                                     Text(action.title)
