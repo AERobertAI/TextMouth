@@ -420,6 +420,33 @@ final class LibraryTransitionOffMainTests: XCTestCase {
         XCTAssertTrue(relaunched.library.folders.contains { $0.fullPath == destination }, "the books' folder isn't listed")
     }
 
+    /// A stale copy at the library top must not be moved into the
+    /// missing folder before adoption sees the newer package elsewhere.
+    @MainActor
+    func testLaunchComparesARootCopyWithTheMovedBook() throws {
+        let (model, _) = try makeShelf(bookCount: 1)
+        let original = try XCTUnwrap(model.library.books.first)
+        var copy = original
+        copy.folderPath = ""
+        let root = copy.tmbDirectory
+        try FileManager.default.copyItem(at: original.tmbDirectory, to: root)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSince1970: 100)],
+            ofItemAtPath: TextMouthPaths.bookInfoPath(in: root).path
+        )
+        var moved = original
+        moved.folderPath = uniqueFolder("Moved")
+        try TextMouthPaths.ensureLibrarySubfolder(moved.folderPath)
+        try FileManager.default.moveItem(at: original.tmbDirectory, to: moved.tmbDirectory)
+
+        model.migrateOldBooksIfNeeded()
+
+        XCTAssertEqual(model.bookByID(original.id)?.folderPath, moved.folderPath)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: root.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: original.tmbDirectory.path))
+    }
+
     /// The same two folders are walked twice, with opposite record times.
     /// The newer record wins each time, and the other copy is left alone.
     @MainActor

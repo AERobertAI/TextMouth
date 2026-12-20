@@ -3942,6 +3942,21 @@ enum FileImportService {
                 }
             }
 
+            // A package with a record can be a Finder copy, another
+            // book, or a move to the top cut off before publication.
+            // Unless this row itself names the file here, let adoption
+            // compare all the records. Older packages can lack a record.
+            let record = TextMouthPaths.bookInfoPath(in: rootDir)
+            if access.isInCloud(record) {
+                skips?.record(book)
+                continue
+            }
+            if access.presence(of: record) == .present {
+                guard book.bookFileURL.deletingLastPathComponent().standardizedFileURL.path == rootDir.standardizedFileURL.path,
+                      let info = try? access.read(record, { try StoredBookRecord.read(from: rootDir).info }),
+                      info.metadata.bookID == book.id else { continue }
+            }
+
             do {
                 try fm.createDirectory(
                     at: libraryDirectory.appendingPathComponent(book.folderPath, isDirectory: true),

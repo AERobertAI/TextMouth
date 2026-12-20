@@ -274,9 +274,9 @@ extension LibraryViewModel {
     }
 
     /// Fixes stale file paths: when a book's file is not at its recorded
-    /// path, the package is looked for in the book's folder, then at the top
-    /// of the library, where a folder assignment may have left it without
-    /// moving it (a bug fixed in d6c6b2c), and is moved into its folder.
+    /// path, look in the book's folder. Leave packages at the top of
+    /// the library to relocateMisplacedTMBPackages, which checks whose
+    /// package it is before moving it.
     /// Returns whether any row changed.
     ///
     /// Only a file found missing counts as missing (FR02). A check that met
@@ -315,30 +315,6 @@ extension LibraryViewModel {
             case .absent:
                 break
             }
-
-            // Fall back: check root Library directory (the .tmb may never
-            // have been physically moved when the book was assigned to a folder)
-            let rootTmbDir = TextMouthPaths.tmbPath(folderPath: "", tmbName: book.tmbDirectoryName)
-            let rootPath = rootTmbDir.appendingPathComponent(fileName)
-            guard presence(of: rootPath) == .present else { continue }
-            // A package that is itself in the cloud is not moved on the
-            // strength of what this Mac knows of it.
-            guard !access.isDataless(rootTmbDir) else {
-                skips.record(book)
-                continue
-            }
-            // Move the .tmb to the correct folder location
-            do {
-                if !book.folderPath.isEmpty {
-                    try? TextMouthPaths.ensureLibrarySubfolder(book.folderPath)
-                }
-                try FileManager.default.moveItem(at: rootTmbDir, to: tmbDir)
-                library.books[i].filePath = correctPath.path
-            } catch {
-                // Move failed — just update the path to where the file actually is
-                library.books[i].filePath = rootPath.path
-            }
-            changed = true
         }
         return changed
     }
