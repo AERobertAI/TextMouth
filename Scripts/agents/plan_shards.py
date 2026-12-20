@@ -14,7 +14,7 @@ as check.yml) and writes its lines to $GITHUB_OUTPUT:
                                     request's "ios_shards" when it has one, else one for each ios_ui_tests.TARGET_SHARD_SECONDS
                                     of the iPhone tests it asks for, at most ios_ui_tests.MAX_SHARDS (3); with one Mac shard and
                                     no size job (has_room), or interface tests to run (asks_interface_tests), one for each
-                                    TARGET_SHARD_SECONDS_WITH_ROOM, at most MAX_SHARDS_WITH_ROOM (4), but for interface tests up to MAX_SHARDS_INTERFACE (10);
+                                    TARGET_SHARD_SECONDS_WITH_ROOM, at most MAX_SHARDS_WITH_ROOM (4), but for interface tests up to MAX_SHARDS_INTERFACE (11);
   ios_size=true|false               whether the size job measures the iPhone app (the request says "ios_size": true, and
                                     builds the iPhone app at all);
   mac_size=true|false               whether the size job measures the Mac app ("mac_size": true);
