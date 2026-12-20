@@ -27,6 +27,22 @@ Part of [TextMouth's documentation](../../README.md).
   The details in the library travel apart from the file, each by its own latest change.
   So after two devices each save different details into the same book's file, both libraries agree on each detail, and the file may hold the other device's: save once more with the switch on to write the library's details into it.
 
+### Kept Copies on the iPhone
+<!-- id: phone-book-kept-copies; keys: Share, Delete, Put Back, earlier text; src: TextMouth/Platform/iOS/Views/Library/PhoneKeptCopies.swift, TextMouth/Phone/PhoneKeptCopy.swift, TextMouth/Phone/PhoneBookTextEditing.swift -->
+
+- When a book has earlier copies, Book Information offers Kept Copies with their count and total size.
+  This works for a downloaded episode or article too.
+  Each row says what the copy holds, its date, time and size.
+  Double tap for the menu or use VoiceOver's Actions rotor.
+- Share… sends a copy to another app or person.
+  Delete… asks before deleting that copy for good.
+  The copies stay with this book on this device and don't sync.
+  Share what you want to keep before giving up the files.
+- Put Back… asks before replacing the book's text and keeps a copy of the current text.
+  It needs editable text within the editor's 8 MB limit.
+  [Editing a transcript](editing-book-text.md#editing-a-transcribed-audiobooks-text) has the same rules here as in Edit Text.
+  A transcript's timing file, book details, an index or an earlier download can only be shared or deleted.
+
 ### The rows that read a book again, on the iPhone
 <!-- id: book-information-iphone-reread-rows; keys: iPhone, Text Encoding, Braille Code, Braille File Characters, list of choices, Read Again, a Mac's own braille table; src: TextMouth/Platform/iOS/Views/Library/PhoneBookRereadRows.swift, TextMouth/Phone/PhoneBookRereadChoices.swift, TextMouth/ViewModels/BookInfoRereadModel.swift, TextMouth/ViewModels/BookRereadChoosing.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Models/LibraryInfoWording.swift -->
 

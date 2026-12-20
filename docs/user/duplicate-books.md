@@ -29,7 +29,8 @@ How books are added is in [Adding books](adding-books.md).
       Edits of its audio or of its manifest are not kept."
   - When one copy is played from a recording and the other is read aloud from its text, as a DAISY book is.
     "One copy is played from a recording and the other is read aloud from text, so replacing keeps only the existing copy's folder and place on the reading list, not its reading position, bookmarks and their notes, or settings."
-  - Then one more sentence, by Move to Trash instead of deleting, under Removal Behavior in the Storage tab of Settings.
+  - On the iPhone, look for replaced edits in [Kept Copies](book-information.md#kept-copies-on-the-iphone).
+  - On the Mac, one more sentence follows, by Move to Trash instead of deleting, under Removal Behavior in the Storage tab of Settings.
     "The existing copy's files go to the Trash, but putting them back won't return that copy to your library." while it is on, and "The existing copy's files are deleted permanently and cannot be recovered." while it is off.
   - A copy that is missing chapters adds "The copy just imported is incomplete." and what it lacks.
 - The Replace Existing button's hint says "Puts the new copy in place of the one already in the library, keeping the existing copy's reading position, bookmarks, and settings."

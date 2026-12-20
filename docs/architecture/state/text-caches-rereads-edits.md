@@ -226,3 +226,12 @@ The iPhone edits content.md, manifest.json, and interface_text.json in one scree
 - The iPhone's `BookManifestEditor.handle(_:for:in:)` gives the library an edit found outside the editor, as the Mac's does (FR18).
 - `PhoneFileEditorDrafts` keeps unsaved changes in `MachineLocalPaths.editorDrafts`, never synced; a save taken or Discard removes them, and a failed write logs `EDITOR_DRAFT_NOT_KEPT`.
 - `PhoneFileEditorLimits` holds the largest text and the text system, which `PhoneFileEditorMemoryTests` measures.
+
+## Putting back an earlier text on the iPhone
+<!-- id: phone-restore-text; keys: Kept Copies, Put Back; src: TextMouth/Phone/PhoneBookTextEditing.swift, TextMouth/Phone/PhoneKeptCopy.swift, TextMouth/Platform/iOS/Views/Library/PhoneKeptCopies.swift -->
+
+`PhoneKeptCopy` excludes the active source and checks the selected file's identity again at use.
+`PhoneBookTextEditing` takes Put Back through the edit session so transcript checks and reader relocation still run.
+Before the atomic write it preserves the exact previous bytes, checking the session and those bytes both before and after preservation.
+A newer save stops the replacement.
+See [Copies that stay on one device](library-sync-store.md#copies-that-stay-on-one-device).

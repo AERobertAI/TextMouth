@@ -25,6 +25,12 @@ So every file-level check reads a placeholder as a book not downloaded, and the 
 A pointer is read only while sync is on (R1): `SyncActivity.isOn` is readable from any thread.
 After each sync the host records its placeholders as In Cloud (`LibraryViewModel.syncDidApply`), since the cloud refresher runs only while a Mac Library window is open.
 
+## Copies that stay on one device
+<!-- id: sync-kept-files; keys: Kept Copies, old manifests; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift -->
+
+`StoreBackup` excludes files matching `PackageFileNames.isKeptCopy`.
+`StoreFetch` filters both pointers and manifests so a full download from an older backup cannot install another device's kept files.
+
 ## Blobs, backup, and fetch
 <!-- id: library-sync-blobs; keys: SHA-256, content-addressed, manifest, StoreBackup, StoreFetch, budget, staging, backup order; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Parsers/FileDigest.swift -->
 

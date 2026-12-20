@@ -188,7 +188,8 @@ content.md.edited- followed by a date and time: a copy of text in content.md tha
 - and so does the launch that gives books their pages, over text that differs from the book's file but that no record of Edit Text names)
 - or, for a transcribed audiobook, writing it again from the transcript.
 
-TextMouth never reads these copies, and Delete Transcript leaves them; delete them when you no longer need them.
+Delete Transcript leaves these copies.
+On the iPhone, open [Kept Copies](book-information.md#kept-copies-on-the-iphone) to share, put back or delete a copy.
 
 ## transcript.json, an audiobook's transcript
 <!-- id: transcript-json-audiobook-transcript; keys: speech recognition, word timings, confidence, Transcribe Audio; src: TextMouth/Parsers/Transcript.swift, TextMouth/Services/TranscriptStore.swift, TextMouth/Services/TranscriptTextLoader.swift, TextMouth/Services/TranscriptInstallation.swift -->
