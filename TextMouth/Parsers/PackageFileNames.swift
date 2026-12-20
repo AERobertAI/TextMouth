@@ -68,7 +68,13 @@ package enum PackageFileNames {
     package static func isKeptCopy(_ name: String, source: String? = nil) -> Bool {
         guard isKeptTextCopy(name) || isKeptMetadataCopy(name)
                 || name.hasPrefix(transcriptFileName + keptTextCopyMarker) || isKeptDownload(name) else { return false }
-        return !isSource(name, of: source)
+        // A folder document owns its descendants too.
+        return !isSource(topLevelName(name), of: source)
+    }
+
+    /// Top-level name of a package entry or a manifest's relative path.
+    package static func topLevelName(_ path: String) -> String {
+        path.split(separator: "/", maxSplits: 1).first.map(String.init) ?? path
     }
 
     /// A row, record or manifest can name a book imported before these
