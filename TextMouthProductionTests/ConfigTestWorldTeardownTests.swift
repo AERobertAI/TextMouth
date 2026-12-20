@@ -136,11 +136,8 @@ final class ConfigTestWorldTeardownTests: XCTestCase {
         let folders = [("TextMouthProductionTests", 51), ("TextMouthiOSTests", 1), ("TextMouthiOSUITests", 1)]
         // By path, so a file of another folder with the same name is not let in.
         let allowed = [
-            "TextMouthProductionTests/ConfigTestSupport.swift",
+            "TextMouthProductionTests/ConfigServiceTestSupport.swift",
             "TextMouthProductionTests/ConfigTestWorldTeardownTests.swift",
-            // Runs in the iPhone's unit bundle too, where ConfigTestSupport.swift (and so makeConfigService) is not
-            // compiled; its one service drops its waiting save in a teardown block of its own, which is what the helper does.
-            "TextMouthProductionTests/PhoneSettingsDefaultsTests.swift",
         ]
         var madeByHand: [String] = []
         for (folder, fewest) in folders {

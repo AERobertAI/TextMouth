@@ -17,8 +17,7 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
         XCTAssertEqual(item.label, "Keep originals of converted audio")
         XCTAssertEqual(item.hint, ConvertedOriginalWording.hint)
         let folder = try makeSandboxDirectory("PhoneConverted")
-        let config = ConfigService(fileURL: folder.appendingPathComponent("config.json"))
-        defer { config._dropScheduledSaveForTesting() }
+        let config = makeConfigService(fileURL: folder.appendingPathComponent("config.json"))
         let settings = SettingsViewModel(
             notificationCenter: NotificationCenter(), initializeServices: false,
             userDefaults: makeSandboxedPreferences("PhoneConverted"), configService: config
@@ -418,8 +417,7 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
     func testAFileTableThisPlatformLacksIsWrittenBackUntilTheTableIsChanged() throws {
         let theirs = "table-only-the-other-platform-has.ctb"
         let folder = try makeSandboxDirectory("PhoneBrailleHold")
-        let service = ConfigService(fileURL: folder.appendingPathComponent("config.json"))
-        addTeardownBlock { service._dropScheduledSaveForTesting() }
+        let service = makeConfigService(fileURL: folder.appendingPathComponent("config.json"))
         let settings = SettingsViewModel(
             notificationCenter: NotificationCenter(), initializeServices: false,
             userDefaults: makeSandboxedPreferences("PhoneBrailleHold"), configService: service
@@ -453,8 +451,7 @@ extension PhoneSettingsDefaultsTests {
         XCTAssertTrue(PhoneSettingsSection.allCases.contains(.titles))
         XCTAssertEqual(PhoneSettingsSection.titles.title, "Titles")
         let file = try makeSandboxDirectory("PhoneTitles").appendingPathComponent("config.json")
-        let service = ConfigService(fileURL: file)
-        addTeardownBlock { service._dropScheduledSaveForTesting() }
+        let service = makeConfigService(fileURL: file)
         let settings = SettingsViewModel(
             notificationCenter: NotificationCenter(), initializeServices: false,
             userDefaults: makeSandboxedPreferences("PhoneTitles"), configService: service

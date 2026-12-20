@@ -1609,6 +1609,7 @@ targets:
       - TextMouthProductionTests/CloudTestDoubles.swift
       - TextMouthProductionTests/CollectionTestSupport.swift
       - TextMouthProductionTests/CompoundFileTestSupport.swift
+      - TextMouthProductionTests/ConfigServiceTestSupport.swift
       - TextMouthProductionTests/CountWordingTests.swift
       - TextMouthModuleTests/DelimitedTextReaderTests.swift
       - TextMouthProductionTests/DAISYPackageFixtures.swift

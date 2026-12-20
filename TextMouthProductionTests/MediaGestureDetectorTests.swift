@@ -20,8 +20,7 @@ final class MediaGestureDetectorTests: XCTestCase {
     @MainActor
     func testStepEditsAndWindowReachTheSharedSettings() throws {
         let folder = try makeSandboxDirectory("GestureSettings")
-        let service = ConfigService(fileURL: folder.appendingPathComponent("config.json"))
-        defer { service._dropScheduledSaveForTesting() }
+        let service = makeConfigService(fileURL: folder.appendingPathComponent("config.json"))
         let settings = SettingsViewModel(
             notificationCenter: NotificationCenter(), initializeServices: false,
             userDefaults: makeSandboxedPreferences("GestureSettings"), configService: service

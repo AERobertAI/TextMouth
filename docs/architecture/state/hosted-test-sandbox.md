@@ -41,7 +41,7 @@ Config saves a test leaves waiting.
   As each test ends, it writes a config.json save the test left waiting (ConfigService.flushScheduledSave()), so the save never lands during the next test.
   A test that changes the global settings makes a settings model of its own, makeIsolatedSettings(_:configFile:configWrite:) (TextMouthProductionTests/ConfigTestSupport.swift).
   Its preferences are a sandboxed store, its config.json a file of the test's own, never watched, written as the test chooses, and its notifications its own (REV13).
-- A test's own settings service: every ConfigService a test makes on a file comes from makeConfigService(fileURL:) (ConfigTestSupport.swift), as makeIsolatedSettings and the integration world do.
+- A test's own settings service: every ConfigService a test makes on a file comes from makeConfigService(fileURL:) (ConfigServiceTestSupport.swift, in the Mac's tests and the iPhone's), as makeIsolatedSettings and the integration world do.
   A settings change on such a service leaves a save waiting for 250 milliseconds (scheduleSave()), and the helper's teardown drops it (ConfigService._dropScheduledSaveForTesting()).
   Nothing in the app calls that: there a quit and a move write a waiting save, and a missing folder is a failure the user must hear.
   A save that fired after the test's folders were deleted failed with "The folder config.json doesn't exist" and was announced into whichever test ran next.
