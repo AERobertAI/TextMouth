@@ -108,6 +108,19 @@ final class PhoneBookSearchTests: XCTestCase {
         }
     }
 
+    /// A shortened list must lose the old destinations, and an exact time
+    /// belongs to a timed entry as well as its row.
+    func testSearchRotorUsesOnlyListedMatchesAndIncludesTranscriptTimes() {
+        let matches = [Self.result(globalOffset: 10, location: "Pier")]
+        let rotor = ListRotor.searchResults(matches)
+        XCTAssertEqual(rotor.name, "Search Results")
+        XCTAssertEqual(rotor.entries().map(\.id), matches.map(\.id))
+        XCTAssertEqual(rotor.entries().map(\.label), ["...the ferry left late..., Pier"])
+        XCTAssertTrue(ListRotor.searchResults([]).entries().isEmpty)
+        let timed = Self.result(globalOffset: 10, location: nil, time: 75)
+        XCTAssertEqual(ListRotor.searchResults([timed]).entries().first?.label, "...the ferry left late..., at \(TimeFormatting.spoken(75))")
+    }
+
     /// A book of no length, or no source at all, reads 0 percent and never
     /// divides by nothing.
     func testAnEmptySourceReadsZeroPercent() {

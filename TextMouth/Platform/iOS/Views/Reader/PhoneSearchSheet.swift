@@ -58,11 +58,14 @@ struct PhoneSearchSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
-                searchControls
-                if !model.results.isEmpty {
-                    resultRows
+            ScrollViewReader { proxy in
+                List {
+                    searchControls
+                    if !model.results.isEmpty {
+                        resultRows
+                    }
                 }
+                .modifier(ListRotor.searchResults(model.results, proxy: proxy))
             }
             // Scrolling the results puts the keyboard away, so it never
             // covers the rows being read or touched.

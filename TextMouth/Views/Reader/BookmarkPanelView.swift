@@ -222,12 +222,7 @@ struct BookmarkPanelView: View {
                         }
                     }
                 }
-                .accessibilityRotor(Self.title) {
-                    // Rotor entries speak exactly what the rows say.
-                    ForEach(rows, id: \.bookmark.id) { row in
-                        AccessibilityRotorEntry(row.bookmarkAccessibilityLabel, id: row.bookmark.id)
-                    }
-                }
+                .modifier(ListRotor.bookmarks(rows, id: \.bookmark.id, label: { $0.bookmarkAccessibilityLabel }))
             }
         }
     }
@@ -787,6 +782,18 @@ enum BookmarkCommand: CaseIterable {
         case .delete:
             // Translators: VoiceOver label of the button beside a bookmark's row that deletes it. %@ is the bookmark's number, an identifier written without digit grouping.
             return InterfaceText.line("bookmarkCommand.buttonLabel.delete", "Delete bookmark \(String(number))")
+        }
+    }
+}
+
+extension ListRotor {
+    /// Keep the list's bookmark order and each button's complete label,
+    /// including the note and the date it was added.
+    static func bookmarks<Row>(
+        _ rows: [Row], id: @escaping (Row) -> ID, label: @escaping (Row) -> String, proxy: ScrollViewProxy? = nil
+    ) -> Self {
+        Self(name: BookmarkPanelView.title, proxy: proxy) {
+            rows.map { ListRotorEntry(label: label($0), id: id($0)) }
         }
     }
 }

@@ -1,5 +1,32 @@
 import SwiftUI
 
+/// A row's existing scroll identifier and the words in the rotor's list.
+struct ListRotorEntry<ID: Hashable>: Identifiable, Equatable {
+    let label: String
+    let id: ID
+}
+
+/// Share one rotor between a Mac list and its lazy iPhone counterpart.
+/// Keep the snapshot as a closure so even a large Library does no extra
+/// traversal or formatting when the list is drawn.
+struct ListRotor<ID: Hashable>: ViewModifier {
+    let name: String
+    var proxy: ScrollViewProxy? = nil
+    let entries: () -> [ListRotorEntry<ID>]
+
+    /// SwiftUI matches the ForEach or explicit .id. The iPhone lists also
+    /// scroll in prepare, before VoiceOver looks for an offscreen button.
+    func body(content: Content) -> some View {
+        content.accessibilityRotor(name) {
+            ForEach(entries()) { entry in
+                AccessibilityRotorEntry(entry.label, id: entry.id) {
+                    proxy?.scrollTo(entry.id)
+                }
+            }
+        }
+    }
+}
+
 /// One entry of a Search Library rotor: its words, and the row it moves to,
 /// by the row's ID in the list.
 struct LibrarySearchRotorEntry: Identifiable, Equatable, Sendable {

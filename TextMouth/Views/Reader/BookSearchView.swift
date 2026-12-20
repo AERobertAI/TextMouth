@@ -260,6 +260,16 @@ extension BookSearchWording {
     }
 }
 
+extension ListRotor where ID == String {
+    /// A result's context and location, including the exact transcript
+    /// time. The text result's button adds the chosen estimate.
+    static func searchResults(_ results: [BookSearchResult], proxy: ScrollViewProxy? = nil) -> Self {
+        Self(name: BookSearchWording.resultsRotor, proxy: proxy) {
+            results.map { ListRotorEntry(label: $0.timedLabel ?? $0.contextAndLocation, id: $0.id) }
+        }
+    }
+}
+
 struct BookSearchView: View {
     let totalCharacterCount: Int
     let totalWordCount: Int
@@ -482,11 +492,7 @@ struct BookSearchView: View {
                 // found" here would repeat, and misstate once the result
                 // limit is reached.
                 .accessibilityLabel(BookSearchWording.resultsLabel)
-                .accessibilityRotor(BookSearchWording.resultsRotor) {
-                    ForEach(model.results) { result in
-                        AccessibilityRotorEntry(result.timedLabel ?? result.contextAndLocation, id: result.id)
-                    }
-                }
+                .modifier(ListRotor.searchResults(model.results))
             }
         }
         .frame(width: 500, height: 450)
