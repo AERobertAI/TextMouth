@@ -589,7 +589,10 @@ struct PhoneAddToLibraryRequest: Identifiable, Equatable {
 
     /// The request made over `location`: its folder, and the reading list
     /// when `location` is the Reading List.
-    init(location: LibraryLocation) {
+    var shortcut: ShortcutAction?
+
+    init(location: LibraryLocation, shortcut: ShortcutAction? = nil) {
+        self.shortcut = shortcut
         folderPath = location.folderPath
         addsToReadingList = location.addsImportedBooksToReadingList
     }

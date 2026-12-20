@@ -81,6 +81,7 @@ struct PhoneRecordSheet: View {
                 }
                 // The recorder publishes its state as it is about to change:
                 // keeping the new state redraws the buttons once it has.
+                .phoneShortcuts(recordingShortcuts)
                 .onReceive(model.service.$state) { recorderState = $0 }
                 .navigationTitle(RecordingWording.windowTitle)
                 .navigationBarTitleDisplayMode(.inline)
@@ -276,6 +277,23 @@ struct PhoneRecordSheet: View {
             }
             .accessibilityLabel(RecordingWording.levelLabel)
             .accessibilityValue(RecordingWording.levelValue(model.levels))
+        }
+    }
+
+    /// The two keys for the primary button never substitute for each
+    /// other. Pause cannot accidentally start a fresh recording.
+    private var recordingShortcuts: PhoneShortcuts {
+        PhoneShortcuts(kind: .recording, actions: PhoneShortcuts.recording, available: {
+            !isChoosingFolder && !isChoosingMicrophone && !isAskingToClose
+        }) { action in
+            switch action {
+            case .recordingRecord where model.canRecord,
+                 .recordingPauseOrResume where service.state == .recording || service.state == .paused:
+                return { Task { await model.recordOrTogglePause() } }
+            case .recordingStop where model.canStop: return { Task { await model.stop() } }
+            case .recordingAddMarker where model.canAddMarker: return { Task { await model.addMarker() } }
+            default: return nil
+            }
         }
     }
 

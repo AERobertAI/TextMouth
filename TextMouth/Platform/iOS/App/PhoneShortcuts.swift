@@ -1,0 +1,246 @@
+import SwiftUI
+import UIKit
+
+/// The commands belonging to one screen. A nil handler means the corresponding
+/// button is absent or disabled. Resolve it again even for a delayed press.
+@MainActor
+struct PhoneShortcuts {
+    typealias Handler = @MainActor () -> Void
+    let kind: ShortcutWindowKind
+    let actions: Set<ShortcutAction>
+    let available: () -> Bool
+    let handler: (ShortcutAction) -> Handler?
+
+    /// The Mac's menu equivalents take a single stroke outside the dispatcher.
+    /// Keep only the first owner of each stroke for UIKit, even for double keys.
+    func entries(_ manager: KeyboardShortcutManager) -> [(ShortcutAction, KeyBinding)] {
+        ShortcutAction.allCases.filter {
+            actions.contains($0) && manager.scope(of: $0).windowKinds(of: $0).contains(kind)
+        }.flatMap { action in
+            manager.bindingsFor(action).compactMap { key -> (ShortcutAction, KeyBinding)? in
+                guard key.command || key.control || key.option,
+                      !(key.control && key.option), key.phoneInput != nil else { return nil }
+                return (action, key)
+            }
+        }
+    }
+
+    /// Preserve the Mac's category and action order, including both press counts.
+    static func groups(_ actions: [ShortcutAction]) -> [String] {
+        var seen = Set<String>()
+        return actions.map(\.category).filter { seen.insert($0).inserted }
+    }
+}
+
+extension KeyBinding {
+    /// UIKit uses printable input or a named key constant.
+    var phoneInput: String? {
+        switch key {
+        case "space": return " "
+        case "return": return "\r"
+        case "delete": return "\u{8}"
+        case "tab": return "\t"
+        case "escape": return UIKeyCommand.inputEscape
+        case "leftArrow": return UIKeyCommand.inputLeftArrow
+        case "rightArrow": return UIKeyCommand.inputRightArrow
+        case "upArrow": return UIKeyCommand.inputUpArrow
+        case "downArrow": return UIKeyCommand.inputDownArrow
+        default: return key.count == 1 ? key : nil
+        }
+    }
+
+    /// Do not ask UIKit for priority over editing, accessibility or focus.
+    var phoneFlags: UIKeyModifierFlags {
+        var flags: UIKeyModifierFlags = []
+        if command { flags.insert(.command) }
+        if control { flags.insert(.control) }
+        if shift { flags.insert(.shift) }
+        if option { flags.insert(.alternate) }
+        return flags
+    }
+}
+
+/// A non-focusable witness in the owning screen. A pushed view can remain
+/// alive, so attaching alone is insufficient to enable its commands.
+@MainActor
+final class PhoneShortcutHost: UIView {
+    static let manager = KeyboardShortcutManager()
+    var shortcuts: PhoneShortcuts?
+    var showList: PhoneShortcuts.Handler?
+    private var dispatcher: ShortcutPressDispatcher?
+    private var lastEdits: ShortcutEdits?
+
+    /// Keep only weak references in the window. Dismissal releases all handlers.
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        dispatcher = nil
+        (window as? MagicTapWindow)?.shortcutHosts.add(self)
+    }
+
+    /// Only the top presented controller's descendants can answer, never
+    /// an underlying reader behind an alert, picker or recording sheet.
+    var acceptsKeys: Bool {
+        guard let window = window as? MagicTapWindow, window.isKeyWindow,
+              window.windowScene?.activationState == .foregroundActive,
+              shortcuts?.available() == true, var top = window.rootViewController else { return false }
+        while let next = top.presentedViewController { top = next }
+        return !top.isBeingDismissed && isDescendant(of: top.view) && !window.editingText
+    }
+
+    /// One command per physical key. The Mac dispatcher distinguishes one
+    /// from two presses, and rechecks the screen when its timer fires.
+    var commands: [UIKeyCommand] {
+        guard let shortcuts else { return [] }
+        var seen = Set<KeyBinding>()
+        return shortcuts.entries(Self.manager).compactMap { action, key in
+            guard let input = key.phoneInput, seen.insert(key.stroke).inserted else { return nil }
+            let command = UIKeyCommand(title: action.title, action: #selector(MagicTapWindow.runShortcut(_:)),
+                                       input: input, modifierFlags: key.phoneFlags, propertyList: key.stroke.configText)
+            command.discoverabilityTitle = action.title
+            command.allowsAutomaticMirroring = false
+            command.allowsAutomaticLocalization = false
+            return command
+        }
+    }
+
+    /// Build the index once per screen and edit, without installing a Mac
+    /// event monitor or sending commands to other screens via notifications.
+    @discardableResult
+    func press(_ key: KeyBinding) -> Bool {
+        guard acceptsKeys, let shortcuts else { return false }
+        let manager = Self.manager
+        if dispatcher == nil || lastEdits != manager.edits {
+            lastEdits = manager.edits
+            dispatcher = ShortcutPressDispatcher(
+                bindings: manager.bindings.filter { shortcuts.actions.contains($0.key) },
+                scopes: manager.edits.scopesInForce, doublePressTime: { manager.doublePressTime }
+            ) { [weak self] trigger in
+                guard let self, acceptsKeys else { return }
+                self.shortcuts?.handler(trigger.action)?()
+            }
+        }
+        guard let dispatcher else { return false }
+        if dispatcher.index.isKeyEquivalent(key, in: shortcuts.kind) {
+            guard let entry = shortcuts.entries(manager).first(where: { $0.1 == key && $0.0.isKeyEquivalent }),
+                  let run = shortcuts.handler(entry.0) else { return false }
+            run()
+            return true
+        }
+        return dispatcher.handle(.init(stroke: key, time: ProcessInfo.processInfo.systemUptime,
+                                       window: window, kind: shortcuts.kind, textInputIsFocused: false, isRepeat: false))
+    }
+}
+
+extension UIView {
+    /// A hardware keyboard can leave the software keyboard entirely hidden.
+    /// Look for the actual first responder, including SwiftUI's text fields.
+    var editingText: Bool {
+        if isFirstResponder, self is UIKeyInput {
+            if let text = self as? UITextView { return text.isEditable }
+            return true
+        }
+        return subviews.contains { $0.editingText }
+    }
+}
+
+/// Refresh the closures with SwiftUI's current state, without taking focus.
+private struct PhoneShortcutBridge: UIViewRepresentable {
+    let shortcuts: PhoneShortcuts
+    let show: PhoneShortcuts.Handler
+
+    /// The witness has neither content nor interaction.
+    func makeUIView(context: Context) -> PhoneShortcutHost {
+        let host = PhoneShortcutHost()
+        host.isUserInteractionEnabled = false
+        return host
+    }
+
+    /// A new search, question or selection changes what a press may do.
+    func updateUIView(_ host: PhoneShortcutHost, context: Context) {
+        host.shortcuts = shortcuts
+        host.showList = show
+    }
+}
+
+/// UIKit documents the overlay for iPad. Give iPhone a list that stays
+/// open after releasing Command so VoiceOver and braille can read it.
+private struct PhoneShortcutList: View {
+    let shortcuts: PhoneShortcuts
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let entries = shortcuts.entries(PhoneShortcutHost.manager)
+        NavigationStack {
+            List {
+                ForEach(PhoneShortcuts.groups(entries.map(\.0)), id: \.self) { group in
+                    Section(ShortcutAction.title(ofCategory: group)) {
+                        ForEach(ShortcutAction.allCases.filter { $0.category == group }, id: \.self) { action in
+                            let keys = entries.filter { $0.0 == action }.map(\.1)
+                            if !keys.isEmpty {
+                                VStack(alignment: .leading) {
+                                    Text(action.title)
+                                    Text(KeyBinding.accessibleDisplayString(for: keys))
+                                }
+                                .accessibilityElement(children: .combine)
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle(SettingsWording.shortcutsTab)
+            .toolbar { PhoneSheetButton(title: PhoneAppWording.close) { dismiss() } }
+            .accessibilityAction(.escape) { dismiss() }
+        }
+    }
+}
+
+/// Own the list in its screen so a sheet never opens from behind another.
+private struct PhoneShortcutModifier: ViewModifier {
+    let shortcuts: PhoneShortcuts
+    @State private var showing = false
+
+    /// Background registration leaves the screen's accessibility order alone.
+    func body(content: Content) -> some View {
+        content.background(PhoneShortcutBridge(shortcuts: shortcuts) { showing = true })
+            .sheet(isPresented: $showing) { PhoneShortcutList(shortcuts: shortcuts) }
+    }
+}
+
+extension View {
+    /// Install the commands of the visible screen.
+    func phoneShortcuts(_ shortcuts: PhoneShortcuts) -> some View {
+        modifier(PhoneShortcutModifier(shortcuts: shortcuts))
+    }
+}
+
+extension PhoneShortcuts {
+    /// Reuse the control's action, including its confirmation for a note.
+    static let controls: [ShortcutAction: PhoneReaderControl] = [
+        .togglePlayback: .play, .skipBackward: .skipBackward, .skipForward: .skipForward,
+        .searchInBook: .searchInBook, .goToPage: .goTo, .addBookmark: .addBookmark,
+        .showBookmarkList: .bookmarks, .showHeadingList: .headings, .showSleepTimer: .sleepTimer,
+        .switchBookContent: .showTextAs, .whereAmI: .whereAmI, .showBookInfo: .bookInfo,
+        .previousInFolder: .previousInFolder, .nextInFolder: .nextInFolder,
+        .previousInReadingList: .previousInReadingList, .nextInReadingList: .nextInReadingList
+    ]
+    static let reader = Set(controls.keys).union([
+        .increaseSpeed, .decreaseSpeed, .nextHeading, .previousHeading, .nextBookmark, .previousBookmark,
+        .restartSleepTimer, .copyReadingPosition, .speakInfo, .speakFullInfo, .goToLibrary, .goToSpokenPassage
+    ])
+    static let recording: Set<ShortcutAction> = [.recordingRecord, .recordingPauseOrResume, .recordingStop, .recordingAddMarker]
+}
+
+extension PhoneShortcuts {
+    /// An action must also be present on this particular row's Actions rotor.
+    static let rowActions: [ShortcutAction: PhoneLibraryOffer.Action] = [
+        .showBookInfo: .bookInfo, .speakInfo: .spokenInfo(.brief), .speakFullInfo: .spokenInfo(.full),
+        .moveBookUp: .moveUp, .moveBookDown: .moveDown, .removeFromLibrary: .remove,
+        .moveToFolder: .moveToFolder, .moveToLibrary: .feedItem(.moveToLibrary), .reloadFromWeb: .reloadFromWeb,
+        .addToReadingList: .addToReadingList, .removeFromReadingList: .removeFromReadingList,
+        .folderOrFeedSettings: .folderSettings
+    ]
+    static let imports: Set<ShortcutAction> = [.openBook, .importDAISYFolder, .newRecording, .newFromText, .addFeed, .addFromURL]
+    static let library = Set(rowActions.keys).union(imports).union([
+        .toggleEditMode, .goBack, .goForward, .navigateUpLevel, .newFolder, .selectAll, .syncNow, .searchLibrary
+    ])
+}

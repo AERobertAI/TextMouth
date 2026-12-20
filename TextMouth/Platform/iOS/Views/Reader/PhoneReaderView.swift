@@ -58,6 +58,7 @@ struct PhoneReaderView: View {
         content
             // Attach Transcript…'s file picker, which only this screen's Book Actions open (DR27), on an element of
             // its own, apart from the sheets and alerts below.
+            .phoneShortcuts(readerShortcuts)
             .phoneTranscriptAttachPicker(library: session.library)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
@@ -414,6 +415,47 @@ struct PhoneReaderView: View {
                 // afterSheetDelay): unverified on a device.
                 Task { @MainActor in _ = model.speakInfo(detail, afterMenu: true) }
             }
+        }
+    }
+
+    /// Keyboard commands belong only to the unobstructed book on screen.
+    private var readerShortcuts: PhoneShortcuts {
+        PhoneShortcuts(kind: .reader, actions: PhoneShortcuts.reader, available: {
+            TextMouthAppDelegate.model.path.last == .reader && sheet == nil && bookmarkToRemove == nil
+                && session.reader?.unlockPrompt == nil && session.reader?.cloudPhase == nil
+                && session.snapshot?.errorAlert == nil && !speechRefusalShows.wrappedValue
+        }, handler: readerHandler)
+    }
+
+    /// Buttons, menu items and adjustable controls all use the reader's own
+    /// feedback. Only an adjustment needs its value spoken explicitly.
+    private func readerHandler(_ command: ShortcutAction) -> PhoneShortcuts.Handler? {
+        if command == .goToLibrary { return { TextMouthAppDelegate.model.path = PhoneRoute.leavingReader(TextMouthAppDelegate.model.path) } }
+        guard let reader = session.reader, !reader.isLoading, !reader.hasClosed, loadFailure == nil else { return nil }
+        if let item = PhoneShortcuts.controls[command] {
+            guard !PhoneReaderControl.readingListMoves.contains(item) || session.snapshot?.isReadFromReadingList == true else { return nil }
+            return action(for: item)
+        }
+        switch command {
+        case .increaseSpeed, .decreaseSpeed:
+            return {
+                model.adjustSpeed(up: command == .increaseSpeed)
+                if let value = model.description(of: .speed)?.value { PhoneAnnouncer.say(value) }
+            }
+        case .nextHeading, .previousHeading, .nextBookmark, .previousBookmark:
+            return {
+                model.moveOnScreen(forward: command == .nextHeading || command == .nextBookmark,
+                                   unit: command == .nextHeading || command == .previousHeading ? .heading : .bookmark,
+                                   source: .command)
+            }
+        case .copyReadingPosition: return { model.copyReadingPosition() }
+        case .restartSleepTimer: return reader.sleepTimerService.isActive ? { model.restartSleepTimer() } : nil
+        case .speakInfo, .speakFullInfo: return { _ = model.speakInfo(command == .speakInfo ? .brief : .full) }
+        case .goToSpokenPassage:
+            let commands = PhoneBookActionCommand.commands(for: reader.book, isTranscribed: TranscribedBooks.shared.contains(reader.book.id))
+            guard commands.contains(.goToSpokenPassage) else { return nil }
+            return { model.goToSpokenPassage() }
+        default: return nil
         }
     }
 

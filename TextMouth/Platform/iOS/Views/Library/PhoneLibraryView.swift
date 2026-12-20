@@ -256,21 +256,7 @@ struct PhoneLibraryView: View {
         }
         // VoiceOver's escape leaves Edit Mode before clearing search or going Back.
         .accessibilityAction(.escape) { scrubbed() }
-        .background {
-            // Keep the system Back button and interactive swipe. The Mac's
-            // keyboard command takes the same route as tapping Back.
-            if isFolderScreen {
-                Button(ShortcutAction.goBack.title) {
-                    guard PhoneRoute.showsLibrary(at: rows.location.folderPath, on: model.path) else { return }
-                    dismiss()
-                }
-                .keyboardShortcut("[", modifiers: .command)
-                .frame(width: 0, height: 0)
-                .opacity(0)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true) // lint-ok: keyboard equivalent of the system's accessible Back button
-            }
-        }
+        .phoneShortcuts(libraryShortcuts)
         .onChange(of: searchText) { _, text in
             searched(text)
         }
@@ -516,7 +502,6 @@ struct PhoneLibraryView: View {
         } label: {
             Label(ShortcutAction.goForward.title, systemImage: "arrow.forward")
         }
-        .keyboardShortcut("]", modifiers: .command)
         .disabled(!offered)
         .opacity(offered ? 1 : 0)
         .accessibilityHidden(!offered)
@@ -1014,6 +999,75 @@ struct PhoneLibraryView: View {
     }
 
     // MARK: - Commands
+
+    /// Only the current list, with no field, sheet or question in front.
+    private var libraryShortcuts: PhoneShortcuts {
+        PhoneShortcuts(kind: .library, actions: PhoneShortcuts.library, available: {
+            PhoneRoute.showsLibrary(at: rows.location.folderPath, on: model.path)
+                && !searchFieldFocused && sheet == nil && alert == nil && !library.showError
+        }, handler: libraryHandler)
+    }
+
+    /// Resolve navigation against today's history. Edit Mode's selection
+    /// takes precedence over the row VoiceOver is reading.
+    private func libraryHandler(_ action: ShortcutAction) -> PhoneShortcuts.Handler? {
+        let bar = rows.editBar
+        switch action {
+        case .toggleEditMode: return { rows.toggleEditing() }
+        case .goBack, .navigateUpLevel:
+            guard isFolderScreen else { return nil }
+            return { dismiss() }
+        case .goForward:
+            guard let target = folderHistory.forwardID else { return nil }
+            let step = folderHistory.index
+            return {
+                if let route = folderHistory.takeForward(target, from: step) { model.path.append(route) }
+            }
+        case .searchLibrary: return { model.path.append(.librarySearch) }
+        case .newFolder:
+            guard bar == nil, rows.location.view.kind == .folders else { return nil }
+            return { open(.folder(.newFolder(parentPath: rows.location.folderPath)), from: .newFolder) }
+        case .syncNow:
+            let center = SyncCenter.shared
+            guard PhoneSyncSettingsModel.offersSyncNowOnSummary(center.status) else { return nil }
+            return { PhoneSyncSettingsModel.syncNow(in: library) { center.syncNow() } }
+        case .selectAll:
+            guard let bar, !bar.listedBooks.isEmpty else { return nil }
+            return { rows.selectAll(bar) }
+        default: break
+        }
+        if PhoneShortcuts.imports.contains(action) {
+            guard bar == nil else { return nil }
+            return { PhoneImportCopier.shared.addToLibraryFolder = PhoneAddToLibraryRequest(location: rows.location, shortcut: action) }
+        }
+        if let bar, !bar.selected.isEmpty {
+            switch action {
+            case .moveToFolder: return { moveSelection(bar) }
+            case .removeFromLibrary: return { withCheckedFiles(bar, moving: false) { askToRemove($0) } }
+            case .addToReadingList, .removeFromReadingList:
+                guard let item = bar.readingList.first(where: { $0.kind == (action == .addToReadingList ? .add : .remove) }),
+                      !item.books.isEmpty else { return nil }
+                return { changeReadingList(item) }
+            default: break
+            }
+        }
+        guard case .row(let id) = focus,
+              let row = rows.sections.lazy.flatMap({ $0.rows }).first(where: { $0.id == id }),
+              let choice = PhoneShortcuts.rowActions[action],
+              PhoneLibraryOffer.actions(on: row, editing: bar != nil).contains(where: { $0.action == choice }) else { return nil }
+        return {
+            performing(on: row) { command in
+                switch id {
+                case .book(let book): perform(command, onBook: book, titled: row)
+                case .folder(let folder): perform(command, onFolder: folder, titled: row)
+                case .feed(let feed): perform(command, onFeed: feed)
+                case .feedItem(let feed, let item): perform(command, onItem: item, of: feed, from: id)
+                case .note: break
+                }
+            }(choice)
+        }
+    }
+
 
     /// Runs a book row's command.
     private func perform(_ action: PhoneLibraryOffer.Action, onBook bookID: UUID, titled row: PhoneRowValue) {

@@ -15,6 +15,42 @@ final class MagicTapWindow: UIWindow {
     /// delegate sets this as it makes the window.
     var session: PhoneSession?
 
+    let shortcutHosts = NSHashTable<PhoneShortcutHost>.weakObjects()
+    private var commandHold: Task<Void, Never>?
+
+    /// Pushed screens and screens under sheets cannot answer.
+    private var shortcutHost: PhoneShortcutHost? {
+        shortcutHosts.allObjects.first { $0.acceptsKeys }
+    }
+
+    /// Leave the responder chain's standard commands in place.
+    override var keyCommands: [UIKeyCommand]? {
+        (super.keyCommands ?? []) + (shortcutHost?.commands ?? [])
+    }
+
+    /// UIKit may cache a command across a screen change. Resolve its key afresh.
+    @objc func runShortcut(_ sender: UIKeyCommand) {
+        commandHold?.cancel()
+        guard let text = sender.propertyList as? String, let key = KeyBinding(configText: text) else { return }
+        shortcutHost?.press(key)
+    }
+
+    /// Observe Command alone. Another key, release, cancellation or departure
+    /// before the hold ends leaves the hardware keyboard entirely to UIKit.
+    private func observeCommand(_ event: UIPressesEvent) {
+        for press in event.allPresses {
+            guard let key = press.key, press.phase != .stationary else { continue }
+            commandHold?.cancel()
+            guard press.phase == .began, [.keyboardLeftGUI, .keyboardRightGUI].contains(key.keyCode),
+                  event.allPresses.count == 1, let host = shortcutHost else { continue }
+            commandHold = Task { [weak host] in
+                try? await Task.sleep(for: .milliseconds(700))
+                guard !Task.isCancelled, let host, host.acceptsKeys else { return }
+                host.showList?()
+            }
+        }
+    }
+
     /// Let a feed alert wait for an interaction to end. Forward every
     /// event to UIKit unchanged, including system accessibility gestures.
     override func sendEvent(_ event: UIEvent) {
@@ -22,6 +58,7 @@ final class MagicTapWindow: UIWindow {
             let down = event.allTouches?.contains { $0.phase != .ended && $0.phase != .cancelled } ?? false
             PhoneFeedsHub.shared.listenerMoved(fingersDown: down)
         } else if event.type == .presses {
+            if let presses = event as? UIPressesEvent { observeCommand(presses) }
             PhoneFeedsHub.shared.listenerMoved()
         }
         super.sendEvent(event)
