@@ -124,8 +124,7 @@ Each of the four closures is a one-line default or argument made into a closure 
   None traps.
   Mark it `@MainActor` where its Mac twin is.
 - `IOSUnavailable` (`Platform/iOS/Parsers/`) is what a stand-in throws for work the iPhone app cannot do, and the log writes its English (`LogDescribing`).
-  - Its own refusals are typed cases, each a whole localized sentence (2d38de070): `convertingThisKindOfFile`, `editingInAnotherApp`, `showingLogsInFinder`.
-  - `feature(_:)` takes an English phrase that completes "… is not available on iPhone yet", for the two callers that have not converted (`EPUBParser` and the library's migration).
+  - Its refusals are typed cases, each a whole localized sentence (2d38de070): `convertingThisKindOfFile`, `editingInAnotherApp`, `showingLogsInFinder`.
 - The stand-ins phase 1 inherits, by what they stand in for:
   - Helper programs: WatchedProcess throws `IOSUnavailable` from `run`, `runCapturingOutput`, and `runStreaming` and has no memory reading; OrphanedConversionSweep does nothing.
     The only document reading that needs textutil, and so a helper, is a compound-file Word document older than Word 6, which iOS refuses (`PhoneImportRefusal.wordOlderThanSix`, DR36).
@@ -148,7 +147,7 @@ Each of the four closures is a one-line default or argument made into a closure 
   - Smaller ones: PDF text reading's bold and italic traits (`UIFontDescriptorSymbolicTraits+iOS`), and `isMainWindow` on UIWindow.
 - Some Mac-only work has no stand-in file, only an `#else` branch where it is called:
   - the quit hold and the memory guard's alert and quit do nothing on iOS;
-  - opening TextMouth again throws `IOSUnavailable`;
+  - opening TextMouth again throws the system's error for work a device cannot do (`CocoaError.featureUnsupported`), which nobody meets, since only the Mac offers Use This Library;
   - Word 97-2003 export (`WordDocExportWriter`) is left out of the list of export writers;
   - and the file and folder panels (DAISY folder import, OPML import, the data directory's folder chooser, Export's destination, and the text input's open-in-editor action) are empty branches.
 

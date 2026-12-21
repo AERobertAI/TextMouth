@@ -2690,10 +2690,12 @@ struct TextMouthRelauncher {
         )
         #else
         // iOS cannot open a second instance of the app, nor quit this one
-        // (phase 0): opening throws, so Use This Library reports it, and
-        // quitting does nothing, so this instance carries on.
+        // (phase 0). Only the Mac's Storage settings offer Use This Library,
+        // so nobody meets what opening throws, the system's own error for
+        // work a device cannot do; quitting does nothing, so this instance
+        // carries on.
         return TextMouthRelauncher(
-            openNewInstance: { throw IOSUnavailable.feature("Opening TextMouth again") }, // l10n: no (a feature name in an error the iPhone never shows)
+            openNewInstance: { throw CocoaError(.featureUnsupported) },
             quit: {}
         )
         #endif
