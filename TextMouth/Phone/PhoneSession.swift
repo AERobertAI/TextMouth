@@ -873,13 +873,16 @@ final class PhoneSession: ObservableObject {
             }
             .store(in: &opened.subscriptions)
         // A download that failed or was cancelled leaves the reader loading,
-        // for its Try Again or Download. A press of Play that waited for the
-        // book ends here all the same, as with a load that fails.
+        // for its Try Again or Download. The opening ends here all the same, as
+        // with a load that fails, and so does a press of Play that waited for
+        // the book. Still marked as opening, the book was blamed at the next
+        // launch for TextMouth's end, and the one listened to stayed closed.
         opened.reader.$cloudPhase
             .filter { $0?.endsTheOpening == true }
             .sink { [weak self, weak opened] _ in
-                guard let self, let opened, opened === self.current else { return }
-                self.waitingPlay = nil
+                guard let self, let opened else { return }
+                self.endOpening(opened)
+                if opened === self.current { self.waitingPlay = nil }
             }
             .store(in: &opened.subscriptions)
     }

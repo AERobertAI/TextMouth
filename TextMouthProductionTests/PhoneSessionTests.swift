@@ -556,7 +556,8 @@ final class PhoneSessionTests: XCTestCase {
     /// A download that fails or is cancelled drops the press that waited for
     /// its book too, though the reader counts as loading until its Try Again or
     /// Download, which then only opens the book. The book heard behind it keeps
-    /// the sleep timer, and Back returns to it.
+    /// the sleep timer, and Back returns to it. The book is no longer marked as
+    /// opening either, which the next launch takes for a crash.
     func testAPressWaitingForADownloadThatEndsWithoutTheBookIsDropped() throws {
         preserveSleepTimers()
         for (index, phase) in [ReaderCloudPhase.notDownloaded, .failed(.partNotOnThisMac), .waitingForSync].enumerated() {
@@ -568,10 +569,13 @@ final class PhoneSessionTests: XCTestCase {
             let timer = startTimer(in: loading)
             PhoneReaderModel(session: pair.session).playScreenBookUnlessUnderWay(ifItIs: loading)
             XCTAssertTrue(pair.session.playWhenLoaded, "\(phase): the press was not kept")
+            let opening = { pair.preferences.string(forKey: PhoneSession.openingBookKey) }
+            XCTAssertEqual(opening(), loading.book.id.uuidString, "\(phase): not marked as opening")
 
             // As a download that ends so leaves its reader.
             loading.cloudPhase = phase
             XCTAssertFalse(pair.session.playWhenLoaded, "\(phase): the press still waits")
+            XCTAssertNil(opening(), "\(phase): the next launch would say that TextMouth closed while opening it")
             pair.session.togglePlayPause()
             XCTAssertFalse(pair.session.playWhenLoaded, "\(phase): a press waits for a book that is not coming")
             assertTimer(timer, isOf: pair.first, "\(phase)")
