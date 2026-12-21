@@ -90,7 +90,7 @@ struct StoreUpdatePlan: Equatable, Sendable {
     ///   - local: what the file at a path is on this device.
     static func make(
         from pointer: StorePointer, to manifest: StoreManifest, takesDerivedText: Bool, source: String? = nil,
-        mayBeOlder: (_ path: String, _ sha256: String) throws -> Bool = { _, _ in true },
+        mayBeOlder: (_ path: String, _ sha256: String) throws -> Bool,
         fileNumber: (_ path: String) -> UInt64? = { _ in nil },
         local: (String) throws -> StoreLocalFile
     ) rethrows -> StoreUpdatePlan {

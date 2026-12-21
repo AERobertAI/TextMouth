@@ -371,16 +371,18 @@ final class StoreUpdateTests: XCTestCase {
             files: before.files.map { $0.pointerEntry(here: true, modified: 1) }
         )
         /// The plan where each path leads to the file `numbers` gives it, all of them with the first version's bytes.
-        func plan(_ numbers: [String: UInt64]) throws -> StoreUpdatePlan {
-            try StoreUpdatePlan.make(from: pointer, to: after, takesDerivedText: false, fileNumber: { numbers[$0] }) { path in
+        func plan(_ numbers: [String: UInt64]) -> StoreUpdatePlan {
+            StoreUpdatePlan.make(
+                from: pointer, to: after, takesDerivedText: false, mayBeOlder: { _, _ in true }, fileNumber: { numbers[$0] }
+            ) { path in
                 numbers[path] == nil ? .missing : .holding(sha256: "a")
             }
         }
-        let apart = try plan(["book.txt": 1])
+        let apart = plan(["book.txt": 1])
         XCTAssertEqual(apart.fetch.map(\.path), ["Book.txt"])
         XCTAssertEqual(apart.remove, ["book.txt"])
         XCTAssertEqual(apart.respelled, [:])
-        let together = try plan(["book.txt": 1, "Book.txt": 1])
+        let together = plan(["book.txt": 1, "Book.txt": 1])
         XCTAssertEqual(together.fetch.map(\.path), ["Book.txt"])
         XCTAssertEqual(together.remove, [])
         XCTAssertEqual(together.respelled, ["book.txt": "Book.txt"])
