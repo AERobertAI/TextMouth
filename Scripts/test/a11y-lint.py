@@ -25,7 +25,9 @@ look at the modifiers around a hit (a SwiftUI view's accessibility modifiers
 sit on the lines after it).
 """
 
+from functools import lru_cache
 import os
+from pathlib import Path
 import re
 import sys
 
@@ -41,7 +43,9 @@ from difflint import ERROR, REVIEW, Rule  # noqa: E402
 # compiles now live (TextMouth/Platform/macOS/Views/, TextMouth/Platform/iOS/);
 # and, since the iPhone's interface began (November 7, 2026), the iPhone's own
 # shared folder, TextMouth/Phone/, whose plain types hold its words.
-DEFAULT_PATHS = ["TextMouth/Views", "TextMouth/App/MenuCommands.swift", "TextMouth/Platform", "TextMouth/Phone"]
+# The shared password presenter lives beside its model, outside Views.
+DEFAULT_PATHS = ["TextMouth/Views", "TextMouth/App/MenuCommands.swift", "TextMouth/Platform", "TextMouth/Phone",
+                 "TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift"]
 
 
 # ---------------------------------------------------------------------------
@@ -369,6 +373,96 @@ def presents_from_one_view(lines, index):
     return re.match(r"\s*(?:Section|ForEach)\b", lines[chain_head(lines, index)]) is None
 
 
+# Match the SwiftUI presentation, not a factory like SleepTimerView.sheet(for:).
+# Check named sheets too: adding another case to an existing switch needn't
+# change the line with the .sheet modifier.
+PRESENTATION = r"\.(?:sheet|popover|fullScreenCover)\s*\(\s*(?:(?:item|isPresented)\s*:|$)"
+SHEET = re.compile(PRESENTATION + r"|\bstruct\s+(\w+Sheet)\b[^:{]*:\s*(?:SwiftUI\.)?(?:View|SheetOverOneReader)\b")
+VIEW = re.compile(r"\bstruct\s+(\w+)(?:<[^{}]*?>)?\s*:\s*(?:SwiftUI\.)?(?:View|SheetOverOneReader)\b[^{]*\{")
+VIEW_HELPER = re.compile(r"\b(?:var|func)\s+(\w+)[^{}=\n]*?(?:->|:)\s*some\s+View\s*\{")
+ESCAPE = re.compile(
+    # A folder picker takes the key from the sheet while creating a folder.
+    r"\.keyboardShortcut\s*\(\s*(?:[^(){}]*?\?\s*(?:nil\s*:\s*)?)?"
+    r"(?:(?:KeyboardShortcut)?\.cancelAction\b|(?:KeyboardShortcut\s*\(\s*)?\.escape\s*,\s*modifiers:\s*\[\s*\])"
+    r"|\bSilentKeyEquivalent\s*\(\s*key:\s*\.escape\b|\.onExitCommand\s*[{(]"
+    r"|\bshortcut:\s*\.cancelAction\b"  # ImportDecisionSheet and LibraryIndexRecoverySheet pass it to their buttons.
+    r"|->\s*KeyboardShortcut\?\s*\{[^{}]*\.cancelAction\b")  # Close gives Escape to Rename while editing.
+
+
+def mac_lines(lines):
+    """Blank the iPhone's branches, retaining line numbers and both sides of unrelated conditions."""
+    branches = []
+    for line in lines:
+        directive = line.strip()
+        if directive.startswith("#if "):
+            branches.append({"#if os(iOS)": False, "#if os(macOS)": True}.get(directive))
+        elif directive == "#else" and branches and branches[-1] is not None:
+            branches[-1] = not branches[-1]
+        elif directive == "#endif" and branches:
+            branches.pop()
+        yield "" if False in branches else line
+
+
+def view_bodies(code, pattern):
+    """Read each declaration up to its matching brace, never into a neighbour's Cancel button."""
+    for match in pattern.finditer(code):
+        depth = 1
+        for brace in re.finditer(r"[{}]", code[match.end():]):
+            depth += 1 if brace.group() == "{" else -1
+            if depth == 0:
+                yield match[1], code[match.end():match.end() + brace.start()]
+                break
+
+
+@lru_cache(maxsize=1)
+def mac_views():
+    """Index the Mac views once, only when checking a sheet. The presenter often lives in another file."""
+    root = Path(__file__).resolve().parents[2] / "TextMouth"
+    bodies = {}
+    for folder in ("Views", "Platform/macOS/Views"):
+        for path in sorted((root / folder).rglob("*.swift")):
+            lines = difflint.mask_swift(path.read_text(encoding="utf-8")).code
+            bodies.update(view_bodies("\n".join(mac_lines(lines)), VIEW))
+    return bodies
+
+
+def sheet_has_escape(lines, index):
+    """Look in the presented content, including a named view, wrapper or local view builder (FU78)."""
+    match = SHEET.search(lines[index])
+    if not match:  # An iPhone-only presentation in shared code.
+        return True
+    code = "\n".join(lines)
+    views = {**mac_views(), **dict(view_bodies(code, VIEW))}
+    helpers = dict(view_bodies(code, VIEW_HELPER))
+
+    def handles(body, seen):
+        """Check each alternative of a switch. Follow only view constructors, not arbitrary Swift calls."""
+        # A sheet can itself present a sheet. Its child's Cancel can
+        # never take Escape for it, even when both buttons are inline.
+        for child in reversed(list(re.finditer(PRESENTATION, body, re.MULTILINE))):
+            call, _ = statement_extent(body[child.start():].split("\n"), 0)
+            body = body[:child.start()] + body[child.start() + len(call):]
+        if ESCAPE.search(body):
+            return True
+        names = {name for name in re.findall(r"\b([A-Z]\w*)\s*(?:\(|\.sheet\()", body) if name in views}
+        if names:
+            return all(name not in seen and handles_view(name, seen) for name in names)
+        # Some presentations just say 'searchSheet' or 'editor(shown)'.
+        return any(name not in seen and name != "body" and name in helpers and handles(helpers[name], seen | {name})
+                   for name in re.findall(r"\b\w+\b", body))
+
+    def handles_view(name, seen):
+        """The audio writer alone has no button or interruption. It closes the progress sheet when done."""
+        if name == "AudioEditorProgressSheet" and name in views and not CONTROL_CALL.search(views[name]):
+            return True
+        return name in views and handles(views[name], seen | {name})
+
+    if match[1]:
+        return handles_view(match[1], set())
+    statement, _ = statement_extent(lines, index, match.start())
+    return handles(statement[1:], set())  # Skip this modifier's dot so only its children are removed.
+
+
 # Words and signs that point at something by sight or by a gesture, which
 # nothing says to a blind user. The list starts from
 # A10AccessibilityTests.testNoneOfTheseHintsNamesAGestureAClickOrASign.
@@ -422,6 +516,10 @@ RULES = [
          "SwiftUI gives a Section's or ForEach's modifiers to each of its rows, so every row presents this: "
          "it comes up more than once, or closes itself and the sheet under it; attach it to one row or to the Form",
          unless=presents_from_one_view),
+
+    Rule("sheet-escape", ERROR, SHEET.pattern,
+         "give the Mac sheet's Cancel or Close .keyboardShortcut(.cancelAction), "
+         "or use SilentKeyEquivalent(key: .escape, ...) alongside Return"),
 
     # ---- REVIEW: suspect; a person decides -------------------------------
     Rule("unlabelled-image", REVIEW, r"\bImage\((?:systemName:|\")",
@@ -489,6 +587,21 @@ SELFTEST_CASES = [
     ("unnamed-field", 'Toggle("", isOn: $on)\n    .toggleStyle(.switch)',
      'Toggle("", isOn: $on)\n    .toggleStyle(.switch)\n    .accessibilityLabel("Shuffle")'),
     ("unnamed-field", 'Picker("", selection: $m) {', 'Picker(selection: $m) {'),
+    ("sheet-escape", 'v.sheet(isPresented: $open) { Button("OK") {}.keyboardShortcut(.defaultAction) }',
+     'v.sheet(isPresented: $open) { Button("Close") {}.keyboardShortcut(.cancelAction) }'),
+    ("sheet-escape", 'v.sheet(item: $item) { x in Text(x) }\nButton("Cancel") {}.keyboardShortcut(.cancelAction)',
+     'v.sheet(item: $item) { x in Editor(x).background(SilentKeyEquivalent(key: .escape, action: close)) }'),
+    ("sheet-escape", 'v.popover(isPresented: $open) { Text(".cancelAction") } // .onExitCommand { leave() }',
+     'v.sheet(isPresented: $open) { Form {}.onExitCommand { leave() } }'),
+    ("sheet-escape", 'struct LostSheet: View { var body: some View { Text(title) } }\n'
+     'struct Neighbour: View { var body: some View { Button(title) {}.keyboardShortcut(.cancelAction) } }',
+     'struct GoodSheet: View { var body: some View { Button(title) {}.keyboardShortcut(.escape, modifiers: []) } }'),
+    ("sheet-escape", 'v.sheet(item: $item) { _ in Unbound() }\nstruct Unbound: View { var body: some View { Text(title) } }',
+     'v.sheet(item: $item) { _ in Linked() }\nstruct Linked: View { var body: some View { Button(title) {}.keyboardShortcut(.cancelAction) } }'),
+    ("sheet-escape", 'v.sheet(isPresented: $open) { Text(x).accessibilityAction(.escape) { leave() } }',
+     '#if os(iOS)\nv.sheet(isPresented: $open) { Text(x) }\n#endif'),
+    ("sheet-escape", 'v.sheet(isPresented: $one) { Text(x).sheet(isPresented: $two) { Button(title) {}.keyboardShortcut(.cancelAction) } }',
+     'v.sheet(isPresented: $one) { Button(title) {}.keyboardShortcut(editing ? nil : KeyboardShortcut.cancelAction) }'),
     ("section-sheet", "Section {\n    a()\n    b()\n}\n.task { load() }\n.sheet(isPresented: $shows) {\n    Copies()\n}",
      "Section {\n    Button(\"Copies\") { shows = true }\n        .sheet(isPresented: $shows) { Copies() }\n}"),
     ("section-sheet", "Section {\n    a()\n} header: {\n    Text(title)\n}\n.alert(question, isPresented: $asks) {\n    answers()\n}",
@@ -534,11 +647,14 @@ SELFTEST_CASES = [
 def lint(path, text, only_lines=None):
     """Lint one snippet or file with this linter's rules.
 
-    The engine's rule hook does not know the file's path, so the one rule that
-    depends on it (`direct-announcement`, allowed inside the announcer and the
-    focus helper) is filtered here, for the selftest and for the command line
-    alike (see the patch of difflint.lint_file below)."""
+    Filter the rules that need the file's path here, for the selftest
+    and for the command line alike. Only a Mac view needs a Mac shortcut."""
     hits = _engine_lint_file(path, text, RULES, only_lines)
+    if any(h.rule == "sheet-escape" for h in hits):
+        phone = path.startswith(("TextMouth/Platform/iOS/", "TextMouth/Phone/"))
+        if not phone:
+            lines = list(mac_lines(difflint.mask_swift(text).code))
+        hits = [h for h in hits if h.rule != "sheet-escape" or (not phone and not sheet_has_escape(lines, h.line - 1))]
     return [h for h in hits
             if not (h.rule == "direct-announcement"
                     and os.path.basename(path) in ANNOUNCER_FILES)]

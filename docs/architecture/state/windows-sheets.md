@@ -28,7 +28,7 @@ The library's sheets: the folder edits and the Book Info a Library window asks i
   MoveFolderSheet logs MOVE_SHEET_SHOWN as it appears, with counts only (see [Logs](logs.md)).
 
 ### Escape in Mac sheets
-<!-- id: mac-sheet-escape; keys: Escape, cancelAction, SilentKeyEquivalent, Done, Return; src: TextMouth/Platform/macOS/Views/SilentKeyEquivalent.swift, TextMouth/Views/Feeds/OPMLImportSheet.swift, TextMouth/Views/Settings/CompareLibrariesSheet.swift, TextMouth/Views/Transcription/TranscriptionSheet.swift, TextMouth/Views/Transcription/TranscriptCleanupSheet.swift, TextMouthProductionTests/FeedUIOPMLTests.swift -->
+<!-- id: mac-sheet-escape; keys: Escape, cancelAction, SilentKeyEquivalent, Done, Return; src: TextMouth/Platform/macOS/Views/SilentKeyEquivalent.swift, TextMouth/Views/Feeds/OPMLImportSheet.swift, TextMouth/Views/Settings/CompareLibrariesSheet.swift, TextMouth/Views/Transcription/TranscriptionSheet.swift, TextMouth/Views/Transcription/TranscriptCleanupSheet.swift, TextMouthProductionTests/FeedUIOPMLTests.swift, Scripts/test/a11y-lint.py -->
 
 Give Cancel, Close or Done the sheet's Escape key with `.keyboardShortcut(.cancelAction)`.
 If the button already takes Return, put `SilentKeyEquivalent` in its background so Escape reaches the same action even from an AppKit control.
@@ -37,6 +37,11 @@ Compare Libraries gives Escape to Stop while comparing, then to Done.
 Transcribe Audio and Clean Up Transcript give it to Cancel while available, then to OK or Close on an error.
 For an AppKit alert, `addEscapeButton(withTitle:)` gives Escape to the safe response even when the app and macOS use different languages.
 When that response is the first button, a silent key equivalent in the alert's accessory view lets the button keep Return.
+
+The `sheet-escape` rule in `make lint-a11y` checks new Mac presentations and views named `…Sheet`, following a named view into its own file.
+It looks for a binding in the source.
+A test still needs to press Escape in each state, including after the work finishes.
+The audio editor's progress sheet closes itself when its writer finishes and has no button to press.
 
 ### How the folder sheets take keys, and how they are tested
 <!-- id: folder-sheets-keys-tests; keys: Return key, Cancel New Folder, isMakingFolder, createTakesReturn, hosted tests, key helpers; src: TextMouth/Views/Library/LibrarySheetViews.swift, TextMouthProductionTests/AccessibilityTestSupport.swift -->
