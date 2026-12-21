@@ -40,7 +40,7 @@ struct BookGlobalDefaults: Equatable {
         } else {
             let own = book.localVoiceSettings
             voiceID = own.voiceID
-            wordsPerMinute = own.wordsPerMinute
+            wordsPerMinute = own.speed
             pitch = own.pitch
         }
     }

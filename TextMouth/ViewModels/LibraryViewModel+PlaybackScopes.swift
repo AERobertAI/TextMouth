@@ -1,0 +1,91 @@
+import Combine
+import Foundation
+
+/// Follows which feeds, folders, and reading list have a voice, speed, and
+/// pitch of their own (FR23), and publishes only when that changes: never for
+/// a reading position, a download, or a refresh, which change the library and
+/// the feeds many times a minute. Every open reader follows `places`.
+@MainActor
+final class PlaybackScopes: ObservableObject {
+    /// The places with settings of their own, as the library and the feeds
+    /// have them now.
+    @Published private(set) var places = PlaybackPlaces.none
+
+    /// Which folder is which feed's, followed as the lists follow it.
+    private let feedFolders: LibraryFeedFolders
+    /// Hears the library and the feeds change.
+    private var subscription: AnyCancellable?
+
+    /// What counts here of the library.
+    private struct Arrangement: Equatable {
+        let folders: [BookFolder]
+        let readingList: PlaybackScope?
+    }
+
+    /// Follows `library` and its feeds from now on.
+    init(library: LibraryViewModel) {
+        feedFolders = .following(library.feeds)
+        // Each publisher sends its new value before it is stored, so the
+        // places are made from the values sent.
+        let arrangement = library.$library
+            .map { Arrangement(folders: $0.folders, readingList: $0.readingList.playbackScope) }
+            .removeDuplicates()
+        let feeds = library.feeds.store.$records
+            .map { $0.mapValues { PlaybackPlaces.FeedPlace($0.feed) } }
+            .removeDuplicates()
+        subscription = arrangement
+            .combineLatest(feeds, feedFolders.$feedIDsByFolderID.removeDuplicates())
+            .map { arrangement, feeds, feedIDsByFolderID in
+                PlaybackPlaces(
+                    folders: arrangement.folders, feeds: feeds,
+                    feedIDsByFolderID: feedIDsByFolderID, readingList: arrangement.readingList
+                )
+            }
+            .removeDuplicates()
+            .sink { [weak self] in self?.places = $0 }
+    }
+}
+
+/// The voice, speed, and pitch that a feed, a folder, or the Reading List has
+/// of its own (FR23): one way to read them and one to save them, whichever
+/// record keeps them.
+extension LibraryViewModel {
+    /// The settings `place` has of its own; nil while they are switched off,
+    /// or when there is no such place.
+    func playbackScope(of place: PlaybackPlace) -> PlaybackScope? {
+        switch place {
+        case .readingList: library.readingList.playbackScope
+        case .feed(let feedID): feeds.store.record(of: feedID)?.feed.playbackScope
+        case .folder(let folderID): library.folders.first { $0.id == folderID }?.playbackScope
+        }
+    }
+
+    /// Gives `place` settings of its own, or none when `scope` is nil or off,
+    /// and saves them once; what it already has changes and saves nothing.
+    func setPlaybackScope(_ scope: PlaybackScope?, of place: PlaybackPlace) {
+        switch place {
+        case .readingList:
+            setReadingListPlaybackScope(scope)
+        case .feed(let feedID):
+            feeds.setPlaybackScope(scope, of: feedID)
+        case .folder(let folderID):
+            guard let index = library.folders.firstIndex(where: { $0.id == folderID }),
+                  library.folders[index].playbackScope != scope?.stored else { return }
+            library.folders[index].playbackScope = scope?.stored
+            save()
+        }
+    }
+
+    /// The places around `place` whose settings of `kind` count where it
+    /// chooses nothing, nearest first. The Reading List lies in none: a book
+    /// opened from it follows its own folder or feed there.
+    func playbackLayers(outside place: PlaybackPlace, for kind: PlaybackKind) -> [PlaybackLayer] {
+        let folderID: UUID? = switch place {
+        case .readingList: nil
+        case .feed(let feedID): feeds.store.record(of: feedID)?.feed.folderID
+        case .folder(let folderID): folderID
+        }
+        guard let folderID, let folder = library.folders.first(where: { $0.id == folderID }) else { return [] }
+        return playbackScopes.places.layers(inFolderAt: folder.parentPath, for: kind)
+    }
+}

@@ -493,13 +493,17 @@ final class OnDiskContractTests: XCTestCase {
     /// library.json (a playing book saves within five minutes), which turns
     /// the option off for every Mac sharing the library.
     func testTheReadingListHoldsExactlyTheseKeys() throws {
-        let list = ReadingList(bookIDs: [UUID()], continuation: .stop, skipsFinished: false, removesFinished: true)
+        var list = ReadingList(bookIDs: [UUID()], continuation: .stop, skipsFinished: false, removesFinished: true)
+        list.playbackScope = Self.playbackScopeWithEveryChoice
         let saved = try Self.object(from: JSONEncoder().encode(list))
         let expected: Set<String> = [
             "bookIDs", "continuation", "skipsFinished",
             // The option to remove a book as it is finished (November 13, 2026). Read leniently, absent reads as
             // off; an older TextMouth ignores it and drops it at its next save.
             "removesFinished",
+            // The list's own voice, speed, and pitch (FR23), written only while they are switched on. Absent reads
+            // as off; an older TextMouth plays by the global settings and keeps the key.
+            "playbackScope",
         ]
         XCTAssertEqual(
             Set(saved.keys),
@@ -514,6 +518,50 @@ final class OnDiskContractTests: XCTestCase {
         XCTAssertEqual(Self.propertyNames(of: list), expected.union(["unreadable"]), Self.unset("a reading list option"))
         XCTAssertTrue(list.unreadable.isEmpty)
     }
+
+    /// The voice, speed, and pitch a place has of its own (FR23), as the
+    /// reading list, a folder's row in library.json, and a feed's record each
+    /// keep them, under one key and in one shape: a part for each kind that is
+    /// switched on. A TextMouth older than the key keeps the list's and the
+    /// folder's as an unknown key (V04) and drops a feed's when it next saves
+    /// that feed.
+    func testAPlacesOwnPlaybackHoldsExactlyTheseKeys() throws {
+        let why = "the listener's own voice, speed, and pitch for a feed, a folder, or the Reading List are lost"
+        let scope = Self.playbackScopeWithEveryChoice
+        let saved = try Self.object(from: JSONEncoder().encode(scope))
+        XCTAssertEqual(Set(saved.keys), ["speech", "audio"], Self.because("a kind of playback's key", why))
+        XCTAssertEqual(Self.propertyNames(of: scope), ["speech", "audio", "unreadable"], Self.unset("a kind of playback"))
+        for (kind, choices) in [("speech", scope.speech), ("audio", scope.audio)] {
+            let part = try XCTUnwrap(saved[kind] as? [String: Any])
+            XCTAssertEqual(Set(part.keys), ["voiceID", "speed", "pitch"], Self.because("a choice's key", why))
+            XCTAssertEqual(
+                Self.propertyNames(of: try XCTUnwrap(choices)), ["voiceID", "speed", "pitch", "unreadable"],
+                Self.unset("a choice")
+            )
+        }
+
+        var folder = BookFolder(name: "Fiction")
+        folder.listeningOptions = ListeningOptions(skipsFinished: false)
+        folder.playbackScope = scope
+        XCTAssertEqual(
+            Set(try Self.object(from: JSONEncoder().encode(folder)).keys),
+            ["id", "name", "parentPath", "dateCreated", "listeningOptions", "playbackScope"],
+            Self.because("a folder row's key", why)
+        )
+        var feed = Feed(feedURL: URL(fileURLWithPath: "/feed.xml"), folderID: folder.id, subscribedDate: Self.date)
+        XCTAssertNil(try Self.object(from: JSONEncoder().encode(feed))["playbackScope"], "written while it is off")
+        feed.playbackScope = scope
+        XCTAssertNotNil(
+            try Self.object(from: JSONEncoder().encode(feed))["playbackScope"], Self.because("a feed's key", why)
+        )
+    }
+
+    /// A place's own voice, speed, and pitch with every choice made (FR23).
+    /// TextMouth sets no voice for recordings; the shape allows one.
+    private static let playbackScopeWithEveryChoice = PlaybackScope(
+        speech: PlaybackChoices(voiceID: "voice", speed: 275, pitch: 1.2),
+        audio: PlaybackChoices(voiceID: "voice", speed: 1.5, pitch: 0.9)
+    )
 
     /// The choice to keep the reading list's books on this Mac (November 13,
     /// 2026): this Mac's own file, "Keep Reading List Books.json" beside

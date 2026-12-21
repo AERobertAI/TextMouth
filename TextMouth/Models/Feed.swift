@@ -101,6 +101,11 @@ struct Feed: Codable, Equatable, Identifiable, Sendable {
     /// standard, and written only when set, so a feed left as it was has a
     /// record file exactly as it was.
     var listeningOptions: ListeningOptions?
+    /// The voice, speed, and pitch the feed keeps of its own (FR23), for the
+    /// items that keep none. Nil while they are switched off, and then not
+    /// written, as `listeningOptions` is not (`FeedCenter
+    /// .setPlaybackScope(_:of:)`).
+    var playbackScope: PlaybackScope?
 
     /// An item's identity survives a short listing or an expired deletion.
     /// Only its digest travels, never a GUID, title, play or deletion state.
@@ -139,6 +144,7 @@ struct Feed: Codable, Equatable, Identifiable, Sendable {
         deleteDownloadsDaysAfterPlayedOverride = nil
         unsubscribedDate = nil
         listeningOptions = nil
+        playbackScope = nil
     }
 
     /// Whether TextMouth checks the feed for new items (FR11, branch D): at

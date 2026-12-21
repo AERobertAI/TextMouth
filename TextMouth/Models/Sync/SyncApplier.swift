@@ -439,6 +439,7 @@ private struct SyncApplier {
             removesFinished: option(.removesFinished).flatMap(flag(in:)) ?? source.readingList.removesFinished
         )
         list.unknownKeys = source.readingList.unknownKeys
+        list.playbackScope = source.readingList.playbackScope
         library.readingList = list
     }
 

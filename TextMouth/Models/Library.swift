@@ -885,9 +885,9 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
     /// `equivalence`, which older versions could create (`Reports` and
     /// `reports` on a case-insensitive volume). The first row in library
     /// order survives; a later duplicate's books, subfolders, and sort
-    /// settings and listening options move onto it and the duplicate row is
-    /// removed. A surviving folder's own sort setting and listening options
-    /// win over a duplicate's. Only the model
+    /// settings, listening options, and playback scope move onto it and the
+    /// duplicate row is removed. What a surviving folder has of its own of
+    /// these wins over a duplicate's. Only the model
     /// changes: such rows already share one directory, so nothing on disk
     /// moves or is deleted. Running the repair again changes nothing.
     mutating func mergeEquivalentFolders(
@@ -914,12 +914,13 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
             let key = equivalence.comparisonKey(for: path)
             if let survivingPath = survivors[key] {
                 duplicateIDs.insert(folder.id)
-                // The survivor keeps its own listening options; else it takes
-                // the first duplicate's that has some (rows are visited in
-                // library order), as its sort settings do below.
-                if let survivor = survivorIndices[key],
-                   folders[survivor].listeningOptions == nil {
-                    folders[survivor].listeningOptions = folder.listeningOptions
+                // The survivor keeps its own listening options and playback
+                // scope; else it takes the first duplicate's that has some
+                // (rows are visited in library order), as its sort settings
+                // do below.
+                if let survivor = survivorIndices[key] {
+                    folders[survivor].listeningOptions = folders[survivor].listeningOptions ?? folder.listeningOptions
+                    folders[survivor].playbackScope = folders[survivor].playbackScope ?? folder.playbackScope
                 }
                 repair.merges.append(.init(duplicatePath: folder.fullPath, survivingPath: survivingPath))
             } else {
