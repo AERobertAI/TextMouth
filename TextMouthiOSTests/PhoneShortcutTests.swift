@@ -111,6 +111,20 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertEqual(builds, 1)
     }
 
+    /// Installing and refreshing the bridge before a key press must leave
+    /// the Library's focus alone, even if checking availability would read it.
+    func testIdleShortcutHostSkipsAvailabilityCheck() {
+        let host = PhoneShortcutHost()
+        var checks = 0
+        let shortcuts = PhoneShortcuts(kind: .library, actions: [], available: {
+            checks += 1
+            return true
+        }, handler: { _ in nil })
+        host.shortcuts = shortcuts
+        host.shortcuts = shortcuts
+        XCTAssertEqual(checks, 0)
+    }
+
     /// A waiting action cannot transfer to another row, replacement
     /// list or batch of checked books, even within a single window.
     func testDelayedCommandKeepsOriginalTarget() {

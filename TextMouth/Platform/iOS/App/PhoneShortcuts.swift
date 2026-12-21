@@ -158,7 +158,9 @@ final class PhoneShortcutHost: UIView {
     var shortcuts: PhoneShortcuts? {
         didSet {
             // A sheet or alert may open and close inside the double-press interval.
-            if shortcuts?.available() != true { dispatcher = nil }
+            // Until a press creates a dispatcher there is nothing to cancel.
+            // Asking on every view update reads the Library's search focus during layout.
+            if dispatcher != nil, shortcuts?.available() != true { dispatcher = nil }
         }
     }
     var showingList: () -> Bool = { false }
