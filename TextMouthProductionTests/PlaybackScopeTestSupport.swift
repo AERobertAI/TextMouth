@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A library whose folder "Fiction" has settings of its own and holds one
 /// book, in a world of readers of the test's own. The global settings are

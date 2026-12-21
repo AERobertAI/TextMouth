@@ -1,6 +1,7 @@
 import AVFoundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A reader whose book lies in a feed, a folder, or the Reading List with a
 /// voice, speed, and pitch of its own (FR23): what it plays at, where it

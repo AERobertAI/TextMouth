@@ -1,5 +1,6 @@
 import Combine
 import SwiftUI
+import TextMouthBase
 
 extension EndOfBookBehavior {
     /// Both sheets read the preference synchronously. Invalidate an open

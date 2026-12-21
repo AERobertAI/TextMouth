@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Which places' own voice, speed, and pitch count for a book, and in what
 /// order (FR23, `PlaybackPlaces`), and the follower that keeps them current.

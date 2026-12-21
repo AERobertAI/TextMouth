@@ -1,6 +1,7 @@
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// Time left is figured at the speed a book will play at, so the speed that
 /// its feed, its folder, or the Reading List has of its own (FR23) counts
