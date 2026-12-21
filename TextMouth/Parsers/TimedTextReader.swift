@@ -18,6 +18,8 @@ package enum TimedTextReader {
             return try SubRipReader.read(data)
         case .podcastJSON:
             return try PodcastTranscriptReader.read(data)
+        case .lrc:
+            return try LRCReader.read(data)
         }
     }
 
@@ -70,6 +72,8 @@ extension TimedTextReader {
         case .subRip:
             guard !WebVTTReader.hasSignature(lines) else { throw TimedTextError.notTimedText(format) }
             document = try SubRipReader.read(lines: lines, keepingLines: true)
+        case .lrc:
+            document = try LRCReader.read(lines: lines, keepingLines: true)
         case .podcastJSON:
             throw TimedTextError.notTimedText(format)
         }

@@ -23,6 +23,9 @@ package enum TimedTextFormat: String, Codable, CaseIterable, Sendable {
     /// Podcasting 2.0's JSON transcript, version 1.0.0: segments of a
     /// speaker, a start, an end, and a body, the times in seconds.
     case podcastJSON = "podcast-json"
+    /// LRC: lyrics, or a recording's words, each line after the time it
+    /// begins (`[00:12.00]Line one`), a format with no standard (FMT37).
+    case lrc
 
     /// The extension a file of the format takes, lowercased, without its dot.
     package var fileExtension: String {
@@ -30,6 +33,7 @@ package enum TimedTextFormat: String, Codable, CaseIterable, Sendable {
         case .webVTT: return "vtt"
         case .subRip: return "srt"
         case .podcastJSON: return "json"
+        case .lrc: return "lrc"
         }
     }
 
@@ -39,6 +43,7 @@ package enum TimedTextFormat: String, Codable, CaseIterable, Sendable {
         case .webVTT: return "WebVTT"
         case .subRip: return "SubRip"
         case .podcastJSON: return "Podcasting 2.0 JSON"  // l10n: no (a format's proper name)
+        case .lrc: return "LRC"
         }
     }
 
@@ -152,7 +157,7 @@ package struct TimedTextCue: Equatable, Sendable {
         // A caption book needs physical lines until rolling repeats are removed.
         var lineBreak = false
         for character in raw {
-            if character.isWhitespace {
+            if character.isWhitespace || (followsWhiteSpace && joinsASpace(character)) {
                 // White space at the start puts nothing in; elsewhere it
                 // waits to see whether a word follows it.
                 followsWhiteSpace = !plain.isEmpty
@@ -176,6 +181,14 @@ package struct TimedTextCue: Equatable, Sendable {
             }
         }
         return (plain, false)
+    }
+
+    /// Whether `character` would be one character with a space before it, as
+    /// an accent alone after a tab would: it goes with the white space there,
+    /// as one after a space does, so finished text is finished once and for
+    /// all.
+    private static func joinsASpace(_ character: Character) -> Bool {
+        !character.isASCII && (" " + String(character)).count == 1
     }
 
     /// `text`, which was cut at its end, cut back to the end of the last

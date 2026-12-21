@@ -116,6 +116,8 @@ package enum TimedTextMarkup {
         package static let lowercaseV = UInt8(ascii: "v")
         package static let lowercaseX = UInt8(ascii: "x")
         package static let uppercaseX = UInt8(ascii: "X")
+        package static let leftBracket = UInt8(ascii: "[")
+        package static let rightBracket = UInt8(ascii: "]")
         package static let leftBrace = UInt8(ascii: "{")
         package static let rightBrace = UInt8(ascii: "}")
 
@@ -128,6 +130,11 @@ package enum TimedTextMarkup {
         /// Whether `byte` is an ASCII digit, "0" through "9".
         package static func isDigit(_ byte: UInt8) -> Bool {
             (zero...nine).contains(byte)
+        }
+
+        /// Whether `byte` is an ASCII letter, in either case.
+        package static func isLetter(_ byte: UInt8) -> Bool {
+            (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(byte | 0x20)
         }
     }
 
@@ -515,6 +522,10 @@ private struct CueTextBuilder {
 /// The cues a reader keeps as it reads a file, and how many it passes over,
 /// finished into the file's `TimedTextDocument`.
 package struct TimedTextCueList {
+    /// The end of a cue whose file says only when it begins, and of the last
+    /// word such a cue times, until `document()` closes both.
+    package static let openEnd = Int.max
+
     /// The format of the file read.
     package let format: TimedTextFormat
     /// The most cues the file may hold.
@@ -525,6 +536,8 @@ package struct TimedTextCueList {
     private var cues: [TimedTextCue] = []
     /// How many cues were passed over as unusable.
     private var skippedCueCount = 0
+    /// How many bytes of text the cues kept hold, as UTF-8.
+    private var textByteCount = 0
 
     /// An empty list for a file of `format` that may hold `maximumCues`.
     package init(format: TimedTextFormat, maximumCues: Int, keepingLines: Bool = false) {
@@ -537,32 +550,76 @@ package struct TimedTextCueList {
     /// (`TimedTextMarkup.cue(timingLine:textLines:removingOverrides:)`):
     /// keeps it, or counts it passed over when it cannot be used. SubRip's
     /// overrides are removed from a SubRip file's cues alone.
-    /// - Throws: `TimedTextError.tooManyCues` as soon as more than
-    ///   `maximumCues` are kept, so a file holding millions is not read to
-    ///   its end.
+    /// - Throws: what `add(_:)` throws.
     package mutating func read(timingLine: TimedTextMarkup.Line, textLines: some Collection<TimedTextMarkup.Line>) throws {
         guard let cue = TimedTextMarkup.cue(
             timingLine: timingLine, textLines: textLines, removingOverrides: format == .subRip, keepingLines: keepingLines
-        ) else {
-            skippedCueCount += 1
-            return
-        }
+        ) else { return passOver() }
+        try add(cue)
+    }
+
+    /// Keeps `cue`, whose end may be `openEnd`. One without text is no part
+    /// of the document: it only ends the open cues before it, as a blank LRC
+    /// line clears the display.
+    /// - Throws: `TimedTextError.tooManyCues` as soon as more than
+    ///   `maximumCues` are kept, so a file holding millions is not read to
+    ///   its end; and `.tooLarge` when their text passes three times the
+    ///   largest file read, the most any encoding grows by as UTF-8, so only
+    ///   an LRC line repeated at thousands of times can make it.
+    package mutating func add(_ cue: TimedTextCue) throws {
         cues.append(cue)
-        if cues.count > maximumCues {
-            throw TimedTextError.tooManyCues(limit: maximumCues)
+        guard cues.count <= maximumCues else { throw TimedTextError.tooManyCues(limit: maximumCues) }
+        textByteCount += cue.text.utf8.count
+        guard textByteCount <= 3 * TimedTextLimits.localFileBytes else {
+            throw TimedTextError.tooLarge(byteLimit: TimedTextLimits.localFileBytes)
         }
     }
 
+    /// Counts a cue passed over as unusable.
+    package mutating func passOver() {
+        skippedCueCount += 1
+    }
+
     /// The file read: its cues sorted by start, those that begin together
-    /// in the file's order, and the count of those passed over.
+    /// in the file's order, each open end closed, and the count of those
+    /// passed over.
     /// - Throws: `TimedTextError.noCues(format)` when no cue was kept.
     package func document() throws -> TimedTextDocument {
-        guard !cues.isEmpty else { throw TimedTextError.noCues(format) }
         // Each cue's place in the file settles a tie, which keeps the sort
         // stable whatever the sorting algorithm.
         let sorted = cues.enumerated()
             .sortedStably { ($0.element.startMilliseconds, $0.offset) < ($1.element.startMilliseconds, $1.offset) }
             .map(\.element)
-        return TimedTextDocument(format: format, cues: sorted, skippedCueCount: skippedCueCount)
+        let kept = Self.closingOpenEnds(of: sorted).filter { !$0.text.isEmpty }
+        guard !kept.isEmpty else { throw TimedTextError.noCues(format) }
+        return TimedTextDocument(format: format, cues: kept, skippedCueCount: skippedCueCount)
+    }
+
+    /// `cues`, in the order they begin, with each open end closed: a cue lasts
+    /// until the first that begins after it, or after its last timed word, so
+    /// a line sung on under an echo outlasts the echo's start; and that word
+    /// ends with it. After the last cue there is none, and it lasts for
+    /// `TimedTextLimits.pastTheEndMarginMilliseconds`, the longest time with
+    /// which a line that begins inside the audio never seems made for other
+    /// audio.
+    private static func closingOpenEnds(of cues: [TimedTextCue]) -> [TimedTextCue] {
+        let starts = cues.map(\.startMilliseconds)
+        return cues.map { cue in
+            guard cue.endMilliseconds == openEnd else { return cue }
+            let begun = cue.words.last?.startMilliseconds ?? cue.startMilliseconds
+            // The first start after `begun`, by halving the stretch it lies in.
+            var (low, high) = (0, starts.count)
+            while low < high {
+                let middle = (low + high) / 2
+                if starts[middle] <= begun { low = middle + 1 } else { high = middle }
+            }
+            let next = low < starts.count ? starts[low] : begun + TimedTextLimits.pastTheEndMarginMilliseconds
+            var closed = cue
+            closed.endMilliseconds = min(next, TimedTextLimits.maximumCueMilliseconds)
+            if let last = closed.words.indices.last {
+                closed.words[last].endMilliseconds = closed.endMilliseconds
+            }
+            return closed
+        }
     }
 }

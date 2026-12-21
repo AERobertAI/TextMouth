@@ -24,7 +24,8 @@ final class TimedTextModelTests: XCTestCase {
         XCTAssertEqual(TimedTextFormat.webVTT.rawValue, "webvtt")
         XCTAssertEqual(TimedTextFormat.subRip.rawValue, "srt")
         XCTAssertEqual(TimedTextFormat.podcastJSON.rawValue, "podcast-json")
-        XCTAssertEqual(TimedTextFormat.allCases, [.webVTT, .subRip, .podcastJSON])
+        XCTAssertEqual(TimedTextFormat.lrc.rawValue, "lrc")
+        XCTAssertEqual(TimedTextFormat.allCases, [.webVTT, .subRip, .podcastJSON, .lrc])
     }
 
     /// A raw value read back from a file gives its format, through Codable
@@ -42,9 +43,11 @@ final class TimedTextModelTests: XCTestCase {
         XCTAssertEqual(TimedTextFormat.webVTT.fileExtension, "vtt")
         XCTAssertEqual(TimedTextFormat.subRip.fileExtension, "srt")
         XCTAssertEqual(TimedTextFormat.podcastJSON.fileExtension, "json")
+        XCTAssertEqual(TimedTextFormat.lrc.fileExtension, "lrc")
         XCTAssertEqual(TimedTextFormat.webVTT.name, "WebVTT")
         XCTAssertEqual(TimedTextFormat.subRip.name, "SubRip")
         XCTAssertEqual(TimedTextFormat.podcastJSON.name, "Podcasting 2.0 JSON")
+        XCTAssertEqual(TimedTextFormat.lrc.name, "LRC")
     }
 
     /// A transcript file is known by its extension in any letter case,
@@ -76,6 +79,10 @@ final class TimedTextModelTests: XCTestCase {
         )
         XCTAssertEqual(TimedTextCue.plainText(" \t\n\u{00A0} "), "")
         XCTAssertEqual(TimedTextCue.plainText("Already plain."), "Already plain.")
+        // An accent alone goes with the white space before it, of any kind.
+        for space in [" ", "\t", "\n"] {
+            XCTAssertEqual(TimedTextCue.plainText("a\(space)\u{0301}\u{200D}b"), "a b", space.debugDescription)
+        }
     }
 
     /// A cue's plain text leaves out every control character that is not
