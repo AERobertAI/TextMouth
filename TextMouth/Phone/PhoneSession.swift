@@ -806,6 +806,11 @@ final class PhoneSession: ObservableObject {
         engage(opened)
         if opened === current, let behind = listening {
             setListening(nil)
+            // The last press wins: a book that ended behind the screen no
+            // longer goes on to the next, nor does a next one loading there
+            // play when it is opened again.
+            behind.reader.cancelPendingMoves()
+            autoplayRequests.discard(for: behind.bookID)
             close(behind)
             rememberForReopening()
         }

@@ -615,6 +615,54 @@ final class PhoneListeningFlowTests: XCTestCase {
         }
     }
 
+    /// Play on the book on screen wins over a book that ended behind it, as
+    /// the last press does: the next book there, announced or still loading,
+    /// neither opens nor plays, and the timer on its way to it goes with the
+    /// book played, without a word (B68).
+    func testPlayingTheBookOnScreenEndsAHandOverBehindItAndTakesItsTimer() throws {
+        preserveSleepTimers()
+        for nextIsLoading in [false, true] {
+            let context = nextIsLoading ? "while the next book loads" : "before the next book is asked for"
+            let flow = try makeFlow("PhoneTimerHandOver\(nextIsLoading)")
+            let ended = try openAndPlayFirst(in: flow, context)
+            ended.startSleepTimer(duration: .minutes(30))
+            let timer = ended.sleepTimerService
+            let onScreen = try XCTUnwrap(flow.open(flow.third, in: .allItems))
+            waitForReaderToLoad(onScreen)
+            // The next book, once asked for, goes on loading behind the screen.
+            flow.loads.queue = holdLoads().queue
+
+            ended.handleEndOfBook()
+            if nextIsLoading {
+                XCTAssertTrue(
+                    eventually(within: 30) { flow.session.listeningReader?.book.id == flow.second.id },
+                    "\(context): the next book never went behind the screen"
+                )
+            }
+            XCTAssertTrue(timer.isHeld(forBook: flow.second.id), "\(context): the timer is not on its way to the next book")
+            let recorder = recordingAnnouncements {
+                flow.session.togglePlayPause()
+                XCTAssertTrue(
+                    eventually(within: 30) { flow.session.listeningReader == nil },
+                    "\(context): the book on screen never took over"
+                )
+                // By now the next book would have been asked for.
+                spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay + 0.1)
+            }
+
+            XCTAssertEqual(recorder.announcements.map(\.message), [], context)
+            XCTAssertTrue(timer.isActive, "\(context): the timer ended")
+            XCTAssertEqual(timer.ownerID, onScreen.readerID, "\(context): the book played never took the timer")
+            XCTAssertTrue(flow.session.reader === onScreen, "\(context): the next book took the screen")
+            XCTAssertTrue(onScreen.isPlaybackActivelyAdvancing, "\(context): the book on screen stopped")
+            XCTAssertFalse(
+                flow.world.autoplayRequests.hasRequest(for: flow.second.id),
+                "\(context): the next book is still to play when it opens"
+            )
+            flow.session.closeReader()
+        }
+    }
+
     /// Back while the book moved to still loads leaves it open: VoiceOver
     /// said "Starting: B Volume", and the book plays once it has loaded, as
     /// a press of Play that waits for a load does. Before, Back closed it as
