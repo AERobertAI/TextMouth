@@ -860,10 +860,13 @@ enum DuplicateReplacement {
             guard let pointer, pointer.bookID == book.id, !pointer.manifest.isEmpty,
                   !pointer.files.isEmpty else { throw refusal }
             for file in pointer.files where !file.onThisDevice {
+                guard StoreFetch.isSafePackagePath(file.path), file.role == "content" else { throw refusal }
                 // Only a source named like a kept copy has this exception
-                // (B135). A bad flag must never turn a transcript into content.
-                guard !file.path.isEmpty, file.role == "content",
-                      file.reservedContent != true || PackageFileNames.isKeptCopy(file.path) else { throw refusal }
+                // (B135). A bad flag must never turn a transcript or an
+                // actual dated safety copy into content.
+                if file.reservedContent == true {
+                    guard PackageFileNames.isKeptCopy(file.path), !StoreFetch.isNamedAsKeptHere(file.path) else { throw refusal }
+                }
             }
             return pointer
         }

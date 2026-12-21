@@ -505,7 +505,8 @@ final class DuplicateReplacementTests: XCTestCase {
                      ImportAudioConverter.keptOriginalsFolderName + "/Disc/01.flac",
                      AudioEditPackage.originalFile(forAudioFile: "01.wav"), BookOrigin.originalTakeFileName,
                      TextMouthPaths.pictureDescriptionsFileName, TextMouthPaths.bookInfoFileName,
-                     TextMouthPaths.contentMarkdownFileName, "Atlas.apnx", ".unknown", ""] {
+                     TextMouthPaths.contentMarkdownFileName, "Atlas.apnx", ".unknown", "",
+                     "/Atlas.txt", "Disc//01.wav", "Disc/../transcript.json", "Disc/.storeCopy.json"] {
             var other = content
             other.path = path
             pointer.files = [content, other]
@@ -523,6 +524,10 @@ final class DuplicateReplacementTests: XCTestCase {
         pointer.files = [transcript]
         try StoreFetch.write(pointer, in: existing.tmbDirectory)
         try assertRefused("a bad reserved-content flag")
+        transcript.path = "transcript.json.edited-20261220T081530Z"
+        pointer.files = [transcript]
+        try StoreFetch.write(pointer, in: existing.tmbDirectory)
+        try assertRefused("a marked safety copy")
 
         pointer.files = [content]
         pointer.bookID = copy.id
@@ -532,6 +537,37 @@ final class DuplicateReplacementTests: XCTestCase {
         let url = existing.tmbDirectory.appendingPathComponent(StorePointer.fileName)
         try Data("{".utf8).write(to: url)
         try assertRefused("a damaged pointer")
+    }
+
+    /// A legacy book can really be named like a kept copy. The manifest's
+    /// content marker survives Remove Download and allows the replacement
+    /// even when the pointer lists nothing else (B135, FU76).
+    func testReplacementAcceptsAReservedSourceMarkedAsContent() throws {
+        let scene = try makeScene()
+        var existing = try scene.importText(Self.oldWords, named: "Earlier Atlas", into: scene.shelf)
+        let copy = try scene.importText(Self.newWords, named: "Revised Atlas", into: scene.imports)
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+
+        var pointer = try pointerAfterRemovingSource(of: existing)
+        let name = "content.md.edited-notes.txt"
+        existing.filePath = existing.tmbDirectory.appendingPathComponent(name).path
+        try existing.saveBookInfoThrowing()
+        let file = try XCTUnwrap(pointer.files.first)
+        let source = StoreManifest.File(path: name, sha256: file.sha256, blob: file.sha256 + ".txt",
+                                        role: "content", size: file.size)
+        pointer.files = [source.pointerEntry(here: false)]
+        try StoreFetch.write(pointer, in: existing.tmbDirectory)
+
+        let prepared = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+        let carried = try XCTUnwrap(StoreFetch.pointer(in: prepared.movedTo))
+        XCTAssertEqual(carried.manifest, pointer.manifest)
+        XCTAssertEqual(carried.files.map(\.path), [TextMouthPaths.bookInfoFileName])
+        XCTAssertFalse(StoreFetch.isMissingFiles(prepared.movedTo))
+        prepared.undo()
+        XCTAssertNil(StoreFetch.pointer(in: copy.tmbDirectory))
+        XCTAssertEqual(StoreFetch.pointer(in: existing.tmbDirectory), pointer)
     }
 
     /// Another version can arrive while originals are being copied. Never

@@ -137,13 +137,19 @@ struct StoreFetch: Sendable {
         return pointer.files.filter { !$0.onThisDevice }.reduce(Int64(0)) { $0 + $1.size }
     }
 
-    /// Whether a manifest's file may be fetched: a relative path of plain names (no `..`, no empty name, not
-    /// absolute), a digest, and a blob named `<digest>.<ext>` in the form the backup makes.
-    static func isSafe(_ file: StoreManifest.File) -> Bool {
-        let parts = file.path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
-        guard !file.path.isEmpty, !file.path.hasPrefix("/"), !parts.contains(""), !parts.contains("."), !parts.contains("..") else { return false }
+    /// A manifest or pointer must name a file by plain relative components.
+    /// Only then can its top-level name tell a book file from an edit.
+    static func isSafePackagePath(_ path: String) -> Bool {
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard !path.isEmpty, !path.hasPrefix("/"), !parts.contains(""), !parts.contains("."), !parts.contains("..") else { return false }
         // The pointer is the device's own record of the book: no manifest may write over it.
-        guard file.path != StorePointer.fileName, parts.last != StorePointer.fileName else { return false }
+        return path != StorePointer.fileName && parts.last != StorePointer.fileName
+    }
+
+    /// Whether a manifest's file may be fetched: a safe path, a digest,
+    /// and a blob named `<digest>.<ext>` in the form the backup makes.
+    static func isSafe(_ file: StoreManifest.File) -> Bool {
+        guard isSafePackagePath(file.path) else { return false }
         guard SyncNames.isDigest(file.sha256), file.blob.hasPrefix(file.sha256 + "."), file.size >= 0 else { return false }
         let ext = String(file.blob.dropFirst(file.sha256.count + 1))
         return SyncNames.blobName(sha256: file.sha256, pathExtension: ext) == file.blob
