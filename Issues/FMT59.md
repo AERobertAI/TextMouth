@@ -5,11 +5,11 @@ kind: format
 status: open
 priority: P2
 platform: both
-assignee:
+assignee: fb2
 created: 2026-11-29
-updated: 2026-11-29
+updated: 2026-12-21
 found-by: orchestrator
-branch:
+branch: formats/fb2-fodt
 merged:
 reason:
 related:

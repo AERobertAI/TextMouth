@@ -413,9 +413,9 @@ STUB
 # stands <verdict>; the download estimate stands the same unless told otherwise.
 write_ios_size_fixture() {
   {
-    printf 'Size: iPhone app: %s in 41 files, %s.\n' "$3" "$2"
-    printf 'Size: iPhone app IPA: 10.0 MB (10,000,000 bytes).\n'
-    printf 'Size: iPhone app App Store download, estimated (Mach-O files at full size): 11.0 MB (11,000,000 bytes), %s.\n' "${4:-$2}"
+    printf 'Size: iPhone app (light build): %s in 41 files, %s.\n' "$3" "$2"
+    printf 'Size: iPhone app (light build) IPA: 10.0 MB (10,000,000 bytes).\n'
+    printf 'Size: iPhone app (light build) App Store download, estimated (Mach-O files at full size): 11.0 MB (11,000,000 bytes), %s.\n' "${4:-$2}"
     printf 'Size detail: 8.0 MB (8,000,000 bytes)  TextMouth\n'
   } > "$FIXTURES/$1"
 }
@@ -563,6 +563,7 @@ begin_case() {
   mkdir -p "$sandbox/Scripts/agents" "$sandbox/$(dirname "$RESOLVED")"
   cp "$ROOT/Scripts/check.sh" "$sandbox/Scripts/check.sh"
   cp "$ROOT/Scripts/agents/swift_warnings.py" "$sandbox/Scripts/agents/swift_warnings.py"
+  cp "$ROOT/Scripts/size_settings.py" "$sandbox/Scripts/size_settings.py"
   mkdir -p "$sandbox/Scripts/ios"
   cp "$IOS_SIZE_STUB" "$sandbox/Scripts/ios/app-size.py"
   cp "$ROOT/$RESOLVED" "$sandbox/$RESOLVED"
@@ -701,9 +702,9 @@ dry_run_cases() {
   expect_report "would remove the compiled code of earlier builds: build/DerivedData/Build and TextMouthTests/.build"
   expect_report "would run: make build"
   expect_report "would require no Swift warnings in build/xcodebuild-Release.log"
-  expect_report "would require build/TextMouth.app to be no larger than $APP_SIZE_LIMIT_MB MB, and warn above $APP_SIZE_WARNING_MB MB"
+  expect_report "would require build/TextMouth.app (light build) to be no larger than $APP_SIZE_LIMIT_MB MB, and warn above $APP_SIZE_WARNING_MB MB"
   expect_report "would run: $IOS_SIZE_RUN"
-  expect_report "would require the iPhone app to be no larger than $APP_SIZE_LIMIT_MB MB, and warn above $APP_SIZE_WARNING_MB MB"
+  expect_report "would require the iPhone app (light build) to be no larger than $APP_SIZE_LIMIT_MB MB, and warn above $APP_SIZE_WARNING_MB MB"
   expect_report "would run: make test TEST_DERIVED_DATA=build/DerivedData PERFORMANCE_STRICT=1"
   expect_report "would repeat the performance tests' warnings and skips from build/check/test.log"
   expect_report "would require no Swift warnings in build/check/test.log"
@@ -726,10 +727,10 @@ dry_run_cases() {
   expect_report "step 3 of 3: build the Release app"
   expect_report "would run: make build"
   expect_report "would require no Swift warnings in build/xcodebuild-Release.log"
-  expect_report "would require build/TextMouth.app to be no larger than $APP_SIZE_LIMIT_MB MB, and warn above $APP_SIZE_WARNING_MB MB"
+  expect_report "would require build/TextMouth.app (light build) to be no larger than $APP_SIZE_LIMIT_MB MB, and warn above $APP_SIZE_WARNING_MB MB"
   expect_report "the hosted XCTest suite is not run by this gate (--without-tests)"
   expect_report "would run: $IOS_SIZE_RUN"
-  expect_report "would require the iPhone app to be no larger than $APP_SIZE_LIMIT_MB MB, and warn above $APP_SIZE_WARNING_MB MB"
+  expect_report "would require the iPhone app (light build) to be no larger than $APP_SIZE_LIMIT_MB MB, and warn above $APP_SIZE_WARNING_MB MB"
   expect_report "pins match Package.resolved: "
   refute_report "step 4"
   refute_report "make test"
@@ -930,9 +931,9 @@ real_run_cases() {
   expect_report "Executed 3 tests, with 1 test skipped and 0 failures"
   refute_report "Executed 2 tests"
   expect_report "no Swift warnings in build/xcodebuild-Release.log"
-  expect_report "build/TextMouth.app is $DEFAULT_APP_TEXT, within the $APP_SIZE_WARNING_MB MB limit"
-  expect_report "iPhone app: 12.3 MB (12,345,678 bytes) in 41 files, within the $APP_SIZE_WARNING_MB MB limit."
-  expect_report "iPhone app IPA: 10.0 MB (10,000,000 bytes)."
+  expect_report "build/TextMouth.app (light build) is $DEFAULT_APP_TEXT, within the $APP_SIZE_WARNING_MB MB limit"
+  expect_report "iPhone app (light build): 12.3 MB (12,345,678 bytes) in 41 files, within the $APP_SIZE_WARNING_MB MB limit."
+  expect_report "iPhone app (light build) IPA: 10.0 MB (10,000,000 bytes)."
   expect_report "no Swift warnings in build/check/test.log"
   expect_report "Package.resolved still holds the committed pins"
   expect_verdict "check: PASSED"
@@ -942,10 +943,10 @@ real_run_cases() {
   run_gate -- --without-tests
   expect_status 0
   expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:" "$IOS_SIZE_RECORD"
-  expect_report "iPhone app: 12.3 MB (12,345,678 bytes) in 41 files, within the $APP_SIZE_WARNING_MB MB limit."
+  expect_report "iPhone app (light build): 12.3 MB (12,345,678 bytes) in 41 files, within the $APP_SIZE_WARNING_MB MB limit."
   expect_report "step 3 of 3: build the Release app"
   expect_report "no Swift warnings in build/xcodebuild-Release.log"
-  expect_report "build/TextMouth.app is $DEFAULT_APP_TEXT, within the $APP_SIZE_WARNING_MB MB limit"
+  expect_report "build/TextMouth.app (light build) is $DEFAULT_APP_TEXT, within the $APP_SIZE_WARNING_MB MB limit"
   expect_report "the hosted XCTest suite is not run by this gate (--without-tests)"
   expect_report "Package.resolved still holds the committed pins"
   refute_report "Executed"
@@ -956,14 +957,16 @@ real_run_cases() {
   run_gate STUB_IOS_SIZE_OUTPUT="$FIXTURES/ios-size-over.txt" STUB_IOS_SIZE_STATUS=3 -- --without-tests
   expect_status 1
   expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:" "$IOS_SIZE_RECORD"
-  expect_verdict "check: FAILED: step 3 of 3 (build the Release app): the iPhone app is more than the $APP_SIZE_LIMIT_MB MB strict limit"
+  expect_verdict "check: FAILED: step 3 of 3 (build the Release app): the iPhone app (light build) is more than the $APP_SIZE_LIMIT_MB MB strict limit"
   end_case
 
-  begin_case "on a GitHub runner the iPhone app is neither built nor measured, with or without the suite"
+  begin_case "on a GitHub runner the iPhone app is neither built nor measured, and the Mac app is labeled full build"
   run_gate GITHUB_ACTIONS=true -- --without-tests
   expect_status 0
   expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:"
+  expect_report "build/TextMouth.app (full build) is $DEFAULT_APP_TEXT, within the $APP_SIZE_WARNING_MB MB limit"
   expect_report "the iPhone app is not built or measured on a GitHub runner (GITHUB_ACTIONS=true)"
+  refute_report "iPhone app ("
   refute_report "iPhone app:"
   expect_verdict "check: PASSED"
   end_case
@@ -1233,7 +1236,7 @@ real_run_cases() {
   begin_case "a Release app of exactly the warning size passes with no warning"
   run_gate STUB_APP_BYTES="$APP_SIZE_WARNING_BYTES"
   expect_status 0
-  expect_report "build/TextMouth.app is $APP_SIZE_WARNING_MB.0 MB ($APP_SIZE_WARNING_MB,000,000 bytes), within the $APP_SIZE_WARNING_MB MB limit"
+  expect_report "build/TextMouth.app (light build) is $APP_SIZE_WARNING_MB.0 MB ($APP_SIZE_WARNING_MB,000,000 bytes), within the $APP_SIZE_WARNING_MB MB limit"
   refute_report "WARNING: build/TextMouth.app"
   expect_verdict "check: PASSED"
   end_case
@@ -1241,15 +1244,15 @@ real_run_cases() {
   begin_case "a Release app one byte over the warning size passes with a warning"
   run_gate STUB_APP_BYTES=$(( APP_SIZE_WARNING_BYTES + 1 ))
   expect_status 0
-  expect_report "WARNING: build/TextMouth.app is $APP_SIZE_WARNING_MB.0 MB ($APP_SIZE_WARNING_MB,000,001 bytes), more than the $APP_SIZE_WARNING_MB MB limit; the gate fails above $APP_SIZE_LIMIT_MB MB"
-  refute_report "build/TextMouth.app is $APP_SIZE_WARNING_MB.0 MB ($APP_SIZE_WARNING_MB,000,001 bytes), within the"
+  expect_report "WARNING: build/TextMouth.app (light build) is $APP_SIZE_WARNING_MB.0 MB ($APP_SIZE_WARNING_MB,000,001 bytes), more than the $APP_SIZE_WARNING_MB MB limit; the gate fails above $APP_SIZE_LIMIT_MB MB"
+  refute_report "build/TextMouth.app (light build) is $APP_SIZE_WARNING_MB.0 MB ($APP_SIZE_WARNING_MB,000,001 bytes), within the"
   expect_verdict "check: PASSED"
   end_case
 
   begin_case "a Release app of exactly the strict limit passes with a warning"
   run_gate STUB_APP_BYTES="$APP_SIZE_LIMIT_BYTES"
   expect_status 0
-  expect_report "WARNING: build/TextMouth.app is $APP_SIZE_LIMIT_MB.0 MB ($APP_SIZE_LIMIT_MB,000,000 bytes), more than the $APP_SIZE_WARNING_MB MB limit; the gate fails above $APP_SIZE_LIMIT_MB MB"
+  expect_report "WARNING: build/TextMouth.app (light build) is $APP_SIZE_LIMIT_MB.0 MB ($APP_SIZE_LIMIT_MB,000,000 bytes), more than the $APP_SIZE_WARNING_MB MB limit; the gate fails above $APP_SIZE_LIMIT_MB MB"
   expect_verdict "check: PASSED"
   end_case
 
@@ -1259,16 +1262,16 @@ real_run_cases() {
   expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:"
   expect_report "no Swift warnings in build/xcodebuild-Release.log"
   expect_report "the limits are APP_SIZE_WARNING_MB and APP_SIZE_LIMIT_MB in Scripts/check.sh; find what grew before raising them"
-  refute_report "build/TextMouth.app is $APP_SIZE_LIMIT_MB.0 MB ($APP_SIZE_LIMIT_MB,000,001 bytes), within the"
+  refute_report "build/TextMouth.app (light build) is $APP_SIZE_LIMIT_MB.0 MB ($APP_SIZE_LIMIT_MB,000,001 bytes), within the"
   refute_report "WARNING: build/TextMouth.app"
-  expect_verdict "check: FAILED: step 3 of 4 (build the Release app): build/TextMouth.app is $APP_SIZE_LIMIT_MB.0 MB ($APP_SIZE_LIMIT_MB,000,001 bytes), more than the $APP_SIZE_LIMIT_MB MB strict limit"
+  expect_verdict "check: FAILED: step 3 of 4 (build the Release app): build/TextMouth.app (light build) is $APP_SIZE_LIMIT_MB.0 MB ($APP_SIZE_LIMIT_MB,000,001 bytes), more than the $APP_SIZE_LIMIT_MB MB strict limit"
   end_case
 
   begin_case "an iPhone app over the warning size passes with a warning"
   run_gate STUB_IOS_SIZE_OUTPUT="$FIXTURES/ios-size-warn.txt"
   expect_status 0
-  expect_report "WARNING: the iPhone app is more than the $APP_SIZE_WARNING_MB MB limit; the gate fails above $APP_SIZE_LIMIT_MB MB"
-  expect_report "iPhone app: 35.0 MB (35,000,000 bytes) in 41 files, over the $APP_SIZE_WARNING_MB MB limit, within the strict $APP_SIZE_LIMIT_MB MB."
+  expect_report "WARNING: the iPhone app (light build) is more than the $APP_SIZE_WARNING_MB MB limit; the gate fails above $APP_SIZE_LIMIT_MB MB"
+  expect_report "iPhone app (light build): 35.0 MB (35,000,000 bytes) in 41 files, over the $APP_SIZE_WARNING_MB MB limit, within the strict $APP_SIZE_LIMIT_MB MB."
   expect_verdict "check: PASSED"
   end_case
 
@@ -1276,10 +1279,10 @@ real_run_cases() {
   run_gate STUB_IOS_SIZE_OUTPUT="$FIXTURES/ios-size-over.txt" STUB_IOS_SIZE_STATUS=3
   expect_status 1
   expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:" "$IOS_SIZE_RECORD"
-  expect_report "iPhone app: 41.0 MB (41,000,000 bytes) in 41 files, over the strict $APP_SIZE_LIMIT_MB MB limit."
+  expect_report "iPhone app (light build): 41.0 MB (41,000,000 bytes) in 41 files, over the strict $APP_SIZE_LIMIT_MB MB limit."
   expect_report "the biggest files and libraries are in build/check/ios-size.log"
   refute_report "Executed"
-  expect_verdict "check: FAILED: step 3 of 4 (build the Release app): the iPhone app is more than the $APP_SIZE_LIMIT_MB MB strict limit"
+  expect_verdict "check: FAILED: step 3 of 4 (build the Release app): the iPhone app (light build) is more than the $APP_SIZE_LIMIT_MB MB strict limit"
   end_case
 
   begin_case "a failed iPhone device build fails the gate before the tests, naming the log"
@@ -1302,7 +1305,7 @@ real_run_cases() {
   begin_case "an iPhone app whose headline is over the strict limit fails even when the tool exits 0"
   run_gate STUB_IOS_SIZE_OUTPUT="$FIXTURES/ios-size-over.txt"
   expect_status 1
-  expect_verdict "check: FAILED: step 3 of 4 (build the Release app): the iPhone app is more than the $APP_SIZE_LIMIT_MB MB strict limit"
+  expect_verdict "check: FAILED: step 3 of 4 (build the Release app): the iPhone app (light build) is more than the $APP_SIZE_LIMIT_MB MB strict limit"
   end_case
 
   begin_case "an iPhone size tool that prints no size fails the gate, never passing on silence"
@@ -1415,7 +1418,7 @@ real_run_cases() {
   expect_absent build/DerivedData/Build
   expect_absent TextMouthTests/.build
   expect_present build/DerivedData/SourcePackages/checkouts/stand-in
-  expect_report "build/TextMouth.app is $DEFAULT_APP_TEXT"
+  expect_report "build/TextMouth.app (light build) is $DEFAULT_APP_TEXT"
   expect_verdict "check: PASSED"
   end_case
 

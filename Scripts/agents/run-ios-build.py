@@ -464,8 +464,9 @@ def device_size_lines(derived_data, out, limit_minutes):
         return [f"{app_size.SUMMARY_PREFIX}not measured: the device build failed (xcodebuild status {status}, "
                 f"{len(errors)} errors{': ' + errors[0] if errors else ''})."]
     result = app_size.measure_app(app, want_ipa=True, link_map=link_map)
+    profile = app_size.size_settings.resolved()
     note = " (the first try failed, so the module caches were emptied and it ran once more)" if retried else ""
-    return [*app_size.summary_lines(result),
+    return [*app_size.summary_lines(result, profile=profile),
             f"{app_size.SUMMARY_DETAIL_PREFIX}the device build and the measuring took {minutes:.1f} minutes{note}."]
 
 
