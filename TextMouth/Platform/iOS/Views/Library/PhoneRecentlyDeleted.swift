@@ -64,7 +64,7 @@ struct PhoneRecentlyDeleted: View {
                 }
             }
         }
-        .accessibilityAction(.escape) { dismiss() }
+        .phoneSheetEscape { dismiss() }
         // Read again, since the choice in Settings can have changed how long
         // these books stay.
         .onAppear {
