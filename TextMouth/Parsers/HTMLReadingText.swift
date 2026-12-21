@@ -98,7 +98,7 @@ package struct HTMLReadingText {
     /// lists, quotations, preformatted text, rules, and tables. A table cell
     /// holding one stands apart from its row's other words (B26,
     /// `TableRowMarkdown`).
-    private static let ownLineTags: Set<String> = [
+    static let ownLineTags: Set<String> = [
         "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "blockquote", "pre", "hr", "table",
     ]
 
@@ -297,6 +297,8 @@ package struct HTMLReadingText {
             cell.append(child)
             let words = Self.words(of: cell.text)
             if cell.holdsOwnLineBlock {
+                // So does the cell this row stands in, if it stands in one.
+                holdsOwnLineBlock = true
                 separate(at: .paragraph)
                 appendWords(words, headings: cell.headings)
                 separate(at: .paragraph)
@@ -319,19 +321,6 @@ package struct HTMLReadingText {
             ))
         }
         write(words.text)
-    }
-
-    /// How the table cell `cell` reads in a table read with commas (B26):
-    /// whether it holds any words, and whether it holds a block needing
-    /// lines of its own (`ownLineTags`). The Markdown converter joins the
-    /// cell's Markdown to its row by these (`TableRowMarkdown`), as
-    /// `appendRow(_:)` joins the cell's words here, so both readings of the
-    /// row put their separators alike.
-    package static func cellReading(of cell: Node) -> (holdsWords: Bool, standsApart: Bool) {
-        var reading = HTMLReadingText()
-        reading.notesOwnLineBlocks = true
-        reading.append(cell)
-        return (!words(of: reading.text).text.isEmpty, reading.holdsOwnLineBlock)
     }
 
     // MARK: - Writing Text

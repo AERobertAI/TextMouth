@@ -543,6 +543,70 @@ final class MarkdownTableReadingTests: XCTestCase {
         XCTAssertEqual(try commaDirectReading(html).text, "Alder Quay, 4.2")
     }
 
+    /// What a cell of an HTML book's table holds is counted while its
+    /// Markdown is written (B92). A picture's description and inline code are
+    /// words; a no-break space, whatever stands around it, and hidden words
+    /// are none; and a block that needs lines of its own stands apart, unless
+    /// it is inside inline code, which is read as one line. The direct
+    /// reading of the HTML agrees.
+    func testEachKindOfCellIsJoinedToItsRowByWhatItHolds() throws {
+        let readings = [
+            ("<img src=\"gull.png\" alt=\"A gull\"/>", "Ferry, A gull, Daily"),
+            ("<img src=\"gull.png\" alt=\"&nbsp;\"/>", "Ferry, Daily"),
+            ("<code>run</code>", "Ferry, run, Daily"),
+            ("<code>&nbsp;</code>", "Ferry, Daily"),
+            ("<code>run<ul><li>fast</li></ul></code>", "Ferry, run fast, Daily"),
+            ("<em>&nbsp;</em>", "Ferry, Daily"),
+            ("<p hidden>5</p><h3 hidden>Fee</h3>", "Ferry, Daily"),
+            ("<h3>Fee</h3>", "Ferry\n\nFee\n\nDaily"),
+            ("<hr/>", "Ferry\n\nDaily"),
+            ("<table><tr><td>Fee</td><td>5</td></tr></table>", "Ferry\n\nFee, 5\n\nDaily"),
+        ]
+        for (cell, reading) in readings {
+            let html = "<table><tr><td>Ferry</td><td>\(cell)</td><td>Daily</td></tr></table>"
+
+            let cached = try MarkdownDocParser.parseChapter(markdown: commaMarkdown(html), title: "", includeNavigationHeadings: true)
+
+            XCTAssertEqual(cached.text, reading, cell)
+            assertSameHTMLReading(cached: cached, direct: try commaDirectReading(html), context: cell)
+        }
+    }
+
+    /// A page's own number is the page's and no word of the cell it stands
+    /// in (PG05), so a cell holding one beside a picture with no description
+    /// is no cell: it added a second comma ("Ferry, , Daily", B92). The page
+    /// begins at the next cell's words.
+    func testAPageNumberBesideAPictureWithNoDescriptionAddsNoComma() throws {
+        let html = "<table><tr><td>Ferry</td>"
+            + "<td><img src=\"gull.png\"/><span epub:type=\"pagebreak\" title=\"7\">7</span></td><td>Daily</td></tr></table>"
+
+        let chapter = try MarkdownDocParser.parseChapter(markdown: commaMarkdown(html), title: "", includeNavigationHeadings: true)
+
+        XCTAssertEqual(chapter.text, "Ferry, Daily")
+        XCTAssertEqual(chapter.pages.map(\.label), ["7"])
+        XCTAssertEqual(chapter.pages.map(\.characterOffset), [utf16Offset(of: "Daily", in: chapter.text)])
+    }
+
+    /// The parser for XHTML keeps a row that stands in a cell with no table
+    /// of its own around it. What the inner row's cells hold, the outer cell
+    /// holds too (B92): its words are read, and a heading among them sets it
+    /// apart, where it was read "Ferry, ### Fee".
+    func testARowStandingRightInACellIsPartOfThatCell() throws {
+        let readings = [
+            ("<td>Fee</td><td>5</td>", "Ferry, Fee, 5, Daily"),
+            ("<td><h3>Fee</h3></td><td>5</td>", "Ferry\n\nFee\n\n5\n\nDaily"),
+        ]
+        for (cells, reading) in readings {
+            let xhtml = "<?xml version=\"1.0\"?><html><body><table><tr><td>Ferry</td><td><tr>\(cells)</tr></td>"
+                + "<td>Daily</td></tr></table></body></html>"
+
+            let cached = try MarkdownDocParser.parseChapter(markdown: commaMarkdown(xhtml), title: "", includeNavigationHeadings: true)
+
+            XCTAssertEqual(cached.text, reading, cells)
+            assertSameHTMLReading(cached: cached, direct: try commaDirectReading(xhtml), context: cells)
+        }
+    }
+
     /// A cell of a Markdown book's table that holds only a no-break space
     /// is no cell when the table is read with commas (B26), as in an HTML
     /// book's table: it added a second comma ("Alder Quay, , 4.2").
