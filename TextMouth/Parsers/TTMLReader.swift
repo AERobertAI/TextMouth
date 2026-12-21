@@ -139,6 +139,7 @@ private final class TTMLDocument: OfficeXMLReader {
         guard paragraph != nil, let element = open.last else { return }
         if !text.allSatisfy(\.isWhitespace) {
             paragraph?.addWords(of: element)
+            open[open.count - 1].hold(until: element.end)
         }
         paragraph?.text.append(decoded: text)
         // The names put in a paragraph can make it far longer than it is in
@@ -205,8 +206,13 @@ private final class TTMLDocument: OfficeXMLReader {
         var begin: Int? = 0
         /// When it ends; `TimedTextCueList.openEnd` when nothing says.
         var end = TimedTextCueList.openEnd
-        /// Whether it, an element around it, or one before it in a sequence
-        /// gives a time.
+        /// Whether it says so itself, not only an element around it.
+        var givesEnd = false
+        /// When the last of the words and elements in it is over; nil while it
+        /// holds none.
+        private(set) var lastEnd: Int?
+        /// Whether it, an element around it, or what comes before it in a
+        /// sequence gives a time.
         var isTimed = false
         /// The time its children's times count from: its own beginning and,
         /// when they play one after another, the end of the last one read.
@@ -215,6 +221,27 @@ private final class TTMLDocument: OfficeXMLReader {
         var isSequence = false
         /// The name of whoever speaks in it; "" for nobody.
         var voice = ""
+
+        /// When it is over: at the end it gives, or else with the last thing
+        /// in it, and at once when it holds nothing. `openEnd` when that
+        /// cannot be told.
+        var isOver: Int {
+            guard let begin else { return TimedTextCueList.openEnd }
+            return givesEnd ? end : lastEnd ?? begin
+        }
+
+        /// An element in this one, holding nothing yet and with no time of its
+        /// own.
+        func child() -> Element {
+            var child = self
+            (child.begin, child.givesEnd, child.lastEnd) = (nil, false, nil)
+            return child
+        }
+
+        /// Notes that something in it is over at `end`.
+        mutating func hold(until end: Int) {
+            lastEnd = max(lastEnd ?? 0, end)
+        }
     }
 
     /// A paragraph as it is read.
@@ -258,11 +285,10 @@ private final class TTMLDocument: OfficeXMLReader {
     /// times count from that one's beginning, or from the end of the element
     /// before it, and it is over when that one is.
     private func element(_ attributes: [String: String]) -> Element {
-        var element = open.last ?? Element()
+        var element = open.last?.child() ?? Element()
         let given = attributes.filter { ["begin", "end", "dur"].contains($0.key) }
         let times = given.compactMapValues { clock.milliseconds($0) }
         element.isTimed = element.isTimed || !given.isEmpty
-        element.begin = nil
         if let origin = element.origin, times.count == given.count {
             let zero = clock.countsFromStart ? 0 : origin
             let begin = times["begin"].map { zero + $0 } ?? origin
@@ -270,6 +296,7 @@ private final class TTMLDocument: OfficeXMLReader {
             // The soonest of the ends counts.
             let ends = [times["end"].map { zero + $0 }, times["dur"].map { begin + $0 }].compactMap { $0 }
             element.end = ends.reduce(element.end) { min($0, $1, latest) }
+            element.givesEnd = !ends.isEmpty
             if begin <= min(element.end, latest) { element.begin = begin }
         }
         element.origin = element.begin
@@ -283,9 +310,12 @@ private final class TTMLDocument: OfficeXMLReader {
     /// a sequence.
     private func endBodyElement() {
         let closed = open.removeLast()
-        if let parent = open.indices.last, open[parent].isSequence {
-            open[parent].origin = closed.begin == nil || closed.end == TimedTextCueList.openEnd ? nil : closed.end
-            open[parent].isTimed = closed.isTimed
+        if let parent = open.indices.last {
+            open[parent].hold(until: closed.isOver)
+            if open[parent].isSequence {
+                open[parent].origin = closed.isOver == TimedTextCueList.openEnd ? nil : closed.isOver
+                open[parent].isTimed = closed.isTimed || closed.isOver != closed.begin
+            }
         }
         guard var ended = paragraph, ended.depth == depth else { return }
         paragraph = nil
