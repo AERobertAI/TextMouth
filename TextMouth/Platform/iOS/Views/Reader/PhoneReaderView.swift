@@ -455,7 +455,7 @@ struct PhoneReaderView: View {
             guard let reader = session.reader else { return }
             let unit = model.steps(of: reader, secondary: true).unit(forward: forward)
             model.perform(.secondSkip(forward: forward, unit: unit))
-        }, handler: readerHandler)
+        }, presentingSheet: { sheet != nil }, handler: readerHandler)
     }
 
     /// Buttons, menu items and adjustable controls all use the reader's own
@@ -875,6 +875,9 @@ private struct PhoneUnlockOverlay: View {
                     onUnlock: { reader.submitUnlock($0) },
                     onCancel: { dismiss() }
                 )
+                // This modal panel sits over the reader without a separate
+                // presentation. Its Cancel goes back to the Library.
+                .phoneSheetEscape { dismiss() }
                 .background(Color(.systemBackground))
                 .accessibilityAddTraits(.isModal)
             }

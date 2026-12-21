@@ -53,8 +53,8 @@ struct PhoneFileEditorView: View {
                 }
                 Button(PhoneAppWording.cancel, role: .cancel) {}
             }
-            .accessibilityAction(.escape) { cancel() }
         }
+        .phoneSheetEscape(perform: cancel)
     }
 
     /// The identifier the interface tests find the text view by.
