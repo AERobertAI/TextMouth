@@ -32,9 +32,9 @@ After each sync the host records its placeholders as In Cloud (`LibraryViewModel
 `StoreFetch` filters both pointers and manifests so a full download from an older backup cannot install another device's kept files.
 
 ### A book whose own file has such a name
-<!-- id: sync-reserved-content; keys: B135, reservedContent, content.md.edited, isKeptCopy, entriesToKeep, isNamedAsKeptHere; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Parsers/PackageFileNames.swift -->
+<!-- id: sync-reserved-content; keys: B135, reservedContent, content.md.edited, isKeptCopy, entriesToKeep, isNamedAsKeptHere, B141, cacheNamedSource; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Parsers/PackageFileNames.swift, TextMouth/Models/Sync/SyncInterfaces.swift -->
 
-Somebody can import a file named like a kept copy, such as `content.md.edited-notes.txt`.
+In an older package the book's own file can have a name like `content.md.edited-notes.txt` that matches the rule for kept copies.
 It is the book, so it travels:
 - a backup gives it the role `content` only when the library's row or the package's record names it (`StoreFetch.sourceName(in:recorded:)`), and throws `FilesAreAway` when the named file isn't in the listing;
 - the manifest's role tells other devices, and the pointer's `reservedContent` keeps that through a file marked away (0.6.9 ignores the key);
@@ -43,6 +43,11 @@ It is the book, so it travels:
 0.6.9 downloads such a file without naming it in its record, and can leave it out of its own manifests.
 An update never reads that as a deletion, and `StorePointer.entriesToKeep(besides:)` keeps the file's digest in every pointer written anew.
 Without the digest an older file would pass for a change made here and go out over a newer one.
+
+TextMouth 0.6.9 and 0.6.10 can miss a change to `content.md.edited.txt` and still list the old copy as `content`.
+When the row or record names it as the book's own file, the manifest and pointer mark it with `cacheNamedSource`.
+If an older device sends the earlier bytes or leaves the file out, `StoreFetch` keeps the known copy or, after Remove Download, the digest needed to fetch it again.
+The next backup with the file here restores it to the sync folder.
 
 ## Blobs, backup, and fetch
 <!-- id: library-sync-blobs; keys: SHA-256, content-addressed, manifest, StoreBackup, StoreFetch, budget, staging, backup order; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Parsers/FileDigest.swift, TextMouth/Services/Sync/SyncCenter.swift -->
@@ -84,8 +89,10 @@ Installation checks ownership again and cannot recreate a package removed during
 <!-- id: library-sync-changed-content; keys: B37, StoreBackup.travels, StoreUpdatePlan, StoreFetch.update, SyncContentUpdate, heldContents, StoreBackupLook, carryPointer; src: TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/Services/DuplicateReplacement.swift -->
 
 After a book's first copy its package can change, and the change travels as the book's next version.
-`StoreBackup.travels(_:)` excludes kept copies as well as `bookInfo.json` (the device's own record) and the text each device reads for itself (`isDerivedText`: `content.md`, the copies Edit Text keeps, the content index).
-So the book's own files, `descriptions.json`, and a transcript travel; a text cache or a record change alone makes no version, and Redo Text Extraction uploads nothing.
+`StoreBackup.travels(_:)` excludes kept copies, `bookInfo.json` (the device's own record), `content.md`, the content index and names beginning with `content.md.`.
+For [the book's own file under such a name](#a-book-whose-own-file-has-such-a-name), the scan compares the file with the pointer even when the pointer predates the mark.
+The book's own files, `descriptions.json` and a transcript travel.
+A change to the text cache or record alone makes no version, so Redo Text Extraction uploads nothing.
 A text book's Edit Text edit travels as `.editedText.json`, which `EditedTextTravel` writes from the device's content.md and reads back into it (FU26).
 A book reloaded from the web on a schedule backs up and takes no files (`Book.staysOffSyncBackup`, FR69).
 

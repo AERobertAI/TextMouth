@@ -4,6 +4,13 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
+## 0.6.11 (date to come)
+
+### Syncing a book you replace
+
+- When you choose [Replace Existing](duplicate-books.md) for a book whose file name starts with `content.md.`, such as `content.md.edited.txt`, the new copy now reaches your other devices.
+  If the file still has that name in the library, an older version of TextMouth may keep reading the old copy until it downloads the book again.
+
 ## 0.6.10 (December 21, 2026)
 
 Update TextMouth on every device together.
