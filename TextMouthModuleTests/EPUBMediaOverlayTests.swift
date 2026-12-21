@@ -55,7 +55,7 @@ final class EPUBMediaOverlayTests: XCTestCase {
         XCTAssertEqual(narration.phrases.compactMap { $0.passages.first?.paragraph }, [1, 2, 3], "the heading is paragraph 0")
         XCTAssertEqual(outline(of: narration), ["1 Chapter One, \(narration.phrases[0].clip.audioPath) 0.0-3.0"])
         XCTAssertEqual(narration.unnarratedLetters, "ChapterOne".count)
-        XCTAssertTrue(narration.readsMostOfTheText)
+        XCTAssertTrue(narration.readsTheBook)
     }
 
     /// The package document says whether any document of the book is read
@@ -134,13 +134,23 @@ final class EPUBMediaOverlayTests: XCTestCase {
         XCTAssertEqual(narration.narratedLetters, "Beforeafteracat".count)
     }
 
-    /// The narration is an audiobook's only when it reads at least half of
-    /// the text.
-    func testANarrationOfASampleOfTheBookDoesNotReadMostOfIt() throws {
-        let sample = Document("one", "<p id=\"a\">Four</p>", pars: [Par("one.xhtml#a", 0, 1)])
-        for (rest, readsMost) in [("four", true), ("fives", false)] {
-            let narration = try narration(of: NarratedEPUBFixture(documents: [sample, Document("two", "<p>\(rest)</p>")]))
-            XCTAssertEqual(narration.readsMostOfTheText, readsMost, rest)
+    /// A narration reads the book when it reads half of its letters, or all
+    /// but 5,000, which a picture book's copyright page may need; not when it
+    /// reads none of them. It leaves much out when that is more than it
+    /// reads, or more than 5,000.
+    func testANarrationOfASampleDoesNotReadTheBook() throws {
+        let cases: [(narrated: Int, left: Int, readsTheBook: Bool, leavesMuchOut: Bool)] = [
+            (4, 4, true, false), (4, 5, true, true), (4, 5_000, true, true), (4, 5_001, false, true),
+            (6_000, 5_000, true, false), (6_000, 5_001, true, true), (6_000, 6_000, true, true), (6_000, 6_001, false, true),
+            (0, 0, true, false), (0, 1, false, true),
+        ]
+        for (narrated, left, readsTheBook, leavesMuchOut) in cases {
+            let narration = try narration(of: NarratedEPUBFixture(documents: [
+                Document("one", "<p id=\"a\">\(String(repeating: "a", count: narrated))</p>", pars: [Par("one.xhtml#a", 0, 1)]),
+                Document("two", "<p>\(String(repeating: "b", count: left))</p>"),
+            ]))
+            XCTAssertEqual(narration.readsTheBook, readsTheBook, "\(narrated) read, \(left) not")
+            XCTAssertEqual(narration.leavesMuchOut, leavesMuchOut, "\(narrated) read, \(left) not")
         }
     }
 
@@ -329,7 +339,7 @@ final class EPUBMediaOverlayTests: XCTestCase {
         let silent = try narration(of: book(encrypting: "OEBPS/audio/voice.wav", holding: cipher))
         XCTAssertEqual(silent.phrases, [])
         XCTAssertEqual(silent.sections, [])
-        XCTAssertFalse(silent.readsMostOfTheText)
+        XCTAssertFalse(silent.readsTheBook)
     }
 
     // MARK: Copying the Audio

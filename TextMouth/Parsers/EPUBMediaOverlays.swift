@@ -61,11 +61,23 @@ package struct EPUBNarration {
     /// book's contents, which its headings give, don't count.
     package private(set) var unnarratedLetters = 0
 
-    /// Whether the narration reads at least half of the book's text. A
-    /// publisher may narrate only a sample, and an audiobook made from that
-    /// would lose the rest of the book.
-    package var readsMostOfTheText: Bool {
-        !phrases.isEmpty && narratedLetters >= unnarratedLetters
+    /// The most letters that the pages a narration usually leaves out, such
+    /// as the title and copyright pages, are taken to hold. It is a guess.
+    private static let usuallyUnnarratedLetters = 5_000
+
+    /// Whether the narration reads the book, not just a sample of it, from
+    /// which an audiobook would lose the rest: at least half of the text, or
+    /// all but those few pages, since a picture book's copyright page can
+    /// hold more words than its story.
+    package var readsTheBook: Bool {
+        guard !phrases.isEmpty, narratedLetters > 0 || unnarratedLetters == 0 else { return false }
+        return unnarratedLetters <= max(narratedLetters, Self.usuallyUnnarratedLetters)
+    }
+
+    /// Whether the narration leaves out enough for the listener to be told:
+    /// more than it reads, or more than those few pages.
+    package var leavesMuchOut: Bool {
+        unnarratedLetters > min(narratedLetters, Self.usuallyUnnarratedLetters)
     }
 
     // MARK: Reading
