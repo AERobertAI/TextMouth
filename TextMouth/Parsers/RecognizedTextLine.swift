@@ -13,6 +13,29 @@ package struct RecognizedTextLine: Equatable, Sendable {
     /// The line's box, as fractions of the picture's width and height with
     /// the origin at the bottom left: a higher `midY` is higher in the picture.
     package var normalizedBounds: CGRect
+    /// The corners of the box the line itself leans in, where they are known.
+    /// On a page that was photographed askew, `normalizedBounds` is higher
+    /// than the line, and reaches over its neighbours.
+    package var corners: LineCorners?
+    /// How sure the recognizer is of the text, from 0 to 1.
+    package var confidence: Float = 1
+}
+
+/// The corners of a line's leaning box, as fractions of the picture's width
+/// and height, the origin at the bottom left.
+package struct LineCorners: Equatable, Sendable {
+    package var topLeft: CGPoint
+    package var topRight: CGPoint
+    package var bottomRight: CGPoint
+    package var bottomLeft: CGPoint
+
+    /// The upright box that holds the corners.
+    package var bounds: CGRect {
+        let xs = [topLeft.x, topRight.x, bottomRight.x, bottomLeft.x]
+        let ys = [topLeft.y, topRight.y, bottomRight.y, bottomLeft.y]
+        let left = xs.min() ?? 0, bottom = ys.min() ?? 0
+        return CGRect(x: left, y: bottom, width: (xs.max() ?? 0) - left, height: (ys.max() ?? 0) - bottom)
+    }
 }
 
 // MARK: - Reading Order

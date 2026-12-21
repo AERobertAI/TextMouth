@@ -240,9 +240,14 @@ enum PageReaderVersions {
         case .picture, .comic:
             // Pictures of pages (FMT34) have their pages from their first
             // reading: each picture, each page of a TIFF, and each picture of
-            // a comic book archive is a page of the book. Each format has its
-            // own case and version.
-            return "1.0.0"
+            // a comic book archive is a page of the book. At "1.1.0" lines
+            // whose letters touch, and small print, which text recognition
+            // lost without a word, are read (B56, `LostRows`), so every such
+            // book is read again once. A scanned PDF gains them too when its
+            // text is extracted again, but PDF keeps its version: raising it
+            // would read every PDF of a library again, most of which have no
+            // page to recognize.
+            return "1.1.0"
         case .slides:
             // A slide deck (FMT33, FMT36) has its pages from its first
             // reading: each slide that is shown is a page, labelled with its

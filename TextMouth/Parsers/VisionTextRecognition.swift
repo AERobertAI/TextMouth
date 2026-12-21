@@ -19,12 +19,18 @@ package enum VisionTextRecognition {
     ]
 
     /// The lines of text in `image`, in reading order
-    /// (`RecognizedTextLine.inReadingOrder(_:)`). An observation Vision gives
-    /// no candidate for is left out.
+    /// (`RecognizedTextLine.inReadingOrder(_:)`), with those Vision loses read
+    /// again: lines whose letters touch, and small print (`LostRows`).
     /// - Throws: `PDFTextRecognitionError.unavailable` when recognition
     ///   cannot run in this process, or `.failed` when it failed on this
     ///   picture (`recognitionError(for:)`).
     package static func lines(in image: CGImage) throws -> [RecognizedTextLine] {
+        RecognizedTextLine.inReadingOrder(try LostRows.lines(in: image, readBy: linesRead))
+    }
+
+    /// The lines Vision reads in `image` at once, in the order it gives them.
+    /// An observation it gives no candidate for is left out.
+    private static func linesRead(in image: CGImage) throws -> [RecognizedTextLine] {
         // Without a completion handler, perform(_:) runs the request
         // synchronously and leaves the observations on the request.
         let request = VNRecognizeTextRequest()
@@ -36,10 +42,15 @@ package enum VisionTextRecognition {
             throw recognitionError(for: error)
         }
 
-        return RecognizedTextLine.inReadingOrder((request.results ?? []).compactMap { observation in
+        return (request.results ?? []).compactMap { observation in
             guard let candidate = observation.topCandidates(1).first else { return nil }
-            return RecognizedTextLine(text: candidate.string, normalizedBounds: observation.boundingBox)
-        })
+            return RecognizedTextLine(
+                text: candidate.string, normalizedBounds: observation.boundingBox,
+                corners: LineCorners(topLeft: observation.topLeft, topRight: observation.topRight,
+                                     bottomRight: observation.bottomRight, bottomLeft: observation.bottomLeft),
+                confidence: candidate.confidence
+            )
+        }
     }
 
     /// The recognition error for an error Vision threw: unavailable when
