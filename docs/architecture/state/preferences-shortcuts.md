@@ -152,6 +152,14 @@ Otherwise the window can still give Escape to the same sheet if it is still in f
 `PhoneKeyPresses` permits each down once until release, and refuses keys during a VoiceOver chord and for 150 milliseconds afterwards.
 The scrub goes straight to the sheet's action.
 
+In run 50818926545 iOS recorded both modifier releases after Command-Shift-T, yet UIKit still reported Command and Shift on Escape.
+The window remembers a Command or Command-Shift shortcut it handled and the controller that was in front.
+Only the next Escape on a sheet directly over that controller can use the same flags, and only after the shortcut key came up.
+Another key, a touch or a scroll clears that record.
+The window also checks for held keys in the app and, when available, on the [connected keyboard](https://developer.apple.com/documentation/gamecontroller/gckeyboard/coalesced).
+If a modifier is still down, the sheet stays open.
+Control, Option and Caps Lock never qualify.
+
 On iOS 27.2, XCTest's `typeKey(.escape)` sent no Escape to the app (run 50719219487), even in the Library.
 `ScreenOpeningUITests` sends the keyboard's usage code 41 through XCTest's device event instead.
 The test checks the two selectors and their signatures first.

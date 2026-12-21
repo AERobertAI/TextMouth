@@ -13,9 +13,6 @@ final class PhoneApplication: UIApplication {
             return
         }
         let window = connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow as? MagicTapWindow }.first
-        #if targetEnvironment(simulator) && DEBUG
-        MagicTapWindow.traceSheetKey(presses, window: window)
-        #endif
         let fallback = window?.beforeKeyDispatch(presses)
         super.sendEvent(event)
         fallback?()

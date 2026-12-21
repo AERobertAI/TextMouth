@@ -10,16 +10,79 @@ final class PhoneShortcutTests: XCTestCase {
     /// Only a new, unmodified Escape may reach a sheet. A repeat can
     /// never remove its parent, even if the first press closed the child.
     func testSheetEscapeLeavesOtherKeysAndModifiersAlone() {
-        XCTAssertTrue(PhoneKeyPresses.isSheetEscape(.keyboardEscape, flags: []))
-        XCTAssertFalse(PhoneKeyPresses.isSheetEscape(.keyboardReturnOrEnter, flags: []))
-        for flag: UIKeyModifierFlags in [.alphaShift, .control, .alternate, .command, .shift, [.control, .alternate]] {
-            XCTAssertFalse(PhoneKeyPresses.isSheetEscape(.keyboardEscape, flags: flag))
-        }
         var keys = PhoneKeyPresses()
+        XCTAssertTrue(keys.isSheetEscape(.keyboardEscape, flags: []))
+        XCTAssertFalse(keys.isSheetEscape(.keyboardReturnOrEnter, flags: []))
+        for flag: UIKeyModifierFlags in [.alphaShift, .control, .alternate, .command, .shift, [.command, .shift], [.control, .alternate]] {
+            XCTAssertFalse(keys.isSheetEscape(.keyboardEscape, flags: flag))
+        }
         XCTAssertTrue(keys.take(.keyboardEscape, flags: [], at: 1))
         XCTAssertFalse(keys.take(.keyboardEscape, flags: [], at: 2))
         keys.observe(.keyboardEscape, phase: .ended, flags: [], at: 3)
         XCTAssertTrue(keys.take(.keyboardEscape, flags: [], at: 4))
+    }
+
+    /// Replay run 50818926545. The system released Shift and Command,
+    /// but UIKit sent their flags again on Escape, with no modifier
+    /// presses in the app. Only the new sheet can use this one press.
+    func testEscapeAfterCommandShiftTWhenUIKitRepeatsBothFlags() {
+        var keys = PhoneKeyPresses()
+        let flags: UIKeyModifierFlags = [.command, .shift]
+        keys.observe(.keyboardT, phase: .began, flags: flags, at: 1)
+        XCTAssertTrue(keys.take(.keyboardT, flags: flags, at: 1))
+        keys.handledShortcut(.keyboardT, flags: flags)
+        XCTAssertFalse(keys.isSheetEscape(.keyboardEscape, flags: flags, onNewSheet: true), "T is still down")
+        keys.observe(.keyboardT, phase: .ended, flags: flags, at: 1.8)
+        keys.observe(.keyboardEscape, phase: .began, flags: flags, at: 5.7)
+        XCTAssertFalse(keys.isSheetEscape(.keyboardEscape, flags: flags), "The original screen cannot use this")
+        XCTAssertFalse(keys.isSheetEscape(.keyboardEscape, flags: .command, onNewSheet: true))
+        XCTAssertFalse(keys.isSheetEscape(.keyboardEscape, flags: flags, onNewSheet: true, modifierDown: true))
+        XCTAssertTrue(keys.isSheetEscape(.keyboardEscape, flags: flags, onNewSheet: true))
+        XCTAssertTrue(keys.take(.keyboardEscape, flags: flags, at: 5.7))
+        XCTAssertFalse(keys.take(.keyboardEscape, flags: flags, at: 5.7))
+        keys.observe(.keyboardEscape, phase: .ended, flags: flags, at: 5.8)
+        XCTAssertFalse(keys.isSheetEscape(.keyboardEscape, flags: flags, onNewSheet: true))
+    }
+
+    /// Command-F can open Search. A keystroke in a field or an unused
+    /// Command-F has no right to change the meaning of Command-Escape.
+    func testOnlyAHandledCommandCanLeaveItsFlagsOnTheNextEscape() {
+        var keys = PhoneKeyPresses()
+        keys.observe(.keyboardF, phase: .began, flags: .command, at: 1)
+        keys.observe(.keyboardF, phase: .ended, flags: .command, at: 2)
+        XCTAssertFalse(keys.isSheetEscape(.keyboardEscape, flags: .command, onNewSheet: true))
+        keys.observe(.keyboardF, phase: .began, flags: .command, at: 3)
+        keys.handledShortcut(.keyboardF, flags: .command)
+        keys.observe(.keyboardF, phase: .ended, flags: .command, at: 4)
+        XCTAssertTrue(keys.isSheetEscape(.keyboardEscape, flags: .command, onNewSheet: true))
+    }
+
+    /// An actual modifier, an intervening press or a cancelled shortcut
+    /// cannot turn a modified Escape into a dismissal. VoiceOver's flags
+    /// are never candidates, even when the system reports no physical key.
+    func testHeldAndUnrelatedModifiersNeverCountAsReleased() {
+        let flags: UIKeyModifierFlags = [.command, .shift]
+        var keys = PhoneKeyPresses()
+        keys.observe(.keyboardLeftShift, phase: .began, flags: .shift, at: 1)
+        keys.observe(.keyboardH, phase: .began, flags: flags, at: 2)
+        keys.handledShortcut(.keyboardH, flags: flags)
+        keys.observe(.keyboardH, phase: .ended, flags: flags, at: 3)
+        XCTAssertFalse(keys.isSheetEscape(.keyboardEscape, flags: flags, onNewSheet: true))
+        keys.observe(.keyboardLeftShift, phase: .ended, flags: [], at: 4)
+        XCTAssertTrue(keys.isSheetEscape(.keyboardEscape, flags: flags, onNewSheet: true))
+        keys.observe(.keyboardB, phase: .began, flags: [], at: 5)
+        keys.observe(.keyboardB, phase: .ended, flags: [], at: 6)
+        XCTAssertFalse(keys.isSheetEscape(.keyboardEscape, flags: flags, onNewSheet: true))
+        keys.observe(.keyboardT, phase: .began, flags: flags, at: 7)
+        keys.handledShortcut(.keyboardT, flags: flags)
+        keys.observe(.keyboardT, phase: .cancelled, flags: flags, at: 8)
+        XCTAssertFalse(keys.isSheetEscape(.keyboardEscape, flags: flags, onNewSheet: true))
+        for other: UIKeyModifierFlags in [.alphaShift, .control, .alternate, [.control, .alternate], [.command, .control]] {
+            keys.observe(.keyboardT, phase: .began, flags: other, at: 9)
+            keys.handledShortcut(.keyboardT, flags: other)
+            keys.observe(.keyboardT, phase: .ended, flags: other, at: 10)
+            XCTAssertFalse(keys.isSheetEscape(.keyboardEscape, flags: other, onNewSheet: true))
+        }
     }
 
     /// UIKit can send a bare Escape just after releasing Control and

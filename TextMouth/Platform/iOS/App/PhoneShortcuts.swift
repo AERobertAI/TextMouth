@@ -237,8 +237,7 @@ extension UIView {
     var belongsToFrontScreen: Bool {
         guard let window = window as? MagicTapWindow, window.isKeyWindow,
               window.windowScene?.activationState == .foregroundActive,
-              var top = window.rootViewController else { return false }
-        while let next = top.presentedViewController { top = next }
+              let top = window.frontController else { return false }
         return !top.isBeingPresented && !top.isBeingDismissed && top.transitionCoordinator == nil
             && isDescendant(of: top.view)
     }
