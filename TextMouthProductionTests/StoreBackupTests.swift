@@ -393,6 +393,97 @@ final class StoreBackupTests: XCTestCase {
         XCTAssertTrue(stored.contains(second.manifestName))
     }
 
+    // MARK: - A file deleted while the copy uploads (B38)
+
+    /// Backs `package` up, lets `change` happen while the copy uploads, and records the copy.
+    private func backUp(_ package: URL, with backup: StoreBackup, changing change: () throws -> Void = {}) throws -> StoreBackupResult {
+        let sent = try backup.back(up: package, bookID: bookID)
+        try change()
+        try backup.markUploaded(package: package, bookID: bookID, result: sent)
+        return sent
+    }
+
+    /// What the next scan finds of `package`, whose version `sent` is the one recorded.
+    private func look(at package: URL, after sent: StoreBackupResult, with backup: StoreBackup) -> StoreBackupLook {
+        StoreBackup.look(at: package, bookID: bookID, storeID: backup.storeID, recorded: sent.manifestName, held: sent.manifestName)
+    }
+
+    /// A file deleted while the book's copy uploads is a deletion made here, as at any other time: the book's next
+    /// version goes up without it. Taken for a file that is away, it held back every upload of the book, and the
+    /// next download brought it back.
+    func testAFileDeletedWhileTheCopyUploadsIsDeletedInTheNextVersion() throws {
+        let sandbox = try makeSandboxDirectory("store-backup-deleted-meanwhile")
+        let package = try makePackage(in: sandbox)
+        let (backup, _) = makeBackup(sandbox)
+        // Two files that travel beside the book, and one of a book of two files.
+        let names = [TextMouthPaths.pictureDescriptionsFileName, TextMouthPaths.transcriptFileName, "second.epub"]
+        for name in names { try Data(name.utf8).write(to: package.appendingPathComponent(name)) }
+        for name in names {
+            let sent = try backUp(package, with: backup) {
+                try FileManager.default.removeItem(at: package.appendingPathComponent(name))
+            }
+            XCTAssertTrue(sent.manifest.files.contains { $0.path == name }, "\(name) went up before it was deleted")
+            XCTAssertFalse(StoreFetch.isMissingFiles(package), "\(name) is deleted, not away")
+            XCTAssertEqual(look(at: package, after: sent, with: backup), .changed, name)
+            let next = try backUp(package, with: backup)
+            XCTAssertFalse(next.manifest.files.contains { $0.path == name }, "\(name) is still in the next version")
+            XCTAssertEqual(look(at: package, after: next, with: backup), .unchanged, name)
+        }
+    }
+
+    /// The text read out of the book is deleted and written again by Redo Text Extraction. A copy recorded in
+    /// between leaves the book whole, with nothing to upload.
+    func testTextDeletedWhileTheCopyUploadsLeavesTheBookWhole() throws {
+        let sandbox = try makeSandboxDirectory("store-backup-text-meanwhile")
+        let package = try makePackage(in: sandbox)
+        let (backup, _) = makeBackup(sandbox)
+        let sent = try backUp(package, with: backup) {
+            try FileManager.default.removeItem(at: package.appendingPathComponent(TextMouthPaths.contentMarkdownFileName))
+        }
+        XCTAssertFalse(StoreFetch.isMissingFiles(package))
+        XCTAssertEqual(look(at: package, after: sent, with: backup), .unchanged)
+    }
+
+    /// An audio edit can save the book under another format's name while its copy uploads, and Replace Existing can
+    /// bring a file of another name. The new file is the next version, and the old one is not away.
+    func testABookFileRenamedWhileTheCopyUploadsReplacesTheOldOne() throws {
+        for (old, new) in [("book.epub", "book.html"), ("content.md.notes.txt", "notes.txt")] {
+            let sandbox = try makeSandboxDirectory("store-backup-renamed-meanwhile")
+            let package = try makePackage(in: sandbox)
+            let first = package.appendingPathComponent(old), second = package.appendingPathComponent(new)
+            if old != "book.epub" { try FileManager.default.moveItem(at: package.appendingPathComponent("book.epub"), to: first) }
+            let (backup, _) = makeBackup(sandbox)
+            let sent = try backup.back(up: package, bookID: bookID, source: old)
+            XCTAssertEqual(sent.manifest.contentPath, old)
+            try Data("Chapter one, edited.".utf8).write(to: second)
+            try FileManager.default.removeItem(at: first)
+            try backup.markUploaded(package: package, bookID: bookID, result: sent)
+            XCTAssertFalse(StoreFetch.isMissingFiles(package), "\(old) was replaced, and is not away")
+            XCTAssertEqual(
+                StoreBackup.look(at: package, bookID: bookID, storeID: backup.storeID, recorded: sent.manifestName,
+                                 held: sent.manifestName, source: new), .changed, old
+            )
+            let next = try backup.back(up: package, bookID: bookID, source: new)
+            XCTAssertEqual(next.manifest.files.filter { $0.role == "content" }.map(\.path), [new])
+        }
+    }
+
+    /// A book whose only file is deleted while its copy uploads has no next version: sent without the file, it would
+    /// take the book from every device. The file is away instead, so a download brings it back.
+    func testABookThatLosesItsOnlyFileWhileTheCopyUploadsCanBeDownloadedAgain() async throws {
+        let sandbox = try makeSandboxDirectory("store-backup-lost-meanwhile")
+        let package = try makePackage(in: sandbox)
+        let file = package.appendingPathComponent("book.epub"), bytes = try Data(contentsOf: file)
+        let (backup, _) = makeBackup(sandbox)
+        let sent = try backUp(package, with: backup) { try FileManager.default.removeItem(at: file) }
+        XCTAssertTrue(StoreFetch.isMissingFiles(package))
+        XCTAssertEqual(look(at: package, after: sent, with: backup), .unchanged)
+        XCTAssertThrowsError(try backup.back(up: package, bookID: bookID)) { XCTAssertTrue($0 is StoreBackup.FilesAreAway) }
+        let fetch = StoreFetch(folder: backup.folder, storeID: backup.storeID, staging: backup.staging)
+        try await fetch.fetch(package: package)
+        XCTAssertEqual(try Data(contentsOf: file), bytes)
+    }
+
     /// A bookInfo.json change alone makes no new manifest.
     func testARecordChangeAloneNeedsNoNewManifest() throws {
         let files = [

@@ -449,25 +449,33 @@ struct StoreBackup: Sendable {
 
     /// Writes `.storeCopy.json` in the package, atomically: the manifest it
     /// names and which files are on this device (those in `files`).
+    ///
+    /// A file of the manifest that isn't found was deleted here while the copy uploaded, and is still listed as on
+    /// this device: that is how the next look finds the deletion and uploads it (`looksChanged`). Listed as away, it
+    /// would hold back every upload of the book, and the next download would bring it back (B38). Two are away:
+    /// - a file the package's pointer says is away already, as Remove Download leaves the book's own;
+    /// - the book's own files when none of them is left, since a book without a file is no version to upload.
     /// - Parameter times: each file's modification time in milliseconds when it was copied, which tells a later
     ///   edit from the copy made; a file with none is read again at the next look.
     private func writePointer(
         in package: URL, bookID: UUID, manifest: String, entries: [StoreManifest.File],
         files: [PackageFile], times: [String: Int64], uploaded: String?
     ) throws {
-        // A file is on this device when it was found there, not because the manifest names it: a book whose own
-        // file was freed has its record and text here and the file away.
-        let here = Set(files.map(\.path))
+        let found = Set(files.map(\.path))
+        let previous = StoreFetch.pointer(in: package)
+        let away = Set((previous?.files ?? []).filter { !$0.onThisDevice }.map(\.path))
+        let holdsBookFile = files.contains { $0.role == "content" }
         // A file the copy leaves out, which an older TextMouth downloaded, is still known by its digest.
-        let unlisted = StoreFetch.pointer(in: package)?.entriesToKeep(besides: Set(entries.map(\.path))) ?? []
+        let unlisted = previous?.entriesToKeep(besides: Set(entries.map(\.path))) ?? []
         // A replacement carries its predecessor's pointer, but its package
         // need not contain the predecessor's content.md.* file.
-        let retained = unlisted.filter { $0.cacheNamedSource != false || here.contains($0.path) }
+        let retained = unlisted.filter { $0.cacheNamedSource != false || found.contains($0.path) }
         let pointer = StorePointer(
             formatVersion: SyncFormats.currentVersion, storeID: storeID, bookID: bookID,
             manifest: manifest, uploaded: uploaded,
-            files: entries.map {
-                $0.pointerEntry(here: here.contains($0.path), modified: times[$0.path] ?? 0)
+            files: entries.map { entry in
+                let deletedHere = !away.contains(entry.path) && (holdsBookFile || !entry.isBookFile)
+                return entry.pointerEntry(here: found.contains(entry.path) || deletedHere, modified: times[entry.path] ?? 0)
             } + retained
         )
         try SyncFormats.encode(pointer).write(to: package.appendingPathComponent(StorePointer.fileName), options: .atomic)
@@ -493,8 +501,9 @@ struct StoreBackup: Sendable {
         return anyReported ? .uploaded : .notReported
     }
 
-    /// Records that the book's copy has uploaded and is recorded: the pointer names its manifest, in `uploaded`
-    /// too, with each file's time as it was copied (`StoreBackupResult.modified`), so an edit made since is found.
+    /// Records that the book's copy has uploaded and is recorded: the pointer names its manifest, in `uploaded` too,
+    /// with each file's time as it was copied (`StoreBackupResult.modified`), so an edit or a deletion made since is
+    /// found.
     func markUploaded(package: URL, bookID: UUID, result: StoreBackupResult) throws {
         let confirmed = result.manifest.files.first { $0.reservedContent || $0.cacheSourceMark == true }
         let original = confirmed.map { PackageFileNames.topLevelName($0.path) }
