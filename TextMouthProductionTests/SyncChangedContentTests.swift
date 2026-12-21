@@ -108,7 +108,8 @@ final class SyncChangedContentTests: XCTestCase {
     /// `LibraryViewModel` installs it once it has the library.
     private func makeDevice(
         _ name: String, in sandbox: URL, drive: URL,
-        preferences: UserDefaults? = nil, dataDirectory: URL? = nil, library: Library = Library()
+        preferences: UserDefaults? = nil, dataDirectory: URL? = nil, library: Library = Library(),
+        makeAccess: @escaping @Sendable @MainActor (Data) -> any SyncFolderAccess = { PlainSyncFolderAccess(bookmark: $0) }
     ) throws -> Device {
         let dataDirectory = dataDirectory ?? sandbox.appendingPathComponent(name, isDirectory: true)
         let libraryDirectory = dataDirectory.appendingPathComponent("Library", isDirectory: true)
@@ -118,7 +119,7 @@ final class SyncChangedContentTests: XCTestCase {
         let environment = SyncCenterEnvironment(
             preferences: preferences,
             deviceName: name, platform: "macos", appVersion: "0.6.2", isPhone: false,
-            makeAccess: { PlainSyncFolderAccess(bookmark: $0) },
+            makeAccess: makeAccess,
             locate: { $0.standardizedFileURL.path.hasPrefix(drivePath) ? .cloud(.iCloudDrive) : .local },
             makeBookmark: { DataDirectoryPreferences.makeBookmark(of: $0) },
             // A path nothing costs on, told at once: an update's fetch may start.
@@ -312,6 +313,31 @@ final class SyncChangedContentTests: XCTestCase {
         world.mac.host.busy = []
         await sync(world.mac)
         XCTAssertEqual(manifests(world).count, 2)
+    }
+
+    /// A file deleted just as the backup copies the book ends that one copy, not the book's uploads until the next
+    /// launch: the sync after it finds the book as it is then, and uploads it (B38).
+    func testABookWhoseFileIsDeletedAsItIsCopiedGoesUpAtTheNextSync() async throws {
+        let world = try await makeWorld()
+        // The Mac's TextMouth starts again, over a stand-in for the same folder that a test can act on.
+        let folder = SyncTestDrive(root: world.folder)
+        let mac = try makeDevice(
+            "Mac", in: world.mac.dataDirectory.deletingLastPathComponent(), drive: world.folder.deletingLastPathComponent(),
+            preferences: world.mac.preferences, dataDirectory: world.mac.dataDirectory, library: world.mac.host.library,
+            makeAccess: { _ in folder }
+        )
+        let described = "{\"pictures\":2,\"described\":\"a harbour at dusk\"}"
+        try write(described, as: Name.descriptions, in: world.macPackage)
+        try write("{\"segments\":[]}", as: Name.transcript, in: world.macPackage)
+        let transcript = world.macPackage.appendingPathComponent(Name.transcript)
+        folder.atNextListing(of: world.bookID.uuidString.lowercased()) { try? FileManager.default.removeItem(at: transcript) }
+        await sync(mac)
+        XCTAssertNil(text(of: Name.transcript, in: world.macPackage), "deleted as the book was copied")
+        XCTAssertEqual(manifests(world).count, 2, "the second sync uploaded the book's next version")
+        await sync(mac)
+        await sync(world.phone)
+        XCTAssertEqual(text(of: Name.descriptions, in: world.phonePackage), described)
+        XCTAssertNil(text(of: Name.transcript, in: world.phonePackage))
     }
 
     /// Both devices changed the book before either synced: each change stands on both, the store holds

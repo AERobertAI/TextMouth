@@ -177,8 +177,8 @@ struct StoreBackup: Sendable {
         case overBudget
     }
 
-    /// Some of the book's files are not on this device, so it is not backed up from here: the package's pointer says
-    /// so, or none of the book's own files is left (`lostItsBookFiles`).
+    /// Some of the book's files are not on this device, so it is not backed up from here now: the package's pointer
+    /// says so, none of the book's own files is left (`lostItsBookFiles`), or one went as it was about to be copied.
     struct FilesAreAway: Error, Equatable {}
 
     // MARK: Listing a package
@@ -309,6 +309,9 @@ struct StoreBackup: Sendable {
         var entries: [StoreManifest.File] = []
         var staged: [(blob: String, url: URL, size: Int64)] = []
         var modified: [String: Int64] = [:]
+        // Every clone goes, however this ends.
+        var clones: [URL] = []
+        defer { for clone in clones { try? FileManager.default.removeItem(at: clone) } }
         for file in files {
             let pathExtension = (file.path as NSString).pathExtension
             // A file as the pointer recorded it, whose blob the folder holds, is the same bytes: not read again.
@@ -324,34 +327,30 @@ struct StoreBackup: Sendable {
             // the next look finds changed, never one that passes for the bytes copied.
             modified[file.path] = StoreFetch.modified(file.url)
             let copy = staging.appendingPathComponent(UUID().uuidString.lowercased())
-            try FileManager.default.copyItem(at: file.url, to: copy)
+            clones.append(copy)
+            do { try FileManager.default.copyItem(at: file.url, to: copy) } catch {
+                // Deleted since the package was listed: the next backup lists it as it is then (B38).
+                guard FileManager.default.fileExists(atPath: file.url.path) else { throw FilesAreAway() }
+                throw error
+            }
             let digest = try FileDigest.sha256(of: copy)
             let size = (try copy.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
             let blob = SyncNames.blobName(sha256: digest, pathExtension: pathExtension)
             entries.append(file.entry(digest: digest, blob: blob, size: size))
-            if present.contains(blob) || staged.contains(where: { $0.blob == blob }) {
-                try? FileManager.default.removeItem(at: copy)
-            } else {
-                staged.append((blob, copy, size))
-            }
+            if !present.contains(blob), !staged.contains(where: { $0.blob == blob }) { staged.append((blob, copy, size)) }
         }
 
         // The same book as the pointer names (no traveling file differs): its manifest stands, and nothing goes up.
         if let pointer, present.contains(pointer.manifest),
            pointer.files.filter(\.travels).map({ "\($0.path)\u{0}\($0.sha256)" }).sorted() == Self.travelingVersion(entries) {
-            for item in staged { try? FileManager.default.removeItem(at: item.url) }
             return try unchangedResult(for: pointer, in: package, times: modified, files: files)
         }
 
         let needed = staged.reduce(Int64(0)) { $0 + $1.size }
-        if needed > budget {
-            for item in staged { try? FileManager.default.removeItem(at: item.url) }
-            throw BudgetError.overBudget
-        }
+        guard needed <= budget else { throw BudgetError.overBudget }
         for item in staged {
             // `copyIn` never writes over a file; one that appeared meanwhile is the same blob.
             do { try folder.access.copyIn(item.url, to: bookFolder.appendingPathComponent(item.blob)) } catch SyncProblem.exists {}
-            try? FileManager.default.removeItem(at: item.url)
         }
 
         let manifest = StoreManifest(formatVersion: SyncFormats.currentVersion, bookID: bookID, files: entries)

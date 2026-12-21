@@ -992,6 +992,10 @@ struct SyncCenterEnvironment {
                     } catch let problem as SyncProblem where problem == .outOfSpace {
                         // The drive refused for room: the status says so (the local budget is checked above, not thrown).
                         throw problem
+                    } catch is StoreBackup.FilesAreAway {
+                        // A file of the book was deleted since the scan: the next run looks at the book as it is then (B38).
+                        DiagnosticLog.event(.storage, "SYNC_BACKUP: a book whose files went as it was copied waits for the next sync") // l10n: no (debug log text)
+                        await self.noteBackupDone(next.bookID)
                     } catch {
                         // Any other error refuses the book for this launch, so a run never stops at it again; it is logged.
                         DiagnosticLog.event(.storage, "SYNC_BACKUP: a book could not be backed up and is passed by for this launch (\(type(of: error)))") // l10n: no (debug log text)

@@ -30,6 +30,7 @@ final class SyncTestDrive: SyncFolderAccess, @unchecked Sendable {
     private var copiedFromRoot: [String] = []
     private var failCopiesAfter: Int?
     private var limits: [Duration] = []
+    private var listingHooks: [String: @Sendable () -> Void] = [:]
 
     /// A drive whose folder is `root`.
     init(root: URL) {
@@ -58,6 +59,9 @@ final class SyncTestDrive: SyncFolderAccess, @unchecked Sendable {
     }
     /// Lets `count` more copies work, then fails the next (a crash or a full drive).
     func failCopies(after count: Int?) { locked { failCopiesAfter = count } }
+    /// Runs `body` once, at the next listing of the folder named `name`. A backup lists a book's folder between its
+    /// look at the package and its copy of the files, so a test can change the package there.
+    func atNextListing(of name: String, _ body: @escaping @Sendable () -> Void) { locked { listingHooks[name] = body } }
     /// The limit of every read made, so a test shows every wait was bounded.
     var readLimits: [Duration] { locked { limits } }
     /// The paths of the files copied in, from the drive's folder (`Devices/<id>/<name>`): two devices write files of
@@ -81,6 +85,7 @@ final class SyncTestDrive: SyncFolderAccess, @unchecked Sendable {
     }
 
     func list(_ folder: URL) throws -> [SyncFolderItem] {
+        locked { listingHooks.removeValue(forKey: folder.lastPathComponent) }?()
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
         return locked {
             names.sorted().map { name in

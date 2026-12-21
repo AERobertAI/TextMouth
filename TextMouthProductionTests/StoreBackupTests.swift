@@ -507,6 +507,25 @@ final class StoreBackupTests: XCTestCase {
         XCTAssertTrue(next.manifest.files.contains { $0.path == TextMouthPaths.pictureDescriptionsFileName })
     }
 
+    /// A file deleted after the backup looked at the package and before it copied that file: nothing goes up, nothing
+    /// is left in staging, and the next backup takes the package as it is then.
+    func testAFileDeletedAsTheBookIsCopiedIsLeftForTheNextBackup() throws {
+        let sandbox = try makeSandboxDirectory("store-backup-deleted-at-the-copy")
+        let package = try makePackage(in: sandbox)
+        // Its name puts it after the book's file, which is in staging by the time this one is missed.
+        let transcript = package.appendingPathComponent(TextMouthPaths.transcriptFileName)
+        try Data("{}".utf8).write(to: transcript)
+        let (backup, drive) = makeBackup(sandbox)
+        drive.atNextListing(of: backup.folder.bookFolder(bookID).lastPathComponent) {
+            try? FileManager.default.removeItem(at: transcript)
+        }
+        XCTAssertThrowsError(try backup.back(up: package, bookID: bookID)) { XCTAssertTrue($0 is StoreBackup.FilesAreAway, "\($0)") }
+        XCTAssertTrue(drive.copiedNames.isEmpty)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: backup.staging.path), [])
+        let next = try backup.back(up: package, bookID: bookID)
+        XCTAssertEqual(next.manifest.files.map(\.path), ["book.epub", "bookInfo.json", "content.md"])
+    }
+
     /// A bookInfo.json change alone makes no new manifest.
     func testARecordChangeAloneNeedsNoNewManifest() throws {
         let files = [
