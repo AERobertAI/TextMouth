@@ -15,7 +15,7 @@ extension EPUBParser {
 
     /// An archive-relative destination retains its fragment and hierarchy so
     /// several logical sections in one XHTML file remain independently usable.
-    private struct NavigationTarget {
+    struct NavigationTarget {
         var path: String
         var fragment: String
         var heading: MarkdownHeadingAnnotation
@@ -125,7 +125,7 @@ extension EPUBParser {
     }
 
     /// What a spine item is to a reader, judged by its declared media type.
-    private enum SpineItemRole {
+    enum SpineItemRole {
         /// An HTML or XML document, read as a chapter.
         case document
         /// A resource the book uses, such as an image or a stylesheet, which
@@ -245,7 +245,7 @@ extension EPUBParser {
     /// do not change the role. HTML and XML types are documents, as they
     /// always were; images, sound, video, fonts, stylesheets, and scripts
     /// are resources; anything else is a document that cannot be read.
-    private static func spineRole(ofMediaType mediaType: String) -> SpineItemRole {
+    static func spineRole(ofMediaType mediaType: String) -> SpineItemRole {
         let essence = (mediaType.split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false).first ?? "")
             .trimmingCharacters(in: .whitespaces)
             .lowercased()
@@ -414,7 +414,15 @@ extension EPUBParser {
     /// Only table-of-contents semantics are chapter navigation: the EPUB 3 TOC
     /// nav, the NCX navMap, and the legacy guide's TOC. Page lists (including
     /// the NCX pageList) and landmarks are never read.
-    private static func readNavigation(archive: IndexedArchive, opfPath: String, opfData: OPFData) -> [NavigationTarget] {
+    ///
+    /// The text's chapters take every name these give a place, the first
+    /// first. A narration's headings (FMT46) take only the first of them that
+    /// names any (`onlyFirstSource`): an NCX beside the navigation document
+    /// may name the same chapters at places a few words apart, and each would
+    /// be heard twice.
+    static func readNavigation(
+        archive: IndexedArchive, opfPath: String, opfData: OPFData, onlyFirstSource: Bool = false
+    ) -> [NavigationTarget] {
         var result: [NavigationTarget] = []
         // A guide reference to a navigation document read here would only find
         // the same TOC again, next to that document's page list and landmarks.
@@ -430,11 +438,13 @@ extension EPUBParser {
                 result += tocTargets(in: toc, relativeTo: path, readingFlow: readingFlow)
             }
         }
+        if onlyFirstSource, !result.isEmpty { return result }
 
         result += withNCX(archive: archive, opfPath: opfPath, opfData: opfData) { (path, doc) -> [NavigationTarget] in
             let maps = XMLElementIndex(doc).elements(named: "navMap")
             return maps.flatMap { ncxTargets(in: $0, relativeTo: path, level: 1) }
         } ?? []
+        if onlyFirstSource, !result.isEmpty { return result }
 
         // Legacy guides can refer to a visible TOC that is not itself in the
         // reading order. Honor its fragment so unrelated page links stay out.
