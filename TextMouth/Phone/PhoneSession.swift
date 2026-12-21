@@ -518,6 +518,17 @@ final class PhoneSession: ObservableObject {
         waitingPlay = nil
     }
 
+    /// A recording begins, which has paused every book that plays: a book still
+    /// to play, for a press of Play or a finished book's request, gives up its
+    /// play too. Refused a start as it loaded, it had the reason spoken into
+    /// the take.
+    func dropWaitingPlays() {
+        waitingPlay = nil
+        for opened in [current, listening].compactMap({ $0 }) {
+            autoplayRequests.discard(for: opened.bookID)
+        }
+    }
+
     /// Saves and closes every open book: the one on screen and the one behind
     /// it. A closed reader is finished and never plays again, which is why
     /// nothing calls this from a view's disappearing.

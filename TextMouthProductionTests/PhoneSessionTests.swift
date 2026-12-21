@@ -529,6 +529,30 @@ final class PhoneSessionTests: XCTestCase {
         }
     }
 
+    /// A recording that begins takes back the play a book still waits for, a
+    /// press's or a finished book's, as it pauses the books that play: refused
+    /// as the book loaded, the play had the reason spoken into the take.
+    func testARecordingTakesBackThePlaysThatWait() throws {
+        for isPressed in [true, false] {
+            let context = isPressed ? "a press of Play" : "a finished book's request"
+            let world = try makeIntegrationWorld("PhoneRecordingWaits\(isPressed)")
+            let book = try world.makeSilentAudioBook(title: "Tide Tables", trackDurations: [5, 5])
+            let loads = holdLoads()
+            loadQueue = loads.queue
+            let session = makeSession(in: world)
+            if !isPressed { world.autoplayRequests.request(for: book.id, from: UUID()) }
+            let reader = try XCTUnwrap(session.open(book))
+            if isPressed { session.togglePlayPause() }
+
+            session.dropWaitingPlays()
+            loads.letRead()
+            waitForReaderToLoad(reader)
+
+            XCTAssertFalse(eventually(within: 0.2) { reader.isPlaybackUnderWay }, "\(context): the book played")
+            session.closeReader()
+        }
+    }
+
     /// A download that fails or is cancelled drops the press that waited for
     /// its book too, though the reader counts as loading until its Try Again or
     /// Download, which then only opens the book. The book heard behind it keeps

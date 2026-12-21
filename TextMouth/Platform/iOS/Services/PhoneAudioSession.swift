@@ -130,6 +130,11 @@ final class PhoneAudioSession {
             PhoneAudioSession.shared.readerChanges(to: reader, from: session?.listeningReader)
         }
         .store(in: &audio.readerSubscriptions)
+        // No book still loading asks to play, and hears why not, in a take.
+        audio.$recordingHolds.filter { $0 > 0 }.sink { [weak session] _ in
+            session?.dropWaitingPlays()
+        }
+        .store(in: &audio.readerSubscriptions)
     }
 
     /// One of the session's readers changes from `old` to `new`: a reader that
