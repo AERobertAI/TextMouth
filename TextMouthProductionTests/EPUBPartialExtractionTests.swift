@@ -172,6 +172,30 @@ final class EPUBPartialExtractionTests: XCTestCase {
         }
     }
 
+    /// An import of a book that lost nothing but pictures warns of them and
+    /// keeps the original, and a batch lists the book as incomplete, not as
+    /// missing chapters.
+    func testAnImportWarnsOfLostPicturesAndKeepsTheOriginal() throws {
+        let files = Self.illustrated
+        let complete = try makeEPUB(chapters: files, spine: Self.threeChapters.map(\.id), fileName: "complete.epub")
+        let partial = try makeEPUB(chapters: files, spine: Self.threeChapters.map(\.id), fileName: "partial.epub")
+        try damageHeader(.local, of: "OEBPS/frame.jpg", in: partial)
+
+        let imported = try importWithReport(partial)
+        XCTAssertTrue(imported.keepsOriginal)
+        XCTAssertEqual(imported.warning, "3 pictures are missing from the book. The original file was kept.")
+
+        let result = FileImportService.importSupportedFiles([complete, partial], toFolder: "")
+        for package in result.books.map(\.tmbDirectory) {
+            addTeardownBlock { try? FileManager.default.removeItem(at: package) }
+        }
+        XCTAssertEqual(
+            result.failureSummary,
+            "Imported 2 books, but 1 book is incomplete:\npartial.epub: 3 pictures are missing from the book.\n"
+                + "The original file was kept."
+        )
+    }
+
     // MARK: - Members Named in Another Case (ST09)
 
     /// A manifest that names "Text/Chapter1.xhtml" for the member
