@@ -208309,6 +208309,162 @@
         }
       }
     },
+    "epubNarrationError.referenceOutsideBook" : {
+      "comment" : "Why the narration of an EPUB book was not used: one of the book's files names a file outside the book. %1$@ is the path of the file inside the book and %2$@ the reference, as the file writes it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "الملف “%1$@” في كتاب EPUB هذا يشير إلى “%2$@”، خارج الكتاب."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই EPUB বইয়ের “%1$@” ফাইলটি বইয়ের বাইরের “%2$@”-এর কথা বলে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Datei „%1$@“ in diesem EPUB-Buch verweist auf „%2$@“ außerhalb des Buchs."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The file “%@” in this EPUB book refers to “%@”, outside the book."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El archivo “%1$@” de este libro EPUB hace referencia a “%2$@”, fuera del libro."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فایل «%1$@» در این کتاب EPUB به «%2$@» اشاره می‌کند که بیرون کتاب است."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le fichier « %1$@ » de ce livre EPUB fait référence à « %2$@ », en dehors du livre."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הקובץ “%1$@” בספר EPUB זה מפנה אל “%2$@”, מחוץ לספר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस EPUB पुस्तक की फ़ाइल “%1$@” पुस्तक के बाहर की “%2$@” का हवाला देती है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File “%1$@” di buku EPUB ini merujuk ke “%2$@”, di luar buku."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il file “%1$@” in questo libro EPUB fa riferimento a “%2$@”, fuori dal libro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "この EPUB ブック内のファイル「%1$@」が、ブックの外にある「%2$@」を参照しています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 EPUB 책의 파일 “%1$@”이(가) 책 밖의 “%2$@”을(를) 참조합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het bestand “%1$@” in dit EPUB-boek verwijst naar “%2$@”, buiten het boek."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Plik „%1$@” w tej książce EPUB odwołuje się do „%2$@” spoza książki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O arquivo “%1$@” deste livro EPUB se refere a “%2$@”, fora do livro."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файл «%1$@» в этой книге EPUB ссылается на «%2$@» за пределами книги."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Filen ”%1$@” i den här EPUB-boken hänvisar till ”%2$@”, utanför boken."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์ “%1$@” ในหนังสือ EPUB เล่มนี้อ้างถึง “%2$@” ซึ่งอยู่นอกหนังสือ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu EPUB kitabındaki “%1$@” dosyası, kitabın dışındaki “%2$@” dosyasına başvuruyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файл «%1$@» у цій книзі EPUB посилається на «%2$@» поза книгою."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس EPUB کتاب میں فائل “%1$@” کتاب سے باہر “%2$@” کا حوالہ دیتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp “%1$@” trong sách EPUB này tham chiếu đến “%2$@”, nằm ngoài sách."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此 EPUB 图书中的文件“%1$@”引用了图书之外的“%2$@”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此 EPUB 書籍中的檔案「%1$@」參照了書籍以外的「%2$@」。"
+          }
+        }
+      }
+    },
     "epubPackageBuilder.accessibilitySummary.chapters" : {
       "comment" : "A sentence of the accessibility summary written into an exported EPUB: the book has no headings and its contents list has several entries. %lld is the number of entries.",
       "extractionState" : "manual",
@@ -535621,6 +535777,630 @@
         }
       }
     },
+    "narrationImport.leavesTextOut" : {
+      "comment" : "Notice after an EPUB book was imported as an audiobook of the publisher's recorded narration, which doesn't read all of the book. %@ is the book's title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تم استيراد “%@” ككتاب صوتي من سرده المسجّل، الذي لا يشمل جزءًا من النص."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” বইটির রেকর্ড করা পাঠের অডিওবুক হিসেবে আমদানি করা হয়েছে, যাতে টেক্সটের কিছু অংশ বাদ গেছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„%@“ wurde als Hörbuch der aufgenommenen Lesung importiert, die einen Teil des Textes auslässt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” was imported as an audiobook of its recorded narration, which leaves out some of the text."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” se importó como audiolibro de su narración grabada, que omite parte del texto."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%@» به‌صورت کتاب صوتی از روایت ضبط‌شده‌ی آن وارد شد که بخشی از متن را جا می‌اندازد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "« %@ » a été importé comme livre audio de sa narration enregistrée, qui omet une partie du texte."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” יובא כספר שמע של ההקראה המוקלטת שלו, שמשמיטה חלק מהטקסט."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” को उसके रिकॉर्ड किए गए नैरेशन की ऑडियोबुक के रूप में आयात किया गया, जिसमें टेक्स्ट का कुछ हिस्सा छूट गया है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” diimpor sebagai buku audio dari rekaman narasinya, yang melewatkan sebagian teks."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” è stato importato come audiolibro della sua narrazione registrata, che tralascia parte del testo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」は、録音されたナレーションのオーディオブックとして読み込まれましたが、ナレーションではテキストの一部が省かれています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”을(를) 녹음된 내레이션의 오디오북으로 가져왔으며, 내레이션에는 텍스트 일부가 빠져 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” is geïmporteerd als luisterboek van de ingesproken versie, die een deel van de tekst weglaat."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Książkę „%@” zaimportowano jako audiobook z jej nagrania lektorskiego, które pomija część tekstu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” foi importado como audiolivro da narração gravada dele, que omite parte do texto."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Книга «%@» импортирована как аудиокнига из её дикторской записи, в которой пропущена часть текста."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”%@” importerades som en ljudbok av den inspelade uppläsningen, som utelämnar en del av texten."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "นำเข้า “%@” เป็นหนังสือเสียงจากเสียงบรรยายที่บันทึกไว้ ซึ่งข้ามข้อความบางส่วน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”, kayıtlı seslendirmesinin sesli kitabı olarak içe aktarıldı; bu seslendirme metnin bir kısmını atlıyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Книгу «%@» імпортовано як аудіокнигу з її записаним озвученням, яке пропускає частину тексту."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” کو اس کی ریکارڈ شدہ آواز کی آڈیو بک کے طور پر درآمد کیا گیا، جو متن کا کچھ حصہ چھوڑ دیتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” đã được nhập thành sách nói từ bản đọc ghi âm của sách, vốn bỏ qua một phần văn bản."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”已作为其朗读录音的有声书导入，该录音略去了部分文本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」已輸入為其朗讀錄音的有聲書，該錄音略過了部分文字。"
+          }
+        }
+      }
+    },
+    "narrationImport.notUsed" : {
+      "comment" : "Notice after an EPUB book with a recorded narration was imported as an ordinary text book, since the recording failed to import. %@ is the book's title. A sentence that says why follows.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تم استيراد “%@” كنص، لأنه تعذر استخدام سرده المسجّل."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” টেক্সট হিসেবে আমদানি করা হয়েছে, কারণ বইটির রেকর্ড করা পাঠ ব্যবহার করা যায়নি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„%@“ wurde als Text importiert, weil die aufgenommene Lesung des Buchs nicht verwendet werden konnte."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” was imported as text, because its recorded narration couldn't be used."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” se importó como texto, porque no se pudo usar su narración grabada."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%@» به‌صورت متن وارد شد، چون استفاده از روایت ضبط‌شده‌ی آن ممکن نشد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "« %@ » a été importé comme texte, car sa narration enregistrée n’a pas pu être utilisée."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” יובא כטקסט, מכיוון שלא ניתן היה להשתמש בהקראה המוקלטת שלו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” को टेक्स्ट के रूप में आयात किया गया, क्योंकि उसके रिकॉर्ड किए गए नैरेशन का उपयोग नहीं हो सका।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” diimpor sebagai teks, karena rekaman narasinya tidak dapat digunakan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” è stato importato come testo, perché non è stato possibile usare la sua narrazione registrata."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」は、録音されたナレーションを使用できなかったため、テキストとして読み込まれました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "녹음된 내레이션을 사용할 수 없어 “%@”을(를) 텍스트로 가져왔습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” is als tekst geïmporteerd, omdat de ingesproken versie niet kon worden gebruikt."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Książkę „%@” zaimportowano jako tekst, ponieważ nie udało się użyć jej nagrania lektorskiego."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” foi importado como texto, porque não foi possível usar a narração gravada dele."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Книга «%@» импортирована как текст, так как её дикторскую запись не удалось использовать."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”%@” importerades som text, eftersom den inspelade uppläsningen inte kunde användas."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "นำเข้า “%@” เป็นข้อความ เพราะใช้เสียงบรรยายที่บันทึกไว้ไม่ได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” metin olarak içe aktarıldı, çünkü kayıtlı seslendirmesi kullanılamadı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Книгу «%@» імпортовано як текст, оскільки її записане озвучення не вдалося використати."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” کو متن کے طور پر درآمد کیا گیا، کیونکہ اس کی ریکارڈ شدہ آواز استعمال نہیں ہو سکی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” đã được nhập dưới dạng văn bản, vì không thể dùng bản đọc ghi âm của sách."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”已作为文本导入，因为无法使用它的朗读录音。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」已輸入為文字，因為無法使用它的朗讀錄音。"
+          }
+        }
+      }
+    },
+    "narrationImport.originalKept" : {
+      "comment" : "Notice after an EPUB book was imported as an audiobook of its recorded narration: the EPUB file was kept, though a setting would have deleted it. %@ is the book's title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تم الاحتفاظ بالملف الأصلي: استورد TextMouth السرد المسجّل للكتاب “%@” مع نصه، والملف هو النسخة الوحيدة من صوره وتخطيطه."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "মূল ফাইলটি রাখা হয়েছে: TextMouth “%@”-এর রেকর্ড করা পাঠ বইটির টেক্সটসহ আমদানি করেছে, এবং ফাইলটিই এর ছবি ও বিন্যাসের একমাত্র কপি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Originaldatei wurde behalten: TextMouth hat die aufgenommene Lesung von „%@“ mit dem Text des Buchs importiert, und die Datei ist die einzige Kopie seiner Bilder und seines Layouts."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The original file was kept: TextMouth imported the recorded narration of “%@” with its words, and the file is the only copy of its pictures and layout."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se conservó el archivo original: TextMouth importó la narración grabada de “%@” junto con su texto, y el archivo es la única copia de sus imágenes y su diseño."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فایل اصلی نگه داشته شد: TextMouth روایت ضبط‌شده‌ی «%@» را همراه متن آن وارد کرد و فایل تنها نسخه‌ی تصویرها و صفحه‌آرایی آن است."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le fichier d’origine a été conservé : TextMouth a importé la narration enregistrée de « %@ » avec son texte, et le fichier est la seule copie de ses images et de sa mise en page."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "קובץ המקור נשמר: TextMouth ייבא את ההקראה המוקלטת של “%@” עם הטקסט שלו, והקובץ הוא העותק היחיד של התמונות והפריסה שלו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "मूल फ़ाइल रखी गई: TextMouth ने “%@” का रिकॉर्ड किया गया नैरेशन उसके टेक्स्ट के साथ आयात किया, और उसके चित्रों और लेआउट की एकमात्र प्रति वही फ़ाइल है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File asli dipertahankan: TextMouth mengimpor rekaman narasi “%@” beserta teksnya, dan file itu adalah satu-satunya salinan gambar dan tata letaknya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il file originale è stato conservato: TextMouth ha importato la narrazione registrata di “%@” insieme al suo testo, e il file è l’unica copia delle sue immagini e della sua impaginazione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "元のファイルは保持されました。TextMouth は「%@」の録音されたナレーションをテキストとともに読み込みましたが、画像とレイアウトの唯一のコピーはこのファイルです。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "원본 파일이 유지되었습니다. TextMouth가 “%@”의 녹음된 내레이션을 텍스트와 함께 가져왔으며, 이 파일이 이미지와 레이아웃의 유일한 사본입니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het originele bestand is bewaard: TextMouth heeft de ingesproken versie van “%@” met de tekst van het boek geïmporteerd, en het bestand is de enige kopie van de afbeeldingen en de lay-out."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Oryginalny plik został zachowany: TextMouth zaimportował nagranie lektorskie książki „%@” wraz z jej tekstem, a plik jest jedyną kopią jej obrazów i układu."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O arquivo original foi mantido: o TextMouth importou a narração gravada de “%@” com o texto do livro, e o arquivo é a única cópia das imagens e do layout dele."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Исходный файл сохранён: TextMouth импортировал дикторскую запись книги «%@» вместе с текстом, а файл — единственная копия её изображений и вёрстки."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Originalfilen behölls: TextMouth importerade den inspelade uppläsningen av ”%@” med bokens text, och filen är den enda kopian av bokens bilder och layout."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เก็บไฟล์ต้นฉบับไว้: TextMouth นำเข้าเสียงบรรยายที่บันทึกไว้ของ “%@” พร้อมข้อความของหนังสือ และไฟล์นี้เป็นสำเนาเดียวของรูปภาพและเค้าโครง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Orijinal dosya saklandı: TextMouth “%@” kitabının kayıtlı seslendirmesini metniyle birlikte içe aktardı ve dosya, resimlerinin ve düzeninin tek kopyası."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Оригінальний файл збережено: TextMouth імпортував записане озвучення книги «%@» разом із текстом, і файл — єдина копія її зображень і верстки."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اصل فائل رکھی گئی: TextMouth نے “%@” کی ریکارڈ شدہ آواز اس کے متن کے ساتھ درآمد کی، اور یہ فائل اس کی تصاویر اور لے آؤٹ کی واحد کاپی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp gốc đã được giữ lại: TextMouth đã nhập bản đọc ghi âm của “%@” cùng với văn bản của sách, và tệp này là bản duy nhất có hình ảnh và bố cục của sách."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "原始文件已保留：TextMouth 导入了“%@”的朗读录音及其文本，而该文件是其图片和版式的唯一副本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已保留原始檔案：TextMouth 輸入了「%@」的朗讀錄音及其文字，而該檔案是其圖片和版面的唯一副本。"
+          }
+        }
+      }
+    },
+    "narrationImport.readsTooLittle" : {
+      "comment" : "Notice after an EPUB book with a recorded narration of only a small part of its text was imported as an ordinary text book. %@ is the book's title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تم استيراد “%@” كنص، لأن سرده المسجّل يقرأ أقل من نصف الكتاب."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” টেক্সট হিসেবে আমদানি করা হয়েছে, কারণ বইটির রেকর্ড করা পাঠে অর্ধেকেরও কম পড়া হয়েছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„%@“ wurde als Text importiert, weil die aufgenommene Lesung weniger als die Hälfte des Buchs umfasst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” was imported as text, because its recorded narration reads less than half of it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” se importó como texto, porque su narración grabada lee menos de la mitad del libro."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%@» به‌صورت متن وارد شد، چون روایت ضبط‌شده‌ی آن کمتر از نیمی از کتاب را می‌خواند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "« %@ » a été importé comme texte, car sa narration enregistrée lit moins de la moitié du livre."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” יובא כטקסט, מכיוון שההקראה המוקלטת שלו כוללת פחות ממחצית הספר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” को टेक्स्ट के रूप में आयात किया गया, क्योंकि उसके रिकॉर्ड किए गए नैरेशन में पुस्तक का आधे से भी कम हिस्सा पढ़ा गया है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” diimpor sebagai teks, karena rekaman narasinya membacakan kurang dari setengah isi buku."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” è stato importato come testo, perché la sua narrazione registrata legge meno della metà del libro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」は、録音されたナレーションがブックの半分未満しか読んでいないため、テキストとして読み込まれました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "녹음된 내레이션이 책의 절반도 읽지 않아 “%@”을(를) 텍스트로 가져왔습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” is als tekst geïmporteerd, omdat de ingesproken versie minder dan de helft van het boek bevat."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Książkę „%@” zaimportowano jako tekst, ponieważ jej nagranie lektorskie obejmuje mniej niż połowę treści."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” foi importado como texto, porque a narração gravada dele lê menos da metade do livro."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Книга «%@» импортирована как текст, так как её дикторская запись охватывает меньше половины текста."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”%@” importerades som text, eftersom den inspelade uppläsningen omfattar mindre än hälften av boken."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "นำเข้า “%@” เป็นข้อความ เพราะเสียงบรรยายที่บันทึกไว้อ่านไม่ถึงครึ่งของหนังสือ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” metin olarak içe aktarıldı, çünkü kayıtlı seslendirmesi kitabın yarısından azını okuyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Книгу «%@» імпортовано як текст, оскільки її записане озвучення охоплює менше половини книги."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” کو متن کے طور پر درآمد کیا گیا، کیونکہ اس کی ریکارڈ شدہ آواز کتاب کا آدھے سے کم حصہ پڑھتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” đã được nhập dưới dạng văn bản, vì bản đọc ghi âm đọc chưa đến một nửa cuốn sách."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”已作为文本导入，因为它的朗读录音只读了不到一半的内容。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」已輸入為文字，因為它的朗讀錄音只讀了不到一半的內容。"
+          }
+        }
+      }
+    },
     "nestedArchiveUnpacking.tooDeep" : {
       "comment" : "Why an archive found inside an archive was not extracted: it lies deeper than TextMouth searches. %lld is the number of levels TextMouth goes into.",
       "extractionState" : "manual",
@@ -829137,6 +829917,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "於 %2$@ 輸入時，由 %1$@ 檔案附加。"
+          }
+        }
+      }
+    },
+    "transcription.cameFrom.narration" : {
+      "comment" : "Sentence saying an audiobook's transcript is the text of the EPUB book it was imported from, which the publisher's recorded narration reads. %@ is a date, such as \"October 30, 2026\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نص الكتاب نفسه، استُورد مع سرده في %@."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বইয়ের নিজস্ব টেক্সট, %@ তারিখে এর পাঠের সঙ্গে আমদানি করা।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Der eigene Text des Buchs, am %@ mit der Lesung importiert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book's own text, imported with its narration on %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El texto del propio libro, importado con su narración el %@."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "متن خود کتاب، که همراه روایت آن در %@ وارد شد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le texte du livre lui-même, importé avec sa narration le %@."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הטקסט של הספר עצמו, שיובא עם ההקראה שלו בתאריך %@."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पुस्तक का अपना टेक्स्ट, जो %@ को उसके नैरेशन के साथ आयात हुआ था।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Teks buku itu sendiri, diimpor bersama narasinya pada %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il testo del libro stesso, importato con la sua narrazione il %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ブック自身のテキストで、%@にナレーションとともに読み込まれました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "책 자체의 텍스트이며, %@에 내레이션과 함께 가져왔습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De eigen tekst van het boek, geïmporteerd met de ingesproken versie op %@."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Własny tekst książki, zaimportowany wraz z nagraniem lektorskim dnia %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O texto do próprio livro, importado com a narração dele em %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Собственный текст книги, импортированный вместе с дикторской записью %@."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bokens egen text, importerad tillsammans med uppläsningen den %@."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ข้อความของหนังสือเอง นำเข้าพร้อมเสียงบรรยายเมื่อ %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitabın kendi metni, %@ tarihinde seslendirmesiyle birlikte içe aktarıldı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Власний текст книги, імпортований разом з озвученням %@."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب کا اپنا متن، جو %@ کو اس کی ریکارڈ شدہ آواز کے ساتھ درآمد ہوا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Văn bản của chính cuốn sách, được nhập cùng bản đọc vào ngày %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "图书自身的文本，已于 %@ 随朗读录音一同导入。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "書籍本身的文字，於 %@ 隨朗讀錄音一起輸入。"
           }
         }
       }
