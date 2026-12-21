@@ -221,6 +221,7 @@ struct StoreBackup: Sendable {
         // record at most once and only when a reserved name occurs.
         lazy var original = StoreFetch.sourceName(in: package, recorded: source ?? StoredBookRecord.sourceName(in: package))
         var found: [PackageFile] = []
+        var loose: [PackageFile] = []
         for case let url as URL in walker {
             let values = try url.resourceValues(forKeys: Set(keys))
             let path = String(url.standardizedFileURL.path.dropFirst(base.count + 1))
@@ -233,13 +234,15 @@ struct StoreBackup: Sendable {
             }
             if values.isRegularFile == true {
                 let named = candidate && PackageFileNames.isSource(PackageFileNames.topLevelName(path), of: bookFile)
-                // A loose predecessor must not go into every subsequent
-                // download as "other". Never delete it during a scan.
-                if candidate, isReplacedSource(path, by: bookFile) { continue }
-                found.append(PackageFile(path: path, url: url, role: role(of: path, source: bookFile), cacheNamedSource: named))
+                let file = PackageFile(path: path, url: url, role: role(of: path, source: bookFile), cacheNamedSource: named)
+                if candidate, isReplacedSource(path, by: bookFile) { loose.append(file) } else { found.append(file) }
             }
         }
-        return found
+        // A loose predecessor must not go into every subsequent
+        // download as "other". Never delete it during a scan. Beside
+        // several book files (DAISY) it can be one of the book's own.
+        let books = Set(found.lazy.filter { $0.role == "content" }.map { PackageFileNames.topLevelName($0.path) })
+        return books.count > 1 ? found + loose : found
     }
 
     /// The names of a package's files that hold a book's words in plain text.

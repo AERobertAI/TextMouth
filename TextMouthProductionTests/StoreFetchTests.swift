@@ -71,37 +71,55 @@ final class StoreFetchTests: XCTestCase {
     /// A device that skipped the book's update backs up new descriptions
     /// with its own source, possibly revised. 0.6.9 calls a kept name "other",
     /// but both 0.6.9 and 0.6.10 call content.md.notes.txt "content".
+    /// They list every other book file of the package too (`others`).
     private func publishFromOlderVersion(
-        _ count: Int, named name: String, in world: World, role: String? = "other", revision: Data? = nil
+        _ count: Int, named name: String, in world: World, role: String? = "other", revision: Data? = nil,
+        beside others: [String: String] = [:]
     ) throws -> String {
         let folder = world.fetch.folder.bookFolder(bookID)
         let original = try Data(contentsOf: folder.appendingPathComponent(world.backup.manifestName))
         var listed = try JSONDecoder().decode(EarlierManifest.self, from: original)
         XCTAssertEqual(listed.formatVersion, 1)
+        /// Uploads `data`, unless its blob is there, and returns its entry.
+        func upload(_ data: Data, as path: String, role: String) throws -> EarlierManifest.File {
+            let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            let blob = SyncNames.blobName(sha256: digest, pathExtension: (path as NSString).pathExtension)
+            do {
+                try world.drive.write(data, to: folder.appendingPathComponent(blob), replacing: false)
+            } catch SyncProblem.exists {}
+            return EarlierManifest.File(path: path, sha256: digest, blob: blob, role: role, size: Int64(data.count))
+        }
         let index = try XCTUnwrap(listed.files.firstIndex { $0.path == name })
         XCTAssertEqual(listed.files[index].role, "content")
         if let role {
             listed.files[index].role = role
-            if let revision {
-                let digest = SHA256.hash(data: revision).map { String(format: "%02x", $0) }.joined()
-                let blob = SyncNames.blobName(sha256: digest, pathExtension: (name as NSString).pathExtension)
-                try world.drive.write(revision, to: folder.appendingPathComponent(blob), replacing: false)
-                listed.files[index] = EarlierManifest.File(path: name, sha256: digest, blob: blob, role: role, size: Int64(revision.count))
-            }
+            if let revision { listed.files[index] = try upload(revision, as: name, role: role) }
         } else {
             listed.files.removeAll { $0.path == name }
         }
-        let change = Data("descriptions \(count)".utf8)
-        let digest = SHA256.hash(data: change).map { String(format: "%02x", $0) }.joined()
-        let blob = SyncNames.blobName(sha256: digest, pathExtension: "json")
-        listed.files.append(EarlierManifest.File(
-            path: TextMouthPaths.pictureDescriptionsFileName, sha256: digest, blob: blob, role: "other", size: Int64(change.count)
-        ))
+        for (path, text) in others { listed.files.append(try upload(Data(text.utf8), as: path, role: "content")) }
+        listed.files.append(try upload(Data("descriptions \(count)".utf8), as: TextMouthPaths.pictureDescriptionsFileName, role: "other"))
+        listed.files.sort { $0.path < $1.path }
         let bytes = try SyncFormats.encode(listed)
         let manifestName = StoreBackup.manifestName(for: bytes)
-        try world.drive.write(change, to: folder.appendingPathComponent(blob), replacing: false)
         try world.drive.write(bytes, to: folder.appendingPathComponent(manifestName), replacing: false)
         return manifestName
+    }
+
+    /// Saves the record of a book whose row names `file`.
+    private func saveRecord(naming file: URL) throws {
+        let package = file.deletingLastPathComponent()
+        try Book(id: bookID, title: "Notes", format: .txt, filePath: file.path,
+                 md5Hash: "notes", tmbDirectoryName: package.lastPathComponent).makeBookInfo().saveRecord(to: package)
+    }
+
+    /// A placeholder made from a row alone: its pointer names the version
+    /// `manifest` and lists no file yet.
+    private func makeBarePlaceholder(_ world: World, for manifest: String) throws {
+        try StoreFetch.write(StorePointer(
+            formatVersion: SyncFormats.currentVersion, storeID: world.fetch.storeID, bookID: bookID,
+            manifest: manifest, uploaded: manifest, files: []
+        ), in: world.placeholder)
     }
 
     /// 0.6.10 advances the pointer to another device's manifest but
@@ -607,6 +625,57 @@ final class StoreFetchTests: XCTestCase {
             XCTAssertEqual(repair.manifest.contentPath, file.lastPathComponent)
             XCTAssertFalse(repair.manifest.files.contains { $0.path == name || $0.path == keptName })
             try backup.markUploaded(package: package, bookID: bookID, result: repair)
+        }
+    }
+
+    /// A device on 0.6.10 that took a replacement leaves the former file
+    /// in its package and lists it beside the new one. Its name sorts
+    /// first, but an updated device must open the replacement, whether it
+    /// held the earlier edition or nothing (B141).
+    func testAnEarlierEditionListedBesideItsReplacementIsNotTheBook() async throws {
+        let name = "content.md.notes.txt", newName = "notes.txt", revised = "The second edition."
+        let world = try makeWorld(named: name)
+        let sent = try publishFromOlderVersion(1, named: name, in: world, role: "content", beside: [newName: revised])
+        try saveRecord(naming: world.original.appendingPathComponent(name))
+        let update = try await world.fetch.update(package: world.original, to: sent, takesDerivedText: false)
+        XCTAssertEqual(update.contentPath, newName)
+        XCTAssertTrue(update.changedContent)
+        try saveRecord(naming: world.original.appendingPathComponent(newName))
+        try makeBarePlaceholder(world, for: sent)
+        let fetched = try await world.fetch.fetch(package: world.placeholder)
+        XCTAssertEqual(fetched, newName)
+
+        // The next version from that device lists both files again.
+        let next = try publishFromOlderVersion(2, named: name, in: world, role: "content", beside: [newName: revised])
+        for package in [world.original, world.placeholder] {
+            let again = try await world.fetch.update(package: package, to: next, takesDerivedText: false)
+            XCTAssertFalse(again.changedContent)
+            XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(newName)), Data(revised.utf8))
+            let names = try FileManager.default.contentsOfDirectory(atPath: package.path)
+            XCTAssertFalse(names.contains(name), "\(names)")
+            XCTAssertFalse(names.contains(where: PackageFileNames.isKeptDownload), "\(names)")
+            XCTAssertFalse(StoreFetch.isMissingFiles(package))
+        }
+    }
+
+    /// Beside several book files such a name is no earlier edition: a
+    /// DAISY book keeps every file it came with, from an older
+    /// TextMouth and from this one (B141).
+    func testAFileOfABookOfManyFilesIsNotTakenForAnEarlierEdition() async throws {
+        let name = "content.md.notes.html", files = ["chapter.html": "One", name: "Two"]
+        let world = try makeWorld(named: "ncc.html")
+        for (path, text) in files { try Data(text.utf8).write(to: world.original.appendingPathComponent(path)) }
+        let backup = StoreBackup(folder: world.fetch.folder, storeID: world.fetch.storeID, staging: world.fetch.staging)
+        let ours = try backup.back(up: world.original, bookID: bookID, source: "ncc.html").manifestName
+        let theirs = try publishFromOlderVersion(1, named: "ncc.html", in: world, role: "content", beside: files)
+        for sent in [ours, theirs] {
+            try makeBarePlaceholder(world, for: sent)
+            try await world.fetch.fetch(package: world.placeholder)
+            for (path, text) in files {
+                let file = world.placeholder.appendingPathComponent(path)
+                XCTAssertEqual(try Data(contentsOf: file), Data(text.utf8), path)
+                try FileManager.default.removeItem(at: file)
+            }
         }
     }
 

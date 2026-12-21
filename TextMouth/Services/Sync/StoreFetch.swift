@@ -426,7 +426,13 @@ struct StoreFetch: Sendable {
         lazy var known = Dictionary(pointer.files.map { ($0.path, $0) },
                                     uniquingKeysWith: { first, _ in first })
         let listed = manifest.files
-        lazy var sources = listed.filter { $0.role == "content" && !PackageFileNames.isKindlePageFile($0.path) }
+        // The names of the book's own files, a folder's just once.
+        lazy var sources = Set(listed.lazy.filter { file in
+            file.role == "content" && !PackageFileNames.isKindlePageFile(file.path) && !Self.isNamedAsKeptHere(file.path)
+        }.map { PackageFileNames.topLevelName($0.path) })
+        // An older TextMouth that took a replacement leaves the former
+        // file in its package, and goes on listing it beside the new one.
+        lazy var listsReplacement = sources.count == 2 && sources.contains(where: StoreBackup.isOrdinarySource)
         // A checked replacement can be away, or the row can still have
         // its placeholder name after a stop. The pointer then tells us
         // which ordinary name the last backup had to put back.
@@ -444,25 +450,26 @@ struct StoreFetch: Sendable {
         }()
         var conflicts: [StoreManifest.File] = []
         manifest.files = try manifest.files.compactMap { file in
-            if file.role == "content", StoreBackup.couldBeCacheNamedSource(file.path), hasReplacement,
-               StoreBackup.isReplacedSource(file.path, by: source) {
-                // Save the peer's version without giving the book two
-                // sources or pointing its row away from the replacement.
-                conflicts.append(file)
-                return nil
-            }
-            // The same race can end after our upload. An old writer
-            // lists just the former name, so dropping the ordinary one
-            // as a deletion would leave no book. Keep its checked entry
-            // even after Remove Download, and restore it on the next backup.
-            if file.role == "content", StoreBackup.couldBeCacheNamedSource(file.path),
-               sources.count == 1, let prior = replacement, StoreBackup.isReplacedSource(file.path, by: prior.path) {
-                if prior.sha256 != file.sha256 { conflicts.append(file) }
-                return try Self.recoveredSource(prior)
-            }
-            if file.role == "content", file.cacheSourceMark == nil, StoreBackup.couldBeCacheNamedSource(file.path),
-               let prior = known[file.path],
-               prior.isCacheNamedSource || PackageFileNames.isSource(PackageFileNames.topLevelName(file.path), of: source) {
+            if file.role == "content", StoreBackup.couldBeCacheNamedSource(file.path) {
+                let isUnmarked = file.cacheSourceMark == nil
+                // Neither the book to open nor a second copy of it.
+                if isUnmarked, listsReplacement { return nil }
+                if hasReplacement, StoreBackup.isReplacedSource(file.path, by: source) {
+                    // Save the peer's version without giving the book two
+                    // sources or pointing its row away from the replacement.
+                    conflicts.append(file)
+                    return nil
+                }
+                // The same race can end after our upload. An old writer
+                // lists just the former name, so dropping the ordinary one
+                // as a deletion would leave no book. Keep its checked entry
+                // even after Remove Download, and restore it on the next backup.
+                if sources.count == 1, let prior = replacement, StoreBackup.isReplacedSource(file.path, by: prior.path) {
+                    if prior.sha256 != file.sha256 { conflicts.append(file) }
+                    return try Self.recoveredSource(prior)
+                }
+                guard isUnmarked, let prior = known[file.path],
+                      prior.isCacheNamedSource || PackageFileNames.isSource(PackageFileNames.topLevelName(file.path), of: source) else { return file }
                 // A checked pointer wins over an older writer. A pointer
                 // from that writer is itself suspect: take the manifest
                 // and preserve any differing local file on installation.
