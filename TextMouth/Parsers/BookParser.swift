@@ -105,6 +105,9 @@ package enum BookParser {
         case .kfx:
             // A DRM-free Kindle KFX book, read by TextMouth's own reader (FMT52).
             return try KFXParser.parse(url: url)
+        case .fictionBook:
+            // A FictionBook, read by TextMouth's own reader (FMT26).
+            return try FictionBookParser.parse(url: url)
         case .spreadsheet:
             // An Excel workbook or an OpenDocument spreadsheet, read by
             // TextMouth's own readers (FMT35, FMT36).

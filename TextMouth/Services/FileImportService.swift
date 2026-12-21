@@ -267,7 +267,7 @@ struct ImportedFileMetadata {
         switch format {
         case .epub, .docx, .rtf, .rtfd, .doc, .odt, .wordml, .braille, .pdf, .daisy, .audio, .mobi, .kfx, .comic,
              .spreadsheet: return true
-        case .slides, .webVTT, .subRip: return true
+        case .slides, .webVTT, .subRip, .fictionBook: return true
         case .txt, .markdown, .html, .webarchive, .ssml, .picture, .csv: return false
         // A Pages, Keynote, or Numbers document names no title or author
         // that this reader reads.
@@ -415,6 +415,15 @@ struct ImportedFileMetadata {
             // import's own reading of the text fails with its sentence.
             if let named = try ImportCancellation.attempt({ try KFXParser.readMetadata(url: url) }) {
                 adopt(title: named.title, author: named.author)
+            }
+        case .fictionBook:
+            // Title, author, language, publisher, year, and ISBN from the
+            // book's description (FMT26), kept as an EPUB's are. A damaged
+            // file keeps the defaults, and the import's own reading of the
+            // text fails with its sentence.
+            if let named = try ImportCancellation.attempt({ try FictionBookParser.readMetadata(url: url) }) {
+                adopt(title: named.title, author: named.author)
+                metadata.epub = named
             }
         case .spreadsheet:
             // Title and author from the workbook's properties (FMT35, FMT36).
@@ -3573,6 +3582,9 @@ enum FileImportService {
         types.append(UTType(importedAs: "com.textmouth.apnx", conformingTo: .data))
         // Kindle KFX books (FMT52): .kfx, .kfx-zip, .azw8, and .kpf, the same.
         types.append(UTType(importedAs: "com.textmouth.kfx", conformingTo: .data))
+        // FictionBooks (FMT26): .fb2, an XML file for which macOS declares no
+        // type; the app imports one in Info.plist.
+        types += importedXMLTypes("com.textmouth.fb2", for: "fb2")
         // Braille files (FMT20): BRF and BRL, which macOS declares no type
         // for, and PEF, which macOS takes for a Pentax raw photo by its
         // extension; the import tells them apart by their contents.

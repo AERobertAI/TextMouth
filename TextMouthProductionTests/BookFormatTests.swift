@@ -32,6 +32,7 @@ final class BookFormatTests: XCTestCase {
         XCTAssertEqual(BookFormat.format(forExtension: "dotx"), .docx)
         XCTAssertEqual(BookFormat.format(forExtension: "ott"), .odt)
         XCTAssertEqual(BookFormat.format(forExtension: "fodt"), .odt)
+        XCTAssertEqual(BookFormat.format(forExtension: "fb2"), .fictionBook)
         XCTAssertNil(BookFormat.format(forExtension: ""))
         XCTAssertNil(BookFormat.format(forExtension: "xyz"))
         XCTAssertEqual(BookFormat.detect(from: URL(fileURLWithPath: "/Users/reader/Memo.rtf")), BookFormat.format(forExtension: "rtf"))
@@ -44,6 +45,7 @@ final class BookFormatTests: XCTestCase {
     func testWhichFormatsStopAtCancelWhileTheirTextIsRead() {
         for format: BookFormat in [
             .rtf, .rtfd, .doc, .odt, .wordml, .docx, .braille, .daisy, .slides, .spreadsheet, .csv, .mobi, .kfx, .picture, .comic,
+            .fictionBook,
         ] {
             XCTAssertTrue(format.stopsAtCancelWhileReadingText, "\(format)")
         }

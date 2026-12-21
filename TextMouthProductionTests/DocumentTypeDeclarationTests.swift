@@ -52,6 +52,8 @@ final class DocumentTypeDeclarationTests: XCTestCase {
         Declaration(name: "Kindle Book (MOBI)", extensions: ["mobi", "prc", "azw", "azw3"], contentTypes: ["com.textmouth.mobi"]),
         // Kindle KFX books (FMT52); a .kpf is listed so it can be refused with its own sentence.
         Declaration(name: "Kindle Book (KFX)", extensions: ["kfx", "kfx-zip", "azw8", "kpf"], contentTypes: ["com.textmouth.kfx"]),
+        // FictionBooks (FMT26), for which macOS declares no type, so the app imports one.
+        Declaration(name: "FictionBook", extensions: ["fb2"], contentTypes: ["com.textmouth.fb2"]),
         // Pictures of pages read by text recognition, and comic book archives (FMT34): a Viewer at rank
         // Alternate puts TextMouth in Open With without ever making it the default app for a picture.
         Declaration(
