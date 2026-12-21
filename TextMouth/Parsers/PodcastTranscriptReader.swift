@@ -104,11 +104,17 @@ package enum PodcastTranscriptReader {
             voice = speaker?.isEmpty == false ? speaker : nil
         }
 
-        /// Whether the segment is a single word, as a feed that times every
-        /// word gives: text with no space in it. Its body is finished, so a
-        /// space is the only white space it can hold.
-        var isWord: Bool {
+        /// Whether the text is one run without a space, which is a single
+        /// word in most scripts. The body is finished, so a space is the only
+        /// white space it can hold.
+        var isOneRun: Bool {
             !body.contains(" ")
+        }
+
+        /// Whether the text holds a letter of a script that puts no spaces
+        /// between its words, where one run may be a phrase.
+        var isUnspaced: Bool {
+            body.unicodeScalars.contains { WordScript.script(ofLetter: $0) != nil }
         }
 
         /// The segment as a cue of its own, whose words are not timed.
@@ -119,6 +125,23 @@ package enum PodcastTranscriptReader {
 
     // MARK: - Words Into Sentences
 
+    /// Whether the segments in Chinese, Japanese, Thai, and the other scripts
+    /// that put no spaces between words are words, as a feed that times every
+    /// word gives them, and not phrases. No space tells the two apart there,
+    /// so the file is judged as a whole: by whether its segments count fewer
+    /// than two words each on average. In made-up prose of these scripts the
+    /// dictionaries' words count 1.0 to 1.4, and the phrases between two marks
+    /// 7.8 to 11.5 (measured on December 21, 2026).
+    private static func timesUnspacedWords(_ segments: [Segment]) -> Bool {
+        var count = 0
+        var words = 0
+        for segment in segments where segment.isUnspaced {
+            count += 1
+            words += Chapter.wordCount(of: segment.body)
+        }
+        return words < 2 * count
+    }
+
     /// The cues `segments`, in the order they begin, make: each run of one
     /// speaker's words gathered into a sentence (`Sentence.takes(_:)` says
     /// how long a run may be), and each segment of several words a cue of
@@ -128,6 +151,7 @@ package enum PodcastTranscriptReader {
     private static func gatherCues(from segments: [Segment], maximumCues: Int) throws -> [TimedTextCue] {
         var cues: [TimedTextCue] = []
         var sentence: Sentence?
+        let timesUnspacedWords = timesUnspacedWords(segments)
 
         /// Adds `cue` to the cues, refusing the file when they would pass
         /// `maximumCues`.
@@ -139,8 +163,9 @@ package enum PodcastTranscriptReader {
         }
 
         for segment in segments {
+            let isWord = segment.isOneRun && (timesUnspacedWords || !segment.isUnspaced)
             // A word the sentence being gathered takes joins it.
-            if segment.isWord, sentence?.takes(segment) == true {
+            if isWord, sentence?.takes(segment) == true {
                 sentence?.add(segment)
                 continue
             }
@@ -149,7 +174,7 @@ package enum PodcastTranscriptReader {
             if let finished = sentence {
                 try add(finished.cue)
             }
-            if segment.isWord {
+            if isWord {
                 sentence = Sentence(startingWith: segment)
             } else {
                 sentence = nil
@@ -163,8 +188,9 @@ package enum PodcastTranscriptReader {
     }
 
     /// One speaker's words, in order, being gathered into a sentence: a cue
-    /// whose text is the words joined by single spaces, and whose `words`
-    /// keep each word's place in that text and its own time.
+    /// whose text is the words joined as their script joins them
+    /// (`gap(before:)`), and whose `words` keep each word's place in that text
+    /// and its own time.
     ///
     /// Its words always satisfy `Transcript.validationFailure()`: they come
     /// in the order they begin, the sentence begins where its first word
@@ -178,7 +204,7 @@ package enum PodcastTranscriptReader {
         /// The latest end among the words, in milliseconds: a word may end
         /// after the one following it begins.
         private var end: Int
-        /// The words joined by single spaces.
+        /// The words joined.
         private var text = ""
         /// `text`'s length in UTF-16 units, kept as words are added, so a
         /// word's offset is known without counting the text again.
@@ -187,8 +213,7 @@ package enum PodcastTranscriptReader {
         private var words: [TranscriptWord] = []
         /// When the word added last ends, in milliseconds.
         private var lastWordEnd: Int
-        /// Whether the word added last ends a sentence
-        /// (`endsSentence`).
+        /// Whether the words so far end a sentence (`endsSentence`).
         private var isEnded = false
         /// Whether any word added was itself cut short
         /// (`TimedTextCue.isCutShort`).
@@ -213,20 +238,37 @@ package enum PodcastTranscriptReader {
         /// `TimedTextLimits.maximumCueCharacters` begins the next sentence
         /// instead: words as long as the limit allows are no words at all,
         /// and sixty of them must not make a cue of sixty times the limit.
+        ///
+        /// A sentence that has ended still takes the quotation mark or bracket
+        /// that closes it (」), which some feeds time by itself. With a space
+        /// before it, the mark may as well open the next sentence, and does.
         func takes(_ word: Segment) -> Bool {
-            !isEnded
+            let gap = gap(before: word)
+            return (!isEnded || (gap.isEmpty && word.body.allSatisfy(\.isClosingMark)))
                 && words.count < PodcastTranscriptReader.maximumWordsPerSentence
-                && textLength + 1 + word.body.utf16.count <= TimedTextLimits.maximumCueCharacters
+                && textLength + gap.utf16.count + word.body.utf16.count <= TimedTextLimits.maximumCueCharacters
                 && word.voice == voice
                 && word.start - lastWordEnd < PodcastTranscriptReader.wordGapMilliseconds
         }
 
-        /// Adds `word` at the end of the sentence, after a space.
-        mutating func add(_ word: Segment) {
-            if !words.isEmpty {
-                text += " "
-                textLength += 1
+        /// What goes between the words so far and `word`: a space, or nothing
+        /// beside a script that puts none between its words, where a number or
+        /// a mark has none either (第5章). A name in another script keeps its
+        /// space there, as in a caption book (我用 iPhone).
+        private func gap(before word: Segment) -> String {
+            guard let last = text.last?.unicodeScalars.first, let first = word.body.unicodeScalars.first else {
+                return ""
             }
+            let (lastIsTheirs, firstIsTheirs) = (WordScript.holds(last), WordScript.holds(first))
+            let isBesideAName = lastIsTheirs != firstIsTheirs && last.properties.isAlphabetic && first.properties.isAlphabetic
+            return (lastIsTheirs || firstIsTheirs) && !isBesideAName ? "" : " "
+        }
+
+        /// Adds `word` at the end of the sentence.
+        mutating func add(_ word: Segment) {
+            let gap = gap(before: word)
+            text += gap
+            textLength += gap.utf16.count
             let length = word.body.utf16.count
             words.append(TranscriptWord(
                 characterOffset: textLength,
@@ -239,7 +281,7 @@ package enum PodcastTranscriptReader {
             textLength += length
             end = max(end, word.end)
             lastWordEnd = word.end
-            isEnded = word.body.endsSentence
+            isEnded = text.endsSentence
             isCutShort = isCutShort || word.isCutShort
         }
 
