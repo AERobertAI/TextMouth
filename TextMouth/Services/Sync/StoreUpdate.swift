@@ -174,12 +174,24 @@ extension StoreFetch {
     /// pointer hands nothing on. A failed write must stop the replacement or the new copy would go untracked.
     static func carryPointer(_ pointer: StorePointer?, to new: URL) throws {
         guard var carried = pointer else { return }
-        // A partly downloaded book can have tracks here too. If the new
-        // copy contains just those tracks, dropping only the missing ones
-        // could make it look unchanged at the same sizes and dates. Let
-        // the first backup hash all the new copy's own files (FU76).
         let partial = carried.files.contains { !$0.onThisDevice }
-        carried.files.removeAll { !$0.onThisDevice || (partial && $0.role == "content") }
+        carried.files = carried.files.compactMap { file in
+            guard partial, file.role == "content" else { return file.onThisDevice ? file : nil }
+            // A source with a reserved name goes (B135): once a version
+            // left it out, its entry would be kept as a kept copy's.
+            guard file.reservedContent != true else { return nil }
+            // After Remove Download, or a stopped fetch, the new copy stands
+            // in for the book's own files. Each keeps its entry, marked here
+            // at no time (0), so the first backup hashes all of the new
+            // copy's own files, even one whose name, size and date were here.
+            // Without the entry, another device's version taken before that
+            // backup would mark the old file away again, and the library row
+            // would name it as the book's file once more (FU76).
+            var entry = file
+            entry.onThisDevice = true
+            entry.modified = 0
+            return entry
+        }
         if !carried.files.contains(where: { $0.path == TextMouthPaths.bookInfoFileName }) {
             carried.files.append(StorePointer.File(path: TextMouthPaths.bookInfoFileName, sha256: "", size: 0, modified: 0, onThisDevice: true))
         }
