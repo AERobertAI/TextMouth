@@ -237,7 +237,7 @@ def measured_lines(out, limit_minutes):
         result = app_size.measure_app(app, link_map=link_map if link_map.is_file() else None)
     except (OSError, ValueError) as error:
         return [merge_ios_shards.size_not_measured(f"measuring the built Mac app failed: {error}")]
-    lines = app_size.summary_lines(result, label=LABEL)
+    lines = app_size.summary_lines(result, label=LABEL, profile=app_size.size_settings.FULL)
     # The architectures come first among the details: a universal build doubles the app, and its link map shows one half.
     lines.insert(1, architectures_line(ROOT / EXECUTABLE, app_size))
     if not link_map.is_file():

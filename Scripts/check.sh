@@ -211,6 +211,7 @@ simulate_resolved="" # file a dry run treats as the resolution's Package.resolve
 step_number=0        # number of the step in progress, for failure reports
 step_title=""        # title of the step in progress
 step_started=0       # value of $SECONDS when the step in progress began
+size_profile=""      # size settings' profile (light or full), from Scripts/size_settings.py --which
 
 # say <text>: prints one line of the gate's report.
 say() {
@@ -517,8 +518,9 @@ app_size() {
 # cannot be measured, or is larger than APP_SIZE_LIMIT_MB megabytes.
 require_app_within_size_limit() {
   local bytes warning=$(( APP_SIZE_WARNING_MB * 1000000 )) limit=$(( APP_SIZE_LIMIT_MB * 1000000 ))
+  local app_label="$RELEASE_APP ($size_profile build)"
   if (( dry_run )); then
-    detail "would require $RELEASE_APP to be no larger than $APP_SIZE_LIMIT_MB MB, and warn above $APP_SIZE_WARNING_MB MB"
+    detail "would require $app_label to be no larger than $APP_SIZE_LIMIT_MB MB, and warn above $APP_SIZE_WARNING_MB MB"
     return 0
   fi
   [[ -d $RELEASE_APP ]] ||
@@ -528,13 +530,13 @@ require_app_within_size_limit() {
   fi
   if (( bytes > limit )); then
     detail "the limits are APP_SIZE_WARNING_MB and APP_SIZE_LIMIT_MB in Scripts/check.sh; find what grew before raising them"
-    fail "step $step_number of $STEP_COUNT ($step_title): $RELEASE_APP is $(describe_size "$bytes"), more than the $APP_SIZE_LIMIT_MB MB strict limit"
+    fail "step $step_number of $STEP_COUNT ($step_title): $app_label is $(describe_size "$bytes"), more than the $APP_SIZE_LIMIT_MB MB strict limit"
   fi
   if (( bytes > warning )); then
-    detail "WARNING: $RELEASE_APP is $(describe_size "$bytes"), more than the $APP_SIZE_WARNING_MB MB limit; the gate fails above $APP_SIZE_LIMIT_MB MB"
+    detail "WARNING: $app_label is $(describe_size "$bytes"), more than the $APP_SIZE_WARNING_MB MB limit; the gate fails above $APP_SIZE_LIMIT_MB MB"
     return 0
   fi
-  detail "$RELEASE_APP is $(describe_size "$bytes"), within the $APP_SIZE_WARNING_MB MB limit"
+  detail "$app_label is $(describe_size "$bytes"), within the $APP_SIZE_WARNING_MB MB limit"
 }
 
 # require_app_free_of_mac_paths: fails the gate when a file of the Release app
@@ -670,24 +672,24 @@ require_braille_pack() {
 # directly, not through run_locked.py: this gate's caller already holds the
 # heavy-work lock, which a second wait for it would never get.
 require_ios_app_within_size_limit() {
-  local status=0 headlines app_line
+  local status=0 headlines app_line ios_label="the iPhone app ($size_profile build)"
   run_step ios-size python3 -I -B "$IOS_SIZE_TOOL" build --summary --check || status=$?
   if (( dry_run )); then
     if (( status != 0 )); then
       step_failed ios-size "$status"
     fi
-    detail "would require the iPhone app to be no larger than $APP_SIZE_LIMIT_MB MB, and warn above $APP_SIZE_WARNING_MB MB"
+    detail "would require $ios_label to be no larger than $APP_SIZE_LIMIT_MB MB, and warn above $APP_SIZE_WARNING_MB MB"
     return 0
   fi
   # The headline lines of the tool's summary: the app, the IPA, the download.
   headlines=$(sed -n -E 's/^Size: //p' "$LOG_DIR/ios-size.log")
   # The app's own headline: the IPA and download lines follow it, and only the app is held to the limits.
-  app_line=$(grep -m 1 -E '^iPhone app: ' <<<"$headlines")
+  app_line=$(grep -m 1 -E '^iPhone app( \((light|full) build\))?: ' <<<"$headlines")
   # Exit status 3 says the app is over the strict limit; so does its headline, a second guard.
   if (( status == 3 )) || grep -q -F -e "over the strict" <<<"$app_line"; then
     detail_lines "" "$headlines"
     detail "the limits are APP_SIZE_WARNING_MB and APP_SIZE_LIMIT_MB in Scripts/check.sh; the biggest files and libraries are in $LOG_DIR/ios-size.log"
-    fail "step $step_number of $STEP_COUNT ($step_title): the iPhone app is more than the $APP_SIZE_LIMIT_MB MB strict limit"
+    fail "step $step_number of $STEP_COUNT ($step_title): $ios_label is more than the $APP_SIZE_LIMIT_MB MB strict limit"
   elif (( status != 0 )); then
     # Name the iPhone in the verdict: a failed Mac build ends the same line.
     step_title="$step_title, the iPhone app's device build"
@@ -697,7 +699,7 @@ require_ios_app_within_size_limit() {
     fail "step $step_number of $STEP_COUNT ($step_title): $LOG_DIR/ios-size.log has no size lines, so the iPhone app's size is unknown"
   fi
   if grep -q -F -e "over the $APP_SIZE_WARNING_MB MB limit" <<<"$app_line"; then
-    detail "WARNING: the iPhone app is more than the $APP_SIZE_WARNING_MB MB limit; the gate fails above $APP_SIZE_LIMIT_MB MB"
+    detail "WARNING: $ios_label is more than the $APP_SIZE_WARNING_MB MB limit; the gate fails above $APP_SIZE_LIMIT_MB MB"
   fi
   detail_lines "" "$headlines"
 }
@@ -907,7 +909,9 @@ main() {
   run_step build make build SIGN_APP=: || step_failed build $?
   # The sizes below are the profile's: a Mac's development build is light (no
   # link-time optimization), so it is larger than the app make install ships.
-  detail "the size settings' profile: $(python3 -I -B Scripts/size_settings.py --which) (full on GitHub Actions and for make install and make release; light for a Mac's other builds)"
+  size_profile=$(python3 -I -B Scripts/size_settings.py --which) ||
+    fail "step $step_number of $STEP_COUNT ($step_title): Scripts/size_settings.py could not say which profile the build used"
+  detail "the size settings' profile: $size_profile (full on GitHub Actions and for make install and make release; light for a Mac's other builds)"
   require_no_swift_warnings "$RELEASE_BUILD_LOG"
   require_app_within_size_limit
   require_app_free_of_mac_paths

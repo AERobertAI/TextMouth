@@ -666,14 +666,16 @@ class SizeTests(unittest.TestCase):
         return (out / "ios-summary.txt").read_text(), out, root / "build" / "remote-DerivedData-ios" / "device"
 
     def test_a_request_for_the_size_adds_the_measurement_after_the_simulator_builds_lines(self):
-        summary, out, _ = self.run_main('{"ios_size": true}')
-        lines = summary.splitlines()
-        self.assertEqual(lines[0], "iOS build: PASSED")
-        sizes = [line for line in lines if line.startswith(("Size: ", "Size detail: "))]
-        self.assertTrue(sizes[0].startswith("Size: iPhone app: 0.0 MB (5,504 bytes) in 2 files, within the 30 MB limit."), sizes)
-        self.assertTrue(sizes[1].startswith("Size: iPhone app IPA: "), sizes)
-        self.assertTrue(sizes[2].startswith("Size: iPhone app App Store download, estimated"), sizes)
-        self.assertIn("device build for the app's size", (out / "ios.log").read_text())
+        for on_runner, profile in (("true", "full"), ("false", "light")):
+            with self.subTest(GITHUB_ACTIONS=on_runner), mock.patch.dict(ios.os.environ, {"GITHUB_ACTIONS": on_runner}):
+                summary, out, _ = self.run_main('{"ios_size": true}')
+            lines = summary.splitlines()
+            self.assertEqual(lines[0], "iOS build: PASSED")
+            sizes = [line for line in lines if line.startswith(("Size: ", "Size detail: "))]
+            self.assertTrue(sizes[0].startswith(f"Size: iPhone app ({profile} build): 0.0 MB (5,504 bytes) in 2 files, within the 30 MB limit."), sizes)
+            self.assertTrue(sizes[1].startswith(f"Size: iPhone app ({profile} build) IPA: "), sizes)
+            self.assertTrue(sizes[2].startswith(f"Size: iPhone app ({profile} build) App Store download, estimated"), sizes)
+            self.assertIn("device build for the app's size", (out / "ios.log").read_text())
 
     def test_the_lines_are_the_ones_the_trains_and_the_joins_read_back(self):
         summary, _, _ = self.run_main('{"ios_size": true}')
@@ -759,7 +761,8 @@ class SizeTests(unittest.TestCase):
         with mock.patch.object(ios.runner_module_cache, "prepare", lambda derived: seen.append(Path(derived).name)):
             summary, _, _ = self.run_main('{"ios_size": true}', script)
         self.assertEqual(seen[-1], "device", "the stamp is checked in the device build's own folder, before it")
-        self.assertIn("Size: iPhone app: 0.0 MB (5,504 bytes)", summary)
+        expected = f"Size: iPhone app ({ios.load_app_size().size_settings.resolved()} build): 0.0 MB (5,504 bytes)"
+        self.assertIn(expected, summary)
         self.assertNotIn("not measured", summary)
 
     def test_a_device_build_that_fails_for_any_other_reason_also_runs_once_more(self):
@@ -772,7 +775,8 @@ class SizeTests(unittest.TestCase):
                   "    print('fatal error: module file x.pcm not found: module file not found')\n"
                   "    sys.exit(65)\n") + FAKE_DEVICE_BUILD
         summary, _, _ = self.run_main('{"ios_size": true}', script)
-        self.assertIn("Size: iPhone app: 0.0 MB (5,504 bytes)", summary)
+        expected = f"Size: iPhone app ({ios.load_app_size().size_settings.resolved()} build): 0.0 MB (5,504 bytes)"
+        self.assertIn(expected, summary)
         self.assertIn("the first try failed, so the module caches were emptied and it ran once more", summary)
 
     def test_the_second_try_of_a_device_build_starts_from_an_empty_folder_on_a_runner_only(self):
@@ -824,7 +828,8 @@ class SizeTests(unittest.TestCase):
             "os.makedirs(maps)\n"
             f"open(os.path.join(maps, 'TextMouth-LinkMap-normal-arm64.txt'), 'w').write({DEVICE_LINK_MAP!r})\n")
         summary, out, device = self.run_main('{"ios_size": true}', script)
-        self.assertIn("Size: iPhone app: ", summary, "measured as before")
+        expected = f"Size: iPhone app ({ios.load_app_size().size_settings.resolved()} build): "
+        self.assertIn(expected, summary, "measured as before")
         kept = out / ios.FILES_FOLDER
         self.assertEqual(sorted(path.name for path in kept.iterdir()),
                          ["TextMouth", "TextMouth-LinkMap-normal-arm64.txt", "ios-size.log"])
@@ -971,7 +976,8 @@ class SplitSizeTests(unittest.TestCase):
         self.assertEqual(simulator_runs, 0, "no Simulator build in the size job")
         self.assertNotIn("ios-summary.txt", files, "the verdict of the iPhone build is the iPhone jobs' alone")
         lines = files[ios.SIZE_SUMMARY_FILE].splitlines()
-        self.assertTrue(lines[0].startswith("Size: iPhone app: 0.0 MB (5,504 bytes) in 2 files, within the 30 MB limit."), lines)
+        expected = f"Size: iPhone app ({ios.load_app_size().size_settings.resolved()} build): 0.0 MB (5,504 bytes) in 2 files, within the 30 MB limit."
+        self.assertTrue(lines[0].startswith(expected), lines)
         self.assertTrue(all(line.startswith(("Size: ", "Size detail: ")) for line in lines), "nothing but size lines")
         self.assertIn("device build for the app's size", files["ios.log"])
         self.assertTrue(device.is_dir())
