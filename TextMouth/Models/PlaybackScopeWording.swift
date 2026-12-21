@@ -14,6 +14,7 @@ enum PlaybackScopeWording {
     /// `change`, the new voice, speed, or pitch as the reader says it, with
     /// where it was changed: "1.5 times speed, for this feed". No layer is
     /// the book itself, which keeps its own while a place around it has some.
+    /// On the iPhone it is also the value of the reader's Speed.
     static func said(_ change: String, for layer: PlaybackLayer?) -> String {
         switch layer?.place {
         case nil:

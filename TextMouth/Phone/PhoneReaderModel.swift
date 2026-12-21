@@ -252,7 +252,9 @@ final class PhoneReaderModel {
             goToTime: reader.goToTimeStartingText,
             textShownAs: reader.settingsViewModel.bookContentMode.shown(forAudiobook: reader.isAudioBook),
             readingListPlace: reader.readingListPlace,
-            hasReadOnlyBookInfo: PhoneBookInfoKind(of: reader.book) == .readOnly
+            hasReadOnlyBookInfo: PhoneBookInfoKind(of: reader.book) == .readOnly,
+            liesInAPlace: !reader.playbackLayers.isEmpty,
+            playbackOwner: reader.playbackOwner
         )
     }
 
@@ -437,7 +439,8 @@ final class PhoneReaderModel {
 
     /// Adjusts the screen's book's speed by the Mac's step: 25 words per
     /// minute, or 0.1 times for an audiobook. VoiceOver reads the new value
-    /// alone: the shared "225 words per minute" isn't also posted.
+    /// alone, which says whose speed it changed where that isn't plain (FR23):
+    /// the shared "225 words per minute" isn't also posted.
     func adjustSpeed(up: Bool) {
         guard let reader, !reader.isLoading else { return }
         _ = collect {

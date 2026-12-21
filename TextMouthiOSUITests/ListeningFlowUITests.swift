@@ -158,8 +158,9 @@ final class ListeningFlowUITests: TextMouthUITestCase {
         app.buttons["Done"].tap()
         XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Done never closed the sheet")
 
-        // The book follows the list, and says so where its voice is chosen.
+        // The book follows the list, and says so at Speed and where its voice is chosen.
         tap(row, until: app.navigationBars["Reading List: \(Self.bookTitle)"], in: app, what: "the book's row at the Reading List")
+        try assertSpeedIs("for the Reading List", in: app)
         _ = try openReaderSheet("Voice", titled: "Voice & Speed", waitingFor: "Close", in: app)
         XCTAssertTrue(
             app.staticTexts["Changes here are for the Reading List"].appears(within: Self.patience),
@@ -175,6 +176,7 @@ final class ListeningFlowUITests: TextMouthUITestCase {
             app.navigationBars["Voice & Speed for This Book"].waitForNonExistence(timeout: Self.patience),
             "Close never closed the sheet"
         )
+        try assertSpeedIs("for this book only", in: app)
 
         // The list counts it, and gives it back after one question.
         tap(app.navigationBars.buttons.element(boundBy: 0), until: options, in: app, what: "Back")
@@ -336,6 +338,13 @@ final class ListeningFlowUITests: TextMouthUITestCase {
             let value = slider.value as? String ?? ""
             XCTAssertTrue(value.hasSuffix(", the global setting"), "\(slider.label) says \"\(value)\"")
         }
+    }
+
+    /// Checks that the reader's Speed ends its value with `owner`, whose
+    /// speed a step changes: "200 words per minute, for the Reading List".
+    private func assertSpeedIs(_ owner: String, in app: XCUIApplication) throws {
+        let value = try elementsInOrder(of: app).first { $0.label == "Speed" }?.value ?? ""
+        XCTAssertTrue(value.hasSuffix(", \(owner)"), "Speed says \"\(value)\"")
     }
 
     /// Shows the Reading List from a Library screen: Library view, then its
