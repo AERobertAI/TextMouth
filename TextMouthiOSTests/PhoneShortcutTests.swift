@@ -111,6 +111,53 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertEqual(builds, 1)
     }
 
+    /// Building the first screen must not read either focus value. Once
+    /// typing starts, even a miss must notice a later move to another row.
+    func testTitleTypingObservesFocusOnlyAfterAKey() {
+        var navigation = PhoneTitleNavigation()
+        var reads = 0
+        let row = PhoneRowID.book(UUID())
+        // Count reads without involving SwiftUI or a live accessibility service.
+        func readFocus() -> PhoneTitleNavigation.Focus {
+            reads += 1
+            return .init(inSearchField: false, target: .row(row))
+        }
+        XCTAssertNil(navigation.observedFocus(readFocus))
+        XCTAssertEqual(reads, 0)
+        XCTAssertTrue(navigation.type("z", at: 1, revision: 1, selection: row, articles: .partOfTitle) {
+            [TypedRow(id: row, name: "Book")]
+        })
+        XCTAssertTrue(navigation.missed)
+        let initial = navigation.observedFocus(readFocus)
+        XCTAssertEqual(reads, 1)
+        XCTAssertFalse(navigation.shouldEnd(from: nil, to: initial, scrolling: false))
+        let moved = PhoneTitleNavigation.Focus(inSearchField: false, target: .sort)
+        XCTAssertTrue(navigation.shouldEnd(from: initial, to: moved, scrolling: false))
+        navigation = PhoneTitleNavigation()
+        XCTAssertNil(navigation.observedFocus(readFocus))
+        XCTAssertEqual(reads, 1)
+    }
+
+    /// Let VoiceOver leave the old row and land on the match. Moving on
+    /// from that row or entering the search field ends title navigation.
+    func testTitleTypingSurvivesItsOwnScroll() {
+        var navigation = PhoneTitleNavigation()
+        let row = PhoneRowID.book(UUID())
+        XCTAssertTrue(navigation.type("b", at: 1, revision: 1, selection: nil, articles: .partOfTitle) {
+            [TypedRow(id: row, name: "Book")]
+        })
+        let before = PhoneTitleNavigation.Focus(inSearchField: false, target: .continueRow)
+        let between = PhoneTitleNavigation.Focus(inSearchField: false, target: nil)
+        let match = PhoneTitleNavigation.Focus(inSearchField: false, target: .row(row))
+        let field = PhoneTitleNavigation.Focus(inSearchField: true, target: .row(row))
+        XCTAssertFalse(navigation.shouldEnd(from: nil, to: before, scrolling: true))
+        XCTAssertFalse(navigation.shouldEnd(from: before, to: between, scrolling: true))
+        XCTAssertFalse(navigation.shouldEnd(from: between, to: match, scrolling: false))
+        XCTAssertTrue(navigation.shouldEnd(from: match, to: between, scrolling: false))
+        XCTAssertTrue(navigation.shouldEnd(from: match, to: before, scrolling: false))
+        XCTAssertTrue(navigation.shouldEnd(from: match, to: field, scrolling: true))
+    }
+
     /// Installing and refreshing the bridge before a key press must leave
     /// the Library's focus alone, even if checking availability would read it.
     func testIdleShortcutHostSkipsAvailabilityCheck() {

@@ -442,9 +442,37 @@ struct PhoneTitleNavigation {
     private var search = TitleTypingSearch()
     private var revision: Int?
     private var articlePolicy: LeadingArticles?
+
+    /// A miss still needs watching until the listener moves away.
+    var hasQuery: Bool { !search.typed.isEmpty }
+
     /// A failed continuation must never leave a prior row armed for
     /// Return or Command-Delete while the old VoiceOver focus remains.
-    var missed: Bool { !search.typed.isEmpty && reached == nil }
+    var missed: Bool { hasQuery && reached == nil }
+
+    /// The two kinds of focus that can end title typing. A nil target
+    /// can occur between rows while the list scrolls to the match.
+    struct Focus: Equatable {
+        let inSearchField: Bool
+        let target: PhoneLibraryFocus?
+    }
+
+    /// Reading either value makes the Library depend on the focus of
+    /// its own rows and toolbar as SwiftUI lays them out at launch (B140).
+    /// Defer both reads until there is a typed title to clear.
+    func observedFocus(_ read: () -> Focus) -> Focus? {
+        hasQuery ? read() : nil
+    }
+
+    /// The first observation after a key can still be the row we left.
+    /// Wait for a move, allowing focus to drop during the requested scroll.
+    func shouldEnd(from old: Focus?, to new: Focus?, scrolling: Bool) -> Bool {
+        guard let new else { return false }
+        if new.inSearchField { return true }
+        guard let old, old.target != new.target else { return false }
+        if scrolling && new.target == nil { return false }
+        return missed || new.target != reached.map(PhoneLibraryFocus.row)
+    }
 
     /// Do not call a leading article alone a miss while it can continue.
     var shouldSayNoMatch: Bool {
