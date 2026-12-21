@@ -40,6 +40,25 @@ final class WordStartReaderTests: XCTestCase {
         }
     }
 
+    /// A 30-second skip, forward and back again, passes about as many words as are read in 30 seconds, by the
+    /// system's dictionaries. It passed some 100 paragraphs, each of which counted as one word (B95).
+    func testASkipByTimePassesTheWordsReadInThatTime() {
+        for prose in UnspacedProse.all.prefix(3) {
+            let text = Array(repeating: prose.text, count: 20).joined(separator: "\n\n")
+            let reader = makePagedReader(pages: [], chapterZeroText: text)
+            let words = reader.speechService.wordsPerMinute / 2
+            var place = text.utf16Length / 2
+            reader.currentCharacterOffset = place
+            for seconds in [30.0, -30] {
+                reader.skipByTime(seconds: seconds)
+                let ends = [place, reader.currentCharacterOffset].sorted().map { text.index(atUTF16Offset: $0) }
+                let passed = UnspacedProse.dictionaryWords(in: text[ends[0]..<ends[1]])
+                XCTAssertEqual(Double(passed), words, accuracy: words / 4, "\(prose.language), \(seconds) seconds")
+                place = reader.currentCharacterOffset
+            }
+        }
+    }
+
     /// The place speech reached is taken to the start of its word, where speech starts again, and the word speech
     /// says there is that word alone.
     func testThePlaceSpeechReachedIsTakenToItsWordsStart() {
