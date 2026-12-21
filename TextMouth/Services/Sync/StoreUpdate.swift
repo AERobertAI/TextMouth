@@ -152,10 +152,10 @@ struct StoreUpdatePlan: Equatable, Sendable {
                 plan.entries.append(away(file))
                 if file.isBookFile { plan.changedContent = true }
             default:
-                // Even a marked upload can be stale. An older protected
-                // backup could forget the source altogether, so upgrading
-                // that device can send its encrypted file as new. As in
-                // fetch, keep differing bytes before installing over them.
+                // Even a marked upload can be stale: a device new to the
+                // book can have taken an older TextMouth's listing for it
+                // and sent that on. As in fetch, keep differing bytes
+                // before installing over them.
                 if file.cacheSourceMark == true, case .holding(let digest) = current {
                     plan.keepLocal[file.path] = digest
                 }

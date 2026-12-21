@@ -252,14 +252,18 @@ struct StoreBackup: Sendable {
     /// protected by a password (its headings, a text cache) out of the
     /// library (FR41). A package whose own file has no password is whole.
     private static func withoutDerivedText(ofProtectedBookIn files: [PackageFile]) -> [PackageFile] {
-        let isProtected = files.contains { file in
+        guard isProtected(files) else { return files }
+        // The text a person edited is the book's words too (FU26).
+        return files.filter { ($0.confirmedSource || !isDerivedText($0.path)) && $0.path != EditedTextTravel.fileName }
+    }
+
+    /// Whether the book's own file among `files` has a password.
+    private static func isProtected(_ files: [PackageFile]) -> Bool {
+        files.contains { file in
             guard !file.path.contains("/"), !derivedTextNames.contains(file.path),
                   let format = BookFormat.detect(from: file.url) else { return false }
             return ProtectionDetector.isProtected(fileAt: file.url, format: format)
         }
-        guard isProtected else { return files }
-        // The text a person edited is the book's words too (FU26).
-        return files.filter { ($0.confirmedSource || !isDerivedText($0.path)) && $0.path != EditedTextTravel.fileName }
     }
 
     /// The bytes of the files of the package at `package`, for the backup's order; 0 when it can't be read.
@@ -356,7 +360,17 @@ struct StoreBackup: Sendable {
         }
 
         let manifest = StoreManifest(formatVersion: SyncFormats.currentVersion, bookID: bookID, files: entries)
-        let manifestData = try SyncFormats.encode(manifest)
+        // An older TextMouth left a protected source out of its copies and
+        // of this pointer. Another device can have removed the password
+        // since, so send the file as that version would, without the mark:
+        // a device with another edition keeps its own (B141). The result
+        // keeps the mark, for the pointer of this device.
+        var sent = manifest
+        if let pointer, !pointer.files.contains(where: { $0.role == "content" }),
+           files.contains(where: { $0.cacheNamedSource && recorded[$0.path] == nil }), Self.isProtected(files) {
+            for index in sent.files.indices { sent.files[index].cacheNamedSource = nil }
+        }
+        let manifestData = try SyncFormats.encode(sent)
         let manifestName = Self.manifestName(for: manifestData)
         if !present.contains(manifestName) {
             do { try folder.access.write(manifestData, to: bookFolder.appendingPathComponent(manifestName), replacing: false) } catch SyncProblem.exists {}

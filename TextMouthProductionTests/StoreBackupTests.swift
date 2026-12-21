@@ -146,53 +146,87 @@ final class StoreBackupTests: XCTestCase {
     }
 
     /// After missing Remove Password, the first upload after upgrading
-    /// must not cost the other device its plain edition, even if it has
-    /// yet to see the omission (B141).
+    /// must not cost any device its plain edition, here or freed by Remove
+    /// Download, even one that has yet to see the omission (B141).
     func testUpgradeAfterAProtectedBackupForgotTheSourcePreservesBothEditions() async throws {
-        let sandbox = try makeSandboxDirectory("protected-forgotten-source")
-        let (backup, _) = makeBackup(sandbox)
-        let name = "content.md.notes.epub"
-        let descriptions = TextMouthPaths.pictureDescriptionsFileName
+        for away in [false, true] {
+            let sandbox = try makeSandboxDirectory("protected-forgotten-source")
+            let (backup, drive) = makeBackup(sandbox)
+            let name = "content.md.notes.epub"
+            let descriptions = TextMouthPaths.pictureDescriptionsFileName
 
-        // The first device published the plain file and still has it.
-        let current = sandbox.appendingPathComponent("Current.tmb")
-        try FileManager.default.createDirectory(at: current, withIntermediateDirectories: true)
-        let file = current.appendingPathComponent(name)
-        let plain = try makeTemporaryZip(prefix: "plain", entries: ["a.txt": Data("words".utf8)])
-        try FileManager.default.moveItem(at: plain, to: file)
-        let bytes = try Data(contentsOf: file)
-        let book = Book(id: bookID, title: "Notes", format: .epub, filePath: file.path,
-                        md5Hash: "notes", tmbDirectoryName: current.lastPathComponent)
-        try book.makeBookInfo().saveRecord(to: current)
-        let removed = try backup.back(up: current, bookID: bookID, source: name)
-        try backup.markUploaded(package: current, bookID: bookID, result: removed)
+            // The first device published the plain file.
+            let current = sandbox.appendingPathComponent("Current.tmb")
+            try FileManager.default.createDirectory(at: current, withIntermediateDirectories: true)
+            let file = current.appendingPathComponent(name)
+            let plain = try makeTemporaryZip(prefix: "plain", entries: ["a.txt": Data("words".utf8)])
+            try FileManager.default.moveItem(at: plain, to: file)
+            let bytes = try Data(contentsOf: file)
+            let book = Book(id: bookID, title: "Notes", format: .epub, filePath: file.path,
+                            md5Hash: "notes", tmbDirectoryName: current.lastPathComponent)
+            try book.makeBookInfo().saveRecord(to: current)
+            let removed = try backup.back(up: current, bookID: bookID, source: name)
+            try backup.markUploaded(package: current, bookID: bookID, result: removed)
+            if away {
+                let removal = StoreRemoval(folder: backup.folder, storeID: backup.storeID, staging: backup.staging)
+                _ = try await removal.removeDownload(of: current, bookID: bookID, mayDownload: true)
+                for item in try drive.list(backup.folder.bookFolder(bookID)) { drive.setNotDownloaded(item.name, false) }
+            }
 
-        let locked = try forgottenSource(in: sandbox, backup: backup)
-        let older = locked.deletingLastPathComponent()
-        let encrypted = try Data(contentsOf: locked)
-        let upgraded = try backup.back(up: older, bookID: bookID, source: name)
-        XCTAssertEqual(upgraded.manifest.contentPath, name)
-        try backup.markUploaded(package: older, bookID: bookID, result: upgraded)
-        let fetch = StoreFetch(folder: backup.folder, storeID: backup.storeID, staging: backup.staging)
+            let locked = try forgottenSource(in: sandbox, backup: backup)
+            let older = locked.deletingLastPathComponent()
+            let encrypted = try Data(contentsOf: locked)
+            let upgraded = try backup.back(up: older, bookID: bookID, source: name)
+            XCTAssertEqual(upgraded.manifest.contentPath, name)
+            try backup.markUploaded(package: older, bookID: bookID, result: upgraded)
+            let fetch = StoreFetch(folder: backup.folder, storeID: backup.storeID, staging: backup.staging)
 
-        // A failed safety copy must leave the book and pointer in place.
-        let saved = PackageFileNames.keptDownloadPrefix + (try FileDigest.sha256(of: file))
-        let kept = current.appendingPathComponent(saved)
-        try Data("A different file".utf8).write(to: kept)
-        do {
+            // A failed safety copy must leave the book and pointer in place.
+            let saved = PackageFileNames.keptDownloadPrefix + (try FileDigest.sha256(of: locked))
+            let kept = current.appendingPathComponent(saved)
+            try Data("A different file".utf8).write(to: kept)
+            do {
+                _ = try await fetch.update(package: current, to: upgraded.manifestName, takesDerivedText: false)
+                XCTFail("the encrypted file was passed over without a recoverable copy")
+            } catch is StoreFetch.UpdateDeferred {}
+            XCTAssertEqual(StoreFetch.pointer(in: current)?.manifest, removed.manifestName)
+            try FileManager.default.removeItem(at: kept)
+
+            // Nothing tells which edition is newer, so the plain one stays the book.
             _ = try await fetch.update(package: current, to: upgraded.manifestName, takesDerivedText: false)
-            XCTFail("an unverified copy allowed the update to replace the plain EPUB")
-        } catch is StoreFetch.UpdateDeferred {}
-        XCTAssertEqual(try Data(contentsOf: file), bytes)
-        XCTAssertEqual(StoreFetch.pointer(in: current)?.manifest, removed.manifestName)
-        try FileManager.default.removeItem(at: kept)
+            XCTAssertEqual(StoreFetch.isMissingFiles(current), away)
+            if away { try await fetch.fetch(package: current) }
+            let copies = try FileManager.default.contentsOfDirectory(atPath: current.path).filter(PackageFileNames.isKeptDownload)
+            XCTAssertEqual(copies, [saved])
+            XCTAssertEqual(try Data(contentsOf: kept), encrypted)
+            XCTAssertEqual(try Data(contentsOf: file), bytes)
+            XCTAssertEqual(try Data(contentsOf: current.appendingPathComponent(descriptions)), Data("New descriptions".utf8))
 
-        _ = try await fetch.update(package: current, to: upgraded.manifestName, takesDerivedText: false)
-        let copies = try FileManager.default.contentsOfDirectory(atPath: current.path).filter(PackageFileNames.isKeptDownload)
-        XCTAssertEqual(copies, [saved])
-        XCTAssertEqual(try Data(contentsOf: kept), bytes)
-        XCTAssertEqual(try Data(contentsOf: file), encrypted)
-        XCTAssertEqual(try Data(contentsOf: current.appendingPathComponent(descriptions)), Data("New descriptions".utf8))
+            // It goes back up, and the upgraded device keeps its own file beside it.
+            let repair = try backup.back(up: current, bookID: bookID, source: name)
+            _ = try await fetch.update(package: older, to: repair.manifestName, takesDerivedText: false)
+            XCTAssertEqual(try Data(contentsOf: locked), bytes)
+            XCTAssertEqual(try Data(contentsOf: older.appendingPathComponent(saved)), encrypted)
+        }
+    }
+
+    /// A protected file that replaces an ordinary one was not passed over
+    /// by an older TextMouth. It keeps the mark that lets every device
+    /// take it (B141).
+    func testAProtectedReplacementOfAnOrdinaryFileKeepsItsMark() throws {
+        let sandbox = try makeSandboxDirectory("protected-replacement")
+        let (backup, _) = makeBackup(sandbox)
+        let package = try makePackage(in: sandbox), name = "content.md.notes.epub"
+        let first = try backup.back(up: package, bookID: bookID)
+        try backup.markUploaded(package: package, bookID: bookID, result: first)
+        try FileManager.default.removeItem(at: package.appendingPathComponent("book.epub"))
+        let locked = try makeProtectedPackage(in: sandbox).appendingPathComponent("book.epub")
+        try FileManager.default.moveItem(at: locked, to: package.appendingPathComponent(name))
+
+        let sent = try backup.back(up: package, bookID: bookID, source: name).manifestName
+        let stored = try Data(contentsOf: backup.folder.bookFolder(bookID).appendingPathComponent(sent))
+        let entry = try SyncFormats.decodeManifest(stored, named: sent).files.first { $0.path == name }
+        XCTAssertEqual(entry?.cacheNamedSource, true)
     }
 
     /// If a replacement arrives first, a missing pointer entry does not
