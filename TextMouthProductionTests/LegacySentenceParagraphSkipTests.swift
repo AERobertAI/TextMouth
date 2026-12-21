@@ -89,13 +89,26 @@ final class LegacySentenceParagraphSkipTests: XCTestCase {
         XCTAssertEqual(parts(of: "أين أنت؟ أنا هنا."), ["أين أنت؟ ", "أنا هنا."])
     }
 
-    /// A mark ends a sentence where white space follows it and what closes
-    /// it: not inside a number, a web address, or three periods, and not
-    /// before a closing quotation mark (B154). An ellipsis ends none.
+    /// A mark ends no sentence inside a number, a web address, or three
+    /// periods, nor before a closing quotation mark (B154). An ellipsis ends
+    /// none.
     func testAMarkInsideAWordEndsNoSentence() {
         XCTAssertEqual(
             parts(of: "Wait... it cost 3.14 dollars at example.org.\n\n“Stop… now.” He went. (Home.)\n"),
             ["Wait... ", "it cost 3.14 dollars at example.org.\n\n", "“Stop… now.” ", "He went. ", "(Home.)\n"]
+        )
+    }
+
+    /// Dashes, notes, and the marks that set italics in a plain text stand
+    /// between two sentences with no space, as in the novels of Project
+    /// Gutenberg and in web articles. None after them is passed over.
+    func testTheSentenceAfterADashOrANoteIsFound() {
+        XCTAssertEqual(
+            parts(of: "“Oh no!--I am sure.” He left school.1 It was 1950.[2] _He wept._\n\n_So did she._]]\n\nThe end.* “Mum!Dad!”"),
+            [
+                "“Oh no!", "--I am sure.” ", "He left school.", "1 It was 1950.", "[2] _He wept.", "_\n\n_So did she.",
+                "_]]\n\nThe end.", "* “Mum!", "Dad!”",
+            ]
         )
     }
 

@@ -21,10 +21,10 @@ final class SentenceMarkTests: XCTestCase {
         }
     }
 
-    /// White space ends a sentence after any mark. Without it only a Chinese
-    /// or Japanese mark does, once the marks that close it are read, so no
-    /// number and no web address is divided.
-    func testASentenceIsOverBeforeASpaceOrAfterAMarkThatNeedsNone() {
+    /// A sentence is over before white space, and in Chinese and Japanese
+    /// before the next one, once the marks that close it are read. No number
+    /// and no web address is divided.
+    func testASentenceIsOverBeforeASpaceOrTheNextSentence() {
         XCTAssertTrue("It cost 3.".endsSentence(before: " "))
         XCTAssertFalse("It cost 3.".endsSentence(before: "5"))
         XCTAssertFalse("Go to example.".endsSentence(before: "o"))
@@ -34,5 +34,24 @@ final class SentenceMarkTests: XCTestCase {
         XCTAssertTrue("「はい。」".endsSentence(before: "と"))
         XCTAssertFalse("本当！".endsSentence(before: "？"))
         XCTAssertFalse("はい".endsSentence(before: " "))
+    }
+
+    /// A dash, a note, and the marks that set italics in a plain text follow
+    /// a sentence with no space between, and end it as a space does. A period
+    /// inside a word or a number doesn't, nor does any mark before a comma.
+    func testWhatFollowsAMarkEndsTheSentenceUnlessTheTextRunsOn() {
+        let ended: [(String, Character)] = [
+            ("Oh no!", "—"), ("Oh no!", "-"), ("in 1950.", "["), ("He left school.", "1"), ("“Yes.”", "2"), ("(See above.)", "³"),
+            ("He left.", "*"), ("He left.", "_"), ("„Ja.", "“"), ("“Mum!", "D"), ("です．", "次"),
+        ]
+        for (text, next) in ended {
+            XCTAssertTrue(text.endsSentence(before: next), "\(text)\(next)")
+        }
+        let runningOn: [(String, Character)] = [
+            ("in the U.", "S"), ("at 3 p.", "m"), ("earned .", "5"), ("Section 1.", "2"), ("“Yes,", " "), ("“Yes!”", ","), ("etc.", ";"), ("a.m.", ":"),
+        ]
+        for (text, next) in runningOn {
+            XCTAssertFalse(text.endsSentence(before: next), "\(text)\(next)")
+        }
     }
 }

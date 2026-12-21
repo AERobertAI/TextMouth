@@ -9,16 +9,6 @@ extension Character {
         unicodeScalars.first?.properties.isSentenceTerminal == true
     }
 
-    /// Whether this mark ends a sentence with no space after it, as Chinese
-    /// and Japanese write theirs. "．" is left out, since it stands in
-    /// numbers too.
-    package var endsSentenceWithoutSpace: Bool {
-        switch self {
-        case "。", "！", "？", "｡": true
-        default: false
-        }
-    }
-
     /// Whether this is a quotation mark or bracket that closes, which belongs
     /// to the sentence it follows: `said.”`, `(see above.)`, 「はい。」. The
     /// straight quotation marks count, although they open as well.
@@ -40,13 +30,20 @@ extension BidirectionalCollection<Character> {
     }
 
     /// Whether a sentence, its closing marks included, is over between this
-    /// text and the character `next`. White space says so after any mark that
-    /// ends one; without it, only a Chinese or Japanese mark does, so "3.5"
-    /// and "example.org" stay whole.
+    /// text and the character `next`. After a mark that ends one it is,
+    /// whatever comes next: white space, a dash ("Oh no!--I"), a note
+    /// ("in 1950.[2]"), or the next sentence in Chinese and Japanese. Only
+    /// before a comma, and at a period inside a word or a number, does the
+    /// text run on ("example.org", "3.5").
     package func endsSentence(before next: Character) -> Bool {
         if next.isWhitespace { return endsSentence }
         // Asked first, so that a long run of closing marks is walked once.
-        guard !next.isClosingMark, !next.isSentenceTerminal else { return false }
-        return last(where: { !$0.isClosingMark })?.endsSentenceWithoutSpace == true
+        guard !next.isClosingMark, !next.isSentenceTerminal, !",;:".contains(next),
+              last(where: { !$0.isClosingMark })?.isSentenceTerminal == true else { return false }
+        if next.isNumber, last == "." || last == "．" {
+            // After a word it is a note's number ("left school.1 He").
+            return dropLast().last.map { $0.isLetter || $0.isClosingMark } == true
+        }
+        return last != "." || !next.isLetter
     }
 }
