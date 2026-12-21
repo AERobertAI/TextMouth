@@ -72,6 +72,17 @@ extension PhoneShortcuts {
         if let own = rowActions.first(where: { $0.value == command })?.key, keys.words(for: own) != nil { return own }
         return rowChoice(.showBookInfo, on: id, feedInFolder: feedInFolder) == command ? .showBookInfo : nil
     }
+
+    /// The action whose key does what the reader's `control` does, or nil.
+    static func shortcut(for control: PhoneReaderControl) -> ShortcutAction? {
+        controls.first { $0.value == control }?.key
+    }
+
+    /// The action whose key runs `command` of the reader's Book Actions, or
+    /// nil.
+    static func shortcut(for command: PhoneBookActionCommand) -> ShortcutAction? {
+        bookCommands.first { $0.value == command }?.key
+    }
 }
 
 /// Gives a screen's views the keys its commands are named with, and new ones

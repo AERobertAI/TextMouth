@@ -167,6 +167,18 @@ final class PhoneControlButtonTests: XCTestCase {
         XCTAssertEqual(performed, [.whereAmIFullSummary, .copyReadingPosition])
     }
 
+    /// An action says the keys of its command after its name while it is
+    /// given some, and its name alone otherwise (FR22).
+    func testAnActionNamesItsKeysOnlyWhenGivenSome() {
+        let button = makeButton()
+        shown = PhoneControlDescription(label: "Where Am I?", traits: .button, actions: [.whereAmIFullSummary, .copyReadingPosition])
+        let names = [PhoneControlAction.whereAmIFullSummary, .copyReadingPosition].map(\.name)
+        button.shortcutKeys = ShortcutKeys([.whereAmIFull: [KeyBinding(key: "w", isDoublePress: true)]])
+        XCTAssertEqual(button.accessibilityCustomActions?.map(\.name), ["Where Am I? Full Summary, W twice", "Copy Reading Position"])
+        button.shortcutKeys = ShortcutKeys()
+        XCTAssertEqual(button.accessibilityCustomActions?.map(\.name), names)
+    }
+
     /// Holding offers a menu without taking over a tap. Focused edits speak
     /// the changed words once. Initial and unfocused draws are silent.
     func testSkipButtonActivationAndFocusedChanges() throws {

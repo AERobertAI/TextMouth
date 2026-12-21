@@ -449,6 +449,23 @@ final class PhoneReaderControlsTests: XCTestCase {
         XCTAssertEqual(control.actions.map(\.name), ["Where Am I? Full Summary", "Copy Reading Position"])
     }
 
+    /// Each action on the Actions rotor knows the command whose keys do the
+    /// same, which it is named with (FR22); those no key runs have none.
+    func testEachActionKnowsTheCommandWhoseKeysItNames() {
+        let actions: [PhoneControlAction] = [
+            .whereAmIFullSummary, .copyReadingPosition, .spokenInfo(.brief), .spokenInfo(.full), .resetSleepTimer,
+            .editor(.editorCut, title: "Cut"),
+        ]
+        XCTAssertEqual(actions.map(\.shortcut), [
+            .whereAmIFull, .copyReadingPosition, .speakInfo, .speakFullInfo, .restartSleepTimer, .editorCut,
+        ])
+        for action in [
+            .cancelSleepTimer, .secondSkip(forward: true, unit: .seconds30), .chooseStep(forward: true, unit: .seconds30),
+        ] as [PhoneControlAction] {
+            XCTAssertNil(action.shortcut, action.name)
+        }
+    }
+
     /// While its announcement speaks, the Mac's stop label.
     func testWhereAmIWhileSpeaking() {
         XCTAssertEqual(

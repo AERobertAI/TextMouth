@@ -56,6 +56,20 @@ enum PhoneControlAction: Equatable, Hashable, Sendable {
         case .editor(_, let title): return title
         }
     }
+
+    /// The shortcut action that does the same, whose keys the action is named
+    /// with while a hardware keyboard is connected (FR22). Nil for one no key
+    /// runs: a second skip is its skip's own key with Shift held.
+    var shortcut: ShortcutAction? {
+        switch self {
+        case .whereAmIFullSummary: return .whereAmIFull
+        case .copyReadingPosition: return .copyReadingPosition
+        case .spokenInfo(let detail): return PhoneSpeakInfo.shortcut(of: detail)
+        case .resetSleepTimer: return .restartSleepTimer
+        case .editor(let command, _): return command
+        case .secondSkip, .chooseStep, .cancelSleepTimer: return nil
+        }
+    }
 }
 
 /// What adjusting a reader control does: VoiceOver's swipe up or down on an

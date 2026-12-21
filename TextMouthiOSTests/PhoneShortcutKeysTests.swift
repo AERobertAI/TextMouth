@@ -1,4 +1,6 @@
 import GameController
+import SwiftUI
+import UIKit
 import XCTest
 @testable import TextMouth
 
@@ -92,6 +94,57 @@ final class PhoneShortcutKeysTests: XCTestCase {
                 XCTAssertNil(shortcut(for: command, in: everyKey), "\(command) on \(row)")
             }
         }
+    }
+
+    /// The reader's Book Actions know the actions whose keys do the same on
+    /// its screen: the sheets that have a key, and the commands of the Mac's
+    /// that open none.
+    func testTheReadersBookActionsKnowTheActionsThatRunThem() {
+        XCTAssertEqual(
+            PhoneReaderControl.bookActionItems.map { PhoneShortcuts.shortcut(for: $0) },
+            [.searchInBook, .showSleepTimer, nil, .showBookInfo, nil]
+        )
+        let keyed = PhoneBookActionCommand.allCases.filter { PhoneShortcuts.shortcut(for: $0) != nil }
+        XCTAssertEqual(keyed, [.goToSpokenPassage, .moveToLibrary, .reloadFromWeb])
+        XCTAssertEqual(keyed.map { PhoneShortcuts.shortcut(for: $0) }, [.goToSpokenPassage, .moveToLibrary, .reloadFromWeb])
+    }
+
+    // MARK: - On a Screen
+
+    /// A control's VoiceOver actions name their keys, and follow a changed
+    /// key, a removed one, and the keyboard going, though nothing else on the
+    /// screen changes.
+    func testAControlsActionsFollowTheKeysAndTheKeyboard() throws {
+        let center = NotificationCenter()
+        let keyboard = PhoneHardwareKeyboard(isConnected: true, center: center)
+        let manager = makeManager("control")
+        var control: UIView?
+        let view = PhoneControl(
+            describe: {
+                PhoneControlDescription(label: "Where Am I?", traits: .button, actions: [.whereAmIFullSummary, .copyReadingPosition])
+            },
+            viewChanged: { control = $0 }
+        )
+        .namesShortcutKeys(of: screen(.reader, PhoneShortcuts.reader), from: manager, on: keyboard)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: view)
+        window.isHidden = false
+        defer { window.isHidden = true }
+
+        /// Fails unless the control's two actions come to be named `names`.
+        func assertNames(_ names: [String], _ change: String, line: UInt = #line) {
+            /// The names VoiceOver would be given now.
+            func shown() -> [String] { control?.accessibilityCustomActions?.map(\.name) ?? [] }
+            XCTAssertTrue(waitUntil { shown() == names }, "\(change), the actions are \(shown())", line: line)
+        }
+        assertNames(["Where Am I? Full Summary, W twice", "Copy Reading Position, Shift + Command + P"], "At first")
+        XCTAssertNil(manager.updateBindings(for: .copyReadingPosition, to: [controlCommandR]))
+        assertNames(["Where Am I? Full Summary, W twice", "Copy Reading Position, Control + Command + R"], "With another key")
+        XCTAssertNil(manager.updateBindings(for: .copyReadingPosition, to: []))
+        assertNames(["Where Am I? Full Summary, W twice", "Copy Reading Position"], "Without its key")
+        center.post(name: .GCKeyboardDidDisconnect, object: nil)
+        assertNames(["Where Am I? Full Summary", "Copy Reading Position"], "Without a keyboard")
     }
 
     // MARK: - Helpers
