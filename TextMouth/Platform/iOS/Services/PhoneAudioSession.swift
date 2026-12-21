@@ -488,7 +488,11 @@ final class PhoneAudioSession {
             configure()
         }
         let nowPlaying = NowPlayingService.shared
-        let response = policy.respond(to: event, bookCountsAsPlaying: nowPlaying.anyReaderCountsAsPlaying)
+        let response = policy.respond(
+            to: event,
+            bookCountsAsPlaying: nowPlaying.anyReaderCountsAsPlaying,
+            isFadingToSleep: session?.reader?.sleepTimerService.isFadingOut == true
+        )
         DiagnosticLog.event(.playback, "AUDIO_SESSION_EVENT: \(detail) response=\(response)")
         if response == .rebuildAudioObjects {
             // Every voice the system had loaded went with its services.
