@@ -97,6 +97,14 @@ extension ReaderViewModel {
         sleepTimerComingHere?.stop(reason: reason)
     }
 
+    /// Whether this book is heard, or will be with no other Play: it plays,
+    /// waits for its chapter's speech or files (`isPlaybackUnderWay`), or
+    /// plays on as Where Am I? ends. A sleep timer counts only for such a
+    /// book.
+    var playsOrWillPlayOn: Bool {
+        isPlaybackUnderWay || whereAmIWillPlayBook
+    }
+
     /// Whether this reader's sleep timer is fading out, which ends listening
     /// at this book's end and when a book is asked for.
     var sleepTimerIsFadingOutHere: Bool {
@@ -330,7 +338,7 @@ extension ReaderViewModel {
         ) else { return }
         // No Play is to come of a book that plays already, or that Where Am I?
         // will play on, so a halted countdown counts on from here.
-        if isPlaybackUnderWay || whereAmIWillPlayBook {
+        if playsOrWillPlayOn {
             sleepTimerService.resumeCountdown(by: readerID)
         }
         // A timer for the end of the heading waits for the end of the heading

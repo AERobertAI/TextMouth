@@ -703,7 +703,13 @@ final class PhoneSession: ObservableObject {
     /// or as that one's load ends. It counts on there while that book plays,
     /// and stands still until it does.
     private func leaveSleepTimer(of opened: OpenReader, to staying: OpenReader) {
-        opened.reader.holdSleepTimer(forBook: staying.bookID)
+        let reader = opened.reader
+        if !staying.reader.playsOrWillPlayOn {
+            // Halted while it is this reader's: the other takes the countdown
+            // as it finds it, and this one's close could halt it no longer.
+            reader.sleepTimerService.pauseCountdown(by: reader.readerID)
+        }
+        reader.holdSleepTimer(forBook: staying.bookID)
         SleepTimerRegistry.shared.markAsked(forBook: staying.bookID)
     }
 
