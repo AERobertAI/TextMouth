@@ -506,7 +506,11 @@ struct ImportedFileMetadata {
     /// before the file is converted. A file only FFmpeg reads is asked of
     /// TextMouth's FFmpeg helper with the tool this thread sees (FMT31,
     /// FMT50), read here, since the wait's task does not inherit it.
+    /// A source that is only in the cloud is brought here first, by reading a
+    /// byte of it, as the import's copy of it would next: before that, no
+    /// guard can tell that it holds Opus (B88).
     private static func audioTags(of url: URL) -> AudioMetadata {
+        _ = OwnAudioBytes(path: url.path)?.readUpTo(at: 0, count: 1)
         if let own = OwnAudioConverter.tags(of: url) {
             return AudioMetadata(title: own.title, artist: own.artist, album: own.album, genre: own.genre, year: own.date)
         }
