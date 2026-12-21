@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - The Document Every Text Writer Reads (FMT18)
 
@@ -61,6 +62,12 @@ package struct ExportDocument: Equatable, Sendable {
     /// headings a contents list links. `titleHeading` is not among them.
     package var headings: [ExportHeading] {
         ExportBlock.headings(in: blocks)
+    }
+
+    /// The runs that are pictures (`ExportRun.picture`), at any depth, in
+    /// reading order: a picture shown twice is here twice.
+    package var pictureRuns: [ExportRun] {
+        ExportBlock.pictureRuns(in: blocks)
     }
 }
 
@@ -290,6 +297,33 @@ package enum ExportBlock: Equatable, Sendable {
         }
     }
 
+    /// Every run of `blocks` that is a picture, at any depth, in reading
+    /// order. A table's cells and code hold none.
+    package static func pictureRuns(in blocks: [ExportBlock]) -> [ExportRun] {
+        blocks.flatMap { block -> [ExportRun] in
+            switch block {
+            case .heading(let heading):
+                return heading.runs.filter { $0.picture != nil }
+            case .paragraph(let runs):
+                return runs.filter { $0.picture != nil }
+            case .blockQuote(let quoted):
+                return pictureRuns(in: quoted)
+            case .list(let list):
+                return list.items.flatMap { pictureRuns(in: $0.blocks) }
+            case .codeBlock, .thematicBreak, .table, .pageBreak, .navigationTarget:
+                return []
+            }
+        }
+    }
+
+    /// Whether the block is a paragraph of pictures with no words
+    /// (`holdsOnlyPictures` of its runs): something to see and nothing to
+    /// read, which the contents pass over as they do the start of a page.
+    package var holdsOnlyPictures: Bool {
+        if case .paragraph(let runs) = self { return runs.holdsOnlyPictures }
+        return false
+    }
+
     /// Every start of a page in `blocks`, at any depth (as a block, inside a
     /// paragraph or heading as a run, or in a table's cell), in reading order.
     package static func pageBreaks(in blocks: [ExportBlock]) -> [ExportPageBreak] {
@@ -447,6 +481,12 @@ package struct ExportRun: Equatable, Sendable {
     /// A place the contents point at, at this place in the block's text, for
     /// a run that is only that: its text is empty (`ExportNavigationTarget`).
     package var navigationTarget: ExportNavigationTarget?
+    /// The picture at this place in the block's text, for a run that is one:
+    /// its text is the picture's alternative text on one line, empty for a
+    /// picture that has none. Only in a document walked with
+    /// `ExportWalkOptions.keepsPictures` and a finder that found the picture;
+    /// any other picture is its alternative text, as plain text.
+    package var picture: ExportPicture?
 
     /// Whether the run only marks a place in the text (a page start or a
     /// contents target) and holds no words.
@@ -454,9 +494,16 @@ package struct ExportRun: Equatable, Sendable {
         pageBreak != nil || navigationTarget != nil
     }
 
+    /// Whether the run is an element of its own, a place or a picture: it is
+    /// kept though its text be empty, and never joined with its neighbours.
+    package var standsAlone: Bool {
+        isPlace || picture != nil
+    }
+
     /// A run of `text` in the style given; plain by default. `pageBreak`
     /// makes the run the start of a page, and `navigationTarget` a place the
-    /// contents point at; `text` is then empty.
+    /// contents point at; `text` is then empty. `picture` makes it a picture,
+    /// whose alternative text is `text`.
     package init(
         _ text: String,
         isEmphasis: Bool = false,
@@ -464,7 +511,8 @@ package struct ExportRun: Equatable, Sendable {
         isCode: Bool = false,
         link: String? = nil,
         pageBreak: ExportPageBreak? = nil,
-        navigationTarget: ExportNavigationTarget? = nil
+        navigationTarget: ExportNavigationTarget? = nil,
+        picture: ExportPicture? = nil
     ) {
         self.text = text
         self.isEmphasis = isEmphasis
@@ -473,13 +521,15 @@ package struct ExportRun: Equatable, Sendable {
         self.link = link
         self.pageBreak = pageBreak
         self.navigationTarget = navigationTarget
+        self.picture = picture
     }
 
     /// Whether `other` has this run's style and link, so the two, side by
-    /// side, are one run. A run that marks a place has no such neighbour:
-    /// two pages that follow each other are two pages.
+    /// side, are one run. A run that stands alone has no such neighbour: two
+    /// pages that follow each other are two pages, and a picture is no part
+    /// of the words around it.
     package func hasSameStyle(as other: ExportRun) -> Bool {
-        !isPlace && !other.isPlace
+        !standsAlone && !other.standsAlone
             && isEmphasis == other.isEmphasis && isStrong == other.isStrong && isCode == other.isCode
             && link == other.link
     }
@@ -512,6 +562,12 @@ extension Array where Element == ExportRun {
     /// The runs' text, joined: a heading's or a paragraph's plain text.
     package var plainText: String {
         map(\.text).joined()
+    }
+
+    /// Whether the runs are pictures and nothing to read: at least one
+    /// picture, none with alternative text, and no words beside them.
+    package var holdsOnlyPictures: Bool {
+        contains { $0.picture != nil } && !XMLEscaping.hasVisibleText(plainText)
     }
 
     /// The runs in the groups writers write them in: neighbouring runs that

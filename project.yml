@@ -1647,6 +1647,7 @@ targets:
       - TextMouthProductionTests/ExportDocumentWalkerNestingTests.swift
       - TextMouthProductionTests/ExportDocumentWalkerStructureTests.swift
       - TextMouthProductionTests/ExportDocumentWalkerTests.swift
+      - TextMouthProductionTests/ExportPictureTests.swift
       - TextMouthProductionTests/ExtractionReportTests.swift
       - TextMouthProductionTests/FeedBackgroundTransfersTests.swift
       - TextMouthProductionTests/FeedEngineTestSupport.swift
