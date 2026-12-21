@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - A Podcast's Own Transcript (FMT25)
 
@@ -187,7 +188,7 @@ package enum PodcastTranscriptReader {
         /// When the word added last ends, in milliseconds.
         private var lastWordEnd: Int
         /// Whether the word added last ends a sentence
-        /// (`TimedTextCue.endsSentence(_:)`).
+        /// (`endsSentence`).
         private var isEnded = false
         /// Whether any word added was itself cut short
         /// (`TimedTextCue.isCutShort`).
@@ -238,7 +239,7 @@ package enum PodcastTranscriptReader {
             textLength += length
             end = max(end, word.end)
             lastWordEnd = word.end
-            isEnded = TimedTextCue.endsSentence(word.body)
+            isEnded = word.body.endsSentence
             isCutShort = isCutShort || word.isCutShort
         }
 

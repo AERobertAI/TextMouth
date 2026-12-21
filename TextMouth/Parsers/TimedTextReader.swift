@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - Reading a Timed-Text File (FMT23, FMT25)
 
@@ -101,22 +102,6 @@ extension TimedTextReader {
         return text
     }
 
-    /// These sentence endings count toward the four-sentence break in
-    /// caption books only. The audio transcript's rules stay unchanged.
-    private static func endsCaptionSentence(_ text: some BidirectionalCollection<Character>) -> Bool {
-        TimedTextCue.endsSentence(text) || text.last.map { "。！？؟".contains($0) } == true
-    }
-
-    /// Whether a sentence, with its closing quotes, is over between `read`
-    /// and the `next` character. A space says so, except in Japanese and
-    /// Chinese, which put none between sentences.
-    private static func sentenceIsOver(after read: Substring, before next: Character) -> Bool {
-        if next == " " { return endsCaptionSentence(read) }
-        let closingMarks = "」』）”’"
-        guard !closingMarks.contains(next) else { return false }
-        return read.last { !closingMarks.contains($0) }.map { "。！？".contains($0) } == true
-    }
-
     /// Transcript layout puts a long cue on its own. A book can break it
     /// further: after the last sentence that fits, since a break is heard as
     /// a pause, else at a space, and never inside a character.
@@ -134,7 +119,7 @@ extension TimedTextReader {
             while end < rest.endIndex {
                 let character = rest[end]
                 if character == " " { space = end }
-                if sentenceIsOver(after: rest[..<end], before: character) { sentence = end }
+                if rest[..<end].endsSentence(before: character) { sentence = end }
                 length += character.utf16.count
                 if length > limit && end != rest.startIndex { break }
                 rest.formIndex(after: &end)
@@ -202,7 +187,7 @@ extension TimedTextReader {
             if let last = sentences.indices.last,
                part.startMilliseconds - sentences[last].endMilliseconds < TranscriptParagraphs.paragraphPause,
                sentences[last].text.utf16.count + 1 + part.text.utf16.count <= TranscriptParagraphs.paragraphLength,
-               !endsCaptionSentence(sentences[last].text) {
+               !sentences[last].text.endsSentence {
                 let gap = separator(between: sentences[last].text, and: part.text)
                 sentences[last].text += gap + part.text
                 sentences[last].endMilliseconds = max(sentences[last].endMilliseconds, part.endMilliseconds)

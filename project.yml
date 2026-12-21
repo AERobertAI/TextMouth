@@ -1836,6 +1836,7 @@ targets:
       - TextMouthProductionTests/RemovalWordingTests.swift
       - TextMouthProductionTests/RunLoopWaiting.swift
       - TextMouthProductionTests/RunningClockTests.swift
+      - TextMouthModuleTests/SentenceMarkTests.swift
       - TextMouthProductionTests/SharedPackageMigrationTests.swift
       - TextMouthModuleTests/SheetBookWriterTests.swift
       - TextMouthModuleTests/SheetCellFormatterTests.swift

@@ -163,7 +163,7 @@ package struct TimedTextCue: Equatable, Sendable {
             } else {
                 // A word that would pass the limit is where the text stops.
                 if count + (followsWhiteSpace ? 2 : 1) > characterLimit {
-                    return (cutBack(plain, endsAtWordEnd: followsWhiteSpace), true)
+                    return (cutBack(plain, before: followsWhiteSpace ? " " : character), true)
                 }
                 if followsWhiteSpace {
                     plain.append(lineBreak ? "\n" : " ")
@@ -180,45 +180,20 @@ package struct TimedTextCue: Equatable, Sendable {
 
     /// `text`, which was cut at its end, cut back to the end of the last
     /// sentence in its second half, else to its last space, else as it is, so
-    /// a cue seldom ends in half a word. With `endsAtWordEnd`, the cut fell
-    /// between two words, so the text ends in a whole word and is not cut
-    /// back to its last space (a sentence's end is still preferred).
-    private static func cutBack(_ text: String, endsAtWordEnd: Bool) -> String {
-        let characters = Array(text)
-        // Cut between two words, the text may itself end a sentence there:
-        // then nothing goes back at all.
-        if endsAtWordEnd, endsSentence(characters) { return text }
+    /// a cue seldom ends in half a word. `next` is the character that did not
+    /// fit. When it is a space, the cut fell between two words, so the text
+    /// is whole as it stands (a sentence's end is still preferred).
+    private static func cutBack(_ text: String, before next: Character) -> String {
+        let characters = Array(text) + [next]
         var lastSpace: Int?
-        var index = characters.count - 1
-        while index >= characters.count / 2 {
-            if characters[index] == " " {
-                lastSpace = lastSpace ?? index
-                if endsSentence(characters[..<index]) {
-                    return String(characters[..<index])
-                }
+        // From the cut itself back to the middle of the text.
+        for end in stride(from: characters.count - 1, through: (characters.count - 1) / 2, by: -1) {
+            if characters[..<end].endsSentence(before: characters[end]) {
+                return String(characters[..<end])
             }
-            index -= 1
+            if characters[end] == " " { lastSpace = lastSpace ?? end }
         }
-        guard !endsAtWordEnd else { return text }
         return lastSpace.map { String(characters[..<$0]) } ?? text
-    }
-
-    /// The marks that end a sentence when a word ends with one.
-    private static let sentenceEndingMarks: Set<Character> = [".", "?", "!", "…"]
-
-    /// The marks that may follow a sentence's end: quotation marks, straight
-    /// and curly, and closing brackets, as in `said.”` or `(see above.)`.
-    private static let closingMarks: Set<Character> = ["\"", "'", "”", "’", ")", "]"]
-
-    /// Whether `text` ends a sentence: whether its last character, after any
-    /// closing quotation marks and brackets, is ".", "?", "!", or "…". Both
-    /// the Podcasting 2.0 reader, gathering words into sentences, and the cut
-    /// of a cue too long to keep use it.
-    package static func endsSentence(_ text: some BidirectionalCollection<Character>) -> Bool {
-        guard let last = text.reversed().first(where: { !closingMarks.contains($0) }) else {
-            return false
-        }
-        return sentenceEndingMarks.contains(last)
     }
 
     /// Whether `character` is a control character (Unicode's Cc). A control
