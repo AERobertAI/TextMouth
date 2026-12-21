@@ -9,11 +9,11 @@ import XCTest
 /// Each test opens and closes the prompt as the freeze of December 21, 2026
 /// had it: the import sheet's panel with its keyboard, then Import Locked,
 /// which closes the sheet and pushes the locked reader, whose own panel brings
-/// the keyboard up again; then back to the library. It goes on for `seconds`,
-/// or until the main thread stops for good: `MainThreadWatch` then prints where
-/// the threads stand and ends the process, and xcodebuild starts the host again
-/// for the next test. So a freeze is a test that "crashed", and its opening is
-/// the last one printed.
+/// the keyboard up again; then back to the library. It goes on as long as the
+/// request says, or until the main thread stops for good: `MainThreadWatch`
+/// then prints where the threads stand and ends the process, and xcodebuild
+/// starts the host again for the next test. So a freeze is a test that
+/// "crashed", and the round it came in is on the line that says FREEZE.
 ///
 /// The freeze needs SwiftUI's drawing thread at work in the very moment the
 /// keyboard is laid out. The plain tests leave that to the screens' own
@@ -22,15 +22,15 @@ import XCTest
 /// the locks, their order, the panel, and the keyboard stay the app's and
 /// iOS's own, and only the chance that they meet grows.
 ///
-/// **Opt-in.** The tests run only for a request sent by hand with
-/// `"keyboard_probe": true` (Scripts/agents/run-ios-ui-tests.py, which then
-/// hands the host TEXTMOUTH_KEYBOARD_PROBE=1). Their lines in ios-ui.log begin
-/// with KEYBOARDPROBE. The rule they led to is held by `KeyboardChainTests`,
-/// which every run includes.
+/// **Opt-in.** The tests run only for a request sent by hand that says how many
+/// seconds each goes on, as `"keyboard_probe": 200` (10 to 230). Then
+/// Scripts/agents/run-ios-ui-tests.py hands the host the number in
+/// TEXTMOUTH_KEYBOARD_PROBE. Their lines in ios-ui.log begin with KEYBOARDPROBE.
 @MainActor
 final class KeyboardFreezeProbeTests: XCTestCase {
 
-    /// The variable that lets the probe run.
+    /// The variable that lets the probe run, and says how many seconds each
+    /// test goes on.
     nonisolated static let variable = "TEXTMOUTH_KEYBOARD_PROBE"
     /// What each printed line begins with.
     nonisolated static let mark = "KEYBOARDPROBE"
@@ -39,9 +39,8 @@ final class KeyboardFreezeProbeTests: XCTestCase {
     /// code, and used by Clerk's SDK against this same freeze (clerk-ios #821).
     nonisolated static let drawingSwitch = "com.apple.SwiftUI.DisableAsyncRendering"
 
-    /// How long one test goes on opening the prompt, in seconds: the runner's
-    /// 300 for a test, less a slow first keyboard and the watch's own patience.
-    private let seconds: TimeInterval = 225
+    /// How long one test goes on opening the prompt, in seconds, from `variable`.
+    private var seconds: TimeInterval = 0
     /// How long a loaded frame holds SwiftUI's lock, in seconds: about half of
     /// a frame's time.
     private let stall: TimeInterval = 0.008
@@ -50,11 +49,13 @@ final class KeyboardFreezeProbeTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        try XCTSkipUnless(
-            ProcessInfo.processInfo.environment[Self.variable] == "1",
-            "The keyboard probe takes minutes and may freeze the test host, so it is skipped unless \(Self.variable) is 1, "
-                + "which only a run sent by hand with \"keyboard_probe\": true sets."
-        )
+        guard let asked = ProcessInfo.processInfo.environment[Self.variable].flatMap(TimeInterval.init) else {
+            throw XCTSkip(
+                "The keyboard probe takes minutes and may freeze the test host, so it is skipped unless \(Self.variable) says "
+                    + "how many seconds each test goes on, which only a run sent by hand with \"keyboard_probe\" sets."
+            )
+        }
+        seconds = asked
     }
 
     override func tearDown() async throws {

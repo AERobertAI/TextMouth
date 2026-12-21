@@ -1012,10 +1012,12 @@ class TheKeyboardProbeRuleTests(unittest.TestCase):
     VARIABLE = uitests.RUNNER_KEYBOARD_PROBE_VARIABLE.removeprefix("TEST_RUNNER_")
 
     def test_the_test_run_gets_the_probes_variable_only_when_the_request_asks(self):
-        asked = uitests.test_environment({"keyboard_probe": True})
-        self.assertEqual(asked[uitests.RUNNER_KEYBOARD_PROBE_VARIABLE], "1")
+        asked = uitests.test_environment({"keyboard_probe": 90})
+        self.assertEqual(asked[uitests.RUNNER_KEYBOARD_PROBE_VARIABLE], "90")
         self.assertEqual(asked[uitests.RUNNER_SOUND_VARIABLE], "1", "the sound variable is set beside it, as in every run")
-        for request in (None, {}, {"full": True}, {"keyboard_probe": "true"}, {"keyboard_probe": 1}, {"voiceover_probe": True}):
+        self.assertLess(max(uitests.KEYBOARD_PROBE_SECONDS) + 60, uitests.TEST_SECONDS, "a test must end before its time limit")
+        for request in (None, {}, {"full": True}, {"keyboard_probe": "90"}, {"keyboard_probe": True}, {"keyboard_probe": 5},
+                        {"keyboard_probe": 400}, {"voiceover_probe": True}):
             with self.subTest(request=request):
                 self.assertNotIn(uitests.RUNNER_KEYBOARD_PROBE_VARIABLE, uitests.test_environment(request))
 

@@ -27,8 +27,9 @@ VoiceOver on in the simulator. Only then does this script add the probe's variab
 in every other run the probe skips at once.
 
 **The keyboard probe (B145).** So with KeyboardFreezeProbeTests, which opens the password prompt until the app freezes, or for
-minutes: it runs only for a request sent by hand with KEYBOARD_PROBE_KEY true (keyboard_probe_variables). A freeze ends the
-test host, so xcodebuild reports that test as crashed and goes on with the next; the probe's own lines begin KEYBOARDPROBE.
+minutes: it runs only for a request sent by hand whose KEYBOARD_PROBE_KEY says how many seconds each of its tests goes on
+(keyboard_probe_variables). A freeze ends the test host, so xcodebuild reports that test as crashed and goes on with the
+next; the probe's own lines begin KEYBOARDPROBE.
 
 It writes these files into the output folder, which the workflow uploads (the result bundles only for a failed job):
 
@@ -128,9 +129,11 @@ RUNTIME_VERSION = "27.2"
 # The environment variable that lets a test make sound or type, and the name xcodebuild takes it by.
 SOUND_VARIABLE = "TEXTMOUTH_UI_SOUND"
 RUNNER_SOUND_VARIABLE = "TEST_RUNNER_" + SOUND_VARIABLE
-# The request key that asks for the keyboard probe, and the variable its tests look for (KeyboardFreezeProbeTests.variable),
-# by the name xcodebuild takes it by for the test host.
+# The request key that asks for the keyboard probe, with how many seconds each of its tests goes on, and the least and most
+# it may say: a test's time limit (TEST_SECONDS) also holds the simulator's first, slow keyboard. The variable hands the
+# number to the probe (KeyboardFreezeProbeTests.variable), by the name xcodebuild takes it by for the test host.
 KEYBOARD_PROBE_KEY = "keyboard_probe"
+KEYBOARD_PROBE_SECONDS = range(10, 231)
 RUNNER_KEYBOARD_PROBE_VARIABLE = "TEST_RUNNER_TEXTMOUTH_KEYBOARD_PROBE"
 # The longest one xcodebuild run of the iPhone tests may take, in minutes; each run (the unit tests', then the interface
 # tests') has its own, within what the step leaves it (STEP_BUDGET_MINUTES). The slowest full run so far took 21.0 minutes
@@ -435,10 +438,11 @@ def on_github_runner(environment):
 
 
 def keyboard_probe_variables(request):
-    """The variable that lets KeyboardFreezeProbeTests run, when `request` asks for the keyboard probe with a real true, never
-    a word or a number; else none."""
-    asked = isinstance(request, dict) and request.get(KEYBOARD_PROBE_KEY) is True
-    return {RUNNER_KEYBOARD_PROBE_VARIABLE: "1"} if asked else {}
+    """The variable that lets KeyboardFreezeProbeTests run, when `request` asks for the keyboard probe with a whole number of
+    seconds (KEYBOARD_PROBE_SECONDS), never with a word or a true; else none."""
+    seconds = request.get(KEYBOARD_PROBE_KEY) if isinstance(request, dict) else None
+    asked = type(seconds) is int and seconds in KEYBOARD_PROBE_SECONDS
+    return {RUNNER_KEYBOARD_PROBE_VARIABLE: str(seconds)} if asked else {}
 
 
 def test_environment(request=None):
