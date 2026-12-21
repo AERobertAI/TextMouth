@@ -1460,6 +1460,17 @@ static const struct {
 		{D1 | D4, 0x00A2},                /* ¢ */
 		{D1 | D3 | D4 | D5 | D6, 0x00A5}, /* ¥ */
 		{D3 | D5, '"'},
+		/* Marks beside a number (`mark_beside_number`): the two brackets,
+		   one cell in EBAE, and $, a full stop's, have braille ASCII's. */
+		{D1 | D2 | D4 | D6, '$'},
+		{D1 | D2 | D3 | D5 | D6, '('},
+		{D2 | D3 | D4 | D5 | D6, ')'},
+		{D2 | D3, ';'},
+		{D2 | D5 | D6, '.'},
+		{D2 | D3 | D5, '!'},
+		{D2 | D3 | D6, '?'},
+		{D3 | D5 | D6, '"'},
+		{D3 | D6, '-'},
 		/* No print: a gap between letters and the number sign after them. */
 		{0, 0},
 };
@@ -1531,7 +1542,7 @@ ends_ordinal(const widechar *cells, int first, int i, int stop) {
  * it (Rule II.12.a(1); the manual, 12.3c), so they are a number when only
  * digits stand before a mark, a letter sign ("1960-70s"), an ordinal's
  * ending, or the word's end. liblouis writes no letter sign there, and two
- * kinds of word are still told apart without it: "a" between hyphens
+ * kinds of word are still told apart without it: "a" between two hyphens
  * ("5-a-day"), and contracted EBAE's "ea", the comma's cell ("40-head" is
  * ⠼⠙⠚⠤⠓⠂⠙), so that a comma there needs exactly three digits after it.
  */
@@ -1543,7 +1554,7 @@ reads_as_number(const widechar *cells, int i, int end, int contracted) {
 	if (i == first) return 0;
 	stop = i;
 	while (stop < end && cells[stop] != CELL_36) stop++;
-	if (i == stop && i - first == 1 && cells[first] == CELL_A && stop + 1 < end)
+	if (i == stop && i - first == 1 && cells[first] == CELL_A && cells[first - 1] == CELL_36 && stop + 1 < end)
 		return cells[stop + 1] == CELL_36 || cells[stop + 1] == CELL_3456 || is_digit_at(cells, stop + 1, end);
 	if (only_trailing_marks(cells, i, stop) || cells[i] == CELL_56 || cells[i] == CELL_3) return 1;
 	if (contracted && cells[i] == CELL_2) {
@@ -1579,11 +1590,10 @@ put_number(const widechar *cells, int i, int end, int contracted, cell_list *out
 		put_cell(out, CELL_3456);
 		i += length;
 	}
-	/* The mark before a letter, "5.b" ⠼⠑⠨⠰⠃ or "2:B" ⠼⠃⠒⠰⠠⠃ (the manual,
-	   17.5a), and the one-cell stroke before another number sign, "09/52"
-	   ⠼⠚⠊⠌⠼⠑⠃ (Rule VII.28.e), would be lost too. */
-	if (i + 1 < end && (((cells[i] == CELL_25 || cells[i] == CELL_46) && cells[i + 1] == CELL_56) ||
-							   (cells[i] == CELL_34 && cells[i + 1] == CELL_3456)))
+	/* The point before a letter, "5.b" ⠼⠑⠨⠰⠃ (the manual, 17.5a), and the
+	   one-cell stroke before another number sign, "09/52" ⠼⠚⠊⠌⠼⠑⠃ (Rule
+	   VII.28.e), would be lost too. */
+	if (i + 1 < end && ((cells[i] == CELL_46 && cells[i + 1] == CELL_56) || (cells[i] == CELL_34 && cells[i + 1] == CELL_3456)))
 		put_cell(out, cells[i++] | OWN_DOTS);
 	return i;
 }
@@ -1665,6 +1675,54 @@ symbol_beside_number(const widechar *cells, int i, int end, int after_number, in
 	return cell | OWN_DOTS;
 }
 
+/* What `sign_numbers` has seen of the numbers in a word: where the last one
+   ended, or -1, and the marks after it, and whether a bracket is open, 2 for
+   one beside a number. */
+typedef struct {
+	int number_end;
+	int marks_end;
+	int bracket;
+} word_numbers;
+
+/*
+ * The mark at `cells[i]`, in the word `cells[start..end)` and beside a number,
+ * as a cell of TextMouth's own, where liblouis would read the digit or the
+ * letters that the mark's cell also is; 0 for any other cell. `letters` says
+ * that letters stand before it.
+ * - A bracket ⠶, a 7 or "gg", as in "47(1)" ⠼⠙⠛⠶⠼⠁⠶ and "H(2)O" (the manual,
+ *   14.6 and 17.5a), but for the one that begins a word.
+ * - A mark after a number with more of the word after it, a lowered digit, as
+ *   in "1910?-17" and "9.1.a" (17.5a). liblouis reads a word's last marks right.
+ * - A full stop ⠲ between letters and a number, "dd" or a 4: "p.12" (17.5a).
+ * - A hyphen ⠤ that begins a number, "com" before "ble": "-5", and the
+ *   dollar sign ⠲ after it, a 4: "-$5".
+ */
+static widechar
+mark_beside_number(const widechar *cells, int start, int i, int end, int letters, word_numbers *numbers) {
+	widechar mark = cells[i];
+	widechar before = i > start ? cells[i - 1] : CELL_BLANK;
+	widechar next = i + 1 < end ? cells[i + 1] : CELL_BLANK;
+	int is_after = i == numbers->marks_end;
+	/* A dollar or pound sign may stand between the mark and the number. */
+	int is_before = is_number_at(cells, next == CELL_256 || next == letter_cell('l') ? i + 2 : i + 1, end);
+	int is_last = only_trailing_marks(cells, i + 1, end);
+	if (mark == CELL_2356) {
+		int open = numbers->bracket;
+		int closes = open && (is_last || next == CELL_36);
+		int is_beside = is_before || is_after || (open && next == mark) || (closes && open == 2) ||
+				(before == CELL_36 && numbers->number_end >= 0);
+		/* Any other among letters is "gg". */
+		if (letters && !is_beside && !closes) return 0;
+		is_beside = is_beside && i > start && !is_last;
+		numbers->bracket = open ? 0 : is_beside ? 2 : 1;
+		return is_beside ? (open ? CELL_WITH : CELL_OF) | OWN_DOTS : 0;
+	}
+	if (mark == CELL_36) return is_before && !is_after && !letters && before != mark ? mark | OWN_DOTS : 0;
+	if (mark == CELL_256 && before == CELL_36 && is_before) return CELL(D1 | D2 | D4 | D6) | OWN_DOTS;
+	if (!is_trailing_mark(mark) || mark == CELL_3 || is_last) return 0;
+	return is_after || (mark == CELL_256 && is_before && letters) ? mark | OWN_DOTS : 0;
+}
+
 /*
  * Whether `cells[i]` is a letter sign with double capitals after it, ⠰⠠⠠, and
  * then only letters up to a number or the word's end, as in "46-TH"
@@ -1680,16 +1738,17 @@ spells_capitals(const widechar *cells, int i, int end) {
 
 /*
  * Writes the word `cells[start..end)` to `out`, each number in it, and the
- * symbols beside it, as liblouis reads them right (`put_number`). In
- * contracted EBAE a gap goes between letters and the number after them, where
- * liblouis would read "ble", and takes the place of the letter sign before
- * capitals (`spells_capitals`), after which liblouis reads only the first as
- * a capital: "7Up" for "7UP".
+ * symbols and marks beside it, as liblouis reads them right (`put_number`).
+ * Two numbers with nothing between them are a chapter and a verse, "6:9"
+ * ⠼⠋⠼⠊ (the manual, 17.5b). In contracted EBAE a gap goes between letters and
+ * the number after them, where liblouis would read "ble", and takes the place
+ * of the letter sign before capitals (`spells_capitals`), after which
+ * liblouis reads only the first as a capital: "7Up" for "7UP".
  */
 static void
 sign_numbers(const widechar *cells, int start, int end, int n, int contracted, cell_list *out) {
 	word_part part = {0, 0, 0, 0};
-	int number_end = -1;
+	word_numbers numbers = {-1, -1, 0};
 	int i = start;
 	(void)n;
 	while (i < end) {
@@ -1697,14 +1756,23 @@ sign_numbers(const widechar *cells, int start, int end, int n, int contracted, c
 		int length = 1;
 		if (is_number_at(cells, i, end) &&
 				(!contracted || part.letters == 0 || is_number_after_letters(&part, cells, i, end))) {
+			if (i == numbers.number_end && is_digit_cell(cells[i - 1])) put_cell(out, CELL_25 | OWN_DOTS);
 			if (contracted && part.letters > 0) put_cell(out, OWN_DOTS);
-			number_end = i = put_number(cells, i, end, contracted, out);
+			i = put_number(cells, i, end, contracted, out);
+			numbers.number_end = numbers.marks_end = i;
 			memset(&part, 0, sizeof part);
 			continue;
 		}
 		/* ⠇ is £ only where nothing says that it is a letter. */
 		if (cells[i] == CELL_4 || (part.letters == 0 && !part.letter_sign && !(i > start && cells[i - 1] == CELL_6)))
-			symbol = symbol_beside_number(cells, i, end, i == number_end, &length);
+			symbol = symbol_beside_number(cells, i, end, i == numbers.number_end, &length);
+		if (symbol == 0) {
+			symbol = mark_beside_number(cells, start, i, end, part.letters > 0, &numbers);
+			if (symbol != 0) {
+				if (cells[i] != CELL_36) numbers.marks_end = i + 1;
+				memset(&part, 0, sizeof part);
+			}
+		}
 		if (symbol == 0) {
 			add_to_part(&part, cells, start, i);
 			symbol = contracted && spells_capitals(cells, i, end) ? OWN_DOTS : cells[i];

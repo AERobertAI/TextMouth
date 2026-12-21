@@ -333,6 +333,36 @@ final class BrailleEbaeFixesTests: XCTestCase {
         }
     }
 
+    /// References as the manual writes them: a dot beside letters is a full
+    /// stop (17.5a), a chapter and its verse are two numbers joined (17.5b), and
+    /// a raised or lowered figure is in brackets (14.6). liblouis read "II.7" as
+    /// "IIDD7" and "Hebrews 6:9" as "Hebrews 69".
+    func testReferencesAsTheManualWritesThem() throws {
+        let samples = [
+            (",,II4#G", "II.7"), ("#I.A4A4", "9.1.a."), (",V4#C4,A7#E77C7", "V.3.A(5)(c)"), (",,VI4#CJ;A-;F", "VI.30a-f"),
+            (",HEBREWS #F#I", "Hebrews 6:9"), (",HEBREWS #I#C-F", "Hebrews 9:3-6"), (",HEB4#F#I-AA", "Heb.6:9-11"),
+            ("#B#B--#D#F", "2:2 -- 4:6"), ("#C#B1 #C1 #D1 #F", "3:2, 3, 4, 6"), (",H7#B7,O", "H(2)O"),
+        ]
+        for table in [contracted, uncontracted] {
+            XCTAssertEqual(try readings(samples.map(\.0), table).map(\.text), samples.map(\.1), table)
+        }
+    }
+
+    /// The brackets and marks beside a number, which liblouis read as "gg" and
+    /// "com" or as lowered digits: "47(1)" as "4771)" and "-5" as "comblee".
+    func testBracketsAndMarksBesideANumber() throws {
+        let brackets = [
+            "47(1)", "3(b)", "12(3)(a)", "5(a)(i)", "1(2)(3)", "(020)8868", "(1)2", "(e)(1)", "(1990)-1995", "(1)-(6)", "5(A)-6(B)", "Smith(1)", "x(1)",
+        ]
+        let marks = ["1910?-1917", "5!-6", "5.-6", "1,-2", "3:4;6:7", "-5", "(-5)", "-$5", "it is -10 in Alaska"]
+        try assertComeBack(brackets + marks, contracted, alone: false)
+        XCTAssertEqual(try readings(try written(brackets + marks, uncontracted), uncontracted).map(\.text), brackets + marks)
+        // "gg" and "com" stay in words, and a word's last marks as they were.
+        try assertComeBack(
+            ["eggs", "(egg-shaped)", "bigger", "compel", "well-known", "(5),", "5).", "\"5?\"", "$5-$6", "from 5 to 10"], contracted, alone: true
+        )
+    }
+
     /// A number in italics keeps them over all of it.
     func testAnItalicNumberIsItalicThroughout() throws {
         for table in [contracted, uncontracted] {
