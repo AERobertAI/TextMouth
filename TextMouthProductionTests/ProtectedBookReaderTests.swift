@@ -89,6 +89,21 @@ final class ProtectedBookReaderTests: XCTestCase {
         XCTAssertFalse(UnlockedSources.isUnlocked(book.bookFileURL))
     }
 
+    /// A sleep timer set over the password panel asks that the book play once it is unlocked and has loaded, as its
+    /// button says (B148).
+    func testATimerSetOverThePasswordPanelAsksForThePlay() {
+        preserveSleepTimers()
+        XCTAssertNoThrow(try prepare())
+        let reader = makeReader()
+        wait(for: reader, "the prompt") { $0.unlockPrompt != nil }
+
+        reader.startSleepTimer(duration: .minutes(15), startPlaybackIfNeeded: true)
+
+        XCTAssertTrue(reader.autoplayRequests.hasRequest(for: book.id), "the book would not play once unlocked")
+        reader.cancelSleepTimer()
+        XCTAssertFalse(reader.autoplayRequests.hasRequest(for: book.id), "a request was left")
+    }
+
     /// A wrong password is said aloud and shown, the field is asked to take focus again, and the book stays locked.
     func testAWrongPasswordIsSaidAndKeepsTheField() {
         XCTAssertNoThrow(try prepare())

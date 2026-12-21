@@ -826,6 +826,105 @@ final class ContinueToNextBookTests: XCTestCase {
         XCTAssertTrue(otherBooksTimer.isActive, "The other book's timer ended")
     }
 
+    // MARK: - A timer set while its book loads (B148)
+
+    /// A sleep timer set while its book loads plays that book once it has
+    /// loaded, as the sheet's buttons say: one time, though two timers were
+    /// set, and however long the load took. The countdown stands still until
+    /// then. The book once never started, and the time ran down over silence.
+    func testATimerSetWhileItsBookLoadsPlaysThatBookOnce() throws {
+        let book = try makeAudioBook(title: "Second Volume")
+        let world = try makeWorld(books: [book])
+        var now = Date()
+        let requests = ReaderAutoplayRequests(now: { now })
+        let reader = makeReader(for: book, in: world, requests: requests)
+        let starts = countPlaybackStarts(of: reader)
+        let timer = reader.sleepTimerService
+
+        for minutes in [15, 30] {
+            reader.startSleepTimer(duration: .minutes(minutes), startPlaybackIfNeeded: true)
+        }
+        XCTAssertTrue(reader.isLoading, "The book had loaded already")
+        timer._advanceCountdownForTesting()
+        XCTAssertEqual(timer.remainingSeconds, 30 * 60, "The timer counts over silence")
+        now += ReaderAutoplayRequests.lifetime + 1
+        waitUntilLoaded(reader)
+
+        XCTAssertEqual(starts(), 1)
+        XCTAssertTrue(reader.audioPlaybackService.isPlaying)
+        XCTAssertFalse(requests.hasRequest(for: book.id), "Request left to claim again")
+        XCTAssertFalse(requests.isHolding(book.id), "Later requests would never grow old")
+        let left = timer.remainingSeconds
+        timer._advanceCountdownForTesting()
+        XCTAssertEqual(timer.remainingSeconds, left - 1, "The timer stands still while its book plays")
+    }
+
+    /// The play a timer asked for while its book loaded ends with the timer,
+    /// cancelled or closed with its window, and with a load that fails. The
+    /// book doesn't play then, nor when it is opened again, though that
+    /// opening's download holds requests of any age.
+    func testThePlayOfATimerSetWhileItsBookLoadsIsNeverLeftBehind() throws {
+        enum End: CaseIterable { case timerCancelled, windowClosed, loadFailed }
+        for end in End.allCases {
+            let book = try makeAudioBook(title: "Second Volume")
+            // For the load that fails, the same book with its file gone.
+            let opened = end != .loadFailed ? book : Book(
+                id: book.id,
+                title: book.title,
+                format: .txt,
+                filePath: "/nonexistent/\(UUID().uuidString).txt",
+                md5Hash: book.md5Hash
+            )
+            let world = try makeWorld(books: [opened])
+            var now = Date()
+            let requests = ReaderAutoplayRequests(now: { now })
+            let reader = makeReader(for: opened, in: world, requests: requests)
+            reader.startSleepTimer(duration: .minutes(15), startPlaybackIfNeeded: true)
+            now += ReaderAutoplayRequests.lifetime + 1
+            XCTAssertTrue(requests.hasRequest(for: book.id), "\(end): the timer never asked for the play")
+
+            switch end {
+            case .timerCancelled:
+                reader.cancelSleepTimer()
+                waitUntilLoaded(reader)
+            case .windowClosed:
+                reader.close()
+            case .loadFailed:
+                waitUntilLoaded(reader)
+                XCTAssertNotNil(reader.loadErrorMessage, "The book should have failed to load")
+            }
+
+            XCTAssertFalse(reader.isPlaybackUnderWay, "\(end): the book plays")
+            reader.close()
+            requests.hold(for: book.id)
+            XCTAssertFalse(requests.hasRequest(for: book.id), "\(end): a request was left")
+            // The file is back.
+            world.library.library = Library(books: [book])
+            let later = makeReader(for: book, in: world, requests: requests)
+            waitUntilLoaded(later)
+            XCTAssertNil(later.errorMessage, "\(end): the book did not load")
+            XCTAssertFalse(later.isPlaybackUnderWay, "\(end): a later opening played the book")
+        }
+    }
+
+    /// The request of a finished book that goes on to this one is not the
+    /// timer's to take back: the book starts, though a timer set while it
+    /// loaded is cancelled.
+    func testATimerCancelledWhileItsBookLoadsLeavesAFinishedBooksRequest() throws {
+        let book = try makeAudioBook(title: "Second Volume")
+        let world = try makeWorld(books: [book])
+        world.requests.request(for: book.id, from: UUID())
+        let reader = makeReader(for: book, in: world)
+        let starts = countPlaybackStarts(of: reader)
+
+        reader.startSleepTimer(duration: .minutes(15), startPlaybackIfNeeded: true)
+        reader.cancelSleepTimer()
+        waitUntilLoaded(reader)
+
+        XCTAssertEqual(starts(), 1)
+        XCTAssertTrue(reader.audioPlaybackService.isPlaying)
+    }
+
     // MARK: - Counting starts
 
     /// The start counter the tests above rely on counts every Play, even

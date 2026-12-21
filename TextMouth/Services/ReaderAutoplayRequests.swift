@@ -13,13 +13,23 @@ import Foundation
 /// it loads, and its reader holds the request meanwhile, however long that
 /// takes (FR02). It waits in `ReaderAutoplayRequests`, a
 /// `ReaderRequestStore`.
+///
+/// A sleep timer set while its book loads makes one too, for that book itself
+/// (`isForSleepTimer`, B148).
 struct ReaderAutoplayRequest: ReaderRequest {
     /// The book that should start playing.
     let bookID: UUID
-    /// The book that finished and continued to it.
+    /// The book that finished and continued to it, or the book itself, for
+    /// its sleep timer.
     let previousBookID: UUID
     /// When the request was made.
     let createdAt: Date
+
+    /// Whether the book's own sleep timer made it, set while the book loaded
+    /// (`ReaderViewModel.playForSleepTimerOnceLoaded()`).
+    var isForSleepTimer: Bool {
+        previousBookID == bookID
+    }
 
     /// The `userInfo` of the `.continueToNextBook` notification that tells
     /// the app's windows and readers about this request.
@@ -52,7 +62,8 @@ extension ReaderRequestStore where Request == ReaderAutoplayRequest {
     ///
     /// - Parameters:
     ///   - bookID: The book to start.
-    ///   - previousBookID: The book that finished and continued to it.
+    ///   - previousBookID: The book that finished and continued to it, or
+    ///     the book itself, for its sleep timer.
     /// - Returns: The request now waiting.
     @discardableResult
     func request(for bookID: UUID, from previousBookID: UUID) -> ReaderAutoplayRequest {

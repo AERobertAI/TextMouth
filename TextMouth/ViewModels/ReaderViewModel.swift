@@ -2538,6 +2538,11 @@ final class ReaderViewModel: ObservableObject {
         nextEpisodeWait = nil
         // Nor does it look any further for a Search Library match that moved.
         cancelLibraryJumpSearch()
+        // Nor does the book play, when it is next opened, for a sleep timer
+        // set while it loaded here (B148). First, while the request is held:
+        // let go, one too old to be found could be held again by a later
+        // opening's download, and claimed.
+        withdrawPlayForSleepTimer()
         // A download the reader waits for is stopped, and the book's state
         // found afterwards recorded for the library list (FR02).
         endCloudWorkForClose()

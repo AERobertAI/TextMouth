@@ -147,7 +147,8 @@ final class ReaderRequestStore<Request: ReaderRequest> {
     /// is downloading the book from the cloud before it can load it, which
     /// can take longer than `lifetime`, and the request is still wanted. A
     /// finished book's request that the book start playing is so kept, and
-    /// claimed once the book has downloaded and loaded.
+    /// claimed once the book has downloaded and loaded, as is the request of
+    /// a sleep timer set during any load (B148).
     func hold(for bookID: UUID) {
         held.insert(bookID)
     }

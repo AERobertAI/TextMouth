@@ -86,8 +86,8 @@ extension ReaderViewModel {
         recordPlaybackStarted()
         readingStatsService.startSession(bookID: book.id)
         // Resume any sleep-timer countdown that was halted at the
-        // matching pause(). No-op when no countdown was paused (cold
-        // start, expired/cancelled timer, heading/chapter mode).
+        // matching pause(), or as it was set while the book loaded. No-op
+        // when none was (expired/cancelled timer, heading/chapter mode).
         sleepTimerService.resumeCountdown(by: readerID)
         if isAudioBook {
             playAudioChapter()
@@ -3454,11 +3454,20 @@ extension ReaderViewModel {
     /// the request waiting until loading ends, however long a download from
     /// the cloud makes that (`ReaderAutoplayRequests.hold(for:)`, FR02):
     /// once loaded, the reader holds its book's requests no longer.
+    ///
+    /// The request may be this book's own sleep timer's, set while the book
+    /// loaded (`playForSleepTimerOnceLoaded()`). It then plays the book as the
+    /// timer's button plays a loaded one, a finished book by its end rule.
     func claimAutoplayRequest() {
         guard !hasClosed, !isLoading else { return }
         let request = autoplayRequests.consume(for: book.id)
         autoplayRequests.release(for: book.id)
-        guard request != nil else { return }
+        guard let request else { return }
+        guard !request.isForSleepTimer else {
+            DiagnosticLog.trace(.playback, "a sleep timer was set while this book loaded: starting it")
+            playUnlessUnderWay()
+            return
+        }
         DiagnosticLog.trace(.playback, "continue to next book: starting this book")
         cancelWhereAmIIfActive()
         // A finished book plays from its beginning; a book already playing
@@ -3536,7 +3545,8 @@ extension ReaderViewModel {
     /// When `startPlaybackIfNeeded` is true, paused/stopped playback is
     /// resumed or started, as Play does (`playUnlessUnderWay()`), so the
     /// armed timer has audio to count against; while Where Am I? speaks,
-    /// the book plays as the announcement ends.
+    /// the book plays as the announcement ends, and a book still to load
+    /// plays once it has loaded (`playForSleepTimerOnceLoaded()`).
     /// A timer for the end of the heading waits for the heading playing to
     /// end, where the next heading begins, or the book ends after the last
     /// heading, for which nothing is kept (finding #787). The heading playing
@@ -3570,7 +3580,39 @@ extension ReaderViewModel {
         nameFileAfterCurrentChapter()
         fadeOutBeforeSleepTimerStop()
         if startPlaybackIfNeeded {
-            playUnlessUnderWay()
+            // A book that asks for its password loads once it is unlocked.
+            if isLoading || unlockPrompt != nil {
+                playForSleepTimerOnceLoaded()
+            } else {
+                playUnlessUnderWay()
+            }
+        }
+    }
+
+    /// Asks that this book play once it has loaded, for the sleep timer just
+    /// set, whose buttons say that they play the book (B148). It asks as a
+    /// finished book asks the next one: the load's end claims the request, and
+    /// a load that fails drops it. A finished book's own request, which starts
+    /// this book whatever becomes of the timer, is left as it is.
+    ///
+    /// The countdown stands still until the book plays, as over a pause: a
+    /// download can take longer than the timer.
+    private func playForSleepTimerOnceLoaded() {
+        sleepTimerService.pauseCountdown(by: readerID)
+        let isAskedFor = autoplayRequests.hasRequest(for: book.id)
+        // Kept however long the load takes, whose end releases it.
+        autoplayRequests.hold(for: book.id)
+        if !isAskedFor {
+            autoplayRequests.request(for: book.id, from: book.id)
+        }
+    }
+
+    /// Takes back the play a sleep timer asked for while this book loaded
+    /// (`playForSleepTimerOnceLoaded()`), as the timer is cancelled or its
+    /// window closes: nobody else asked for it.
+    func withdrawPlayForSleepTimer() {
+        if autoplayRequests.waitingRequest(for: book.id)?.isForSleepTimer == true {
+            autoplayRequests.discard(for: book.id)
         }
     }
 
@@ -3666,9 +3708,11 @@ extension ReaderViewModel {
     /// Cancel this window's sleep timer if one is running, and one on its
     /// way to this book from another window. No owner check, since "Cancel"
     /// should always work, even on a timer the reader before this one in the
-    /// window set; another window's own timer is left as it is.
+    /// window set; another window's own timer is left as it is. A book the
+    /// timer was to play once it had loaded doesn't play.
     func cancelSleepTimer() {
         sleepTimerService.stop()
+        withdrawPlayForSleepTimer()
         stopSleepTimerComingHere(because: "cancelled where it was going") // l10n: no (debug-log reason)
         // Playback no longer has to stop at this chapter's end for a timer,
         // so the next chapter's file may follow on again (TODO PERF09), and
