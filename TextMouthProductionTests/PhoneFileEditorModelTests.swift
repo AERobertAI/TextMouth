@@ -283,6 +283,7 @@ final class PhoneFileEditorModelTests: XCTestCase {
     /// itself.
     func testTheCleanUpSheetShowsTheEditorOfItsRules() async throws {
         let (hub, recorder) = makeHub()
+        hub.isCleanUpSheetOpen = true
 
         let refusal = await hub.editCleanupRules { .failure(PhoneFileEditorRefusal("The volume is read-only.")) }
 
@@ -303,6 +304,48 @@ final class PhoneFileEditorModelTests: XCTestCase {
 
         XCTAssertNil(hub.screen(overCleanUpSheet: true))
         XCTAssertNotNil(hub.screen(overCleanUpSheet: false))
+    }
+
+    /// The editor of the rules goes with the Clean Up sheet, which alone shows
+    /// it (FR96). A sheet closed while the rules are read opens no editor and
+    /// pauses no book, and one that closes under its editor takes it along,
+    /// the text typed kept for the next Edit Rules…. Another editor then
+    /// opens, which one that no screen shows would keep from opening.
+    func testTheEditorOfTheRulesGoesWithTheCleanUpSheet() async throws {
+        let (hub, recorder) = makeHub()
+        let folder = try makeSandboxDirectory("Phone Editor Rules Draft")
+        hub.drafts = PhoneFileEditorDrafts(folder: { folder })
+        let rules = document(.cleanupRules, saying: nil)
+        let lines = document(.interfaceText, saying: nil)
+
+        hub.isCleanUpSheetOpen = true
+        let refusal = await hub.editCleanupRules {
+            hub.isCleanUpSheetOpen = false
+            return .success(rules)
+        }
+
+        XCTAssertNil(refusal)
+        XCTAssertNil(hub.screen, "the rules opened with no sheet to show them")
+        XCTAssertEqual(recorder.pauses, 0)
+
+        hub.isCleanUpSheetOpen = true
+        _ = await hub.editCleanupRules { .success(rules) }
+        let editor = try XCTUnwrap(hub.screen)
+        editor.currentText = { "One. Two." }
+        hub.isCleanUpSheetOpen = false
+
+        XCTAssertNil(hub.screen)
+        let another = await hub.open(from: .settings) { .success(lines) }
+        XCTAssertTrue(another, "an editor that no screen shows kept another from opening")
+        // Only the rules' editor is the sheet's: any other stays as a sheet comes and goes.
+        hub.isCleanUpSheetOpen = true
+        hub.isCleanUpSheetOpen = false
+        let settings = try XCTUnwrap(hub.screen)
+        await settings.cancel(text: "One.")
+
+        hub.isCleanUpSheetOpen = true
+        _ = await hub.editCleanupRules { .success(rules) }
+        XCTAssertEqual(hub.screen?.openingText, "One. Two.", "the text typed went with the sheet")
     }
 
     /// The hub's own words (why nothing opened, why a save was refused)

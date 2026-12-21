@@ -389,6 +389,18 @@ final class PhoneFileEditorHub: ObservableObject {
 
     /// The editor on screen, or nil.
     @Published private(set) var screen: PhoneFileEditorModel?
+    /// Whether the Clean Up sheet is open, the one screen that shows the
+    /// editor of its rules; set by `PhoneTranscriptionHub`. As the sheet goes,
+    /// that editor goes with it, its unsaved changes kept for the next
+    /// Edit Rules…: one that no screen shows would keep every other editor
+    /// from opening.
+    var isCleanUpSheetOpen = false {
+        didSet {
+            guard !isCleanUpSheetOpen, screen(overCleanUpSheet: true) != nil else { return }
+            keepDraftNow()
+            screen = nil
+        }
+    }
     /// Each editor that closes, for the screen under it to take VoiceOver's
     /// focus back: sheets and covers don't return it by themselves.
     let closed = PassthroughSubject<PhoneFileEditorClosing, Never>()
@@ -423,7 +435,8 @@ final class PhoneFileEditorHub: ObservableObject {
     init() {}
 
     /// Opens the editor on what `load` gives, asked for from `origin`, or
-    /// says why it can't. Nothing opens while an editor is open or opening.
+    /// says why it can't. Nothing opens while an editor is open or opening,
+    /// or once the Clean Up sheet that asked has closed.
     /// - Returns: Whether the editor opened.
     @discardableResult
     func open(
@@ -439,6 +452,7 @@ final class PhoneFileEditorHub: ObservableObject {
             return false
         case .success(let document):
             let draft = await unsavedChanges(to: document)
+            guard origin != .cleanUp || isCleanUpSheetOpen else { return false }
             pausePlayingBook()
             screen = PhoneFileEditorModel(document: document, draft: draft, drafts: drafts, announce: announce) { [weak self] model, announcement in
                 self?.finished(model, origin: origin, saying: announcement)

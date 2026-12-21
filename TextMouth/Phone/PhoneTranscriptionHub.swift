@@ -208,7 +208,12 @@ final class PhoneTranscriptionHub: ObservableObject {
 
     /// A hub over `presenter` and `center`: the app's own unless a test passes others. The app's presenter says what it
     /// does through the phone's announcer, queued after VoiceOver's own speech, as the Library's other words are.
-    init(presenter: TranscriptionPresenter? = nil, center: TranscriptionJobCenter = .shared) {
+    /// `editor` is told whether the Clean Up sheet is open, over which it shows that sheet's rules (FR96).
+    init(
+        presenter: TranscriptionPresenter? = nil,
+        center: TranscriptionJobCenter = .shared,
+        editor: PhoneFileEditorHub = .shared
+    ) {
         self.presenter = presenter ?? TranscriptionPresenter(
             services: {
                 var services = TranscriptionSheetServices.live
@@ -241,6 +246,9 @@ final class PhoneTranscriptionHub: ObservableObject {
             .store(in: &subscriptions)
         self.presenter.$sheet
             .sink { [weak self] sheet in self?.sheetChanged(to: sheet) }
+            .store(in: &subscriptions)
+        self.presenter.$cleanup
+            .sink { sheet in editor.isCleanUpSheetOpen = sheet != nil }
             .store(in: &subscriptions)
     }
 
