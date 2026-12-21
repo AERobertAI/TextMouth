@@ -488,16 +488,12 @@ enum AudioSpeed {
 
     // MARK: Labels
 
-    /// A multiplier or step as a plain decimal with one or two fraction
-    /// digits: "1.0", "1.3", "1.25", "0.05". It always uses "." (like the
-    /// app's other numeric labels) so the visible and spoken forms of a
-    /// speed carry exactly the same number.
+    /// A multiplier or step with one or two fraction digits, in the region's
+    /// form: "1.0", "1.3", "1.25", "0.05", and "1,25" where numbers have a
+    /// comma. Both the visible and the spoken form of a speed are written
+    /// with it, so they carry exactly the same number.
     static func formattedNumber(_ value: Double) -> String {
-        // Two fixed decimals keep every hundredth ("1.25", "1.30"). Dropping
-        // one trailing zero then leaves at least one decimal ("1.3", "1.0"),
-        // so a two-decimal speed is never shown with one decimal.
-        let twoDecimals = String(format: "%.2f", value)
-        return twoDecimals.hasSuffix("0") ? String(twoDecimals.dropLast()) : twoDecimals
+        value.interfaceFormatted(fractionDigits: 1...2)
     }
 
     /// Visible speed text, e.g. "1.0x", "1.3x", "1.25x". The speed is

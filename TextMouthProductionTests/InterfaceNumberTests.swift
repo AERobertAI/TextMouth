@@ -142,6 +142,65 @@ final class InterfaceNumberTests: XCTestCase {
         XCTAssertEqual(ReaderTimeWording.shownPercent(247.0 / 2_000 * 100, fractionDigits: 1), "12.3%")
     }
 
+    // MARK: - An Audiobook's Speed and Pitch
+
+    /// An audiobook's speed and pitch are shown and said with one number, in the region's form, and so is the size of a
+    /// step in the controls' names and hints.
+    func testAnAudiobooksSpeedAndPitchAreInTheRegionsForm() {
+        struct Expected {
+            let language: String
+            let region: String
+            let shown: String
+            let spokenSpeed: String
+            let spokenPitch: String
+            let hint: String
+        }
+        let cases = [
+            Expected(
+                language: "en", region: "US", shown: "1.25x", spokenSpeed: "1.25 times speed", spokenPitch: "1.25 times pitch",
+                hint: "Changes the speed in steps of 0.05 times"
+            ),
+            Expected(
+                language: "de", region: "DE", shown: "1,25x", spokenSpeed: "1,25-fache Geschwindigkeit", spokenPitch: "1,25-fache Tonhöhe",
+                hint: "Ändert die Geschwindigkeit in Schritten von 0,05."
+            ),
+            Expected(
+                language: "ja", region: "JP", shown: "1.25x", spokenSpeed: "1.25倍速", spokenPitch: "ピッチ1.25倍",
+                hint: "速度を0.05倍ずつ変更します。"
+            ),
+            Expected(
+                language: "ar", region: "EG", shown: "١٫٢٥x", spokenSpeed: "بسرعة ١٫٢٥ ضعف", spokenPitch: "بطبقة صوت ١٫٢٥ ضعف",
+                hint: "يغيّر السرعة بخطوات مقدارها ٠٫٠٥ ضعف."
+            )
+        ]
+        for expected in cases {
+            let name = "\(expected.language)_\(expected.region)"
+            InterfaceLanguage.withScope(language: expected.language, region: expected.region) {
+                XCTAssertEqual(AudioSpeed.visibleLabel(for: 1.25), expected.shown, name)
+                XCTAssertEqual(AudioPitch.visibleLabel(for: 1.25), expected.shown, name)
+                XCTAssertEqual(AudioSpeed.spokenLabel(for: 1.25), expected.spokenSpeed, name)
+                XCTAssertEqual(AudioPitch.spokenLabel(for: 1.25), expected.spokenPitch, name)
+                XCTAssertEqual(AudioSpeed.stepHint(AudioSpeed.fineStep), expected.hint, name)
+            }
+        }
+        InterfaceLanguage.withScope(language: "de", region: "DE") {
+            XCTAssertEqual(AudioSpeed.visibleLabel(for: 1), "1,0x")
+            XCTAssertEqual(AudioPitch.stepHint(AudioPitch.step), "Ändert die Tonhöhe in Schritten von 0,05.")
+            XCTAssertEqual(AudioSpeed.stepButtonLabel(increasing: true, by: 0.1), "Audiogeschwindigkeit um 0,1 erhöhen")
+        }
+    }
+
+    /// In English in the United States every speed on the sliders' grid reads as it did: two decimals, less one zero at
+    /// the end, so 1.5 has one decimal and 1 keeps its "1.0".
+    func testEnglishSpeedsReadAsTheyDid() {
+        let gridPoints = 20.0
+        for point in Int(AudioSpeed.range.lowerBound * gridPoints)...Int(AudioSpeed.range.upperBound * gridPoints) {
+            let speed = AudioSpeed.normalized(Double(point) / gridPoints)
+            let twoDecimals = String(format: "%.2f", speed)
+            XCTAssertEqual(AudioSpeed.formattedNumber(speed), twoDecimals.hasSuffix("0") ? String(twoDecimals.dropLast()) : twoDecimals)
+        }
+    }
+
     /// A text book opened before and read to `offset` of its `total` characters.
     private func book(readTo offset: Int, of total: Int) -> Book {
         Book(
