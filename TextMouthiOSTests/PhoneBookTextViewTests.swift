@@ -118,10 +118,10 @@ final class PhoneBookTextViewTests: XCTestCase {
     }
 
     /// Listen from Here plays from the time the sentence under VoiceOver's cursor was heard.
-    func testListenFromHerePlaysFromTheTimeOfTheSentence() {
+    func testListenFromHerePlaysFromTheTimeOfTheSentence() throws {
         let (view, reader) = makeView()
-        let found = (view.text as NSString).range(of: sentence(7))
-        view.selectedRange = NSRange(location: found.location + 5, length: 0)
+        let found = try XCTUnwrap(view.text.range(of: sentence(7)), "Book content does not hold the sentence")
+        view.selectedRange = NSRange(location: NSRange(found, in: view.text).location + 5, length: 0)
 
         XCTAssertTrue(view.accessibilityActivate())
 
