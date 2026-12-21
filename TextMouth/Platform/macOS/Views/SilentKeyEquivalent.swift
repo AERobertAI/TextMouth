@@ -67,13 +67,32 @@ struct WindowCloseKey: View {
 }
 
 extension NSAlert {
-    /// Add the button that safely dismisses this alert. TextMouth can
-    /// translate Cancel differently from AppKit, so set Escape explicitly.
-    /// An acknowledgement such as OK comes first and must also keep Return.
+    /// Add the safe response last. If more buttons follow the safe one,
+    /// finish the alert with reserveEscape(for:) instead.
     @discardableResult
     func addEscapeButton(withTitle title: String) -> NSButton {
         let button = addButton(withTitle: title)
-        if buttons.count == 1 {
+        reserveEscape(for: button)
+        return button
+    }
+
+    /// Set the alert's Escape key once all buttons are present. A required
+    /// choice with no safe dismissal passes nil.
+    func reserveEscape(for button: NSButton?) {
+        let escapeKey = String(KeyEquivalent.escape.character)
+        let first = buttons.first
+        // AppKit assigns Escape by title. A listener can call Discard
+        // “Cancel” in Interface Text, even when Cancel itself has another
+        // name. Keep the default's Return and any modified shortcuts.
+        for other in buttons where other !== button && other.keyEquivalent == escapeKey
+            && other.keyEquivalentModifierMask.intersection([.command, .option, .control, .shift]).isEmpty {
+            other.keyEquivalent = other === first ? "\r" : ""
+        }
+        guard let button else { return }
+        if button === first {
+            // Even this title could be “Cancel”.
+            button.keyEquivalent = "\r"
+            button.keyEquivalentModifierMask = []
             // Use the alert's accessory slot so the default button keeps
             // its native key and VoiceOver still finds just one control.
             let escape = SilentKeyEquivalentView(frame: .zero)
@@ -85,9 +104,8 @@ extension NSAlert {
                 accessoryView = escape
             }
         } else {
-            button.keyEquivalent = String(KeyEquivalent.escape.character)
+            button.keyEquivalent = escapeKey
             button.keyEquivalentModifierMask = []
         }
-        return button
     }
 }

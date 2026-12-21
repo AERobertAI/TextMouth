@@ -91,8 +91,9 @@ extension LibraryViewModel {
         alert.alertStyle = .warning
         alert.messageText = ConflictCopyWording.alertTitle
         alert.informativeText = ConflictCopyWording.message(for: findings)
-        alert.addEscapeButton(withTitle: ConflictCopyWording.okTitle)
+        let ok = alert.addButton(withTitle: ConflictCopyWording.okTitle)
         alert.addButton(withTitle: ConflictCopyWording.showTitle)
+        alert.reserveEscape(for: ok)
         let show: (NSApplication.ModalResponse) -> Void = { response in
             if response == .alertSecondButtonReturn {
                 NSWorkspace.shared.open(URL(fileURLWithPath: first.folderPath, isDirectory: true))
