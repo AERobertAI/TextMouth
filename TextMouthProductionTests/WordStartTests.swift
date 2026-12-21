@@ -48,6 +48,19 @@ struct UnspacedParagraph {
     }
 }
 
+/// Text whose words have white space between them, which the rules for the scripts without it must leave alone.
+enum SpacedText {
+    /// Names, web addresses, emoji, marks of the scripts without spaces (㎏, full-width digits, 「」) among other
+    /// letters, and Korean words written in Chinese characters.
+    static let lines = [
+        "Mr.\u{A0}Smith’s “well-known” café—don’t stop: https://example.com/a-b_c?d=e&f#g 👩‍👩‍👧 voila\u{300}.\r\n\r\nNext",
+        "« Où est l’arrêt ? »  Straßenbahnhaltestelle, 5\u{202F}kg, ¿qué tal?\tΚαλημέρα κόσμε. Привет, мир!",
+        "مرحبا بالعالم، كيف الحال؟ שלום עולם. नमस्ते दुनिया, कैसे हैं आप? வணக்கம் உலகம். Xin chào thế giới.",
+        "It weighs 5㎏ and costs ฿100, １００％ of 「Tower」’s price；Full（width）marks。 divide nothing.",
+        "그는 大韓民國은 민주공화국이라 하였고, 한자(漢字)는 어렵지만 『토지』는 쉽다고 말했다. 漢字語의 뜻",
+    ]
+}
+
 /// The one rule for where a word begins and ends (`String.wordRange(at:within:)`, B81), and what it gives a page of
 /// a book, a place moved after an edit, and the word painted as it is read. Before it, each took the last white
 /// space for a word's start, which in Chinese, Japanese, and Thai is the paragraph's. What a reader's own moves and
@@ -184,18 +197,10 @@ final class WordStartTests: XCTestCase {
         return text.utf16Offset(of: start)
     }
 
-    /// Text with spaces between its words keeps every place it had: names, web addresses, emoji, marks of the
-    /// scripts without spaces (㎏, full-width digits, 「」) among other letters, and Korean words written in Chinese
-    /// characters, which keep their particles. The novel is asked at every 11th unit.
+    /// Text with spaces between its words keeps every place it had (`SpacedText.lines`), and Korean words written in
+    /// Chinese characters keep their particles. The novel is asked at every 11th unit.
     func testTextWithSpacesBetweenItsWordsKeepsEveryPlace() throws {
-        let lines = [
-            "Mr.\u{A0}Smith’s “well-known” café—don’t stop: https://example.com/a-b_c?d=e&f#g 👩‍👩‍👧 voila\u{300}.\r\n\r\nNext",
-            "« Où est l’arrêt ? »  Straßenbahnhaltestelle, 5\u{202F}kg, ¿qué tal?\tΚαλημέρα κόσμε. Привет, мир!",
-            "مرحبا بالعالم، كيف الحال؟ שלום עולם. नमस्ते दुनिया, कैसे हैं आप? வணக்கம் உலகம். Xin chào thế giới.",
-            "It weighs 5㎏ and costs ฿100, １００％ of 「Tower」’s price；Full（width）marks。 divide nothing.",
-            "그는 大韓民國은 민주공화국이라 하였고, 한자(漢字)는 어렵지만 『토지』는 쉽다고 말했다. 漢字語의 뜻",
-        ]
-        for line in lines {
+        for line in SpacedText.lines {
             let moved = (0...line.utf16.count).filter { line.snappedWordStart(at: $0) != Self.startByWhiteSpace(in: line, at: $0) }
             XCTAssertEqual(moved, [], line)
         }

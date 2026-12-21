@@ -117,7 +117,7 @@ package enum RTFSizeHeadings {
     /// only a Character beyond ASCII whole.
     package static func nonWhitespaceCharacterCount(of text: String) -> Int {
         var count = 0
-        text.forEachCharacter { isWhitespace in
+        text.forEachCharacter { _, isWhitespace in
             if !isWhitespace { count += 1 }
         }
         return count

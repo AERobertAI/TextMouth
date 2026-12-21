@@ -3,6 +3,7 @@ import XCTest
 import ZIPFoundation
 @testable import TextMouth
 @testable import TextMouthArchives
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// Golden tests for the text pipeline's performance work (PERF18 to PERF25
@@ -346,7 +347,9 @@ final class TextPipelineGoldenTests: XCTestCase {
     /// Every chapter counts the words the split it replaces counted: on the
     /// review's edge strings, five thousand random strings built from pieces
     /// whose neighbors decide where Characters begin, the review's prose,
-    /// and the reading text of every TestData book and generated EPUB.
+    /// and the reading text of every TestData book and generated EPUB. A text
+    /// with letters of a script that puts no spaces between its words may
+    /// count more, never fewer (B95, `WordTallyTests`).
     func testWordCountsMatchTheSplitTheyReplace() throws {
         typealias Fixtures = TextPipelineFixtures
         var texts = Fixtures.edgeTexts + Fixtures.randomTrickyTexts(count: 5_000, seed: 21)
@@ -359,12 +362,20 @@ final class TextPipelineGoldenTests: XCTestCase {
         }
         // Every book gave at least one chapter, so none was compared vacuously.
         XCTAssertGreaterThanOrEqual(chapters.count, books.count)
+        var unspaced = 0
         for text in texts + chapters {
-            XCTAssertEqual(
-                Chapter(text: text).wordCount, TextPipelineBefore.wordCount(text),
-                text.unicodeScalars.prefix(40).map { String($0.value, radix: 16) }.joined(separator: " ")
-            )
+            let words = Chapter(text: text).wordCount
+            let split = TextPipelineBefore.wordCount(text)
+            let scalars = text.unicodeScalars.prefix(40).map { String($0.value, radix: 16) }.joined(separator: " ")
+            if text.unicodeScalars.contains(where: { WordScript.script(ofLetter: $0) != nil }) {
+                unspaced += 1
+                XCTAssertGreaterThanOrEqual(words, split, scalars)
+            } else {
+                XCTAssertEqual(words, split, scalars)
+            }
         }
+        // The rule for the unspaced scripts excused few texts, so most were compared exactly.
+        XCTAssertLessThan(unspaced, texts.count / 3)
     }
 
     // MARK: - Archive Lookups (PERF20)

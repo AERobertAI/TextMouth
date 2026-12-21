@@ -213,30 +213,22 @@ package struct Chapter {
     /// Character ranges for each heading within this chapter's text
     package var headingRanges: [(heading: Heading, range: Range<String.Index>)]
 
-    /// The number of words in `text`: runs of Characters that are not
-    /// whitespace (`Character.isWhitespace`), as
-    /// `text.split(whereSeparator: \.isWhitespace).count` counts them.
+    /// The number of words in `text`, as `wordCount(of:)` counts them.
     package var wordCount: Int {
         Self.wordCount(of: text)
     }
 
-    /// The number of runs of Characters in `text` that are not whitespace,
-    /// counted without building a substring per word or reading every
-    /// Character whole (PERF21: 64 ms per MB of reading text before): the
-    /// Characters are stepped by `String.forEachCharacter(_:)`, which says
-    /// which are white space, so the count is the one the split makes.
+    /// The number of words in `text`, which its reading time and a skip by
+    /// time are worked out from: each run of Characters that are not white
+    /// space is one, except in the scripts that put none between their
+    /// words, where a run holds many (`WordTally`, B95). The Characters are
+    /// stepped by `String.forEachCharacter(_:)`, without building a
+    /// substring per word or reading every Character whole (PERF21: 64 ms
+    /// per MB of reading text before).
     package static func wordCount(of text: String) -> Int {
-        var count = 0
-        var inWord = false
-        text.forEachCharacter { isWhitespace in
-            if isWhitespace {
-                inWord = false
-            } else if !inWord {
-                inWord = true
-                count += 1
-            }
-        }
-        return count
+        var tally = WordTally()
+        text.forEachCharacter { first, isWhitespace in tally.add(first, isWhitespace: isWhitespace) }
+        return tally.count
     }
 
     package init(
@@ -467,7 +459,8 @@ package enum TimeFormatting {
 
 extension String {
     /// Calls `body` once for each Character of the string, in order, with
-    /// whether the Character is white space (`Character.isWhitespace`).
+    /// the Character's first scalar and whether the Character is white space
+    /// (`Character.isWhitespace`).
     ///
     /// It steps over the UTF-8 bytes in a buffer, by their offsets, rather
     /// than reading every Character whole (PERF21: 64 ms per MB of reading
@@ -479,11 +472,11 @@ extension String {
     /// judged on its own: it is white space when it is a space or one of tab,
     /// line feed, vertical tab, form feed, and carriage return, the ASCII
     /// scalars with the Unicode White_Space property. Every other Character
-    /// is read whole from its first byte, and is white space when its first
-    /// scalar is, as `Character.isWhitespace` decides. Each step starts on a
-    /// Character boundary, so `body` is called once for each Character.
+    /// is stepped over whole, and is white space when its first scalar is, as
+    /// `Character.isWhitespace` decides. Each step starts on a Character
+    /// boundary, so `body` is called once for each Character.
     @inline(__always)
-    package func forEachCharacter(_ body: (_ isWhitespace: Bool) -> Void) {
+    package func forEachCharacter(_ body: (_ first: Unicode.Scalar, _ isWhitespace: Bool) -> Void) {
         var storage = self
         storage.makeContiguousUTF8()
         // A second name for the same storage, read inside the closure that
@@ -495,7 +488,7 @@ extension String {
             while offset < bytes.count {
                 let byte = bytes[offset]
                 if byte < 0x80, offset + 1 == bytes.count || bytes[offset + 1] < 0x80 {
-                    body(byte == 0x20 || (0x09...0x0D).contains(byte))
+                    body(Unicode.Scalar(byte), byte == 0x20 || (0x09...0x0D).contains(byte))
                     // CR LF is one Character: step past both halves, so the
                     // next step starts on a boundary.
                     let pairsWithLineFeed = byte == 0x0D && offset + 1 < bytes.count && bytes[offset + 1] == 0x0A
@@ -503,7 +496,8 @@ extension String {
                 } else {
                     // A Character beyond ASCII, or an ASCII byte a mark follows.
                     let index = utf8.index(utf8.startIndex, offsetBy: offset)
-                    body(reader[index].isWhitespace)
+                    let first = reader.unicodeScalars[index]
+                    body(first, first.properties.isWhitespace)
                     offset = utf8.distance(from: utf8.startIndex, to: reader.index(after: index))
                 }
             }
