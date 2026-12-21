@@ -80,7 +80,8 @@ extension EnvironmentValues {
     /// The keys in force in this window, which its context menu items
     /// (`View.menuKey(_:)`) and its VoiceOver actions (`VoiceOverAction`)
     /// name (FR22). None unless the window gives them
-    /// (`View.namesShortcutKeys(of:in:)`).
+    /// (`View.namesShortcutKeys(of:in:)`), or, on the iPhone, the screen,
+    /// while a hardware keyboard is connected (`View.phoneShortcuts(_:)`).
     @Entry var shortcutKeys = ShortcutKeys()
 }
 
@@ -112,7 +113,8 @@ extension View {
     /// tab's words, as a badge, which says "W twice", "Space or K", or a key
     /// that must stay a text field's, and never acts. An item shows one or
     /// the other, so no key is said twice, and nothing for a command no key
-    /// runs.
+    /// runs. The Mac's alone: the iPhone's menus show neither, and say their
+    /// keys in a second line (`PhoneMenuItem`).
     func menuKey(_ action: ShortcutAction?, in keys: ShortcutKeys) -> some View {
         let keyEquivalent = keys.keyEquivalent(for: action)
         let words = keyEquivalent == nil ? keys.words(for: action) : nil

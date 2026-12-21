@@ -307,6 +307,15 @@ final class ShortcutKeysTests: XCTestCase {
         }
     }
 
+    /// The iPhone's Library names the same keys in a row's VoiceOver actions
+    /// as in its context menu, which `ShortcutKeyNamesUITests` reads: no test
+    /// can list a row's actions there, so this reads the app's source.
+    func testAnIPhoneRowsActionsNameTheKeysItsMenuShows() throws {
+        let rows = try XCTUnwrap(try AppSourceFile.all().first { $0.path == "Platform/iOS/Views/Library/PhoneLibraryRowViews.swift" })
+        XCTAssertTrue(rows.text.contains("Button(keys.title(command.title, naming: shortcut(of: command)))"))
+        XCTAssertTrue(rows.text.contains("PhoneMenuItem(command.title, shortcut: shortcut(of: command)"))
+    }
+
     // MARK: - Helpers
 
     /// A shortcut manager with the default keys, from a preferences store of

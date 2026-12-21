@@ -287,7 +287,6 @@ struct PhoneLibraryView: View {
         }
         // VoiceOver's escape leaves Edit Mode before clearing search or going Back.
         .accessibilityAction(.escape) { scrubbed() }
-        .phoneShortcuts(libraryShortcuts)
         .onDisappear { endTyping() }
         .onChange(of: rows.buildCount) { _, _ in endTyping() }
         .onChange(of: sheet != nil || alert != nil) { _, covered in if covered { endTyping() } }
@@ -333,6 +332,8 @@ struct PhoneLibraryView: View {
                 if let bar { editButtons(bar) } else { bottomBar }
             }
         }
+        // Around the toolbar, whose menu names its commands' keys too (FR22).
+        .phoneShortcuts(libraryShortcuts)
         // The export card appearing, ending, and being closed moves VoiceOver's focus.
         .onReceive(PhoneExportSession.shared.cardEvents) { exportCardChanged($0) }
         // The transcription card's Cancel going, and the card being closed, move VoiceOver's focus by the same rule.

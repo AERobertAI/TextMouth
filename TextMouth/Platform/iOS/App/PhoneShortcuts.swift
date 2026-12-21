@@ -146,6 +146,11 @@ struct PhoneShortcuts {
         }
     }
 
+    /// `entries(_:)` by action, each action's keys in their own order.
+    func keys(_ manager: KeyboardShortcutManager) -> [ShortcutAction: [KeyBinding]] {
+        Dictionary(grouping: entries(manager), by: \.0).mapValues { $0.map(\.1) }
+    }
+
     /// Preserve the Mac's category and action order, including both press counts.
     static func groups(_ actions: [ShortcutAction]) -> [String] {
         var seen = Set<String>()
@@ -215,7 +220,7 @@ final class PhoneShortcutHost: UIView {
             lastTarget = original
             lastEdits = manager.edits
             dispatcher = ShortcutPressDispatcher(
-                bindings: Dictionary(grouping: shortcuts.entries(manager), by: \.0).mapValues { $0.map(\.1) },
+                bindings: shortcuts.keys(manager),
                 scopes: manager.edits.scopesInForce, doublePressTime: { manager.doublePressTime }
             ) { [weak self] trigger in
                 guard let self, acceptsKeys, lastEdits == manager.edits else { return }
@@ -303,16 +308,14 @@ private struct PhoneShortcutList: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let entries = shortcuts.entries(PhoneShortcutHost.manager)
-        let byAction = Dictionary(grouping: entries, by: \.0)
+        let byAction = shortcuts.keys(PhoneShortcutHost.manager)
         NavigationStack {
             List {
                 Text(PhoneShortcutWording.reserved)
-                ForEach(PhoneShortcuts.groups(entries.map(\.0)), id: \.self) { group in
+                ForEach(PhoneShortcuts.groups(ShortcutAction.allCases.filter { byAction[$0] != nil }), id: \.self) { group in
                     Section(ShortcutAction.title(ofCategory: group)) {
                         ForEach(ShortcutAction.allCases.filter { $0.category == group }, id: \.self) { action in
-                            let keys = (byAction[action] ?? []).map(\.1)
-                            if !keys.isEmpty {
+                            if let keys = byAction[action] {
                                 VStack(alignment: .leading) {
                                     Text(action.title)
                                     Text(KeyBinding.accessibleDisplayString(for: keys))
@@ -367,7 +370,7 @@ private struct PhoneShortcutModifier: ViewModifier {
 
     /// Background registration leaves the screen's accessibility order alone.
     func body(content: Content) -> some View {
-        content.background(PhoneShortcutBridge(shortcuts: shortcuts, showing: $showing) {
+        content.namesShortcutKeys(of: shortcuts).background(PhoneShortcutBridge(shortcuts: shortcuts, showing: $showing) {
             guard !showing else { return }
             opener = PhoneShortcutReturn()
             showing = true
@@ -380,7 +383,8 @@ private struct PhoneShortcutModifier: ViewModifier {
 }
 
 extension View {
-    /// Install the commands of the visible screen.
+    /// Install the commands of the visible screen, whose menus and
+    /// VoiceOver actions then name their keys.
     func phoneShortcuts(_ shortcuts: PhoneShortcuts) -> some View {
         modifier(PhoneShortcutModifier(shortcuts: shortcuts))
     }
