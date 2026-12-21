@@ -4,7 +4,7 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
-## 0.6.10 (date to come)
+## 0.6.10 (December 21, 2026)
 
 Update TextMouth on every device together.
 Older versions hide caption books and can undo changes you sync, such as deleting a folder or choosing a book's voice.
