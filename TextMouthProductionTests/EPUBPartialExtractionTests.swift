@@ -154,6 +154,24 @@ final class EPUBPartialExtractionTests: XCTestCase {
         }
     }
 
+    /// A lost picture that is a chapter itself is told of as that chapter
+    /// alone, and a contents list that can be read but names nothing is not
+    /// called unreadable.
+    func testALostPictureThatIsAChapterIsToldOfOnce() throws {
+        let emptyList = FixtureChapter(
+            id: "nav", href: "nav.xhtml",
+            markup: Self.page("<nav xmlns:epub=\"http://www.idpf.org/2007/ops\" epub:type=\"toc\"><ol></ol></nav>"), properties: "nav"
+        )
+        let picture = try XCTUnwrap(Self.illustrated.first { $0.id == "wheel" })
+        let epub = try makeEPUB(chapters: Self.threeChapters + [emptyList, picture], spine: Self.threeChapters.map(\.id) + [picture.id])
+        try damageHeader(.local, of: "OEBPS/wheel.svg", in: epub)
+
+        XCTAssertEqual(
+            try EPUBParser.prepareBook(url: epub).report.message,
+            "1 of 4 chapters could not be read: chapter 4 (“OEBPS/wheel.svg”) is missing from this EPUB book."
+        )
+    }
+
     /// A sound book has nothing to report, not even when it lists a contents
     /// list and pictures that it never held.
     func testASoundBookListingFilesItNeverHeldHasNothingToReport() throws {

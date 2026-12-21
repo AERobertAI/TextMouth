@@ -66,13 +66,21 @@ final class EncryptedArchiveTests: XCTestCase {
     /// Bytes after the end record (padding, a signature) do not hide the
     /// directory, however many there are: as many as a comment can hold, more
     /// than that (B114), and just enough that one read of the search holds
-    /// the end record's last bytes and the next read its first.
+    /// the end record's last bytes, or those of its comment, and the next
+    /// read its first.
     func testTrailingBytesAfterTheEndRecordDoNotHideIt() throws {
-        let archive = try Data(contentsOf: makeZip(["a.txt"], locked: ["a.txt"]))
+        var archive = try Data(contentsOf: makeZip(["a.txt"], locked: ["a.txt"]))
         let padded = folder.appendingPathComponent("padded.zip")
-        for count in [40, 65_535, 65_536, 65_546, 65_557, 70_000, 1_114_090, 1_114_091, 1_114_100, 1_200_000] {
-            try (archive + Data(count: count)).write(to: padded)
-            XCTAssertEqual(EncryptedArchiveGuard.encryptedNames(inFileAt: padded), ["a.txt"], "\(count) bytes after")
+        for commentLength: UInt8 in [0, 40] {
+            // The record ends with its comment's length, in two bytes, and the
+            // first bytes after it are then the comment.
+            archive[archive.count - 2] = commentLength
+            for count in [40, 65_535, 65_536, 65_546, 65_557, 70_000, 1_114_090, 1_114_091, 1_114_100, 1_200_000] {
+                try (archive + Data(count: count)).write(to: padded)
+                XCTAssertEqual(
+                    EncryptedArchiveGuard.encryptedNames(inFileAt: padded), ["a.txt"], "\(count) bytes after, \(commentLength) a comment"
+                )
+            }
         }
     }
 
