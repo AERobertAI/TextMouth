@@ -728,7 +728,7 @@ enum MarkdownCacheService {
         DiagnosticLog.event(.storage, "TEXT_CACHE_FAILED: \(book.title): \(reason)")
     }
 
-    /// Record a report that left chapters out as one line in the console and
+    /// Record a report that is not complete as one line in the console and
     /// the debug log, tagged by format ("EPUB_INCOMPLETE_CONTENT"), in the
     /// form every format's damage reports take (see `PackageDamage.log`).
     /// A complete report records nothing.
@@ -740,7 +740,7 @@ enum MarkdownCacheService {
         )
     }
 
-    /// A book whose extraction left chapters out, described for the log line
+    /// A book whose extraction left part of it out, described for the log line
     /// that `PackageDamage.log` writes: the book's title, then the report.
     private struct IncompleteContent: LocalizedError, LogDescribing {
         var title: String

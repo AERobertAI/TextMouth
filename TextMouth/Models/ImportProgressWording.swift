@@ -419,7 +419,7 @@ enum ImportProgressWording {
     ///   "Already in Library";
     /// - books came in, but a file failed or the batch was cancelled:
     ///   "Some Files Not Imported";
-    /// - books came in, all of them, and only some lack chapters or pages:
+    /// - books came in, all of them, and only some are incomplete:
     ///   "Book Imported" for one, "Books Imported" for several, as for a
     ///   single book imported with something to tell (`bookImportedTitle`).
     /// `addedBooks` counts the books the library took from the batch.

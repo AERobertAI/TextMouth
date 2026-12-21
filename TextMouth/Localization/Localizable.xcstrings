@@ -338606,7 +338606,7 @@
       }
     },
     "importDecision.incomplete" : {
-      "comment" : "First sentence of the last paragraph of the question asked about a duplicate book whose new copy is missing chapters. What it lacks follows.",
+      "comment" : "First sentence of the last paragraph of the question asked about a duplicate book whose new copy is missing chapters, pages, pictures, or its contents list. What it lacks follows.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {

@@ -291,7 +291,7 @@ package enum EPUBParser {
     /// Open the EPUB at `url` and prepare every chapter its reading order
     /// names. The direct reader and the Markdown cache both read EPUBs here,
     /// so they share navigation recovery, exact text coordinates, and the
-    /// report of chapters left out.
+    /// report of what was left out.
     /// - Parameter includesPages: whether page markers are written (PG05); false writes what cache format 3.0.7 wrote.
     /// - Throws: `EPUBParserError` when the file is missing, is not a ZIP
     ///   archive, or lacks a readable container or package document,

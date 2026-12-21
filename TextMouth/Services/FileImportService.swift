@@ -2738,7 +2738,7 @@ enum FileImportService {
     }
 
     /// Import files discovered inside a ZIP while retaining individual errors
-    /// and the books imported without some of their chapters.
+    /// and the books imported without all they hold.
     /// This is separate from archive discovery so partial-import behavior is
     /// deterministic and independently testable.
     ///
