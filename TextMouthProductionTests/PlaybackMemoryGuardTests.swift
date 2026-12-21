@@ -1,6 +1,7 @@
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The guard on TextMouth's memory while anything plays (B07): at the first
 /// ceiling playback stops and the listener is told why; at the second,
@@ -117,7 +118,17 @@ final class PlaybackMemoryGuardTests: XCTestCase {
         print("PLAYBACK_MEMORY_GUARD_MEASURE: test host footprint \(footprint / (1 << 20)) MB")
         XCTAssertGreaterThan(footprint, 10 << 20)
         XCTAssertLessThan(footprint, MemoryGuardPolicy.stopCeiling)
-        XCTAssertEqual(MemoryFootprint.gigabytes(6 * Self.gigabyte + Self.gigabyte / 10), "6.1")
+    }
+
+    /// The listener is told the gigabytes with their region's decimal mark (B94), and the debug log always has a point.
+    func testGigabytesAreToldInTheRegionsFormAndLoggedWithAPoint() {
+        let footprint = 6 * Self.gigabyte + Self.gigabyte / 10
+        XCTAssertEqual(MemoryFootprint.gigabytes(footprint), "6.1")
+        InterfaceLanguage.withScope(language: "de", region: "DE") {
+            XCTAssertEqual(MemoryFootprint.gigabytes(footprint), "6,1")
+            XCTAssertEqual(MemoryFootprint.loggedGigabytes(footprint), "6.1")
+            XCTAssertTrue(ReaderViewModel.memoryRunawayMessage(footprint: footprint).contains("6,1"))
+        }
     }
 
     // MARK: - The Guard
