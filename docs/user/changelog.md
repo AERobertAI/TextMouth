@@ -12,16 +12,6 @@ Every version of TextMouth, newest first, and what changed for you in each.
   Escape and VoiceOver's two-finger scrub ask before discarding a recording, edits or nonblank text in New Book from Text.
   They stop a running export.
 
-### Syncing a book you replace
-
-- [Replace Existing](duplicate-books.md) now syncs books with file names starting with `content.md.`, such as `content.md.edited.txt`.
-  A replacement you made before updating TextMouth syncs too.
-  Older versions may still read the earlier copy.
-- If an older version sends a change under the old name, your replacement stays in use.
-  If an updated device sends a change under the same name, you read its copy unless you have changes waiting to sync.
-  Find the other copy on the receiving iPhone in Book Information under [Kept Copies](book-information.md#kept-copies-on-the-iphone).
-  On a Mac, choose Show Package Contents in Finder and look for `storeCopy.edited-` at the start of the file name.
-
 ## 0.6.10 (December 21, 2026)
 
 Update TextMouth on every device together.
