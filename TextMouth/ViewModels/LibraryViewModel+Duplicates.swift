@@ -421,14 +421,15 @@ extension LibraryViewModel {
             return settle(original, of: decision, with: answer)
         case .zipFolder(let batch):
             return settle(batch, of: decision, with: answer)
-        case .textDrafts(let drafts):
+        case .textDrafts(let drafts, let screen):
             importDecisions.settleCurrent()
+            var editors = [screen].compactMap { $0 }
             if answer == .continueDrafts {
-                for draft in drafts {
-                    let editor = NewFromTextModel(draft: draft.restored(in: library.folders))
-                    textDrafts.reopen(editor, from: decision.request.origin, in: self)
-                }
+                editors = drafts.map { NewFromTextModel(draft: $0.restored(in: library.folders)) }
+            } else {
+                textDrafts.leaveForLater(drafts)
             }
+            for editor in editors { textDrafts.reopen(editor, from: decision.request.origin, in: self) }
             return .success(nil)
         case .transcriptionOffer(let offer):
             return settle(offer, of: decision, with: answer)

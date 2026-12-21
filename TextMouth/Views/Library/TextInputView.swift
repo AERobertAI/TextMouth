@@ -11,9 +11,10 @@ import UIKit
 /// (FR34). Cancel is `LibraryWindowWording.cancel`, and the Title and Author
 /// fields' names are `MetadataEditorWording`'s.
 enum TextInputWording {
-    /// The single launch question, on both platforms.
+    /// The question about texts never added, at launch and as New from Text
+    /// is chosen (Q30), on both platforms.
     static var continueQuestion: String {
-        // Translators: Question at launch after finding one or more unfinished books from New from Text.
+        // Translators: Question asked as TextMouth opens, or as New from Text is chosen, when one or more unfinished books from New from Text were found.
         InterfaceText.line("textInput.continueQuestion", "Continue editing your unsaved text?")
     }
 
