@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -225,6 +226,46 @@ final class PhoneNewFromTextTests: XCTestCase {
         XCTAssertFalse(screen.requestCancel { closed = true })
         XCTAssertTrue(closed, "Clearing the text did not let Cancel close at once")
     }
+
+    #if os(macOS)
+    /// The Mac's question comes up in an alert when Escape presses Cancel
+    /// over typed text. There Escape and Return both keep the text, and only
+    /// Discard closes the screen (Q30). On GitHub only, since the alert opens
+    /// on screen.
+    func testOnlyDiscardGivesUpTheMacsText() throws {
+        try TestMachine.skipUnlessGitHubRunner("Its alert opens on screen")
+        let screen = NewFromTextModel(folderPath: "")
+        screen.text = "A line to keep."
+        var closings = 0
+        let view = TextInputView(model: screen, onAdd: {}, onCancel: { closings += 1 })
+
+        try withHostedView(
+            view, size: NSSize(width: 600, height: 500), until: { !descendants(of: $0, as: NSTextView.self).isEmpty }
+        ) { hostingView in
+            let window = try XCTUnwrap(hostingView.window)
+            window.orderFrontRegardless()
+            /// Presses Cancel and returns what the question's alert shows.
+            @MainActor func ask() throws -> NSView {
+                XCTAssertTrue(pressKeyEquivalent(.escape, in: hostingView), "Escape did not press the screen's Cancel")
+                XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet?.contentView != nil }, "Cancel asked nothing")
+                return try XCTUnwrap(window.attachedSheet?.contentView)
+            }
+
+            for (name, key) in [("Escape", KeyEquivalent.escape), ("Return", KeyEquivalent.return)] {
+                let question = try ask()
+                let keys = descendants(of: question, as: NSButton.self).map { "\($0.title) \($0.keyEquivalent.debugDescription)" }
+                _ = pressKey(key, in: question)
+                XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "\(name) left the question up: \(keys)")
+                XCTAssertEqual(closings, 0, "\(name) gave the text up")
+            }
+            let question = try ask()
+            let discard = descendants(of: question, as: NSButton.self).first { $0.title == AudioEditorWording.discardButton }
+            try XCTUnwrap(discard, "The question has no Discard").performClick(nil)
+            XCTAssertTrue(waitUntil(timeout: 10) { closings == 1 }, "Discard did not close the screen")
+        }
+        XCTAssertEqual(screen.text, "A line to keep.")
+    }
+    #endif
 
     /// Add to Library with no text does nothing: the screen stays, and its
     /// closing some other way afterwards makes no book.
