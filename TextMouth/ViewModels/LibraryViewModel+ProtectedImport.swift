@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import TextMouthArchives
+import TextMouthBase
 import TextMouthParsers
 
 // MARK: - Asking for Passwords Before Books Are Added (FR41)
