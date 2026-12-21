@@ -87,8 +87,22 @@ enum PhoneLaunchRequest {
 
     /// Only a sandboxed launch may ask a question without an import.
     static func largeArchiveName(_ environment: [String: String]) -> String? {
-        guard runsInSandbox(environment), let name = environment[largeArchiveVariable], !name.isEmpty else { return nil }
-        return name
+        sandboxText(largeArchiveVariable, environment)
+    }
+
+    /// A book's title: the Library shows its audio being converted, which no import can bring about, since an import
+    /// converts what it needs to itself (B146). Nothing is converted, and the card stays.
+    static let conversionVariable = "TEXTMOUTH_UI_CONVERSION"
+
+    /// The title of the book that `environment` shows being converted, or none.
+    static func bookBeingConverted(_ environment: [String: String]) -> String? {
+        sandboxText(conversionVariable, environment)
+    }
+
+    /// What `environment` gives `variable`, for a launch that asked for a sandbox; none when it is empty.
+    private static func sandboxText(_ variable: String, _ environment: [String: String]) -> String? {
+        guard runsInSandbox(environment), let text = environment[variable], !text.isEmpty else { return nil }
+        return text
     }
 
     /// "1": the library starts with an index that can't be read.

@@ -116,6 +116,14 @@ final class PhoneAppModel: ObservableObject {
         // Redo Text Extraction, which goes on a moment longer, and pauses
         // until TextMouth is back.
         library.textExtraction.beginHold = hold
+        #if os(iOS) && DEBUG
+        // A UI test's stand-in, which holds nothing.
+        if let title = PhoneLaunchRequest.bookBeingConverted(ProcessInfo.processInfo.environment) {
+            library.oggConversion.begin(bookID: UUID(), title: title, tracks: 12)
+        }
+        #endif
+        // A book's audio being converted, which does the same (B146).
+        library.oggConversion.beginHold = hold
         // A move of books between folders, whose index is saved last.
         library.beginHold = hold
         // Files from other apps go to the library once it has started. The
