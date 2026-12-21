@@ -2,9 +2,9 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
 
-/// Words divided between two lines of a braille book (DR07): one word again
-/// where the book's own words say so, a hyphen or a dash of the print kept,
-/// and a doubtful one left as it is.
+/// Words and numbers divided between two lines of a braille book (DR07, B147):
+/// one word again where the book's own words say so, a hyphen or a dash of the
+/// print kept, and a doubtful one left as it is.
 ///
 /// The books are made by liblouis, never by hand: each line's print is
 /// translated by itself, so that a word's two halves have the contractions
@@ -224,6 +224,40 @@ final class BrailleDividedWordsTests: XCTestCase {
             )
             XCTAssertTrue(try firstParagraph(rows, table).contains("- "), "joined with nothing to say so; \(table)")
         }
+    }
+
+    // MARK: - Numbers
+
+    /// A number divided at its own hyphen has a number sign again on the next
+    /// line (the Library of Congress's Instruction Manual for Braille
+    /// Transcribing, 2009, 2.6b), and so has a number after a word's hyphen:
+    /// only the space the line's end left goes.
+    func testANumberDividedAtAHyphenLosesOnlyTheSpace() throws {
+        try assertReads(
+            ["Nobody mended the pier from 1960-", "62, and nobody minded."],
+            as: "Nobody mended the pier from 1960-62, and nobody minded."
+        )
+        try assertReads(["The ferry was built in the mid-", "1960s."], as: "The ferry was built in the mid-1960s.")
+    }
+
+    /// A long number is divided after a comma, with a hyphen added and no
+    /// number sign on the next line, where its digits are letters alone (the
+    /// manual's own example, 2.6b).
+    func testANumberDividedAfterACommaIsOneNumber() throws {
+        let rows = try rows("The bees were said to have made", cutting: EmphasizedText("7,350,500,000"), after: 7, "trips.", ebae)
+        XCTAssertTrue(rows.first?.hasSuffix(" #G1CEJ1-") ?? false, "\(rows)")
+        XCTAssertEqual(rows.last?.hasPrefix("EJJ1JJJ "), true, "\(rows)")
+        XCTAssertEqual(try firstParagraph(rows, ebae), "The bees were said to have made 7,350,500,000 trips.")
+    }
+
+    /// What may be no number is left to the book's words: "-bled" at a line's
+    /// start is a number sign and a 4, and a hyphen after a number may hang.
+    func testWhatMayBeNoNumberIsLeft() throws {
+        let rows = try rows("The water was", cutting: EmphasizedText("troubled"), after: 3, "that day.", ebae)
+        XCTAssertEqual(rows.last?.hasPrefix("#D "), true, "\(rows)")
+        XCTAssertEqual(try firstParagraph(rows, elsewhere: ["A troubled sea."], ebae), "The water was troubled that day.")
+        XCTAssertEqual(try firstParagraph(rows, elsewhere: ["A calm sea."], ebae), "The water was trou- 4 that day.")
+        try assertReads(["Along the road stood 40-", "and 50-year-old elms."], as: "Along the road stood 40- and 50-year-old elms.")
     }
 
     // MARK: - Capitals and Emphasis

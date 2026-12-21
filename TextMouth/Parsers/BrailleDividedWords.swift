@@ -1,7 +1,7 @@
 import Foundation
 
-/// Reads a word that a braille book divides between two lines as one word
-/// again (DR07).
+/// Reads a word or a number that a braille book divides between two lines as
+/// one again (DR07, B147).
 ///
 /// A word that does not fit on its line may be divided between syllables: a
 /// hyphen (⠤) ends the line and the rest of the word begins the next
@@ -18,6 +18,9 @@ import Foundation
 ///    only the space the line's end left goes. With both, nothing changes.
 /// 3. With neither, the same question of the word's nearest relative,
 ///    "misconducted" for "mis-/conduct" (`Vocabulary.holdsRelative(of:)`).
+///
+/// A number needs no evidence, since each code divides one in few places
+/// (`numberReading(of:whole:)`).
 ///
 /// Anything else is left as it is read, a hyphen and a space. So are a
 /// hyphen that hangs ("five- or six-pointed") and every dash, which the
@@ -145,7 +148,8 @@ package struct BrailleDividedWords {
                 // a dash after it may be read with a space before it.
                 let whole = words.indices.contains(division.text)
                     ? Array(words[division.text].text.unicodeScalars.prefix { !$0.properties.isWhitespace }) : []
-                if let reading = Self.reading(of: halves, whole: whole, division: division, vocabulary: &vocabulary) {
+                if let reading = Self.numberReading(of: halves, whole: whole)
+                    ?? Self.reading(of: halves, whole: whole, division: division, vocabulary: &vocabulary) {
                     made.append(halves.change(to: reading))
                 }
             }
@@ -164,6 +168,33 @@ package struct BrailleDividedWords {
             isHyphen(print[index]) && print[index + 1] == " "
                 && !isHyphen(print[index - 1]) && !print[index - 1].properties.isWhitespace
         }
+    }
+
+    /// How `halves` read where the second is part of a number; nil where it
+    /// is not. A number goes on to the next line
+    /// - after its own hyphen, with a number sign, "1960-/62", or after a
+    ///   word's, "mid-/1960s": only the space the line's end left goes; or
+    /// - after a comma, with a hyphen added and no number sign, "4,500,-/000"
+    ///   (English Braille American Edition, Rule VII §28.b; British Braille
+    ///   2004, 6.5.2): the number is the one its cells make together, since
+    ///   its last digits are letters alone.
+    ///
+    /// After letters, "4" and "255" may be the rest of a word instead: a
+    /// number sign is "ble" in contracted English Braille American Edition,
+    /// and "trou-/bled" and "bum-/blebee" have only digits' cells after it.
+    private static func numberReading(of halves: Halves, whole: [Unicode.Scalar]) -> Reading? {
+        guard let last = halves.first.last else { return nil }
+        let digits = halves.second.prefix(while: isDigit)
+        if !digits.isEmpty, isDigit(last) || isLetter(last) && ![["4"], ["2", "5", "5"]].contains(Array(digits)) {
+            return Reading(halves.first + [halves.hyphen] + halves.second, joint: halves.first.count + 1, joins: false)
+        }
+        // British braille's comma in a number is the apostrophe's cell.
+        let number = halves.first.dropLast()
+        guard [",", "'", "\u{2019}"].contains(last), let digit = number.last, isDigit(digit),
+              whole.count > halves.first.count, matches(whole.prefix(number.count), number),
+              whole[halves.first.count...].prefix(while: isDigit).count == 3
+        else { return nil }
+        return Reading(whole, joint: halves.first.count, joins: true)
     }
 
     /// How `halves` read as one word, or as the hyphenated one the print has;
@@ -236,6 +267,11 @@ package struct BrailleDividedWords {
     /// Whether `scalar` is a hyphen a braille table reads ⠤ as.
     private static func isHyphen(_ scalar: Unicode.Scalar) -> Bool {
         scalar == "-" || scalar == "\u{2010}"
+    }
+
+    /// Whether `scalar` is a digit.
+    private static func isDigit(_ scalar: Unicode.Scalar) -> Bool {
+        scalar.properties.numericType == .decimal
     }
 
     /// Whether `scalar` belongs to a word's letters, a mark on one included.
