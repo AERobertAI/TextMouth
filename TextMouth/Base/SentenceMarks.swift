@@ -36,14 +36,16 @@ extension BidirectionalCollection<Character> {
     /// before a comma, and at a period inside a word or a number, does the
     /// text run on ("example.org", "3.5").
     package func endsSentence(before next: Character) -> Bool {
+        // Most places follow a letter, where none is over.
+        guard let mark = last, mark.isClosingMark || mark.isSentenceTerminal || mark == "…" else { return false }
         if next.isWhitespace { return endsSentence }
         // Asked first, so that a long run of closing marks is walked once.
         guard !next.isClosingMark, !next.isSentenceTerminal, !",;:".contains(next),
               last(where: { !$0.isClosingMark })?.isSentenceTerminal == true else { return false }
-        if next.isNumber, last == "." || last == "．" {
+        if next.isNumber, mark == "." || mark == "．" {
             // After a word it is a note's number ("left school.1 He").
             return dropLast().last.map { $0.isLetter || $0.isClosingMark } == true
         }
-        return last != "." || !next.isLetter
+        return mark != "." || !next.isLetter
     }
 }
