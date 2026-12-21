@@ -22,6 +22,11 @@ final class TTMLReaderTests: XCTestCase {
         """.utf8)
     }
 
+    /// The two agents, "a" and "b", of a file's head: `name` and Ben.
+    private func agents(_ name: String = "Ana") -> String {
+        "<ttm:agent xml:id=\"a\"><ttm:name>\(name)</ttm:name></ttm:agent><ttm:agent xml:id=\"b\"><ttm:name>Ben</ttm:name></ttm:agent>"
+    }
+
     /// Each cue of `document` as "start-end text", in milliseconds.
     private func lines(of document: TimedTextDocument) -> [String] {
         document.cues.map { "\($0.startMilliseconds)-\($0.endMilliseconds) \($0.text)" }
@@ -87,12 +92,10 @@ final class TTMLReaderTests: XCTestCase {
     }
 
     /// A time of any other form is not guessed at: the paragraph is passed
-    /// over and counted, and with nothing else timed the file is refused. A
-    /// clock time without hours is one: lyric files write it, and count it
-    /// from the start of the audio wherever it stands.
+    /// over and counted, and with nothing else timed the file is refused.
     func testATimeOfNoKnownFormIsPassedOver() throws {
         let times = [
-            "", "5", "1:02.5", "-1s", "+1s", "1e3s", "1,5s", "inf", "infs", "0x1s", "1 s", "5x", ".s", "1.2.3s", "٣s",
+            "", ".", "1:75", "1:2:", "-1s", "+1s", "1e3s", "1,5s", "inf", "infs", "0x1s", "1 s", "5x", ".s", "1.2.3s", "٣s",
             "00:00:75", "00:00:01:", "00:00:01:a", "00:00:01:1.a", "1:2:3:4:5", "1001h", String(repeating: "9", count: 400) + "s",
         ]
         for time in times {
@@ -104,6 +107,26 @@ final class TTMLReaderTests: XCTestCase {
                 XCTAssertEqual(document.skippedCueCount, 1, "\(name)=\(time)")
             }
         }
+    }
+
+    /// Apple's guide for lyrics writes times without hours, and counts each
+    /// from the start of the song, wherever it stands; those past an hour in
+    /// the same file count so too, and so do seconds without a unit. Words
+    /// with no time of their own last as long as their line.
+    func testALyricFilesTimesCountFromTheStartOfItsAudio() throws {
+        let document = try TTMLReader.read(ttml("""
+        <div begin="00:09.327" end="00:44.651">
+          <p begin="00:09.327" end="00:12.109">Whole line</p>
+          <p begin="00:14.5" end="00:17"><span begin="00:14.5" end="00:15.25">Word</span> <span begin="15.25" end="16.75">by</span></p>
+          <p begin="00:44" end="00:46"><span>Cut off</span></p>
+        </div>
+        <div begin="59:58" end="1:00:05"><p begin="1:00:01.5" end="1:00:03">Past an hour</p></div>
+        """))
+
+        XCTAssertEqual(lines(of: document), [
+            "9327-12109 Whole line", "14500-16750 Word by", "44000-44651 Cut off", "3601500-3603000 Past an hour",
+        ])
+        XCTAssertEqual(document.skippedCueCount, 0)
     }
 
     /// Times count from the beginning of the element around them, the sooner
@@ -140,6 +163,22 @@ final class TTMLReaderTests: XCTestCase {
 
         XCTAssertEqual(lines(of: document), ["0-2000 First", "3000-5000 Second", "5000-7000 Open", "7000-12000 Together"])
         XCTAssertEqual(document.skippedCueCount, 1)
+    }
+
+    /// An element that gives no end is over with the last of its words, not
+    /// with the element around it, and the next in a sequence begins then,
+    /// with or without a time of its own. An empty one takes no time.
+    func testAnElementInASequenceEndsWithItsWords() throws {
+        let document = try TTMLReader.read(ttml("""
+        <div timeContainer="seq" end="60s">
+          <p/><p><span begin="1s" end="4s">One</span> <span begin="2s" end="3s">two</span></p>
+          <p begin="1s"><span end="2s">Three</span></p>
+          <p>Four</p>
+        </div>
+        """))
+
+        XCTAssertEqual(lines(of: document), ["1000-4000 One two", "5000-7000 Three", "7000-60000 Four"])
+        XCTAssertEqual(document.skippedCueCount, 0)
     }
 
     /// A paragraph whose words are timed one by one lasts from the first to
@@ -296,15 +335,43 @@ final class TTMLReaderTests: XCTestCase {
         XCTAssertThrowsError(try TTMLReader.read(ttml("<div>\(short)</div>"), maximumCues: 2)) {
             XCTAssertEqual($0 as? TimedTextError, .tooManyCues(limit: 2))
         }
-        let agents = "<ttm:agent xml:id=\"a\"><ttm:name>Ana</ttm:name></ttm:agent><ttm:agent xml:id=\"b\"><ttm:name>Ben</ttm:name></ttm:agent>"
         let spans = String(repeating: "<span ttm:agent=\"a\">la</span><span ttm:agent=\"b\">la</span>", count: 20_000)
-        let data = ttml("<div><p begin=\"1s\">\(spans)</p></div>", head: agents)
+        let data = ttml("<div><p begin=\"1s\">\(spans)</p></div>", head: agents())
         var cue: TimedTextCue?
         let elapsed = try ContinuousClock().measure { cue = try TTMLReader.read(data).cues.first }
 
         XCTAssertEqual(cue?.isCutShort, true)
         XCTAssertLessThanOrEqual(cue?.text.count ?? .max, TimedTextLimits.maximumCueCharacters)
         XCTAssertLessThan(elapsed, .seconds(TestMachine.allowed(10)))
+    }
+
+    /// A file writes a speaker's name once and puts it before any number of
+    /// words, so a small file could make a text of gigabytes. A name of
+    /// endless accents, one character to a listener, is nobody's; and names
+    /// count toward the text a file may hold, those inside a paragraph as it
+    /// is read, before it is cut to the length a cue keeps.
+    func testASpeakersNameCannotMakeAnEndlessText() throws {
+        let accented = agents("A" + String(repeating: "\u{0301}", count: 1_000))
+        let unnamed = try TTMLReader.read(ttml("<div><p begin=\"1s\" ttm:agent=\"a\">La</p></div>", head: accented))
+        XCTAssertEqual(unnamed.cues.map(\.voice), [nil])
+
+        /// `count` elements `name` of two letters, said by the agents in turn.
+        func turns(_ count: Int, _ name: String) -> String {
+            (0..<count).map { "<\(name) begin=\"1s\" ttm:agent=\"\($0.isMultiple(of: 2) ? "a" : "b")\">La</\(name)>" }.joined()
+        }
+        // Forty paragraphs of two bytes, and as many names of three.
+        let paragraphs = ttml("<div>\(turns(40, "p"))</div>", head: agents())
+        XCTAssertEqual(try TTMLReader.read(paragraphs, maximumTextBytes: 200).cues.count, 40)
+        // One of 16,000 bytes, " Ben: La" and the like, of which a cue keeps
+        // 10,000.
+        let paragraph = ttml("<div><p>\(turns(2_000, "span"))</p></div>", head: agents())
+        XCTAssertEqual(try TTMLReader.read(paragraph).cues.map(\.isCutShort), [true])
+
+        for (data, limit) in [(paragraphs, 199), (paragraph, 15_000)] {
+            XCTAssertThrowsError(try TTMLReader.read(data, maximumTextBytes: limit), "\(limit)") {
+                XCTAssertEqual($0 as? TimedTextError, .tooLarge(byteLimit: TimedTextLimits.localFileBytes), "\(limit)")
+            }
+        }
     }
 
     /// An import's Cancel ends the reading as a cancel, not as damage.

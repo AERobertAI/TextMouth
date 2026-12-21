@@ -111,11 +111,25 @@ final class LRCReaderTests: XCTestCase {
         }
     }
 
+    /// Some tools write a colon before the hundredths of a second. A file
+    /// in which one time can be nothing else is read so throughout, a time
+    /// of minutes and seconds and one with a point staying what they are;
+    /// without such a time, three numbers are hours, minutes, and seconds.
+    func testAColonMayStandBeforeTheHundredths() throws {
+        let colons = try lrc("[00:12:34]One\n[00:15:75]<00:15:80>Two\n[00:01:02:90]Three\n[02:00]Four\n[1:00:00.50]Five")
+        XCTAssertEqual(lines(of: colons), [
+            "12340-15750 One", "15750-62900 Two", "62900-120000 Three", "120000-3600500 Four", "3600500-3605500 Five",
+        ])
+        XCTAssertEqual(words(of: colons.cues.dropFirst().first), ["15800-62900 Two"])
+
+        XCTAssertEqual(lines(of: try lrc("[00:12:34]One\n[01:15:20]Two")), ["754000-4520000 One", "4520000-4525000 Two"])
+    }
+
     /// A time that does not read, or that an offset moves past the latest a
     /// transcript may have, is passed over and counted; a line's other times,
     /// and every other line, are kept.
     func testATimeThatDoesNotReadIsPassedOver() throws {
-        let document = try lrc("[00:75.00]Lost\n[-00:01.00]Lost\n[00:01.00][00:00:00:02][00:03.00]Twice\n[00:02.00]Between")
+        let document = try lrc("[00:75.00]Lost\n[-00:01.00]Lost\n[00:01.00][0:0:0:0:2][00:03.00]Twice\n[00:02.00]Between")
         XCTAssertEqual(lines(of: document), ["1000-2000 Twice", "2000-3000 Between", "3000-8000 Twice"])
         XCTAssertEqual(document.skippedCueCount, 3)
 
@@ -146,13 +160,22 @@ final class LRCReaderTests: XCTestCase {
     }
 
     /// Brackets and angle brackets that hold no time are the line's own
-    /// text: LRC has no other markup.
+    /// text, a verse's number among them: LRC has no other markup.
     func testBracketsThatHoldNoTimeStayText() throws {
-        let document = try lrc("[00:01.00] [00:03.00] [Chorus: x2]  I <3 you, <b>so</b> <00:99.00> &amp; [00:02.00]")
+        let line = "[Chorus: x2] I <3 you, <b>so</b> <00:99.00> &amp; [00:99.00] [3:16] [1:2"
 
-        XCTAssertEqual(document.cues.map(\.text), Array(
-            repeating: "[Chorus: x2] I <3 you, <b>so</b> <00:99.00> &amp; [00:02.00]", count: 2
-        ))
+        XCTAssertEqual(try lrc("[00:01.00] [00:03.00] " + line).cues.map(\.text), [line, line])
+    }
+
+    /// A word's time may stand in square brackets, as foobar2000 writes it,
+    /// and is no part of the text there either, in a transcript or a book.
+    func testAWordsTimeMayStandInSquareBrackets() throws {
+        let line = "[00:05.000] Hello [00:06.000] brave [00:06.500]new [00:07.250]world[00:08.000]"
+        let document = try lrc(line)
+
+        XCTAssertEqual(lines(of: document), ["5000-8000 Hello brave new world"])
+        XCTAssertEqual(words(of: document.cues.first), ["6000-6500 brave", "6500-7250 new", "7250-8000 world"])
+        XCTAssertEqual(try TimedTextReader.bookParagraphs(line, as: .lrc), ["Hello brave new world"])
     }
 
     /// Syllables timed inside a word stay one word of the text, text before

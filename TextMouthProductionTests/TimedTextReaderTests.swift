@@ -91,7 +91,10 @@ final class TimedTextReaderTests: XCTestCase {
             XCTAssertTrue((0...cue.endMilliseconds).contains(cue.startMilliseconds), label, file: file, line: line)
             XCTAssertLessThanOrEqual(cue.endMilliseconds, TimedTextLimits.maximumCueMilliseconds, label, file: file, line: line)
             XCTAssertFalse(cue.text.isEmpty, label, file: file, line: line)
-            XCTAssertEqual(cue.text, TimedTextCue.plainText(cue.text), label, file: file, line: line)
+            // Scalar by scalar: a space and an accent after it are one
+            // character, which counts as white space.
+            let words = cue.text.unicodeScalars.split { $0.properties.isWhitespace || $0.properties.generalCategory == .control }
+            XCTAssertEqual(cue.text, words.map { String($0) }.joined(separator: " "), label, file: file, line: line)
             XCTAssertNotEqual(cue.voice, "", label, file: file, line: line)
             XCTAssertNotEqual(cue.lastVoice, "", label, file: file, line: line)
         }
