@@ -8,12 +8,13 @@ import Foundation
 ///     [00:21.10][00:45.10]A chorus, heard twice
 ///     [00:30.00]<00:30.04>Each <00:30.16>word <00:30.82>timed
 ///
-/// LRC has no standard, so the reader takes what its two documented forms
-/// hold, the simple and the enhanced: any number of times before a line,
-/// which is heard at each; a time before each word; and ID tags, of which
-/// the offset moves every time, and the title and artist can name a book
-/// (`header(of:)`). A line says only when it begins, so it lasts until
-/// a later one does, a blank one included (`TimedTextCueList`).
+/// LRC has no standard, so the reader takes the forms that players and tools
+/// describe: any number of times before a line, which is heard at each; a
+/// time before a word; a colon before the hundredths of a second
+/// (`Clock`); and ID tags, of which the offset moves
+/// every time, and the title and artist can name a book (`header(of:)`). A
+/// line says only when it begins, so it lasts until a later one does, a
+/// blank one included (`TimedTextCueList`).
 ///
 /// A line with no tag goes on from the line before it, so a line an editor
 /// wrapped loses nothing.
@@ -39,15 +40,15 @@ package enum LRCReader {
         lines: TimedTextMarkup.Lines, maximumCues: Int = TimedTextLimits.maximumCues, keepingLines: Bool = false
     ) throws -> TimedTextDocument {
         var cues = TimedTextCueList(format: .lrc, maximumCues: maximumCues)
-        let offset = Self.offset(in: lines)
+        let clock = Clock(lines)
         // The line being gathered: the times it is heard at, nil for one that
         // does not read, and its text with that of the lines going on from it.
         var times: [Int?] = []
         var text: [UInt8] = []
         for line in lines {
-            let (lineTimes, rest) = timeTags(of: line)
+            let (lineTimes, rest) = timeTags(of: line, read: clock.milliseconds)
             if !lineTimes.isEmpty {
-                try add(text, at: times, offset: offset, forBook: keepingLines, to: &cues)
+                try add(text, at: times, clock: clock, forBook: keepingLines, to: &cues)
                 (times, text) = (lineTimes, Array(rest))
             } else if !TimedTextMarkup.isBlank(line), idTag(line) == nil {
                 // Nothing says when text before the first time is heard.
@@ -55,20 +56,20 @@ package enum LRCReader {
                 text += [Byte.space] + line
             }
         }
-        try add(text, at: times, offset: offset, forBook: keepingLines, to: &cues)
+        try add(text, at: times, clock: clock, forBook: keepingLines, to: &cues)
         return try cues.document()
     }
 
-    /// Adds the line `text` to `cues` at each of `times`, `offset`
-    /// milliseconds sooner, and passes over each time that does not read or
+    /// Adds the line `text` to `cues` at each of `times`, moved by the offset
+    /// of the file's `clock`, and passes over each time that does not read or
     /// lies past the latest a cue may have. The times of its words, which can
     /// fit only one time of the line, are kept when it has no other.
     private static func add(
-        _ text: [UInt8], at times: [Int?], offset: Int, forBook: Bool, to cues: inout TimedTextCueList
+        _ text: [UInt8], at times: [Int?], clock: Clock, forBook: Bool, to cues: inout TimedTextCueList
     ) throws {
         guard !times.isEmpty else { return }
-        let line = TimedLine(text[...], forBook: forBook)
-        let latest = TimedTextLimits.maximumCueMilliseconds
+        let line = TimedLine(text[...], clock: clock, forBook: forBook)
+        let (offset, latest) = (clock.offset, TimedTextLimits.maximumCueMilliseconds)
         for time in times {
             guard let time, time - offset <= latest else {
                 cues.passOver()
@@ -104,11 +105,13 @@ package enum LRCReader {
     /// The marks between a time's digits, and the sign of one below 0.
     private static let timeMarks = Array(":.,-".utf8)
 
-    /// The times `line` begins with, nil for each that does not read
-    /// (`[00:75.00]`), and what follows them. Text in brackets that is not a
-    /// time (`[Chorus]`) is the line's own.
-    private static func timeTags(of line: TimedTextMarkup.Line) -> (times: [Int?], rest: TimedTextMarkup.Line) {
-        var times: [Int?] = []
+    /// What `read` makes of each time `line` begins with, and what follows
+    /// them. Text in brackets that is not a time (`[Chorus]`) is the line's
+    /// own.
+    private static func timeTags<Reading>(
+        of line: TimedTextMarkup.Line, read: (TimedTextMarkup.Line) -> Reading
+    ) -> (times: [Reading], rest: TimedTextMarkup.Line) {
+        var times: [Reading] = []
         var rest = line
         while true {
             let tag = rest.drop(while: Byte.isSpaceOrTab)
@@ -116,7 +119,7 @@ package enum LRCReader {
             let time = tag[(tag.startIndex + 1)..<end]
             guard time.contains(Byte.colon),
                   time.allSatisfy({ Byte.isDigit($0) || timeMarks.contains($0) }) else { break }
-            times.append(TimedTextTimestamp.milliseconds(utf8: time))
+            times.append(read(time))
             rest = tag[(end + 1)...]
         }
         return (times, rest)
@@ -147,17 +150,48 @@ package enum LRCReader {
         return nil
     }
 
-    /// How many milliseconds sooner than its time every line is heard, as the
-    /// file's `[offset:+500]` says; later when it is below 0. An offset that
-    /// is no whole number, or passes the latest time a cue may have, is 0.
-    private static func offset(in lines: TimedTextMarkup.Lines) -> Int {
-        let latest = TimedTextLimits.maximumCueMilliseconds
-        guard let offset = value(ofTag: "offset", in: lines).flatMap({ Int($0) }),
-              (-latest...latest).contains(offset) else { return 0 }
-        return offset
-    }
+    // MARK: - Times
 
-    // MARK: - Word Times
+    /// What the times of a file count, as its lines say.
+    private struct Clock {
+        /// How many milliseconds sooner than its time every line is heard, as
+        /// the file's `[offset:+500]` says; later when it is below 0. One that
+        /// is no whole number, or passes the latest time a cue may have, is 0.
+        let offset: Int
+        /// Whether a colon stands where others write a point (`[00:12:75]`).
+        private let writesPointAsColon: Bool
+
+        /// Reads the tags of `lines`, those of the whole file.
+        init(_ lines: TimedTextMarkup.Lines) {
+            let latest = TimedTextLimits.maximumCueMilliseconds
+            let offset = LRCReader.value(ofTag: "offset", in: lines).flatMap { Int($0) } ?? 0
+            self.offset = (-latest...latest).contains(offset) ? offset : 0
+            // `00:12:34` could be hours, minutes, and seconds. One time that
+            // could not, as 75 is no second, says what all of them are.
+            writesPointAsColon = lines.contains { line in
+                LRCReader.timeTags(of: line) {
+                    TimedTextTimestamp.milliseconds(utf8: $0) == nil
+                        && TimedTextTimestamp.milliseconds(utf8: Self.withPoint($0)) != nil
+                }.times.contains(true)
+            }
+        }
+
+        /// The milliseconds that `time`, without its brackets, stands for;
+        /// nil when it does not read.
+        func milliseconds(_ time: TimedTextMarkup.Line) -> Int? {
+            TimedTextTimestamp.milliseconds(utf8: writesPointAsColon ? Self.withPoint(time) : time)
+        }
+
+        /// `time` with its last colon written as a point; as it is when it has
+        /// a point, or only one colon, the one after its minutes.
+        private static func withPoint(_ time: TimedTextMarkup.Line) -> TimedTextMarkup.Line {
+            guard let last = time.lastIndex(of: Byte.colon), time[..<last].contains(Byte.colon),
+                  !time.contains(Byte.period), !time.contains(Byte.comma) else { return time }
+            var pointed = time
+            pointed[last] = Byte.period
+            return pointed
+        }
+    }
 
     /// A line after its time tags: its text, finished as every cue's is, and
     /// each word it times (`<00:12.30>Line <00:12.60>one`), which ends where
@@ -175,16 +209,16 @@ package enum LRCReader {
         /// time needs, so a line of nothing but "<" is read in one pass.
         private static let longestTag = 24
 
-        /// Reads `line`, for a transcript, or `forBook`, which keeps all of
-        /// its text and none of its times.
-        init(_ line: TimedTextMarkup.Line, forBook: Bool) {
+        /// Reads `line`, its times by `clock`, for a transcript, or `forBook`,
+        /// which keeps all of its text and none of its times.
+        init(_ line: TimedTextMarkup.Line, clock: Clock, forBook: Bool) {
             // The line without its times, and where in it each one stood.
             var bare: [UInt8] = []
             var times: [(time: Int, place: Int)] = []
             var rest = line
             while let open = rest.firstIndex(of: Byte.lessThan) {
                 if let close = rest[open...].prefix(Self.longestTag).firstIndex(of: Byte.greaterThan),
-                   let time = TimedTextTimestamp.milliseconds(utf8: rest[(open + 1)..<close]) {
+                   let time = clock.milliseconds(rest[(open + 1)..<close]) {
                     bare += rest[..<open]
                     times.append((time, bare.count))
                     rest = rest[(close + 1)...]
