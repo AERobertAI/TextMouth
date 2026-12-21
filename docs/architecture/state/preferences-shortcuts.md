@@ -136,7 +136,7 @@ A change of either in the store reaches the manager through its PreferenceObserv
   The Bookmarks menu (App/MenuCommands.swift) titles each of its items from its ShortcutAction raw value, so the menu, the Shortcuts tab, and config.json cannot name a command differently.
 
 ## A hardware keyboard on iPhone
-<!-- id: phone-keyboard-routing; keys: Command-Slash, Quick Nav, Space, double press, Escape; src: TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouthiOSUITests/ScreenOpeningUITests.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Platform/iOS/Views/Settings/PhoneShortcutSettings.swift, TextMouth/Services/KeyboardShortcutManager.swift -->
+<!-- id: phone-keyboard-routing; keys: Command-Slash, Quick Nav, Space, double press, Escape; src: TextMouth/Platform/iOS/App/TextMouthAppDelegate.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouthiOSUITests/ScreenOpeningUITests.swift, TextMouthiOSTests/PhoneShortcutTests.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Platform/iOS/Views/Settings/PhoneShortcutSettings.swift, TextMouth/Services/KeyboardShortcutManager.swift -->
 
 `PhoneShortcuts` filters bindings to the screen's commands and checks availability and target again at dispatch.
 The shared `ShortcutPressDispatcher` handles double presses.
@@ -144,8 +144,14 @@ A Shift fallback on a skip asks for the second step.
 The recorder checks the completed binding against the action and scope, including the requirement for Command or Control on destructive actions.
 `PhoneTitleNavigation` caches rows by revision and article setting and leaves idle Space for playback.
 Command-Slash ends title typing before showing help.
-`MagicTapWindow` gives a key back to its gate (`PhoneKeyPresses`) on the release that comes up the responder chain, since no press passed through the window's `sendEvent` on GitHub's simulator, and a key whose release went unseen was refused until the window was left.
-The window gives bare Escape to the [front sheet](../platforms-phone-interface.md#phoneescapepolicy) before looking for a playback or editing command.
+
+`PhoneApplication.sendEvent` lets `MagicTapWindow` observe presses and releases even when a field or a list keeps the key.
+For bare Escape it remembers the [front sheet](../platforms-phone-interface.md#phoneescapepolicy), then passes the event to UIKit.
+If the recorder or the window took the key, that ends the press.
+Otherwise the window can still give Escape to the same sheet if it is still in front.
+`PhoneKeyPresses` permits each down once until release, and refuses keys during a VoiceOver chord and for 150 milliseconds afterwards.
+The scrub goes straight to the sheet's action.
+
 On iOS 27.2, XCTest's `typeKey(.escape)` sent no Escape to the app (run 50719219487), even in the Library.
 `ScreenOpeningUITests` sends the keyboard's usage code 41 through XCTest's device event instead.
 The test checks the two selectors and their signatures first.

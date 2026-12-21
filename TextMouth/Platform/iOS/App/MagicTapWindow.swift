@@ -26,9 +26,45 @@ final class MagicTapWindow: UIWindow {
         shortcutHosts.allObjects.first { $0.acceptsKeys }
     }
 
-    /// Both the recorder and the active screen consume a physical down at
-    /// most once. Only keys that UIKit passes up the chain reach this point.
+    /// The recorder, the active screen and the application fallback
+    /// share one decision about each physical down.
     private var strokes = PhoneKeyPresses()
+
+    /// A sheet behind another sheet, a menu or a question cannot answer.
+    private var frontSheet: PhoneSheetEscapeHost? {
+        escapeHosts.allObjects.first { $0.window === self && $0.belongsToFrontScreen }
+    }
+
+    /// Remember the sheet before UIKit delivers a key. Some first responders
+    /// keep the down or the release, so the window alone cannot see both.
+    /// Only a bare Escape has a fallback. All other keys stay with UIKit.
+    func beforeKeyDispatch(_ event: UIPressesEvent) -> (@MainActor () -> Void)? {
+        // UIKit can fill in a press's window during dispatch. In the meantime
+        // only our key window may watch it. Leave another window's keys alone.
+        let presses = event.allPresses.filter { $0.window == nil || $0.window === self }
+        observePresses(presses)
+        guard let press = presses.first(where: { press in
+            guard press.phase == .began, let key = press.key else { return false }
+            return PhoneKeyPresses.isSheetEscape(key.keyCode, flags: key.modifierFlags)
+        }), let sheet = frontSheet else { return nil }
+
+        // Keep just the timestamp. UIKit owns the event and can reuse it.
+        let time = press.timestamp
+        return { [weak self, weak sheet] in
+            // Never dismiss the sheet underneath a question that just went
+            // away, or send one press to both a child and its parent.
+            guard let self, let sheet, sheet.window === self, sheet.belongsToFrontScreen,
+                  self.strokes.take(.keyboardEscape, flags: [], at: time) else { return }
+            #if DEBUG
+            // Leave the route in a UI test's diagnostics, without logging
+            // what the listener typed or what the sheet contains.
+            if PhoneLaunchRequest.runsInSandbox(ProcessInfo.processInfo.environment) {
+                NSLog("Sheet Escape reached the application fallback") // l10n: no (UI test diagnostic)
+            }
+            #endif
+            sheet.action?()
+        }
+    }
 
     /// The same gate protects the recorder even if a sheet opens mid-press.
     func permits(_ press: UIPress, onProtected: () -> Void = {}) -> Bool {
@@ -44,7 +80,7 @@ final class MagicTapWindow: UIWindow {
             // Offer a plain Escape to the front sheet alone. Even if its
             // handler opens a question, this same press can go no further.
             if PhoneKeyPresses.isSheetEscape(key.keyCode, flags: key.modifierFlags),
-               let answer = escapeHosts.allObjects.first(where: { $0.belongsToFrontScreen })?.action {
+               let answer = frontSheet?.action {
                 answer()
                 return false
             }
@@ -59,23 +95,23 @@ final class MagicTapWindow: UIWindow {
         if !remaining.isEmpty { super.pressesBegan(remaining, with: event) }
     }
 
-    /// A key's release, as it comes up the responder chain, gives the key back to the gate (`PhoneKeyPresses`). On
-    /// GitHub's simulator of iOS 27.2 no press passed through `sendEvent(_:)` (run 50669744005), so a release watched
-    /// only there left its key taken, and each shortcut worked once until the window was left; with the releases watched
-    /// here a second Command-Slash opened the list again (run 50678983438).
+    /// Keep the responder chain's release too. The window's own sendEvent
+    /// did not see the keys on iOS 27.2 (run 50669744005). Missing a
+    /// release left a shortcut unusable until another window took focus.
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        watchReleases(presses)
+        observePresses(presses)
         super.pressesEnded(presses, with: event)
     }
 
     /// A cancelled press gives its key back as a release does.
     override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        watchReleases(presses)
+        observePresses(presses)
         super.pressesCancelled(presses, with: event)
     }
 
-    /// Tells the gate of each released key. A release that `sendEvent(_:)` saw as well changes nothing more.
-    private func watchReleases(_ presses: Set<UIPress>) {
+    /// Seeing a down or release again in the window is harmless. Only
+    /// the first call to `take` can use the key before it is released.
+    private func observePresses(_ presses: Set<UIPress>) {
         for press in presses {
             guard let key = press.key else { continue }
             strokes.observe(key.keyCode, phase: press.phase, flags: key.modifierFlags, at: press.timestamp)
@@ -111,10 +147,7 @@ final class MagicTapWindow: UIWindow {
                 if event.allPresses.contains(where: { $0.phase == .began }) {
                     VoiceOverLanding.shared.listenerActed()
                 }
-                for press in event.allPresses {
-                    guard let key = press.key else { continue }
-                    strokes.observe(key.keyCode, phase: press.phase, flags: key.modifierFlags, at: press.timestamp)
-                }
+                observePresses(event.allPresses)
             }
             PhoneFeedsHub.shared.listenerMoved()
         }

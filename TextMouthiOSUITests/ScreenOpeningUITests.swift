@@ -110,6 +110,24 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         XCTAssertTrue(headings.waitForNonExistence(timeout: Self.patience), "Escape left Headings open")
     }
 
+    /// Sounds used to depend on a separate SwiftUI key handler. Escape
+    /// must do what Done does without a tap to change the keyboard focus.
+    func testEscapeClosesSoundsAndLeavesSettingsOpen() throws {
+        try requireSound("Sending Escape to Sounds")
+        let app = try launch(sendingTheBook: false)
+        let settings = app.navigationBars["Settings"]
+        tap(app.buttons["Settings"], until: settings, in: app, what: "Settings")
+        let row = app.buttons["Sounds"]
+        try scrollToTheRun(from: row, through: row, in: app)
+        let sheet = app.navigationBars["Sounds"]
+        tap(row, until: sheet, in: app, what: "Sounds")
+        assertStaysOpen(sheet, in: app)
+        XCTAssertTrue(sheet.buttons["Done"].exists)
+        try pressHardwareEscape()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "Escape left Sounds open:\n\(app.debugDescription)")
+        XCTAssertTrue(settings.appears(within: Self.patience), "Escape also left Settings")
+    }
+
     /// Three different panel buttons have the same key. The reader and its
     /// shortcuts must be ready again after each presentation, including
     /// when Escape has already been pressed once in this launch.

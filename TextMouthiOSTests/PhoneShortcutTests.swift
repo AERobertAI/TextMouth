@@ -21,6 +21,22 @@ final class PhoneShortcutTests: XCTestCase {
         XCTAssertTrue(keys.take(.keyboardEscape, flags: [], at: 4))
     }
 
+    /// UIKit can send a bare Escape just after releasing Control and
+    /// Option. Even if a field keeps the down, the fallback must refuse
+    /// it for 150 ms and must never answer a repeat of that same press.
+    func testEscapeAfterVoiceOverReleasesBothModifiers() {
+        var keys = PhoneKeyPresses()
+        keys.observe(.keyboardLeftControl, phase: .began, flags: .control, at: 1)
+        keys.observe(.keyboardRightAlt, phase: .began, flags: [.control, .alternate], at: 1.1)
+        keys.observe(.keyboardRightAlt, phase: .ended, flags: .control, at: 2)
+        keys.observe(.keyboardLeftControl, phase: .ended, flags: [], at: 2.01)
+        XCTAssertFalse(keys.take(.keyboardEscape, flags: [], at: 2.149))
+        XCTAssertFalse(keys.take(.keyboardEscape, flags: [], at: 2.3))
+        keys.observe(.keyboardEscape, phase: .ended, flags: [], at: 2.4)
+        XCTAssertTrue(keys.take(.keyboardEscape, flags: [], at: 2.5))
+        XCTAssertFalse(keys.take(.keyboardEscape, flags: [], at: 2.5), "The fallback repeated the window's action")
+    }
+
     /// The Mac's Clear Selection must not advertise or record the
     /// iPhone editor's Close key. Other bindings remain available.
     func testEscapeIsReservedEvenInTheAudioEditor() {

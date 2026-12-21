@@ -59,17 +59,10 @@ struct PhoneSheetButton: ToolbarContent {
 
 extension View {
     /// Give the sheet's own answer to both a scrub and a plain Escape.
-    /// The title bar needs no extra button, and a field keeps its focus.
+    /// A field keeps its focus. Only the window can accept a physical
+    /// press, after checking the front screen and VoiceOver modifiers.
     func phoneSheetEscape(perform action: @escaping @MainActor () -> Void) -> some View {
         accessibilityAction(.escape) { action() }
-            // Preserve the key in focused content such as Sounds. SwiftUI
-            // takes a handled press out of the chain before it reaches the
-            // window. Without a focused view the window takes it instead.
-            .onKeyPress(.escape, phases: .down) { press in
-                guard press.modifiers.isEmpty else { return .ignored }
-                action()
-                return .handled
-            }
             .background(PhoneSheetEscape(action: action).frame(width: 0, height: 0))
     }
 }

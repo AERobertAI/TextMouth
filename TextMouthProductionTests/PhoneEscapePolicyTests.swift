@@ -59,6 +59,16 @@ final class PhoneEscapePolicyTests: XCTestCase {
         }
     }
 
+    /// A focused view used to run its own closure even during the window's
+    /// VoiceOver modifier guard. Only a scrub may invoke the action directly.
+    func testFocusedContentHasNoSeparateEscapeKeyHandler() throws {
+        let file = AppSourceFile.folder.appendingPathComponent("Platform/iOS/Views/PhoneSheetButton.swift")
+        let source = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertTrue(source.contains("accessibilityAction(.escape)"))
+        XCTAssertTrue(source.contains("PhoneSheetEscape(action: action)"))
+        XCTAssertFalse(source.contains(".onKeyPress(.escape"), "The window must check every hardware Escape")
+    }
+
     /// A scrub closes a sheet unless the sheet turned off its interactive
     /// dismissal. The import question did, and gives the scrub nothing of its
     /// own to do: its Cancel discards a duplicate's new copy, so only a press
