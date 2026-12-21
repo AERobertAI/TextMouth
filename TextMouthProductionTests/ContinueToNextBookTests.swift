@@ -925,6 +925,29 @@ final class ContinueToNextBookTests: XCTestCase {
         }
     }
 
+    /// The play a timer asked for waits 20 minutes for its book, and no longer:
+    /// a download, or a password panel left open, can end hours later, with
+    /// the listener asleep or gone. The book then opens, silent, and the timer
+    /// stands still.
+    func testThePlayOfATimerWaitsTwentyMinutesForItsBookAtMost() throws {
+        for (seconds, plays) in [(1200, true), (1201, false)] {
+            let book = try makeAudioBook(title: "Second Volume")
+            var now = Date()
+            let reader = makeReader(
+                for: book, in: try makeWorld(books: [book]), requests: ReaderAutoplayRequests(now: { now })
+            )
+            reader.startSleepTimer(duration: .minutes(15), startPlaybackIfNeeded: true)
+            now += TimeInterval(seconds)
+            waitUntilLoaded(reader)
+
+            XCTAssertEqual(reader.audioPlaybackService.isPlaying, plays, "after \(seconds) seconds")
+            let left = reader.sleepTimerService.remainingSeconds
+            reader.sleepTimerService._advanceCountdownForTesting()
+            XCTAssertEqual(reader.sleepTimerService.remainingSeconds, plays ? left - 1 : left, "after \(seconds) seconds")
+            reader.close()
+        }
+    }
+
     /// A timer set once the book's download has failed or was cancelled asks
     /// for no play: Try Again or Download, perhaps hours later, only opens the
     /// book. The reader counts as loading all that time, and the timer stands

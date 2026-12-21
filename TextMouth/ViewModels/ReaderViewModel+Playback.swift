@@ -3607,7 +3607,9 @@ extension ReaderViewModel {
     /// set, whose buttons say that they play the book (B148). It asks as a
     /// finished book asks the next one: the load's end claims the request, and
     /// a load that fails drops it. A finished book's own request, which starts
-    /// this book whatever becomes of the timer, is left as it is.
+    /// this book whatever becomes of the timer, is left as it is. A load that
+    /// takes too long outlasts the timer's
+    /// (`ReaderAutoplayRequest.longestWaitForABook`).
     ///
     /// The countdown stands still until the book plays, as over a pause: a
     /// download can take longer than the timer.
@@ -3617,10 +3619,10 @@ extension ReaderViewModel {
         // the book from starting (`claimSleepTimerHandOver()`), as for a
         // listener asleep. This listener has just set another.
         _ = sleepTimers.consumeExpiredWhileHeld(forBook: book.id)
-        let isAskedFor = autoplayRequests.hasRequest(for: book.id)
-        // Kept however long the load takes, whose end releases it.
+        let isAskedByAnotherBook = autoplayRequests.waitingRequest(for: book.id)?.isForSleepTimer == false
+        // Kept while the book loads, whose end releases it.
         autoplayRequests.hold(for: book.id)
-        if !isAskedFor {
+        if !isAskedByAnotherBook {
             autoplayRequests.request(for: book.id, from: book.id)
         }
     }

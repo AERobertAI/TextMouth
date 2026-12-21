@@ -16,15 +16,23 @@ protocol ReaderRequest: Equatable, Sendable {
     var bookID: UUID { get }
     /// When the request was made.
     var createdAt: Date { get }
+    /// How long the request stays usable, in seconds, while its book's reader
+    /// holds it (`ReaderRequestStore.hold(for:)`).
+    var longestHold: TimeInterval { get }
 }
 
 extension ReaderRequest {
+    /// A request held waits for as long as its book takes, unless its kind
+    /// says otherwise.
+    var longestHold: TimeInterval { .infinity }
+
     /// Whether the request may still be claimed at `date`: no further than
-    /// `ReaderRequestStore.lifetime` from when it was made. The limit holds
-    /// in both directions, so a clock set back after the request cannot
-    /// keep it usable any longer either.
-    func isUsable(at date: Date) -> Bool {
-        abs(date.timeIntervalSince(createdAt)) <= ReaderRequestStore<Self>.lifetime
+    /// `ReaderRequestStore.lifetime` from when it was made, or, while it
+    /// `isHeld`, than `longestHold`. The limit holds in both directions, so a
+    /// clock set back after the request cannot keep it usable any longer
+    /// either.
+    func isUsable(at date: Date, isHeld: Bool) -> Bool {
+        abs(date.timeIntervalSince(createdAt)) <= (isHeld ? longestHold : ReaderRequestStore<Self>.lifetime)
     }
 }
 
@@ -143,7 +151,8 @@ final class ReaderRequestStore<Request: ReaderRequest> {
     // MARK: Holding Requests While a Book Downloads (FR02)
 
     /// Keeps every request for `bookID`, the one waiting and any made later,
-    /// usable however old it grows, until `release(for:)`: the book's reader
+    /// usable however old it grows, unless its kind has a limit
+    /// (`ReaderRequest.longestHold`), until `release(for:)`: the book's reader
     /// is downloading the book from the cloud before it can load it, which
     /// can take longer than `lifetime`, and the request is still wanted. A
     /// finished book's request that the book start playing is so kept, and
@@ -168,10 +177,10 @@ final class ReaderRequestStore<Request: ReaderRequest> {
 
     // MARK: Ageing
 
-    /// Whether `request` may still be claimed at `date`: while its book's
-    /// reader holds it, whatever its age, and otherwise within `lifetime`.
+    /// Whether `request` may still be claimed at `date`: within `lifetime`, or,
+    /// while its book's reader holds it, for as long as its kind allows.
     private func isUsable(_ request: Request, at date: Date) -> Bool {
-        held.contains(request.bookID) || request.isUsable(at: date)
+        request.isUsable(at: date, isHeld: held.contains(request.bookID))
     }
 
     /// Throw away every request too old to use, so none can be claimed

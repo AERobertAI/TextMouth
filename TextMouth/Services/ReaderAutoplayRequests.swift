@@ -31,6 +31,18 @@ struct ReaderAutoplayRequest: ReaderRequest {
         previousBookID == bookID
     }
 
+    /// How long a play the listener asked for waits for its book to load, in
+    /// seconds: as long as a sleep timer on its way to a book waits for it. A
+    /// download, or a password panel left open, can take hours, by when the
+    /// listener may be asleep, or gone. The book then opens, and is silent.
+    static let longestWaitForABook = SleepTimerService.heldTimerDeadline
+
+    /// A sleep timer's play waits no longer than that, held or not. A finished
+    /// book's request waits for as long as the next one's download takes (FR02).
+    var longestHold: TimeInterval {
+        isForSleepTimer ? Self.longestWaitForABook : .infinity
+    }
+
     /// The `userInfo` of the `.continueToNextBook` notification that tells
     /// the app's windows and readers about this request.
     var notificationUserInfo: [AnyHashable: Any] {

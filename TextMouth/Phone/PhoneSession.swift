@@ -54,8 +54,9 @@ final class PhoneSession: ObservableObject {
     /// reader ignores Play while it loads, and the listener should not have to
     /// find Play twice (F9). Set by Play, the magic tap, or a remote Play during
     /// loading, cleared by a second press, and taken as loading ends. A press
-    /// the sleep timer has ended since waits no more (`WaitingPlay`).
-    var playWhenLoaded: Bool { waitingPlay?.isWanted == true }
+    /// the sleep timer has ended since, or made too long ago, waits no more
+    /// (`WaitingPlay`).
+    var playWhenLoaded: Bool { waitingPlay?.isWanted(at: autoplayRequests.currentDate) == true }
 
     /// What the Continue row shows: the book that goes on behind the one on
     /// screen, else the one reader.
@@ -675,9 +676,9 @@ final class PhoneSession: ObservableObject {
         let reader = current.reader
         if !reader.isYetToLoad {
             reader.playOrResume()
-        } else if !playWhenLoaded {
+        } else if !playWhenLoaded || waitingPlay?.goesWithTimer == true {
             // The listener's own press, which may wait already, is not the
-            // timer's to take back.
+            // timer's to take back. An earlier timer's is made anew.
             playOnceLoaded(goingWithTimer: reader.sleepTimerService.isActive)
         }
         settleSleepTimer(of: current)
@@ -710,7 +711,9 @@ final class PhoneSession: ObservableObject {
     ///   which goes with it when it is cancelled.
     private func playOnceLoaded(goingWithTimer: Bool = false) {
         guard let current else { return }
-        waitingPlay = WaitingPlay(timer: current.reader.sleepTimerService, goesWithTimer: goingWithTimer)
+        waitingPlay = WaitingPlay(
+            timer: current.reader.sleepTimerService, goesWithTimer: goingWithTimer, madeAt: autoplayRequests.currentDate
+        )
         engage(current)
     }
 
@@ -1058,7 +1061,8 @@ private final class OpenReader {
 /// A press of Play that waits for its book to load, with the sleep timer as it
 /// was. A timer that has run out since, or begun to fade out, has ended
 /// listening, as before the next book of a move starts: the listener may be
-/// asleep by the time the book has loaded, which then must not play.
+/// asleep by the time the book has loaded, which then must not play. Nor must
+/// it when the book took too long (`ReaderAutoplayRequest.longestWaitForABook`).
 @MainActor
 private struct WaitingPlay {
     /// The timer, which the phone's readers share.
@@ -1068,18 +1072,22 @@ private struct WaitingPlay {
     /// Whether it was fading out.
     private let wasFadingOut: Bool
     /// Whether the timer asked for the play, which then goes with it.
-    private let goesWithTimer: Bool
+    let goesWithTimer: Bool
+    /// When it was made.
+    private let madeAt: Date
 
-    /// A press made now.
-    init(timer: SleepTimerService, goesWithTimer: Bool) {
+    /// A press made now, at `madeAt`.
+    init(timer: SleepTimerService, goesWithTimer: Bool, madeAt: Date) {
         self.timer = timer
         self.goesWithTimer = goesWithTimer
+        self.madeAt = madeAt
         endedBefore = timer.endedByItselfAt
         wasFadingOut = timer.isFadingOut
     }
 
-    /// Whether the press still is to play the book.
-    var isWanted: Bool {
+    /// Whether the press still is to play the book at `date`.
+    func isWanted(at date: Date) -> Bool {
+        guard abs(date.timeIntervalSince(madeAt)) <= ReaderAutoplayRequest.longestWaitForABook else { return false }
         // A listener who presses Play as the sound fades is awake.
         if wasFadingOut { return true }
         if timer.isFadingOut || (goesWithTimer && !timer.isActive) { return false }

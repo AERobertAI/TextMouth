@@ -505,6 +505,30 @@ final class PhoneSessionTests: XCTestCase {
         XCTAssertFalse(reader.isPlaybackUnderWay)
     }
 
+    /// A press waits 20 minutes for its book, and no longer: a download, or a
+    /// password panel left open, can end hours later, with the listener asleep
+    /// or gone. The book then opens, and is silent.
+    func testAPressWaitsTwentyMinutesForItsBookAtMost() throws {
+        let world = try makeIntegrationWorld("PhonePressAge")
+        let book = try world.makeSilentAudioBook(title: "Tide Tables", trackDurations: [5, 5])
+        for (seconds, plays) in [(1200, true), (1201, false)] {
+            var now = Date()
+            let loads = holdLoads()
+            loadQueue = loads.queue
+            let session = makeSession(in: world, requests: ReaderAutoplayRequests(now: { now }))
+            let reader = try XCTUnwrap(session.open(book))
+            session.togglePlayPause()
+
+            now += TimeInterval(seconds)
+
+            XCTAssertEqual(session.playWhenLoaded, plays, "after \(seconds) seconds")
+            loads.letRead()
+            waitForReaderToLoad(reader)
+            XCTAssertEqual(eventually(within: plays ? 30 : 0.2) { reader.isPlaybackUnderWay }, plays, "after \(seconds) seconds")
+            session.closeReader()
+        }
+    }
+
     /// A download that fails or is cancelled drops the press that waited for
     /// its book too, though the reader counts as loading until its Try Again or
     /// Download, which then only opens the book. The book heard behind it keeps
@@ -1691,7 +1715,8 @@ final class PhoneSessionTests: XCTestCase {
         in world: IntegrationWorld,
         sounds: SoundEffectService? = nil,
         preferences: UserDefaults? = nil,
-        nowPlaying: NowPlayingService? = nil
+        nowPlaying: NowPlayingService? = nil,
+        requests: ReaderAutoplayRequests? = nil
     ) -> PhoneSession {
         let media = nowPlaying ?? NowPlayingService(installsSystemIntegrations: false, diagnosticSink: { _ in })
         // The phone shows one reader at a time, and its readers share one
@@ -1702,7 +1727,7 @@ final class PhoneSessionTests: XCTestCase {
             settings: world.settings,
             soundEffects: sounds ?? makeSounds(),
             notificationCenter: world.notifications,
-            autoplayRequests: world.autoplayRequests,
+            autoplayRequests: requests ?? world.autoplayRequests,
             preferences: preferences ?? makeSandboxedPreferences("Session"),
             makeReader: { [weak self] book in
                 world.openReader(for: book, nowPlaying: media, loadQueue: self?.loadQueue, sleepTimer: phoneTimer)
