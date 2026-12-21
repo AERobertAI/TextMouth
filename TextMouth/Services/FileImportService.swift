@@ -45,6 +45,9 @@ struct WebImportOrigin: Equatable, Sendable {
     var source: WebSource
     /// How a web page is read (`Book.htmlReading`); other formats ignore it.
     var reading: HTMLReading = .article
+    /// Whether an EPUB its publisher narrated becomes an audiobook (FMT46).
+    /// A reload of a book read as text says no, so the book stays one.
+    var takesNarration = true
 }
 
 /// A book an import produced, with the report of what its source could not
@@ -1272,7 +1275,7 @@ enum FileImportService {
             // text; one whose narration can't be used is imported as its
             // text, below, as an EPUB without one is (FMT46).
             var narrationNotice: String?
-            if format == .epub, metadata.epub?.hasMediaOverlays == true {
+            if format == .epub, metadata.epub?.hasMediaOverlays == true, web?.takesNarration != false {
                 let epub = NarratedEPUB(
                     file: sourceURL, shown: original ?? sourceURL, metadata: metadata, md5Hash: hash,
                     folderPath: folderPath, web: web
