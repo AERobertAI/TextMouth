@@ -24,6 +24,9 @@ extension StoreManifest.File {
         // download. Mark it for another backup only once it lands.
         var mark = cacheSourceMark
         if !here, role == "content", mark == false { mark = true }
+        // A replacement recovered under its ordinary name also needs
+        // another backup. It remains identifiable by that name while away.
+        if role == "content", cacheNamedSource == false, StoreBackup.travels(path) { mark = false }
         return StorePointer.File(path: path, sha256: digest ?? sha256, size: size, modified: modified,
                                  onThisDevice: here, reservedContent: reservedContent ? true : nil,
                                  cacheNamedSource: mark)
@@ -47,7 +50,7 @@ extension StorePointer.File {
     }
 
     /// A manifest's content exception survives being marked away.
-    var travels: Bool { reservedContent == true || isCacheNamedSource || StoreBackup.travels(path) }
+    var travels: Bool { reservedContent == true || isCacheNamedSource || (cacheNamedSource != false && StoreBackup.travels(path)) }
 
     /// Reconstruct the manifest role after a backup with no changes.
     var role: String {
@@ -422,6 +425,15 @@ struct StoreFetch: Sendable {
         lazy var source = recorded ?? StoredBookRecord.sourceName(in: package)
         lazy var known = Dictionary(pointer.files.map { ($0.path, $0) },
                                     uniquingKeysWith: { first, _ in first })
+        let listed = manifest.files
+        lazy var sources = listed.filter { $0.role == "content" && !PackageFileNames.isKindlePageFile($0.path) }
+        // A checked replacement can be away, or the row can still have
+        // its placeholder name after a stop. The pointer then tells us
+        // which ordinary name the last backup had to put back.
+        lazy var replacement = pointer.files.first { file in
+            file.path.hasPrefix("book.") && !file.path.contains("/")
+                && (file.cacheNamedSource == false || PackageFileNames.isSource(file.path, of: source))
+        }
         // Replace Existing carries the old pointer into a package with
         // a new source. Until the first backup that source is here but
         // unlisted. A peer can have revised the old name in the meantime.
@@ -438,6 +450,16 @@ struct StoreFetch: Sendable {
                 // sources or pointing its row away from the replacement.
                 conflicts.append(file)
                 return nil
+            }
+            // The same race can end after our upload. An old writer
+            // lists just the former name, so dropping the ordinary one
+            // as a deletion would leave no book. Keep its checked entry
+            // even after Remove Download, and restore it on the next backup.
+            if file.role == "content", !file.path.contains("/"), StoreBackup.couldBeCacheNamedSource(file.path),
+               sources.count == 1, let prior = replacement,
+               StoreBackup.isReplacedSource(package.appendingPathComponent(file.path), by: prior.path) {
+                if prior.sha256 != file.sha256 { conflicts.append(file) }
+                return try Self.recoveredSource(prior)
             }
             if file.role == "content", file.cacheSourceMark == nil, StoreBackup.couldBeCacheNamedSource(file.path),
                let prior = known[file.path],
@@ -467,6 +489,12 @@ struct StoreFetch: Sendable {
                 guard !manifest.files.contains(where: { $0.path == prior.path }) else { continue }
                 manifest.files.append(try Self.recoveredSource(prior))
             }
+            // The same omission can arrive after a replacement has
+            // been uploaded. An empty list of sources is no evidence
+            // that this book's only file should be deleted.
+            if sources.isEmpty, let prior = replacement, !manifest.files.contains(where: { $0.path == prior.path }) {
+                manifest.files.append(try Self.recoveredSource(prior))
+            }
         }
         return (manifest, conflicts)
     }
@@ -492,7 +520,7 @@ struct StoreFetch: Sendable {
         var own = prior.manifestEntry
         guard isSafe(own) else { throw SyncProblem.damaged(file: own.path) }
         own.role = "content"
-        if prior.isCacheNamedSource { own.cacheNamedSource = false }
+        if prior.isCacheNamedSource || StoreBackup.travels(prior.path) { own.cacheNamedSource = false }
         return own
     }
 

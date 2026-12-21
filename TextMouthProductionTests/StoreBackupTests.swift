@@ -123,6 +123,42 @@ final class StoreBackupTests: XCTestCase {
         XCTAssertEqual(check.manifest.files.first { $0.path == name }?.sha256, source.sha256)
     }
 
+    /// A delayed 0.6.10 backup contains the record alone. This is
+    /// neither a deletion of the protected file nor a reason to lose
+    /// the blob after Remove Download, even after Replace Existing.
+    func testProtectedSourceOmittedByAnOlderBackupSurvivesReplacement() async throws {
+        for replaced in [false, true] {
+            let sandbox = try makeSandboxDirectory("protected-omitted-source")
+            let (backup, drive) = makeBackup(sandbox)
+            let package = try makeProtectedPackage(in: sandbox)
+            let old = package.appendingPathComponent("content.md.notes.epub")
+            try FileManager.default.moveItem(at: package.appendingPathComponent("book.epub"), to: old)
+            let omitted = try backup.back(up: package, bookID: bookID)
+            XCTAssertEqual(omitted.manifest.files.map(\.path), ["bookInfo.json"])
+
+            let file = replaced ? package.appendingPathComponent(FileImportService.stagedFileName(for: old)) : old
+            if replaced { try FileManager.default.moveItem(at: old, to: file) }
+            let bytes = try Data(contentsOf: file)
+            let book = Book(id: bookID, title: "Notes", format: .epub, filePath: file.path,
+                            md5Hash: "notes", tmbDirectoryName: package.lastPathComponent)
+            try book.makeBookInfo().saveRecord(to: package)
+            let sent = try backup.back(up: package, bookID: bookID, source: file.lastPathComponent)
+            try backup.markUploaded(package: package, bookID: bookID, result: sent)
+            let removal = StoreRemoval(folder: backup.folder, storeID: backup.storeID, staging: backup.staging)
+            _ = try await removal.removeDownload(of: package, bookID: bookID, mayDownload: true)
+            for item in try drive.list(backup.folder.bookFolder(bookID)) { drive.setNotDownloaded(item.name, false) }
+
+            let fetch = StoreFetch(folder: backup.folder, storeID: backup.storeID, staging: backup.staging)
+            _ = try await fetch.update(package: package, to: omitted.manifestName, takesDerivedText: false)
+            XCTAssertTrue(StoreFetch.isMissingFiles(package))
+            let fetched = try await fetch.fetch(package: package)
+            XCTAssertEqual(fetched, file.lastPathComponent)
+            XCTAssertEqual(try Data(contentsOf: file), bytes)
+            let repaired = try backup.back(up: package, bookID: bookID, source: file.lastPathComponent)
+            XCTAssertEqual(repaired.manifest.files.map(\.path), [file.lastPathComponent, "bookInfo.json"].sorted())
+        }
+    }
+
     /// The copies a device keeps for itself never go into the manifest (question 53 of November 30): the
     /// descriptions a describing run replaced, and the copies kept of a transcript, of descriptions, and of an
     /// edit history it could not use. A new copy is no change to the book; the files beside them travel.

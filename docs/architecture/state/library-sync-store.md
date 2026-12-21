@@ -108,7 +108,8 @@ Backing up (`SyncCenter.scanBooksForBackup`):
 - the pointer keeps naming the version the device holds until the new copy is recorded (`markUploaded`), with the times as they were before the copy, so an edit made during the upload is found next time;
 - Replace Existing carries the pointer into the new package (`StoreFetch.carryPointer`, only while sync is on), so its copy is that book's next version.
   It drops the entry for a former `content.md.` file missing from that package.
-  If a revision under the old name arrives before the first upload, it becomes a kept download and the row keeps naming the replacement.
+  If a revision under the old name arrives, it becomes a kept download and the row keeps naming the replacement.
+  After the first upload, the pointer can recover the replacement even if an older backup names only the previous file or omits a protected file altogether.
   A device taking the replacement checks the new file before retiring the old one and keeps any differing bytes as a download.
   Loose copies left beside a replacement by an older TextMouth stay out of later backups.
 

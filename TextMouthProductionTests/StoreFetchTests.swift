@@ -479,6 +479,50 @@ final class StoreFetchTests: XCTestCase {
         XCTAssertFalse(names.contains(kept))
     }
 
+    /// 0.6.10 can send the old name again after the new name has
+    /// already been uploaded. Dropping book.txt as an ordinary deletion
+    /// would leave a row pointing to a source that version never fetched.
+    func testAnOlderNameArrivingAfterReplacementCannotRemoveTheBook() async throws {
+        for away in [false, true] {
+            let name = "content.md.notes.txt"
+            let world = try makeWorld(named: name)
+            let package = world.original
+            let old = package.appendingPathComponent(name)
+            let newName = FileImportService.stagedFileName(for: old)
+            let file = package.appendingPathComponent(newName)
+            let replacement = Data("The replacement already shared.".utf8)
+            try FileManager.default.moveItem(at: old, to: file)
+            try replacement.write(to: file)
+            let book = Book(id: bookID, title: "Notes", format: .txt, filePath: file.path,
+                            md5Hash: "notes", tmbDirectoryName: package.lastPathComponent)
+            try book.makeBookInfo().saveRecord(to: package)
+            let backup = StoreBackup(folder: world.fetch.folder, storeID: world.fetch.storeID, staging: world.fetch.staging)
+            let result = try backup.back(up: package, bookID: bookID, source: newName)
+            try backup.markUploaded(package: package, bookID: bookID, result: result)
+            if away {
+                let removal = StoreRemoval(folder: backup.folder, storeID: backup.storeID, staging: backup.staging)
+                _ = try await removal.removeDownload(of: package, bookID: bookID, mayDownload: true)
+                try letTheDriveDownloadAgain(world)
+            }
+
+            let late = Data("Other changes made with 0.6.10.".utf8)
+            let sent = try publishFromOlderVersion(1, named: name, in: world, role: "content", revision: late)
+            let outcome = try await world.fetch.update(package: package, to: sent, takesDerivedText: false)
+            XCTAssertFalse(outcome.changedContent)
+            XCTAssertEqual(StoreFetch.isMissingFiles(package), away)
+            if away { try await world.fetch.fetch(package: package) }
+            XCTAssertEqual(try Data(contentsOf: file), replacement)
+            let digest = SHA256.hash(data: late).map { String(format: "%02x", $0) }.joined()
+            XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(PackageFileNames.keptDownloadPrefix + digest)), late)
+            XCTAssertTrue(StoreBackup.looksChanged(package, since: try XCTUnwrap(StoreFetch.pointer(in: package))))
+            let repair = try backup.back(up: package, bookID: bookID, source: newName)
+            XCTAssertEqual(repair.manifest.contentPath, newName)
+            XCTAssertNotEqual(repair.manifestName, sent)
+            try backup.markUploaded(package: package, bookID: bookID, result: repair)
+            XCTAssertFalse(StoreBackup.looksChanged(package, since: try XCTUnwrap(StoreFetch.pointer(in: package))))
+        }
+    }
+
     /// On a device someone went back to 0.6.9 on, that version lists the
     /// safety copies it finds as the book's own files. Their names sort
     /// before "zebra.txt", so a device taking that version of the book
