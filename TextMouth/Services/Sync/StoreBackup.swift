@@ -226,17 +226,6 @@ struct StoreBackup: Sendable {
         return found
     }
 
-    /// A pointer written before B141 lacks the mark. Compare the source
-    /// already named in the package against its old digest and time too.
-    /// This avoids republishing an unchanged download after an upgrade.
-    private static func travelingEntries(in pointer: StorePointer, beside files: [PackageFile]) -> [StorePointer.File] {
-        lazy var sources = Set(files.lazy.filter(\.cacheNamedSource).map(\.path))
-        return pointer.files.filter { entry in
-            entry.travels || (entry.cacheNamedSource == nil && PackageFileNames.hasTextCachePrefix(entry.path)
-                && sources.contains(entry.path))
-        }
-    }
-
     /// The names of a package's files that hold a book's words in plain text.
     private static let derivedTextNames: Set<String> = [TextMouthPaths.contentIndexFileName, "content.md"]
 
@@ -282,6 +271,11 @@ struct StoreBackup: Sendable {
         // A book whose pointer says a file is away has a copy already, and what is here is not the whole book: a
         // manifest made from it would leave out the file that is away, and be taken for the book's copy everywhere.
         if StoreFetch.isMissingFiles(package) { throw FilesAreAway() }
+        // An older device may have taken only the manifest's name.
+        // Never stamp its stale digest as a change made here, even if
+        // the package was swapped between the scan and this copy.
+        let pointer = StoreFetch.pointer(in: package).flatMap { $0.storeID == storeID && $0.bookID == bookID ? $0 : nil }
+        if pointer?.needsSourceCheck(in: package, source: source) == true { throw FilesAreAway() }
         let files = try Self.files(of: package, source: source)
         // Never publish an omission as a deletion on a 0.6.9 peer.
         // An unavailable legacy source must wait for a complete listing.
@@ -293,8 +287,6 @@ struct StoreBackup: Sendable {
 
         // Clone each file into staging first and hash that copy, so the digest is of exactly the bytes copied
         // even if the book changes meanwhile.
-        // What this store's pointer recorded of each file here, from an earlier copy or fetch.
-        let pointer = StoreFetch.pointer(in: package).flatMap { $0.storeID == storeID && $0.bookID == bookID ? $0 : nil }
         let recorded = Dictionary((pointer?.files ?? []).map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         var entries: [StoreManifest.File] = []
         var staged: [(blob: String, url: URL, size: Int64)] = []
@@ -328,7 +320,7 @@ struct StoreBackup: Sendable {
 
         // The same book as the pointer names (no traveling file differs): its manifest stands, and nothing goes up.
         if let pointer, present.contains(pointer.manifest),
-           Self.travelingEntries(in: pointer, beside: files).map({ "\($0.path)\u{0}\($0.sha256)" }).sorted() == Self.travelingVersion(entries) {
+           pointer.files.filter(\.travels).map({ "\($0.path)\u{0}\($0.sha256)" }).sorted() == Self.travelingVersion(entries) {
             for item in staged { try? FileManager.default.removeItem(at: item.url) }
             return try unchangedResult(for: pointer, in: package, times: modified, files: files)
         }
@@ -411,7 +403,7 @@ struct StoreBackup: Sendable {
         guard let listed = try? listedFiles(of: package, source: source) else { return false }
         let local = listed.filter { $0.travels }
         let recorded = Dictionary(
-            travelingEntries(in: pointer, beside: listed).filter(\.onThisDevice).map { ($0.path, $0) },
+            pointer.files.filter { $0.travels && $0.onThisDevice }.map { ($0.path, $0) },
             uniquingKeysWith: { first, _ in first }
         )
         guard local.count == recorded.count else { return true }
@@ -425,15 +417,14 @@ struct StoreBackup: Sendable {
     ///   (`SyncApplication.contentUpdates`), so nothing is uploaded over it.
     /// - A book with no pointer, or a pointer of another store or another book, is left alone: what is here is
     ///   not a copy this store tracks.
-    /// - A pointer naming another manifest than the one recorded and held is a package an older TextMouth left
-    ///   behind: it merged another device's record without that device's files. The package holds an older
-    ///   version, which must never be uploaded over the newer one: it takes the recorded version first.
+    /// - An older TextMouth could leave the package on another version or take the manifest's name
+    ///   without the source it mistook for derived text. Check that version before uploading either.
     /// - A placeholder, or a book with a file away, is not whole here, and has nothing to upload.
     /// - Otherwise the files are compared with the pointer by size and time (`looksChanged`).
     static func look(at package: URL, bookID: UUID, storeID: UUID, recorded: String, held: String?, source: String? = nil) -> StoreBackupLook {
         guard held == recorded, let pointer = StoreFetch.pointer(in: package),
               pointer.storeID == storeID, pointer.bookID == bookID else { return .unchanged }
-        guard pointer.manifest == recorded else { return .holdsAnotherVersion }
+        guard pointer.manifest == recorded, !pointer.needsSourceCheck(in: package, source: source) else { return .holdsAnotherVersion }
         guard !pointer.files.isEmpty, pointer.files.allSatisfy(\.onThisDevice) else { return .unchanged }
         return looksChanged(package, since: pointer, source: source) ? .changed : .unchanged
     }

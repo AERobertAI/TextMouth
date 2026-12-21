@@ -202,6 +202,35 @@ final class StoreFetchTests: XCTestCase {
         }
     }
 
+    /// With two older writers neither side has the new mark. A failed
+    /// first fetch must not promote the stale local digest on retry.
+    func testInterruptedUpgradeOfTwoUnmarkedCopiesKeepsBothRevisions() async throws {
+        let name = "content.md.notes.txt"
+        let world = try makeWorld(named: name, recorded: false)
+        try await downloadWithOlderVersion(world)
+        let package = world.placeholder
+        let file = package.appendingPathComponent(name)
+        let old = try Data(contentsOf: file)
+        let kept = PackageFileNames.keptDownloadPrefix + (try FileDigest.sha256(of: file))
+        let revised = Data("Minutes from an older device.".utf8)
+        let latest = try publishFromOlderVersion(1, named: name, in: world, role: "content", revision: revised)
+        try missUpdate(on: package, named: name, to: latest)
+        let digest = SHA256.hash(data: revised).map { String(format: "%02x", $0) }.joined()
+        let blob = SyncNames.blobName(sha256: digest, pathExtension: "txt")
+        world.drive.setNotDownloaded(blob)
+        do {
+            try await world.fetch.fetch(package: package)
+            XCTFail("the revision has not reached this device yet")
+        } catch { XCTAssertEqual(error as? SyncProblem, .notDownloaded(device: bookID.uuidString.lowercased())) }
+        XCTAssertEqual(try Data(contentsOf: file), old)
+        XCTAssertTrue(StoreFetch.isMissingFiles(package))
+        world.drive.setNotDownloaded(blob, false)
+        try await world.fetch.fetch(package: package)
+        XCTAssertEqual(try Data(contentsOf: file), revised)
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(kept)), old)
+        XCTAssertFalse(StoreBackup.looksChanged(package, since: try XCTUnwrap(StoreFetch.pointer(in: package))))
+    }
+
     /// Downloads what Remove Download sent away from the sync folder, as
     /// iCloud Drive does when it is asked for a file.
     private func letTheDriveDownloadAgain(_ world: World) throws {
@@ -324,8 +353,17 @@ final class StoreFetchTests: XCTestCase {
         let book = Book(id: bookID, title: "Notes", format: .txt, filePath: source.path,
                         md5Hash: "notes", tmbDirectoryName: package.lastPathComponent)
         try book.makeBookInfo().saveRecord(to: package)
-        let prior = try XCTUnwrap(StoreFetch.pointer(in: package))
         let backup = StoreBackup(folder: world.fetch.folder, storeID: world.fetch.storeID, staging: world.fetch.staging)
+
+        // Even when both digests agree, the old pointer needs checking
+        // once. No backup may turn an unchecked copy into a marked one.
+        XCTAssertThrowsError(try backup.back(up: package, bookID: bookID)) { error in
+            XCTAssertTrue(error is StoreBackup.FilesAreAway)
+        }
+        let checked = try await world.fetch.update(package: package, to: world.backup.manifestName, takesDerivedText: false)
+        XCTAssertFalse(checked.changedContent)
+        let prior = try XCTUnwrap(StoreFetch.pointer(in: package))
+        XCTAssertEqual(prior.files.first { $0.path == name }?.cacheNamedSource, true)
 
         // A re-read and the copy kept of an edit change no source bytes.
         let kept = "content.md.edited-20261220T081530Z-2"

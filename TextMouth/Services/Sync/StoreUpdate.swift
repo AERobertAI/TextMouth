@@ -58,6 +58,11 @@ struct StoreUpdatePlan: Equatable, Sendable {
     var present: [StoreManifest.File] = []
     /// Files to fetch.
     var fetch: [StoreManifest.File] = []
+    /// Paths and digests to keep before taking a source an older device
+    /// might have revised locally or left behind.
+    var keepLocal: [String: String] = [:]
+    /// A second writer's possible revisions to save beside our own.
+    var keepIncoming: [StoreManifest.File] = []
     /// Paths to remove from the package.
     var remove: [String] = []
     /// Whether the plan takes another version of one of the book's own files, fetched, removed, or away.
@@ -66,7 +71,7 @@ struct StoreUpdatePlan: Equatable, Sendable {
     var keptLocalChanges = false
 
     /// The bytes the fetch needs room for.
-    var bytesToFetch: Int64 { fetch.reduce(Int64(0)) { $0 + $1.size } }
+    var bytesToFetch: Int64 { (fetch + keepIncoming).reduce(Int64(0)) { $0 + $1.size } }
 
     /// The plan that takes the package `pointer` describes to `manifest`.
     /// - Parameters:
@@ -93,7 +98,12 @@ struct StoreUpdatePlan: Equatable, Sendable {
         // 1. The files that travel.
         for file in manifest.files where file.travels {
             let known = old[file.path]
-            if let known, known.sha256 == file.sha256 {
+            // 0.6.9 and 0.6.10 may have taken the new manifest without
+            // its source. They keep either the local digest or, after a
+            // protected backup omitted the file, the remote digest and
+            // a zero time. Inspect the actual file once on upgrade.
+            let unchecked = file.cacheSourceMark == true && known?.cacheNamedSource == nil
+            if let known, known.sha256 == file.sha256, !unchecked {
                 plan.entries.append(file.pointerEntry(here: known.onThisDevice, modified: known.modified))
                 continue
             }
@@ -110,9 +120,16 @@ struct StoreUpdatePlan: Equatable, Sendable {
             case .holding(let sha256) where sha256 == file.sha256:
                 // Already the new version: an update that stopped part way goes on from here.
                 plan.present.append(file)
+            case .holding(let sha256) where unchecked && (known?.sha256 != file.sha256 || known?.modified == 0):
+                // The manifest wins on upgrade, but the bytes left here
+                // could be a genuine revision on the older device.
+                plan.keepLocal[file.path] = sha256
+                plan.fetch.append(file)
+                plan.changedContent = true
             case .holding(let sha256) where sha256 != known?.sha256:
                 // Changed here and not uploaded: kept, under the new version's entry, whose digest it does not
                 // match, so the backup finds it and uploads it.
+                if file.cacheSourceMark == true, known?.sha256 != file.sha256 { plan.keepIncoming.append(file) }
                 plan.entries.append(kept(file))
                 plan.keptLocalChanges = true
             case .missing where known == nil && !(file.isBookFile ? holdsContent : holdsAnything):
@@ -238,6 +255,7 @@ extension StoreFetch {
     ///   track), `.anotherStore`, `.offline`, `.notDownloaded`, `.folderBusy`, `.damaged`, or `UpdateDeferred`.
     func update(
         package: URL, to manifestName: String, takesDerivedText: Bool,
+        source: String? = nil,
         mayFetch: @Sendable (_ bytes: Int64) -> Bool = { _ in true },
         mayReplace: @Sendable () async -> Bool = { true }
     ) async throws -> StoreUpdateOutcome {
@@ -246,8 +264,12 @@ extension StoreFetch {
         // The package is this version already: a placeholder made for it, an update that ended before its key
         // landed, or a book of a library restored from a backup, which knows no version of its books and is asked
         // about every one. Nothing is read, since reading a manifest can download it.
-        if pointer.manifest == manifestName { return StoreUpdateOutcome(contentPath: nil) }
-        let manifest = try await readManifest(named: manifestName, of: pointer.bookID, in: package)
+        // An old pointer can name this very manifest without its bytes.
+        if pointer.manifest == manifestName, !pointer.needsSourceCheck(in: package, source: source) {
+            return StoreUpdateOutcome(contentPath: nil)
+        }
+        let incoming = try await readManifest(named: manifestName, for: pointer, in: package, source: source)
+        let manifest = incoming.manifest
         var outcome = StoreUpdateOutcome(contentPath: manifest.contentPath)
         // Only a bare placeholder has no earlier paths to reconcile.
         // A stopped first fetch can have installed its first file before
@@ -269,13 +291,15 @@ extension StoreFetch {
         /// Repeated after the fetch because another writer can save a
         /// file while its replacement or another track is in transit.
         func currentPlan() throws -> StoreUpdatePlan {
-            try StoreUpdatePlan.make(from: pointer, to: manifest, takesDerivedText: takesDerivedText) { path in
+            var plan = try StoreUpdatePlan.make(from: pointer, to: manifest, takesDerivedText: takesDerivedText) { path in
                 seen[path] = Self.modified(package.appendingPathComponent(path))
                 return try Self.localFile(at: path, in: package)
             }
+            plan.keepIncoming += incoming.conflicts
+            return plan
         }
         let plan = try currentPlan()
-        if !plan.fetch.isEmpty, !mayFetch(plan.bytesToFetch) { throw UpdateDeferred() }
+        if !plan.fetch.isEmpty || !plan.keepIncoming.isEmpty, !mayFetch(plan.bytesToFetch) { throw UpdateDeferred() }
 
         // Every blob first, so a fetch that fails leaves the book exactly as it was.
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
@@ -285,7 +309,7 @@ extension StoreFetch {
         defer {
             for item in staged { try? FileManager.default.removeItem(at: item.url) }
         }
-        for file in plan.fetch {
+        for file in plan.fetch + plan.keepIncoming {
             try Task.checkCancellation()
             let url = try await stage(file, from: bookFolder)
             staged.append((file, url))
@@ -294,12 +318,21 @@ extension StoreFetch {
         try Self.requirePackage(package, holding: pointer)
         guard try currentPlan() == plan else { throw UpdateDeferred() }
 
+        // Preserve every disputed revision before the first install or
+        // pointer write. A failed copy is safe to retry by its digest.
+        for item in staged.dropFirst(plan.fetch.count) {
+            try keep(item.url, digest: item.file.sha256, in: package)
+        }
+        for (path, digest) in plan.keepLocal {
+            try keep(package.appendingPathComponent(path), digest: digest, in: package)
+        }
+
         // The files move in one at a time, the pointer following each: a stop between two leaves a pointer that
         // says what every file holds, so a file that came in is never taken for this device's own change by the
         // next update, which may bring yet another version. The pointer names the old manifest until the end.
         var following = pointer
         var here = plan.present.map { $0.pointerEntry(here: true, modified: seen[$0.path] ?? 0) }
-        for item in staged {
+        for item in staged.prefix(plan.fetch.count) {
             let destination = package.appendingPathComponent(item.file.path)
             try Self.moveIn(item.url, to: item.file.path, in: package)
             let entry = item.file.pointerEntry(here: true, modified: Self.modified(destination))

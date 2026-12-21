@@ -1049,6 +1049,12 @@ struct SyncCenterEnvironment {
         /// The manifest the registers name for the book, and the one this device holds; nil for none.
         var recorded: String?
         var held: String?
+
+        /// What this device knows of a book that has no register yet.
+        func content(_ manifest: String) -> SyncContent {
+            SyncContent(manifest: manifest, format: format, dateAdded: dateAdded, md5Hash: md5Hash,
+                        totalWordCount: totalWordCount, audioDuration: audioDuration)
+        }
     }
 
     /// What the backup's scan found: the books to back up, and the books whose package holds another version
@@ -1084,9 +1090,9 @@ struct SyncCenterEnvironment {
                 recorded: recorded, held: held[book.id]?.manifest
             )
         }
-        let looked = await Task.detached { () -> (found: [(BackupRow, Int64, Bool)], otherVersions: [UUID]) in
+        let looked = await Task.detached { () -> (found: [(BackupRow, Int64, Bool)], otherVersions: [SyncContentUpdate]) in
             var found: [(BackupRow, Int64, Bool)] = []
-            var otherVersions: [UUID] = []
+            var otherVersions: [SyncContentUpdate] = []
             for row in rows {
                 guard row.isPackage, FileManager.default.fileExists(atPath: row.package.path) else { continue }
                 // Whether a first copy's package names this store's version of the book already.
@@ -1096,14 +1102,24 @@ struct SyncCenterEnvironment {
                     case .unchanged:
                         continue
                     case .holdsAnotherVersion:
-                        otherVersions.append(row.bookID)
+                        if let content = contents[row.bookID] {
+                            otherVersions.append(SyncContentUpdate(bookID: row.bookID, content: content))
+                        }
                         continue
                     case .changed:
                         break
                     }
                 } else {
                     guard !StoreFetch.isMissingFiles(row.package) else { continue }
-                    tracked = StoreFetch.pointer(in: row.package).map { $0.storeID == storeID && $0.bookID == row.bookID } ?? false
+                    if let pointer = StoreFetch.pointer(in: row.package), pointer.storeID == storeID, pointer.bookID == row.bookID {
+                        // Even before this device has the register, its
+                        // older pointer can name a revision it missed.
+                        if pointer.needsSourceCheck(in: row.package, source: row.source) {
+                            otherVersions.append(SyncContentUpdate(bookID: row.bookID, content: row.content(pointer.manifest)))
+                            continue
+                        }
+                        tracked = true
+                    }
                 }
                 found.append((row, StoreBackup.bytes(of: row.package, source: row.source), tracked))
             }
@@ -1118,14 +1134,10 @@ struct SyncCenterEnvironment {
         let candidates = ordered.compactMap { candidate -> BackupCandidate? in
             guard let (row, bytes, tracked) = byID[candidate.bookID] else { return nil }
             return BackupCandidate(bookID: row.bookID, package: row.package, source: row.source, bytes: bytes, recorded: row.recorded, tracked: tracked) { manifest in
-                SyncContent(
-                    manifest: manifest, format: row.format, dateAdded: row.dateAdded, md5Hash: row.md5Hash,
-                    totalWordCount: row.totalWordCount, audioDuration: row.audioDuration
-                )
+                row.content(manifest)
             }
         }
-        let otherVersions = looked.otherVersions.compactMap { id in contents[id].map { SyncContentUpdate(bookID: id, content: $0) } }
-        return BackupScan(candidates: candidates, otherVersions: otherVersions)
+        return BackupScan(candidates: candidates, otherVersions: looked.otherVersions)
     }
 
     /// Once the drive reports a book's blobs uploaded (or reports nothing), stamps its content, notes the
@@ -1233,6 +1245,7 @@ struct SyncCenterEnvironment {
                     let fetch = StoreFetch(folder: SyncFolder(root: root, access: access), storeID: storeID, staging: staging)
                     return try await fetch.update(
                         package: package.url, to: update.content.manifest, takesDerivedText: takesDerivedText,
+                        source: book.bookFileURL.lastPathComponent,
                         mayFetch: { bytes in mayDownload && bytes <= room },
                         // Asked again once the files are here: the book may have been opened meanwhile.
                         mayReplace: { [weak self] in await self?.mayReplaceFiles(of: id) ?? false }

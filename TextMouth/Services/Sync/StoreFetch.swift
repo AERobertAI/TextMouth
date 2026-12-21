@@ -67,6 +67,17 @@ extension StorePointer.File {
 }
 
 extension StorePointer {
+    /// An old update could advance the manifest name without taking a
+    /// change to this source. Let the usual update check it before any
+    /// upload. Ordinary books need no record or manifest read (B141).
+    func needsSourceCheck(in package: URL, source: String?) -> Bool {
+        lazy var original = source ?? StoredBookRecord.sourceName(in: package)
+        return files.contains { file in
+            file.onThisDevice && file.cacheNamedSource == nil && StoreBackup.couldBeCacheNamedSource(file.path)
+                && PackageFileNames.isSource(PackageFileNames.topLevelName(file.path), of: original)
+        }
+    }
+
     /// The entries that stay when this pointer is written anew with the files `named`, which leave them out: a file
     /// here with a reserved name, as 0.6.9 downloads a book's own without any row or record naming it. Its digest
     /// stays known, so a later version finds older bytes here, never a change made here that would go out over the
@@ -232,6 +243,12 @@ struct StoreFetch: Sendable {
         if file.role == "record" { return .present(modified: modified) }
         let digest = try FileDigest.sha256(of: url)
         if digest == file.sha256 { return .present(modified: modified) }
+        // An older update could keep this device's digest under the
+        // incoming manifest's name, even for a revision made here. That
+        // digest is no proof we can discard these bytes (B141).
+        if file.role == "content", StoreBackup.couldBeCacheNamedSource(file.path) {
+            return .keepBeforeInstalling(digest)
+        }
         if digest == previous { return .install }
         // A book with many interrupted tracks needs just one listing.
         if listed == nil { listed = Set(try folder.access.list(bookFolder).map(\.name)) }
@@ -242,7 +259,7 @@ struct StoreFetch: Sendable {
     /// Keep a possible local edit at the package top, where Replace
     /// Existing carries it and Remove Download leaves it. Never overwrite
     /// a different copy or proceed after a failed copy, even on a retry.
-    private func keep(_ url: URL, digest: String, in package: URL) throws {
+    func keep(_ url: URL, digest: String, in package: URL) throws {
         let name = PackageFileNames.keptDownloadPrefix + digest
         let copy = package.appendingPathComponent(name)
         if !FileManager.default.fileExists(atPath: copy.path) {
@@ -281,9 +298,19 @@ struct StoreFetch: Sendable {
         guard var pointer = Self.pointer(in: package) else { throw SyncProblem.notASyncFolder }
         if pointer.storeID != storeID { throw SyncProblem.anotherStore }
         let bookFolder = folder.bookFolder(pointer.bookID)
-        let manifest = try await readManifest(named: pointer.manifest, of: pointer.bookID, in: package)
+        let incoming = try await readManifest(named: pointer.manifest, for: pointer, in: package)
+        let manifest = incoming.manifest
         try Self.requirePackage(package, holding: pointer)
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+        // A failed download or copy must leave the old pointer in
+        // charge. It is what tells a retry that the two versions differ.
+        for file in incoming.conflicts {
+            try Task.checkCancellation()
+            let staged = try await stage(file, from: bookFolder)
+            defer { try? FileManager.default.removeItem(at: staged) }
+            try Self.requirePackage(package, holding: pointer)
+            try keep(staged, digest: file.sha256, in: package)
+        }
 
         // The pointer lists every file of the manifest before the first is fetched, each `onThisDevice: false` until it
         // lands, so a fetch that stops part way (Stop, Cancel, offline, a damaged file) always reads as missing files:
@@ -291,14 +318,19 @@ struct StoreFetch: Sendable {
         // A file counts as here only when what the pointer recorded for it is the manifest's own digest: a book edited on
         // another device (the same path, new bytes) is not taken for whole because the old text is there.
         let hereAlready = Set(pointer.files.filter { entry in
-            entry.onThisDevice && manifest.files.contains { $0.path == entry.path && $0.sha256 == entry.sha256 }
+            entry.onThisDevice && !(entry.modified == 0 && entry.cacheNamedSource == nil && StoreBackup.couldBeCacheNamedSource(entry.path))
+                && manifest.files.contains { $0.path == entry.path && $0.sha256 == entry.sha256 }
         }.map(\.path))
         let unlisted = pointer.entriesToKeep(besides: Set(manifest.files.map(\.path)))
         pointer.files = manifest.files.map { file in
             let here = hereAlready.contains(file.path)
             let known = pointer.files.first { $0.path == file.path }
-            // Keep the previous digest until the file lands, even across a failed fetch.
-            return file.pointerEntry(here: here, modified: known?.modified ?? 0, digest: known?.sha256)
+            // Keep the previous digest until the file lands, except
+            // for a checked source. Its differing bytes are always kept
+            // on installation. Marking a stale digest as checked here
+            // would put it back in charge after a failed fetch (B141).
+            let previous = file.cacheSourceMark == true ? nil : known?.sha256
+            return file.pointerEntry(here: here, modified: known?.modified ?? 0, digest: previous)
         }
         // Counted before the entries join that no progress tells of.
         let here = pointer.files.filter(\.onThisDevice)
@@ -364,10 +396,16 @@ struct StoreFetch: Sendable {
         guard current == pointer else { throw UpdateDeferred() }
     }
 
-    /// Reads the manifest `name` of the book `bookID` from the folder and checks it. The manifest's name is
+    /// Reads the manifest `name` of the book from the folder and checks it. The manifest's name is
     /// the digest of its bytes, so a damaged or swapped file is refused (`.damaged`), and every path and blob
     /// name in it is checked (`isSafe`) before anything is written or read.
-    func readManifest(named name: String, of bookID: UUID, in package: URL? = nil) async throws -> StoreManifest {
+    /// An older writer may have sent a real revision or a stale download.
+    /// Return every disputed blob separately so it can be kept before
+    /// the caller commits to restoring the known version.
+    func readManifest(
+        named name: String, for pointer: StorePointer, in package: URL, source recorded: String? = nil
+    ) async throws -> (manifest: StoreManifest, conflicts: [StoreManifest.File]) {
+        let bookID = pointer.bookID
         let data = try await folder.access.read(folder.bookFolder(bookID).appendingPathComponent(name), within: perFile)
         guard StoreBackup.manifestName(for: data) == name,
               var manifest = try? SyncFormats.decodeManifest(data, named: name),
@@ -381,17 +419,24 @@ struct StoreFetch: Sendable {
         // record resolves that ambiguity where one is available.
         // It calls the safety copies it doesn't know content, too, on a
         // device someone went back to it on: those are told by their names.
-        lazy var source = package.flatMap { StoredBookRecord.sourceName(in: $0) }
-        lazy var known = Dictionary((package.flatMap { Self.pointer(in: $0) }?.files ?? []).map { ($0.path, $0) },
+        lazy var source = recorded ?? StoredBookRecord.sourceName(in: package)
+        lazy var known = Dictionary(pointer.files.map { ($0.path, $0) },
                                     uniquingKeysWith: { first, _ in first })
+        var conflicts: [StoreManifest.File] = []
         manifest.files = try manifest.files.compactMap { file in
-            // 0.6.9 and 0.6.10 can send the old bytes with unrelated
-            // changes such as new descriptions. A fresh fetch can take
-            // them, but they must never displace a known revision.
-            if file.cacheSourceMark == nil, StoreBackup.couldBeCacheNamedSource(file.path),
-               let prior = known[file.path], prior.sha256 != file.sha256,
+            if file.role == "content", file.cacheSourceMark == nil, StoreBackup.couldBeCacheNamedSource(file.path),
+               let prior = known[file.path],
                prior.isCacheNamedSource || PackageFileNames.isSource(PackageFileNames.topLevelName(file.path), of: source) {
-                return try Self.source(file, knownAs: prior)
+                // A checked pointer wins over an older writer. A pointer
+                // from that writer is itself suspect: take the manifest
+                // and preserve any differing local file on installation.
+                if prior.cacheNamedSource != nil, prior.sha256 != file.sha256 {
+                    conflicts.append(file)
+                    return try Self.source(file, knownAs: prior)
+                }
+                var own = file
+                own.cacheNamedSource = true
+                return own
             }
             guard PackageFileNames.isKeptCopy(file.path) else { return file }
             let isRecorded = !PackageFileNames.isKeptCopy(file.path, source: source)
@@ -408,7 +453,7 @@ struct StoreFetch: Sendable {
                 manifest.files.append(try Self.recoveredSource(prior))
             }
         }
-        return manifest
+        return (manifest, conflicts)
     }
 
     /// Older versions can list stale bytes of a book with a reserved
