@@ -562,6 +562,8 @@ final class PhoneSession: ObservableObject {
         if let staying { opened.reader.holdSleepTimer(forBook: staying.bookID) }
         opened.reader.close()
         if let staying { SleepTimerRegistry.shared.markAsked(forBook: staying.bookID) }
+        // Followed no more, it is not heard to stop (`readerChanged`).
+        if opened.latest.isPlaying { library.bringWhatWaitsOnceClosed() }
         guard !opened.isEngaged else { return }
         if library.bookByID(opened.bookID)?.lastOpened != opened.lastOpenedBefore {
             library.updateBook(id: opened.bookID) { $0.lastOpened = opened.lastOpenedBefore }
@@ -795,7 +797,10 @@ final class PhoneSession: ObservableObject {
     /// the book behind it, which the start itself has paused, and whose sleep
     /// timer it has taken (`ReaderViewModel.claimPlayback()`).
     private func readerChanged(_ opened: OpenReader, to latest: PhoneReaderSnapshot) {
+        let hasStopped = opened.latest.isPlaying && !latest.isPlaying
         opened.latest = latest
+        // What imports have to tell has waited for the book to stop (FU52).
+        if hasStopped { library.bringWhatWaitsOnceClosed() }
         if opened === current {
             snapshot = latest
         } else if opened === listening {

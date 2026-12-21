@@ -236,7 +236,7 @@ final class AnnouncementResults {
     /// takes the screen. Other owners simply discard an outdated result.
     private struct Result {
         let original: String
-        let queuedAt: ContinuousClock.Instant
+        var queuedAt: ContinuousClock.Instant
         var sentences: ArraySlice<String>
         let retries: Bool
         var attempts = 0
@@ -263,6 +263,9 @@ final class AnnouncementResults {
     private var active: Result?
     private var advancing = false
     private var afterResults: Work?
+
+    /// Whether a book or a recording runs, over which no result is said.
+    var audioIsBusy: Bool { playing() }
 
     /// Automatic news shares one place behind all results, including
     /// the pauses between attempts. The newest offer covers all feeds.
@@ -387,7 +390,13 @@ final class AnnouncementResults {
         }
         guard result.isCurrent() else {
             if let hold = result.hold {
-                hold { [weak self] in self?.enqueue(result) }
+                hold { [weak self] in
+                    guard let self else { return }
+                    // Its owner says when it is due, however long that took.
+                    var due = result
+                    due.queuedAt = now()
+                    enqueue(due)
+                }
                 finish(held: true)
             } else {
                 finish()

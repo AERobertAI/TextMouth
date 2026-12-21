@@ -298,8 +298,9 @@ extension [ImportEndWords] {
 
 /// What imports have left to tell while an alert or a question of theirs is
 /// in front of the listener, while TextMouth is not, while VoiceOver still
-/// says what was told last or, on the Mac, while short imports run, said as
-/// one announcement after that
+/// says what was told last, while a book plays or a recording runs on the
+/// iPhone or, on the Mac, while short imports run, said as one announcement
+/// after that
 /// (`LibraryViewModel.bringWhatWaitsOnceClosed()`, B85).
 struct ImportWordsToTell {
     /// What waits, in the order it arose.

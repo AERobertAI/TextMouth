@@ -1068,7 +1068,81 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(try wordsOnReturning(after: ["Deck Notes", "Rosters"]), [ImportProgressWording.imported(2)])
     }
 
+    /// The iPhone stops naming a talking book's chapters as TextMouth leaves
+    /// the screen, so its import ends while the listener is away. They hear
+    /// that the naming stopped, and why, once, as they come back and never
+    /// before (FU52). With a book playing as they do, they hear it once that
+    /// book has stopped, neither over it nor, as it once was, never.
+    func testANamingStoppedWhileTheListenerWasAwayIsToldOnceOnTheirReturn() throws {
+        let center = NotificationCenter()
+        model.observeTheListenersPlace(in: center)
+        var bookPlays = false
+        model.importResults = AnnouncementResults(reports: { false }, playing: { bookPlays })
+        let source = URL(fileURLWithPath: "/Users/reader/Lectures.zip")
+        let stopped = ChapterNamingReport(named: 0, heard: 3, stopped: .leftTheScreen)
+
+        for playsOnReturning in [false, true] {
+            let context = playsOnReturning ? "with a book playing" : "with nothing playing"
+            heard = []
+            model.listenerPlace = { .away }
+            var book = try FileImportService.importText(
+                "Notes \(context).", title: "Lectures \(context)", author: "", fileName: "Lectures.txt", toFolder: folderPath
+            )
+            book.chapterNaming = stopped
+            model.importProgress.showBook(source.lastPathComponent)
+            model.completeSingleImportedBook(book, originalURL: source)
+            waitForWordsAfterAnswers()
+            XCTAssertTrue(heard.isEmpty, "\(context), said to nobody: \(heard.map(\.words))")
+
+            bookPlays = playsOnReturning
+            model.listenerPlace = { .library }
+            center.post(name: ListenerPlace.arrivalNotification, object: nil)
+            if playsOnReturning {
+                waitForMainQueueTurn()
+                waitForWordsAfterAnswers()
+                XCTAssertTrue(heard.isEmpty, "said over the book: \(heard.map(\.words))")
+                bookPlays = false
+                // As the iPhone's session does when a book stops (`PhoneSession`).
+                model.bringWhatWaitsOnceClosed()
+            }
+            XCTAssertTrue(eventually(within: 10) { !self.heard.isEmpty }, "\(context), never said")
+            center.post(name: ListenerPlace.arrivalNotification, object: nil)
+            waitForWordsAfterAnswers()
+
+            XCTAssertEqual(heard.map(\.words), [SentenceWording.joined([
+                ImportProgressWording.finished(book: source.lastPathComponent),
+                ImportProgressWording.chapterNaming(stopped)
+            ])], context)
+        }
+    }
+
     // MARK: - Words VoiceOver Was Cut Off In
+
+    /// Words cut off as the listener presses Play are not lost to the book:
+    /// they are said again once it stops, however long it played (FU52).
+    func testWordsABookCutOffAreSaidAgainOnceItStops() {
+        var time = ContinuousClock.now
+        var bookPlays = false
+        var ended: (@MainActor (Bool) -> Void)?
+        model.importResults = AnnouncementResults(
+            now: { time }, reports: { true }, playing: { bookPlays },
+            wait: { _, done in ended = done; return true }
+        )
+        model.tellOfImport("One is in.")
+        ended?(false)
+        bookPlays = true
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(heard.map(\.words), ["One is in."], "said again over the book")
+
+        time = time.advanced(by: .seconds(3600))
+        bookPlays = false
+        model.bringWhatWaitsOnceClosed()
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(heard.map(\.words), ["One is in.", "One is in."], "lost to the book")
+        ended?(true)
+        waitForWordsAfterAnswers()
+        XCTAssertEqual(heard.count, 2, "said again though heard to its end")
+    }
 
     /// An iPhone's VoiceOver lands on the screen anew as TextMouth opens and
     /// as a sheet closes, and cut off what was said of an import, so nobody

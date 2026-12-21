@@ -1265,6 +1265,37 @@ final class PhoneSessionTests: XCTestCase {
         }
     }
 
+    // MARK: - What an Import Has to Tell (FU52)
+
+    /// What an import has to tell while a book plays is said once the book
+    /// has stopped, paused or closed, and not over it.
+    func testWhatAnImportHasToTellIsSaidOnceTheBookHasStopped() throws {
+        let ways: [(name: String, stop: (PlayingPair) -> Void)] = [
+            ("paused", { $0.first.pause(playingPauseSound: false) }),
+            ("closed", { $0.session.closeBook(id: $0.firstBook.id) }),
+        ]
+        for way in ways {
+            let pair = try makePlayingPair("PhoneImportWords\(way.name)")
+            let session = pair.session
+            pair.world.library.importResults = AnnouncementResults(
+                reports: { false }, playing: { [weak session] in session?.isAnyBookPlaying == true }
+            )
+
+            let recorder = recordingAnnouncements {
+                pair.world.library.tellOfImport("One is in.")
+                waitForWordsAfterAnswers()
+                XCTAssertTrue(pair.first.isPlaybackActivelyAdvancing, "\(way.name): the book stopped by itself")
+                VoiceOverAnnouncer.announce("The book stops.")
+                way.stop(pair)
+                waitForMainQueueTurn()
+                waitForWordsAfterAnswers()
+            }
+
+            XCTAssertEqual(recorder.announcements.map(\.message), ["The book stops.", "One is in."], way.name)
+            session.closeReader()
+        }
+    }
+
     // MARK: - Support
 
     /// The seconds left on a timer `startTimer(in:)` starts.
