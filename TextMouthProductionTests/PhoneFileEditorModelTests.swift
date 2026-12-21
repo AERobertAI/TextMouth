@@ -278,6 +278,33 @@ final class PhoneFileEditorModelTests: XCTestCase {
         XCTAssertTrue(again)
     }
 
+    /// The Clean Up sheet shows the editor of its rules, and the root every
+    /// other (FR96); the sheet hears why the rules could not open, and says it
+    /// itself.
+    func testTheCleanUpSheetShowsTheEditorOfItsRules() async throws {
+        let (hub, recorder) = makeHub()
+
+        let refusal = await hub.editCleanupRules { .failure(PhoneFileEditorRefusal("The volume is read-only.")) }
+
+        XCTAssertEqual(refusal, "The volume is read-only.")
+        XCTAssertNil(hub.screen)
+        XCTAssertEqual(recorder.announced, [])
+
+        let opened = await hub.editCleanupRules { .success(self.document(.cleanupRules, saying: nil)) }
+
+        XCTAssertNil(opened)
+        XCTAssertNil(hub.screen(overCleanUpSheet: false))
+        let rules = try XCTUnwrap(hub.screen(overCleanUpSheet: true))
+        await rules.cancel(text: "One.")
+        hub.screenDismissed()
+        XCTAssertEqual(recorder.closings, [PhoneFileEditorClosing(kind: .cleanupRules, origin: .cleanUp)])
+
+        await hub.open(from: .settings) { .success(self.document(.interfaceText, saying: nil)) }
+
+        XCTAssertNil(hub.screen(overCleanUpSheet: true))
+        XCTAssertNotNil(hub.screen(overCleanUpSheet: false))
+    }
+
     /// The hub's own words (why nothing opened, why a save was refused)
     /// are said as the iPhone says its words: after a moment and behind
     /// VoiceOver's own speech, never at once over it.

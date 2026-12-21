@@ -158,6 +158,7 @@ final class PhoneFileEditorDraftsTests: XCTestCase {
         XCTAssertEqual(PhoneFileEditorDrafts.fileName(for: .bookText(bookID)), "text-6F1C2D3E-4A5B-4C6D-8E9F-0A1B2C3D4E5F")
         XCTAssertEqual(PhoneFileEditorDrafts.fileName(for: .manifest(bookID)), "manifest-6F1C2D3E-4A5B-4C6D-8E9F-0A1B2C3D4E5F")
         XCTAssertEqual(PhoneFileEditorDrafts.fileName(for: .interfaceText), "interface-text")
+        XCTAssertEqual(PhoneFileEditorDrafts.fileName(for: .cleanupRules), "cleanup-rules")
         let drafts = try makeDrafts()
         XCTAssertEqual(drafts.textURL(for: .interfaceText).lastPathComponent, "interface-text.txt")
         // The text is the file's whole content, as UTF-8, and the digest beside it is plain text too.

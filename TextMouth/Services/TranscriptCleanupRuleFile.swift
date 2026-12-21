@@ -15,7 +15,8 @@ import TextMouthParsers
 /// TextMouth's own rules stand in. One TRANSCRIPT_CLEANUP_RULES line in the
 /// debug log tells of each, never quoting a rule. TextMouth writes the copy
 /// only when Edit Rules… finds none, and then it holds TextMouth's own
-/// rules, notes and all, to change.
+/// rules, notes and all, to change. On the iPhone Edit Rules… opens
+/// TextMouth's own editor, whose Save writes it (`PhoneCleanupRulesEditing`).
 enum TranscriptCleanupRuleFile {
     /// The file's name, in the app's bundle and in the data directory.
     static let fileName = "transcript-cleanup.json"
@@ -109,9 +110,8 @@ enum TranscriptCleanupRuleFile {
                 let rules = try TranscriptCleanupRuleSet.decoded(bytes)
                 return Lookup(rules: rules, source: .user, userCopy: .used, builtInVersion: builtIn.version)
             } catch {
-                let reason = (error as? TranscriptCleanupRuleSet.Unusable)?.reason ?? "it could not be decoded"  // l10n: no (a damage reason for the debug log, English by question 3)
-                preserveUnusable(url, bytes: bytes, because: reason)
-                return standIn(.unusable(reason))
+                preserveUnusable(url, bytes: bytes, because: error.reason)
+                return standIn(.unusable(error.reason))
             }
         }
     }
