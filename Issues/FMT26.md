@@ -5,11 +5,11 @@ kind: format
 status: open
 priority: P2
 platform: mac
-assignee:
+assignee: fb2
 created: 2026-10-17
-updated: 2026-11-16
+updated: 2026-12-21
 found-by: the research of 2026-10-17
-branch:
+branch: formats/fb2-fodt
 merged:
 reason:
 related:
