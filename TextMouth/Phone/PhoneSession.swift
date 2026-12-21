@@ -285,18 +285,18 @@ final class PhoneSession: ObservableObject {
         playWhenLoaded = false
         if let listening, listening.bookID == row.id {
             // The book behind comes forward; the one on screen gives way.
-            if let current { close(current) }
+            if let current { close(current, leavingTimerTo: listening) }
             setListening(nil)
             setCurrent(listening)
             rememberForReopening()
             return listening.reader
         }
         if let current {
-            if listening == nil {
+            if let listening {
+                close(current, leavingTimerTo: listening)
+            } else {
                 // The book open now goes on behind the new one.
                 setListening(current)
-            } else {
-                close(current)
             }
         }
         let opened = makeOpenReader(for: row)
@@ -472,7 +472,7 @@ final class PhoneSession: ObservableObject {
     func leaveReader() {
         guard let current, !current.hasPlayed, !isAboutToPlay(current) else { return }
         if let listening {
-            close(current)
+            close(current, leavingTimerTo: listening)
             setListening(nil)
             setCurrent(listening)
         } else if !current.isEngaged, !current.reader.carriesSleepTimerOnAMove {
@@ -526,12 +526,12 @@ final class PhoneSession: ObservableObject {
     func closeBook(id bookID: UUID) {
         if let behind = listening, behind.bookID == bookID {
             setListening(nil)
-            close(behind)
+            close(behind, leavingTimerTo: current)
         } else if let onScreen = current, onScreen.bookID == bookID {
             if let behind = listening {
                 // Closed first, then the book behind takes its place, as in
                 // `leaveReader`.
-                close(onScreen)
+                close(onScreen, leavingTimerTo: behind)
                 setListening(nil)
                 setCurrent(behind)
             } else {
@@ -548,10 +548,20 @@ final class PhoneSession: ObservableObject {
     /// the listener never engaged with its book, the book is left as it was:
     /// still "New", still unopened, and not among the recently opened, which a
     /// reader's own saving would otherwise change.
-    private func close(_ opened: OpenReader) {
+    ///
+    /// - Parameter staying: The other open book, when it stays open. A sleep
+    ///   timer of `opened`'s reader goes on with it: the listener set the
+    ///   timer for their listening, not for one book (B68). One set in a book
+    ///   that never played once ended here without a word, while the book
+    ///   behind played on.
+    private func close(_ opened: OpenReader, leavingTimerTo staying: OpenReader? = nil) {
         opened.stopFollowing()
         endOpening(opened)
+        // Held, the timer outlives the reader, whose close halts its countdown;
+        // asked for then, it counts on at once if the book that takes it plays.
+        if let staying { opened.reader.holdSleepTimer(forBook: staying.bookID) }
         opened.reader.close()
+        if let staying { SleepTimerRegistry.shared.markAsked(forBook: staying.bookID) }
         guard !opened.isEngaged else { return }
         if library.bookByID(opened.bookID)?.lastOpened != opened.lastOpenedBefore {
             library.updateBook(id: opened.bookID) { $0.lastOpened = opened.lastOpenedBefore }

@@ -1155,6 +1155,56 @@ final class PhoneSessionTests: XCTestCase {
         assertTimer(timer, isOf: again, "once the first plays again")
     }
 
+    /// A timer set in a book that gives way unplayed goes with the book
+    /// behind, however it gives way: by Back, by the row of the book behind,
+    /// by a third book's, or taken out of the library. Set there, the timer
+    /// had replaced the one of the book behind, which would play on with none.
+    func testASleepTimerSetInABookLeftUnplayedGoesWithTheBookBehind() throws {
+        preserveSleepTimers()
+        let ways: [(name: String, giveWay: (PlayingPair) throws -> Void)] = [
+            ("Back", { $0.session.leaveReader() }),
+            ("the row of the book behind", { $0.session.open($0.firstBook) }),
+            ("a third book", { $0.session.open(try self.makeThirdBook(in: $0)) }),
+            ("its removal", { $0.session.closeBook(id: $0.secondBook.id) }),
+        ]
+        for (index, way) in ways.enumerated() {
+            let pair = try makePlayingPair("PhoneTimerGivesWay\(index)")
+            let timer = startTimer(in: pair.second)
+
+            let recorder = try recordingAnnouncements { try way.giveWay(pair) }
+
+            XCTAssertTrue(pair.second.hasClosed, way.name)
+            XCTAssertEqual(recorder.announcements.map(\.message), [], way.name)
+            assertTimer(timer, isOf: pair.first, way.name)
+            pair.session.closeReader()
+        }
+    }
+
+    /// A timer left to a book that does not play stands still until it does:
+    /// to a paused book behind, as Back leaves the unplayed one, and to the
+    /// book on screen, as the one that played behind it leaves the library.
+    func testASleepTimerLeftToABookThatDoesNotPlayWaitsForItsPlay() throws {
+        preserveSleepTimers()
+        for behindIsRemoved in [false, true] {
+            let context = behindIsRemoved ? "left to the book on screen" : "left to the paused book behind"
+            let pair = try makePlayingPair("PhoneTimerWaits\(behindIsRemoved)")
+            let staying = behindIsRemoved ? pair.second : pair.first
+            let timer = startTimer(in: behindIsRemoved ? pair.first : pair.second)
+            if behindIsRemoved {
+                pair.session.closeBook(id: pair.firstBook.id)
+            } else {
+                pair.first.pause(playingPauseSound: false)
+                pair.session.leaveReader()
+            }
+
+            assertTimer(timer, isOf: staying, counting: false, context)
+            pair.session.togglePlayPause()
+            XCTAssertTrue(eventually(within: 30) { staying.isPlaybackActivelyAdvancing }, "\(context): it never played")
+            assertTimer(timer, isOf: staying, "\(context), once it plays")
+            pair.session.closeReader()
+        }
+    }
+
     /// A book that can't be opened leaves the timer with the book that plays
     /// on: one refused, as it has left the library, and one whose file is
     /// gone, though Play was pressed while it loaded.
