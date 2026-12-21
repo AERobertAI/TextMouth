@@ -208,13 +208,7 @@ final class AppleConvertedInAppTests: XCTestCase {
     @MainActor
     func testABookOfOpusIsConvertedInItsPlace() async throws {
         let file = try movie(.coded(opus: true, sound(opus: true)), chapters: [("Ebb", 0), ("Flood", 1)])
-        let library = LibraryViewModel(initializeServices: false)
-        let book = Book(
-            title: "Slipway", format: .audio, filePath: file.path, md5Hash: UUID().uuidString,
-            tmbDirectoryName: "ConvertedInPlace-\(UUID().uuidString).tmb"
-        )
-        library.library = Library(books: [book])
-        library.oggConversion.tool = converter(try bundledFFmpegTool())
+        let (library, book) = makeLibrary(holding: file, converting: try bundledFFmpegTool())
 
         let result = await library.convertOggBookAudio(ofBook: book.id, holding: ImportAudioConverter.isNeverDecodedInApp)
 
@@ -224,6 +218,41 @@ final class AppleConvertedInAppTests: XCTestCase {
         XCTAssertEqual(library.bookByID(book.id)?.filePath, file.path)
         let chapters = await AudioPlaybackService.extractChapters(from: file)
         XCTAssertEqual(chapters.map(\.title), ["Ebb", "Flood"])
+    }
+
+    /// When the decoder refuses part of the sound, the listener is told, and
+    /// the file as it was, which may be its only copy, stays in the package
+    /// though Settings keeps no originals.
+    @MainActor
+    func testABookDecodedInPartKeepsItsOriginal() async throws {
+        let file = try movie(.coded(opus: true, sound(opus: true)))
+        let before = try Data(contentsOf: file)
+        let (library, book) = makeLibrary(holding: file, converting: ffmpegTool(helper: try standInOfTwoSeconds(refusedPackets: 3)))
+        addTeardownBlock { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+
+        let result = await library.convertOggBookAudio(ofBook: book.id, holding: ImportAudioConverter.isNeverDecodedInApp)
+
+        XCTAssertEqual(result, .converted(tracks: 1, notice: "Part of “Track.m4a” could not be decoded and is kept as silence."))
+        XCTAssertEqual(try M4ASampleEntry.read(file)?.codec, "aac")
+        let kept = ImportAudioConverter.keptOriginals(inPackage: book.tmbDirectory)
+        XCTAssertEqual(try kept.map { try Data(contentsOf: $0) }, [before])
+    }
+
+    /// A library whose one book, "Slipway", is the file `file`, and whose
+    /// conversions go through `ffmpeg`.
+    @MainActor
+    private func makeLibrary(
+        holding file: URL,
+        converting ffmpeg: FFmpegAudioConverter.Tool
+    ) -> (library: LibraryViewModel, book: Book) {
+        let library = LibraryViewModel(initializeServices: false)
+        let book = Book(
+            title: "Slipway", format: .audio, filePath: file.path, md5Hash: UUID().uuidString,
+            tmbDirectoryName: "ConvertedInPlace-\(UUID().uuidString).tmb"
+        )
+        library.library = Library(books: [book])
+        library.oggConversion.tool = converter(ffmpeg)
+        return (library, book)
     }
 
     /// The other extensions take the same route, including in a folder

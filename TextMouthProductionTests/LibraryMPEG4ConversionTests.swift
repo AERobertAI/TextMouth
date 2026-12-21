@@ -126,18 +126,8 @@ final class LibraryMPEG4ConversionTests: XCTestCase {
         config.config.keepsOriginalOfConvertedAudio = true
         defer { config.config.keepsOriginalOfConvertedAudio = keepsOriginals }
         let (world, aac) = try makeWorld("MPEG-4 Tracks")
-        let packageName = "\(UUID().uuidString).tmb"
-        let tracks = TextMouthPaths.tmbPath(folderPath: world.folder.path, tmbName: packageName)
-            .appendingPathComponent("Tracks", isDirectory: true)
-        try AudioTestFixtures.writeSilence(to: tracks.appendingPathComponent("01.wav"))
-        try Self.opus.write(to: tracks.appendingPathComponent("02.m4a"))
         let ac3 = Data(repeating: 0x55, count: 65_536)
-        try ac3.write(to: tracks.appendingPathComponent("03.ac3"))
-        try Data(#"{"order": ["03.ac3", "02.m4a", "01.wav"]}"#.utf8).write(to: tracks.appendingPathComponent(AudioManifest.fileName))
-        let book = try world.indexAndList(Book(
-            title: "Harbor Dramas", format: .audio, filePath: tracks.path, md5Hash: UUID().uuidString,
-            folderPath: world.folder.path, tmbDirectoryName: packageName
-        ), lasting: 1)
+        let (book, tracks) = try makeBookOfTracks(endingWith: "03.ac3", holding: ac3, in: world)
 
         let result = await convert(book, in: world)
 
@@ -151,6 +141,30 @@ final class LibraryMPEG4ConversionTests: XCTestCase {
         let kept = ImportAudioConverter.keptOriginals(inPackage: book.tmbDirectory)
         XCTAssertEqual(kept.map(\.lastPathComponent), ["02.m4a", "03.ac3"])
         XCTAssertEqual(try kept.map { try Data(contentsOf: $0) }, [Self.opus, ac3])
+    }
+
+    /// When part of a file's sound can't be decoded, the listener is told so
+    /// with the news that the book is ready, and that file's original, which
+    /// may be its only copy, stays in the package though Settings keeps none.
+    func testAFileDecodedInPartIsToldOfAndItsOriginalKept() async throws {
+        let (world, aac) = try makeWorld("MPEG-4 Damaged")
+        world.library.oggConversion.tool.ffmpeg = ffmpegTool(helper: try standInOfTwoSeconds(refusedPackets: 3))
+        let matroska = Data(matroskaFile(tracks: [MatroskaTrack(type: 2)])) + Self.sound
+        let (book, tracks) = try makeBookOfTracks(endingWith: "03.mp3", holding: matroska, in: world)
+
+        world.library.requestOggConversion(ofBook: book.id)
+        await waitForConversion(of: book, in: world)
+
+        XCTAssertEqual(world.library.errorTitle, "Harbor Dramas")
+        XCTAssertEqual(
+            world.library.errorMessage,
+            "“Harbor Dramas” is ready to play. Part of “03.mp3” could not be decoded and is kept as silence."
+        )
+        XCTAssertEqual(OggTestFixtures.names(in: tracks), ["01.wav", "02.m4a", "03.m4a", "manifest.json"])
+        XCTAssertEqual(try Data(contentsOf: tracks.appendingPathComponent("02.m4a")), aac)
+        let kept = ImportAudioConverter.keptOriginals(inPackage: book.tmbDirectory)
+        XCTAssertEqual(kept.map(\.lastPathComponent), ["03.mp3"])
+        XCTAssertEqual(try kept.map { try Data(contentsOf: $0) }, [matroska])
     }
 
     /// The converted file keeps the chapters the file's own list names, so
@@ -245,6 +259,28 @@ final class LibraryMPEG4ConversionTests: XCTestCase {
             try aac.write(to: file)
         }
         return (book, URL(fileURLWithPath: book.filePath))
+    }
+
+    /// "Harbor Dramas", a book of three tracks in the reverse of their names'
+    /// order: silence that needs no conversion, a file of Opus, and `last`,
+    /// which holds `sound`. Its folder of tracks comes with it.
+    private func makeBookOfTracks(
+        endingWith last: String,
+        holding sound: Data,
+        in world: IntegrationWorld
+    ) throws -> (book: Book, tracks: URL) {
+        let packageName = "\(UUID().uuidString).tmb"
+        let tracks = TextMouthPaths.tmbPath(folderPath: world.folder.path, tmbName: packageName)
+            .appendingPathComponent("Tracks", isDirectory: true)
+        try AudioTestFixtures.writeSilence(to: tracks.appendingPathComponent("01.wav"))
+        try Self.opus.write(to: tracks.appendingPathComponent("02.m4a"))
+        try sound.write(to: tracks.appendingPathComponent(last))
+        try Data(#"{"order": ["\#(last)", "02.m4a", "01.wav"]}"#.utf8).write(to: tracks.appendingPathComponent(AudioManifest.fileName))
+        let book = try world.indexAndList(Book(
+            title: "Harbor Dramas", format: .audio, filePath: tracks.path, md5Hash: UUID().uuidString,
+            folderPath: world.folder.path, tmbDirectoryName: packageName
+        ), lasting: 1)
+        return (book, tracks)
     }
 
     /// Converts the files of `book` that no reader may open.

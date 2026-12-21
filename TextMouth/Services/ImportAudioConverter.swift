@@ -1485,19 +1485,19 @@ enum ImportAudioConverter {
     /// open (B88): AVFoundation opens the AAC in it under any of those names,
     /// so the book's record, manifest, and places stay as they are. Each is
     /// put there in one step, so the book has a whole file at every moment.
-    /// With `keepingOriginals`, a copy of each source is kept first, where
-    /// `keepSources(of:from:inPackage:)` would move it, unless an attempt
-    /// that failed after it left one there.
+    /// A copy of each source that `keepsOriginal` accepts is kept first,
+    /// where `keepSources(of:from:inPackage:)` would move it, unless an
+    /// attempt that failed after it left one there.
     /// - Throws: the file system's error; the sources from that one on stay
     ///   as they were.
     static func replaceSources(
         of conversions: [Conversion],
         from base: URL,
         inPackage package: URL,
-        keepingOriginals: Bool
+        keepsOriginal: (Conversion) -> Bool
     ) throws {
         for conversion in conversions {
-            if keepingOriginals {
+            if keepsOriginal(conversion) {
                 let kept = try keptPlace(of: conversion.source, from: base, inPackage: package)
                 if !FileManager.default.fileExists(atPath: kept.path) {
                     try FileManager.default.copyItem(at: conversion.source, to: kept)

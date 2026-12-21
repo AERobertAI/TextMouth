@@ -41,8 +41,9 @@ enum OggBookConversionResult: Equatable, Sendable {
     /// The book has no audio to convert: nothing was done.
     case noOggAudio
     /// The book's `tracks` files were converted, and the book plays from the
-    /// converted ones now.
-    case converted(tracks: Int)
+    /// converted ones now. `notice` tells the listener, as an import does, of
+    /// sound that could not be decoded; nil when all of it was.
+    case converted(tracks: Int, notice: String? = nil)
     /// The book was left as it was, for a later launch or its next Play.
     case waiting(OggConversionWait)
 }
@@ -168,8 +169,9 @@ extension LibraryViewModel {
                 switch await self.convertOggBookAudio(ofBook: bookID, access: access) {
                 case .noOggAudio:
                     break
-                case .converted:
+                case let .converted(_, notice):
                     outcome.converted += 1
+                    if let notice, let title = self.bookByID(bookID)?.title { self.presentAlert(notice, title: title) }
                 case let .waiting(wait):
                     outcome.waiting += 1
                     if case let .space(needed, _) = wait, let title = self.bookByID(bookID)?.title {
@@ -204,8 +206,14 @@ extension LibraryViewModel {
             )
             guard let title = self.bookByID(bookID)?.title else { return }
             switch result {
-            case .converted:
-                VoiceOverAnnouncer.announceProgress(OggConversionWording.ready(title: title), priority: .high)
+            case let .converted(_, notice):
+                let ready = OggConversionWording.ready(title: title)
+                if let notice {
+                    // The alert says both: it would cut an announcement short.
+                    self.presentAlert([ready, notice].joined(separator: " "), title: title)
+                } else {
+                    VoiceOverAnnouncer.announceProgress(ready, priority: .high)
+                }
             case let .waiting(.space(needed, _)):
                 self.presentAlert(OggConversionWording.notEnoughSpace([(title, needed)]), title: OggConversionWording.notEnoughSpaceTitle)
             case .waiting(.failed):
@@ -360,7 +368,7 @@ extension LibraryViewModel {
                 + String(format: "%.1f", Date().timeIntervalSince(started) / 60)
                 + " minute(s), \(before) bytes before, \(after) bytes after"
         )
-        return .converted(tracks: conversions.count)
+        return .converted(tracks: conversions.count, notice: FileImportService.partlyDecodedNotice(of: conversions))
     }
 
     /// Commits the converted tracks of `book`, a book of tracks in
@@ -390,17 +398,27 @@ extension LibraryViewModel {
         return .converted(tracks: conversions.count)
     }
 
+    /// Which of the files `book` had stay in its package once they are
+    /// converted: all of them when Settings asks for that, as at an import,
+    /// and always one whose sound could not all be decoded, since the book
+    /// may hold the only copy. A feed's episode can be downloaded again.
+    private func originalsToKeep(of book: Book) -> @Sendable (ImportAudioConverter.Conversion) -> Bool {
+        let keepsAll = FileImportService.keepsOriginalsOfConvertedAudio(feedLink: book.feedLink)
+        let isEpisode = book.feedLink != nil
+        return { keepsAll || ($0.partlyDecoded && !isEpisode) }
+    }
+
     /// Takes the files `conversions` were made from, in the folder `base` of
     /// `book`, out of the way as an import does, now that the book plays
-    /// their converted ones: kept in its package when Settings asks for that,
+    /// their converted ones: kept in its package (`originalsToKeep(of:)`),
     /// else deleted.
     private func retireSources(of conversions: [ImportAudioConverter.Conversion], from base: URL, book: Book) async {
-        let keepingOriginals = FileImportService.keepsOriginalsOfConvertedAudio(feedLink: book.feedLink)
+        let keepsOriginal = originalsToKeep(of: book)
         await OffMainWork.run {
             // Each on its own, so one that can't go keeps no other.
             for conversion in conversions {
                 try? FileImportService.disposeOfSources(
-                    of: [conversion], from: base, inPackage: book.tmbDirectory, keepingOriginals: keepingOriginals
+                    of: [conversion], from: base, inPackage: book.tmbDirectory, keepingOriginals: keepsOriginal(conversion)
                 )
             }
         }
@@ -424,12 +442,12 @@ extension LibraryViewModel {
             ImportAudioConverter.discard(conversions)
             return .waiting(.bookChanged)
         }
-        let keepingOriginals = FileImportService.keepsOriginalsOfConvertedAudio(feedLink: book.feedLink)
+        let keepsOriginal = originalsToKeep(of: book)
         do {
             let text = try await OffMainWork.runThrowing {
                 try StorageBoundary.shared.perform(.audioEditing) { _ in
                     try Self.replaceSources(
-                        of: conversions, in: base, book: book, unchangedSince: stamps, keepingOriginals: keepingOriginals
+                        of: conversions, in: base, book: book, unchangedSince: stamps, keepsOriginal: keepsOriginal
                     )
                 }
             }
@@ -455,12 +473,12 @@ extension LibraryViewModel {
         in base: URL,
         book: Book,
         unchangedSince stamps: [FileStamp?],
-        keepingOriginals: Bool
+        keepsOriginal: (ImportAudioConverter.Conversion) -> Bool
     ) throws -> TranscriptText? {
         guard conversions.map({ FileStamp(of: $0.source) }) == stamps else { throw SourceChanged() }
         let transcript = TranscriptStore.transcriptOfAudioAsItIs(of: book)
         try ImportAudioConverter.replaceSources(
-            of: conversions, from: base, inPackage: book.tmbDirectory, keepingOriginals: keepingOriginals
+            of: conversions, from: base, inPackage: book.tmbDirectory, keepsOriginal: keepsOriginal
         )
         guard let transcript else { return nil }
         let paths = conversions.map { AudioBookParser.relativeName(of: $0.source, in: base) }
