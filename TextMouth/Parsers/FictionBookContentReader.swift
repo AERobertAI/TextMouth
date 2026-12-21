@@ -373,7 +373,8 @@ package final class FictionBookContentReader: PackageSAXParser {
         let words = description.isEmpty ? title : description
         let isBlock = ["section", "body"].contains(path[path.count - 2])
         if isBlock { endParagraph() }
-        line.html += "<img alt=\"\(XMLEscaping.markup(words))\" src=\"\(XMLEscaping.markup(Self.address(in: attributes)))\">"
+        let source = Self.address(in: attributes)
+        line.html += "<img alt=\"\(XMLEscaping.markup(words))\" src=\"\(XMLEscaping.markup(source))\">" // l10n: no (markup)
         line.words += words
         line.holdsPicture = true
         guard isBlock else { return }
