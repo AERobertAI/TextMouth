@@ -135,6 +135,84 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         XCTAssertFalse(library.textEditSessions.isEditing(book.id))
     }
 
+    /// Timestamps of one `saveRecording` call in
+    /// `testRecordingWaitsForTheDuplicateAnswer` (Q72), recorded from the
+    /// import queue's `stepObserver` and the test's own hooks so a slow run
+    /// shows whether the wait was in the queue, in packaging, or on the main
+    /// thread.
+    private final class SaveTiming: @unchecked Sendable {
+        private let lock = NSLock()
+        private let label: String
+        private let startedAt: CFAbsoluteTime
+        private var queuedAt: CFAbsoluteTime?
+        private var packagedAt: CFAbsoluteTime?
+        private var lastStep: ImportStep?
+        private var finishedLabel: String?
+        private var finishedAt: CFAbsoluteTime?
+
+        init(label: String) {
+            self.label = label
+            self.startedAt = CFAbsoluteTimeGetCurrent()
+        }
+
+        func record(step: ImportStep) {
+            let now = CFAbsoluteTimeGetCurrent()
+            lock.lock()
+            defer { lock.unlock() }
+            if queuedAt == nil {
+                queuedAt = now
+            }
+            if step == .publishing {
+                packagedAt = now
+            }
+            lastStep = step
+        }
+
+        func finish(_ outcome: String) {
+            let now = CFAbsoluteTimeGetCurrent()
+            lock.lock()
+            defer { lock.unlock() }
+            if finishedAt == nil {
+                finishedLabel = outcome
+                finishedAt = now
+            }
+        }
+
+        func line() -> String {
+            let now = CFAbsoluteTimeGetCurrent()
+            lock.lock()
+            defer { lock.unlock() }
+            let queued: String
+            let packaged: String
+            let endLabel = finishedLabel ?? "pending"
+            let end: String
+            if let q = queuedAt {
+                queued = Self.seconds(q - startedAt)
+                if let p = packagedAt {
+                    packaged = Self.seconds(p - q)
+                    if let f = finishedAt {
+                        end = Self.seconds(f - p)
+                    } else {
+                        end = "pending"
+                    }
+                } else {
+                    packaged = "pending(\(lastStep.map { "\($0)" } ?? "none"))"
+                    end = "pending"
+                }
+            } else {
+                queued = "pending"
+                packaged = "pending"
+                end = "pending"
+            }
+            let total = Self.seconds((finishedAt ?? now) - startedAt)
+            return "Q72 saveRecording[\(label)]: queued \(queued), packaged \(packaged), \(endLabel) \(end), total \(total)"
+        }
+
+        private static func seconds(_ delta: CFAbsoluteTime) -> String {
+            String(format: "%.3fs", max(0, delta))
+        }
+    }
+
     /// Save the very same encoding twice. The first package keeps no
     /// original, so before an answer the working take is the only original.
     /// Cancel must not report success. Keep Both returns the indexed copy.
@@ -149,20 +227,37 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         let library = emptyLibrary()
         keepDeletionsOutOfTheTrash()
         let destination = try XCTUnwrap(folderPath)
-        let first = try await library.saveRecording(
-            take, encodedAudio: encoded, title: "Minutes", toFolder: destination, policy: .delete
-        )
+        let queue = library.importOperationQueue
+        defer { queue.stepObserver = nil }
+        let first: Book
+        do {
+            let timing = SaveTiming(label: "first")
+            queue.stepObserver = { step, _ in timing.record(step: step) }
+            defer { print(timing.line()) }
+            first = try await library.saveRecording(
+                take, encodedAudio: encoded, title: "Minutes", toFolder: destination, policy: .delete
+            )
+            timing.finish("added")
+        }
         for answer in [ImportDecisionAnswer.cancel, .keepBoth] {
+            let timing = SaveTiming(label: answer == .cancel ? "cancel" : "keepBoth")
+            queue.stepObserver = { step, _ in timing.record(step: step) }
+            defer { print(timing.line()) }
             var result: Result<Book, Error>?
             var waiting = false
             Task { @MainActor in
                 do {
                     let book = try await library.saveRecording(
                         take, encodedAudio: encoded, title: "Copy", toFolder: destination, policy: .deleteAfter(days: 1),
-                        waitingForAnswer: { waiting = true }
+                        waitingForAnswer: {
+                            waiting = true
+                            timing.finish("asked")
+                        }
                     )
+                    timing.finish("added")
                     result = .success(book)
                 } catch {
+                    timing.finish("failed")
                     result = .failure(error)
                 }
             }
